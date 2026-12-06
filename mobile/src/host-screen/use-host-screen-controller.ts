@@ -25,6 +25,7 @@ import { useHostListSections } from './workspace-list/use-host-list-sections'
 import { useSwitchedHostSidebarFeed } from './sidebar-feed/use-host-sidebar-feed'
 import { useHostProjectSections } from './catalog/use-host-project-sections'
 import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
+import { hostRepoCatalogAuthority } from './catalog/host-list-queries'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
@@ -69,7 +70,11 @@ export function useHostScreenController({
   const { hostCapabilities, statusReadable, floatingWorkspaceEnabled, hostInstallationId } =
     useHostProtocolGates()
   const storedHost = peekStoredHost(hostId)
-  const state = useHostScreenState(hostId, storedHost)
+  const state = useHostScreenState(
+    hostId,
+    storedHost,
+    client && connState === 'connected' ? hostRepoCatalogAuthority(client) : undefined
+  )
   const settings = useHostViewSettings({ client, connState, state })
   const connectionVerdict = classifyConnection(
     {

@@ -5,7 +5,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { receivedWorktreePageRows } from './worktree-catalog-page-reply'
-import { WorktreeCatalogReadError } from './worktree-catalog-snapshot-client'
+import { WorktreeCatalogReadError } from './worktree-catalog-read-error'
 import { pageConnectionStamp } from './worktree-page-capability'
 
 export const DEADLINE_MS = 90_000
@@ -32,14 +32,23 @@ export class WorktreeCatalogPageBudget {
     }
   }
 
-  charge(raw: RpcResponse): number {
+  charge(raw: RpcResponse, countRows = true): number {
     const bytes = utf8ByteLength(JSON.stringify(raw))
     this.receivedBytes += bytes
-    this.receivedRows += receivedWorktreePageRows(raw)
-    if (this.receivedBytes > MAX_ATTEMPT_BYTES || this.receivedRows > MAX_RECEIVED_ROWS) {
+    if (this.receivedBytes > MAX_ATTEMPT_BYTES) {
       throw new WorktreeCatalogReadError('page_limit_capacity')
     }
+    if (countRows) {
+      this.chargeRows(raw)
+    }
     return bytes
+  }
+
+  chargeRows(raw: RpcResponse): void {
+    this.receivedRows += receivedWorktreePageRows(raw)
+    if (this.receivedRows > MAX_RECEIVED_ROWS) {
+      throw new WorktreeCatalogReadError('page_limit_capacity')
+    }
   }
 
   options(connection: string, maxMs = DEADLINE_MS): SendRequestOptions {

@@ -11,7 +11,6 @@ import type {
   Section,
   SectionRepo
 } from '../../worktree/workspace-list/workspace-list-types'
-import { legacyListingOmissions } from '../../worktree/catalog/hosted-worktree-catalog-listing'
 import type { HostWorktreeDisplay } from '../catalog/host-worktree-display'
 import type { hostCatalogDependencies } from './host-catalog-dependencies'
 
@@ -26,7 +25,26 @@ export function hostSectionCounts(args: {
 }): Map<string, number | null> {
   const { sections, display, feed } = args
   const listing = display.listing
-  const { coverage, membership, mismatched, registrations } = args.dependencies
+  const { coverage, membership, mismatched, registrations, repoProofReady } = args.dependencies
+  if (
+    feed ||
+    !listing ||
+    display.source === 'transient' ||
+    display.source === 'restored' ||
+    listing.truncated ||
+    coverage?.overflow ||
+    !repoProofReady
+  ) {
+    return new Map(sections.map((section) => [section.key, null]))
+  }
+  if (listing.mode === 'legacy') {
+    return new Map(
+      sections.map((section) => [
+        section.key,
+        display.source === 'legacy' ? (section.count ?? section.data.length) : null
+      ])
+    )
+  }
   const visibleHosts = args.filters?.visibleHostIds && new Set<string>(args.filters.visibleHostIds)
   const selectedRepos = args.filters?.filterRepoIds.length
     ? new Set(args.filters.filterRepoIds)
@@ -91,24 +109,6 @@ export function hostSectionCounts(args: {
   return new Map(
     sections.map((section) => {
       const number = section.count ?? section.data.length
-      if (
-        feed ||
-        !listing ||
-        display.source === 'transient' ||
-        display.source === 'restored' ||
-        listing.truncated ||
-        coverage?.overflow
-      ) {
-        return [section.key, null]
-      }
-      if (listing.mode === 'legacy') {
-        return [
-          section.key,
-          display.source === 'legacy' && legacyListingOmissions(listing).length === 0
-            ? number
-            : null
-        ]
-      }
       const knownRows = section.data.every(({ row }) => membership.has(rowKey(row)))
       const groupKeys = groupDependencies.get(section.collapseKey ?? section.key)
       const repoKey = section.repo

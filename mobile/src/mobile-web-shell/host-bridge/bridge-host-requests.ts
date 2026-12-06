@@ -74,6 +74,9 @@ export class BridgeHostRequests {
       message.envelope === undefined
         ? message.options
         : { ...message.options, envelope: message.envelope }
+    if (options?.returnWorktreeCatalogStage && message.method !== 'worktree.ps') {
+      throw new Error('Only worktree.ps can return a catalog staging handle')
+    }
     const bound = classifyExactGitHubOperation(message.method, params, message.envelope)
     if (bound) {
       return this.forwardExact(message, params, record)

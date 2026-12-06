@@ -22,6 +22,10 @@ import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/ru
 import { STATUS_METHODS } from '@orca/test-host/main/runtime/rpc/methods/host-management/status'
 import { RUNTIME_CLIENT_CAPABILITY_METHODS } from '@orca/test-host/main/runtime/rpc/methods/client-events/runtime-client-capabilities'
 import { WORKTREE_CATALOG_METHODS } from '@orca/test-host/main/runtime/rpc/methods/workspaces/worktree-catalog-methods'
+import { partialRuntimeStore } from '@orca/test-host/main/runtime/construction/test-context/runtime-store-partial-fixture'
+import type { ResolvedWorktree } from '@orca/test-host/main/runtime/workspaces/catalog/runtime-worktree-path-identity'
+import type { ResolvedWorktreeSnapshot } from '@orca/test-host/main/runtime/workspaces/catalog/runtime-resolved-worktree-cache'
+import { composeWorktreeId } from '@orca/test-host/shared/worktree/id'
 import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
 import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
 import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
@@ -30,6 +34,7 @@ import { readWorktreeCatalogSnapshot } from '@orca/test-mobile/worktree/catalog/
 import { readHostedWorktreeCatalogSnapshot } from '@orca/test-mobile/worktree/catalog/worktree-catalog-page-read'
 import { WORKTREE_PS_PAGE_MAX_BYTES } from '@orca/test-host/shared/worktree/catalog/worktree-catalog-pages'
 import { worktreeInventoryCoverage } from '@orca/test-host/main/runtime/workspaces/catalog/runtime-worktree-inventory-coverage'
+import { buildWorktreeListingPage } from '@orca/test-host/main/runtime/workspaces/catalog/worktree-listing-host-scope'
 import { getRepoExecutionHostId } from '@orca/test-host/shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '@orca/test-host/shared/repository/repo-host-identity'
 import { NO_WORKSPACE_ROW_FILTERS } from '@orca/test-host/shared/workspace-view/workspace-row-filters'
@@ -41,6 +46,9 @@ import {
 } from '@orca/test-mobile/worktree/workspace-list/workspace-list-sections'
 import { hostCatalogDependencies } from '@orca/test-mobile/host-screen/workspace-list/host-catalog-dependencies'
 import { hostSectionCounts } from '@orca/test-mobile/host-screen/workspace-list/host-section-counts'
+import { worktreeDisplayEmpty } from '@orca/test-mobile/host-screen/catalog/host-worktree-display'
+import { legacyListingOmissions, legacyWorktreeListing } from './hosted-worktree-catalog-listing'
+import { worktreePageStart } from './worktree-page-capability'
 import type { Worktree } from '@orca/test-mobile/worktree/workspace-list/workspace-list-types'
 import {
   createBridgePortPair,
@@ -94,7 +102,9 @@ function inventedRows(count: number): Record<string, unknown>[] {
   })
 }
 
-async function startDesktop(list: { rows: Record<string, unknown>[]; repos?: Repo[] }) {
+async function startDesktop(
+  seed: { rows: Record<string, unknown>[]; repos?: Repo[] } | (() => OrcaRuntimeService)
+) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-page-catalog-'))
   setAppEnvironment({
     getPath: () => userDataPath,
@@ -105,34 +115,36 @@ async function startDesktop(list: { rows: Record<string, unknown>[]; repos?: Rep
     exit: () => {},
     getAppMetrics: () => []
   })
-  const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200, ...options) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies synthetic wire rows rather than PTY/backend records.
-    const worktrees = list.rows.slice(0, limit) as never[]
-    const repos = list.repos ?? []
-    const inventory = new Map(
-      repos.map((repo) => [
-        getRepoHostIdentity(repo),
-        {
-          path: repo.path,
-          outcome:
-            repo.id === 'cold-local'
-              ? ('failed' as const)
-              : getRepoExecutionHostId(repo).startsWith('ssh:')
-                ? ('last-stored' as const)
-                : ('current' as const)
-        }
-      ])
-    )
-    return {
-      worktrees,
-      totalCount: list.rows.length,
-      truncated: list.rows.length > limit,
-      ...(options[3]?.includeCoverage
-        ? { coverage: worktreeInventoryCoverage(inventory, repos, worktrees) }
-        : {})
-    }
-  })
+  const runtime = typeof seed === 'function' ? seed() : new OrcaRuntimeService()
+  if (typeof seed !== 'function') {
+    vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200, ...options) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies synthetic wire rows rather than PTY/backend records.
+      const worktrees = seed.rows.slice(0, limit) as never[]
+      const repos = seed.repos ?? []
+      const inventory = new Map(
+        repos.map((repo) => [
+          getRepoHostIdentity(repo),
+          {
+            path: repo.path,
+            outcome:
+              repo.id === 'cold-local'
+                ? ('failed' as const)
+                : getRepoExecutionHostId(repo).startsWith('ssh:')
+                  ? ('last-stored' as const)
+                  : ('current' as const)
+          }
+        ])
+      )
+      return {
+        worktrees,
+        totalCount: seed.rows.length,
+        truncated: seed.rows.length > limit,
+        ...(options[3]?.includeCoverage
+          ? { coverage: worktreeInventoryCoverage(inventory, repos, worktrees) }
+          : {})
+      }
+    })
+  }
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,
@@ -150,6 +162,73 @@ async function startDesktop(list: { rows: Record<string, unknown>[]; repos?: Rep
     throw new Error('pairing unavailable')
   }
   return parsePairingCode(offer.pairingUrl)!
+}
+
+function resolvedFixtureRow(repo: Repo): ResolvedWorktree {
+  const git = {
+    path: repo.path,
+    head: 'a'.repeat(40),
+    branch: 'refs/heads/main',
+    isBare: false,
+    isMainWorktree: true
+  }
+  return {
+    ...git,
+    git,
+    id: composeWorktreeId(repo.id, repo.path),
+    repoId: repo.id,
+    hostId: getRepoExecutionHostId(repo),
+    displayName: repo.displayName,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null
+  }
+}
+
+class RuntimeCatalogProducerFixture extends OrcaRuntimeService {
+  rows: ResolvedWorktree[] = []
+  invalidateOnEnrichment = false
+
+  constructor(private readonly registrations: Repo[]) {
+    super(
+      partialRuntimeStore({
+        getRepos: () => registrations,
+        getRepo: (id) => registrations.find((repo) => repo.id === id)
+      })
+    )
+  }
+
+  protected override async listResolvedWorktreeSnapshot(): Promise<ResolvedWorktreeSnapshot> {
+    return {
+      worktrees: this.rows,
+      platformByRepoId: new Map(),
+      inventory: new Map(
+        this.registrations.map((repo) => [
+          getRepoHostIdentity(repo),
+          { path: repo.path, outcome: repo.connectionId ? 'last-stored' : 'current' }
+        ])
+      )
+    }
+  }
+
+  protected override async refreshPtyWorktreeRecordsFromController(
+    rows: ResolvedWorktree[]
+  ): Promise<Set<string> | null> {
+    if (this.invalidateOnEnrichment) {
+      this.invalidateOnEnrichment = false
+      this.invalidateResolvedWorktreeCache()
+    }
+    return super.refreshPtyWorktreeRecordsFromController(rows)
+  }
 }
 
 // The app's sockets, so a test can cut the connection the way a network change does.
@@ -201,6 +280,95 @@ function catalogPage(method: string, params: unknown): unknown {
 
 // Each test pairs a phone over a real encrypted socket and reads through the page bridge.
 describe('a phone page listing a desktop with thousands of workspaces', { timeout: 60_000 }, () => {
+  it('admits actual producer scope and coverage, including rowless and view-hidden registrations', async () => {
+    const ssh: Repo = {
+      id: 'ssh-only',
+      path: '/seed/ssh',
+      displayName: 'Stored SSH',
+      addedAt: 1,
+      badgeColor: 'blue',
+      connectionId: 'seeded'
+    }
+    const hidden: Repo = {
+      id: 'hidden-local',
+      path: '/seed/hidden',
+      displayName: 'Hidden local',
+      addedAt: 1,
+      badgeColor: 'blue',
+      hiddenAt: 1
+    }
+    const rowless: Repo = { ...ssh, id: 'other-host', connectionId: 'rowless' }
+    let runtime: RuntimeCatalogProducerFixture | undefined
+    const app = await connectApp(
+      await startDesktop(() => {
+        runtime = new RuntimeCatalogProducerFixture([ssh, hidden, rowless])
+        return runtime
+      })
+    )
+    if (!runtime) {
+      throw new Error('production catalog fixture never started')
+    }
+    const legacy = await openPage(
+      appClientWith(app, (send) => async (...args) => {
+        const reply = await send(...args)
+        return args[0] === 'status.get' && reply.ok
+          ? { ...reply, result: { capabilities: [] } }
+          : reply
+      })
+    )
+    const empty = await readHostedWorktreeCatalogSnapshot(legacy, undefined)
+    expect(empty.listing?.hostScope).toEqual({
+      hostIds: [],
+      omittedHostIds: ['local', 'ssh:rowless', 'ssh:seeded']
+    })
+    expect(
+      worktreeDisplayEmpty({ rows: empty.worktrees, listing: empty.listing, source: 'legacy' })
+    ).toBe(true)
+
+    runtime.rows = [resolvedFixtureRow(ssh)]
+    const storedOnly = await readHostedWorktreeCatalogSnapshot(legacy, empty)
+    expect(storedOnly.listing).toMatchObject({
+      enumerated: 1,
+      truncated: false,
+      hostScope: { hostIds: ['ssh:seeded'], omittedHostIds: ['local', 'ssh:rowless'] }
+    })
+    const clipped = buildWorktreeListingPage(
+      [...storedOnly.worktrees, { ...storedOnly.worktrees[0]!, hostId: 'ssh:rowless' }],
+      1,
+      ['local', 'ssh:rowless', 'ssh:seeded']
+    )
+    const clippedListing = legacyWorktreeListing(clipped, clipped.worktrees.length)
+    expect(clippedListing).toMatchObject({ enumerated: 1, totalCount: 2, truncated: true })
+    expect(legacyListingOmissions(clippedListing)).toHaveLength(2)
+    const page = await openPage(app)
+    await expect(
+      page.sendRequest('worktree.ps', { ...worktreePageStart(), unexpected: 'seeded-value' })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    const complete = await readHostedWorktreeCatalogSnapshot(page, undefined)
+    expect(complete.worktrees.map(getWorktreeRowIdentity)).toEqual([
+      'ssh:seeded|ssh-only::/seed/ssh'
+    ])
+    expect(complete.listing?.coverage).toMatchObject({
+      current: ['local\0hidden-local'],
+      lastStored: ['ssh:rowless\0other-host', 'ssh:seeded\0ssh-only'],
+      unknown: []
+    })
+    expect(
+      hostCatalogDependencies(
+        { rows: complete.worktrees, listing: complete.listing, source: 'live' },
+        [ssh, hidden, rowless]
+      ).mismatched.size
+    ).toBe(0)
+
+    runtime.invalidateOnEnrichment = true
+    const crossed = await readHostedWorktreeCatalogSnapshot(page, complete)
+    expect(crossed.listing?.coverage?.unknown).toEqual([
+      ['local\0hidden-local', 'unobserved'],
+      ['ssh:rowless\0other-host', 'unobserved'],
+      ['ssh:seeded\0ssh-only', 'unobserved']
+    ])
+  })
+
   it('keeps the legacy read and delta for a desktop without paging', async () => {
     const list = { rows: inventedRows(WORKSPACES) }
     // The whole list is larger than the app can hand its page in one reply.

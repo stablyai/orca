@@ -4,7 +4,11 @@ import {
 } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
 import { markRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
-import { openRpcRequestBudget, resolvePostConnectRequestTimeout } from './rpc-request-budget'
+import {
+  openRpcRequestBudget,
+  resolvePostConnectRequestTimeout,
+  rpcRequestDeadline
+} from './rpc-request-budget'
 import type { SendRequestOptions } from './unvalidated-rpc-request-port'
 import type { RpcEnvelopeFields, RpcRequestFrame } from './rpc-envelope-fields'
 import type { ConnectionState } from '../connection/connection-state'
@@ -91,7 +95,7 @@ export class RpcClientRequestTracker {
           timeoutMs,
           state: this.options.getState()
         })
-        reject(markRpcDeliveryUnknown(new Error(`Request timed out: ${method}`)))
+        reject(markRpcDeliveryUnknown(rpcRequestDeadline(method)))
       }, timeoutMs)
       this.pending.set(id, {
         resolve: (response) => {

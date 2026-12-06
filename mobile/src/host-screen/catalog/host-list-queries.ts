@@ -9,6 +9,8 @@ import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/rela
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { defineHostQuery } from '../../query/host-query'
 import { hostQueryKey } from '../../query/host-query-key'
+import { readViewBase } from '../../query/host-read-client'
+import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   applyServerWorkspaces,
@@ -106,28 +108,48 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
 
 export type HostRepoCatalog = {
   snapshotId: string | null
+  authority?: string
   catalog: HostRepoCatalogRow[]
   repoIconIds: Readonly<Record<string, string>>
+}
+
+export function hostRepoCatalogAuthority(client: RpcClient): string | undefined {
+  return readViewBase(client).getShellHostStatus
+    ? pageConnectionStamp(client, { afterSnapshotId: null })
+    : undefined
 }
 
 async function readHostRepoCatalog(
   client: RpcClient,
   previous: HostRepoCatalog | undefined
 ): Promise<HostRepoCatalog> {
-  const held = previous?.snapshotId ? previous : undefined
+  const authority = hostRepoCatalogAuthority(client)
+  const held = previous?.snapshotId && previous.authority === authority ? previous : undefined
+  const params = { afterSnapshotId: held?.snapshotId ?? null }
   const reply = await settledMetadataReply(() =>
-    hostRepoCatalogSnapshotRead.request(client, { afterSnapshotId: held?.snapshotId ?? null })
+    hostRepoCatalogSnapshotRead.request(client, params)
   )
+  if (authority && pageConnectionStamp(client, params) !== authority) {
+    throw new Error('repo.list connection changed')
+  }
   const repos = reply && hostRepoCatalogSnapshotRead.interpret(reply)
   if (!repos?.accepted) {
     throw new Error('repo.list unavailable')
   }
   const { value } = repos
   if (value.kind === 'catalog') {
-    return { snapshotId: value.snapshotId, catalog: value.repos, repoIconIds: value.repoIconIds }
+    return {
+      snapshotId: value.snapshotId,
+      ...(authority ? { authority } : {}),
+      catalog: value.repos,
+      repoIconIds: value.repoIconIds
+    }
   }
   // An unchanged reply for a token the cache no longer holds asks again in full.
-  return value.snapshotId === held?.snapshotId ? held : readHostRepoCatalog(client, undefined)
+  if (!held) {
+    throw new Error('repo.list baseline unavailable')
+  }
+  return value.snapshotId === held.snapshotId ? held : readHostRepoCatalog(client, undefined)
 }
 
 export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HostRepoCatalog>({
@@ -145,7 +167,8 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
       snapshotId: z.string().nullable(),
       catalog: hostRepoCatalogRepos,
       repoIconIds: hostRepoIconIdsSchema
-    })
+    }),
+    strip: ({ snapshotId, catalog, repoIconIds }) => ({ snapshotId, catalog, repoIconIds })
   }
 })
 

@@ -1,3 +1,4 @@
+import { WorktreeCatalogReadError } from './worktree-catalog-read-error'
 import * as z from 'zod'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
@@ -87,8 +88,10 @@ export type WorktreeCatalogRequest = (
 ) => Promise<{ accepted: true; value: unknown } | { accepted: false; code: string }>
 
 type HostedLegacyRead = {
-  beforeSend: (params: unknown) => void
-  onReply: (raw: RpcResponse, params: unknown) => void
+  request: (params: unknown) => {
+    options: SendRequestOptions
+    onReply: (raw: RpcResponse) => void
+  }
 }
 
 const desktopCatalogRequest = async (
@@ -98,12 +101,12 @@ const desktopCatalogRequest = async (
   hosted?: HostedLegacyRead
 ): ReturnType<WorktreeCatalogRequest> => {
   const params = { limit: WORKTREE_PS_FULL_LIMIT, ...snapshot }
-  const readOptions = hosted ? { ...options, beforeSend: () => hosted.beforeSend(params) } : options
-  hosted?.beforeSend(params)
+  const hostedRequest = hosted?.request(params)
+  const readOptions = hostedRequest?.options ?? options
   const reply = readOptions
     ? await worktreeCatalogRead.request(client, params, readOptions)
     : await worktreeCatalogRead.request(client, params)
-  hosted?.onReply(reply, params)
+  hostedRequest?.onReply(reply)
   const catalog = worktreeCatalogRead.interpret(reply)
   if (catalog.accepted) {
     return { accepted: true, value: catalog.value }
@@ -277,16 +280,6 @@ function applyWorktreeCatalogAdmission(
   return worktrees && { snapshotId: admission.snapshotId, worktrees }
 }
 
-/** A catalog read refused by the host, or a reply no catalog can be built from; `code` is shown verbatim (STA-3123). */
-export class WorktreeCatalogReadError extends Error {
-  constructor(
-    readonly code: string,
-    readonly retryable?: boolean
-  ) {
-    super(`worktree catalog read failed: ${code}`)
-  }
-}
-
 /**
  * Reads the desktop catalog on top of the one the caller holds: an unchanged reply returns `held`
  * itself, a delta rebuilds from its rows, and a delta that can't be rebuilt asks once in full.
@@ -319,7 +312,7 @@ export async function readWorktreeCatalogSnapshot(
         ? { ...next, listing: legacyWorktreeListing(catalog.value, next.worktrees.length) }
         : next
     }
-    if (admission.kind !== 'delta') {
+    if (hosted ? base === null : admission.kind !== 'delta') {
       break
     }
     base = null

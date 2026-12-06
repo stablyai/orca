@@ -23,7 +23,11 @@ export function readMobileStagedReply(
   code: string = RUNTIME_RPC_REPLY_STAGED_CODE
 ): RpcResponse | Promise<RpcResponse> {
   // Other replies pass straight through, with no extra promise.
-  if (response.ok || response.error.code !== code) {
+  if (
+    response.ok ||
+    response.error.code !== code ||
+    (code === RUNTIME_RPC_REPLY_STAGED_CODE && options?.returnWorktreeCatalogStage)
+  ) {
     return response
   }
   return readStagedParts(response, session, options, code)

@@ -11,6 +11,16 @@ export type RpcRequestBudget = {
 
 export const RPC_REQUEST_MIN_ACK_MS = 1_000
 
+export function rpcRequestDeadline(method: string): Error & { code: 'request_timeout' } {
+  return Object.assign(new Error(`Request timed out: ${method}`), {
+    code: 'request_timeout' as const
+  })
+}
+
+export function isRpcRequestDeadline(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'request_timeout'
+}
+
 export function openRpcRequestBudget(
   options?: RpcRequestBudgetOptions,
   now = Date.now()

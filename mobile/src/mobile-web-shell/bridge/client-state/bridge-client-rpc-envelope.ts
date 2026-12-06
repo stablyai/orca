@@ -38,16 +38,25 @@ export function readBridgeRequestFrameOptions(
   requestOptions: SendRequestOptions | undefined,
   hasGrant: HasGrant
 ): {
-  options?: Omit<SendRequestOptions, 'envelope' | 'signal' | 'beforeSend'>
+  options?: Omit<SendRequestOptions, 'envelope' | 'signal' | 'beforeSend' | 'onWorktreeCatalogHop'>
   envelope?: RpcEnvelopeFields
 } {
   if (requestOptions === undefined) {
     return {}
   }
-  const { envelope: fields, signal: _signal, beforeSend: _beforeSend, ...options } = requestOptions
+  const {
+    envelope: fields,
+    signal: _signal,
+    beforeSend: _beforeSend,
+    onWorktreeCatalogHop: _onWorktreeCatalogHop,
+    ...options
+  } = requestOptions
   const envelope = readBridgeRpcEnvelope(fields, hasGrant)
   return {
-    ...((fields !== undefined || _signal !== undefined || _beforeSend !== undefined) &&
+    ...((fields !== undefined ||
+      _signal !== undefined ||
+      _beforeSend !== undefined ||
+      _onWorktreeCatalogHop !== undefined) &&
     Object.keys(options).length === 0
       ? {}
       : { options }),

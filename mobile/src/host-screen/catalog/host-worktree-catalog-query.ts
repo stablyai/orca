@@ -9,8 +9,10 @@ import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { readHostedWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-page-read'
+import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
 import { hostWorktreeCatalogLoad } from './host-worktree-catalog-load'
 import {
   decideHostWorktreeCatalogRecord,
@@ -63,7 +65,7 @@ export function withoutAgentState(row: Worktree): Worktree {
   return rest
 }
 
-const hostedHostWorktreeCatalogQuery = defineHostQuery<
+export const hostedHostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
   WorktreeCatalogSnapshot
 >({
@@ -73,12 +75,16 @@ const hostedHostWorktreeCatalogQuery = defineHostQuery<
     if (!readViewBase(client).getShellHostStatus) {
       return readWorktreeCatalogSnapshot(client, held, { signal: read.signal })
     }
-    const load = hostWorktreeCatalogLoad(client, read.hostId).start(read.signal)
+    const load = hostWorktreeCatalogLoad(client, read.hostId).start(
+      pageConnectionStamp(client),
+      read.signal
+    )
     let admitted = false
     let failure: unknown
     try {
       const snapshot = await readHostedWorktreeCatalogSnapshot(client, held, read.signal, {
         scope: JSON.stringify([read.hostId, target, 'host-list']),
+        onAttempt: load.beginAttempt,
         onFirstPage: held ? undefined : load.paint
       })
       admitted = !read.signal?.aborted
@@ -97,15 +103,15 @@ const hostedHostWorktreeCatalogQuery = defineHostQuery<
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
-  refetchOnWindowFocus: true,
+  refetchOnWindowFocus: (query) => !isTerminalWorktreePageBound(query.state.error),
   // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
   signal: {
     events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
-    floorMs: HOST_LIST_POLL_MS
+    floorMs: HOST_LIST_POLL_MS,
+    canRefetch: (error) => !isTerminalWorktreePageBound(error)
   },
   persist: {
     version: 2,
-    supersedesVersion: 1,
     dataSchema: z
       .strictObject({
         snapshotId: z.null(),
@@ -131,7 +137,7 @@ const hostedHostWorktreeCatalogQuery = defineHostQuery<
   }
 })
 
-const nativeHostWorktreeCatalogQuery = defineHostQuery<
+export const nativeHostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
   WorktreeCatalogSnapshot
 >({
@@ -139,6 +145,11 @@ const nativeHostWorktreeCatalogQuery = defineHostQuery<
   abortable: undefined,
   retry: undefined,
   structuralSharing: undefined,
+  refetchOnWindowFocus: true,
+  signal: {
+    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
+    floorMs: HOST_LIST_POLL_MS
+  },
   fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
   persist: {
     version: 1,

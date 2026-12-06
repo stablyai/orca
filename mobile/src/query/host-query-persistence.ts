@@ -25,7 +25,6 @@ export type HostQueryPersist<TData> = {
   // Drops what must never paint from disk, such as live agent attention (K1), before the write.
   strip?: (data: TData) => TData
   fenced?: (data: TData) => FencedQueryDecision<TData>
-  supersedesVersion?: number
 }
 
 /** A family as persistence sees it: its name and storage rules. */
@@ -207,9 +206,6 @@ export function createHostQueryPersistence(
     if (pending) {
       return pending
     }
-    if (persist.supersedesVersion !== undefined) {
-      fenced.retire(`q1|${family}@${persist.supersedesVersion}-${queryHash}`)
-    }
     const install = (record: PersistedQuery) => {
       if (queryClient.getQueryData(queryKey) === undefined) {
         const { data, dataUpdatedAt } = record.state
@@ -297,9 +293,6 @@ export function createHostQueryPersistence(
     const family = familyOf(query.queryKey)
     const at = query.state.dataUpdatedAt
     if (family !== null && persist.fenced) {
-      if (persist.supersedesVersion !== undefined) {
-        fenced.retire(`q1|${family}@${persist.supersedesVersion}-${query.queryHash}`)
-      }
       fenced.persist(`${familyPrefix(family, persist)}-${query.queryHash}`, query, persist.fenced)
       return
     }

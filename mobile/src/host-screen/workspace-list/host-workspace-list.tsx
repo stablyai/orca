@@ -144,7 +144,7 @@ export function HostWorkspaceList({
   const catalogNotice = useHostCatalogNotice({
     owner: catalog.hosted && !refused && !controller.feed ? hostId : undefined,
     display,
-    failure: state.catalogError,
+    failure: display.failure ?? null,
     dependencies,
     hostLabelById: state.hostLabelById,
     hostName: state.hostName

@@ -49,7 +49,11 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
       ),
     [sections]
   )
-  const complete = !feed && worktreeDisplayComplete(display) && dependencies.mismatched.size === 0
+  const complete =
+    !feed &&
+    worktreeDisplayComplete(display) &&
+    dependencies.repoProofReady &&
+    dependencies.mismatched.size === 0
   const noFilterMatches =
     (state.search !== '' || controller.activeFilterCount > 0) && display.rows.length > 0
   const listStateInput: HostWorkspaceListStateInput = {
@@ -58,7 +62,7 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
     worktreesLoaded: worktreeDisplayAdmitted(display),
     displayCount: catalog.hosted ? visibleWorkspaceRows : controller.displayWorktrees.length,
     sectionCount: catalog.hosted ? visibleWorkspaceRows : sections.length,
-    catalogError: state.catalogError?.code ?? null,
+    catalogError: display.failure?.code ?? null,
     fetching: catalog.hosted ? catalog.phase === 'loading' : undefined,
     allowEmpty: catalog.hosted
       ? complete && (worktreeDisplayEmpty(display) || noFilterMatches)

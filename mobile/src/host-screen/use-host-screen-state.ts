@@ -18,17 +18,17 @@ import {
 } from '../worktree/execution-hosts/server-workspaces'
 import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
 import { cachedHostWorktrees } from './catalog/host-list-queries'
-import type { HostCatalogFailure, HostWorktreeDisplay } from './catalog/host-worktree-display'
+import type { HostWorktreeDisplay } from './catalog/host-worktree-display'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
-const UNANSWERED_DESKTOP_REPOS: { rows: readonly SectionRepo[]; answered: boolean } = {
-  rows: [],
-  answered: false
+const UNANSWERED_DESKTOP_REPOS: { rows: readonly SectionRepo[]; authority?: string } = {
+  rows: []
 }
 
 export function useHostScreenState(
   hostId: string | undefined,
-  storedHost: HostProfile | null = null
+  storedHost: HostProfile | null = null,
+  repoAuthority?: string
 ) {
   const queryClient = useQueryClient()
   // The rows this world last read for the host, so a reopened list paints them in its first frame.
@@ -45,8 +45,6 @@ export function useHostScreenState(
       return current.rows === rows ? current : { ...current, rows }
     })
   }, [])
-  // Retain catalog failure codes so broken hosts do not render as empty; clear on success (STA-3123).
-  const [catalogError, setCatalogError] = useState<HostCatalogFailure | null>(null)
   // Highlight local navigation immediately instead of waiting for the next poll.
   const [optimisticActiveWorktreeIdentity, setOptimisticActiveWorktreeIdentity] = useState<
     string | null
@@ -97,14 +95,12 @@ export function useHostScreenState(
     setCatalogHostId(hostId)
     setWorktreeDisplay({ rows, source: 'restored' })
     setLastKnownWorktrees(rows)
-    setCatalogError(null)
     setDesktopRepoCatalog(UNANSWERED_DESKTOP_REPOS)
     setServerWorkspaces(NO_SERVER_WORKSPACES)
   }
 
   return {
     actionTarget,
-    catalogError,
     clientRef,
     confirmDelete,
     confirmRemoveHost,
@@ -122,12 +118,14 @@ export function useHostScreenState(
     repoHostIdByRepoId,
     servedProjectSections,
     desktopRepos: desktopRepoCatalog.rows,
-    answeredDesktopRepos: desktopRepoCatalog.answered ? desktopRepoCatalog.rows : undefined,
+    answeredDesktopRepos:
+      repoAuthority && desktopRepoCatalog.authority === repoAuthority
+        ? desktopRepoCatalog.rows
+        : undefined,
     search,
     serverNotice,
     serverWorkspaces,
     setActionTarget,
-    setCatalogError,
     setConfirmDelete,
     setConfirmRemoveHost,
     setHostProjectGroups,

@@ -54,16 +54,20 @@ export function legacyWorktreeListing(result: unknown, enumerated: number): Host
     mode: 'legacy',
     enumerated,
     totalCount,
-    truncated: listing?.truncated === true || totalCount > enumerated,
+    truncated:
+      listing?.truncated === true ||
+      (listing?.totalCount !== undefined && listing.totalCount !== enumerated),
     hostScope: listing?.hostScope
   }
 }
 
-/** Relay servers have their own listing, so desktop relay omissions do not certify or mask its rows. */
+/** The legacy scope lists rowless hosts as omitted, even for a complete reply. */
 export function legacyListingOmissions(listing: HostedWorktreeListing): readonly string[] {
   return (
-    listing.hostScope?.omittedHostIds.filter(
-      (hostId) => hostId === 'local' || hostId.startsWith('ssh:')
-    ) ?? []
+    (listing.truncated &&
+      listing.hostScope?.omittedHostIds.filter(
+        (hostId) => hostId === 'local' || hostId.startsWith('ssh:')
+      )) ||
+    []
   )
 }

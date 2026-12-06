@@ -20,7 +20,7 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRowSchema } from './worktree-catalog-reply-schema'
-import { WorktreeCatalogReadError } from './worktree-catalog-snapshot-client'
+import { WorktreeCatalogReadError } from './worktree-catalog-read-error'
 import {
   hostedWorktreeCoverageSchema,
   listingHostScopeSchema

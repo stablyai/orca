@@ -1,6 +1,6 @@
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -13,6 +13,9 @@ import {
 import type { HostSidebarFeedTriggers } from '../sidebar-feed/host-sidebar-feed-connection'
 import { retainLiveSleptWorktreeIdentities } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { useDisplayedWorktreeCatalog } from './use-displayed-worktree-catalog'
+import type { WorktreeCatalogModalAnswer } from './host-worktree-display'
+import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
+import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
 import { hostWorktreeCatalogLoad, useHostWorktreeCatalogLoad } from './host-worktree-catalog-load'
 import type { HostScreenState } from '../use-host-screen-state'
 import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
@@ -79,6 +82,11 @@ export function useHostWorktreeCatalog(args: {
   const host = { hostId: hostId ?? '', client }
   // The host's sidebar feed replaces the poll: its notices say when a row changed.
   const pollMs = sidebarFeed ? false : HOST_LIST_POLL_MS
+  const load = useHostWorktreeCatalogLoad(client, hostId ?? '')
+  const terminalAtConnection =
+    !!client &&
+    load.failure?.connection === pageConnectionStamp(client) &&
+    isTerminalWorktreePageBound(load.failure.error)
   const catalog = useHostQuery(
     hostWorktreeCatalogQuery,
     host,
@@ -87,8 +95,9 @@ export function useHostWorktreeCatalog(args: {
     {
       enabled: !!hostId,
       subscribed,
-      refetchInterval:
-        pollMs && hostCapabilities.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
+      refetchInterval: terminalAtConnection
+        ? false
+        : pollMs && hostCapabilities.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
           ? HOST_LIST_BACKSTOP_POLL_MS
           : pollMs
     }
@@ -115,9 +124,21 @@ export function useHostWorktreeCatalog(args: {
     { enabled: !!hostId && relays, subscribed, refetchInterval: pollMs }
   )
 
-  // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
-  const [modalAnswer, setModalAnswer] = useState<{ hostId: string; updateCount: number }>()
-  const load = useHostWorktreeCatalogLoad(client, hostId ?? '')
+  // Only the still-open sheet can authorize its own refresh to replace the held display.
+  const [modal, setModal] = useState<{
+    hostId: string | undefined
+    open: boolean
+    token: symbol
+    answer?: WorktreeCatalogModalAnswer
+  }>(() => ({ hostId, open: state.showNewWorktree, token: Symbol() }))
+  if (modal.hostId !== hostId || modal.open !== state.showNewWorktree) {
+    setModal({ hostId, open: state.showNewWorktree, token: Symbol() })
+  }
+  const { token: modalToken, answer: modalAnswer } = modal
+  const modalTokenRef = useRef(modalToken)
+  useLayoutEffect(() => {
+    modalTokenRef.current = modalToken
+  }, [modalToken])
   const mountAdmitted = useDisplayedWorktreeCatalog({
     catalog,
     client,
@@ -153,19 +174,34 @@ export function useHostWorktreeCatalog(args: {
         return
       }
       if (options.allowDuringModal) {
+        const ownerToken = modalTokenRef.current
         const match = { queryKey: query.queryKey, exact: true }
         await queryClient.cancelQueries(match)
-        const before = query.state.dataUpdateCount
-        await queryClient.refetchQueries({ ...match, type: 'active' })
-        if (query.state.status === 'success' && query.state.dataUpdateCount > before) {
-          setModalAnswer({ hostId, updateCount: query.state.dataUpdateCount })
+        const connection = client ? pageConnectionStamp(client) : undefined
+        const before = query.state
+        const clearIntent = client && hostWorktreeCatalogLoad(client, hostId).requestIntent('retry')
+        try {
+          await queryClient.refetchQueries({ ...match, type: 'active' })
+        } finally {
+          clearIntent?.()
+        }
+        const { dataUpdateCount, errorUpdateCount } = query.state
+        if (
+          clientRef.current === client &&
+          (!client || pageConnectionStamp(client) === connection) &&
+          (dataUpdateCount > before.dataUpdateCount || errorUpdateCount > before.errorUpdateCount)
+        ) {
+          const answer = { hostId, connection, dataUpdateCount, errorUpdateCount }
+          setModal((current) =>
+            current.open && current.token === ownerToken ? { ...current, answer } : current
+          )
         }
         return
       }
       // After any read in flight: it may predate the change this read is for.
       refetchHostQueryAfterInFlight(queryClient, query)
     },
-    [hostId, queryClient]
+    [client, clientRef, hostId, queryClient]
   )
 
   const startWorktreeRefresh = useCallback(() => {
