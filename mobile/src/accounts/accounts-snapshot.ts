@@ -114,6 +114,7 @@ const AntigravityAccountUsageSchema = z
   .object({
     accountId: AccountIdSchema,
     email: z.string().nullable(),
+    displayName: z.string().optional(),
     active: z.boolean(),
     selected: z.boolean().optional(),
     rateLimits: ProviderRateLimitsSchema.nullable()
