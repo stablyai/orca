@@ -14,7 +14,8 @@ function resolve(
   })
 }
 
-const notFound = () => Promise.reject(new Error('selector_not_found'))
+// What the runtime's showRepo throws when no repo matches.
+const notFound = () => Promise.reject(new Error('repo_not_found'))
 
 describe('resolveWorkerWorktreeCreationTarget', () => {
   it('pins creation to the id the repo selector resolved to', async () => {
