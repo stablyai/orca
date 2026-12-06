@@ -141,6 +141,7 @@
     "build:keyboard-layout-macos": "node config/scripts/native-build/macos/build-keyboard-layout-macos.mjs",
     "build:process-footprint-macos": "node config/scripts/native-build/macos/build-process-footprint-macos.mjs",
     "build:socket-owner-macos": "node config/scripts/native-build/macos/build-socket-owner-macos.mjs",
+    "build:mic-active-status-macos": "node config/scripts/native-build/macos/build-mic-active-status-macos.mjs",
     "build:notification-status-macos": "node config/scripts/native-build/macos/build-notification-status-macos.mjs",
     "build:menu-bar-macos": "node config/scripts/native-build/macos/build-menu-bar-macos.mjs",
     "build:native": "node config/scripts/native-build/composition/build-native-for-platform.mjs",
