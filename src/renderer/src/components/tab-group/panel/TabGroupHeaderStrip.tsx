@@ -85,8 +85,6 @@ export function TabGroupHeaderStrip({
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
-      // A strip below the header row paints the pane color instead of the frame (main.css [data-split-tab-strip]).
-      data-split-tab-strip={isTopEdge ? undefined : ''}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >

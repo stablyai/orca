@@ -1852,35 +1852,6 @@ body[data-modal-overlay-open]
   --tab-dock-fill: var(--shell-frame);
 }
 
-/* A split group's strip sits inside the pane area, so it takes the pane color (--pane-header) rather than the
-   frame, and its selected pill mixes into that color. The pill tokens resolve at :root, so redeclare them here. */
-[data-shell-card] [data-split-tab-strip] {
-  background-color: var(--pane-header);
-  /* A theme's own active-tab color (mirrored as --theme-tab-active by document-theme.ts) wins over the mix. */
-  --tab-active: var(
-    --theme-tab-active,
-    color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--pane-header))
-  );
-  --strip-bg-unfocused-group: var(--pane-header);
-  --pill-active-bg-unfocused-group: color-mix(
-    in srgb,
-    var(--tab-active) var(--pill-active-unfocused-mix),
-    var(--pane-header)
-  );
-  --color-pill-active-bg: var(--tab-active);
-  --color-pill-active-bg-unfocused-group: var(--pill-active-bg-unfocused-group);
-}
-
-[data-shell-card] [data-split-tab-strip] .terminal-tab-strip > [data-active-tab-dock] {
-  --tab-dock-fill: var(--pane-header);
-}
-
-/* Window material and theme backgrounds paint header strips with the frame (above); a split strip keeps the pane
-   color so it matches its docked tab's backing. */
-:root:is([data-window-material], [data-theme-background]) [data-shell-card] [data-split-tab-strip] {
-  background-color: var(--pane-header);
-}
-
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
 :root:not([data-reduce-effects])
   body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
