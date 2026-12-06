@@ -190,6 +190,13 @@ export async function selectEndpointProfile(
     if (!profile.agents.includes(agent)) {
       throw new Error('That profile is not allowed for this agent')
     }
+    if (profile.protocol !== (agent === 'claude' ? 'anthropic' : 'openai')) {
+      throw new Error(
+        agent === 'claude'
+          ? 'Claude Code needs an Anthropic-compatible profile'
+          : 'Qwen Code needs an OpenAI-compatible profile'
+      )
+    }
   }
   const { [agent]: previous, ...others } = store.getSettings().activeEndpointProfileIds ?? {}
   store.updateSettings({

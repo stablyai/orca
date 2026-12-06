@@ -238,8 +238,118 @@ describe('endpoint profile launch env', () => {
       protocol: 'anthropic',
       baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic'
     })
-    await selectEndpointProfile({ agent: 'qwen-code', id: anthropic }, selection)
-    expect((await endpointProfileLaunchEnv('qwen-code', settings)).env).toEqual({})
+    await expect(
+      selectEndpointProfile({ agent: 'qwen-code', id: anthropic }, selection)
+    ).rejects.toThrow(/OpenAI-compatible/)
+    const openai = await addProfile({ agents: ['qwen-code', 'claude'] })
+    await expect(selectEndpointProfile({ agent: 'claude', id: openai }, selection)).rejects.toThrow(
+      /Anthropic-compatible/
+    )
+    // A selection saved before the protocol check still launches without the profile.
+    const stale = { activeEndpointProfileIds: { 'qwen-code': anthropic } }
+    const wrong = await endpointProfileLaunchEnv('qwen-code', stale)
+    expect(wrong.env).toEqual({})
+    expect(wrong.notice).toBeTruthy()
+  })
+
+  describe('Claude Code', () => {
+    const ANTHROPIC_URL = 'http://127.0.0.1:4000/anthropic'
+    const addClaude = (overrides: Record<string, unknown> = {}): Promise<string> =>
+      addProfile({
+        protocol: 'anthropic',
+        baseUrl: ANTHROPIC_URL,
+        agents: ['claude'],
+        ...overrides
+      })
+
+    it('sets the endpoint, token and models, and neutralises inherited credentials', async () => {
+      const id = await addClaude()
+      await updateEndpointProfile(
+        { id, allowAutomations: false, defaultModel: 'qwen3-max' },
+        selection
+      )
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+      const { env } = await endpointProfileLaunchEnv('claude', settings)
+      expect(env).toEqual({
+        ANTHROPIC_BASE_URL: ANTHROPIC_URL,
+        ANTHROPIC_AUTH_TOKEN: KEY,
+        ANTHROPIC_API_KEY: '',
+        CLAUDE_CODE_OAUTH_TOKEN: '',
+        CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+        API_TIMEOUT_MS: '600000',
+        ANTHROPIC_MODEL: 'qwen3-max',
+        ANTHROPIC_DEFAULT_SONNET_MODEL: 'qwen3-max',
+        ANTHROPIC_DEFAULT_OPUS_MODEL: 'qwen3-max',
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: 'qwen3-max'
+      })
+
+      const terminal: Record<string, string> = {
+        ANTHROPIC_API_KEY: 'sk-inherited',
+        CLAUDE_CODE_OAUTH_TOKEN: 'oauth-inherited',
+        PATH: '/bin'
+      }
+      await applyEndpointProfileEnvironment(terminal, { launchAgent: 'claude', settings })
+      expect(terminal.ANTHROPIC_API_KEY).toBe('')
+      expect(terminal.CLAUDE_CODE_OAUTH_TOKEN).toBe('')
+      expect(terminal.ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+      expect(terminal.PATH).toBe('/bin')
+
+      const other: Record<string, string> = { ANTHROPIC_API_KEY: 'sk-inherited' }
+      await applyEndpointProfileEnvironment(other, { launchAgent: 'codex', settings })
+      expect(other).toEqual({ ANTHROPIC_API_KEY: 'sk-inherited' })
+    })
+
+    it('sends no model variables until a default model is chosen', async () => {
+      const id = await addClaude()
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+      const { env, profile } = await endpointProfileLaunchEnv('claude', settings)
+      expect(Object.keys(env).some((key) => key.includes('MODEL'))).toBe(false)
+      expect(profile).toEqual({ id, models: ['qwen3-coder-plus', 'qwen3-max'] })
+    })
+
+    it('launches without the profile once it is cleared, removed, unsealable or not Anthropic', async () => {
+      const id = await addClaude()
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+      const stale = { activeEndpointProfileIds: { claude: id } }
+
+      sealable = false
+      const later = new Date('2100-01-01T00:00:00Z')
+      utimesSync(join(homeState.dir, '.orca', 'endpoint-profiles.enc'), later, later)
+      const locked = await endpointProfileLaunchEnv('claude', settings)
+      expect(locked.env).toEqual({})
+      expect(locked.notice).toBeTruthy()
+      expect(JSON.stringify(locked)).not.toContain(KEY)
+      sealable = true
+
+      await selectEndpointProfile({ agent: 'claude', id: null }, selection)
+      expect(await endpointProfileLaunchEnv('claude', settings)).toEqual({ env: {} })
+
+      const openai = await addProfile({ agents: ['claude'] })
+      const wrong = await endpointProfileLaunchEnv('claude', {
+        activeEndpointProfileIds: { claude: openai }
+      })
+      expect(wrong.env).toEqual({})
+      expect(wrong.notice).toBeTruthy()
+
+      await removeEndpointProfile({ id }, selection)
+      const removed = await endpointProfileLaunchEnv('claude', stale)
+      expect(removed.env).toEqual({})
+      expect(removed.notice).toBeTruthy()
+    })
+
+    it('skips automations and bots unless the profile allows them', async () => {
+      const id = await addClaude()
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+      expect(await endpointProfileLaunchEnv('claude', settings, { unattended: true })).toEqual({
+        env: {}
+      })
+      expect(await runUnattendedLaunch(() => endpointProfileLaunchEnv('claude', settings))).toEqual(
+        { env: {} }
+      )
+      await updateEndpointProfile({ id, allowAutomations: true }, selection)
+      const allowed = await runUnattendedLaunch(() => endpointProfileLaunchEnv('claude', settings))
+      expect(allowed.env.ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+    })
   })
 
   it('skips automations and bots unless the profile allows them', async () => {
