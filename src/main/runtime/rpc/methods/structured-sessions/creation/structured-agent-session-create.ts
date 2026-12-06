@@ -68,6 +68,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
   /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
   optionsMode?: 'replace-model-selection'
+  overlayAcquiredOptions?: true
   options?: Readonly<Record<string, string>>
   /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
   tabId?: string
@@ -137,11 +138,10 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
-    : Object.keys(args.options ?? {}).every((id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+    : args.overlayAcquiredOptions === true ||
+      Object.keys(args.options ?? {}).every((id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const picked = args.options
-    ? overlays
-      ? { ...resolved.options, ...args.options }
-      : { ...seededPermissionMode(resolved.options), ...args.options }
+    ? { ...(overlays ? resolved.options : seededPermissionMode(resolved.options)), ...args.options }
     : resolved.options
   return {
     host,
@@ -290,6 +290,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   agent: StructuredAgentId
   activate: boolean
   optionsMode?: 'replace-model-selection'
+  overlayAcquiredOptions?: true
   options?: Readonly<Record<string, string>>
   tabId?: string
   /** Create without starting the agent; its first message starts it. */

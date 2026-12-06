@@ -46,7 +46,7 @@ export function agentLaunchFolderWorkspaceCreator(
       launchSource,
       startupPaneKey: paneKey,
       startupLaunchPreferences: startupAgent
-        ? toAgentLaunchPreferences(options, startupAgent)
+        ? toAgentLaunchPreferences(options, startupAgent, { includeFastMode: true })
         : undefined,
       startupAccountEnv: accountEnv ? { ...accountEnv } : undefined,
       onWorkspaceCreated,

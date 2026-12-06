@@ -120,6 +120,9 @@ export function agentLaunchSurfaceFactory(
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        ...(partialChatSeed && !atRest && !seeded?.model && seeded?.fastMode !== undefined
+          ? { overlayAcquiredOptions: true as const }
+          : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
@@ -162,7 +165,7 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, { includeFastMode: true })
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
       const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart

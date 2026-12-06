@@ -14,7 +14,9 @@ import {
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  // The strict legacy LaunchPreferences RPC schema has no standalone fastMode field.
+  { includeFastMode = false } = {}
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
@@ -32,7 +34,7 @@ export function toAgentLaunchPreferences(
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {}),
-    ...(fastMode === 'true' || fastMode === 'false' ? { fastMode } : {})
+    ...(includeFastMode && (fastMode === 'true' || fastMode === 'false') ? { fastMode } : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined
 }
