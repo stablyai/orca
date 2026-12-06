@@ -211,6 +211,12 @@ describe('automatic naming of a hand-off chat', () => {
     })
     const reads: ((prompt: string) => void)[] = []
     const generatedFrom: string[] = []
+    let beganGenerating: (() => void) | undefined
+    let finishGenerating: ((result: StructuredChatNameGeneration) => void) | undefined
+    const generating = new Promise<void>((resolve) => (beganGenerating = resolve))
+    const generation = new Promise<StructuredChatNameGeneration>(
+      (resolve) => (finishGenerating = resolve)
+    )
     const naming = createStructuredChatNamingHandler({
       getStore: () => ({
         getRecord: (id) => (id === SESSION ? record : null),
@@ -232,7 +238,8 @@ describe('automatic naming of a hand-off chat', () => {
       workerTaskTitle: () => null,
       generate: async (_record, prompt) => {
         generatedFrom.push(prompt)
-        return { name: 'Generated' }
+        beganGenerating?.()
+        return generation
       },
       onNamed: () => {},
       logger: createStructuredAgentSessionLogger(),
@@ -241,9 +248,11 @@ describe('automatic naming of a hand-off chat', () => {
     const reset = naming.setUserName(SESSION, '', 'release')
     await Promise.resolve()
     expect(naming.regenerate(SESSION)).toBe(true)
+    reads[1]?.(submitted)
+    await generating
     reads[0]?.(submitted)
     await reset
-    reads[1]?.(submitted)
+    finishGenerating?.({ name: 'Generated' })
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect({ name: record.conversationName, generatedFrom }).toEqual({

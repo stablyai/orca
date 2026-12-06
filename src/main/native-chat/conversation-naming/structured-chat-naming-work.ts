@@ -82,8 +82,10 @@ export function createStructuredChatNamingWork(deps: {
     },
     rebaseDesiredRecord(previous: AgentSessionRecord, record: AgentSessionRecord) {
       const job = jobs.get(previous.sessionId)
-      if (job?.desired?.record === previous) {
-        job.desired.record = record
+      for (const request of [job?.desired, job?.executing]) {
+        if (request?.record === previous) {
+          request.record = record
+        }
       }
       deps.changed(record)
     },
