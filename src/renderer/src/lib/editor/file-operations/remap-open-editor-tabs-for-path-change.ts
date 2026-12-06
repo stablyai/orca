@@ -91,7 +91,7 @@ function splitAbsolutePath(path: string): { prefix: string; segments: string[] }
 }
 
 // Reconstruct the original-case relative suffix: equivalent UNC aliases/duplicate separators have different raw lengths, so slicing fromPath.length fabricates paths. Preserve POSIX backslashes and emit destination flavor.
-function computeMovedPath(fromPath: string, toPath: string, filePath: string): string {
+export function computeMovedPath(fromPath: string, toPath: string, filePath: string): string {
   const suffix = relativePathInsideRoot(fromPath, filePath)
   if (suffix === null) {
     // Selection already matched, so this is unreachable; degrade to the raw splice.
@@ -183,6 +183,7 @@ export function remapOpenEditorTabsForPathChange({
   worktreePath,
   worktreeId,
   owner,
+  fileIds,
   moveOperationId
 }: {
   fromPath: string
@@ -191,6 +192,7 @@ export function remapOpenEditorTabsForPathChange({
   worktreeId?: string
   /** The host the rename ran on; only tabs whose own owner it is are retargeted. */
   owner: EditorMoveOwner
+  fileIds?: ReadonlySet<string>
   /** Passed by the move coordinator so dirty destinations get a content-verify
    * gate + provenance installed atomically with the re-home. */
   moveOperationId?: string
@@ -199,7 +201,8 @@ export function remapOpenEditorTabsForPathChange({
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
   const filesToMove = state.openFiles.filter(
     (file) =>
-      isPathInsideOrEqual(fromPath, file.filePath) && isOpenFileOnMoveOwner(state, file, owner)
+      isPathInsideOrEqual(fromPath, file.filePath) &&
+      (fileIds ? fileIds.has(file.id) : isOpenFileOnMoveOwner(state, file, owner))
   )
   if (filesToMove.length === 0) {
     return { ok: true }

@@ -21,6 +21,10 @@ import {
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  useLocateMovedFolder,
+  type MovedFolderTarget
+} from '@/lib/workspace/paths/use-locate-moved-folder'
 
 export function TerminalErrorToast({
   error,
@@ -32,7 +36,9 @@ export function TerminalErrorToast({
   onRestoreTerminalFocus,
   onOpenNewTerminal,
   onClosePane,
-  onConnectHost
+  onConnectHost,
+  movedFolder = null,
+  onFolderLocated
 }: {
   error: string
   agentId?: string | null
@@ -48,6 +54,8 @@ export function TerminalErrorToast({
   onClosePane?: () => void
   /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
   onConnectHost?: () => Promise<boolean>
+  movedFolder?: MovedFolderTarget | null
+  onFolderLocated?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   // An SSH host state (reconnecting, or waiting for the user to sign in), not a bug to report.
@@ -69,6 +77,8 @@ export function TerminalErrorToast({
     !isFolderWorkspacePathOnlyError(error) &&
     !isWslDistroHoldText(error)
   const humanizedError = humanizeTerminalError(error, agentId, t)
+  const locateFolder = useLocateMovedFolder(movedFolder, onFolderLocated)
+  const showLocateFolder = locateFolder.staleStatus !== null
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
@@ -209,11 +219,17 @@ export function TerminalErrorToast({
             )}
           </p>
         ) : null}
-        {showDaemonRestart ||
+        {showLocateFolder ||
+        showDaemonRestart ||
         onConnectHost ||
         (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
+            {showLocateFolder ? (
+              <Button size="sm" disabled={locateFolder.locating} onClick={locateFolder.locate}>
+                {t('settings.repository.locateFolder', 'Locate folder…')}
+              </Button>
+            ) : null}
             {onConnectHost ? (
               <Button
                 size="sm"

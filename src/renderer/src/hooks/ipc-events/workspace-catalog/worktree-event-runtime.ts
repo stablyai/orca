@@ -15,13 +15,17 @@ import {
   hasHostRowsForSortOrders,
   patchWorktreeSortOrderBatch
 } from '../../../store/slices/worktrees/listing/worktree-sort-order-patch'
-import { createWorktreeSortOrderPublicationBatch } from './worktree-sort-order-publication-batch'
-import { buildRuntimeClientEventEnvironmentKey } from '../runtime-events/runtime-environment-subscription-selection'
+import {
+  createWorktreeSortOrderPublicationBatch,
+  runtimeSortOrderFence
+} from './worktree-sort-order-publication-batch'
 import { useAppStore } from '../../../store/index'
+import { migrateWorktreeIdentityWithOpenEditors } from '@/lib/editor/file-operations/move-open-editors-with-workspace'
 import {
   captureWorkspaceSelection,
   isWorkspaceSelected,
-  restoreWorkspaceSelection
+  restoreWorkspaceSelection,
+  type WorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
 import {
   invalidateRemoteWorktreeLineage,
@@ -37,11 +41,6 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 const WORKTREE_RENAME_PURGE_GRACE_MS = 20_000
-
-// Why the subscription key: it changes on reconnect, re-pair and event-stream replay invalidation.
-function runtimeSortOrderFence(environmentId: string): string {
-  return buildRuntimeClientEventEnvironmentKey([environmentId])
-}
 
 function getAuthoritativeDetectedWorktreeIds(state: AppState, repoId: string): Set<string> | null {
   const detected = selectDetectedWorktreesByRepo(state)[repoId]
@@ -74,6 +73,7 @@ export function createWorktreeEventRuntime(
   const sortOrderBatch = createWorktreeSortOrderPublicationBatch((patches) =>
     useAppStore.setState((s) => patchWorktreeSortOrderBatch(s, patches))
   )
+  let activeRename: { renamed: object; selection: WorkspaceSelection } | undefined
   const handleWorktreesChanged = async (
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },
@@ -127,35 +127,6 @@ export function createWorktreeEventRuntime(
     }
     const localRefreshStartedWithRuntime =
       options?.forceLocalOwner === true && isRuntimeEnvironmentActive()
-    // Capture activation before migration, then rekey maps before deletion diff so renames retain state.
-    const renamedWasActive =
-      renamed != null && useAppStore.getState().activeWorktreeId === renamed.oldWorktreeId
-    const selectionBeforeRename = captureWorkspaceSelection(useAppStore.getState())
-    if (renamed) {
-      const owners = new Set(
-        useAppStore
-          .getState()
-          .repos.filter(
-            (repo) =>
-              repo.id === repoId &&
-              (!options?.forceLocalOwner || !getRepoExecutionHostId(repo).startsWith('runtime:'))
-          )
-          .map(getRepoExecutionHostId)
-      )
-      const owner = options?.executionHostId ?? (owners.size === 1 ? [...owners][0] : undefined)
-      if (owner) {
-        transitionLaunchDrafts((source) =>
-          source.executionHostId === owner && source.workspaceId === renamed.oldWorktreeId
-            ? { executionHostId: owner, workspaceId: renamed.newWorktreeId }
-            : undefined
-        )
-      }
-      // Shield both ids from the deletion diff across the rename's event burst — the worktree list lags the on-disk move.
-      const expiry = Date.now() + WORKTREE_RENAME_PURGE_GRACE_MS
-      recentlyRenamedWorktreeIdExpiry.set(renamed.oldWorktreeId, expiry)
-      recentlyRenamedWorktreeIdExpiry.set(renamed.newWorktreeId, expiry)
-      useAppStore.getState().migrateWorktreeIdentity(renamed.oldWorktreeId, renamed.newWorktreeId)
-    }
     // Diff around refetch to purge externally deleted worktree state and prevent zombie PTY entries.
     const state = useAppStore.getState()
     const before =
@@ -192,12 +163,9 @@ export function createWorktreeEventRuntime(
         )
     }
     // ID changes unmount active panes; reactivate so tab reconciliation restores them immediately.
-    if (renamedWasActive && renamed) {
-      const renamedSelection = { ...selectionBeforeRename, worktreeId: renamed.newWorktreeId }
-      // Why only if unchanged: a workspace or twin copy picked during the refresh is the user's.
-      if (isWorkspaceSelected(useAppStore.getState(), renamedSelection)) {
-        restoreWorkspaceSelection(useAppStore.getState(), renamedSelection)
-      }
+    const selectionAtRename = renamed && activeRename?.renamed === renamed && activeRename.selection
+    if (selectionAtRename && isWorkspaceSelected(useAppStore.getState(), selectionAtRename)) {
+      restoreWorkspaceSelection(useAppStore.getState(), selectionAtRename)
     }
     // Prune rename grace before early returns so local/non-authoritative events cannot leak entries indefinitely.
     const now = Date.now()
@@ -256,6 +224,38 @@ export function createWorktreeEventRuntime(
     enqueue(event) {
       if (disposed) {
         return
+      }
+      const { repoId, renamed } = event
+      if (renamed) {
+        // Why at receipt: one move renames several ids and the first refetch lists them all; a still-queued id would read as deleted.
+        const state = useAppStore.getState()
+        if (state.activeWorktreeId === renamed.oldWorktreeId) {
+          activeRename = {
+            renamed,
+            selection: { ...captureWorkspaceSelection(state), worktreeId: renamed.newWorktreeId }
+          }
+        }
+        const owners = new Set(
+          state.repos
+            .filter(
+              (repo) =>
+                repo.id === repoId &&
+                (!event.forceLocalOwner || !getRepoExecutionHostId(repo).startsWith('runtime:'))
+            )
+            .map(getRepoExecutionHostId)
+        )
+        const draftOwner = event.executionHostId ?? (owners.size === 1 ? [...owners][0] : undefined)
+        if (draftOwner) {
+          transitionLaunchDrafts((source) =>
+            source.executionHostId === draftOwner && source.workspaceId === renamed.oldWorktreeId
+              ? { executionHostId: draftOwner, workspaceId: renamed.newWorktreeId }
+              : undefined
+          )
+        }
+        const expiry = Date.now() + WORKTREE_RENAME_PURGE_GRACE_MS
+        recentlyRenamedWorktreeIdExpiry.set(renamed.oldWorktreeId, expiry)
+        recentlyRenamedWorktreeIdExpiry.set(renamed.newWorktreeId, expiry)
+        migrateWorktreeIdentityWithOpenEditors(renamed, event.executionHostId)
       }
       const owner = parseExecutionHostId(event.executionHostId)
       if (owner?.kind === 'runtime' && (event.sortOrderOnly !== true || event.renamed)) {

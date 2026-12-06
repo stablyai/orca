@@ -3,6 +3,7 @@ import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
@@ -10,6 +11,7 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Project } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import { RepositoryLocateFolderAction } from '../repository/RepositoryLocateFolderAction'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import {
   getSettingsEntryHostSelection,
@@ -125,7 +127,17 @@ export function renderProjectSettingsSections(
                 <span>{projectTitle}</span>
               </>
             }
-            description={formatProjectHeaderSummary(project, repo, t)}
+            description={
+              <>
+                {formatProjectHeaderSummary(project, repo, t)}
+                {view.isSectionMounted(repoSectionId) &&
+                isFolderRepo(repo) &&
+                isRepoOnCatalogHost(repo) &&
+                selectedSetup ? (
+                  <RepositoryLocateFolderAction repo={repo} setupId={selectedSetup.id} />
+                ) : null}
+              </>
+            }
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
             {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (

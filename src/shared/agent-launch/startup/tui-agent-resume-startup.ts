@@ -20,6 +20,7 @@ import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-r
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
+import { rebaseCwdFromPriorWorkspaceRoot } from './moved-workspace-cwd'
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -38,6 +39,7 @@ export function buildAgentResumeStartupPlan(args: {
   resumeInLaunchCwd?: boolean
   /** Folder the resume shell starts in; an agent recorded elsewhere is resumed from its own folder (#16960). */
   launchCwd?: string | null
+  priorWorktreeIds?: readonly string[]
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
@@ -49,9 +51,14 @@ export function buildAgentResumeStartupPlan(args: {
   if (!resumeArgv) {
     return null
   }
+  const recordedCwd = args.providerSession.cwd
+  const movedCwd =
+    recordedCwd && args.launchCwd
+      ? rebaseCwdFromPriorWorkspaceRoot(recordedCwd, args.launchCwd, args.priorWorktreeIds)
+      : null
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
   const argv =
-    args.agent === 'codex' && args.resumeInLaunchCwd
+    args.agent === 'codex' && (args.resumeInLaunchCwd || movedCwd)
       ? [resumeArgv[0], '-c', 'tui.resume_cwd=current', ...resumeArgv.slice(1)]
       : resumeArgv
   const shell = resolveStartupShell(args.platform, args.shell)
@@ -100,9 +107,12 @@ export function buildAgentResumeStartupPlan(args: {
     : baseCommand.command
   const resumeCommand = buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
-  const agentCwd = args.providerSession.cwd
+  const agentCwd = movedCwd ?? recordedCwd
   const launchCommand =
-    agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
+    agentCwd &&
+    args.launchCwd &&
+    !args.resumeInLaunchCwd &&
+    (movedCwd || !isSameFolder(agentCwd, args.launchCwd))
       ? buildAiVaultResumeShellCommand({
           resumeCommand,
           cwd: agentCwd,

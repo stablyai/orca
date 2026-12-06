@@ -3,29 +3,61 @@ import type {
   BrowserWorkspace
 } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { remapBrowserPageDocLocation } from '../../../shared/browser/workspaces/browser-page-doc-location'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { rebaseFileUriInsideRoot } from '../../../shared/file-links/file-uri-path'
+import {
+  normalizeRuntimePathForLocalPlatform,
+  rebasePathInsideRoot
+} from '../../../shared/file-access/cross-platform-path'
+import { moveEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
+import { moveSourceFrontmatterVisibility } from './worktree-identity-frontmatter-migration'
+
+function pathKeysThatStay(
+  paths: string[],
+  movedPath: (path: string) => string,
+  pathKey: (path: string) => string
+): Set<string> {
+  const kept = new Set(paths.filter((path) => movedPath(path) === path).map(pathKey))
+  const isNewlyBlocked = (path: string): boolean =>
+    movedPath(path) !== path && kept.has(pathKey(movedPath(path))) && !kept.has(pathKey(path))
+  let newlyKept: string[]
+  do {
+    newlyKept = paths.filter(isNewlyBlocked)
+    newlyKept.forEach((path) => kept.add(pathKey(path)))
+  } while (newlyKept.length > 0)
+  return kept
+}
 
 /** A new session with the worktree moved, or null; published sessions are never edited. */
 export function migrateWorkspaceSessionWorktreeIdentity(
   session: WorkspaceSessionState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  moveFolderPaths = false
 ): WorkspaceSessionState | null {
   const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
   const oldWorktreePath = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
+  const movedFromPath = moveFolderPaths ? oldWorktreePath : undefined
   const newWorktreePath = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
   const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T => {
-    const renamedValue = withNewWorktreeId(value)
+    const url =
+      value.worktreeId === oldWorktreeId
+        ? rebaseFileUriInsideRoot(value.url, movedFromPath, newWorktreePath)
+        : null
+    const renamedValue = url ? { ...withNewWorktreeId(value), url } : withNewWorktreeId(value)
     return value.docLocation?.worktreeId === oldWorktreeId
       ? {
           ...renamedValue,
@@ -39,6 +71,28 @@ export function migrateWorkspaceSessionWorktreeIdentity(
         }
       : renamedValue
   }
+  const movedPath = (path: string): string =>
+    (movedFromPath && newWorktreePath
+      ? rebasePathInsideRoot(path, movedFromPath, newWorktreePath)
+      : null) ?? path
+  const isRemoteFile = (file: PersistedOpenFile): boolean =>
+    Boolean(file.runtimeEnvironmentId?.trim() || file.externalSshTargetId)
+  const pathKey = (path: string): string =>
+    normalizeRuntimePathForLocalPlatform(path, process.platform)
+  const sourceFiles = [oldWorktreeId, oldWorkspaceKey].flatMap(
+    (key) => session.openFilesByWorktree?.[key] ?? []
+  )
+  const localPaths = sourceFiles.filter((file) => !isRemoteFile(file)).map((file) => file.filePath)
+  const keptPathKeys = pathKeysThatStay(localPaths, movedPath, pathKey)
+  const isBlocked = (path: string): boolean =>
+    movedPath(path) !== path && keptPathKeys.has(pathKey(movedPath(path)))
+  const movedFilePath = (path: string): string => (isBlocked(path) ? path : movedPath(path))
+  const movedFileId = (id: string): string =>
+    moveFolderPaths
+      ? moveEditorFileId(id, oldWorktreeId, newWorktreeId, (path, runtimeKey) =>
+          runtimeKey === 'local' ? movedFilePath(path) : path
+        )
+      : id
   let next: WorkspaceSessionState | null = null
   const edit = (): WorkspaceSessionState => (next ??= { ...session })
   const setField = <K extends keyof WorkspaceSessionState>(
@@ -72,13 +126,26 @@ export function migrateWorkspaceSessionWorktreeIdentity(
 
   setField(
     'tabsByWorktree',
-    moveSessionKey(session.tabsByWorktree, (tabs) => tabs.map(withNewWorktreeId))
+    moveSessionKey(session.tabsByWorktree, (tabs) =>
+      tabs.map((tab) => ({
+        ...withNewWorktreeId(tab),
+        ...(tab.startupCwd ? { startupCwd: movedPath(tab.startupCwd) } : {})
+      }))
+    )
   )
   setField(
     'openFilesByWorktree',
-    moveSessionKey(session.openFilesByWorktree, (files) => files.map(withNewWorktreeId))
+    moveSessionKey(session.openFilesByWorktree, (files) =>
+      files.map((file) => ({
+        ...withNewWorktreeId(file),
+        filePath: isRemoteFile(file) ? file.filePath : movedFilePath(file.filePath)
+      }))
+    )
   )
-  setField('activeFileIdByWorktree', moveSessionKey(session.activeFileIdByWorktree))
+  setField(
+    'activeFileIdByWorktree',
+    moveSessionKey(session.activeFileIdByWorktree, (id) => id && movedFileId(id))
+  )
   setField(
     'browserTabsByWorktree',
     moveSessionKey(session.browserTabsByWorktree, (workspaces) =>
@@ -118,11 +185,28 @@ export function migrateWorkspaceSessionWorktreeIdentity(
   setField('activeTabIdByWorktree', moveSessionKey(session.activeTabIdByWorktree))
   setField(
     'unifiedTabs',
-    moveSessionKey(session.unifiedTabs, (tabs) => tabs.map(withNewWorktreeId))
+    moveSessionKey(session.unifiedTabs, (tabs) =>
+      tabs.map((tab) => ({
+        ...withNewWorktreeId(tab),
+        id: movedFileId(tab.id),
+        entityId: movedFileId(tab.entityId)
+      }))
+    )
   )
   setField(
     'tabGroups',
-    moveSessionKey(session.tabGroups, (groups) => groups.map(withNewWorktreeId))
+    moveSessionKey(session.tabGroups, (groups) =>
+      groups.map((group) => ({
+        ...withNewWorktreeId(group),
+        activeTabId: group.activeTabId && movedFileId(group.activeTabId),
+        tabOrder: group.tabOrder.map(movedFileId),
+        ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(movedFileId) } : {})
+      }))
+    )
+  )
+  setField(
+    'markdownFrontmatterVisible',
+    moveSourceFrontmatterVisibility(session.markdownFrontmatterVisible, sourceFiles, movedFileId)
   )
   setField('tabGroupLayouts', moveSessionKey(session.tabGroupLayouts))
   setField('activeGroupIdByWorktree', moveSessionKey(session.activeGroupIdByWorktree))
