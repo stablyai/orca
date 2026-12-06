@@ -136,7 +136,15 @@ async function resolveCommonDirFromGitDir(gitDir: string): Promise<string | null
   try {
     const raw = await readFile(path.join(gitDir, 'commondir'), 'utf8')
     const rel = firstLineTrimCr(raw)
-    return rel ? path.resolve(gitDir, rel) : null
+    if (!rel) {
+      return null
+    }
+    if (path.isAbsolute(rel)) {
+      return rel
+    }
+    // Resolve relative `commondir` from the physical git dir so symlinked `.git` admin dirs work.
+    const physicalGitDir = await realpath(gitDir).catch(() => gitDir)
+    return path.resolve(physicalGitDir, rel)
   } catch (error) {
     const code = errorCode(error)
     return code === 'ENOENT' || code === 'ENOTDIR' ? gitDir : null
@@ -146,7 +154,7 @@ async function resolveCommonDirFromGitDir(gitDir: string): Promise<string | null
 async function resolveCheckoutGitDir(
   checkoutPath: string,
   allowBareRepo: boolean
-): Promise<{ gitDir: string; rawGitDir: string | null } | null> {
+): Promise<string | null> {
   const dotGitPath = path.join(checkoutPath, '.git')
   try {
     const raw = await readFile(dotGitPath, 'utf8')
@@ -158,17 +166,22 @@ async function resolveCheckoutGitDir(
     if (!rawGitDir) {
       return null
     }
-    return { gitDir: path.resolve(checkoutPath, rawGitDir), rawGitDir }
+    if (path.isAbsolute(rawGitDir)) {
+      return path.resolve(rawGitDir)
+    }
+    // Git resolves relative `gitdir:` targets from the physical checkout directory.
+    const physicalCheckout = await realpath(checkoutPath).catch(() => checkoutPath)
+    return path.resolve(physicalCheckout, rawGitDir)
   } catch (error) {
     const code = errorCode(error)
     // Main worktrees have a `.git` directory (`EISDIR` on POSIX; Windows may report `EISDIR`, `EPERM`, or `EACCES`).
     if (code === 'EISDIR' || code === 'EPERM' || code === 'EACCES') {
-      return { gitDir: dotGitPath, rawGitDir: null }
+      return dotGitPath
     }
     if (allowBareRepo && (code === 'ENOENT' || code === 'ENOTDIR')) {
       const bareHead = await readRefFile(path.join(checkoutPath, 'HEAD'))
       if (bareHead.kind !== 'missing') {
-        return { gitDir: checkoutPath, rawGitDir: null }
+        return checkoutPath
       }
     }
     return null
@@ -183,21 +196,8 @@ export function resolveLocalRepoCommonDir(
   let pending = cache.get(repoId)
   if (!pending) {
     pending = (async () => {
-      const resolved = await resolveCheckoutGitDir(repoPath, true)
-      if (!resolved) {
-        return null
-      }
-      let { gitDir } = resolved
-      if (resolved.rawGitDir && !path.isAbsolute(resolved.rawGitDir)) {
-        const probe = await readRefFile(path.join(gitDir, 'HEAD'))
-        if (probe.kind === 'missing') {
-          const realRepoPath = await realpath(repoPath).catch(() => null)
-          if (realRepoPath) {
-            gitDir = path.resolve(realRepoPath, resolved.rawGitDir)
-          }
-        }
-      }
-      return resolveCommonDirFromGitDir(gitDir)
+      const gitDir = await resolveCheckoutGitDir(repoPath, true)
+      return gitDir ? resolveCommonDirFromGitDir(gitDir) : null
     })()
     cache.set(repoId, pending)
   }
@@ -227,25 +227,14 @@ export async function readLocalGitBranchForRepo(
   repoCommonDirCache: RepoCommonDirCache,
   canonicalKey: (targetPath: string) => string
 ): Promise<LocalGitBranchResult> {
-  const [resolved, repoCommonDir] = await Promise.all([
+  const [gitDir, repoCommonDir] = await Promise.all([
     resolveCheckoutGitDir(worktreePath, false),
     resolveLocalRepoCommonDir(repo.id, repo.path, repoCommonDirCache)
   ])
-  if (!resolved || !repoCommonDir) {
+  if (!gitDir || !repoCommonDir) {
     return { kind: 'missing' }
   }
-  let { gitDir } = resolved
-  let headRead = await readRefFile(path.join(gitDir, 'HEAD'))
-  if (headRead.kind === 'missing' && resolved.rawGitDir && !path.isAbsolute(resolved.rawGitDir)) {
-    const realWorktreePath = await realpath(worktreePath).catch(() => null)
-    const resolvedGitDir = realWorktreePath
-      ? path.resolve(realWorktreePath, resolved.rawGitDir)
-      : null
-    if (resolvedGitDir && resolvedGitDir !== gitDir) {
-      gitDir = resolvedGitDir
-      headRead = await readRefFile(path.join(gitDir, 'HEAD'))
-    }
-  }
+  const headRead = await readRefFile(path.join(gitDir, 'HEAD'))
   if (headRead.kind === 'fallback') {
     return { kind: 'fallback' }
   }
