@@ -26,6 +26,7 @@ export {
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
+  BotGroupSetMainThread,
   BotGroupDelete
 } from './bot-group-command-schemas'
 
@@ -61,6 +62,22 @@ export function findBotGroupRoom(
     }
   }
   return null
+}
+
+/** The thread opened by default for the group, or undefined when the original room is main. */
+export function botGroupMainThreadId(
+  group: Pick<BotGroup, 'threads' | 'mainThreadId'>
+): string | undefined {
+  return group.mainThreadId && group.threads?.some((thread) => thread.id === group.mainThreadId)
+    ? group.mainThreadId
+    : undefined
+}
+
+/** The room opened by default for the group: the marked main thread if still present, else the original room. */
+export function botGroupMainRoomId(
+  group: Pick<BotGroup, 'id' | 'threads' | 'mainThreadId'>
+): string {
+  return botGroupMainThreadId(group) ?? group.id
 }
 
 /** The group as one room sees it: that room's member sessions in `members`. */

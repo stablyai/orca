@@ -73,6 +73,7 @@ export default function SortableTab({
   closable = true,
   canPin = true,
   isBotHome = false,
+  groupMainChat,
   canContinueInTerminal = true,
   identityIcon,
   identityDetail,
@@ -190,6 +191,7 @@ export default function SortableTab({
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
+  const showMainAccent = isBotHome || groupMainChat?.isMain === true
   const tabRoot = (
     <div
       ref={setNodeRef}
@@ -201,6 +203,7 @@ export default function SortableTab({
       data-active={isActive ? 'true' : 'false'}
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
+      data-bot-group-main={groupMainChat?.isMain ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
@@ -270,7 +273,9 @@ export default function SortableTab({
           spellCheck={false}
         />
       ) : (
-        <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`}>
+        <span
+          className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${showMainAccent ? 'font-semibold' : ''}`}
+        >
           {titleNode}
         </span>
       )}
@@ -389,6 +394,7 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            groupMainChat={groupMainChat}
           />
         </React.Suspense>
       ) : null}

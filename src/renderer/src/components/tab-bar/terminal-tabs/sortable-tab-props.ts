@@ -51,6 +51,8 @@ export type SortableTabProps = {
   canPin?: boolean
   /** A bot's Home: marked so it reads as the one chat that stays first. */
   isBotHome?: boolean
+  /** Action for marking a bot-group room tab as the group's main (default) chat. */
+  groupMainChat?: { isMain: boolean; onSetMain: () => void }
   /** False for a bot's chats, which stay native chats. */
   canContinueInTerminal?: boolean
   /** Shown in place of the agent's icon, as a bot's picture on its chats. */

@@ -41,7 +41,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
@@ -159,7 +159,8 @@ function TabBarItemRow({
       item.type === 'agent-session' &&
       isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
-  const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
+  const roomInfo = useBotGroupTabInfo(item.type === 'room' ? item.data.entityId : null)
+  const roomMembers = roomInfo.members
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStore(
     (s) =>
@@ -339,10 +340,9 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
+        groupMainChat={roomInfo.mainChat}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
-        identityDetail={
-          roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined
-        }
+        identityDetail={roomInfo.detail}
         unread={roomUnread}
       />
     )

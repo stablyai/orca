@@ -7,6 +7,7 @@ import {
   BotGroupDelete,
   BotGroupNewThread,
   BotGroupRenameThread,
+  BotGroupSetMainThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
@@ -142,6 +143,17 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       return { group: await runtimeBotGroups(context.runtime).renameThread(params) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.setMainThread',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupSetMainThread,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return { group: await runtimeBotGroups(context.runtime).setMainThread(params) }
     }
   }),
   defineMethod({

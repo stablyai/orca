@@ -122,6 +122,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     remoteMembers: z.array(BotGroupRemoteMemberSchema).optional().catch(undefined),
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
+    /** The thread opened when clicking the group, if changed from the original room. */
+    mainThreadId: z.string().min(1).optional().catch(undefined),
     replyMode: BotGroupReplyMode,
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
