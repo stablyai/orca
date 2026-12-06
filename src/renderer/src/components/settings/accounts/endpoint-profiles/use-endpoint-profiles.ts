@@ -32,6 +32,7 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const mutationPending = useRef(false)
+  const actionReserved = useRef(false)
   const pendingRename = useRef<Promise<boolean> | null>(null)
   const ownerEnvironmentId = owner.kind === 'environment' ? owner.environmentId : null
 
@@ -70,17 +71,27 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
   }
 
   const run = async (id: string, work: () => Promise<void>, isRename = false): Promise<boolean> => {
+    // Reserve non-rename actions at click time so a second click during a rename cannot queue behind it
+    // and then lose the mutation slot to the first one.
+    if (!isRename) {
+      if (actionReserved.current) {
+        return false
+      }
+      actionReserved.current = true
+      setBusyId(id)
+    }
     // A label commits on blur, so the click that caused the blur waits for the rename instead of being dropped.
     if (pendingRename.current) {
       await pendingRename.current
     }
     if (mutationPending.current) {
+      if (!isRename) {
+        actionReserved.current = false
+        setBusyId(null)
+      }
       return false
     }
     mutationPending.current = true
-    if (!isRename) {
-      setBusyId(id)
-    }
     return runWithFinally(
       async () => {
         try {
@@ -99,6 +110,7 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
       },
       () => {
         mutationPending.current = false
+        actionReserved.current = false
         setBusyId(null)
       }
     )

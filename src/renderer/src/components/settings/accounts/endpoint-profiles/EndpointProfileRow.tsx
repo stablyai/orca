@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -35,14 +35,29 @@ export function EndpointProfileRow({
   const t = useTranslate()
   const protocolLabel = useEndpointProfileProtocolLabel()
   const [labelDraft, setLabelDraft] = useState(profile.label)
+  const draftRef = useRef(labelDraft)
+  const savedLabelRef = useRef(profile.label)
+  const commitSeq = useRef(0)
+  useEffect(() => {
+    savedLabelRef.current = profile.label
+  }, [profile.label])
   const models = testResult?.ok ? testResult.models : (profile.models ?? [])
+
+  const changeDraft = (value: string): void => {
+    draftRef.current = value
+    setLabelDraft(value)
+  }
 
   const commitLabel = async (): Promise<void> => {
     const next = labelDraft.trim()
+    const seq = ++commitSeq.current
     if (next === '') {
-      setLabelDraft(profile.label)
+      changeDraft(profile.label)
     } else if (next !== profile.label && !(await onUpdate({ id: profile.id, label: next }))) {
-      setLabelDraft(profile.label)
+      // Roll back only if this submission still owns the draft, and to the latest saved label.
+      if (commitSeq.current === seq && draftRef.current === labelDraft) {
+        changeDraft(savedLabelRef.current)
+      }
     }
   }
 
@@ -61,7 +76,7 @@ export function EndpointProfileRow({
               value={labelDraft}
               maxLength={80}
               disabled={busy || !editable}
-              onChange={(event) => setLabelDraft(event.target.value)}
+              onChange={(event) => changeDraft(event.target.value)}
               onBlur={() => void commitLabel()}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
