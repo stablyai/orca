@@ -509,6 +509,46 @@ describe('provider relay pending requests', () => {
     expect(stdout.isPaused()).toBe(false)
     await relay.dispose()
   })
+
+  it('bounds held Pi dialogs below the stdout-pause ceiling so agent_end can always sweep them', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-cap',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-cap.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // 256 timed-out dialogs evict oldest past 64 and never pause stdout before agent_end arrives.
+    for (let id = 0; id < 256; id += 1) {
+      stdout.write(
+        `{"type":"extension_ui_request","id":"to-${id}","method":"confirm","title":"T","timeout":1}\n`
+      )
+    }
+    await tick()
+    expect(relay.info().pendingCount).toBe(64)
+    expect(stdout.isPaused()).toBe(false)
+
+    stdout.write('{"type":"agent_end","messages":[]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+
+    // A single oversized dialog (>4 MiB) is not pinned in pending and never wedges stdout past ack.
+    const huge = 'x'.repeat(5 * 1024 * 1024)
+    stdout.write(
+      `{"type":"extension_ui_request","id":"huge-1","method":"confirm","title":"T","message":"${huge}","timeout":1}\n`
+    )
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(259))
+    relay.ack(relay.info().nextSeq - 1)
+    expect(relay.info().pendingCount).toBe(0)
+    expect(stdout.isPaused()).toBe(false)
+    stdout.write('{"type":"agent_end","messages":[]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+    await relay.dispose()
+  })
 })
 
 /** One JSON-RPC line as the agent or client writes it. */

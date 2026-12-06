@@ -53,6 +53,32 @@ export const controlId = (value: unknown): string | null =>
 export const extensionUiId = (value: unknown): string | null =>
   typeof value === 'number' || typeof value === 'string' ? `e:${JSON.stringify(value)}` : null
 
+/** Pi dialogs stay below the relay's stdout-pause cap so `agent_end` can always sweep timed-out ones. */
+export const MAX_EXTENSION_UI_DIALOGS = 64
+export const MAX_EXTENSION_UI_CHARS = 4 * 1024 * 1024
+
+export const isExtensionUiKey = (key: string): boolean => key.startsWith('e:')
+
+export function pruneExtensionUiDialogs(
+  keys: () => Iterable<string>,
+  overBudget: () => boolean,
+  evict: (key: string) => void
+): void {
+  while (overBudget()) {
+    let oldest: string | undefined
+    for (const key of keys()) {
+      if (key.startsWith('e:')) {
+        oldest = key
+        break
+      }
+    }
+    if (oldest === undefined) {
+      break
+    }
+    evict(oldest)
+  }
+}
+
 export type AgentLineGateState = {
   awaitingAnswer: boolean
   awaitingInitialize: boolean
