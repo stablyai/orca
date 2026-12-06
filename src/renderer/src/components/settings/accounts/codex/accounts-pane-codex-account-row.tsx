@@ -5,6 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getCodexAccountDisplayDetail } from '../../../../../../shared/agent-accounts/codex-account-display-label'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { isCodexUsageSignInRequired } from '../../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { getCodexAccountAuthWarning } from '../../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
 import {
   getProviderAccountRuntime,
@@ -70,9 +71,15 @@ export function renderCodexAccountRow(
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('codex', account.id) === true
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
-  const reading = needsReauthentication
+  const observedReading = needsReauthentication
     ? null
     : getObservedAccountUsage(codexAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const rowNeedsSignIn =
+    needsReauthentication ||
+    (observedReading !== null &&
+      observedReading.status === 'error' &&
+      isCodexUsageSignInRequired(observedReading))
+  const reading = rowNeedsSignIn ? null : observedReading
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
   const codexReset = usageActions?.codexReset
   const resetMatchesThisRow =
@@ -147,7 +154,7 @@ export function renderCodexAccountRow(
       }
       tooltip={lastSignedInTitle}
       usage={
-        needsReauthentication ? undefined : (
+        rowNeedsSignIn ? undefined : (
           <AccountCardUsage
             provider="codex"
             reading={reading}

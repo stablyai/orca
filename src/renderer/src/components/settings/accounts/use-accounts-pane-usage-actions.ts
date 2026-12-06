@@ -8,7 +8,6 @@ import {
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type {
-  AttributedProviderUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -17,7 +16,11 @@ import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import { useCodexResetAction } from '../../status-bar/accounts/use-codex-reset-action'
 import type { AccountsPaneSectionModel, AccountsPaneUsageActions } from './accounts-pane-types'
-import type { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import {
+  isSameRateLimitTarget,
+  stampTargetUsageReading,
+  type useAccountsPaneRoster
+} from './use-accounts-pane-roster'
 
 const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 30_000
 
@@ -32,40 +35,21 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
 
 type RosterState = ReturnType<typeof useAccountsPaneRoster>
 
-export function isSameRateLimitTarget(
-  left: RateLimitRuntimeTarget,
-  right: RateLimitRuntimeTarget
-): boolean {
+function readLiveLocalActiveCodexAccountId(): string | null {
+  const settings = useAppStore.getState().settings
   return (
-    left.runtime === right.runtime &&
-    (left.runtime === 'host' ||
-      (left.wslDistro ?? null)?.toLowerCase() === (right.wslDistro ?? null)?.toLowerCase())
+    settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+    settings?.activeCodexManagedAccountId ??
+    null
   )
 }
 
-function stampTargetUsageReading(
-  attributed: AttributedProviderUsage | undefined,
-  target: RateLimitRuntimeTarget
-): ProviderRateLimits | null {
-  if (!attributed?.reading || attributed.accountId === null) {
-    return null
-  }
-  const reading = attributed.reading
-  if (reading.usageMetadata?.readingAccount || reading.usageMetadata?.attemptedAccount) {
-    return reading
-  }
-  const slot = {
-    accountId: attributed.accountId,
-    runtime: target.runtime,
-    wslDistro: target.runtime === 'wsl' ? (target.wslDistro ?? null) : null
-  }
-  return {
-    ...reading,
-    usageMetadata: {
-      ...reading.usageMetadata,
-      ...(reading.status === 'ok' ? { readingAccount: slot } : { attemptedAccount: slot })
-    }
-  }
+function matchesLiveLocalCodexSelection(accountId: string): boolean {
+  const store = useAppStore.getState()
+  return (
+    readLiveLocalActiveCodexAccountId() === accountId &&
+    store.rateLimits.codex?.usageMetadata?.readingAccount?.accountId === accountId
+  )
 }
 
 async function requestRemoteProviderUsage(
@@ -240,13 +224,24 @@ export function useAccountsPaneUsageActions(
           rateLimits: remoteRateLimits
         }
       : null
-  const localTargetMatchesHost = isRemoteAccountScope || codexRateLimitTarget.runtime === 'host'
+  const liveLocalActiveCodexAccountId = useAppStore(
+    (s) =>
+      s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      s.settings?.activeCodexManagedAccountId ??
+      null
+  )
+  const localSelectionMatchesLive =
+    isRemoteAccountScope ||
+    (codexRateLimitTarget.runtime === 'host' &&
+      activeCodexAccountId !== null &&
+      liveLocalActiveCodexAccountId === activeCodexAccountId &&
+      liveCodexLimits?.usageMetadata?.readingAccount?.accountId === activeCodexAccountId)
   const resetEnabled =
     codexSectionShown &&
     !accountRuntimeUnavailable &&
     accountRuntime.runtime === 'host' &&
     !wslHostDistro &&
-    localTargetMatchesHost &&
+    localSelectionMatchesLive &&
     liveCodexLimits !== null
 
   const codexReset = useCodexResetAction(
@@ -283,6 +278,9 @@ export function useAccountsPaneUsageActions(
         redeemingAccountId: activeResetAccountId,
         failed: codexReset.resetFailed,
         onReset: (accountId: string) => {
+          if (!isRemoteAccountScope && !matchesLiveLocalCodexSelection(accountId)) {
+            return
+          }
           setActiveResetTarget({ scopeKey: refreshScopeKey, accountId })
           codexReset.handleResetMenuSelect()
         }
@@ -294,7 +292,17 @@ export function useAccountsPaneUsageActions(
       skipFutureResetConfirm: codexReset.skipFutureResetConfirm,
       onSkipChange: codexReset.setSkipFutureResetConfirm,
       isRedeemingReset: codexReset.isRedeemingReset,
-      onConfirm: codexReset.handleConfirmReset,
+      onConfirm: () => {
+        if (
+          !isRemoteAccountScope &&
+          activeResetAccountId &&
+          !matchesLiveLocalCodexSelection(activeResetAccountId)
+        ) {
+          codexReset.setResetConfirmOpen(false)
+          return
+        }
+        return codexReset.handleConfirmReset()
+      },
       accountLabel: resetAccount ? getManagedAccountPrimaryLabel(resetAccount) : undefined,
       hostLabel: isRemoteAccountScope ? accountRuntimeSentenceLabel : undefined
     }

@@ -6,8 +6,11 @@ import {
   getNextAccountUsageResetAt,
   needsAccountUsageRefresh
 } from './account-card-usage'
-import { applyLocalTargetReading, mergeRemoteProviderUsage } from './use-accounts-pane-roster'
-import { isSameRateLimitTarget } from './use-accounts-pane-usage-actions'
+import {
+  applyLocalTargetReading,
+  isSameRateLimitTarget,
+  mergeRemoteProviderUsage
+} from './use-accounts-pane-roster'
 
 const NOW = Date.UTC(2026, 11, 6, 12, 0, 0)
 const HOUR = 60 * 60 * 1000
@@ -385,5 +388,18 @@ describe('isSameRateLimitTarget and applyLocalTargetReading', () => {
     expect(afterOk.claude).toBe(okReading)
     const afterErr = applyLocalTargetReading(afterOk, 'claude', errReading)
     expect(afterErr.claude).toBe(okReading)
+
+    // Auth failures must replace the stale reading instead of keeping the old gauge and Refresh button.
+    for (const failureKind of ['stale-token', 'missing-credentials'] as const) {
+      const authErr = reading({
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        status: 'error',
+        error: 'sign in',
+        usageMetadata: { attemptedAccount: slot, failureKind }
+      })
+      expect(applyLocalTargetReading(afterOk, 'claude', authErr).claude).toBe(authErr)
+    }
   })
 })

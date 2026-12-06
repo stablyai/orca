@@ -11,7 +11,9 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type {
+  AttributedProviderUsage,
   ProviderRateLimits,
+  RateLimitRuntimeTarget,
   RateLimitState
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -57,16 +59,55 @@ export function applyLocalTargetReading(
   next: ProviderRateLimits
 ): LocalTargetUsageState {
   const previous = current[provider]
+  const failureKind = next.usageMetadata?.failureKind
   if (
     next.status === 'error' &&
     !next.session &&
     !next.weekly &&
+    failureKind !== 'stale-token' &&
+    failureKind !== 'missing-credentials' &&
     previous?.status === 'ok' &&
     isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
   ) {
     return current
   }
   return { ...current, [provider]: next }
+}
+
+export function isSameRateLimitTarget(
+  left: RateLimitRuntimeTarget,
+  right: RateLimitRuntimeTarget
+): boolean {
+  return (
+    left.runtime === right.runtime &&
+    (left.runtime === 'host' ||
+      (left.wslDistro ?? null)?.toLowerCase() === (right.wslDistro ?? null)?.toLowerCase())
+  )
+}
+
+export function stampTargetUsageReading(
+  attributed: AttributedProviderUsage | undefined,
+  target: RateLimitRuntimeTarget
+): ProviderRateLimits | null {
+  if (!attributed?.reading || attributed.accountId === null) {
+    return null
+  }
+  const reading = attributed.reading
+  if (reading.usageMetadata?.readingAccount || reading.usageMetadata?.attemptedAccount) {
+    return reading
+  }
+  const slot = {
+    accountId: attributed.accountId,
+    runtime: target.runtime,
+    wslDistro: target.runtime === 'wsl' ? (target.wslDistro ?? null) : null
+  }
+  return {
+    ...reading,
+    usageMetadata: {
+      ...reading.usageMetadata,
+      ...(reading.status === 'ok' ? { readingAccount: slot } : { attemptedAccount: slot })
+    }
+  }
 }
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
