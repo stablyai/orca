@@ -58,12 +58,24 @@ vi.mock('react-native-gesture-handler', () => ({
   ScrollView: 'ScrollView'
 }))
 
-// The design-system primitives wrap react-native through react-native-css; route them to the stubs above.
-vi.mock('react-native-css/components', async () => ({
-  ...(await import('react-native')),
-  Image: 'Image',
+// The design-system primitives wrap react-native through react-native-css's per-component modules;
+// route each to the stubs above.
+const { cssComponent } = vi.hoisted(() => ({
+  cssComponent: (name: string) => async () => {
+    const native: Record<string, unknown> = await import('react-native')
+    return { [name]: native[name] }
+  }
+}))
+vi.mock('react-native-css/components/ActivityIndicator', cssComponent('ActivityIndicator'))
+vi.mock('react-native-css/components/Image', () => ({ Image: 'Image' }))
+vi.mock('react-native-css/components/KeyboardAvoidingView', () => ({
   KeyboardAvoidingView: 'KeyboardAvoidingView'
 }))
+vi.mock('react-native-css/components/Pressable', cssComponent('Pressable'))
+vi.mock('react-native-css/components/ScrollView', cssComponent('ScrollView'))
+vi.mock('react-native-css/components/Text', cssComponent('Text'))
+vi.mock('react-native-css/components/TextInput', cssComponent('TextInput'))
+vi.mock('react-native-css/components/View', cssComponent('View'))
 vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
 // The shared svg mock plus the Circle that Run now's Button spinner draws.
 vi.mock('react-native-svg', () => ({

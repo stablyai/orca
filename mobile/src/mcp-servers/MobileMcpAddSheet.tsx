@@ -28,6 +28,7 @@ import { Icon } from '../ui/icon'
 import { View } from '../ui/primitives'
 import { useUiColors } from '../ui/theme/use-ui-colors'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
+import { McpListRow } from './mcp-list-row'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
 import { McpAppLogo, mcpLeading, McpNote } from './mcp-server-row-parts'
 import { mcpCatalogEntryOf } from './mcp-server-words'
@@ -240,13 +241,14 @@ export function MobileMcpAddSheet(props: {
             {shown.map((entry) => {
               const added = onHost(entry) !== undefined
               return (
-                <ListRow
+                <McpListRow
                   key={entry.id}
                   leading={mcpLeading(<McpAppLogo slug={entry.id} />)}
                   title={entry.name}
                   subtitle={botMcpAppLine(entry, t)}
                   value={added ? addedValue : undefined}
                   navigates
+                  busy={adding === entry.id}
                   disabled={!props.online && !added}
                   onPress={() => pick(entry)}
                 />

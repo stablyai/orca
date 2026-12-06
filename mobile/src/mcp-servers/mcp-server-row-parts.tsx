@@ -44,7 +44,7 @@ export function McpAppLogo({ slug }: { slug: string }) {
 }
 
 /** A row's leading mark in a 24 slot, so logos and icons line their titles up. */
-export function mcpLeading(node: ReactNode): ListRowLeading {
+export function mcpLeading(node: ReactNode): Extract<ListRowLeading, { kind: 'custom' }> {
   return {
     kind: 'custom',
     width: 24,

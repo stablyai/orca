@@ -13,8 +13,11 @@ import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
 import { SheetForm } from '../ui/components/sheet-form'
 import { SheetHeader } from '../ui/components/sheet-header'
-import { TextArea } from '../ui/components/TextField'
+import { Spinner } from '../ui/components/Progress'
+import { View } from '../ui/primitives'
+import { MonoTextField } from '../project-admission/mono-text-field'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
+import { McpListRow } from './mcp-list-row'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
 /** A catalog app's address, its name, and headers it needs filled in (GitHub's token). */
@@ -236,19 +239,36 @@ export function MobileMcpCustomServerPage(props: {
   }
   return (
     <>
-      <SheetHeader
-        kind="form"
-        title={t('mcpServers.customServer', 'Custom server')}
-        cancel={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: saving }}
-        confirm={{
-          label: t('mcpServers.addButton', 'Add'),
-          onPress: add,
-          disabled: !typed || !props.online || missing !== undefined || saving
-        }}
-      />
+      <View>
+        <SheetHeader
+          kind="form"
+          title={t('mcpServers.customServer', 'Custom server')}
+          cancel={{
+            label: t('common.cancel', 'Cancel'),
+            onPress: props.onCancel,
+            disabled: saving
+          }}
+          confirm={
+            saving
+              ? undefined
+              : {
+                  label: t('mcpServers.addButton', 'Add'),
+                  onPress: add,
+                  disabled: !typed || !props.online || missing !== undefined
+                }
+          }
+        />
+        {/* The spinner stands in for Add in its own slot while the server is added. */}
+        {saving ? (
+          <View className="absolute top-0 right-4 h-11 w-18 items-end justify-center">
+            <Spinner />
+          </View>
+        ) : null}
+      </View>
       {props.banner}
       <SheetForm>
-        <TextArea
+        <MonoTextField
+          multiline
           label={t('mcpServers.sourceLabel', 'Server URL or start command')}
           value={source}
           onChangeText={(next) => {
@@ -292,11 +312,11 @@ export function MobileMcpCustomServerPage(props: {
           {servers.length <= 1 ? (
             <ListRow key="name" title={t('mcpServers.serverName', 'Server name')} value={name} />
           ) : (
-            <ListRow
+            <McpListRow
               key="servers"
               title={t('mcpServers.servers', 'Servers')}
               subtitle={servers.map((server) => server.name).join(', ')}
-              subtitleLines={2}
+              subtitleLines={3}
             />
           )}
           {url ? (

@@ -6,6 +6,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
+import { McpListRow } from './mcp-list-row'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
 import {
   ALL_MCP_WORKSPACES,
@@ -61,10 +62,11 @@ export function MobileMcpWorkspacesPage(props: {
       onBack={props.onBack}
     >
       <ListSection first>
-        <ListRow
+        <McpListRow
           title={t('mcpServers.allWorkspaces', 'All workspaces')}
           subtitle={t('mcpServers.includingLater', 'Including ones added later')}
           selected={all}
+          role="radio"
           disabled={!props.online}
           onPress={() => {
             // Picking a new option ticks; re-tapping the picked one doesn't.
@@ -80,11 +82,12 @@ export function MobileMcpWorkspacesPage(props: {
           {props.workspaces.map((workspace) => {
             const on = !all && isMcpWorkspaceOn(chosen, workspace.key)
             return (
-              <ListRow
+              <McpListRow
                 key={workspace.key}
                 title={workspace.name}
                 leading={{ kind: 'icon', icon: Folder }}
                 selected={on}
+                role="checkbox"
                 disabled={!props.online}
                 onPress={() => {
                   // A checkbox ticks both ways.

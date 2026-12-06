@@ -62,6 +62,7 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
         <IconButton
           icon={MoreHorizontal}
           onPress={() => setOpen(true)}
+          selected={open}
           accessibilityLabel={t('files.filePreviewScreen.fileActions', 'More file actions')}
         />
       </View>

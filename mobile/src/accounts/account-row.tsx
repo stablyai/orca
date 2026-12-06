@@ -33,7 +33,7 @@ export type AccountRowProps = {
   selected?: boolean
   onPress?: () => void
   accessibilityLabel?: string
-  accessibilityRole?: 'button'
+  accessibilityRole?: 'button' | 'link'
 }
 
 // Paper's ListRow anatomy (px 16, py 12, gap 12, two-line title semibold, subtitle subhead muted,

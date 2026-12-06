@@ -13,6 +13,7 @@ import {
   type AutomationTargets
 } from './automation-target-inventory'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { Button } from '../ui/components/Button'
 import { Dialog } from '../ui/components/Dialog'
 import { IconButton } from '../ui/components/IconButton'
@@ -128,6 +129,7 @@ export function AutomationDetail(props: {
       : []
   const workspace = workspaces.length === 1 ? workspaces[0] : undefined
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
+  const agentLabel = mobileTuiAgentLabel(automation.agentId)
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
     editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
@@ -162,7 +164,16 @@ export function AutomationDetail(props: {
         <ListRow
           key="agent"
           title={t('automations.mobile.agent', 'Agent')}
-          value={mobileTuiAgentLabel(automation.agentId)}
+          accessibilityLabel={`${t('automations.mobile.agent', 'Agent')}, ${agentLabel}`}
+          // ListRow's value, with the agent's mark before it.
+          trailing={
+            <View className="max-w-[60%] shrink flex-row items-center gap-2">
+              <MobileAgentIcon agentId={automation.agentId} size={16} />
+              <Text tone="muted" numberOfLines={1} className="shrink">
+                {agentLabel}
+              </Text>
+            </View>
+          }
           {...drill('where')}
         />
         <ListRow

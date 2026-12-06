@@ -6,11 +6,11 @@ import { CalendarClock } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { EmptyState } from '../ui/components/EmptyState'
-import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
 import { Switch } from '../ui/components/Switch'
 import { View } from '../ui/primitives'
 import { automationScheduleText } from './automation-schedule-label'
+import { AutomationRow } from './AutomationRow'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
@@ -54,20 +54,21 @@ export function AutomationList(props: {
     <ListSection first>
       {props.rows.map((row) => {
         const { automation } = row
-        const { subtitle } = automationRowSubtitle(
+        const { subtitle, orphan } = automationRowSubtitle(
           row,
           props.projectName(automation),
           t,
           intlLocale
         )
         return (
-          <ListRow
+          // AutomationRow, not ListRow: a missing owner's subtitle is in the danger colour.
+          <AutomationRow
             key={automation.id}
             title={automation.name}
             subtitle={subtitle}
+            subtitleTone={orphan ? 'danger' : 'muted'}
             leading={{
               kind: 'custom',
-              width: 40,
               node: (
                 <View className="size-10 items-center justify-center rounded-md bg-fill">
                   <MobileAgentIcon agentId={automation.agentId} size={20} />

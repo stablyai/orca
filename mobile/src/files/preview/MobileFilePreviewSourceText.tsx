@@ -162,7 +162,11 @@ export function MobileFilePreviewTruncatedNote({
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   return (
-    <Text variant="footnote" tone="muted" className={bar ? 'px-4 pt-2' : 'mb-3'}>
+    <Text
+      variant={bar ? 'footnote' : 'caption'}
+      tone="muted"
+      className={bar ? 'px-4 pt-2' : 'mb-3'}
+    >
       {t('files.filePreviewSourceText.truncatedNote', 'Preview truncated. File size: {{size}}.', {
         size: formatPreviewByteLength(byteLength, t, locale)
       })}

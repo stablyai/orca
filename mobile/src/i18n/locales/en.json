@@ -1603,7 +1603,8 @@
       "project": "Project",
       "selectProject": "Select a project",
       "runOn": "Run on",
-      "selectRunTarget": "Select a run target"
+      "selectRunTarget": "Select a run target",
+      "where": "Where"
     },
     "protocolBlockScreen": {
       "updateMobileTitle": "Update Orca Mobile",
@@ -8552,6 +8553,7 @@
       "setupRun": "Run",
       "setupSkip": "Skip",
       "agentArguments": "Agent arguments",
+      "beforeEachRun": "Before each run",
       "checkCommand": "Check command",
       "timeLimit": "Time limit",
       "existingWorkspaces": "Existing workspaces",
@@ -8635,6 +8637,7 @@
       "deletedBot": "Deleted bot",
       "prompt": "What should it do?",
       "promptMissing": "Enter what it should do.",
+      "when": "When",
       "noSchedule": "Only on events",
       "never": "Never",
       "onEvents": "When something happens…",
@@ -8659,7 +8662,8 @@
       "letBotReact": "Let {{name}} react",
       "letBotReactHelp": "Each result starts a turn so {{name}} can act on it.",
       "time": "Time",
-      "minute": "Minute"
+      "minute": "Minute",
+      "runs": "Runs"
     },
     "botEvents": {
       "label": "Events",

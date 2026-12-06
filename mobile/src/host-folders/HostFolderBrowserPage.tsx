@@ -253,7 +253,7 @@ export function HostFolderBrowserPage(props: {
                           title={entry.name}
                           navigates={opening !== path}
                           trailing={opening === path ? <Spinner /> : undefined}
-                          // open() ignores taps while another folder opens or the pick runs.
+                          disabled={busy}
                           onPress={() => void open(path, path)}
                         />
                       </ListRowSeparatorContext>

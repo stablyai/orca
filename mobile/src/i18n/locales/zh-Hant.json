@@ -1717,7 +1717,8 @@
       "project": "專案",
       "runOn": "執行於",
       "selectProject": "選擇專案",
-      "selectRunTarget": "選擇執行目標"
+      "selectRunTarget": "選擇執行目標",
+      "where": "位置"
     },
     "prSidebar": {
       "loading": "正在載入 PR…",
@@ -5827,6 +5828,7 @@
       "setupRun": "執行",
       "setupSkip": "跳過",
       "agentArguments": "代理程式引數",
+      "beforeEachRun": "每次執行前",
       "checkCommand": "預先檢查命令",
       "timeLimit": "時間限制",
       "existingWorkspaces": "現有工作區",
@@ -5910,6 +5912,7 @@
       "deletedBot": "已刪除的機器人",
       "prompt": "它要做什麼？",
       "promptMissing": "請輸入它要做什麼。",
+      "when": "執行時機",
       "noSchedule": "僅由事件觸發",
       "never": "從不",
       "onEvents": "有事件發生時…",
@@ -5934,7 +5937,8 @@
       "letBotReact": "讓 {{name}} 做出回應",
       "letBotReactHelp": "每個結果都會開啟一個新回合，讓 {{name}} 據此採取行動。",
       "time": "時間",
-      "minute": "分鐘"
+      "minute": "分鐘",
+      "runs": "執行"
     },
     "botEvents": {
       "label": "事件",

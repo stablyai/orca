@@ -175,6 +175,22 @@ export function AutomationSelectField(props: {
   )
 }
 
+/** A run of fields in a form sheet, headed (when it has a header) as ListSection heads a group. */
+export function AutomationFormSection(props: { header?: string; children: ReactNode }) {
+  return (
+    <View>
+      {props.header ? (
+        <View className="px-4 pb-2">
+          <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+            {props.header}
+          </Text>
+        </View>
+      ) : null}
+      <View className="gap-6">{props.children}</View>
+    </View>
+  )
+}
+
 /** Rows inside a form sheet (a toggle, an action, a list of events), on the fields' fill. */
 export function AutomationFormGroup(props: { children: ReactNode; className?: string }) {
   const rows = Children.toArray(props.children).filter(isValidElement)

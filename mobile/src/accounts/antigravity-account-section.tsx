@@ -9,10 +9,11 @@ import {
   getOptionalEmailAccountPrimaryLabel
 } from '../../../src/shared/agent-accounts/managed-account-display-names'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ListSection } from '../ui/components/ListSection'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { Spinner } from '../ui/components/Progress'
 import { View } from '../ui/primitives'
 import { AccountRow } from './account-row'
+import { AccountsSection } from './accounts-section'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from '../transport/connection/runtime-capability-probe'
 import {
@@ -167,8 +168,9 @@ export function AntigravityAccountSection({
     )
   }
   return (
-    <ListSection
+    <AccountsSection
       header={TUI_AGENT_DISPLAY_NAMES.antigravity}
+      logo={<MobileAgentIcon agentId="antigravity" size={16} />}
       footer={
         view.changed
           ? t(
@@ -205,6 +207,6 @@ export function AntigravityAccountSection({
           />
         )
       })}
-    </ListSection>
+    </AccountsSection>
   )
 }

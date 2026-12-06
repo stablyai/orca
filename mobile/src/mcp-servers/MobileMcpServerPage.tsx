@@ -22,6 +22,7 @@ import {
   type PhoneMcpServer,
   type PhoneMcpServerList
 } from './mcp-server-operations'
+import { McpListRow } from './mcp-list-row'
 import { McpDetailRow, mcpLeading, McpNote } from './mcp-server-row-parts'
 import { McpPageFrame } from './McpPageFrame'
 import { MobileMcpSecretSheet } from './MobileMcpSecretSheet'
@@ -123,6 +124,7 @@ export function MobileMcpServerPage(props: {
               icon={MoreHorizontal}
               accessibilityLabel={t('mcpServers.moreFor', 'More for {{name}}', { name: title })}
               onPress={() => setMenuOpen(true)}
+              selected={menuOpen}
               disabled={locked}
             />
           </View>
@@ -227,7 +229,7 @@ export function MobileMcpServerPage(props: {
             const on = !server.agentsOff.includes(agent)
             const name = mcpAgentName(agent)
             return (
-              <ListRow
+              <McpListRow
                 key={agent}
                 title={name}
                 subtitle={
@@ -235,6 +237,7 @@ export function MobileMcpServerPage(props: {
                     ? t('mcpServers.agentBlocked', 'Blocked by your organization’s Claude settings')
                     : problem?.detail
                 }
+                dot={problem && problem.kind !== 'terminal-off' ? 'warning' : undefined}
                 // Two lines at most, as the org-policy one takes.
                 subtitleLines={2}
                 leading={mcpLeading(<MobileAgentIcon agentId={agent} size={20} />)}

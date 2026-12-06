@@ -42,7 +42,7 @@ import { automationErrorMessage, isAgentVerificationRefusal } from './automation
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import {
   AutomationFormGroup,
-  AutomationFormHeader,
+  AutomationFormSection,
   AutomationNote,
   AutomationSelectField
 } from './AutomationControls'
@@ -255,21 +255,20 @@ export function AutomationEditor(props: {
             : t('automations.mobile.newAutomation', 'New automation')
   const main = (
     <View className="pb-6">
-      <AutomationFormHeader
+      {/* The old header: Paper's form header has no subtitle (the automation's name) or busy Save. */}
+      <PageSheetHeader
         title={title}
-        cancel={{
+        subtitle={section ? props.current?.name : undefined}
+        leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
           onPress: () => leave.guard(props.onClose),
           disabled: props.busy
         }}
-        confirm={{
+        trailing={{
           label: props.current ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
           onPress: submit,
-          disabled:
-            props.busy ||
-            !ready ||
-            !props.connected ||
-            (props.current !== undefined && !leave.changed)
+          disabled: !ready || !props.connected || (props.current !== undefined && !leave.changed),
+          busy: props.busy
         }}
       />
       <SheetForm>
@@ -320,7 +319,9 @@ export function AutomationEditor(props: {
           />
         ) : null}
         {section === undefined || section === 'where' ? (
-          <>
+          <AutomationFormSection
+            header={section === undefined ? t('automations.mobile.where', 'Where') : undefined}
+          >
             {whereRows}
             {noAgents ? (
               <AutomationNote className="">
@@ -330,10 +331,12 @@ export function AutomationEditor(props: {
                 )}
               </AutomationNote>
             ) : null}
-          </>
+          </AutomationFormSection>
         ) : null}
         {section === undefined || section === 'when' ? (
-          <>
+          <AutomationFormSection
+            header={section === undefined ? t('automations.botTarget.when', 'When') : undefined}
+          >
             <BotAutomationWhenRows
               draft={{ eventsOnly: false, rrule: draft.rrule }}
               hasEvents={false}
@@ -352,7 +355,7 @@ export function AutomationEditor(props: {
                 disabled={disabled}
               />
             ) : null}
-          </>
+          </AutomationFormSection>
         ) : null}
         {section === undefined ? (
           <AutomationSelectField
@@ -367,7 +370,6 @@ export function AutomationEditor(props: {
   const page =
     pager.page === 'advanced' ? (
       <View className="pb-6">
-        {/* The old header: Paper's form header has no back chevron for a page inside a sheet. */}
         <PageSheetHeader
           title={t('automations.mobile.advanced', 'Advanced')}
           onBack={{ label: t('automations.mobile.back', 'Back'), onPress: pager.close }}

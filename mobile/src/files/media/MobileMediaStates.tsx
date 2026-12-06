@@ -1,5 +1,5 @@
 import { View } from '../../ui/primitives'
-import { ProgressBar } from '../../ui/components/Progress'
+import { Spinner } from '../../ui/components/Progress'
 import { Text } from '../../ui/components/Text'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
@@ -15,7 +15,7 @@ export function MobileMediaMessage({ text }: { text: string }) {
   )
 }
 
-/** The bar from the first byte, so it never swaps in for a spinner mid-download. */
+/** The spinner and what's loading, with a determinate bar under it once the size is known. */
 export function MobileMediaDownloadProgress({
   bytes,
   total,
@@ -28,10 +28,10 @@ export function MobileMediaDownloadProgress({
 }) {
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
+  const percent = total > 0 ? Math.min(100, Math.round((bytes / total) * 100)) : 0
   return (
-    <View className="flex-1 justify-center px-4">
-      <ProgressBar
-        value={total > 0 ? bytes / total : 0}
+    <View className="flex-1 items-center justify-center gap-3 px-6">
+      <Spinner
         label={
           total
             ? t('files.fileMediaPreview.downloading', 'Downloading {{bytes}} of {{total}}', {
@@ -41,6 +41,11 @@ export function MobileMediaDownloadProgress({
             : loadingLabel
         }
       />
+      {total > 0 ? (
+        <View className="h-1 w-45 overflow-hidden rounded-full bg-fill">
+          <View className="h-1 rounded-full bg-brand" style={{ width: `${percent}%` }} />
+        </View>
+      ) : null}
     </View>
   )
 }

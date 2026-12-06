@@ -28,6 +28,7 @@ import {
   runMatchesOutcome
 } from './automation-run-presentation'
 import { AutomationNote } from './AutomationControls'
+import { AutomationRow } from './AutomationRow'
 
 // On an automation's page its name would repeat on every row, so the trigger leads there.
 function AutomationRunRow(props: {
@@ -86,37 +87,38 @@ export function AutomationRecentRuns(props: {
   const { history } = props
   const recent = history.runs.slice(0, 3)
   return (
-    <>
-      <ListSection header={t('automations.mobile.recentRuns', 'Recent runs')}>
-        {history.error ? (
-          <ListRow
-            key="retry"
-            title={t('automations.mobile.retryHistory', 'Retry history')}
-            tone="action"
-            disabled={!props.connected || history.loading}
-            trailing={history.loading ? <Spinner /> : undefined}
-            onPress={history.reload}
-          />
-        ) : null}
-        {recent.length === 0 && !history.error ? (
-          <AutomationEmptyRow key="empty">
-            {history.loading
-              ? t('automations.mobile.loadingRuns', 'Loading runs…')
-              : t('automations.mobile.noRunsYet', 'No runs yet')}
-          </AutomationEmptyRow>
-        ) : null}
-        {recent.map((run) => (
-          <AutomationRunRow
-            key={run.id}
-            run={run}
-            now={now}
-            ownPage
-            onPress={() => props.onSelect(run)}
-          />
-        ))}
-      </ListSection>
-      {history.error ? <AutomationNote error>{history.error}</AutomationNote> : null}
-    </>
+    <ListSection header={t('automations.mobile.recentRuns', 'Recent runs')}>
+      {history.error ? (
+        // AutomationRow, not ListRow: the failure stays under the title in the danger colour.
+        <AutomationRow
+          key="retry"
+          title={t('automations.mobile.retryHistory', 'Retry history')}
+          tone="action"
+          subtitle={history.error}
+          subtitleTone="danger"
+          subtitleLines={2}
+          disabled={!props.connected || history.loading}
+          trailing={history.loading ? <Spinner /> : undefined}
+          onPress={history.reload}
+        />
+      ) : null}
+      {recent.length === 0 && !history.error ? (
+        <AutomationEmptyRow key="empty">
+          {history.loading
+            ? t('automations.mobile.loadingRuns', 'Loading runs…')
+            : t('automations.mobile.noRunsYet', 'No runs yet')}
+        </AutomationEmptyRow>
+      ) : null}
+      {recent.map((run) => (
+        <AutomationRunRow
+          key={run.id}
+          run={run}
+          now={now}
+          ownPage
+          onPress={() => props.onSelect(run)}
+        />
+      ))}
+    </ListSection>
   )
 }
 

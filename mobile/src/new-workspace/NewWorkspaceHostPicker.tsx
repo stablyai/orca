@@ -5,6 +5,7 @@ import { ListSection } from '../ui/components/ListSection'
 import { Sheet } from '../ui/components/Sheet'
 import { SheetHeader } from '../ui/components/sheet-header'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { hostPickerOptions } from '../host-catalog/selection/use-connected-host-picker'
 import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../host-catalog/host-store'
@@ -56,6 +57,8 @@ export function NewWorkspaceHostPicker({
             title={option.label}
             subtitle={option.subtitle}
             onPress={() => {
+              // As the picker it replaces: picking an option ticks.
+              triggerSelection()
               pickedRef.current = true
               onPick(option.value)
               close()

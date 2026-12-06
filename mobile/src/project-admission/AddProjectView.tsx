@@ -2,7 +2,6 @@
 // Orca): choose a way, then a folder on the computer, a clone, or a new repo. Never a sheet over that drawer.
 import { WifiOff } from 'lucide-react-native'
 import { EmptyState } from '../ui/components/EmptyState'
-import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
 import { Text } from '../ui/components/Text'
 import { View } from '../ui/primitives'
@@ -11,6 +10,7 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { AddProjectChoices } from './AddProjectChoices'
+import { HostChoiceRow } from './add-project-form-fields'
 import { CloneRepositoryView, NewRepositoryView } from './AddProjectFormViews'
 import type { AddProjectPage } from './add-project-flow-types'
 import type { AddProjectFlow } from './use-add-project-flow'
@@ -106,7 +106,7 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
           <View className="overflow-hidden rounded-lg bg-card">
             <ListSection variant="plain">
               {flow.hosts.map((candidate) => (
-                <ListRow
+                <HostChoiceRow
                   key={candidate.key}
                   title={candidate.label}
                   selected={candidate.key === host.key}

@@ -16,6 +16,7 @@ import { Icon } from '../ui/icon'
 import { View } from '../ui/primitives'
 import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { PhoneDiscoveredMcpServer, PhoneMcpServer } from './mcp-server-operations'
+import { McpListRow } from './mcp-list-row'
 import { McpServerMark, mcpLeading } from './mcp-server-row-parts'
 import {
   isAllMcpWorkspaces,
@@ -116,36 +117,30 @@ function McpServerRow(props: {
       : t('mcpServers.cantReach', 'Can’t reach {{host}}', {
           host: mcpServerAddress(server, false)
         }))
-  const title = mcpServerTitle(server)
-  const signInLabel = t('mcpServers.signIn', 'Sign in')
-  const agentsValue = mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined
   return (
-    <ListRow
-      title={title}
-      subtitle={line}
-      status={
+    <McpListRow
+      title={mcpServerTitle(server)}
+      subtitle={
         needsSignIn
-          ? {
-              label: botToolSignInUnreadable(server.signIn)
-                ? t('mcpServers.signInAgain', 'Sign in again')
-                : t('mcpServers.needsSignIn', 'Needs sign-in'),
-              tone: 'warning'
-            }
+          ? botToolSignInUnreadable(server.signIn)
+            ? t('mcpServers.signInAgain', 'Sign in again')
+            : t('mcpServers.needsSignIn', 'Needs sign-in')
           : failed
-            ? { label: failureText, tone: 'danger' }
-            : undefined
+            ? failureText
+            : line
       }
+      dot={needsSignIn ? 'warning' : failed ? 'danger' : undefined}
+      subtitleTone={failed ? 'danger' : undefined}
+      // A failure's own words can run long; two lines keep them readable.
+      subtitleLines={failed ? 2 : 1}
       leading={mcpLeading(<McpServerMark server={server} />)}
-      // A two-line row's trailing detail is its meta. Sign in stands in for it in the label; the
-      // row opens the server's page, which leads with Sign in.
-      meta={canOrcaSignIn ? undefined : agentsValue}
-      accessibilityLabel={
+      // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
+      value={
         canOrcaSignIn
-          ? `${title}, ${signInLabel}`
-          : agentsValue
-            ? `${title}, ${agentsValue}`
-            : title
+          ? t('mcpServers.signIn', 'Sign in')
+          : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
+      valueTone={canOrcaSignIn && props.online ? 'brand' : undefined}
       navigates
       onPress={props.onOpen}
     />

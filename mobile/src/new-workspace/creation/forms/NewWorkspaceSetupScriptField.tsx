@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import { CheckGlyph } from '../../../ui/glyphs'
 import { Icon } from '../../../ui/icon'
@@ -110,7 +111,17 @@ function SetupRow({
 }) {
   const colors = useUiColors()
   // As ListRow: the whole row toggles its switch.
-  const onRowPress = onPress ?? (toggle ? () => toggle.onValueChange(!toggle.value) : undefined)
+  const onRowPress = onPress
+    ? () => {
+        // Picking a new option ticks; re-tapping the picked one doesn't.
+        if (selected === false) {
+          triggerSelection()
+        }
+        onPress()
+      }
+    : toggle
+      ? () => toggle.onValueChange(!toggle.value)
+      : undefined
   const content = (pressed: boolean) => (
     <MotionSurface
       className="min-h-11 flex-row items-center gap-3 px-4 py-3"
@@ -146,9 +157,9 @@ function SetupRow({
   }
   return (
     <Pressable
-      accessibilityRole={toggle ? 'switch' : 'button'}
+      accessibilityRole={toggle ? 'switch' : selected === undefined ? 'button' : 'radio'}
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={{ selected, checked: toggle?.value }}
+      accessibilityState={{ selected, checked: toggle?.value ?? selected }}
       onPress={onRowPress}
     >
       {({ pressed }) => content(pressed)}

@@ -24,6 +24,7 @@ import { Text } from '../../ui/components/Text'
 import { Icon } from '../../ui/icon'
 import { View } from '../../ui/primitives'
 import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { AccountRow } from '../account-row'
 import type { HostAccountSignInTarget, HostAccountSignInView } from './use-host-account-sign-in'
 
 // The host takes codes up to this long, as the desktop's field does.
@@ -108,14 +109,12 @@ function OpenPageRow(props: { n: number; opened: boolean; url: string; onOpened:
   const t = useMobileTranslation()
   const colors = useUiColors()
   return (
-    <ListRow
-      leading={{
-        kind: 'custom',
-        node: <ListStepMark n={props.n} done={props.opened} />,
-        width: 24
-      }}
+    // AccountRow, not ListRow: the row opens a page, so it keeps the link role.
+    <AccountRow
+      leading={<ListStepMark n={props.n} done={props.opened} />}
       title={t('accounts.hostSignIn.openPage', 'Open the sign-in page')}
-      trailing={<Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} />}
+      accessory={<Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} />}
+      accessibilityRole="link"
       onPress={() => {
         // Ticked only once the phone's browser took the page; a refused open leaves step 1 to retry.
         void openExternalLink(props.url).then((opened) => opened && props.onOpened())

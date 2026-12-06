@@ -13,7 +13,7 @@ import type { BotAgent } from '../../../src/shared/bot-types'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ListRow } from '../ui/components/ListRow'
-import { SheetField, SheetForm } from '../ui/components/sheet-form'
+import { SheetForm } from '../ui/components/sheet-form'
 import { TextArea, TextField } from '../ui/components/TextField'
 import { View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -27,10 +27,11 @@ import { automationShowRead, automationUpdateWrite } from './automation-operatio
 import { automationErrorMessage } from './automation-error'
 import {
   AutomationFormGroup,
-  AutomationFormHeader,
+  AutomationFormSection,
   AutomationNote,
   AutomationSelectField
 } from './AutomationControls'
+import { AutomationRow } from './AutomationRow'
 import {
   botAutomationChanged,
   botAutomationDraft,
@@ -207,28 +208,31 @@ export function BotAutomationEditor(props: {
     }
   }
 
-  const saveAction = {
-    label: t('common.save', 'Save'),
-    onPress: () => void save(),
-    disabled: busy || disabled || !changed || !draft?.name.trim()
-  }
-  const header = props.sheet ? (
-    <AutomationFormHeader
-      title={t('automations.mobile.editAutomation', 'Edit automation')}
-      cancel={{
-        label: t('automations.mobile.cancel', 'Cancel'),
-        onPress: () => leave(props.onBack),
-        disabled: busy
-      }}
-      confirm={saveAction}
-    />
-  ) : (
-    // The old header: a page pushed inside the agent's sheet goes back, which Paper's form header can't.
+  // The old header: Paper's form header has no subtitle (the agent), busy Save or back chevron.
+  const header = (
     <SheetHeader
       title={t('automations.mobile.editAutomation', 'Edit automation')}
       subtitle={bot?.name}
-      onBack={{ label: t('automations.mobile.back', 'Back'), onPress: () => leave(props.onBack) }}
-      trailing={{ ...saveAction, busy }}
+      {...(props.sheet
+        ? {
+            leading: {
+              label: t('automations.mobile.cancel', 'Cancel'),
+              onPress: () => leave(props.onBack),
+              disabled: busy
+            }
+          }
+        : {
+            onBack: {
+              label: t('automations.mobile.back', 'Back'),
+              onPress: () => leave(props.onBack)
+            }
+          })}
+      trailing={{
+        label: t('common.save', 'Save'),
+        onPress: () => void save(),
+        disabled: disabled || !changed || !draft?.name.trim(),
+        busy
+      }}
     />
   )
 
@@ -316,35 +320,38 @@ export function BotAutomationEditor(props: {
           onChangeText={(prompt) => change({ prompt })}
           disabled={disabled}
         />
-        <BotAutomationWhenRows
-          draft={draft}
-          hasEvents={events.length > 0}
-          change={change}
-          present={props.present}
-          disabled={disabled}
-          onSetUpEvents={
-            askInChat
-              ? () =>
-                  leave(() =>
-                    askInChat(
-                      t(
-                        'automations.botEvents.addDraft',
-                        'Change the automation “{{name}}” so it also runs when ',
-                        { name: saved.name }
+        <AutomationFormSection header={t('automations.botTarget.when', 'When')}>
+          <BotAutomationWhenRows
+            draft={draft}
+            hasEvents={events.length > 0}
+            change={change}
+            present={props.present}
+            disabled={disabled}
+            onSetUpEvents={
+              askInChat
+                ? () =>
+                    leave(() =>
+                      askInChat(
+                        t(
+                          'automations.botEvents.addDraft',
+                          'Change the automation “{{name}}” so it also runs when ',
+                          { name: saved.name }
+                        )
                       )
                     )
-                  )
-              : null
-          }
-        />
+                : null
+            }
+          />
+        </AutomationFormSection>
         {events.length > 0 ? (
-          <SheetField label={t('automations.botEvents.label', 'Events')}>
+          <AutomationFormSection header={t('automations.botEvents.label', 'Events')}>
             <AutomationFormGroup>
               {[
                 ...events.map((trigger) => (
-                  <ListRow
+                  <AutomationRow
                     key={trigger.id}
                     title={eventLabel(trigger, t)}
+                    wrapTitle
                     leading={{ kind: 'icon', icon: Zap }}
                   />
                 )),
@@ -370,7 +377,7 @@ export function BotAutomationEditor(props: {
                   : [])
               ]}
             </AutomationFormGroup>
-          </SheetField>
+          </AutomationFormSection>
         ) : null}
         {target && bot ? (
           <BotAutomationTargetRows
@@ -385,7 +392,9 @@ export function BotAutomationEditor(props: {
             onChange={(next) => change({ target: next })}
           />
         ) : (
-          botRow
+          <AutomationFormSection header={t('automations.botTarget.runs', 'Runs')}>
+            {botRow}
+          </AutomationFormSection>
         )}
       </SheetForm>
     </View>

@@ -35,12 +35,13 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { Dialog } from '../ui/components/Dialog'
 import { IconButton } from '../ui/components/IconButton'
-import { ListSection } from '../ui/components/ListSection'
+import { ClaudeIcon, OpenAIIcon } from '../components/icons/AgentIcons'
 import { Spinner } from '../ui/components/Progress'
 import { Toast, useToast } from '../ui/components/Toast'
 import { ScrollView, View } from '../ui/primitives'
 import { useUiColors } from '../ui/theme/use-ui-colors'
 import { AccountRow } from './account-row'
+import { AccountsSection } from './accounts-section'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
@@ -220,9 +221,14 @@ export function MobileAccountsScreen() {
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
+    const Logo = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     const spinner = <Spinner />
     return (
-      <ListSection header={getProviderDisplayName(provider)} first={provider === 'claude'}>
+      <AccountsSection
+        header={getProviderDisplayName(provider)}
+        logo={<Logo size={16} />}
+        first={provider === 'claude'}
+      >
         {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
         <AccountRow
           key="default"
@@ -310,7 +316,7 @@ export function MobileAccountsScreen() {
             onPress={confirmCodexReset}
           />
         ) : null}
-      </ListSection>
+      </AccountsSection>
     )
   }
 

@@ -1,9 +1,10 @@
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ListSection } from '../ui/components/ListSection'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { Spinner } from '../ui/components/Progress'
 import { AccountRow } from './account-row'
+import { AccountsSection } from './accounts-section'
 
 export type ManagedDataProvider = 'opencode' | 'devin'
 
@@ -45,7 +46,10 @@ export function ManagedDataAccountSection({
     }))
   ]
   return (
-    <ListSection header={TUI_AGENT_DISPLAY_NAMES[provider]}>
+    <AccountsSection
+      header={TUI_AGENT_DISPLAY_NAMES[provider]}
+      logo={<MobileAgentIcon agentId={provider} size={16} />}
+    >
       {rows.map((row) => {
         const selected = state.activeAccountId === row.id
         return (
@@ -61,6 +65,6 @@ export function ManagedDataAccountSection({
           />
         )
       })}
-    </ListSection>
+    </AccountsSection>
   )
 }

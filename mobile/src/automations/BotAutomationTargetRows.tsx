@@ -24,7 +24,11 @@ import { ListRow } from '../ui/components/ListRow'
 import { TextField } from '../ui/components/TextField'
 import { Icon, type UiIcon } from '../ui/icon'
 import { useUiColors } from '../ui/theme/use-ui-colors'
-import { AutomationFormGroup, AutomationSelectField } from './AutomationControls'
+import {
+  AutomationFormGroup,
+  AutomationFormSection,
+  AutomationSelectField
+} from './AutomationControls'
 
 const RUNS_IN_SAVED_CHAT = 'saved-chat'
 const SAME_AS_BOT = 'same'
@@ -40,7 +44,8 @@ function setupLine(agent: AgentType, model: string | undefined): string {
 
 /** A select field naming its choice, opening the choices in a picker sheet. */
 function ChoiceRow<Value extends string>(props: {
-  title: string
+  /** Omitted where the section's header already names it. */
+  title?: string
   /** The choice as it reads in the field. */
   shown: string
   sheetTitle: string
@@ -175,113 +180,116 @@ export function BotAutomationTargetRows(props: {
 
   return (
     <>
-      {props.botRow}
-      <ChoiceRow
-        title={runsInTitle}
-        shown={runsInOptions.find((option) => option.value === runsIn)?.label ?? newLabel}
-        sheetTitle={runsInTitle}
-        value={runsIn}
-        options={runsInOptions}
-        present={props.present}
-        disabled={props.disabled}
-        onSelect={(next) => {
-          if (next === RUNS_IN_SAVED_CHAT) {
-            return
-          }
-          // A run in a chat stays on that chat's agent, so its own agent goes.
-          const { agentSetup, ...rest } = target
-          onChange({
-            ...rest,
-            runsIn: next === 'chat' ? 'chat' : 'new',
-            chat: undefined,
-            ...(next === 'new' && agentSetup ? { agentSetup } : {})
-          })
-        }}
-      />
-      {inChat ? (
-        <AutomationSelectField
-          label={agentTitle}
-          value={t('automations.botTarget.agentInChat', 'This chat’s agent')}
-        />
-      ) : (
+      <AutomationFormSection header={t('automations.botTarget.runs', 'Runs')}>
+        {props.botRow}
         <ChoiceRow
-          title={agentTitle}
-          shown={own ? botAgentLabel(own.agent) : botLine}
-          sheetTitle={agentTitle}
-          value={own ? own.agent : SAME_AS_BOT}
-          options={agentOptions}
+          title={runsInTitle}
+          shown={runsInOptions.find((option) => option.value === runsIn)?.label ?? newLabel}
+          sheetTitle={runsInTitle}
+          value={runsIn}
+          options={runsInOptions}
           present={props.present}
           disabled={props.disabled}
           onSelect={(next) => {
+            if (next === RUNS_IN_SAVED_CHAT) {
+              return
+            }
+            // A run in a chat stays on that chat's agent, so its own agent goes.
             const { agentSetup, ...rest } = target
-            if (next === SAME_AS_BOT) {
-              onChange(rest)
-            } else if (isBotAgent(next) && next !== own?.agent) {
-              onChange({ ...rest, agentSetup: { agent: next } })
-            } else if (agentSetup) {
-              onChange({ ...rest, agentSetup })
+            onChange({
+              ...rest,
+              runsIn: next === 'chat' ? 'chat' : 'new',
+              chat: undefined,
+              ...(next === 'new' && agentSetup ? { agentSetup } : {})
+            })
+          }}
+        />
+        {inChat ? (
+          <AutomationSelectField
+            label={agentTitle}
+            value={t('automations.botTarget.agentInChat', 'This chat’s agent')}
+          />
+        ) : (
+          <ChoiceRow
+            title={agentTitle}
+            shown={own ? botAgentLabel(own.agent) : botLine}
+            sheetTitle={agentTitle}
+            value={own ? own.agent : SAME_AS_BOT}
+            options={agentOptions}
+            present={props.present}
+            disabled={props.disabled}
+            onSelect={(next) => {
+              const { agentSetup, ...rest } = target
+              if (next === SAME_AS_BOT) {
+                onChange(rest)
+              } else if (isBotAgent(next) && next !== own?.agent) {
+                onChange({ ...rest, agentSetup: { agent: next } })
+              } else if (agentSetup) {
+                onChange({ ...rest, agentSetup })
+              }
+            }}
+          />
+        )}
+      </AutomationFormSection>
+      <AutomationFormSection header={resultsTitle}>
+        <ChoiceRow
+          shown={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
+          sheetTitle={resultsTitle}
+          value={choice}
+          options={resultOptions}
+          present={props.present}
+          disabled={props.disabled}
+          onSelect={(next) => {
+            if (next !== choice) {
+              onChange({ ...target, resultsTo: botResultsToOf(next) })
             }
           }}
         />
-      )}
-      <ChoiceRow
-        title={resultsTitle}
-        shown={resultOptions.find((option) => option.value === choice)?.label ?? chatLabel}
-        sheetTitle={resultsTitle}
-        value={choice}
-        options={resultOptions}
-        present={props.present}
-        disabled={props.disabled}
-        onSelect={(next) => {
-          if (next !== choice) {
-            onChange({ ...target, resultsTo: botResultsToOf(next) })
-          }
-        }}
-      />
-      {posted ? (
-        <TextField
-          label={
-            choice === 'channel'
-              ? t('automations.botTarget.channelLabel', 'Channel')
-              : t('automations.botTarget.linearIssueLabel', 'Linear issue')
-          }
-          value={botResultsPlace(posted)}
-          placeholder={
-            choice === 'channel'
-              ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
-              : t(
-                  'automations.botTarget.linearIssuePlaceholder',
-                  'Issue key (e.g. ENG-123) or a Linear link'
-                )
-          }
-          autoCapitalize="none"
-          autoCorrect={false}
-          disabled={props.disabled}
-          onChangeText={(place) =>
-            onChange({ ...target, resultsTo: withBotResultsPlace(posted, place) })
-          }
-        />
-      ) : null}
-      {/* A run in the Chat itself already left its result there for the agent. */}
-      {choice === 'chat' && target.runsIn === 'new' ? (
-        <AutomationFormGroup>
-          <ListRow
-            title={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
-            subtitle={t(
-              'automations.botTarget.letBotReactHelp',
-              'Each result starts a turn so {{name}} can act on it.',
-              { name }
-            )}
-            subtitleLines={2}
+        {posted ? (
+          <TextField
+            label={
+              choice === 'channel'
+                ? t('automations.botTarget.channelLabel', 'Channel')
+                : t('automations.botTarget.linearIssueLabel', 'Linear issue')
+            }
+            value={botResultsPlace(posted)}
+            placeholder={
+              choice === 'channel'
+                ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+                : t(
+                    'automations.botTarget.linearIssuePlaceholder',
+                    'Issue key (e.g. ENG-123) or a Linear link'
+                  )
+            }
+            autoCapitalize="none"
+            autoCorrect={false}
             disabled={props.disabled}
-            toggle={{
-              value: target.letBotReact === true,
-              onValueChange: (letBotReact) => onChange({ ...target, letBotReact }),
-              disabled: props.disabled
-            }}
+            onChangeText={(place) =>
+              onChange({ ...target, resultsTo: withBotResultsPlace(posted, place) })
+            }
           />
-        </AutomationFormGroup>
-      ) : null}
+        ) : null}
+        {/* A run in the Chat itself already left its result there for the agent. */}
+        {choice === 'chat' && target.runsIn === 'new' ? (
+          <AutomationFormGroup>
+            <ListRow
+              title={t('automations.botTarget.letBotReact', 'Let {{name}} react', { name })}
+              subtitle={t(
+                'automations.botTarget.letBotReactHelp',
+                'Each result starts a turn so {{name}} can act on it.',
+                { name }
+              )}
+              subtitleLines={2}
+              disabled={props.disabled}
+              toggle={{
+                value: target.letBotReact === true,
+                onValueChange: (letBotReact) => onChange({ ...target, letBotReact }),
+                disabled: props.disabled
+              }}
+            />
+          </AutomationFormGroup>
+        ) : null}
+      </AutomationFormSection>
     </>
   )
 }

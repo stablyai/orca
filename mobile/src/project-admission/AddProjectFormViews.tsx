@@ -16,6 +16,7 @@ import { View } from '../ui/primitives'
 import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
 import { FormNote, FormSelectField } from './add-project-form-fields'
+import { MonoTextField } from './mono-text-field'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -66,7 +67,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           <ListRow
             title={t('projectAdmission.cancelClone', 'Cancel clone')}
             trailing={form.cancelling ? <Spinner /> : undefined}
-            // cancel() ignores a second tap while the first is out.
+            disabled={form.cancelling}
             onPress={() => void form.cancel()}
           />
         </View>
@@ -144,7 +145,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
         }}
       />
       <View className="gap-6 pt-4">
-        <TextField
+        <MonoTextField
           label={t('projectAdmission.repositoryUrl', 'Repository URL')}
           value={form.url}
           onChangeText={form.setUrl}
@@ -248,6 +249,7 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
           label={t('projectAdmission.name', 'Name')}
           value={form.name}
           onChangeText={form.setName}
+          placeholder={t('projectAdmission.name', 'Name')}
           autoFocus
           autoCapitalize="none"
           autoCorrect={false}
