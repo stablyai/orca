@@ -19,21 +19,24 @@ import {
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 function redactAutoReview(review: ApprovalAutoReview): ApprovalAutoReview {
-  const mask = (text: string) => replaceWrappedDispatchCapabilities(text).value
+  const mask = (text: string, max: number) => {
+    const value = replaceWrappedDispatchCapabilities(text).value
+    return value.length > max ? `${value.slice(0, max - 1)}…` : value
+  }
   const result = review.result
   const redacted = {
     ...review,
     result: result
       ? {
-          decision: mask(result.decision),
-          mode: mask(result.mode),
+          decision: mask(result.decision, 128),
+          mode: mask(result.mode, 128),
           ...(result.trigger
             ? {
                 trigger: {
-                  type: mask(result.trigger.type),
+                  type: mask(result.trigger.type, 256),
                   ...(result.trigger.detail === undefined
                     ? {}
-                    : { detail: mask(result.trigger.detail) })
+                    : { detail: mask(result.trigger.detail, 2048) })
                 }
               }
             : {})

@@ -772,6 +772,11 @@ it('keeps a boundary-length native review approval readable after capability mas
       }
     }
   })
-  expect(summary.automaticReview).toEqual({ provider: 'antigravity', result: null })
+  expect(summary.automaticReview?.result?.decision).toBe('escalated')
+  expect(summary.automaticReview?.result?.mode).toBe('auto')
+  expect(summary.automaticReview?.result?.trigger?.detail).toHaveLength(2048)
+  expect(summary.automaticReview?.result?.trigger?.detail).toContain('[dispatch capability red')
+  expect(summary.automaticReview?.result?.trigger?.detail).toMatch(/…$/)
+  expect(JSON.stringify(summary)).not.toContain('dcap_abcdefghijklmnopqrst')
   expect(WorkerApprovalPayloadSchema.shape.summary.parse(summary)).toEqual(summary)
 })

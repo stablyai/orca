@@ -223,10 +223,11 @@ function MobileNativeChatPermissionContext({
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reasonText = approvalDecisionReason(permission, t)
   const neededPath = approvalBlockedPathToShow(permission)
   if (
     !permission.description &&
-    !permission.decisionReason &&
+    !reasonText &&
     !neededPath &&
     !permission.subject &&
     !permission.detail &&
@@ -238,10 +239,10 @@ function MobileNativeChatPermissionContext({
   return (
     <View testID="native-chat-approval-content" style={styles.content}>
       {permission.description ? <Text style={styles.line}>{permission.description}</Text> : null}
-      {permission.decisionReason ? (
+      {reasonText ? (
         <Text style={styles.line}>
           <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
-          {approvalDecisionReason(permission, t)}
+          {reasonText}
         </Text>
       ) : null}
       {neededPath ? (

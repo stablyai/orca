@@ -239,8 +239,6 @@ export const antigravityAutoEscalated = defineFixture({
     <NativeChatApprovalCard
       approval={{
         ...antigravityApproval,
-        decisionReason:
-          'Antigravity automatic review: escalated (auto).\nreview_required: This command needs manual review.',
         automaticReview: {
           provider: 'antigravity',
           result: {
