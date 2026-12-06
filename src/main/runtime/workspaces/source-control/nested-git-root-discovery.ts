@@ -96,7 +96,7 @@ export async function discoverNestedGitRoots(
 
     entries.sort((a, b) => a.name.localeCompare(b.name))
     for (const entry of entries) {
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) {
         continue
       }
       if (DEFAULT_SKIP_DIRS.has(entry.name)) {

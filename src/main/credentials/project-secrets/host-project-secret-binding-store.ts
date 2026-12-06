@@ -62,18 +62,13 @@ export type ProjectSecretsReadinessSummary = {
 
 const BINDINGS_FILE_NAME = 'project-secret-bindings.json'
 
-function secretHint(literalValue: string): string | undefined {
-  const trimmed = literalValue.trim()
-  return trimmed.length >= 8 ? trimmed.slice(-4) : undefined
-}
-
 async function sealString(plainText: string): Promise<string> {
   if (!hasSecretStore()) {
     throw new Error('Host secret storage is not initialized')
   }
   const store = getSecretStore()
-  if (!store.isEncryptionAvailable()) {
-    throw new Error(store.describeProtectionGap() ?? 'Host encryption is unavailable')
+  if (!store.isEncryptionAvailable() || store.describeProtectionGap() !== null) {
+    throw new Error(store.describeProtectionGap() ?? 'Host OS-keychain encryption is unavailable')
   }
   const cipher = store.encryptStringAsync
     ? await store.encryptStringAsync(plainText)
@@ -171,8 +166,7 @@ export class HostProjectSecretBindingStore {
       if (input.kind === 'host-vault') {
         const sealedRef = `sb_${crypto.randomUUID()}`
         data.sealedBlobs[sealedRef] = await sealString(input.literalValue)
-        const hint = secretHint(input.literalValue)
-        value = { kind: 'host-vault', sealedRef, ...(hint ? { hint } : {}) }
+        value = { kind: 'host-vault', sealedRef }
       } else if (input.kind === 'aws-secrets-manager') {
         const secretId = input.secretId.trim()
         if (!secretId) {
@@ -263,7 +257,18 @@ export class HostProjectSecretBindingStore {
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
     const bindings = data.bindings
-      .filter((entry) => entry.projectId === args.projectId)
+      .filter((entry) => {
+        if (entry.projectId !== args.projectId) {
+          return false
+        }
+        if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
+          return false
+        }
+        if (entry.value.kind === 'onepassword' && !opConn?.enabled) {
+          return false
+        }
+        return true
+      })
       .map((entry): HostProjectSecretBinding => {
         if (entry.value.kind === 'aws-secrets-manager' && awsConn?.enabled) {
           return {

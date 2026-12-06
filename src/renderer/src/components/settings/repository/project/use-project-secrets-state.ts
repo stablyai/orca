@@ -162,15 +162,22 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     }
   }
 
-  const clearValueOnAllHosts = async (name: string): Promise<void> => {
+  const clearValueOnAllHosts = async (name: string): Promise<string[]> => {
     if (!project) {
-      return
+      return []
     }
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       bindingTargets.map((target) => deleteProjectSecretBinding(project.id, name, target.id))
     )
+    const failedHosts: string[] = []
+    for (let i = 0; i < results.length; i++) {
+      if (results[i]?.status === 'rejected') {
+        failedHosts.push(bindingTargets[i]?.label ?? bindingTargets[i]?.id ?? 'unknown')
+      }
+    }
     clearReadinessFor(name)
     await loadBindings()
+    return failedHosts
   }
 
   const saveBinding = async (input: SecretBindingSaveInput): Promise<void> => {

@@ -2834,6 +2834,8 @@
         "moreActions": "Secret actions",
         "clearValue": "Clear value",
         "removeSecret": "Remove secret",
+        "removeFailed": "Could not remove secret {{name}}. Try again.",
+        "removePartialHosts": "Removed {{name}}, but could not clear stored values on: {{hosts}}",
         "declaredInYaml": "Declared in orca.yaml",
         "secretsTitle": "Secrets",
         "descriptionShort": "Resolved on each host when a terminal or agent starts.",

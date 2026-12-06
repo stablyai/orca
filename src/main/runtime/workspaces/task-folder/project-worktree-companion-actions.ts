@@ -65,10 +65,22 @@ export async function commitCompanionMember(args: {
 
 function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
   const trimmed = remoteUrl.trim().replace(/\.git$/i, '')
-  const sshMatch = /^git@([^:]+):(.+)$/.exec(trimmed)
-  const httpsMatch = /^https?:\/\/([^/]+)\/(.+)$/.exec(trimmed)
-  const host = sshMatch?.[1] ?? httpsMatch?.[1]
-  const repoPath = sshMatch?.[2] ?? httpsMatch?.[2]
+  let host: string | undefined
+  let repoPath: string | undefined
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      // Use parsed.host (never userinfo) so embedded HTTPS credentials never leak into browser URLs.
+      host = parsed.host
+      repoPath = parsed.pathname.replace(/^\/+|\/+$/g, '')
+    } catch {
+      return null
+    }
+  } else {
+    const sshMatch = /^[^@\s]+@([^:/\s]+):(.+)$/.exec(trimmed)
+    host = sshMatch?.[1]
+    repoPath = sshMatch?.[2]?.replace(/^\/+|\/+$/g, '')
+  }
   if (!host || !repoPath) {
     return null
   }

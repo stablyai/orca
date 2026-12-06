@@ -80,13 +80,34 @@ export function ProjectSecretsSection({
     }
     try {
       const existing = project.config?.secretDeclarations ?? []
-      await updateProject(project.id, {
+      const updated = await updateProject(project.id, {
         config: {
           ...project.config,
           secretDeclarations: existing.filter((d) => d.name !== name)
         }
       })
-      await state.clearValueOnAllHosts(name)
+      if (updated === false) {
+        toast.error(
+          t(
+            'settings.project.secrets.removeFailed',
+            'Could not remove secret {{name}}. Try again.',
+            {
+              name
+            }
+          )
+        )
+        return
+      }
+      const failedHosts = await state.clearValueOnAllHosts(name)
+      if (failedHosts.length > 0) {
+        toast.warning(
+          t(
+            'settings.project.secrets.removePartialHosts',
+            'Removed {{name}}, but could not clear stored values on: {{hosts}}',
+            { name, hosts: failedHosts.join(', ') }
+          )
+        )
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }

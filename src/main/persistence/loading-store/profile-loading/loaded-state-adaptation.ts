@@ -116,9 +116,8 @@ export class LoadedStateAdaptationOperations {
     return autoMigrateHookFreeFolderScanGroups(this.runtime.state)
   }
 
-  adaptLoadedProjectGroups(allowAutoMigration: boolean): boolean {
-    const adaptedFlat = this.adaptFlatFolderScanProjectGroups()
-    const autoMigrated = allowAutoMigration && this.autoMigrateHookFreeFolderScanProjectGroups()
-    return adaptedFlat || autoMigrated
+  adaptLoadedProjectGroups(_allowAutoMigration: boolean): boolean {
+    // Only adapt legacy flat scan metadata on boot; upgrading folder-scan groups to Multi-Repo Projects is explicit opt-in.
+    return this.adaptFlatFolderScanProjectGroups()
   }
 }

@@ -12,7 +12,11 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import {
+  assertRealTaskFolderRoot,
+  finalizeTaskFolderRootRemoval,
+  removeSymlinkOrJunction
+} from './task-folder-symlink'
 
 type WorktreeMetaStore = {
   getWorktreeMetaForHost?: (
@@ -170,6 +174,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
+  await assertRealTaskFolderRoot(args.taskFolderRoot)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
   // On retry after partial failure, only revisit members still pending in the manifest.
@@ -310,9 +315,5 @@ export async function cleanupCompanionMembersForWorktree(args: {
     }
   }
 
-  await fs
-    .rm(path.join(args.taskFolderRoot, '.orca'), { recursive: true, force: true })
-    .catch(() => undefined)
-  await fs.rm(manifestPath, { force: true }).catch(() => undefined)
-  await fs.rmdir(args.taskFolderRoot).catch(() => undefined)
+  await finalizeTaskFolderRootRemoval(args.taskFolderRoot, manifestPath)
 }
