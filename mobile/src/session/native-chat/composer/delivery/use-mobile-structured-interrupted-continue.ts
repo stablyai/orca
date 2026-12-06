@@ -20,7 +20,8 @@ import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobi
 export type MobileStructuredInterruptedContinue = {
   continueAvailable: boolean
   offeredTurnItemId: string | null
-  continueNow: () => void
+  /** Resolves true once the host accepted the Continue. */
+  continueNow: () => Promise<boolean>
   failed: boolean
   dismissFailure: () => void
 }
@@ -74,11 +75,11 @@ export function useMobileStructuredInterruptedContinue(
   )
   const continueNow = useCallback(() => {
     if (offeredTurnItemId === null || !client || !sessionId) {
-      return
+      return Promise.resolve(false)
     }
     const turnItemId = offeredTurnItemId
     setHeld({ sessionKey, attempt: { asked: turnItemId, failedOn: null } })
-    void nativeChatInterruptedContinueAccepted(
+    return nativeChatInterruptedContinueAccepted(
       callAgentSession<{ outcome?: string }>(client, 'agentSession.continueInterrupted', {
         sessionId,
         turnItemId
@@ -87,6 +88,7 @@ export function useMobileStructuredInterruptedContinue(
       if (!accepted) {
         updateAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
       }
+      return accepted
     })
   }, [offeredTurnItemId, client, sessionId, sessionKey, updateAttempt])
   const dismissFailure = useCallback(

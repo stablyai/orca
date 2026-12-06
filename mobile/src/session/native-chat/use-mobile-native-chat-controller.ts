@@ -18,6 +18,7 @@ import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
+import { useReopenDoneWorkspaceOnChatSend } from './composer/delivery/mobile-native-chat-send-reopens-done-workspace'
 
 export function useMobileNativeChatController(args: {
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
@@ -188,11 +189,10 @@ export function useMobileNativeChatController(args: {
 
   const recordSessionOptionCommandRef = useRef<(command: string) => void>(() => {})
 
-  const {
-    send: handleNativeChatSend,
-    sendWithOutcome: handleNativeChatSendWithOutcome,
-    dispatchCommand: handleNativeChatDispatchCommand
-  } = useMobileNativeChatMessageSend({
+  const reopenOnSend = useReopenDoneWorkspaceOnChatSend(client, worktreeId, acceptSend, {
+    continuation: structuredNativeChat.interruptedContinue
+  })
+  const terminalSend = useMobileNativeChatMessageSend({
     client,
     enabled: inputSendable && !activeChatStructured,
     handleRef: activeHandleRef,
@@ -203,7 +203,7 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    acceptSend: reopenOnSend.acceptTerminalSend,
     holdUnconfirmedSend,
     onSendError
   })
@@ -216,7 +216,8 @@ export function useMobileNativeChatController(args: {
     clearDraftForSend,
     restoreRejectedDraft,
     holdUnconfirmed: structuredNativeChat.holdUnconfirmed,
-    onSendError
+    onSendError,
+    onMessageAccepted: reopenOnSend.reopenAfterMessage
   })
 
   const { nativeChatSessionOptions, recordCommand: recordNativeChatSessionOptionCommand } =
@@ -225,7 +226,7 @@ export function useMobileNativeChatController(args: {
       activeChatStructured,
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
-      dispatchCommand: handleNativeChatDispatchCommand,
+      dispatchCommand: terminalSend.dispatchCommand,
       hostId,
       isTabChatView,
       isWorking: activeTurn.isWorking,
@@ -295,18 +296,16 @@ export function useMobileNativeChatController(args: {
     nativeChatQueued: structuredNativeChat.queued,
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
     nativeChatContextUsage: activeChatStructured ? structuredNativeChat.contextUsage : null,
-    nativeChatInterruptedContinue: activeChatStructured
-      ? structuredNativeChat.interruptedContinue
-      : null,
+    nativeChatInterruptedContinue: activeChatStructured ? reopenOnSend.interruptedContinue : null,
     nativeChatThreadGoal: activeChatStructured ? structuredNativeChat.threadGoal : null,
     nativeChatMcpPanel: activeChatStructured ? structuredNativeChat.mcpPanel : null,
     nativeChatAccountUsage: activeChatStructured ? structuredNativeChat.accountUsage : null,
     nativeChatRewind: activeChatStructured ? structuredNativeChat.rewind : undefined,
     ...workspaceCatalog,
-    handleNativeChatSend: activeChatStructured ? structuredSend.send : handleNativeChatSend,
+    handleNativeChatSend: activeChatStructured ? structuredSend.send : terminalSend.send,
     handleNativeChatSendWithOutcome: activeChatStructured
       ? structuredSend.sendWithOutcome
-      : handleNativeChatSendWithOutcome,
+      : terminalSend.sendWithOutcome,
     readSeededLaunchDraft,
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
