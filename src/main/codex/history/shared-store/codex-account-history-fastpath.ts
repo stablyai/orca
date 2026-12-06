@@ -125,6 +125,7 @@ export type CodexHistoryFastPathArgs = {
   accountHome: string
   storeHome: string
   sqliteHome: string | null
+  forceSqliteHome?: boolean
   platform: NodeJS.Platform
 }
 
@@ -190,5 +191,5 @@ export async function isCodexAccountHistoryCleanlyLinked(
     return false
   }
 
-  return hasExpectedSharedSqliteHome(args.accountHome, args.sqliteHome)
+  return hasExpectedSharedSqliteHome(args.accountHome, args.sqliteHome, args.forceSqliteHome)
 }

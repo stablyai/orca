@@ -42,6 +42,10 @@ export function getSystemCodexHomePath(): string {
   return join(homedir(), '.codex')
 }
 
+export function resolveOrcaCodexHistoryStoreHome(): string {
+  return join(getOrcaUserDataPath(), 'codex-account-history', 'isolated', 'home')
+}
+
 /** Path only; use when a read-only caller must not materialize the mirror. */
 export function resolveOrcaManagedCodexHomePath(): string {
   return join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')

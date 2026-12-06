@@ -30,7 +30,9 @@ import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 
 export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
+  // Keep the destination fixed while Codex processes may still hold the store's database open.
   protected readonly accountHistoryPasses = new CodexAccountHistoryPasses({
+    isolated: this.store.getSettings().codexIsolateSharedHistory === true,
     sharedHomes: () =>
       isCodexHistorySharedAcrossAccounts(this.store.getSettings())
         ? this.getManagedHostAccountHomesForSessionDiscovery()
@@ -146,7 +148,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return perAccountHome
   }
 
-  /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */
+  /** Links this home's history into the host store when sharing is on. */
   prepareAccountHistory(accountHome: string, options: { forLaunch?: boolean } = {}): Promise<void> {
     return this.accountHistoryPasses.run(
       accountHome,
@@ -155,7 +157,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     )
   }
 
-  /** Copies conversations from the import folder setting into ~/.codex; only while sharing is on. */
+  /** Copies conversations from the import folder into the shared host store. */
   importCodexHistoryInBackground(options: { settingChanged?: boolean } = {}): void {
     void this.accountHistoryPasses.importHistory(() => this.store.getSettings(), options)
   }
@@ -166,23 +168,6 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       this.getManagedHostAccountHomesForSessionDiscovery(),
       isCodexHistorySharedAcrossAccounts(this.store.getSettings())
     )
-  }
-
-  /**
-   * For launches pinned to a home other than the selected account's, such as a resume. Only
-   * shares: provenance chose this home for a transcript that unsharing would move out of reach.
-   */
-  async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
-    if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
-      return
-    }
-    const key = normalizeRuntimePathForComparison(home)
-    const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(
-      (candidate) => normalizeRuntimePathForComparison(candidate) === key
-    )
-    if (accountHome) {
-      await this.prepareAccountHistory(accountHome, { forLaunch: true })
-    }
   }
 
   // Reading a distro's history over 9P would boot it (E9); the WSL lane owns those homes.
@@ -207,7 +192,9 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       this.sharedAuthRefreshBlockedByManagedTransition = true
       this.markSharedRuntimeAuthManaged(account.id)
       // Link history at selection so the next launch finds it done.
-      void this.prepareAccountHistory(perAccountHome)
+      void this.prepareAccountHistory(perAccountHome).catch((error) => {
+        console.warn('[codex-runtime-home] Could not prepare account history:', error)
+      })
       this.importCodexHistoryInBackground()
       return
     }

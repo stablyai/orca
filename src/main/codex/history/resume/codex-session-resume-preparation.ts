@@ -14,6 +14,7 @@ export async function prepareCodexSessionResume(args: {
   systemCodexHomePath: string | null
   sharedRuntimeCodexHomePath: string | null
   resolveVerifiedResumeHome: (source: VerifiedCodexResumeSource) => Promise<string>
+  resolveRetiredStoreSource?: () => Promise<VerifiedCodexResumeSource | null>
   fileIsRegular?: (filePath: string) => boolean
   listSessionFiles?: (sessionsRoot: string) => AsyncIterable<string>
 }): Promise<CodexSessionResumePreparation> {
@@ -27,14 +28,14 @@ export async function prepareCodexSessionResume(args: {
     ...(args.fileIsRegular ? { fileIsRegular: args.fileIsRegular } : {}),
     ...(args.listSessionFiles ? { listSessionFiles: args.listSessionFiles } : {})
   })
-  if (provenance.outcome === 'fresh') {
-    return provenance
-  }
-  return {
-    outcome: 'resume',
-    codexHomePath: await args.resolveVerifiedResumeHome({
-      homePath: provenance.homePath,
-      transcriptPath: provenance.transcriptPath
-    })
-  }
+  const source =
+    provenance.outcome === 'resume'
+      ? { homePath: provenance.homePath, transcriptPath: provenance.transcriptPath }
+      : await args.resolveRetiredStoreSource?.()
+  return source
+    ? { outcome: 'resume', codexHomePath: await args.resolveVerifiedResumeHome(source) }
+    : {
+        outcome: 'fresh',
+        claimedCodexProvenance: provenance.outcome === 'fresh' && provenance.claimedCodexProvenance
+      }
 }

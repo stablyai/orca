@@ -115,7 +115,8 @@ export function initializeMainProcessRuntime(
       return codexAiVaultSessionResumePreparation(() => ({
         runtimeHome: core.codexRuntimeHome,
         systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
-        preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
+        preparePinnedLaunchHome: (home, source) =>
+          prepareCodexPinnedLaunchHome(home, undefined, source)
       }))(request, nativeSystemHomePath)
     },
     ...codexStructuredLaunchHomeResolvers,
