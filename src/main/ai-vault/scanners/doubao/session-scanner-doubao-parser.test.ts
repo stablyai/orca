@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import {
   consumeDoubaoSessionLine,
+  parseDoubaoSessionFile,
   createDoubaoSessionParseState,
   doubaoSessionId,
   finalizeDoubaoSessionParseState
@@ -65,6 +66,27 @@ it('reads a bare `doubao --export` array as well as the exported rows', () => {
       { query: '三', response: '四' }
     ])
   ])
+
+  expect(session?.messageCount).toBe(4)
+})
+
+it('reads an export array that is pretty-printed across lines', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-doubao-array-'))
+  const filePath = join(dir, 'orca-export.jsonl')
+  writeFileSync(
+    filePath,
+    `[
+  { "query": "一", "response": "二" },
+  { "query": "三", "response": "四" }
+]
+`
+  )
+
+  const session = await parseDoubaoSessionFile({
+    path: filePath,
+    mtimeMs: 1,
+    modifiedAt: '2026-12-06T09:47:19.000Z'
+  })
 
   expect(session?.messageCount).toBe(4)
 })
