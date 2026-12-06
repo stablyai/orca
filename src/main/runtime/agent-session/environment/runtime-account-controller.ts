@@ -243,6 +243,10 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.selectAccountForTarget(accountId, target)
   }
 
+  setCodexAutoUseExpiringReset = (
+    ...args: Parameters<CodexAccountService['setAutoUseExpiringReset']>
+  ) => this.requireServices().codexAccounts.setAutoUseExpiringReset(...args)
+
   async consumeCodexResetCredit(
     idempotencyKey: string,
     expectedScope: CodexResetCreditExpectedScope

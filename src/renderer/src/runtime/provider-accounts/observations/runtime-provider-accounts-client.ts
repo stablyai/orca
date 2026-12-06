@@ -317,3 +317,19 @@ export function renameCodexProviderAccount(
     ? renameOnHost(target, 'accounts.renameCodex', rename, hostLabel)
     : window.api.codexAccounts.rename(rename)
 }
+
+export function setCodexAutoUseExpiringReset(
+  target: RuntimeClientTarget,
+  setting: { accountId: string; enabled: boolean }
+): Promise<CodexRateLimitAccountsState> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc<CodexRateLimitAccountsState>(
+        target,
+        'accounts.setCodexAutoUseExpiringReset',
+        setting,
+        {
+          timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
+        }
+      )
+    : window.api.codexAccounts.setAutoUseExpiringReset(setting)
+}

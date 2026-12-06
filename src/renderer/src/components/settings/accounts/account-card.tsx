@@ -46,6 +46,7 @@ export function AccountCard({
   detail,
   tooltip,
   actions,
+  footer,
   onSelect,
   selectDisabled = false
 }: {
@@ -59,6 +60,7 @@ export function AccountCard({
   /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
   tooltip?: string
   actions?: React.ReactNode
+  footer?: React.ReactNode
   onSelect?: () => void
   selectDisabled?: boolean
 }): React.JSX.Element {
@@ -152,6 +154,7 @@ export function AccountCard({
       ) : (
         content
       )}
+      {footer ? <div className="relative mt-2 border-t border-border pt-2">{footer}</div> : null}
     </div>
   )
 }

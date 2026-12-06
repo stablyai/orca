@@ -1,3 +1,4 @@
+import type { CodexAutomaticResetKind } from '../../../src/shared/agent-accounts/codex/codex-automatic-reset-policy'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
@@ -70,6 +71,38 @@ export function useMobileAccountsSnapshot({
     (nextSnapshot: AccountsSnapshot) => {
       queryClient.setQueryData(accountsSnapshotKey(hostId), nextSnapshot)
       setFailure(null)
+    },
+    [hostId, queryClient]
+  )
+  const acceptCodexAutoResetSetting = useCallback(
+    (
+      accountId: string,
+      accountRevision: number,
+      enabled: boolean,
+      policy: CodexAutomaticResetKind = 'expiry'
+    ) => {
+      const field = policy === 'expiry' ? 'autoUseExpiringReset' : 'autoUseResetOnLowQuota'
+      const statusField = policy === 'expiry' ? 'expiringResetStatus' : 'lowQuotaResetStatus'
+      const key = accountsSnapshotKey(hostId)
+      const state = queryClient.getQueryState(key)
+      queryClient.setQueryData<AccountsSnapshot | null>(
+        key,
+        (current) =>
+          current && {
+            ...current,
+            codex: {
+              ...current.codex,
+              accounts: current.codex.accounts.map((account) =>
+                account.id === accountId &&
+                account.updatedAt === accountRevision &&
+                account[field] !== enabled
+                  ? { ...account, [field]: enabled, [statusField]: undefined }
+                  : account
+              )
+            }
+          },
+        { updatedAt: state?.dataUpdatedAt }
+      )
     },
     [hostId, queryClient]
   )
@@ -166,6 +199,7 @@ export function useMobileAccountsSnapshot({
     error,
     refreshing,
     refresh: refreshAll,
-    acceptSnapshot
+    acceptSnapshot,
+    acceptCodexAutoResetSetting
   }
 }

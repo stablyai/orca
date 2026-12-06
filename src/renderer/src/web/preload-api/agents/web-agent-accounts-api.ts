@@ -198,6 +198,12 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
 
 export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
   return {
+    setAutoUseExpiringReset: (args) =>
+      callRuntimeResult<CodexRateLimitAccountsState>(
+        'accounts.setCodexAutoUseExpiringReset',
+        args,
+        ACCOUNT_MUTATION_TIMEOUT_MS
+      ),
     list: async () => (await fetchAccountsSnapshot(false)).codex,
     add: rejectHostOnlySignIn,
     cancelPendingLogin: () => Promise.resolve(false),

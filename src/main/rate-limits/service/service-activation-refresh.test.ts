@@ -9,6 +9,7 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { RateLimitService } from './rate-limit-service'
+import { DEFAULT_POLL_MS, MIN_REFETCH_MS } from './service-types'
 
 const { unavailable } = vi.hoisted(() => ({
   unavailable:
@@ -93,6 +94,36 @@ function reading(
     status: 'ok'
   }
 }
+
+it('shares one schedule for headless reset checks and watched usage refreshes', async () => {
+  const service = new RateLimitService()
+  const checkReset = vi.fn(async () => {})
+  service.start({ fetchImmediately: false })
+  service.setCodexAutoResetPoller(checkReset)
+
+  try {
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(checkReset).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(MIN_REFETCH_MS)
+    expect(checkReset).toHaveBeenCalledTimes(2)
+    expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+
+    const releaseViewer = service.addUsageViewer()
+    await vi.advanceTimersByTimeAsync(DEFAULT_POLL_MS - MIN_REFETCH_MS - 1_001)
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+    releaseViewer()
+
+    service.setCodexAutoResetPoller(null)
+    const lastCallCount = checkReset.mock.calls.length
+    await vi.advanceTimersByTimeAsync(MIN_REFETCH_MS)
+    expect(checkReset).toHaveBeenCalledTimes(lastCallCount)
+  } finally {
+    service.stop()
+  }
+})
 
 it('publishes local usage without a window activation and limits repeated owner returns', async () => {
   let usedPercent = 10

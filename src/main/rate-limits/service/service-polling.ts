@@ -1,59 +1,17 @@
-import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { RateLimitServicePollClock } from './service-poll-clock'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
-  DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   MAX_ACTIVE_FAILURE_REFETCH_MS,
   MIN_REFETCH_MS,
-  normalizePollingInterval,
   type ActiveProviderState,
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan
 } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
-  setPollingInterval(ms: number): void {
-    this.pollInterval = normalizePollingInterval(ms)
-    if (this.timer) {
-      this.stopTimer()
-      this.startTimer()
-    }
-  }
-
-  protected startTimer(): void {
-    this.stopTimer()
-    this.timer = setInterval(() => {
-      if (!this.shouldBackgroundPoll()) {
-        return
-      }
-      void this.fetchAll()
-    }, this.pollInterval)
-  }
-
-  protected stopTimer(): void {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
-  }
-
-  protected scheduleDeferredStartupRefresh(): void {
-    this.clearDeferredStartupRefresh()
-    this.deferredStartupRefreshTimer = setTimeout(() => {
-      this.deferredStartupRefreshTimer = null
-      void this.refreshIfWatched()
-    }, DEFERRED_STARTUP_ACTIVE_REFRESH_MS)
-  }
-
-  protected clearDeferredStartupRefresh(): void {
-    if (this.deferredStartupRefreshTimer) {
-      clearTimeout(this.deferredStartupRefreshTimer)
-      this.deferredStartupRefreshTimer = null
-    }
-  }
-
+export abstract class RateLimitServicePolling extends RateLimitServicePollClock {
   protected shouldBackgroundPoll(): boolean {
     // Poll only while someone watches: a paired client's stream, or the focused desktop window.
     if (this.usageViewers > 0) {

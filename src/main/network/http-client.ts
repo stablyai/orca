@@ -5,7 +5,7 @@ import type { NetworkProxySettings } from '../../shared/network/network-proxy'
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
 
 export type MainHttpClient = {
-  fetch(url: string, init?: RequestInit): Promise<Response>
+  fetch(url: string, init?: RequestInit, beforeDispatch?: () => void): Promise<Response>
   /** Desktop only: route one request through `proxy` instead of the app-wide proxy policy. */
   fetchThroughProxy?(
     proxy: NetworkProxySettings,
@@ -17,7 +17,10 @@ export type MainHttpClient = {
 }
 
 const nodeHttpClient: MainHttpClient = {
-  fetch: (url, init) => globalThis.fetch(url, init),
+  fetch: (url, init, beforeDispatch) => {
+    beforeDispatch?.()
+    return globalThis.fetch(url, init)
+  },
   proxySession: () => null
 }
 
