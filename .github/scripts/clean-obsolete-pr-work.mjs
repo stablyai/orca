@@ -24,7 +24,7 @@ export const TARGETS = Object.freeze([
   ['ci-cache-warmup.yml', (n) => `ci-cache-warmup-${n}`]
 ])
 
-const TARGET_PATHS = new Set(TARGETS.map(([workflow]) => `.github/workflows/${workflow}`))
+const TARGET_PATHS = new Set(TARGETS.map(([workflow]) => `.github/workflows/${String(workflow)}`))
 
 // GITHUB_TOKEN gets ~1,000 requests/hour per repo, so every attempted call counts against a cap and the
 // rest waits for the next sweep. pulls.get/pulls.list lookups split into fork/closed run mapping
@@ -420,7 +420,7 @@ export async function main({ github, context, core, env = process.env }) {
   const summary = await cleanObsoletePrWork(options)
   if (summary.errors.length > 0) {
     core.setFailed(
-      `Obsolete PR cleanup incomplete (${summary.errors.length} error(s)): ${summary.errors[0]}`
+      `Obsolete PR cleanup incomplete (${summary.errors.length} error(s)): ${String(summary.errors[0])}`
     )
   }
   return summary
