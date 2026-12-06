@@ -4099,7 +4099,9 @@
         "dropPartiallyAttached_one": "{{failureCount}} of {{count}} item could not be attached.",
         "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached.",
         "dropPartiallyAttached": "{{failureCount}} of {{count}} items could not be attached.",
-        "folderSetupSupportCheckFailed": "Couldn't confirm whether this host runs folder setup scripts. Try again."
+        "folderSetupSupportCheckFailed": "Couldn't confirm whether this host runs folder setup scripts. Try again.",
+        "8c41e7d2a9": "Could not start from the MR source branch ({{reason}}). Creating from the default branch; pick a base branch to change this.",
+        "3b9e61f0c4": "The workspace source changed while Orca was looking up the MR. Press Create again to use your latest choice."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",

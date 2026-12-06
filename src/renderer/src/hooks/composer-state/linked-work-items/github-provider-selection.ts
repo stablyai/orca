@@ -144,6 +144,7 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           ? { isCrossRepository: normalizedItem.isCrossRepository }
           : {})
       })
+      startPointSelection.pending = resolvePrBase
       void resolvePrBase
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
@@ -165,6 +166,8 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
+          // A failed lookup must not be reused; the next submit retries it.
+          startPointSelection.pending = undefined
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)

@@ -234,7 +234,9 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
             : undefined,
         linkedGitLabMR,
         linkedGitLabIssue,
-        includeGitLabLinks: smartGitHubResolution.kind === 'none',
+        includeGitLabLinks:
+          smartGitHubResolution.kind === 'none' ||
+          smartGitHubResolution.linkedWorkItem.provider === 'gitlab',
         startup: structuredLaunch ? undefined : quickStartup.backendStartup,
         hookPreparation: ephemeralVmRecipe
           ? {
