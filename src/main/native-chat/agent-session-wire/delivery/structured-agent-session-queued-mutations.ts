@@ -1,6 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -155,12 +156,8 @@ export function sendQueuedStructuredAgentMessage(
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
-      const unstaged = picksOtherAgent
-        ? await queuedPick.stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
-        : null
-      if (unstaged) {
-        return invalid(unstaged)
-      }
+      const released =
+        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
@@ -171,6 +168,7 @@ export function sendQueuedStructuredAgentMessage(
             payloadFingerprint: row.fingerprint,
             body: row.body,
             ...(effectiveOptions ? { options: effectiveOptions } : {}),
+            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
@@ -178,9 +176,6 @@ export function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        if (picksOtherAgent) {
-          await queuedPick.unstageQueuedSendPick(context, ctx.sessionId, submissionId)
-        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }
