@@ -1,17 +1,17 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { cn, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { Spinner } from '../../../../ui/components/Progress'
 import type { PrSidebarData } from '../mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
 import { canEditPRTitle } from '../actions/pr-title-edit'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { PrMarkdown } from '../PrMarkdown'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
-import { prTabStylesSheet } from '../pr-tab-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
 
@@ -53,20 +53,31 @@ export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSu
 
 /** The changes row's value: lines added and removed in their diff colours. */
 export function PrChangesValue({ summary }: { summary: PrChangesSummary }) {
-  const styles = useThemedStyles(prTabStylesSheet)
+  const colors = useMobileColors()
   return (
-    <Text style={styles.changesValue} numberOfLines={1}>
-      <Text style={styles.additions}>+{summary.additions}</Text>{' '}
-      <Text style={styles.deletions}>−{summary.deletions}</Text>
+    <Text variant="body" tone="muted" numberOfLines={1} className="tabular-nums">
+      <Text tone="inherit" style={{ color: colors.gitDecorationAdded }}>
+        +{summary.additions}
+      </Text>{' '}
+      <Text tone="inherit" style={{ color: colors.gitDecorationDeleted }}>
+        −{summary.deletions}
+      </Text>
     </Text>
   )
 }
 
 const COLLAPSED_DESCRIPTION_HEIGHT = 84
 
-export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebarData }) {
-  const styles = useThemedStyles(prTabStylesSheet)
-  const colors = useMobileColors()
+export function PrDescription({
+  tab,
+  data,
+  grouped = false
+}: {
+  tab: MobilePrTab
+  data: PrSidebarData
+  /** On the hub's grouped page the description sits in a card under its header. */
+  grouped?: boolean
+}) {
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const [overflows, setOverflows] = useState(false)
@@ -76,61 +87,67 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
   const editable = canEditPRTitle(data.pr.state) && details !== null && !failed
   return (
     <View>
-      <View style={styles.descriptionHeader}>
-        <Text style={styles.sectionLabel}>
+      <View className={cn('flex-row items-center pt-6 pb-2', grouped ? 'px-8' : 'px-4')}>
+        <Text variant="footnote" tone="muted" accessibilityRole="header" className="flex-1">
           {t('pullRequest.commentsSection.description', 'Description')}
         </Text>
         {editable ? (
-          <Pressable
-            onPress={tab.openEditDescriptionSheet}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={t('pullRequest.tab.editDescription', 'Edit description')}
-            style={({ pressed }) => pressed && pressedStyle}
-          >
-            <Text style={styles.textAction}>{t('pullRequest.tab.edit', 'Edit')}</Text>
-          </Pressable>
+          // A 32 sm button overhangs the 18 header line instead of growing it.
+          <View className="-my-2">
+            <Button
+              label={t('pullRequest.tab.edit', 'Edit')}
+              variant="tertiary"
+              size="sm"
+              onPress={tab.openEditDescriptionSheet}
+              accessibilityLabel={t('pullRequest.tab.editDescription', 'Edit description')}
+            />
+          </View>
         ) : null}
       </View>
-      {details === null ? (
-        <ActivityIndicator color={colors.textSecondary} />
-      ) : failed ? (
-        <Text style={styles.descriptionMuted}>
-          {t(
-            'pullRequest.commentsSection.descriptionLoadFailed',
-            'Could not load description. Tap refresh to try again.'
-          )}
-        </Text>
-      ) : body.trim() ? (
-        <>
-          <AutoHeight maxHeight={expanded ? undefined : COLLAPSED_DESCRIPTION_HEIGHT}>
-            <View
-              onLayout={(event) =>
-                setOverflows(event.nativeEvent.layout.height > COLLAPSED_DESCRIPTION_HEIGHT)
-              }
-            >
-              <PrMarkdown content={body} url={data.pr.url} document />
-            </View>
-          </AutoHeight>
-          {overflows ? (
-            <Pressable
-              onPress={() => setExpanded((value) => !value)}
-              accessibilityRole="button"
-              hitSlop={8}
-            >
-              <Text style={styles.showMore}>
-                {expanded
-                  ? t('pullRequest.tab.showLess', 'Show less')
-                  : t('pullRequest.tab.showMore', 'Show more')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </>
-      ) : (
-        <Text style={styles.descriptionMuted}>
-          {t('pullRequest.commentsSection.noDescription', 'No description provided.')}
-        </Text>
-      )}
+      <View className={grouped ? 'mx-4 rounded-lg bg-card px-4 py-3' : 'px-4'}>
+        {details === null ? (
+          <View className="items-center py-2">
+            <Spinner />
+          </View>
+        ) : failed ? (
+          <Text variant="body" tone="muted">
+            {t(
+              'pullRequest.commentsSection.descriptionLoadFailed',
+              'Could not load description. Tap refresh to try again.'
+            )}
+          </Text>
+        ) : body.trim() ? (
+          <>
+            <AutoHeight maxHeight={expanded ? undefined : COLLAPSED_DESCRIPTION_HEIGHT}>
+              <View
+                onLayout={(event) =>
+                  setOverflows(event.nativeEvent.layout.height > COLLAPSED_DESCRIPTION_HEIGHT)
+                }
+              >
+                <PrMarkdown content={body} url={data.pr.url} document />
+              </View>
+            </AutoHeight>
+            {overflows ? (
+              <View className="items-start pt-2">
+                <Button
+                  label={
+                    expanded
+                      ? t('pullRequest.tab.showLess', 'Show less')
+                      : t('pullRequest.tab.showMore', 'Show more')
+                  }
+                  variant="tertiary"
+                  size="sm"
+                  onPress={() => setExpanded((value) => !value)}
+                />
+              </View>
+            ) : null}
+          </>
+        ) : (
+          <Text variant="body" tone="muted">
+            {t('pullRequest.commentsSection.noDescription', 'No description provided.')}
+          </Text>
+        )}
+      </View>
     </View>
   )
 }

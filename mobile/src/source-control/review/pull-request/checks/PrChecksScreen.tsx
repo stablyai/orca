@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
 import {
   ArrowUpRight,
   ChevronDown,
@@ -8,11 +7,6 @@ import {
   LoaderCircle,
   RotateCw
 } from 'lucide-react-native'
-import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
-import { radii, spacing, type } from '../../../../theme/mobile-theme'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
@@ -21,12 +15,6 @@ import { isBrokenCheck } from '../../../../../../src/shared/source-control/check
 import { sortChecksBySeverity } from '../../../../../../src/shared/source-control/checks/pr-check-severity-order'
 import { buildPrFixChecksPrompt } from '../../agent-launch/pr-ai-triage-prompt'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
-import {
-  ListGroup,
-  ListRow,
-  SectionHeader,
-  LIST_LEADING_INSET
-} from '../../../../components/list/ListGroup'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
 import { checkOutcome, prCheckKey } from './pr-checks-presentation'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
@@ -34,12 +22,24 @@ import { useHostProtocolGates } from '../../../../components/host-connection/hos
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
 import { readyPrData } from '../use-mobile-pr-tab'
 import { PrCheckFailureRow } from './PrCheckFailureRow'
+import { ScrollView, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { EmptyState } from '../../../../ui/components/EmptyState'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
+import { Icon, type UiIcon } from '../../../../ui/icon'
+import { textStyles } from '../../../../ui/theme/tokens'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { checkOutcomeTone, toneColorName, type CheckTone } from '../../status/pr-status-tone'
+
+// Room under the last section.
+const PAGE_END_SPACE = 16
 
 const PREFETCHED_FAILURES = 3
 
 export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const data = readyPrData(tab)
   const { checkDetails: cache, ensureCheckDetail: ensure } = tab
@@ -102,7 +102,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       onBack={onBack}
       trailing={
         data && rerunnable ? (
-          <NavBarButton
+          <IconButton
             icon={RotateCw}
             onPress={tab.actions.rerunFailingChecks}
             disabled={tab.actions.isBusy({ kind: 'rerun' })}
@@ -114,7 +114,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       {!data ? (
         <NotReady tab={tab} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + PAGE_END_SPACE }}>
           <ChecksSummary
             failing={failing.length}
             cancelled={cancelled.length}
@@ -123,11 +123,16 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
             live={tab.polling}
             t={t}
           />
-          {data.checksError ? <Text style={styles.note}>{data.checksError}</Text> : null}
+          {data.checksError ? (
+            <Text variant="footnote" tone="danger" className="px-4 pt-2">
+              {data.checksError}
+            </Text>
+          ) : null}
           {data.checks.length === 0 && !data.checksError ? (
-            <MobileStateView
+            <EmptyState
               icon={CircleMinus}
               title={t('pullRequest.checksSection.noChecks', 'No checks')}
+              className="py-12"
             />
           ) : null}
           {[
@@ -136,29 +141,26 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           ]
             .filter((section) => section.checks.length > 0)
             .map((section) => (
-              <View key={section.label}>
-                <SectionHeader title={section.label} />
-                <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
-                  {section.checks.map((check) => (
-                    <PrCheckFailureRow
-                      key={prCheckKey(check)}
-                      initiallyOpen={initialDetails.has(prCheckKey(check))}
-                      onOpen={() => ensure(check)}
-                      check={check}
-                      entry={cache[prCheckKey(check)]}
-                      actionable={isBrokenCheck(check)}
-                      fixLabel={fixLabel}
-                      onFix={() => fixChecks([check])}
-                      fixBusy={tab.triage.isBusy('fix-checks')}
-                      fixAvailable={tab.triage.availability === 'available'}
-                      fixShown={canFix}
-                    />
-                  ))}
-                </ListGroup>
-              </View>
+              <ListSection key={section.label} variant="plain" header={section.label}>
+                {section.checks.map((check) => (
+                  <PrCheckFailureRow
+                    key={prCheckKey(check)}
+                    initiallyOpen={initialDetails.has(prCheckKey(check))}
+                    onOpen={() => ensure(check)}
+                    check={check}
+                    entry={cache[prCheckKey(check)]}
+                    actionable={isBrokenCheck(check)}
+                    fixLabel={fixLabel}
+                    onFix={() => fixChecks([check])}
+                    fixBusy={tab.triage.isBusy('fix-checks')}
+                    fixAvailable={tab.triage.availability === 'available'}
+                    fixShown={canFix}
+                  />
+                ))}
+              </ListSection>
             ))}
           {failing.length + cancelled.length > 0 && (canFix || tab.actions.error) ? (
-            <View style={styles.notes}>
+            <View className="gap-2 px-4 pt-3">
               {canFix ? (
                 <AgentLaunchNotice
                   availability={tab.triage.availability}
@@ -168,77 +170,84 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                   warning={notice.warning}
                   undeliveredPrompt={notice.undeliveredPrompt}
                   opens={notice.opens}
-                  errorStyle={styles.error}
+                  // AgentLaunchNotice takes a text style: footnote in danger-text.
+                  errorStyle={{ ...textStyles.footnote, color: colors.dangerText }}
                 />
               ) : null}
-              {tab.actions.error ? <Text style={styles.error}>{tab.actions.error}</Text> : null}
+              {tab.actions.error ? (
+                <Text variant="footnote" tone="danger">
+                  {tab.actions.error}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           {running.length > 0 ? (
-            <View>
-              <SectionHeader title={t('pullRequest.screens.runningSection', 'Running')} />
-              <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
-                {running.map((check) => (
-                  <CheckRow
-                    key={prCheckKey(check)}
-                    check={check}
-                    tone="running"
-                    subtitle={
-                      check.status === 'queued'
-                        ? t('pullRequest.screens.queued', 'Queued')
-                        : t('pullRequest.screens.inProgress', 'In progress')
-                    }
-                  />
-                ))}
-              </ListGroup>
-            </View>
+            <ListSection
+              variant="plain"
+              header={t('pullRequest.screens.runningSection', 'Running')}
+            >
+              {running.map((check) => (
+                <CheckRow
+                  key={prCheckKey(check)}
+                  check={check}
+                  tone="running"
+                  subtitle={
+                    check.status === 'queued'
+                      ? t('pullRequest.screens.queued', 'Queued')
+                      : t('pullRequest.screens.inProgress', 'In progress')
+                  }
+                />
+              ))}
+            </ListSection>
           ) : null}
           {passed.length > 0 ? (
-            <View>
-              <SectionHeader title={t('pullRequest.screens.passedSection', 'Passed')} />
-              <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
-                <ListRow
-                  key="passed"
-                  title={t('pullRequest.checksSection.passed', '{{count}} passed', {
-                    count: passed.length
-                  })}
-                  subtitle={showPassed ? undefined : foldedNames(passed, t)}
-                  leading={<CircleCheck size={20} color={colors.statusGreen} strokeWidth={2} />}
-                  accessory={
-                    <DisclosureChevron expanded={showPassed} collapsedDeg={0} expandedDeg={180}>
-                      <ChevronDown size={16} color={colors.textMuted} strokeWidth={2.2} />
-                    </DisclosureChevron>
-                  }
-                  onPress={() => setShowPassed((value) => !value)}
-                />
-                {showPassed
-                  ? passed.map((check) => (
-                      <CheckRow key={prCheckKey(check)} check={check} tone="passed" />
-                    ))
-                  : null}
-              </ListGroup>
-            </View>
+            <ListSection variant="plain" header={t('pullRequest.screens.passedSection', 'Passed')}>
+              <ListRow
+                key="passed"
+                title={t('pullRequest.checksSection.passed', '{{count}} passed', {
+                  count: passed.length
+                })}
+                subtitle={showPassed ? undefined : foldedNames(passed, t)}
+                leading={{
+                  kind: 'custom',
+                  node: <StatusGlyph icon={CircleCheck} tone="success" />,
+                  width: 24
+                }}
+                trailing={
+                  <DisclosureChevron expanded={showPassed} collapsedDeg={0} expandedDeg={180}>
+                    <Icon icon={ChevronDown} size={20} color={colors.faintForeground} />
+                  </DisclosureChevron>
+                }
+                onPress={() => setShowPassed((value) => !value)}
+              />
+              {showPassed
+                ? passed.map((check) => (
+                    <CheckRow key={prCheckKey(check)} check={check} tone="passed" />
+                  ))
+                : null}
+            </ListSection>
           ) : null}
           {other.length > 0 ? (
-            <View>
-              <SectionHeader title={t('pullRequest.screens.neutralSection', 'Neutral')} />
-              <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
-                {other.map((check) => (
-                  <CheckRow key={prCheckKey(check)} check={check} tone="other" />
-                ))}
-              </ListGroup>
-            </View>
+            <ListSection
+              variant="plain"
+              header={t('pullRequest.screens.neutralSection', 'Neutral')}
+            >
+              {other.map((check) => (
+                <CheckRow key={prCheckKey(check)} check={check} tone="other" />
+              ))}
+            </ListSection>
           ) : null}
           {/* Too old to start agents: one quiet line, with its Update link, after every check. */}
           {failing.length + cancelled.length > 0 && !canFix ? (
-            <View style={styles.notes}>
+            <View className="gap-2 px-4 pt-3">
               <AgentLaunchNotice
                 availability={tab.triage.availability}
                 success={null}
                 error={null}
                 warning={null}
                 undeliveredPrompt={null}
-                errorStyle={styles.footnote}
+                // A fact about the host, not a failure: footnote in muted.
+                errorStyle={{ ...textStyles.footnote, color: colors.mutedForeground }}
               />
             </View>
           ) : null}
@@ -276,7 +285,6 @@ function ChecksSummary({
   live: boolean
   t: Translate
 }) {
-  const styles = useThemedStyles(stylesSheet)
   if (failing + cancelled + running + passed === 0) {
     return null
   }
@@ -286,25 +294,22 @@ function ChecksSummary({
     passed > 0 ? t('pullRequest.checksSection.passed', '{{count}} passed', { count: passed }) : null
   ].filter(Boolean)
   return (
-    <View style={styles.summary}>
-      <View style={styles.bar}>
-        {failing > 0 ? (
-          <View style={[styles.segment, styles.segmentFailing, { flex: failing }]} />
-        ) : null}
+    <View className="gap-2 px-4 pt-2">
+      {/* Paper's 4 pt bar, split by outcome; each share is a runtime flex. */}
+      <View className="h-1 flex-row gap-0.5">
+        {failing > 0 ? <View className="rounded-full bg-danger" style={{ flex: failing }} /> : null}
         {cancelled > 0 ? (
-          <View style={[styles.segment, styles.segmentCancelled, { flex: cancelled }]} />
+          <View className="rounded-full bg-muted-foreground" style={{ flex: cancelled }} />
         ) : null}
         {running > 0 ? (
-          <View style={[styles.segment, styles.segmentRunning, { flex: running }]} />
+          <View className="rounded-full bg-warning" style={{ flex: running }} />
         ) : null}
-        {passed > 0 ? (
-          <View style={[styles.segment, styles.segmentPassed, { flex: passed }]} />
-        ) : null}
+        {passed > 0 ? <View className="rounded-full bg-success" style={{ flex: passed }} /> : null}
       </View>
-      <View style={styles.countsRow}>
-        <Text style={styles.counts}>
+      <View className="flex-row items-center gap-2">
+        <Text variant="footnote" tone="muted" className="shrink">
           {failing > 0 ? (
-            <Text style={styles.countsFailing}>
+            <Text variant="footnote" tone="danger" weight="semibold">
               {t('pullRequest.checksSection.failing', '{{count}} failing', { count: failing })}
             </Text>
           ) : null}
@@ -312,12 +317,24 @@ function ChecksSummary({
           {rest.join(' · ')}
         </Text>
         {live ? (
-          <View style={styles.live}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>{t('pullRequest.screens.live', 'Live')}</Text>
+          <View className="ml-auto flex-row items-center gap-1">
+            <View className="size-1.5 rounded-full bg-success" />
+            <Text variant="footnote" tone="muted">
+              {t('pullRequest.screens.live', 'Live')}
+            </Text>
           </View>
         ) : null}
       </View>
+    </View>
+  )
+}
+
+// A 20 status icon in its tone's colour, centred in the row's 24 leading slot.
+function StatusGlyph({ icon, tone }: { icon: UiIcon; tone: CheckTone }) {
+  const colors = useUiColors()
+  return (
+    <View className="w-6 items-center">
+      <Icon icon={icon} size={20} color={colors[toneColorName(tone)]} />
     </View>
   )
 }
@@ -331,27 +348,24 @@ function CheckRow({
   tone: 'running' | 'passed' | 'other'
   subtitle?: string
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
-  const Icon = tone === 'running' ? LoaderCircle : tone === 'passed' ? CircleCheck : CircleMinus
-  const color =
-    tone === 'running'
-      ? colors.statusAmber
-      : tone === 'passed'
-        ? colors.statusGreen
-        : colors.textMuted
+  const glyph = tone === 'running' ? LoaderCircle : tone === 'passed' ? CircleCheck : CircleMinus
   const url = check.url
   return (
     <ListRow
       title={check.name}
       subtitle={subtitle}
-      leading={<Icon size={20} color={color} strokeWidth={2} />}
+      leading={{
+        kind: 'custom',
+        node: <StatusGlyph icon={glyph} tone={checkOutcomeTone(CHECK_OUTCOME[tone])} />,
+        width: 24
+      }}
       // It opens GitHub, not a screen here: an outward arrow, not a chevron.
-      accessory={
-        url ? <ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : undefined
+      trailing={
+        url ? <Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} /> : undefined
       }
       onPress={url ? () => openExternalLink(url) : undefined}
-      accessibilityRole={url ? 'link' : undefined}
       accessibilityLabel={
         url
           ? t('pullRequest.checksSection.openOnWeb', 'Open {{name}} on the web', {
@@ -363,24 +377,4 @@ function CheckRow({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  plain: { backgroundColor: 'transparent', borderRadius: 0 },
-  summary: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm },
-  bar: { flexDirection: 'row', gap: 3, height: 4 },
-  segment: { borderRadius: radii.pill },
-  segmentFailing: { backgroundColor: colors.statusRed },
-  segmentRunning: { backgroundColor: colors.statusAmber },
-  segmentCancelled: { backgroundColor: colors.textMuted },
-  segmentPassed: { backgroundColor: colors.statusGreen },
-  counts: { ...type.meta, flexShrink: 1, color: colors.textSecondary },
-  countsFailing: { color: colors.statusRed, fontWeight: '600' },
-  countsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  live: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  liveDot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.statusGreen },
-  liveText: { ...type.meta, color: colors.textSecondary },
-  notes: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
-  note: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
-  error: { ...type.footnote, color: colors.statusRed },
-  // A fact about the host, not a failure.
-  footnote: { ...type.footnote, color: colors.textMuted }
-}))
+const CHECK_OUTCOME = { running: 'pending', passed: 'success', other: 'neutral' } as const

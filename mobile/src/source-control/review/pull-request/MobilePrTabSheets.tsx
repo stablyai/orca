@@ -1,27 +1,28 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
 import { GitMerge } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
 import { resolveGitHubPRMergeMethods } from '../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
-import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
+import { View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { Button } from '../../../ui/components/Button'
+import { Dialog } from '../../../ui/components/Dialog'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { TextArea, TextField } from '../../../ui/components/TextField'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { SheetForm } from '../../../ui/components/sheet-form'
 import { presentPrMerge } from './actions/pr-actions-state'
 import { PrCreateSheet } from './sheets/PrCreateSheet'
 import { PrReviewersSheet } from './sheets/PrReviewersSheet'
 import { MobileLinkPrForm } from './sheets/MobileLinkPrForm'
 import { livePrDetails, readyPrData, type MobilePrTab } from './use-mobile-pr-tab'
 import type { PrTabSheetRequest } from './pr-tab-requests'
-import { prSheetStylesSheet } from './pr-tab-styles'
-import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
 import { draftTextHash, workspaceDraftRowKey } from '../../../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 // Sheets for the PR tab's decisions; one Modal swaps between them so iOS never stacks presentations.
 export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
@@ -101,7 +102,6 @@ function mergeMethodCopy(
 
 // Lists only the methods the repo allows, starting on its default; mobile used to merge with the default only.
 function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetRequest }) {
-  const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const data = readyPrData(tab)
   const settings = data?.pr.mergeMethodSettings ?? null
@@ -128,40 +128,52 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
     }
   }
   return (
-    <View>
+    <View className="pb-4">
       <SheetHeader
+        kind="form"
         title={t('pullRequest.mergeSheet.title', 'Merge #{{number}}', { number: pr.number })}
-        subtitle={t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })}
-        trailing={{ label: t('common.cancel', 'Cancel'), onPress: tab.closeSheet }}
+        cancel={{ label: t('common.cancel', 'Cancel'), onPress: tab.closeSheet }}
       />
-      <View style={sheetStyles.body}>
-        <ListGroup>
-          {methods.map((value) => {
-            const copy = mergeMethodCopy(value, base, t)
-            return (
-              <ListRow
-                key={value}
-                title={copy.title}
-                subtitle={copy.subtitle}
-                selected={value === method}
-                accessibilityRole="radio"
-                onPress={() => setMethod(value)}
-                disabled={busy}
-              />
-            )
-          })}
-        </ListGroup>
-        {pr.stack ? <Text style={sheetStyles.note}>{merge.confirmMessage}</Text> : null}
-        {submitted && tab.actions.error ? (
-          <Text style={sheetStyles.error}>{tab.actions.error}</Text>
-        ) : !merge.enabled && merge.hint ? (
-          <Text style={sheetStyles.note}>{merge.hint}</Text>
-        ) : null}
-        <SheetPrimaryButton
-          tone="merge"
+      {/* The method rows pick, so "Into main" heads them; the verb is the one primary below. */}
+      <ListSection
+        variant="plain"
+        first
+        header={t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })}
+      >
+        {methods.map((value) => {
+          const copy = mergeMethodCopy(value, base, t)
+          return (
+            <ListRow
+              key={value}
+              title={copy.title}
+              subtitle={copy.subtitle}
+              selected={value === method}
+              onPress={() => setMethod(value)}
+              disabled={busy}
+            />
+          )
+        })}
+      </ListSection>
+      {pr.stack ? (
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
+          {merge.confirmMessage}
+        </Text>
+      ) : null}
+      {submitted && tab.actions.error ? (
+        <Text variant="footnote" tone="danger" className="px-4 pt-2">
+          {tab.actions.error}
+        </Text>
+      ) : !merge.enabled && merge.hint ? (
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
+          {merge.hint}
+        </Text>
+      ) : null}
+      <View className="px-4 pt-6">
+        <Button
           icon={GitMerge}
           label={merge.label}
-          busy={busy}
+          size="lg"
+          loading={busy}
           disabled={!merge.enabled}
           onPress={() => void run()}
         />
@@ -179,7 +191,6 @@ function PrEditTextSheet({
   request: PrTabSheetRequest
   field: 'title' | 'body'
 }) {
-  const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const data = readyPrData(tab)
@@ -230,37 +241,53 @@ function PrEditTextSheet({
     textAction.clearError()
     tab.closeSheet()
   }
+  const label =
+    field === 'title'
+      ? t('pullRequest.createSheet.titleLabel', 'Title')
+      : t('pullRequest.createSheet.descriptionLabel', 'Description')
+  const onChangeText = (value: string) => {
+    textAction.touch()
+    setDraft(value)
+  }
+  const error = textAction.error ?? undefined
   return (
-    <View>
+    <View className="pb-4">
       <SheetHeader
+        kind="form"
         title={
           field === 'title'
             ? t('pullRequest.editSheet.title', 'Edit title')
             : t('pullRequest.editSheet.description', 'Edit description')
         }
-        subtitle={data ? `#${data.pr.number}` : undefined}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel }}
-        trailing={{
+        cancel={{ label: t('common.cancel', 'Cancel'), onPress: cancel }}
+        confirm={{
           label: t('common.save', 'Save'),
           onPress: () => void save(),
-          busy: textAction.saving,
-          disabled: field === 'title' && draft.trim().length === 0
+          // Dimmed while it saves, and for an empty title.
+          disabled: textAction.saving || (field === 'title' && draft.trim().length === 0)
         }}
       />
-      <View style={sheetStyles.body}>
-        <FieldTextInput
-          value={draft}
-          onChangeText={(value) => {
-            textAction.touch()
-            setDraft(value)
-          }}
-          editable={!textAction.saving}
-          autoFocus
-          multiline={field === 'body'}
-          style={[sheetStyles.field, field === 'body' && sheetStyles.multiline]}
-        />
-        {textAction.error ? <Text style={sheetStyles.error}>{textAction.error}</Text> : null}
-      </View>
+      <SheetForm>
+        {field === 'body' ? (
+          <TextArea
+            label={label}
+            value={draft}
+            onChangeText={onChangeText}
+            disabled={textAction.saving}
+            error={error}
+            autoFocus
+          />
+        ) : (
+          <TextField
+            label={label}
+            value={draft}
+            onChangeText={onChangeText}
+            disabled={textAction.saving}
+            error={error}
+            autoFocus
+          />
+        )}
+      </SheetForm>
     </View>
   )
 }
@@ -298,14 +325,15 @@ function PrTabConfirm({ tab, t }: { tab: MobilePrTab; t: Translate }) {
             confirmLabel: t('pullRequest.prActionsSection.reopenButton', 'Reopen')
           }
   return (
-    <ConfirmModal
+    <Dialog
       visible={tab.confirm !== null}
       title={copy.title}
       message={copy.message}
+      cancelLabel={t('common.cancel', 'Cancel')}
       confirmLabel={copy.confirmLabel}
       destructive={tab.confirm === 'close'}
       onConfirm={tab.runConfirm}
-      onCancel={() => tab.setConfirm(null)}
+      onClose={() => tab.setConfirm(null)}
     />
   )
 }

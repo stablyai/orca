@@ -1,54 +1,60 @@
-import { StyleSheet, ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
-import {
-  layout,
-  paletteForScheme,
-  radii,
-  spacing,
-  type,
-  typography,
-  pressedStyle,
-  type MobileColorScheme
-} from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { StyleSheet } from 'react-native'
+import type { MobileColorScheme } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { ChevronRightGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { pressFillStyle } from '../../ui/press'
+import { uiColorsForScheme } from '../../ui/theme/use-ui-colors'
 import type { MobileCommitsListItem } from './mobile-git-history'
 
 type RowAction = { busy: boolean; disabled: boolean; onPress: () => void }
 type CommitItem = Extract<MobileCommitsListItem, { kind: 'commit' }>
 type BaseItem = Extract<MobileCommitsListItem, { kind: 'base' }>
 
-// Zero sides are dropped, like desktop's diff stats.
+// ListRow's 16 inset, the 24 timeline slot, then 12: where the subject and the hairline start.
+const ROW_TEXT_INSET = 52
+
+// Zero sides are dropped, like desktop's diff stats. The counts keep the diff colours.
 export function CommitLineStat({ added, removed }: { added: number; removed: number }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   if (added === 0 && removed === 0) {
     return null
   }
   return (
-    <Text style={styles.stat}>
-      {added > 0 ? <Text style={styles.added}>+{added}</Text> : null}
+    <Text variant="mono" tone="muted">
+      {added > 0 ? (
+        <Text variant="mono" tone="inherit" style={{ color: colors.gitDecorationAdded }}>
+          +{added}
+        </Text>
+      ) : null}
       {added > 0 && removed > 0 ? ' ' : null}
-      {removed > 0 ? <Text style={styles.removed}>−{removed}</Text> : null}
+      {removed > 0 ? (
+        <Text variant="mono" tone="inherit" style={{ color: colors.gitDecorationDeleted }}>
+          −{removed}
+        </Text>
+      ) : null}
     </Text>
   )
 }
 
 export function BranchBaseRow({ item, update }: { item: BaseItem; update: RowAction | null }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const baseRef = item.baseRefName
   return (
-    <View style={styles.row}>
+    <View className="flex-row items-stretch gap-3 px-4">
       <Timeline lineAbove={item.lineAbove} lineBelow={false} marker="base" />
-      <View style={styles.rowMain}>
-        <View style={styles.rowText}>
-          <Text style={styles.subject} numberOfLines={1}>
+      <View className="min-w-0 flex-1 flex-row items-center gap-2 py-3">
+        <View className="min-w-0 flex-1">
+          <Text variant="headline" numberOfLines={1}>
             {t('sourceControl.commits.branchedFrom', 'Branched from {{baseRef}}', { baseRef })}
           </Text>
           {/* The title names the base, so the line under it only counts what the base gained. */}
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text variant="subhead" tone="muted" numberOfLines={1}>
             {item.behind === 0
               ? t('sourceControl.commits.baseUpToDate', 'Up to date')
               : item.behind === 1
@@ -59,22 +65,15 @@ export function BranchBaseRow({ item, update }: { item: BaseItem; update: RowAct
           </Text>
         </View>
         {update === null ? null : update.busy ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
+          <Spinner />
         ) : (
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            label={t('sourceControl.commits.updateBranch', 'Update branch')}
+            variant="secondary"
+            size="sm"
             disabled={update.disabled}
             onPress={update.onPress}
-            style={({ pressed }) => [
-              styles.pillButton,
-              update.disabled && styles.disabled,
-              pressed && pressedStyle
-            ]}
-          >
-            <Text style={styles.pillButtonText}>
-              {t('sourceControl.commits.updateBranch', 'Update branch')}
-            </Text>
-          </Pressable>
+          />
         )}
       </View>
     </View>
@@ -87,43 +86,62 @@ export function renderCommitRow(
   onPress: (id: string) => void,
   scheme: MobileColorScheme
 ) {
-  const styles = stylesSheet.resolve(scheme)
-  const colors = paletteForScheme(scheme)
+  const colors = uiColorsForScheme(scheme)
   const { row } = item
   return (
     <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       onPress={() => onPress(row.id)}
       accessibilityRole="button"
       accessibilityLabel={row.subject}
     >
-      <Timeline
-        lineAbove={item.lineAbove}
-        lineBelow={item.lineBelow}
-        marker={item.pushed === false ? 'hollow' : 'filled'}
-      />
-      <View style={[styles.rowMain, styles.rowDivider]}>
-        <View style={styles.rowText}>
-          <Text style={styles.subject} numberOfLines={1}>
-            {row.subject}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {/* Only the SHA is code; the author and time read as text. */}
-            <Text style={styles.sha}>{row.shortId}</Text>
-            {[row.author, row.relativeTime]
-              .filter(Boolean)
-              .map((part) => ` · ${part}`)
-              .join('')}
-          </Text>
-        </View>
-        <CommitLineStat added={row.insertions} removed={row.deletions} />
-        <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-      </View>
+      {({ pressed }) => (
+        <MotionSurface
+          className="flex-row items-stretch gap-3 px-4"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          <Timeline
+            lineAbove={item.lineAbove}
+            lineBelow={item.lineBelow}
+            marker={item.pushed === false ? 'hollow' : 'filled'}
+          />
+          <View className="min-w-0 flex-1 flex-row items-center gap-2 py-3">
+            <View className="min-w-0 flex-1">
+              <Text variant="headline" numberOfLines={1}>
+                {row.subject}
+              </Text>
+              <Text variant="subhead" tone="muted" numberOfLines={1}>
+                {/* Only the SHA is code; the author and time read as text. */}
+                <Text variant="mono" tone="inherit">
+                  {row.shortId}
+                </Text>
+                {[row.author, row.relativeTime]
+                  .filter(Boolean)
+                  .map((part) => ` · ${part}`)
+                  .join('')}
+              </Text>
+            </View>
+            <CommitLineStat added={row.insertions} removed={row.deletions} />
+            <Icon icon={ChevronRightGlyph} size={20} color={colors.faintForeground} />
+          </View>
+          <View
+            pointerEvents="none"
+            className="absolute right-0 bottom-0 bg-separator"
+            style={{ left: ROW_TEXT_INSET, height: StyleSheet.hairlineWidth }}
+          />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
 
-// Hollow dots are commits origin does not have yet, as in the approved mock.
+const DOT_CLASS = {
+  // Hollow dots are commits origin does not have yet, as in the approved mock.
+  hollow: 'size-2.5 rounded-full border-2 border-brand-text',
+  filled: 'size-2.5 rounded-full bg-muted-foreground',
+  base: 'size-2.5 border border-muted-foreground'
+} as const
+
+// ListRow's 24 leading slot: the dot sits centred in it and the subject starts 12 after.
 function Timeline({
   lineAbove,
   lineBelow,
@@ -133,87 +151,11 @@ function Timeline({
   lineBelow: boolean
   marker: 'hollow' | 'filled' | 'base'
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.timeline}>
-      <View style={[styles.line, !lineAbove && styles.lineHidden]} />
-      <View
-        style={
-          marker === 'hollow'
-            ? styles.dotHollow
-            : marker === 'base'
-              ? styles.dotBase
-              : styles.dotFilled
-        }
-      />
-      <View style={[styles.line, !lineBelow && styles.lineHidden]} />
+    <View className="w-6 items-center">
+      <View className={cn('w-px flex-1', lineAbove && 'bg-separator')} />
+      <View className={DOT_CLASS[marker]} />
+      <View className={cn('w-px flex-1', lineBelow && 'bg-separator')} />
     </View>
   )
 }
-
-const DOT = 10
-// ListRow's leading slot: the dot sits centred in it and the subject starts 12 pt after.
-const SLOT = 24
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: spacing.md,
-    paddingHorizontal: layout.screenInset,
-    minHeight: 60
-  },
-  rowPressed: { backgroundColor: colors.translucentFill },
-  rowMain: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm
-  },
-  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
-  rowText: { flex: 1, minWidth: 0 },
-  subject: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
-  meta: { ...type.rowSubtitle, color: colors.textSecondary },
-  sha: { fontFamily: type.codeDense.fontFamily, fontSize: type.codeDense.fontSize },
-  timeline: { width: SLOT, alignItems: 'center' },
-  line: {
-    flex: 1,
-    width: 1,
-    backgroundColor: colors.translucentFill
-  },
-  lineHidden: { backgroundColor: 'transparent' },
-  dotFilled: {
-    width: DOT,
-    height: DOT,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textMuted
-  },
-  dotHollow: {
-    width: DOT,
-    height: DOT,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.accentBlue
-  },
-  dotBase: {
-    width: DOT,
-    height: DOT,
-    borderRadius: 2,
-    borderWidth: 1.5,
-    borderColor: colors.textMuted
-  },
-  disabled: { opacity: 0.4 },
-  pillButton: {
-    alignSelf: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  pillButtonText: { ...type.buttonCompact, color: colors.textPrimary },
-  stat: { fontSize: typography.metaSize, fontFamily: typography.monoFamily },
-  added: { color: colors.gitDecorationAdded },
-  removed: { color: colors.gitDecorationDeleted }
-}))

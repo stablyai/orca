@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  FlatList,
-  Platform,
-  Pressable,
-  Text,
-  View,
-  type HostInstance,
-  type ViewStyle
-} from 'react-native'
+import { FlatList, Platform, type HostInstance, type ViewStyle } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { UnfoldVertical } from 'lucide-react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
@@ -27,13 +19,14 @@ import {
   buildMobileDiffReviewRows,
   type MobileDiffReviewRow
 } from '../diff-state/mobile-diff-review-rows'
-import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { MotionSurface, Pressable, Text, View } from '../../../ui/primitives'
+import { Icon } from '../../../ui/icon'
+import { pressScaleStyle } from '../../../ui/press'
 
 const NO_OPENED_LINES: ReadonlySet<number> = new Set()
 
@@ -42,6 +35,15 @@ const MAX_SCROLL_ATTEMPTS = 10
 const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
 const NOTES_WIDTH = 40
+// Room under the last line, clear of the bottom toolbar.
+const LIST_END_SPACE = 140
+// On the page the rows run as wide as the longest line and scroll sideways together. A sideways scroller inside
+// the vertical list keeps each swipe on one axis, as nested scrollers do in WebKit.
+const LIST_CONTENT: ViewStyle = {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web reads CSS overflow-x; this branch never reaches native.
+  ...(Platform.OS === 'web' ? ({ overflowX: 'auto' } as ViewStyle) : {}),
+  paddingBottom: LIST_END_SPACE
+}
 
 export type LineRange = { startLine: number; line: number }
 
@@ -75,7 +77,6 @@ export function MobileDiffReviewLines({
   onOpenThread: (threadId: string, focusReply: boolean) => void
   onEditNote: (comment: DiffComment) => void
 }) {
-  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000, threadsByLine.size > 0)
@@ -273,14 +274,13 @@ export function MobileDiffReviewLines({
     <GestureDetector gesture={pick}>
       <View
         ref={frameRef}
-        style={styles.diffListFrame}
+        className="flex-1 bg-background"
         onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
       >
         <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
         <FlatList<MobileDiffReviewRow<ReviewDiffLine>>
           ref={listRef}
           data={rows}
-          style={styles.diffList}
           // The list holds still while lines are being picked, so the drag selects instead of scrolling.
           scrollEnabled={dragRange === null}
           onScrollToIndexFailed={(info) => {
@@ -295,11 +295,7 @@ export function MobileDiffReviewLines({
             <View style={rowFrame}>
               {row.kind === 'fold' ? (
                 <Pressable
-                  style={({ pressed }) => [
-                    styles.foldRow,
-                    viewportRow,
-                    pressed && styles.buttonPressed
-                  ]}
+                  style={viewportRow}
                   onPress={() => openFold(row.startIndex, row.endIndex)}
                   accessibilityRole="button"
                   accessibilityLabel={t(
@@ -308,31 +304,52 @@ export function MobileDiffReviewLines({
                     { count: row.hiddenCount }
                   )}
                 >
-                  <View style={[styles.foldIcon, { width: gutterWidth }]}>
-                    <UnfoldVertical size={14} color={colors.diffFoldText} strokeWidth={2} />
-                  </View>
-                  <View style={styles.foldBody}>
-                    <Text style={styles.foldText}>
-                      {row.hiddenCount === 1
-                        ? t(
-                            'components.diffReviewBody.unchangedLines_one',
-                            '{{count}} unchanged line',
-                            {
-                              count: row.hiddenCount
-                            }
-                          )
-                        : t(
-                            'components.diffReviewBody.unchangedLines_other',
-                            '{{count}} unchanged lines',
-                            { count: row.hiddenCount }
-                          )}
-                    </Text>
-                    {row.enclosingLine ? (
-                      <Text style={styles.foldContext} numberOfLines={1}>
-                        {row.enclosingLine}
-                      </Text>
-                    ) : null}
-                  </View>
+                  {({ pressed }) => (
+                    // GitHub's blue fold band (domain colours); its words take Paper's footnote.
+                    <MotionSurface
+                      className="min-h-8 flex-row items-stretch"
+                      style={[
+                        { backgroundColor: colors.diffFoldBg },
+                        // A band, so the press is the opacity alone.
+                        pressScaleStyle(pressed, true)
+                      ]}
+                    >
+                      <View
+                        className="items-center justify-center"
+                        style={{ width: gutterWidth, backgroundColor: colors.diffFoldGutter }}
+                      >
+                        <Icon icon={UnfoldVertical} size={16} color={colors.diffFoldText} />
+                      </View>
+                      <View className="min-w-0 flex-1 flex-row items-center gap-2 px-2">
+                        <Text
+                          className="shrink-0 text-footnote"
+                          style={{ color: colors.diffFoldText }}
+                        >
+                          {row.hiddenCount === 1
+                            ? t(
+                                'components.diffReviewBody.unchangedLines_one',
+                                '{{count}} unchanged line',
+                                {
+                                  count: row.hiddenCount
+                                }
+                              )
+                            : t(
+                                'components.diffReviewBody.unchangedLines_other',
+                                '{{count}} unchanged lines',
+                                { count: row.hiddenCount }
+                              )}
+                        </Text>
+                        {row.enclosingLine ? (
+                          <Text
+                            className="shrink font-mono text-footnote text-muted-foreground"
+                            numberOfLines={1}
+                          >
+                            {row.enclosingLine}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </MotionSurface>
+                  )}
                 </Pressable>
               ) : row.kind === 'thread' ? (
                 <View style={viewportRow}>
@@ -362,11 +379,14 @@ export function MobileDiffReviewLines({
               )}
             </View>
           )}
-          contentContainerStyle={styles.diffListContent}
+          contentContainerStyle={LIST_CONTENT}
           ListFooterComponentStyle={rowFrame}
           ListFooterComponent={
             truncated ? (
-              <Text style={[styles.truncatedText, viewportRow]}>
+              <Text
+                className="p-3 text-center text-footnote text-muted-foreground"
+                style={viewportRow}
+              >
                 {t('components.diffReviewBody.diffTruncated', 'Diff truncated for mobile preview.')}
               </Text>
             ) : undefined

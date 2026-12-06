@@ -1,12 +1,15 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { StyleSheet } from 'react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { layout, pressedStyle, radii, spacing, type, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
+import { cn, MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { StatusBadge } from '../../../ui/components/Badge'
+import { CheckGlyph } from '../../../ui/glyphs'
+import { Icon } from '../../../ui/icon'
+import { pressFillStyle, pressScaleStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 
 type Props = {
   fileNotes: DiffComment[]
@@ -31,8 +34,7 @@ export function MobileDiffReviewFileSummary({
   onToggleViewed,
   hiddenThreadCount
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
-  const mobileDiffReviewStyles = useThemedStyles(mobileDiffReviewStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // The nav title and subtitle name the file, its folder and its area; the strip keeps what they don't.
   const viewable = canMarkMobileDiffReviewItemViewed(item)
@@ -41,15 +43,16 @@ export function MobileDiffReviewFileSummary({
     return null
   }
   return (
-    <View style={styles.header}>
-      <View style={styles.row}>
+    <View className="gap-1 bg-background px-4 py-2">
+      <View className="flex-row items-center gap-2">
         <MobileDiffLineStats added={item.added} removed={item.removed} />
         {item.changedSinceReview ? (
-          <Text style={styles.changed}>
-            {t('components.diffReviewFileSummary.changed', 'Changed')}
-          </Text>
+          <StatusBadge
+            label={t('components.diffReviewFileSummary.changed', 'Changed')}
+            tone="warning"
+          />
         ) : null}
-        <View style={styles.rowEnd} />
+        <View className="flex-1" />
         {viewable ? (
           <ViewedCheckbox
             viewed={item.isReviewed}
@@ -59,7 +62,7 @@ export function MobileDiffReviewFileSummary({
         ) : null}
       </View>
       {hiddenThreadCount > 0 ? (
-        <Text style={styles.meta} numberOfLines={2}>
+        <Text variant="footnote" tone="muted" numberOfLines={2}>
           {hiddenThreadCount === 1
             ? t(
                 'components.diffReviewFileSummary.threadsWhenInSync_one',
@@ -74,21 +77,17 @@ export function MobileDiffReviewFileSummary({
         </Text>
       ) : null}
       {item.oldPath ? (
-        <Text style={styles.meta} numberOfLines={1}>
+        <Text variant="footnote" tone="muted" numberOfLines={1}>
           {t('components.diffReviewFileSummary.renamedFrom', 'Renamed from {{oldPath}}', {
             oldPath: item.oldPath
           })}
         </Text>
       ) : null}
       {fileNotes.length > 0 ? (
-        <View style={mobileDiffReviewStyles.fileNotes}>
+        <View className="gap-1 pt-2">
           {fileNotes.map((note) => (
             <Pressable
               key={note.id}
-              style={({ pressed }) => [
-                mobileDiffReviewStyles.fileNote,
-                pressed && mobileDiffReviewStyles.fileNotePressed
-              ]}
               onPress={() => onEditNote(note)}
               accessibilityRole="button"
               accessibilityLabel={t(
@@ -96,31 +95,54 @@ export function MobileDiffReviewFileSummary({
                 'Edit file note'
               )}
             >
-              <Text style={mobileDiffReviewStyles.fileNoteText} numberOfLines={2}>
-                {note.body}
-              </Text>
-              {staleCommentIds.has(note.id) ? (
-                <Text style={mobileDiffReviewStyles.staleText}>
-                  {t('components.diffReviewFileSummary.stale', 'Stale')}
-                </Text>
-              ) : null}
+              {({ pressed }) => (
+                <MotionSurface
+                  className="min-h-11 gap-1 rounded-md p-2"
+                  style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+                >
+                  <Text variant="footnote" tone="muted" numberOfLines={2}>
+                    {note.body}
+                  </Text>
+                  {staleCommentIds.has(note.id) ? (
+                    <StatusBadge
+                      label={t('components.diffReviewFileSummary.stale', 'Stale')}
+                      tone="warning"
+                    />
+                  ) : null}
+                </MotionSurface>
+              )}
             </Pressable>
           ))}
         </View>
       ) : null}
+      <View
+        pointerEvents="none"
+        className="absolute right-0 bottom-0 left-0 bg-separator"
+        style={{ height: StyleSheet.hairlineWidth }}
+      />
     </View>
   )
 }
 
 export function MobileDiffLineStats({ added, removed }: { added?: number; removed?: number }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
     <>
-      {added ? <Text style={styles.added}>+{added}</Text> : null}
-      {removed ? <Text style={styles.removed}>−{removed}</Text> : null}
+      {added ? (
+        <Text variant="mono" tone="success">
+          +{added}
+        </Text>
+      ) : null}
+      {removed ? (
+        <Text variant="mono" tone="danger">
+          −{removed}
+        </Text>
+      ) : null}
     </>
   )
 }
+
+// The 12 around the 20 box grows it to a 44 touch box.
+const CHECKBOX_HIT_SLOP = 12
 
 export function ViewedCheckbox({
   viewed,
@@ -131,69 +153,28 @@ export function ViewedCheckbox({
   onPress: () => void
   accessibilityLabel: string
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={spacing.md}
+      hitSlop={CHECKBOX_HIT_SLOP}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: viewed }}
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.box, viewed && styles.boxChecked, pressed && pressedStyle]}
     >
-      {viewed ? <Check size={14} color={colors.onAccent} strokeWidth={3} /> : null}
+      {({ pressed }) => (
+        // Not in Paper: a 20 box, a 2 pt edge in input, brand when checked.
+        <MotionSurface
+          className={cn(
+            'size-5 items-center justify-center rounded-sm border-2',
+            viewed ? 'border-brand bg-brand' : 'border-input'
+          )}
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          {viewed ? <Icon icon={CheckGlyph} size={16} color={colors.brandForeground} /> : null}
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  header: {
-    paddingHorizontal: layout.screenInset,
-    paddingVertical: spacing.sm,
-    gap: spacing.xs,
-    backgroundColor: colors.bgBase,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  rowEnd: {
-    flex: 1
-  },
-  meta: {
-    ...type.meta,
-    color: colors.textMuted
-  },
-  added: {
-    ...type.meta,
-    fontFamily: typography.monoFamily,
-    color: colors.statusGreen
-  },
-  removed: {
-    ...type.meta,
-    fontFamily: typography.monoFamily,
-    color: colors.statusRed
-  },
-  changed: {
-    ...type.meta,
-    fontWeight: '600',
-    color: colors.statusAmberText
-  },
-  box: {
-    width: 20,
-    height: 20,
-    borderRadius: radii.mark,
-    borderWidth: 1.5,
-    borderColor: colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  boxChecked: {
-    backgroundColor: colors.accentBlue,
-    borderColor: colors.accentBlue
-  }
-}))

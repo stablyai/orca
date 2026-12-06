@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, View, type LayoutChangeEvent } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StyleSheet, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
@@ -19,10 +19,7 @@ import { MobileDiffReviewHeader } from './MobileDiffReviewHeader'
 import { useMobileDiffReviewOverflowActions } from './use-mobile-diff-review-overflow-actions'
 import { MobilePRSidebar } from '../pull-request/MobilePRSidebar'
 import { RightDrawer } from '../../../components/right-drawer/RightDrawer'
-import {
-  mobilePrSidebarStylesSheet,
-  PR_SIDEBAR_DOCK_WIDTH
-} from '../pull-request/mobile-pr-sidebar-styles'
+import { PR_SIDEBAR_DOCK_WIDTH } from '../pull-request/mobile-pr-sidebar-styles'
 import {
   canDockPrSidebar,
   resolvePresentationMode,
@@ -30,8 +27,8 @@ import {
 } from '../pull-request/mobile-pr-sidebar-presentation'
 import { mobileDiffReviewPositionLabel } from '../diff-state/mobile-diff-review-screen-model'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
-import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { View } from '../../../ui/primitives'
+import { Banner } from '../../../ui/components/Banner'
 import type { HostConnectionInputs } from '../../../transport/connection/client-context-connection-metrics'
 
 type Props = {
@@ -41,8 +38,6 @@ type Props = {
 }
 
 export function MobileDiffReviewScreenView({ controller, hostConnection, onBack }: Props) {
-  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
-  const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout } = useResponsiveLayout()
   const insets = useSafeAreaInsets()
@@ -124,10 +119,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   }, [])
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView
-        style={styles.safeArea}
-        edges={['top']}
+    <View className="flex-1">
+      <View
+        className="flex-1 bg-background"
+        style={{ paddingTop: insets.top }}
         // Covered by an open thread, the diff leaves the accessibility tree so VoiceOver reads only the thread.
         aria-hidden={openThread !== null}
         importantForAccessibility={openThread !== null ? 'no-hide-descendants' : 'auto'}
@@ -140,9 +135,9 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           onBack={onBack}
           onOpenFiles={() => controller.openSheet({ kind: 'files' })}
         />
-        <View style={{ flex: 1, flexDirection: 'row' }} onLayout={handleContentRowLayout}>
+        <View className="flex-1 flex-row" onLayout={handleContentRowLayout}>
           {/* Keep diff layout full; wide sidebar and diff scroll independently. */}
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <View className="min-w-0 flex-1">
             {item ? (
               <MobileDiffReviewFileSummary
                 fileNotes={controller.fileNotes}
@@ -155,14 +150,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             ) : null}
             {/* Each source keeps its own line, so a newer thread failure is never hidden behind older feedback. */}
             {threadCommentActions.error ? (
-              <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
-              </View>
+              <Banner tone="danger" title={threadCommentActions.error} className="mx-4 mt-2" />
             ) : null}
             {controller.actionError ? (
-              <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{controller.actionError}</Text>
-              </View>
+              <Banner tone="danger" title={controller.actionError} className="mx-4 mt-2" />
             ) : null}
             <MobileDiffReviewBody
               client={controller.client}
@@ -201,7 +192,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             ) : null}
           </View>
           {showInlineDock ? (
-            <View style={mobilePrSidebarStyles.dockColumn}>
+            <View
+              className="border-separator bg-card"
+              style={{ width: PR_SIDEBAR_DOCK_WIDTH, borderLeftWidth: StyleSheet.hairlineWidth }}
+            >
               <MobilePRSidebar
                 state={controller.prSidebarState}
                 onRetry={controller.retryPRSidebar}
@@ -246,9 +240,9 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             />
           </RightDrawer>
         ) : null}
-      </SafeAreaView>
+      </View>
       {openThread ? (
-        <View style={styles.threadLayer}>
+        <View className="absolute inset-0">
           <PrThreadScreen
             thread={shownThread}
             actions={threadActions}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View, type HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -186,7 +186,7 @@ export function LeavingFileRow({ children }: { children: ReactNode }) {
   return (
     // A drawing of a row that has already moved: no touches, and screen readers skip it.
     <Animated.View
-      style={[styles.frame, frame]}
+      style={[FRAME_CLIP, frame]}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -214,4 +214,5 @@ function isInertable(node: unknown): node is { inert: boolean } {
   return typeof node === 'object' && node !== null && 'inert' in node
 }
 
-const styles = StyleSheet.create({ frame: { overflow: 'hidden' } })
+// Clips the closing height; a Reanimated view takes no className.
+const FRAME_CLIP = { overflow: 'hidden' } as const

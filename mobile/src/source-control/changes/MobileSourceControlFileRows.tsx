@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { Minus, Plus, Undo2 } from 'lucide-react-native'
 import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
@@ -7,7 +7,6 @@ import type {
   GitConflictKind,
   GitFileStatus
 } from '../../../../src/shared/git/status/git-status-types'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileDiffLineStats } from '../review/diff-screen/MobileDiffReviewFileSummary'
@@ -16,11 +15,18 @@ import type {
   MobileGitStatusEntryView
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { stylesSheet } from '../mobile-source-control-styles'
 import { mobileConflictResolutionLabel } from '../conflicts/mobile-source-control-conflict-actions'
-import { getUnstageablePaths, statusColor } from './mobile-git-status'
-import { useThemedStyles } from '../../theme/themed-styles'
-import { MiddleCutFileName } from '../../components/text/MiddleCutFileName'
+import { getUnstageablePaths } from './mobile-git-status'
+import { gitFileStatusTone, toneTextTone } from '../review/status/pr-status-tone'
+import { MiddleCutName } from './MiddleCutName'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 export type FileRowState = Pick<
   MobileSourceControlState,
@@ -56,6 +62,9 @@ function splitGitPath(path: string): { name: string; folder: string } {
     : { name: path.slice(slash + 1), folder: path.slice(0, slash) }
 }
 
+// Where the name starts: the 16 margin, the 24 status slot, then 12.
+const FILE_ROW_TEXT_INSET = 52
+
 /** Status letter, file name over its folder, then the row's stats and action. */
 function FileRowBody({
   status,
@@ -63,6 +72,8 @@ function FileRowBody({
   detail,
   added,
   removed,
+  dimmed = false,
+  separator = true,
   trailing,
   actions
 }: {
@@ -72,39 +83,55 @@ function FileRowBody({
   detail?: string
   added?: number
   removed?: number
+  /** Can't be opened: dimmed to faint, kept in place. */
+  dimmed?: boolean
+  /** The hairline under the row; the last row in a card draws none. */
+  separator?: boolean
   trailing?: ReactNode
   /** Wrapping buttons under the name, e.g. a conflict's resolutions, so the name keeps its width. */
   actions?: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const { name, folder } = splitGitPath(path)
   const subtitle = detail ? (folder ? `${detail} · ${folder}` : detail) : folder
   return (
     <>
-      <View style={styles.statusBadge}>
-        <Text style={[styles.statusBadgeText, { color: statusColor(status, colors) }]}>
+      <View className="w-6 items-center">
+        <Text
+          variant="mono"
+          weight="semibold"
+          tone={dimmed ? 'faint' : toneTextTone(gitFileStatusTone(status))}
+        >
           {STATUS_LABELS[status]}
         </Text>
       </View>
-      <View style={styles.fileTextBlock}>
-        <MiddleCutFileName
+      <View className="min-w-0 flex-1 py-3">
+        <MiddleCutName
           name={name}
-          style={[styles.fileName, status === 'deleted' && styles.fileNameGone]}
+          tone={dimmed ? 'faint' : status === 'deleted' ? 'muted' : 'foreground'}
+          className={status === 'deleted' ? 'line-through' : undefined}
         />
         {subtitle ? (
-          <Text style={styles.fileMeta} numberOfLines={1}>
+          <Text variant="subhead" tone={dimmed ? 'faint' : 'muted'} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
-        {actions ? <View style={styles.conflictActions}>{actions}</View> : null}
+        {actions ? <View className="flex-row flex-wrap gap-2 pt-2">{actions}</View> : null}
       </View>
       <MobileDiffLineStats added={added} removed={removed} />
       {trailing}
-      <View pointerEvents="none" style={styles.fileRowSeparator} />
+      {separator ? (
+        <View
+          pointerEvents="none"
+          className="absolute right-0 bottom-0 bg-separator"
+          style={{ left: FILE_ROW_TEXT_INSET, height: StyleSheet.hairlineWidth }}
+        />
+      ) : null}
     </>
   )
 }
+
+// A row: ListRow's 16 inset and 12 gap; a trailing 44 button sits 4 from the edge.
+const ROW_CLASS = 'min-h-11 flex-row items-center gap-3 pl-4'
 
 function changeRowDetail(item: MobileGitStatusEntryView, t: Translate): string | undefined {
   return item.oldPath
@@ -119,14 +146,12 @@ function changeRowDetail(item: MobileGitStatusEntryView, t: Translate): string |
  * moved, so a quick second tap where its button was can't stage, discard or resolve again.
  */
 export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const detail = changeRowDetail(item, t)
+  const hasButton = item.canUnstage || item.canStage
   return (
-    <View
-      style={[styles.fileRow, (detail || splitGitPath(item.path).folder) && styles.fileRowTwoLine]}
-    >
+    <View className={cn(ROW_CLASS, 'bg-background', hasButton ? 'pr-1' : 'pr-4')}>
       <FileRowBody
         status={item.status}
         path={item.path}
@@ -134,13 +159,9 @@ export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView })
         added={item.added}
         removed={item.removed}
         trailing={
-          item.canUnstage || item.canStage ? (
-            <View style={styles.iconButton}>
-              {item.canUnstage ? (
-                <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-              ) : (
-                <Plus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-              )}
+          hasButton ? (
+            <View className="size-11 items-center justify-center">
+              <Icon icon={item.canUnstage ? Minus : Plus} size={24} color={colors.foreground} />
             </View>
           ) : null
         }
@@ -156,8 +177,7 @@ export function ChangeFileRow({
   item: MobileGitStatusEntryView
   state: FileRowState
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { busyAction, openDiffForFile, resolveConflict, runGitAction, setDiscardTarget } = state
   const rowBusy =
@@ -179,16 +199,13 @@ export function ChangeFileRow({
   const conflictActions = (guard: (onPress: () => void) => () => void) =>
     !rowBusy && hasConflictActions
       ? item.conflictResolutions.map((resolution) => (
-          <Pressable
+          <Button
             key={resolution}
-            style={({ pressed }) => [
-              styles.conflictActionButton,
-              ioBusy && styles.iconButtonDisabled,
-              pressed && styles.iconButtonPressed
-            ]}
+            label={mobileConflictResolutionLabel(resolution, t)}
+            variant="secondary"
+            size="sm"
             disabled={ioBusy}
             onPress={guard(() => void resolveConflict(item, resolution))}
-            hitSlop={4}
             accessibilityLabel={t(
               'sourceControl.conflictActions.resolveFile',
               '{{action}}: {{path}}',
@@ -197,42 +214,29 @@ export function ChangeFileRow({
                 path: item.path
               }
             )}
-          >
-            <Text style={styles.conflictActionText}>
-              {mobileConflictResolutionLabel(resolution, t)}
-            </Text>
-          </Pressable>
+          />
         ))
       : null
+  const hasButton = rowBusy || (!hasConflictActions && (item.canUnstage || item.canStage))
   const trailing = (guard: (onPress: () => void) => () => void) =>
     rowBusy ? (
       // In the button's box, so the row keeps its height while the action runs.
-      <View style={styles.iconButton}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
+      <View className="size-11 items-center justify-center">
+        <Spinner />
       </View>
     ) : !hasConflictActions && (item.canUnstage || item.canStage) ? (
-      <Pressable
-        style={({ pressed }) => [
-          styles.iconButton,
-          ioBusy && styles.iconButtonDisabled,
-          pressed && styles.iconButtonPressed
-        ]}
+      <IconButton
+        icon={item.canUnstage ? Minus : Plus}
         disabled={ioBusy}
         onPress={guard(item.canUnstage ? unstage : stage)}
-        hitSlop={8}
         accessibilityLabel={
           item.canUnstage
             ? t('sourceControl.fileRows.unstageFile', 'Unstage {{path}}', { path: item.path })
             : t('sourceControl.fileRows.stageFile', 'Stage {{path}}', { path: item.path })
         }
-      >
-        {item.canUnstage ? (
-          <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-        ) : (
-          <Plus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-        )}
-      </Pressable>
+      />
     ) : null
+  const openable = item.canOpen && !ioBusy
   return (
     // Discard sits behind a left swipe and still asks first; it is also on the diff screen.
     <SwipeRowActions
@@ -245,8 +249,8 @@ export function ChangeFileRow({
                 path: item.path
               }),
               icon: Undo2,
-              background: colors.statusRed,
-              foreground: colors.onStatusRed,
+              background: colors.danger,
+              foreground: colors.brandForeground,
               onPress: () => setDiscardTarget(item)
             }
           : undefined
@@ -254,17 +258,13 @@ export function ChangeFileRow({
     >
       {(guardPress) => (
         <Pressable
-          style={[
-            styles.fileRow,
-            (detail || splitGitPath(item.path).folder) && styles.fileRowTwoLine,
-            !item.canOpen && !hasConflictActions && styles.fileRowUnavailable
-          ]}
+          className={cn(ROW_CLASS, 'bg-background', hasButton ? 'pr-1' : 'pr-4')}
           onPress={guardPress(() => {
             if (item.area !== undefined) {
               openDiffForFile({ kind: 'changes', filePath: item.path, area: item.area })
             }
           })}
-          disabled={!item.canOpen || ioBusy}
+          disabled={!openable}
           // An accessible row hides nested buttons from iOS VoiceOver; conflict rows cannot open anyway.
           accessible={!hasConflictActions}
           accessibilityLabel={t(
@@ -277,13 +277,14 @@ export function ChangeFileRow({
         >
           {({ pressed }) => (
             <>
-              {pressed && item.canOpen ? <PressWash /> : null}
+              <PressWash pressed={pressed && item.canOpen} />
               <FileRowBody
                 status={item.status}
                 path={item.path}
                 detail={detail}
                 added={item.added}
                 removed={item.removed}
+                dimmed={!item.canOpen && !hasConflictActions}
                 trailing={trailing(guardPress)}
                 actions={conflictActions(guardPress)}
               />
@@ -334,6 +335,7 @@ export function GitFileRow({
   disabled,
   dimmed = false,
   onPage = false,
+  separator = true,
   onPress,
   accessibilityLabel
 }: {
@@ -344,22 +346,17 @@ export function GitFileRow({
   removed?: number
   disabled: boolean
   dimmed?: boolean
-  /** On a grouped page, so the row takes the page's colour. */
+  /** In a grouped page's card, so the row takes the card's colour. */
   onPage?: boolean
+  separator?: boolean
   /** Omitted for a drawing that can't be pressed. */
   onPress?: () => void
   accessibilityLabel: string
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <Pressable
-      style={[
-        styles.fileRow,
-        onPage && styles.fileRowOnPage,
-        (oldPath || splitGitPath(path).folder) && styles.fileRowTwoLine,
-        dimmed && styles.fileRowUnavailable
-      ]}
+      className={cn(ROW_CLASS, 'pr-4', !onPage && 'bg-background')}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -367,7 +364,7 @@ export function GitFileRow({
     >
       {({ pressed }) => (
         <>
-          {pressed && !disabled ? <PressWash /> : null}
+          <PressWash pressed={pressed && !disabled} />
           <FileRowBody
             status={status}
             path={path}
@@ -378,6 +375,8 @@ export function GitFileRow({
             }
             added={added}
             removed={removed}
+            dimmed={dimmed}
+            separator={separator}
           />
         </>
       )}
@@ -385,8 +384,14 @@ export function GitFileRow({
   )
 }
 
-// The row stays opaque (Discard waits behind it), so the press is a translucent layer over it.
-function PressWash() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View pointerEvents="none" style={styles.fileRowPressed} />
+// The row stays opaque (Discard waits behind it), so the press is a fill-pressed layer over it.
+function PressWash({ pressed }: { pressed: boolean }) {
+  const colors = useUiColors()
+  return (
+    <MotionSurface
+      pointerEvents="none"
+      className="absolute inset-0"
+      style={pressFillStyle(pressed, colors.fillPressed)}
+    />
+  )
 }

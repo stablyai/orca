@@ -1,21 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   triggerError,
   triggerSelection,
   triggerSuccess
 } from '../../../../platform/haptics/haptics'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
-import {
-  hostedReviewBaseLabel,
-  normalizeHostedReviewHeadRef
-} from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { Spinner } from '../../../../ui/components/Progress'
+import { TextArea, TextField } from '../../../../ui/components/TextField'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
+import { SheetForm } from '../../../../ui/components/sheet-form'
+import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewCopy,
@@ -39,10 +37,7 @@ import {
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
-import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
-import { PrBasePicker } from './PrBasePicker'
-import { MessageBox } from '../../../../components/composer-input/MessageBox'
-import { groupFieldStylesSheet } from '../../../../components/composer-input/composer-input-styles'
+import { PrBaseField, PrBasePicker } from './PrBasePicker'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import {
   updateDurableDraftField,
@@ -78,10 +73,6 @@ function useKeptCreateFields(key: string | null): Fields | null {
 
 // One Create flow for every entry point and all five providers: seed from commits, push if needed, land on the PR tab.
 export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
-  const styles = useThemedStyles(stylesSheet)
-  const sheetStyles = useThemedStyles(sheetStylesSheet)
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { client, hostId, worktreeId, gitBranch } = tab
   const executionHost = useWorkspaceExecutionHost()
@@ -300,116 +291,114 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
     )
   }
 
+  const locked = creating || generating
   return (
     <View>
       <SheetHeader
+        kind="form"
         title={title}
-        subtitle={gitBranch ? normalizeHostedReviewHeadRef(gitBranch) : undefined}
-        leading={{
+        cancel={{
           label: t('common.cancel', 'Cancel'),
           onPress: tab.closeSheet,
           disabled: creating
         }}
-        {...(fields
-          ? {
-              trailing: {
+        confirm={
+          fields
+            ? {
                 label: t('pullRequest.createSheet.create', 'Create'),
                 onPress: () => void create(),
-                busy: creating,
-                disabled: fields.title.trim().length === 0 || !fields.base.trim() || generating
+                disabled:
+                  creating || fields.title.trim().length === 0 || !fields.base.trim() || generating
               }
-            }
-          : {})}
+            : undefined
+        }
       />
+      {gitBranch ? (
+        // The branch it opens from, under the title.
+        <Text variant="mono" tone="muted" numberOfLines={1} className="px-4 text-center">
+          {normalizeHostedReviewHeadRef(gitBranch)}
+        </Text>
+      ) : null}
       {!fields ? (
-        <View style={styles.loading}>
+        <View className="items-center p-6">
           {!gitBranch ? (
-            <Text style={sheetStyles.note}>
+            <Text variant="footnote" tone="muted" className="text-center">
               {t(
                 'pullRequest.prSidebarCreateEmptyState.branchRequired',
                 'Check out a branch before creating a pull request.'
               )}
             </Text>
           ) : seedError ? (
-            <Text style={sheetStyles.error}>{seedError}</Text>
+            <Text variant="footnote" tone="danger" className="text-center">
+              {seedError}
+            </Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <Spinner />
           )}
         </View>
       ) : (
-        <View style={sheetStyles.body}>
-          <ListGroup>
-            <MessageBox
-              key="title"
+        <View className="pb-4">
+          <SheetForm>
+            <TextField
+              label={t('pullRequest.createSheet.titleLabel', 'Title')}
               value={fields.title}
-              // A title is one line that wraps, as on GitHub.
+              // A title is one line, as on GitHub.
               onChangeText={(value) => update({ title: value.replace(/\n/g, ' ') })}
               // Write with AI rewrites the title too, so it is locked until the answer lands.
-              editable={!creating && !generating}
-              lines={TITLE_LINES}
-              placeholder={t('pullRequest.createSheet.titleLabel', 'Title')}
-              accessibilityLabel={t('pullRequest.createSheet.titleLabel', 'Title')}
-              style={groupFieldStyles.lines}
+              disabled={locked}
             />
-            <MessageBox
-              key="body"
-              value={fields.body}
-              onChangeText={(value) => update({ body: value })}
-              editable={!creating && !generating}
-              placeholder={t('pullRequest.createSheet.descriptionLabel', 'Description')}
-              accessibilityLabel={t('pullRequest.createSheet.descriptionLabel', 'Description')}
-              style={groupFieldStyles.lines}
-            />
-            <ListRow
-              key="ai"
-              title={t('pullRequest.createSheet.writeWithAi', 'Write with AI')}
-              accent
-              accessory={
-                generating ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null
-              }
-              onPress={() => void writeWithAi()}
-              busy={generating}
-              disabled={creating}
-            />
-          </ListGroup>
-          <ListGroup>
-            <ListRow
-              key="base"
-              title={t('pullRequest.createSheet.base', 'Base')}
-              value={hostedReviewBaseLabel(fields.base)}
-              picker
-              onPress={() => setPickingBase(true)}
-              // Generated text describes the base it was asked about, so the base waits for it.
-              disabled={creating || generating}
-            />
-            {hostedReviewProviderSupportsDraft(fields.provider) ? (
-              <ListRow
-                key="draft"
-                title={t('pullRequest.createSheet.draft', 'Create as draft')}
-                accessory={
-                  <MobileSwitch
-                    value={fields.draft}
-                    onValueChange={(value) => update({ draft: value })}
-                    disabled={creating}
-                    accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
-                  />
-                }
+            <View className="gap-2">
+              <TextArea
+                label={t('pullRequest.createSheet.descriptionLabel', 'Description')}
+                value={fields.body}
+                onChangeText={(value) => update({ body: value })}
+                disabled={locked}
               />
-            ) : null}
-          </ListGroup>
+              <View className="items-start">
+                <Button
+                  label={t('pullRequest.createSheet.writeWithAi', 'Write with AI')}
+                  variant="tertiary"
+                  size="sm"
+                  loading={generating}
+                  disabled={creating}
+                  onPress={() => void writeWithAi()}
+                />
+              </View>
+            </View>
+            <PrBaseField
+              base={fields.base}
+              // Generated text describes the base it was asked about, so the base waits for it.
+              disabled={locked}
+              onPress={() => setPickingBase(true)}
+            />
+          </SheetForm>
+          {hostedReviewProviderSupportsDraft(fields.provider) ? (
+            <View className="pt-4">
+              <ListRow
+                title={t('pullRequest.createSheet.draft', 'Create as draft')}
+                toggle={{
+                  value: fields.draft,
+                  onValueChange: (value) => update({ draft: value }),
+                  disabled: creating
+                }}
+              />
+            </View>
+          ) : null}
           {commitFailure ? (
-            <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />
+            <View className="px-4">
+              <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />
+            </View>
           ) : message ? (
-            <Text style={message.error ? sheetStyles.error : sheetStyles.note}>{message.text}</Text>
+            <Text
+              variant="footnote"
+              tone={message.error ? 'danger' : 'muted'}
+              className="px-4 pt-2"
+            >
+              {message.text}
+            </Text>
           ) : null}
         </View>
       )}
     </View>
   )
 }
-
-const TITLE_LINES = { min: 1, max: 3 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  loading: { padding: spacing.xl, alignItems: 'center' }
-}))

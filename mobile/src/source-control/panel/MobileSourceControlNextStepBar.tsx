@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import {
   ArrowDown,
   ArrowDownUp,
@@ -10,22 +9,12 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import { radii, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { KEYBOARD_COMMIT_BAR_CLEARANCE } from '../changes/mobile-source-control-screen-state'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
-import {
-  SheetPrimaryButton,
-  sheetPrimaryButtonStylesSheet
-} from '../../components/sheets/SheetPrimaryButton'
-import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import type { MobileMergeConfirm } from './use-mobile-source-control-next-step'
 import type { MobileAgentLaunchAvailability } from '../../session/agent-launch/mobile-agent-launch-availability'
 import type { PrAiTriageLaunchNotice } from '../review/agent-launch/use-mobile-pr-ai-triage'
@@ -34,9 +23,17 @@ import type {
   MobileNextStepIcon,
   MobileNextStepTone
 } from './mobile-source-control-next-step'
-import { stylesSheet } from '../mobile-source-control-styles'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
-import { NextStepBarBodySwap, nextStepBarFrameStylesSheet } from './next-step-bar-frame'
+import { NextStepBarBodySwap, NextStepBarFrame } from './next-step-bar-frame'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { Dialog } from '../../ui/components/Dialog'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { pressFillStyle } from '../../ui/press'
+import { textStyles } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 const ICONS: Record<MobileNextStepIcon, LucideIcon> = {
   push: ArrowUp,
@@ -90,9 +87,7 @@ export function MobileSourceControlNextStepBar({
   onGroupedPage = false,
   onHeightChange
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
-  const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [composerFocused, setComposerFocused] = useState(false)
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
@@ -117,23 +112,24 @@ export function MobileSourceControlNextStepBar({
   }
   const reason = view.kind === 'button' ? view.reason : null
   return (
-    <View
-      onLayout={(event) => {
-        setBarHeight(event.nativeEvent.layout.height)
-        onHeightChange(event.nativeEvent.layout.height)
+    <NextStepBarFrame
+      grouped={onGroupedPage}
+      bottom={lift > 0 ? lift + KEYBOARD_COMMIT_BAR_CLEARANCE : 0}
+      bottomInset={lift > 0 ? 0 : bottomInset}
+      onHeightChange={(height) => {
+        setBarHeight(height)
+        onHeightChange(height)
       }}
-      style={[
-        frameStyles.bar,
-        onGroupedPage && frameStyles.barOnGroupedPage,
-        {
-          bottom: lift > 0 ? lift + KEYBOARD_COMMIT_BAR_CLEARANCE : 0,
-          paddingBottom: lift > 0 ? spacing.md : spacing.md + bottomInset
-        }
-      ]}
     >
-      {agentNotice ? <AgentLaunchNotice {...agentNotice} errorStyle={styles.reasonError} /> : null}
+      {agentNotice ? (
+        <AgentLaunchNotice
+          {...agentNotice}
+          // AgentLaunchNotice takes a text style: footnote in danger-text, centred.
+          errorStyle={{ ...textStyles.footnote, color: colors.dangerText, textAlign: 'center' }}
+        />
+      ) : null}
       {notice ? (
-        <Text style={[styles.reason, styles.reasonError]} numberOfLines={3}>
+        <Text variant="footnote" tone="danger" className="text-center" numberOfLines={3}>
           {notice}
         </Text>
       ) : null}
@@ -141,10 +137,14 @@ export function MobileSourceControlNextStepBar({
         animateIn={hiddenBefore}
         swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
       >
-        <View style={styles.body}>
+        <View className="gap-2">
           {reason ? (
-            <Text style={styles.reason} numberOfLines={2}>
-              {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
+            <Text variant="footnote" tone="muted" className="text-center" numberOfLines={2}>
+              {reason.lead ? (
+                <Text variant="footnote" weight="semibold">
+                  {reason.lead}{' '}
+                </Text>
+              ) : null}
               {reason.text}
             </Text>
           ) : null}
@@ -157,7 +157,7 @@ export function MobileSourceControlNextStepBar({
           ) : view.kind === 'button' ? (
             <BarButton
               label={view.label}
-              Icon={ICONS[view.icon]}
+              icon={ICONS[view.icon]}
               tone={view.tone}
               disabled={view.disabled}
               loading={view.loading}
@@ -165,10 +165,11 @@ export function MobileSourceControlNextStepBar({
               onPress={view.onPress}
             />
           ) : view.kind === 'auto_merge_on' ? (
-            <View style={styles.row}>
-              <View style={[styles.status, styles.grow]}>
-                <GitMerge size={17} color={colors.mergeGreen} strokeWidth={2.2} />
-                <Text style={styles.labelSecondary} numberOfLines={1}>
+            <View className="flex-row gap-2">
+              {/* A status in the button's frame, not a control: icon + grey text. */}
+              <View className="h-13 flex-1 flex-row items-center justify-center gap-1.5">
+                <Icon icon={GitMerge} size={16} color={colors.successText} />
+                <Text variant="subhead" tone="muted" numberOfLines={1}>
                   {t('sourceControl.nextStep.willMergeWhenReady', 'Will merge when ready')}
                 </Text>
               </View>
@@ -185,9 +186,9 @@ export function MobileSourceControlNextStepBar({
               />
             </View>
           ) : view.kind === 'merged' ? (
-            <View style={styles.merged}>
-              <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
-              <Text style={styles.mergedText} numberOfLines={1}>
+            <View className="h-13 flex-row items-center justify-center gap-1.5">
+              <Icon icon={GitMerge} size={16} color={colors.successText} />
+              <Text variant="subhead" tone="muted" numberOfLines={1}>
                 {view.baseRef
                   ? t('sourceControl.nextStep.mergedInto', 'Merged into {{base}}', {
                       base: view.baseRef
@@ -198,22 +199,23 @@ export function MobileSourceControlNextStepBar({
           ) : null}
         </View>
       </NextStepBarBodySwap>
-      <ConfirmModal
+      <Dialog
         visible={mergeConfirm !== null}
         title={mergeConfirm?.title ?? ''}
         message={mergeConfirm?.message}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={mergeConfirm?.confirmLabel ?? ''}
         onConfirm={() => mergeConfirm?.onConfirm()}
-        onCancel={() => mergeConfirm?.onCancel()}
+        onClose={() => mergeConfirm?.onCancel()}
       />
-    </View>
+    </NextStepBarFrame>
   )
 }
 
-// The sheets' bottom button, so the bar's action matches every other screen's commit.
+// The bar's one action: Paper's full-width lg button. Merge is the primary like any next step.
 function BarButton({
   label,
-  Icon,
+  icon,
   tone,
   disabled,
   loading,
@@ -222,7 +224,7 @@ function BarButton({
   onPress
 }: {
   label: string
-  Icon?: LucideIcon
+  icon?: LucideIcon
   tone: MobileNextStepTone
   disabled: boolean
   loading: boolean
@@ -230,28 +232,13 @@ function BarButton({
   accessibilityHint?: string
   onPress: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
-  const sheetButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
-  return tone === 'secondary' ? (
-    <MobilePendingButton
+  return (
+    <Button
       label={label}
-      icon={Icon ? <Icon size={17} color={colors.textPrimary} strokeWidth={2.2} /> : undefined}
-      style={[sheetButtonStyles.button, styles.buttonSecondary]}
-      labelStyle={styles.labelSecondary}
-      spinnerColor={colors.textPrimary}
-      pending={loading}
-      disabled={disabled}
-      onPress={onPress}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-    />
-  ) : (
-    <SheetPrimaryButton
-      label={label}
-      icon={Icon}
-      tone={tone === 'merge' ? 'merge' : 'default'}
-      busy={loading}
+      icon={icon}
+      size="lg"
+      variant={tone === 'secondary' ? 'secondary' : 'primary'}
+      loading={loading}
       disabled={disabled}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
@@ -269,9 +256,7 @@ function CommitComposer({
   primaryAction: MobileSourceControlPrimaryAction
   onFocusChange: (focused: boolean) => void
 }) {
-  const sourceControlStyles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const {
     busyAction,
@@ -309,13 +294,10 @@ function CommitComposer({
       }
       leading={
         shouldShowGenerateButton ? (
+          // IconButton's tonal look; it also holds the spinner while a message generates.
           <Pressable
-            style={({ pressed }) => [
-              composerInputStyles.controlButton,
-              generateDisabled && composerInputStyles.disabled,
-              pressed && composerInputStyles.pressed
-            ]}
             disabled={generateDisabled}
+            accessibilityRole="button"
             accessibilityState={{ disabled: generateDisabled }}
             accessibilityHint={
               generateBlockedByMessage
@@ -331,77 +313,35 @@ function CommitComposer({
                 : t('sourceControl.content.generateMessage', 'Generate commit message with AI')
             }
           >
-            {generatingMessage ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : (
-              <Sparkles size={17} color={colors.textSecondary} strokeWidth={2} />
+            {({ pressed }) => (
+              <MotionSurface
+                className="size-11 items-center justify-center rounded-full"
+                style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+              >
+                {generatingMessage ? (
+                  <Spinner />
+                ) : (
+                  <Icon
+                    icon={Sparkles}
+                    size={24}
+                    color={generateDisabled ? colors.faintForeground : colors.foreground}
+                  />
+                )}
+              </MotionSurface>
             )}
           </Pressable>
         ) : null
       }
       trailing={
-        <Pressable
-          style={({ pressed }) => [
-            sourceControlStyles.commitButton,
-            primaryAction.disabled && sourceControlStyles.commitButtonDisabled,
-            pressed && composerInputStyles.pressed
-          ]}
+        <Button
+          label={primaryAction.label}
           onPress={primaryAction.onPress}
           disabled={primaryAction.disabled}
+          loading={primaryAction.loading}
           accessibilityLabel={primaryAction.accessibilityLabel}
           accessibilityHint={primaryAction.accessibilityHint}
-        >
-          {primaryAction.loading ? (
-            <ActivityIndicator
-              size="small"
-              color={primaryAction.disabled ? colors.textPrimary : colors.bgBase}
-            />
-          ) : (
-            <Text
-              style={[
-                sourceControlStyles.commitButtonText,
-                primaryAction.disabled && sourceControlStyles.commitButtonDisabledText
-              ]}
-            >
-              {primaryAction.label}
-            </Text>
-          )}
-        </Pressable>
+        />
       }
     />
   )
 }
-
-const stylesThemedSheet = themedStyleSheet((colors) => ({
-  reason: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    textAlign: 'center'
-  },
-  reasonLead: { color: colors.textPrimary, fontWeight: '600' },
-  reasonError: { color: colors.statusRed, fontSize: typography.metaSize, textAlign: 'center' },
-  body: { gap: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.sm },
-  grow: { flex: 1 },
-  // "Will merge when ready": a status in the button's frame, not a control.
-  status: {
-    minHeight: 48,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg
-  },
-  buttonSecondary: { backgroundColor: colors.bgRaised },
-  labelSecondary: { ...type.button, color: colors.textPrimary },
-  merged: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm
-  },
-  mergedText: { ...type.button, fontWeight: '400', color: colors.textSecondary }
-}))

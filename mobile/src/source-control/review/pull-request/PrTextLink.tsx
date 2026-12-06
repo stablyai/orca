@@ -1,54 +1,32 @@
-import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { feedback, pressedStyle, spacing, type } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { UiIcon } from '../../../ui/icon'
+import { Button } from '../../../ui/components/Button'
 
-// A text action under a comment, e.g. Reply, Resolve or Ask Claude to fix: one colour, like Stage all.
+// A text action under a comment, e.g. Reply, Resolve or Ask Claude to fix: Paper's sm button,
+// soft by default and ghost (brand) for the accent action.
 export function PrTextLink({
   label,
   onPress,
   busy = false,
   disabled = false,
   accent = false,
-  icon,
-  style
+  icon
 }: {
   label: string
   onPress: () => void
   busy?: boolean
   disabled?: boolean
   accent?: boolean
-  icon?: ReactNode
-  /** The touch box, e.g. a 44 pt target drawn at its text's height. */
-  style?: StyleProp<ViewStyle>
+  icon?: UiIcon
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <Pressable
+    <Button
+      label={label}
       onPress={onPress}
-      disabled={busy || disabled}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy, disabled }}
-      style={({ pressed }) => [
-        styles.link,
-        style,
-        disabled && styles.linkDisabled,
-        pressed && pressedStyle
-      ]}
-    >
-      {busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : icon}
-      <Text style={[styles.linkText, accent && styles.linkAccent]}>{label}</Text>
-    </Pressable>
+      loading={busy}
+      disabled={disabled}
+      icon={icon}
+      variant={accent ? 'tertiary' : 'secondary'}
+      size="sm"
+    />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
-  linkText: { ...type.buttonCompact, color: colors.textPrimary },
-  linkAccent: { color: colors.accentBlue },
-  linkDisabled: { opacity: feedback.disabledOpacity }
-}))

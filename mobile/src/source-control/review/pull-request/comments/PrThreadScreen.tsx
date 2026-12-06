@@ -1,16 +1,16 @@
-import { ScrollView, Text, View } from 'react-native'
+import { MessageCircle } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
 } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
 import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
-import { spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { isResolvableComment } from './pr-comment-actions'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import { ScrollView, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { EmptyState } from '../../../../ui/components/EmptyState'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
@@ -18,7 +18,6 @@ import { PrMiniButton } from '../PrMiniButton'
 import { PrThreadCode } from './PrThreadCode'
 import {
   PR_COMMENT_AVATAR,
-  PR_COMMENT_INDENT,
   PrCommentFileLink,
   prCommentAuthorName,
   prCommentLocation,
@@ -53,7 +52,6 @@ export function PrThreadScreen({
   backLabel?: string
   bottomInset: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const keyboardHeight = useKeyboardOcclusion()
   if (!thread) {
@@ -63,7 +61,8 @@ export function PrThreadScreen({
         onBack={onBack}
         backLabel={backLabel ?? t('pullRequest.screens.backToComments', 'Back to comments')}
       >
-        <MobileStateView
+        <EmptyState
+          icon={MessageCircle}
           title={t(
             'pullRequest.screens.threadGone',
             'This thread is no longer on the pull request.'
@@ -114,12 +113,12 @@ export function PrThreadScreen({
       footer={
         actions && thread.kind === 'thread' ? (
           <View
-            style={[
-              styles.composerBar,
+            className="bg-background px-4 pt-2"
+            style={
               keyboardHeight > 0
-                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                : { paddingBottom: Math.max(bottomInset, spacing.md) }
-            ]}
+                ? { marginBottom: keyboardHeight, paddingBottom: BAR_BOTTOM_KEYBOARD }
+                : { paddingBottom: Math.max(bottomInset, BAR_BOTTOM) }
+            }
           >
             <PRCommentComposer
               placeholder={t('pullRequest.screens.replyPlaceholder', 'Reply…')}
@@ -135,7 +134,7 @@ export function PrThreadScreen({
       }
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerClassName="gap-4 px-4 pt-2"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
@@ -155,47 +154,34 @@ export function PrThreadScreen({
           <PrThreadCode lines={threadDiffLines(root.diffHunk, root.line, root.startLine)} />
         ) : null}
         {messages.map((comment) => (
-          <View key={comment.id} style={styles.message}>
-            <View style={styles.head}>
+          <View key={comment.id} className="gap-1">
+            <View className="flex-row items-center gap-3">
               <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
-              <View style={styles.byline}>
-                <Text style={styles.author} numberOfLines={1}>
+              <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+                <Text variant="footnote" weight="semibold" numberOfLines={1} className="shrink">
                   {prCommentAuthorName(comment.author)}
                 </Text>
-                <Text style={styles.time} numberOfLines={1}>
+                <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink-0">
                   {commentRelativeTime(comment.createdAt, now, t)}
                 </Text>
               </View>
             </View>
-            <View style={styles.body}>
+            {/* Under the name: the avatar's 32 and the 12 gap. */}
+            <View className="ml-11">
               <PrMarkdown content={comment.body} url={comment.url} />
             </View>
           </View>
         ))}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text variant="footnote" tone="danger">
+            {error}
+          </Text>
+        ) : null}
       </ScrollView>
     </ScreenFrame>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg },
-  message: { gap: spacing.xs },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  byline: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xsm
-  },
-  author: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary, flexShrink: 1 },
-  time: { ...type.meta, color: colors.textMuted, flexShrink: 0 },
-  body: { marginLeft: PR_COMMENT_INDENT },
-  error: { ...type.footnote, color: colors.statusRed },
-  composerBar: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.bgBase
-  }
-}))
+// Paper's toolbar padding under the composer: 8 over the keyboard, at least 12 above the home indicator.
+const BAR_BOTTOM_KEYBOARD = 8
+const BAR_BOTTOM = 12

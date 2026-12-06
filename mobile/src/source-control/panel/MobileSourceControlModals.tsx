@@ -1,4 +1,4 @@
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { Dialog } from '../../ui/components/Dialog'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -26,7 +26,7 @@ export function MobileSourceControlModals({ state }: Props) {
 
   return (
     <>
-      <ConfirmModal
+      <Dialog
         visible={discardTarget !== null}
         title={t('sourceControl.modals.discardTitle', 'Discard change')}
         message={
@@ -38,6 +38,7 @@ export function MobileSourceControlModals({ state }: Props) {
               )
             : undefined
         }
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('sourceControl.modals.discardButton', 'Discard')}
         destructive
         onConfirm={() => {
@@ -48,7 +49,7 @@ export function MobileSourceControlModals({ state }: Props) {
           }
           setDiscardTarget(null)
         }}
-        onCancel={() => setDiscardTarget(null)}
+        onClose={() => setDiscardTarget(null)}
       />
 
       <PickerModal
@@ -68,7 +69,7 @@ export function MobileSourceControlModals({ state }: Props) {
         onClose={() => setShowBranchPicker(false)}
       />
 
-      <ConfirmModal
+      <Dialog
         visible={createdPrUrl !== null}
         title={t('sourceControl.modals.prCreatedTitle', 'Pull request created')}
         message={
@@ -82,6 +83,7 @@ export function MobileSourceControlModals({ state }: Props) {
               )
             : t('sourceControl.modals.openPrMessage', 'Open it in your browser?')
         }
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('common.open', 'Open')}
         onConfirm={() => {
           if (createdPrUrl) {
@@ -90,7 +92,7 @@ export function MobileSourceControlModals({ state }: Props) {
           setCreatedPrUrl(null)
           setCreatedPrWarning(null)
         }}
-        onCancel={() => {
+        onClose={() => {
           setCreatedPrUrl(null)
           setCreatedPrWarning(null)
         }}

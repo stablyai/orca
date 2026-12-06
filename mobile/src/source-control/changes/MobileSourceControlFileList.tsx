@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
-import { SectionHeader } from '../../components/list/ListGroup'
+import { SectionList, StyleSheet } from 'react-native'
 import {
   BranchFileRow,
   ChangeFileRow,
@@ -13,11 +12,13 @@ import type {
   MobileGitStatusEntryView
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { stylesSheet } from '../mobile-source-control-styles'
-import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { SourceControlSectionHeader } from './SourceControlSectionHeader'
 import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from './file-row-moves'
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
@@ -28,7 +29,7 @@ function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView
 type FileSection = {
   key: string
   title: string
-  trailing?: ReactNode
+  trailing?: ReactNode | string
   data: readonly FileEntry[]
 }
 
@@ -69,8 +70,6 @@ export function MobileSourceControlFileList({
   /** Off while the list is hidden, so it does no motion work nobody sees. */
   animateMoves: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const hubStyles = useThemedStyles(hubStylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
   const busy = state.busyAction !== null
@@ -78,18 +77,13 @@ export function MobileSourceControlFileList({
   // A capped all-staged prefix can hide unstaged rows.
   const canStageAll = state.stageablePaths.length > 0 || state.status?.didHitLimit === true
   const sectionAction = (label: string, onPress: () => void, enabled: boolean) => (
-    <Pressable
+    <Button
+      label={label}
       onPress={onPress}
       disabled={busy || !enabled}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.sectionActionTarget,
-        (busy || !enabled) && styles.iconButtonDisabled,
-        pressed && styles.sectionActionPressed
-      ]}
-    >
-      <Text style={styles.sectionAction}>{label}</Text>
-    </Pressable>
+      variant="tertiary"
+      size="sm"
+    />
   )
   // A capped listing can hide every unstaged file behind a staged prefix; keep Stage all reachable.
   const cappedWithoutUnstaged =
@@ -116,9 +110,9 @@ export function MobileSourceControlFileList({
       trailing:
         (section.id === 'unstaged' || (section.id === 'conflicts' && stageAllOnConflicts)) &&
         stageAllAction ? (
-          <View style={styles.sectionActions}>{stageAllAction}</View>
+          stageAllAction
         ) : section.id === 'staged' ? (
-          <View style={styles.sectionActions}>
+          <>
             {stageAllOnStaged ? stageAllAction : null}
             {merging
               ? null
@@ -127,7 +121,7 @@ export function MobileSourceControlFileList({
                   () => void state.unstageAll(),
                   state.unstageablePaths.length > 0
                 )}
-          </View>
+          </>
         ) : undefined,
       data: section.data
     }
@@ -140,20 +134,17 @@ export function MobileSourceControlFileList({
       title: t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
         count: state.branchEntries.length
       }),
-      trailing: compare?.summary.baseRef ? (
-        <Text style={styles.sectionMeta}>
-          {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
+      trailing: compare?.summary.baseRef
+        ? t('sourceControl.fileList.versusBase', 'vs {{base}}', {
             base: compare.summary.baseRef.replace(/^origin\//, '')
-          })}
-        </Text>
-      ) : undefined,
+          })
+        : undefined,
       data: ready ? state.branchEntries : NO_ENTRIES
     })
   }
   const movingSections = useFileRowMoves(sections, fileEntryKey, animateMoves)
   return (
     <SectionList<FileRowMove<FileEntry>, FileSection & { data: FileRowMove<FileEntry>[] }>
-      style={hubStyles.tabBody}
       sections={movingSections}
       extraData={colorScheme}
       ListHeaderComponent={<>{header}</>}
@@ -188,22 +179,18 @@ export function MobileSourceControlFileList({
       keyExtractor={(move) => move.key}
       renderSectionHeader={({ section }) => (
         <View>
-          <View style={styles.sectionHeaderBleed}>
-            <SectionHeader title={section.title} trailing={section.trailing} />
-          </View>
+          <SourceControlSectionHeader title={section.title} trailing={section.trailing} />
           {section.key === 'committed' ? <BranchCompareState state={state} /> : null}
         </View>
       )}
       stickySectionHeadersEnabled={false}
-      contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
+      contentContainerStyle={{ paddingBottom: bottomInset }}
     />
   )
 }
 
 // Loading or failure under "On this branch", where its rows would be.
 function BranchCompareState({ state }: { state: FileListState }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { branchCompareState, branchCompareResult } = state
   const message =
@@ -217,13 +204,16 @@ function BranchCompareState({ state }: { state: FileListState }) {
     return null
   }
   return (
-    <View style={styles.branchStateRow}>
-      {branchCompareState.kind === 'loading' ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      ) : null}
-      <Text style={styles.branchStateText}>
+    <View className="min-h-11 flex-row items-center gap-2 px-4 py-3">
+      {branchCompareState.kind === 'loading' ? <Spinner /> : null}
+      <Text variant="footnote" tone="muted" className="flex-1">
         {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
       </Text>
+      <View
+        pointerEvents="none"
+        className="absolute right-0 bottom-0 left-4 bg-separator"
+        style={{ height: StyleSheet.hairlineWidth }}
+      />
     </View>
   )
 }

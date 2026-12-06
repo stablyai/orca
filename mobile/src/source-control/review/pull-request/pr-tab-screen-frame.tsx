@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft } from 'lucide-react-native'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { ChevronLeft, GitPullRequest } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { NavBar } from '../../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
-import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MobileLoadErrorState } from '../../../components/feedback/MobileStateView'
+import { View } from '../../../ui/primitives'
+import { EmptyState } from '../../../ui/components/EmptyState'
+import { IconButton } from '../../../ui/components/IconButton'
+import { Spinner } from '../../../ui/components/Progress'
 import type { MobilePrTab } from './use-mobile-pr-tab'
 
 export type ScreenProps = {
@@ -34,14 +35,13 @@ export function ScreenFrame({
   children: ReactNode
   footer?: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <View style={styles.screen}>
+    <View className="flex-1 bg-background">
       <SafeAreaView edges={['top']}>
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={onBack}
               accessibilityLabel={
@@ -74,16 +74,15 @@ export function NotReady({ tab }: { tab: MobilePrTab }) {
   }
   if (state.kind === 'none') {
     return (
-      <MobileStateView
+      <EmptyState
+        icon={GitPullRequest}
         title={t('pullRequest.screens.noPullRequest', 'This branch has no pull request now.')}
       />
     )
   }
   return (
-    <MobileStateView loading title={t('components.prSidebar.loading', 'Loading pull request…')} />
+    <View className="flex-1 items-center justify-center">
+      <Spinner label={t('components.prSidebar.loading', 'Loading pull request…')} />
+    </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase }
-}))

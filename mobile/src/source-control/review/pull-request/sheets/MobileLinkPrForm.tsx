@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react'
-import { Text, View } from 'react-native'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import {
@@ -7,12 +6,12 @@ import {
   parseGitHubIssueOrPRNumber
 } from '../../../../../../src/shared/github/repositories/links'
 import { linkMobilePr } from '../../creation/mobile-pr-link'
-import { TextField } from '../../../../components/composer-input/TextField'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { prSheetStylesSheet } from '../pr-tab-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { View } from '../../../../ui/primitives'
+import { Button } from '../../../../ui/components/Button'
+import { TextField } from '../../../../ui/components/TextField'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
+import { SheetForm } from '../../../../ui/components/sheet-form'
 
 type Props = {
   client: RpcClient | null
@@ -32,7 +31,6 @@ function parsePrReference(input: string): number | null {
 
 // The PR tab's Link sheet: one field and its commit, as every sheet's.
 export function MobileLinkPrForm({ client, worktreeId, onCancel, onLinked }: Props) {
-  const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const [input, setInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -60,37 +58,45 @@ export function MobileLinkPrForm({ client, worktreeId, onCancel, onLinked }: Pro
     }
   }, [client, onLinked, parsed, submitting, worktreeId])
 
+  const label = parsed
+    ? t('pullRequest.linkPrForm.linkNumber', 'Link #{{number}}', { number: parsed })
+    : t('pullRequest.linkPrForm.linkButton', 'Link pull request')
   return (
     <View>
       <SheetHeader
+        kind="form"
         title={t('pullRequest.linkPrForm.title', 'Link existing pull request')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel, disabled: submitting }}
+        cancel={{
+          label: t('common.cancel', 'Cancel'),
+          onPress: onCancel,
+          disabled: submitting
+        }}
       />
-      <View style={sheetStyles.body}>
+      <SheetForm>
         <TextField
+          label={t('pullRequest.linkPrForm.referenceLabel', 'PR number or GitHub URL')}
           value={input}
           onChangeText={setInput}
           placeholder={t(
             'pullRequest.linkPrForm.referencePlaceholder',
             '#123 or https://github.com/owner/repo/pull/123'
           )}
-          accessibilityLabel={t('pullRequest.linkPrForm.referenceLabel', 'PR number or GitHub URL')}
+          error={error ?? undefined}
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
-          editable={!submitting}
+          disabled={submitting}
           returnKeyType="go"
           onSubmitEditing={() => void submit()}
         />
-        {error ? <Text style={sheetStyles.error}>{error}</Text> : null}
-        <SheetPrimaryButton
-          label={
-            parsed
-              ? t('pullRequest.linkPrForm.linkNumber', 'Link #{{number}}', { number: parsed })
-              : t('pullRequest.linkPrForm.linkButton', 'Link pull request')
-          }
+      </SheetForm>
+      {/* The sheet's one verb, full width inside the 16 margin. */}
+      <View className="px-4 pt-6 pb-4">
+        <Button
+          label={label}
+          size="lg"
           onPress={() => void submit()}
-          busy={submitting}
+          loading={submitting}
           disabled={!client || parsed === null}
         />
       </View>

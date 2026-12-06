@@ -1,11 +1,9 @@
-import { ActivityIndicator, Pressable, Text } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
-import { feedback, pressedStyle, radii, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Button } from '../../../ui/components/Button'
 
+// A small capsule action: Paper's sm button, primary when bright.
 export function PrMiniButton({
-  icon: Icon,
+  icon,
   label,
   onPress,
   busy = false,
@@ -19,44 +17,15 @@ export function PrMiniButton({
   disabled?: boolean
   bright?: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const color = bright ? colors.bgBase : colors.textPrimary
   return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.button,
-        bright && styles.bright,
-        disabled && styles.disabled,
-        pressed && pressedStyle
-      ]}
+    <Button
+      label={label}
       onPress={onPress}
-      disabled={disabled || busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, busy }}
-    >
-      {busy ? (
-        <ActivityIndicator size="small" color={color} />
-      ) : Icon ? (
-        <Icon size={14} color={color} strokeWidth={2.2} />
-      ) : null}
-      <Text style={[styles.label, { color }]}>{label}</Text>
-    </Pressable>
+      loading={busy}
+      disabled={disabled}
+      icon={icon}
+      variant={bright ? 'primary' : 'secondary'}
+      size="sm"
+    />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 32,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  bright: { backgroundColor: colors.surfaceBright },
-  label: { fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: feedback.disabledOpacity }
-}))

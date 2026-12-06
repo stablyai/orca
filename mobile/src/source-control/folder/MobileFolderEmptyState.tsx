@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { FolderGit2, GitBranch, Plus } from 'lucide-react-native'
 import type { Repo } from '../../../../src/shared/repository/repo-types'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { ScrollView } from '../../ui/primitives'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useHostQuery } from '../../query/host-query'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -28,7 +30,6 @@ import {
   selectFolderSourceRepos,
   serverFolderSourceCatalogQuery
 } from './folder-source-repos-query'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const NO_INPUT = {}
 
@@ -49,7 +50,6 @@ type Props = {
 
 /** A folder with no attached worktrees: desktop's copy, then one create card per repository. */
 export function MobileFolderEmptyState(props: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const { hostId, folder, desktopCapabilities, folderHostCapabilities, observing, refreshers } =
     props
   const t = useMobileTranslation()
@@ -99,11 +99,14 @@ export function MobileFolderEmptyState(props: Props) {
   const catalogFailed = canCreate && catalog.data === undefined && catalog.error !== null
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
-      <MobileStateView
+    <ScrollView
+      contentContainerClassName="grow"
+      contentContainerStyle={{ paddingBottom: props.bottomInset }}
+    >
+      <EmptyState
         icon={GitBranch}
         title={t('sourceControl.folder.emptyTitle', 'No attached worktrees yet')}
-        message={t(
+        body={t(
           'sourceControl.folder.emptyCopy',
           'Worktrees created from this workspace will show up here.'
         )}
@@ -113,72 +116,53 @@ export function MobileFolderEmptyState(props: Props) {
                 label: t('sourceControl.folder.loadReposRetry', 'Load repositories'),
                 onPress: () => void refetchCatalog()
               }
-            : null
+            : undefined
         }
-        bottomInset={props.bottomInset}
-      >
-        {repos.length > 0 && createClient && name ? (
-          <View>
-            <SectionHeader title={t('sourceControl.folder.createSection', 'Create a worktree')} />
-            <View style={styles.cards}>
-              {repos.map((repo) => {
-                const target: FolderRepoTarget = {
-                  hostId,
-                  executionHost: server,
-                  folderWorktreeId: folder.worktreeId,
-                  repoId: repo.id
-                }
-                return (
-                  <FolderRepoCreateCard
-                    key={`${getRepoExecutionHostId(repo)}\0${repo.id}`}
-                    target={target}
-                    repo={repo}
-                    onPress={() => props.onCreate(repo, target, createClient, name)}
-                  />
-                )
-              })}
-            </View>
-          </View>
-        ) : null}
-      </MobileStateView>
+        className="py-12"
+      />
+      {repos.length > 0 && createClient && name ? (
+        <ListSection
+          variant="plain"
+          header={t('sourceControl.folder.createSection', 'Create a worktree')}
+        >
+          {repos.map((repo) => {
+            const target: FolderRepoTarget = {
+              hostId,
+              executionHost: server,
+              folderWorktreeId: folder.worktreeId,
+              repoId: repo.id
+            }
+            return (
+              <FolderRepoCreateRow
+                key={`${getRepoExecutionHostId(repo)}\0${repo.id}`}
+                target={target}
+                repo={repo}
+                onPress={() => props.onCreate(repo, target, createClient, name)}
+              />
+            )
+          })}
+        </ListSection>
+      ) : null}
     </ScrollView>
   )
 }
 
-function FolderRepoCreateCard(props: {
-  target: FolderRepoTarget
-  repo: Repo
-  onPress: () => void
-}) {
-  const colors = useMobileColors()
+function FolderRepoCreateRow(props: { target: FolderRepoTarget; repo: Repo; onPress: () => void }) {
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const busy = useSyncExternalStore(subscribeFolderRepoCreates, () =>
     isFolderRepoCreateBusy(props.target)
   )
   return (
-    <ListGroup>
-      <ListRow
-        title={props.repo.displayName}
-        leading={<FolderGit2 size={18} color={colors.textSecondary} strokeWidth={1.9} />}
-        accessory={
-          busy ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : (
-            <Plus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-          )
-        }
-        busy={busy}
-        onPress={props.onPress}
-        accessibilityRole="button"
-        accessibilityLabel={t('sourceControl.folder.createIn', 'Create a worktree in {{repo}}', {
-          repo: props.repo.displayName
-        })}
-      />
-    </ListGroup>
+    <ListRow
+      title={props.repo.displayName}
+      leading={{ kind: 'icon', icon: FolderGit2 }}
+      trailing={busy ? <Spinner /> : <Icon icon={Plus} size={20} color={colors.mutedForeground} />}
+      // A create in flight takes no second press.
+      onPress={busy ? undefined : props.onPress}
+      accessibilityLabel={t('sourceControl.folder.createIn', 'Create a worktree in {{repo}}', {
+        repo: props.repo.displayName
+      })}
+    />
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  scroll: { flexGrow: 1 },
-  cards: { gap: spacing.sm }
-}))

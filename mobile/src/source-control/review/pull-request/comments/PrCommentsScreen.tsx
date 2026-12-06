@@ -1,8 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   groupPRComments,
@@ -19,14 +17,18 @@ import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNo
 import { useNow } from '../../../../hooks/use-now'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
-import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import { OptionPager, useOptionPager } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SectionHeader } from '../../../../components/list/ListGroup'
-import {
-  MobileLoadErrorState,
-  MobileStateView
-} from '../../../../components/feedback/MobileStateView'
+import { MobileLoadErrorState } from '../../../../components/feedback/MobileStateView'
+import { ScrollView, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { EmptyState } from '../../../../ui/components/EmptyState'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { Menu } from '../../../../ui/components/Menu'
+import { Spinner } from '../../../../ui/components/Progress'
+import { textStyles } from '../../../../ui/theme/tokens'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { PrThreadRow, type PrAskToFix } from './PrThreadRow'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
@@ -38,9 +40,14 @@ import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 type CommentsFilter = 'unresolved' | 'all'
 // Each row parses Markdown; page so a long timeline cannot stall the JS thread.
 const COMMENT_PAGE = 12
+// Paper's toolbar padding under the composer: 8 over the keyboard, at least 12 above the home indicator.
+const BAR_BOTTOM_KEYBOARD = 8
+const BAR_BOTTOM = 12
+// Room under the last comment.
+const LIST_END_SPACE = 16
 
 export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: ScreenProps) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // The tab keeps the PR it shows through reloads, so the open thread and typed comments stay with it.
   const data = readyPrData(tab)
@@ -171,27 +178,33 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       subtitle={details ? subtitle : data ? `#${data.pr.number}` : undefined}
       onBack={onBack}
       trailing={
-        <NavBarButton
-          ref={filterRef}
-          icon={ListFilter}
-          // Lit whenever the list shows less or other than it opened with.
-          active={hideBots || filter !== defaultFilter}
-          onPress={() => setFilterMenuOpen(true)}
-          accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
-        />
+        // The menu anchors to a host view; IconButton takes no ref.
+        <View ref={filterRef} collapsable={false}>
+          <IconButton
+            icon={ListFilter}
+            // On (Paper's selected) whenever the list shows less or other than it opened with.
+            selected={hideBots || filter !== defaultFilter}
+            onPress={() => setFilterMenuOpen(true)}
+            accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
+          />
+        </View>
       }
       footer={
         (canComment && data) || commentActions.error ? (
           // Outside the scroll view, so it lifts over the keyboard and a failed write shows even on an empty list.
           <View
-            style={[
-              styles.composerBar,
+            className="gap-2 bg-background px-4 pt-2"
+            style={
               keyboardHeight > 0
-                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                : { paddingBottom: Math.max(bottomInset, spacing.md) }
-            ]}
+                ? { marginBottom: keyboardHeight, paddingBottom: BAR_BOTTOM_KEYBOARD }
+                : { paddingBottom: Math.max(bottomInset, BAR_BOTTOM) }
+            }
           >
-            {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
+            {commentActions.error ? (
+              <Text variant="footnote" tone="danger">
+                {commentActions.error}
+              </Text>
+            ) : null}
             {canComment && data ? (
               <PRCommentComposer
                 placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
@@ -211,10 +224,9 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       {!data ? (
         <NotReady tab={tab} />
       ) : data.details === null ? (
-        <MobileStateView
-          loading
-          title={t('components.prSidebar.loading', 'Loading pull request…')}
-        />
+        <View className="flex-1 items-center justify-center">
+          <Spinner label={t('components.prSidebar.loading', 'Loading pull request…')} />
+        </View>
       ) : !details ? (
         <MobileLoadErrorState
           error={t(
@@ -224,7 +236,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           onRetry={() => tab.refetch({ includeDetails: true })}
         />
       ) : openPage.visible.length === 0 && resolved.length === 0 ? (
-        <MobileStateView
+        <EmptyState
           icon={MessageCircle}
           title={
             filter === 'unresolved'
@@ -237,12 +249,12 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                   label: t('pullRequest.screens.showAll', 'Show all'),
                   onPress: () => pickFilter('all')
                 }
-              : null
+              : undefined
           }
         />
       ) : (
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={{ paddingBottom: LIST_END_SPACE }}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
@@ -271,7 +283,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             </View>
           ) : null}
           {hasBotFindings ? (
-            <View style={styles.notice}>
+            <View className="px-4 pt-3">
               <AgentLaunchNotice
                 availability={tab.triage.availability}
                 success={askNotice.success}
@@ -280,7 +292,12 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 hostUpdate={askNotice.hostUpdate}
                 undeliveredPrompt={askNotice.undeliveredPrompt}
                 opens={askNotice.opens}
-                errorStyle={canAsk ? styles.error : styles.footnote}
+                // AgentLaunchNotice takes a text style: footnote in danger-text, or muted for a
+                // host that can't start agents (a quiet fact, not an error).
+                errorStyle={{
+                  ...textStyles.footnote,
+                  color: canAsk ? colors.dangerText : colors.mutedForeground
+                }}
               />
             </View>
           ) : null}
@@ -290,7 +307,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
 
   return (
-    <View style={styles.layer}>
+    <View className="flex-1">
       <OptionPager
         fill
         pager={threadPager}
@@ -310,7 +327,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ) : null
         }
       />
-      <PullDownMenu
+      <Menu
         visible={filterMenuOpen}
         anchorRef={filterRef}
         onClose={() => setFilterMenuOpen(false)}
@@ -344,18 +361,16 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
 }
 
 function ShowMore({ count, onPress }: { count: number; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.showMoreButton, pressed && pressedStyle]}
-    >
-      <Text style={styles.showMore}>
-        {t('pullRequest.commentsSection.showMore', 'Show {{count}} more', { count })}
-      </Text>
-    </Pressable>
+    <View className="h-11 items-center justify-center">
+      <Button
+        label={t('pullRequest.commentsSection.showMore', 'Show {{count}} more', { count })}
+        variant="tertiary"
+        size="sm"
+        onPress={onPress}
+      />
+    </View>
   )
 }
 
@@ -366,20 +381,3 @@ function isUnresolvedThread(group: PRCommentGroup): boolean {
 function isResolvedGroup(group: PRCommentGroup): boolean {
   return getPRCommentGroupRoot(group).isResolved === true
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  layer: { flex: 1 },
-  content: { paddingBottom: spacing.lg },
-  error: { ...type.footnote, color: colors.statusRed },
-  // A host that can't start agents: a quiet fact at the list's end, not an error.
-  footnote: { ...type.footnote, color: colors.textMuted },
-  showMoreButton: { minHeight: 44, justifyContent: 'center' },
-  notice: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  showMore: { ...type.buttonCompact, color: colors.textPrimary, textAlign: 'center' },
-  composerBar: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.bgBase
-  }
-}))

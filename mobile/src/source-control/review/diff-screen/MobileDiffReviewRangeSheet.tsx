@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Text, View } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -8,17 +8,16 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { hostOs } from '../../../platform/host-os'
 import { canCommentOnGitHub } from '../diff-actions/mobile-diff-review-github'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { TextField } from '../../../components/composer-input/TextField'
-import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
-import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
 import { PrThreadCode } from '../pull-request/comments/PrThreadCode'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { ReviewNoteField } from './ReviewNoteField'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -32,9 +31,6 @@ export function MobileDiffReviewRangeSheet({
   controller,
   range
 }: Props & { range: Extract<ReviewSheet, { kind: 'range' }> }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
-  const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   // Only the file the lines were picked in; another file's lines never take this note.
   const item = controller.currentItem?.key === range.itemKey ? controller.currentItem : null
@@ -89,79 +85,81 @@ export function MobileDiffReviewRangeSheet({
   return (
     <KeyboardAvoidingView behavior={hostOs() === 'ios' ? 'padding' : undefined}>
       <SheetHeader
+        kind="form"
         title={title}
-        {...(item ? { subtitle: getRuntimePathBasename(item.filePath) } : {})}
-        leading={{
+        cancel={{
           label: t('common.cancel', 'Cancel'),
           onPress: () => controller.closeSheet('range', range)
         }}
-        trailing={{
+        confirm={{
           label: t('components.diffReviewDrawers.send', 'Send'),
           onPress: send,
-          busy,
-          disabled: !body || gitHubGone || !item
+          // Dimmed while it sends.
+          disabled: busy || !body || gitHubGone || !item
         }}
       />
-      <View style={prSheetStyles.body}>
+      {item ? (
+        <Text variant="mono" tone="muted" numberOfLines={1} className="px-4 text-center">
+          {getRuntimePathBasename(item.filePath)}
+        </Text>
+      ) : null}
+      <View className="gap-4 px-4 pt-4">
         <PrThreadCode lines={quotedLines(controller, range)} />
-        <TextField
+        <ReviewNoteField
           value={controller.composerBody}
           onChangeText={controller.setComposerBody}
-          autoFocus
-          multiline
           placeholder={t(
             'components.diffReviewDrawers.rangePlaceholder',
             'What should change here?'
           )}
           accessibilityLabel={title}
-          style={styles.rangeField}
         />
-        {postError ? <Text style={prSheetStyles.error}>{postError}</Text> : null}
-        {onGitHub || gitHubGone ? (
-          <View>
-            <SectionHeader title={t('components.diffReviewDrawers.sendTo', 'Send to')} first />
-            <ListGroup>
-              <ListRow
-                leading={
-                  agent ? (
-                    <MobileAgentIcon agentId={agent} size={18} />
-                  ) : (
-                    <Sparkles size={18} color={colors.textSecondary} strokeWidth={2} />
-                  )
-                }
-                title={
-                  agentName
-                    ? t(
-                        'components.diffReviewDrawers.agentInWorkspace',
-                        '{{agent}} in this workspace',
-                        {
-                          agent: agentName
-                        }
-                      )
-                    : t(
-                        'components.diffReviewDrawers.anAgentInWorkspace',
-                        'Agent in this workspace'
-                      )
-                }
-                selected={destination === 'agent'}
-                accessibilityRole="radio"
-                onPress={() => setDestination('agent')}
-                disabled={busy}
-              />
-              <ListRow
-                leading={<GitPullRequest size={18} color={colors.textSecondary} strokeWidth={2} />}
-                title={t('components.diffReviewDrawers.gitHubOnPr', 'GitHub, on PR #{{number}}', {
-                  number: controller.github?.prNumber ?? 0
-                })}
-                selected={destination === 'github'}
-                accessibilityRole="radio"
-                onPress={() => setDestination('github')}
-                disabled={busy || gitHubGone}
-              />
-            </ListGroup>
-          </View>
+        {postError ? (
+          <Text variant="footnote" tone="danger">
+            {postError}
+          </Text>
         ) : null}
       </View>
+      {onGitHub || gitHubGone ? (
+        <ListSection
+          variant="plain"
+          header={t('components.diffReviewDrawers.sendTo', 'Send to')}
+          className="pb-4"
+        >
+          <ListRow
+            leading={
+              agent
+                ? { kind: 'custom', node: <MobileAgentIcon agentId={agent} size={20} />, width: 24 }
+                : { kind: 'icon', icon: Sparkles }
+            }
+            title={
+              agentName
+                ? t(
+                    'components.diffReviewDrawers.agentInWorkspace',
+                    '{{agent}} in this workspace',
+                    {
+                      agent: agentName
+                    }
+                  )
+                : t('components.diffReviewDrawers.anAgentInWorkspace', 'Agent in this workspace')
+            }
+            selected={destination === 'agent'}
+            onPress={() => setDestination('agent')}
+            disabled={busy}
+          />
+          <ListRow
+            leading={{ kind: 'icon', icon: GitPullRequest }}
+            title={t('components.diffReviewDrawers.gitHubOnPr', 'GitHub, on PR #{{number}}', {
+              number: controller.github?.prNumber ?? 0
+            })}
+            selected={destination === 'github'}
+            onPress={() => setDestination('github')}
+            disabled={busy || gitHubGone}
+          />
+        </ListSection>
+      ) : (
+        <View className="h-4" />
+      )}
     </KeyboardAvoidingView>
   )
 }

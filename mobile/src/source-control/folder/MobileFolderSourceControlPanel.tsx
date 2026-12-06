@@ -1,28 +1,23 @@
 import { useCallback, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { ScrollView, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileOfflineState } from '../../components/feedback/MobileStateView'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
-import { ListGroup } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { WorkspaceExecutionScope } from '../../navigation/workspace-route'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ScrollView, View } from '../../ui/primitives'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
 import type { FolderListRow } from './mobile-folder-attached-worktrees'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { MobileSourceControlHeader } from '../panel/MobileSourceControlHeader'
 import { MobileSourceControlPanel } from '../MobileSourceControlPanel'
-import { stylesSheet } from '../mobile-source-control-styles'
 import { MobileFolderEmptyState } from './MobileFolderEmptyState'
 import { useFolderCreateFlow } from './use-folder-create-flow'
 import { MobileFolderWorktreeRow } from './MobileFolderWorktreeRow'
@@ -30,6 +25,8 @@ import { useOptionalHostProtocolGates } from '../../components/host-connection/h
 import { useMobileFolderAttachedWorktrees } from './use-mobile-folder-attached-worktrees'
 
 const NO_CAPABILITIES: readonly string[] = []
+// Room under the last card.
+const LIST_END_SPACE = 16
 
 type Props = {
   hostId: string
@@ -47,8 +44,6 @@ export function MobileFolderSourceControlPanel({
   embedded,
   onRequestClose
 }: Props) {
-  const sourceControlStyles = useThemedStyles(stylesSheet)
-  const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -108,6 +103,7 @@ export function MobileFolderSourceControlPanel({
 
   const header = (
     <MobileSourceControlHeader
+      grouped
       embedded={embedded}
       worktreeLabel={folder?.displayName || name}
       ioBusy={false}
@@ -130,9 +126,11 @@ export function MobileFolderSourceControlPanel({
     ) : folder === undefined && loadError ? (
       <MobileLoadErrorState error={loadError} onRetry={retry} />
     ) : folder === undefined ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <View className="flex-1 items-center justify-center">
+        <Spinner label={t('sourceControl.panel.loading', 'Loading changes…')} />
+      </View>
     ) : folder === null ? (
-      <MobileStateView
+      <EmptyState
         icon={GitBranch}
         title={t('sourceControl.panel.unavailableTitle', 'Source Control Unavailable')}
       />
@@ -150,13 +148,12 @@ export function MobileFolderSourceControlPanel({
         bottomInset={insets.bottom}
       />
     ) : (
-      // One card per attached worktree, as desktop shows them.
-      <ScrollView
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }]}
-      >
-        {worktrees.map((worktree) => (
-          <ListGroup key={getWorktreeRowIdentity(worktree)}>
+      // One row per attached worktree in an inset-grouped card.
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + LIST_END_SPACE }}>
+        <ListSection first>
+          {worktrees.map((worktree) => (
             <MobileFolderWorktreeRow
+              key={getWorktreeRowIdentity(worktree)}
               hostId={hostId}
               desktopCapabilities={desktopCapabilities}
               worktree={worktree}
@@ -168,21 +165,15 @@ export function MobileFolderSourceControlPanel({
               refreshers={refreshers}
               onOpen={open}
             />
-          </ListGroup>
-        ))}
+          ))}
+        </ListSection>
       </ScrollView>
     )
   const main = (
-    <View style={sourceControlStyles.container}>
-      {embedded ? (
-        <View style={sourceControlStyles.header}>{header}</View>
-      ) : (
-        <SafeAreaView style={sourceControlStyles.header} edges={['top']}>
-          {header}
-        </SafeAreaView>
-      )}
-      {/* Every state shares the sheet surface the cards sit on, as the phone's option sheets do. */}
-      <View style={styles.body}>{body}</View>
+    <View className="flex-1 bg-background-grouped">
+      {embedded ? header : <SafeAreaView edges={['top']}>{header}</SafeAreaView>}
+      {/* Every state shares the grouped page the card sits on. */}
+      <View className="flex-1">{body}</View>
       {createFlow.toastElement}
       {createFlow.composerElement}
     </View>
@@ -217,14 +208,3 @@ export function MobileFolderSourceControlPanel({
     />
   )
 }
-
-const stylesThemedSheet = themedStyleSheet((colors) => ({
-  body: {
-    flex: 1,
-    backgroundColor: colors.sheetSurface
-  },
-  list: {
-    padding: spacing.lg,
-    gap: spacing.sm
-  }
-}))

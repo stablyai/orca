@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CircleX, RefreshCw } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { Dialog } from '../../ui/components/Dialog'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import {
   isMobileConflictAborting,
@@ -65,7 +65,7 @@ export function useMobileSourceControlChangesMenu({
     [busyAction, gitMenu, ioBusy, onRefresh, operation, t]
   )
   const abortConfirm = (
-    <ConfirmModal
+    <Dialog
       visible={confirming !== null}
       title={
         confirming === 'rebase'
@@ -76,6 +76,7 @@ export function useMobileSourceControlChangesMenu({
         'sourceControl.conflictAbort.confirmMessage',
         'The branch goes back to where it was, and the resolved files are lost.'
       )}
+      cancelLabel={t('common.cancel', 'Cancel')}
       confirmLabel={mobileConflictAbortLabel(confirming ?? 'merge', false, t)}
       destructive
       onConfirm={() => {
@@ -85,7 +86,7 @@ export function useMobileSourceControlChangesMenu({
         }
         setConfirming(null)
       }}
-      onCancel={() => setConfirming(null)}
+      onClose={() => setConfirming(null)}
     />
   )
   return { groups, abortConfirm }

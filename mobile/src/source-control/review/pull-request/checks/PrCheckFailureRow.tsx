@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { use, useRef, useState } from 'react'
+import { StyleSheet, type HostInstance } from 'react-native'
 import {
   Copy,
   CircleX,
@@ -8,22 +8,29 @@ import {
   Sparkles,
   SquareTerminal
 } from 'lucide-react-native'
-import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import { LIST_LEADING_SLOT, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
-import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
+import { cn, MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { ListRowSeparatorContext } from '../../../../ui/components/ListRow'
+import { Menu } from '../../../../ui/components/Menu'
+import { Spinner } from '../../../../ui/components/Progress'
+import { Icon } from '../../../../ui/icon'
+import { pressScaleStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { PR_TOUCH_TARGET } from '../comments/PrThreadRow'
 import { presentCheckDetail } from './pr-check-detail-content'
+
+// ListRow's 16 inset, the 24 status slot and 12: where the name, the detail and the hairline start.
+const TEXT_INSET = 52
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
 export function PrCheckFailureRow({
@@ -50,8 +57,9 @@ export function PrCheckFailureRow({
   /** False when the host is too old to start agents; the list says so once at its end. */
   fixShown: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
+  const separator = use(ListRowSeparatorContext)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [open, setOpen] = useState(initiallyOpen)
@@ -115,11 +123,12 @@ export function PrCheckFailureRow({
         : [])
     ]
   ]
+  const codeTone = (failure: boolean) => (failure ? 'danger' : 'muted')
   return (
-    <View style={styles.row}>
-      <View style={styles.head}>
+    <View className="gap-2 px-4 py-3">
+      <View className="flex-row items-center gap-2">
         <Pressable
-          style={({ pressed }) => [styles.headMain, pressed && pressedStyle]}
+          className="flex-1"
           onPress={() => {
             if (!open) {
               onOpen()
@@ -130,95 +139,117 @@ export function PrCheckFailureRow({
           accessibilityState={{ expanded: open }}
           accessibilityLabel={check.name}
         >
-          <View style={styles.leading}>
-            <CircleX
-              size={20}
-              color={isCancelled ? colors.textSecondary : colors.statusRed}
-              strokeWidth={2}
-            />
-          </View>
-          <View style={styles.titles}>
-            <Text style={styles.title} numberOfLines={1}>
-              {check.name}
-            </Text>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {isCancelled
-                ? t('pullRequest.checkStatus.cancelled', 'Cancelled')
-                : duration
-                  ? t('pullRequest.screens.failedAfter', 'Failed after {{duration}}', { duration })
-                  : t('pullRequest.screens.failed', 'Failed')}
-            </Text>
-          </View>
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-row items-center gap-3"
+              style={pressScaleStyle(pressed, reduceMotion)}
+            >
+              <View className="w-6 items-center">
+                <Icon
+                  icon={CircleX}
+                  size={20}
+                  color={isCancelled ? colors.mutedForeground : colors.dangerText}
+                />
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text variant="headline" numberOfLines={1}>
+                  {check.name}
+                </Text>
+                <Text variant="subhead" tone="muted" numberOfLines={1}>
+                  {isCancelled
+                    ? t('pullRequest.checkStatus.cancelled', 'Cancelled')
+                    : duration
+                      ? t('pullRequest.screens.failedAfter', 'Failed after {{duration}}', {
+                          duration
+                        })
+                      : t('pullRequest.screens.failed', 'Failed')}
+                </Text>
+              </View>
+            </MotionSurface>
+          )}
         </Pressable>
-        <Pressable
-          ref={menuRef}
-          onPress={() => setMenuOpen(true)}
-          style={({ pressed }) => [styles.more, pressed && pressedStyle]}
-          accessibilityRole="button"
-          accessibilityLabel={t('pullRequest.screens.checkActions', 'More for {{name}}', {
-            name: check.name
-          })}
-        >
-          <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
-        </Pressable>
+        {/* The glyph sits on the row's content edge; the menu anchors to this host view. */}
+        <View ref={menuRef} collapsable={false} className="-mr-2.5">
+          <IconButton
+            icon={MoreHorizontal}
+            onPress={() => setMenuOpen(true)}
+            accessibilityLabel={t('pullRequest.screens.checkActions', 'More for {{name}}', {
+              name: check.name
+            })}
+          />
+        </View>
       </View>
       {open ? (
-        <View style={styles.body}>
+        <View className="ml-9 gap-3">
           {!entry || entry.status === 'loading' ? (
-            <ActivityIndicator color={colors.textSecondary} style={styles.loading} />
+            <View className="self-start">
+              <Spinner />
+            </View>
           ) : entry.status === 'error' ? (
-            <Text style={styles.muted}>{entry.message}</Text>
+            <Text variant="body" tone="muted">
+              {entry.message}
+            </Text>
           ) : annotation ? (
-            <View style={[styles.error, isCancelled && styles.cancelledDetail]}>
-              <Text style={styles.codeMuted} numberOfLines={1}>
+            <View
+              className={cn(
+                'gap-0.5 border-l-2 py-0.5 pl-3',
+                isCancelled ? 'border-muted-foreground' : 'border-danger'
+              )}
+            >
+              <Text variant="mono" tone="faint" numberOfLines={1}>
                 {annotation.locator}
               </Text>
-              {annotation.title ? <Text style={styles.codeText}>{annotation.title}</Text> : null}
+              {annotation.title ? <Text variant="mono">{annotation.title}</Text> : null}
               <Text
-                style={
-                  isCancelled && annotation.level !== 'failure'
-                    ? styles.codeMuted
-                    : styles.codeError
-                }
+                variant="mono"
+                tone={codeTone(!(isCancelled && annotation.level !== 'failure'))}
                 numberOfLines={6}
               >
                 {annotation.message}
               </Text>
             </View>
           ) : fallbackLine ? (
-            <View style={[styles.error, isCancelled && styles.cancelledDetail]}>
+            <View
+              className={cn(
+                'gap-0.5 border-l-2 py-0.5 pl-3',
+                isCancelled ? 'border-muted-foreground' : 'border-danger'
+              )}
+            >
               <Text
-                style={
-                  isCancelled && step && step.state !== 'cancelled'
-                    ? styles.codeError
-                    : styles.codeText
-                }
+                variant="mono"
+                tone={isCancelled && step && step.state !== 'cancelled' ? 'danger' : 'foreground'}
               >
                 {fallbackLine}
               </Text>
             </View>
           ) : null}
           {actionable && fixShown ? (
-            <MobilePendingButton
-              label={fixLabel}
-              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
-              style={styles.fix}
-              labelStyle={styles.fixLabel}
-              spinnerColor={colors.bgBase}
-              pending={fixBusy}
-              disabled={!fixAvailable}
-              onPress={onFix}
-            />
+            <View className="items-start">
+              <Button
+                label={fixLabel}
+                icon={Sparkles}
+                loading={fixBusy}
+                disabled={!fixAvailable}
+                onPress={onFix}
+              />
+            </View>
           ) : null}
           {copyFailed ? (
-            <Text style={styles.copyFailed}>
+            <Text variant="footnote" tone="danger">
               {t('pullRequest.screens.copyErrorFailed', 'Could not copy the error.')}
             </Text>
           ) : null}
           {showLog ? <PRCheckDetailView entry={entry} /> : null}
         </View>
       ) : null}
-      <PullDownMenu
+      {separator ? (
+        <View
+          pointerEvents="none"
+          className="absolute right-0 bottom-0 bg-separator"
+          style={{ left: TEXT_INSET, height: StyleSheet.hairlineWidth }}
+        />
+      ) : null}
+      <Menu
         visible={menuOpen}
         anchorRef={menuRef}
         groups={menuGroups}
@@ -254,54 +285,3 @@ function checkDuration(
     minutes: minutes % 60
   })
 }
-
-const INDENT = LIST_LEADING_SLOT + spacing.md
-const MORE_ICON = 18
-const TITLES_GAP = 2
-const TITLES_HEIGHT = type.rowTitle.lineHeight + TITLES_GAP + type.rowSubtitle.lineHeight
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md, gap: spacing.sm },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  leading: { width: LIST_LEADING_SLOT, alignItems: 'center' },
-  titles: { flex: 1, gap: TITLES_GAP },
-  title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary },
-  // A real 44 pt box whose glyph sits on the row's content edge, without growing the row.
-  more: {
-    width: PR_TOUCH_TARGET,
-    height: PR_TOUCH_TARGET,
-    marginVertical: -(PR_TOUCH_TARGET - TITLES_HEIGHT) / 2,
-    marginRight: -(PR_TOUCH_TARGET - MORE_ICON) / 2,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  body: { marginLeft: INDENT, gap: spacing.md },
-  loading: { alignSelf: 'flex-start' },
-  muted: { ...type.body, color: colors.textSecondary },
-  // The failure's one fix, as tall as every tap target, sized to its words.
-  fix: {
-    alignSelf: 'flex-start',
-    height: PR_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright
-  },
-  fixLabel: { ...type.button, color: colors.bgBase },
-  error: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.statusRed,
-    paddingLeft: spacing.md,
-    paddingVertical: 2,
-    gap: 2
-  },
-  cancelledDetail: { borderLeftColor: colors.textSecondary },
-  codeMuted: { ...type.codeDense, color: colors.textMuted },
-  codeText: { ...type.codeDense, color: colors.textPrimary },
-  codeError: { ...type.codeDense, color: colors.statusRed },
-  copyFailed: { ...type.footnote, color: colors.statusRed }
-}))

@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
-import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileOfflineState } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { connectionRetryAction } from '../transport/connection/connection-retry-action'
@@ -21,14 +16,14 @@ import {
 } from './workflows/mobile-source-control-primary-action'
 import { MobileSourceControlModals } from './panel/MobileSourceControlModals'
 import { useMobileSourceControlChangesMenu } from './panel/use-mobile-source-control-changes-menu'
-import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { cn, View } from '../ui/primitives'
+import { SegmentedControl } from '../ui/components/SegmentedControl'
+import { Spinner } from '../ui/components/Progress'
 import { MobileSourceControlHubCommitsPage } from './panel/MobileSourceControlHubCommitsPage'
 import { MobileSourceControlNextStepBar } from './panel/MobileSourceControlNextStepBar'
 import { useMobileSourceControlNextStep } from './panel/use-mobile-source-control-next-step'
 import { OptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useSourceControlHubNavigation } from './panel/use-source-control-hub-navigation'
-import { stylesSheet } from './mobile-source-control-styles'
-import { hubStylesSheet } from './panel/mobile-source-control-hub-styles'
 import {
   SOURCE_CONTROL_HUB_TABS,
   sourceControlHubTabLabel,
@@ -44,8 +39,6 @@ import {
   type MobilePrTabOpeners
 } from './panel/use-mobile-source-control-pr-tab'
 import { openExternalLink as openMobilePrUrl } from '../platform/external-links/external-link'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -67,10 +60,7 @@ export function MobileSourceControlPanel({
   backInPlace,
   onRequestClose
 }: MobileSourceControlPanelProps) {
-  const styles = useThemedStyles(stylesSheet)
-  const hubStyles = useThemedStyles(hubStylesSheet)
   const t = useMobileTranslation()
-  const colorScheme = useMobileColorScheme()
   const {
     screens: hubScreens,
     activeTab,
@@ -243,8 +233,6 @@ export function MobileSourceControlPanel({
     prController.prSidebarState.kind === 'ready' ? prController.prSidebarState.data.pr.number : null
   // The PR tab is a grouped page: grey under its white groups in light, as Settings and Tasks are.
   const prGrouped = activeTab === 'pr'
-  // On light grey the switch takes a sheet's white track; dark's grouped page is the screen's own black.
-  const switchOnGrey = prGrouped && colorScheme === 'light'
   const header = (
     <MobileSourceControlHeader
       grouped={prGrouped}
@@ -267,17 +255,15 @@ export function MobileSourceControlPanel({
       onOpenPrWeb={prWebUrl ? () => openMobilePrUrl(prWebUrl) : undefined}
       prNumber={prWebNumber}
       accessory={
-        <MobileSegmentedControl
+        <SegmentedControl
           segments={SOURCE_CONTROL_HUB_TABS.map((tab) => ({
             value: tab,
             label: sourceControlHubTabLabel(tab, t)
           }))}
           selected={activeTab}
           onSelect={selectTab}
-          fill
           tabs
-          onSheet={switchOnGrey}
-          style={[hubStyles.segments, switchOnGrey && hubStyles.segmentsOnGrey]}
+          className="mx-4 mt-2"
         />
       }
     />
@@ -292,7 +278,9 @@ export function MobileSourceControlPanel({
   })
   const statusGate =
     screenState.kind === 'loading' ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <View className="flex-1 items-center justify-center">
+        <Spinner label={t('sourceControl.panel.loading', 'Loading changes…')} />
+      </View>
     ) : screenState.kind === 'unavailable' ? (
       <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (
@@ -305,19 +293,12 @@ export function MobileSourceControlPanel({
   // Unmount inactive PR content to release Mermaid WebViews and avoid comment rerenders per keystroke.
   const showPrBody = ready && activeTab === 'pr'
 
-  const groupedPage = prGrouped && hubStyles.pageGrouped
   const hub = (
-    <View style={[styles.container, groupedPage]}>
-      {embedded ? (
-        <View style={[styles.header, groupedPage]}>{header}</View>
-      ) : (
-        <SafeAreaView style={[styles.header, groupedPage]} edges={['top']}>
-          {header}
-        </SafeAreaView>
-      )}
+    <View className={cn('flex-1', prGrouped ? 'bg-background-grouped' : 'bg-background')}>
+      {embedded ? header : <SafeAreaView edges={['top']}>{header}</SafeAreaView>}
 
       {showChanges ? (
-        <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>
+        <View className={activeTab === 'changes' ? 'flex-1' : 'hidden'}>
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
@@ -331,7 +312,7 @@ export function MobileSourceControlPanel({
       ) : null}
 
       {showPrBody ? (
-        <View style={hubStyles.tabBody}>
+        <View className="flex-1">
           <MobilePrTabBody
             tab={prTab}
             onRetry={prController.retryPRSidebar}
@@ -363,7 +344,7 @@ export function MobileSourceControlPanel({
   )
 
   return (
-    <View ref={setRootRef} style={styles.container}>
+    <View ref={setRootRef} className="flex-1 bg-background">
       <OptionPager
         fill
         pager={hubScreens}

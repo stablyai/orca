@@ -1,8 +1,8 @@
 import { memo, useCallback, useState, type ReactNode } from 'react'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
@@ -27,15 +27,15 @@ export const MobileCommitsScreen = memo(function MobileCommitsScreen({
   openDiffForFile,
   ...props
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
+  const insets = useSafeAreaInsets()
   // Only the pushed page covers the panel header; in today's Commits tab the panel already pads.
   // Each page pads under the status bar itself, so the commit's grouped grey reaches the top.
   const pushed = props.onBack !== undefined && !embedded
   const list = (open: OpenCommit) =>
     pushed ? (
-      <SafeAreaView style={styles.fill} edges={['top']}>
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
         <MobileGitHistoryList {...props} onOpenCommit={open} />
-      </SafeAreaView>
+      </View>
     ) : (
       <MobileGitHistoryList {...props} onOpenCommit={open} />
     )
@@ -76,7 +76,7 @@ export function MobileCommitPageHost({
   openDiffForFile?: (target: MobileDiffFileTarget) => void
   children: (openCommit: OpenCommit) => ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const insets = useSafeAreaInsets()
   const pager = useOptionPager<'commit'>()
   const { open, close } = pager
   const [commit, setCommit] = useState<MobileGitHistoryItem | null>(null)
@@ -120,9 +120,10 @@ export function MobileCommitPageHost({
       main={children(openCommit)}
       page={
         page && padTop ? (
-          <SafeAreaView style={styles.groupedFill} edges={['top']}>
+          // The commit page is a grouped page.
+          <View className="flex-1 bg-background-grouped" style={{ paddingTop: insets.top }}>
             {page}
-          </SafeAreaView>
+          </View>
         ) : (
           page
         )
@@ -130,9 +131,3 @@ export function MobileCommitPageHost({
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fill: { flex: 1, backgroundColor: colors.bgBase },
-  // The commit page is a grouped page.
-  groupedFill: { flex: 1, backgroundColor: colors.groupedPage }
-}))

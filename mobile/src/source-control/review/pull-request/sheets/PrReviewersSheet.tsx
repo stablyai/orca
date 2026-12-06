@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Users, X } from 'lucide-react-native'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
@@ -14,13 +10,17 @@ import {
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
 import { useReviewerPeople } from './use-reviewer-people'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { EmptyState } from '../../../../ui/components/EmptyState'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
+import { Spinner } from '../../../../ui/components/Progress'
+import { SearchField } from '../../../../ui/components/SearchField'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
 import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-tab'
 import type { PrTabSheetRequest } from '../pr-tab-requests'
-import { prSheetStylesSheet } from '../pr-tab-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 function reviewerStateLabel(
   item: GitHubWorkItemDetails['item'],
@@ -61,8 +61,6 @@ export function PrReviewersSheet({
   tab: MobilePrTab
   request: PrTabSheetRequest
 }) {
-  const sheetStyles = useThemedStyles(prSheetStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { actions, client, worktreeId } = tab
   const rawDetails = readyPrData(tab)?.details ?? null
@@ -131,114 +129,130 @@ export function PrReviewersSheet({
       .slice(0, 20)
   }, [details, users, query])
 
+  const approvalsLabel =
+    approvals === 1
+      ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
+          count: approvals
+        })
+      : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
+          count: approvals
+        })
+  const spinner = (
+    <View className="items-center py-6">
+      <Spinner />
+    </View>
+  )
   return (
     <View>
+      {/* A multi-choice picker: each pick applies at once, so ✕ has nothing to discard. */}
       <SheetHeader
+        kind="picker"
         title={t('pullRequest.reviewersSection.title', 'Reviewers')}
-        subtitle={
-          approvals === 1
-            ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
-                count: approvals
-              })
-            : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
-                count: approvals
-              })
-        }
-        trailing={{ label: t('common.done', 'Done'), onPress: tab.closeSheet }}
+        onClose={tab.closeSheet}
+        closeLabel={t('common.done', 'Done')}
       />
-      <View style={sheetStyles.body}>
-        <MobileSearchField
+      <View className="px-4 pt-2">
+        <SearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.reviewersSheet.addReviewer', 'Add a reviewer')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
         />
-        {searching ? (
-          users ? (
-            matches.length > 0 ? (
-              <ListGroup>
-                {matches.map((user) => {
-                  const requested = isRequested(user.login)
-                  return (
-                    <ListRow
-                      key={user.login}
-                      title={user.name ? `${user.name} (${user.login})` : user.login}
-                      selected={requested}
-                      busy={actions.isBusy({ kind: 'reviewer', login: user.login })}
-                      onPress={() =>
-                        requested ? removeReviewer(user.login) : requestReviewer(user.login)
-                      }
-                    />
-                  )
-                })}
-              </ListGroup>
-            ) : (
-              <Text style={sheetStyles.note}>
-                {t('pullRequest.reviewerPickerDrawer.noMatches', 'No matching people')}
-              </Text>
-            )
-          ) : error ? (
-            <Text style={sheetStyles.error}>
-              {error.message ??
-                t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
-            </Text>
-          ) : connectionLabel ? (
-            <Text style={sheetStyles.note}>{connectionLabel}</Text>
+      </View>
+      {searching ? (
+        users ? (
+          matches.length > 0 ? (
+            <ListSection variant="plain" className="pt-2">
+              {matches.map((user) => {
+                const requested = isRequested(user.login)
+                const busy = actions.isBusy({ kind: 'reviewer', login: user.login })
+                return (
+                  <ListRow
+                    key={user.login}
+                    title={user.name ? `${user.name} (${user.login})` : user.login}
+                    selected={requested && !busy}
+                    trailing={busy ? <Spinner /> : undefined}
+                    onPress={
+                      busy
+                        ? undefined
+                        : () =>
+                            requested ? removeReviewer(user.login) : requestReviewer(user.login)
+                    }
+                  />
+                )
+              })}
+            </ListSection>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
-          )
-        ) : !details ? (
-          detailsFailed ? (
-            <Text style={sheetStyles.error}>
-              {t(
-                'pullRequest.reviewersSection.loadFailed',
-                'Could not load reviewers. Tap refresh to try again.'
-              )}
+            <Text variant="footnote" tone="muted" className="px-4 pt-4">
+              {t('pullRequest.reviewerPickerDrawer.noMatches', 'No matching people')}
             </Text>
-          ) : (
-            <ActivityIndicator color={colors.textSecondary} />
           )
-        ) : visibleRows.length === 0 ? (
-          <MobileStateView
-            icon={Users}
-            title={t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
-          />
+        ) : error ? (
+          <Text variant="footnote" tone="danger" className="px-4 pt-4">
+            {error.message ??
+              t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
+          </Text>
+        ) : connectionLabel ? (
+          <Text variant="footnote" tone="muted" className="px-4 pt-4">
+            {connectionLabel}
+          </Text>
         ) : (
-          <ListGroup>
-            {visibleRows.map((row) => (
+          spinner
+        )
+      ) : !details ? (
+        detailsFailed ? (
+          <Text variant="footnote" tone="danger" className="px-4 pt-4">
+            {t(
+              'pullRequest.reviewersSection.loadFailed',
+              'Could not load reviewers. Tap refresh to try again.'
+            )}
+          </Text>
+        ) : (
+          spinner
+        )
+      ) : visibleRows.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title={t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
+          className="py-12"
+        />
+      ) : (
+        <ListSection variant="plain" header={approvalsLabel}>
+          {visibleRows.map((row) => {
+            const busy = actions.isBusy({ kind: 'reviewer', login: row.login })
+            return (
               <ListRow
                 key={row.login}
                 title={row.name ? `${row.name} (${row.login})` : row.login}
-                detail={
-                  <Text style={[sheetStyles.state, row.approved && sheetStyles.approved]}>
-                    {row.label}
-                  </Text>
-                }
-                accessory={
-                  <Pressable
-                    onPress={() => removeReviewer(row.login)}
-                    disabled={actions.isBusy({ kind: 'reviewer', login: row.login })}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      'pullRequest.reviewersSection.removeReviewer',
-                      'Remove {{login}}',
-                      { login: row.login }
-                    )}
-                    style={({ pressed }) => pressed && pressedStyle}
-                  >
-                    {actions.isBusy({ kind: 'reviewer', login: row.login }) ? (
-                      <ActivityIndicator size="small" color={colors.textMuted} />
-                    ) : (
-                      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-                    )}
-                  </Pressable>
+                status={{ label: row.label, tone: row.approved ? 'success' : 'neutral' }}
+                trailing={
+                  busy ? (
+                    <View className="size-11 items-center justify-center">
+                      <Spinner />
+                    </View>
+                  ) : (
+                    <IconButton
+                      icon={X}
+                      onPress={() => removeReviewer(row.login)}
+                      accessibilityLabel={t(
+                        'pullRequest.reviewersSection.removeReviewer',
+                        'Remove {{login}}',
+                        { login: row.login }
+                      )}
+                    />
+                  )
                 }
               />
-            ))}
-          </ListGroup>
-        )}
-        {actions.error ? <Text style={sheetStyles.error}>{actions.error}</Text> : null}
-      </View>
+            )
+          })}
+        </ListSection>
+      )}
+      {actions.error ? (
+        <Text variant="footnote" tone="danger" className="px-4 pt-2">
+          {actions.error}
+        </Text>
+      ) : null}
+      <View className="h-4" />
     </View>
   )
 }

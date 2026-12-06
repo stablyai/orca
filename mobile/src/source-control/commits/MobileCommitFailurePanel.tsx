@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
 import { Sparkles } from 'lucide-react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
 import { PrTextLink } from '../review/pull-request/PrTextLink'
 import type { MobileCommitFailureRecovery } from './mobile-commit-failure-recovery'
 import type { MobileCommitFailureRecoveryAction } from './use-mobile-commit-failure-recovery'
-import { stylesSheet } from '../mobile-source-control-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { textStyles } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type Props = {
   failure: MobileCommitFailureRecovery
@@ -17,16 +17,15 @@ type Props = {
 
 // A failed commit as one red line, like any other error here; Fix and Details are text actions on it.
 export function MobileCommitFailurePanel({ failure, action }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailsText = failure.error.trim()
   const summary = action.summary?.trim()
 
   return (
-    <View style={styles.commitFailure}>
-      <Text style={[styles.feedbackText, styles.feedbackError]}>
+    <View className="gap-2 pt-2">
+      <Text variant="footnote" tone="danger">
         {!summary
           ? t('sourceControl.commitFailurePanel.title', 'Commit failed')
           : // Most summaries already say the commit failed ("Commit failed.", "Lint failed during commit.").
@@ -36,10 +35,10 @@ export function MobileCommitFailurePanel({ failure, action }: Props) {
                 reason: summary
               })}
       </Text>
-      <View style={styles.commitFailureLinks}>
+      <View className="flex-row items-center gap-2">
         <PrTextLink
           accent
-          icon={<Sparkles size={14} color={colors.accentBlue} strokeWidth={2.2} />}
+          icon={Sparkles}
           label={t('sourceControl.commitFailurePanel.fix', 'Fix')}
           onPress={() => void action.launch()}
           busy={action.launching}
@@ -57,7 +56,7 @@ export function MobileCommitFailurePanel({ failure, action }: Props) {
         ) : null}
       </View>
       {expanded && detailsText ? (
-        <Text style={styles.commitFailureDetailsText} selectable>
+        <Text variant="mono" tone="muted" selectable>
           {detailsText}
         </Text>
       ) : null}
@@ -69,7 +68,8 @@ export function MobileCommitFailurePanel({ failure, action }: Props) {
         warning={action.launchWarning}
         undeliveredPrompt={action.undeliveredPrompt}
         opens={action.launchOpens}
-        errorStyle={styles.commitFailureLaunchError}
+        // AgentLaunchNotice takes a text style: footnote in danger-text.
+        errorStyle={{ ...textStyles.footnote, color: colors.dangerText }}
       />
     </View>
   )

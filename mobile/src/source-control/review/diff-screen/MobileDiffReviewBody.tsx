@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import {
   MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
+  MobileOfflineState
 } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
@@ -13,7 +11,6 @@ import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
 import { MobileFileMediaPreview } from '../../../files/media/MobileFileMediaPreview'
 import { MobilePanZoomImage } from '../../../files/media/presentation/MobilePanZoomImage'
 import type { MobileFilePreviewRpcSender } from '../../../files/preview/mobile-file-preview-operations'
-import { filePreviewStylesSheet } from '../../../files/preview/mobile-file-preview-styles'
 import type {
   ReviewDiffState,
   ReviewScreenState
@@ -24,7 +21,18 @@ import type {
 } from '../diff-state/mobile-diff-review-queue'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { View } from '../../../ui/primitives'
+import { EmptyState } from '../../../ui/components/EmptyState'
+import { Spinner } from '../../../ui/components/Progress'
+
+// Paper's loading state: a spinner that names what loads, centred in the content.
+function Loading({ label }: { label: string }) {
+  return (
+    <View className="flex-1 items-center justify-center">
+      <Spinner label={label} />
+    </View>
+  )
+}
 
 type Props = {
   client?: MobileFilePreviewRpcSender | null
@@ -74,22 +82,17 @@ export function MobileDiffReviewBody({
 }: Props) {
   const t = useMobileTranslation()
   if (screenState.kind === 'loading') {
-    return (
-      <MobileStateView
-        loading
-        title={t('components.diffReviewBody.loadingReview', 'Loading review...')}
-      />
-    )
+    return <Loading label={t('components.diffReviewBody.loadingReview', 'Loading review...')} />
   }
   if (screenState.kind === 'unavailable' && screenState.hostUpdate) {
     return <HostUpdateNotice variant="screen" feature={screenState.message} />
   }
   if (screenState.kind === 'unavailable') {
     return (
-      <MobileStateView
+      <EmptyState
         icon={ListChecks}
         title={t('components.diffReviewBody.reviewUnavailable', 'Review Unavailable')}
-        message={screenState.message}
+        body={screenState.message}
       />
     )
   }
@@ -106,7 +109,7 @@ export function MobileDiffReviewBody({
   }
   if (filteredCount === 0) {
     return (
-      <MobileStateView
+      <EmptyState
         icon={ListChecks}
         title={
           filter === 'unstaged'
@@ -118,12 +121,7 @@ export function MobileDiffReviewBody({
     )
   }
   if (diffState.kind === 'loading') {
-    return (
-      <MobileStateView
-        loading
-        title={t('components.diffReviewBody.loadingDiff', 'Loading diff...')}
-      />
-    )
+    return <Loading label={t('components.diffReviewBody.loadingDiff', 'Loading diff...')} />
   }
   if (diffState.kind === 'error') {
     return offline ? (
@@ -180,7 +178,6 @@ function DiffImage({
   diffState: Extract<ReviewDiffState, { kind: 'image' }>
   title: string
 }) {
-  const filePreviewStyles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   // An image the WebView can't decode stays hidden, so fall back to the binary notice.
   const [failed, setFailed] = useState(false)
@@ -188,7 +185,7 @@ function DiffImage({
     return <DiffUnavailableState diffState={{ kind: 'binary', itemKey: diffState.itemKey }} />
   }
   return (
-    <View style={filePreviewStyles.imageContainer}>
+    <View className="flex-1 bg-background">
       <MobilePanZoomImage
         uri={diffState.dataUri}
         onError={() => setFailed(true)}
@@ -226,5 +223,5 @@ function DiffUnavailableState({ diffState }: { diffState: ReviewDiffState }) {
               'This file was deleted. Add a file note or mark it reviewed.'
             )
           : t('components.diffReviewBody.selectFile', 'Select a file to review.')
-  return <MobileStateView icon={FileText} title={title} message={text} />
+  return <EmptyState icon={FileText} title={title} body={text} />
 }

@@ -1,16 +1,16 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import { FlatList, RefreshControl } from 'react-native'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileOfflineState } from '../../components/feedback/MobileStateView'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { IconButton } from '../../ui/components/IconButton'
+import { Spinner } from '../../ui/components/Progress'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -29,8 +29,7 @@ import {
 import { resolveMobileHistoryScreenView } from './mobile-history-screen-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
-import { SectionHeader } from '../../components/list/ListGroup'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import { SourceControlSectionHeader } from '../changes/SourceControlSectionHeader'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
 
 export type MobileGitHistoryListProps = {
@@ -59,6 +58,9 @@ export type MobileGitHistoryListProps = {
   onOpenCommit?: (commit: MobileGitHistoryItem) => void
 }
 
+// Room under the last row.
+const LIST_END_SPACE = 16
+
 type Loaded = { pages: MobileGitHistoryPages; baseRef: string | null; nowMs: number }
 
 // Memoize the hidden, mounted history list so commit-message keystrokes do not reconcile its FlatList.
@@ -82,8 +84,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   onBack,
   onOpenCommit
 }: MobileGitHistoryListProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
   const forceReconnect = useForceReconnect()
@@ -227,7 +228,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const renderItem = useCallback(
     ({ item }: { item: MobileCommitsListItem }) => {
       if (item.kind === 'section') {
-        return <SectionHeader title={item.title} />
+        return <SourceControlSectionHeader title={item.title} />
       }
       if (item.kind === 'base') {
         return (
@@ -253,7 +254,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const header = onBack ? (
     <NavBar
       leading={
-        <NavBarButton
+        <IconButton
           icon={ChevronLeft}
           onPress={onBack}
           accessibilityLabel={t('sourceControl.commits.back', 'Back to source control')}
@@ -276,19 +277,18 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     body = <MobileLoadErrorState error={view.message} onRetry={retry} bottomInset={bottomInset} />
   } else if (view.kind === 'loading') {
     body = (
-      <MobileStateView
-        loading
-        title={t('sourceControl.gitHistoryList.loading', 'Loading commits…')}
-        bottomInset={bottomInset}
-      />
+      <View className="flex-1 items-center justify-center" style={{ paddingBottom: bottomInset }}>
+        <Spinner label={t('sourceControl.gitHistoryList.loading', 'Loading commits…')} />
+      </View>
     )
   } else if (view.kind === 'empty') {
     body = (
-      <MobileStateView
-        icon={GitCommitHorizontal}
-        title={t('sourceControl.gitHistoryList.noCommits', 'No commits.')}
-        bottomInset={bottomInset}
-      />
+      <View className="flex-1" style={{ paddingBottom: bottomInset }}>
+        <EmptyState
+          icon={GitCommitHorizontal}
+          title={t('sourceControl.gitHistoryList.noCommits', 'No commits.')}
+        />
+      </View>
     )
   } else {
     body = (
@@ -309,43 +309,49 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
                 setReloadNonce((n) => n + 1)
               }
             }}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
+            tintColor={colors.mutedForeground}
+            colors={[colors.mutedForeground]}
           />
         }
         ListHeaderComponent={
-          ranHere && actionError ? <Text style={styles.actionError}>{actionError}</Text> : undefined
+          ranHere && actionError ? (
+            <Text variant="footnote" tone="danger" className="px-4 pt-2">
+              {actionError}
+            </Text>
+          ) : undefined
         }
         ListFooterComponent={
           moreState === 'loading' ? (
-            <ActivityIndicator style={styles.footer} size="small" color={colors.textSecondary} />
+            <View className="items-center py-4">
+              <Spinner />
+            </View>
           ) : moreState === 'error' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => loadMore(true)}
-              style={({ pressed }) => [styles.footer, pressed && pressedStyle]}
-            >
-              <Text style={styles.footerText}>
-                {t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
-              </Text>
-            </Pressable>
+            <View className="items-center py-4">
+              <Button
+                label={t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
+                variant="tertiary"
+                size="sm"
+                onPress={() => loadMore(true)}
+              />
+            </View>
           ) : undefined
         }
-        contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
+        contentContainerStyle={{ paddingBottom: LIST_END_SPACE + listBottom }}
       />
     )
   }
 
   return (
-    <View style={styles.screen}>
+    <View className="flex-1">
       {header}
       {body}
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
-          <SheetPrimaryButton
+          <Button
             label={pushLabel ?? ''}
             icon={pushDirection === 'both' ? ArrowDownUp : ArrowUp}
-            busy={pushBusy}
+            size="lg"
+            loading={pushBusy}
             disabled={pushDisabled || !connected}
             onPress={() => runHere(push)}
           />
@@ -360,15 +366,3 @@ function hasUnpushedSection(items: MobileCommitsListItem[] | null): boolean {
   const first = items?.[0]
   return first?.kind === 'section' && first.push
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1 },
-  actionError: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  footer: { paddingVertical: spacing.lg, alignItems: 'center' },
-  footerText: { color: colors.textSecondary, fontSize: typography.metaSize }
-}))
