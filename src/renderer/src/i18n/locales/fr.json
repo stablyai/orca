@@ -14787,7 +14787,6 @@
           "noOtherAccess": "Aucun autre accès",
           "replacesShortcut": "{{value0}} ({{value1}}) remplace votre raccourci pour {{value2}}.",
           "updatesKeepApproval": "Les mises à jour ne redemandent que pour un nouvel accès",
-          "fullAccessUpdates": "Les mises à jour peuvent modifier son code sans demander",
           "editsFileTypes": "Ouvre et modifie des fichiers {{value0}} dans Orca. Il peut lire les fichiers qu’il ouvre.",
           "replacesAction": "{{value0}} s'exécute à la place de {{value1}} d'Orca. Vous pouvez revenir en arrière depuis sa page de plugin.",
           "install": "Installer et activer",

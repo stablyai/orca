@@ -15718,13 +15718,29 @@
           "keepOff": "Keep off",
           "replacesShortcut": "{{value0}} ({{value1}}) replaces your shortcut for {{value2}}.",
           "updatesKeepApproval": "Updates ask again only for new access",
-          "fullAccessUpdates": "Updates can change its code without asking",
           "editsFileTypes": "Opens and edits {{value0}} files in Orca. It can read the files it opens.",
-          "replacesAction": "{{value0}} runs instead of Orca’s {{value1}}. You can switch it back in its plugin page."
+          "replacesAction": "{{value0}} runs instead of Orca’s {{value1}}. You can switch it back in its plugin page.",
+          "area": {
+            "workspaces": "Workspaces",
+            "agents": "Agents",
+            "terminals": "Terminals",
+            "automations": "Automations",
+            "history": "History",
+            "appearance": "Appearance",
+            "notifications": "Notifications",
+            "ownData": "Its own data",
+            "files": "{{value0}} files"
+          },
+          "fullAccessTitle": "Full access, like any app you install",
+          "fullAccessSummary": "Runs its own code. It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Updates can change its code.",
+          "allPermissions_one": "{{count}} permission",
+          "allPermissions_other": "All {{count}} permissions",
+          "permissionsList": "Permissions"
         },
         "PluginPageAction": {
           "failedTitle": "Couldn’t install {{value0}}",
-          "contentOnly": "Content only"
+          "contentOnly": "Content only",
+          "enableFailedTitle": "Couldn’t enable it"
         },
         "PluginSettingsMenu": {
           "label": "Plugin settings",

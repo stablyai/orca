@@ -14896,7 +14896,6 @@
           "noOtherAccess": "Kein weiterer Zugriff",
           "replacesShortcut": "{{value0}} ({{value1}}) ersetzt dein Tastenkürzel für {{value2}}.",
           "updatesKeepApproval": "Updates fragen nur bei neuem Zugriff erneut",
-          "fullAccessUpdates": "Updates können den Code ohne Nachfrage ändern",
           "editsFileTypes": "Öffnet und bearbeitet {{value0}}-Dateien in Orca. Es kann die geöffneten Dateien lesen.",
           "install": "Installieren und aktivieren",
           "keepOff": "Ausgeschaltet lassen",

@@ -14175,7 +14175,6 @@
           "noOtherAccess": "无其他访问权限",
           "replacesShortcut": "{{value0}}（{{value1}}）将替换你为 {{value2}} 设置的快捷键",
           "updatesKeepApproval": "仅在需要新访问权限时更新才会再次询问",
-          "fullAccessUpdates": "更新可能会在不询问的情况下更改其代码",
           "editsFileTypes": "在 Orca 中打开并编辑 {{value0}} 文件，且可读取它所打开的文件",
           "install": "安装并启用",
           "keepOff": "保持关闭",

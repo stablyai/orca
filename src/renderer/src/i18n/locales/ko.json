@@ -14190,7 +14190,6 @@
           "noOtherAccess": "다른 접근 권한 없음",
           "replacesShortcut": "{{value0}}({{value1}})이(가) {{value2}} 단축키를 대체합니다.",
           "updatesKeepApproval": "업데이트는 새 접근 권한이 있을 때만 다시 묻습니다",
-          "fullAccessUpdates": "업데이트가 묻지 않고 코드를 바꿀 수 있습니다",
           "editsFileTypes": "Orca에서 {{value0}} 파일을 열고 편집합니다. 연 파일을 읽을 수도 있습니다.",
           "replacesAction": "Orca의 {{value1}} 대신 {{value0}}이(가) 실행됩니다. 플러그인 페이지에서 되돌릴 수 있습니다.",
           "install": "설치 및 활성화",
