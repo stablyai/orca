@@ -16,15 +16,6 @@ import { cleanupCompanionMembersForWorktree } from './project-worktree-companion
 
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
 
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await fs.lstat(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function sanitizeWorkspaceSegment(raw: string, fallback: string): string {
   const cleaned = raw
     .trim()
@@ -64,12 +55,27 @@ export async function resolvePlainFolderTaskRootPath(args: {
   let candidate = path.join(workspaceRoot, baseSegment)
   let branchName = baseBranchName
   let suffix = 2
-  while (await pathExists(candidate)) {
-    candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
-    branchName = `${baseBranchName}-${suffix}`
-    suffix += 1
+  while (true) {
+    try {
+      // Exclusive mkdir atomically claims the directory so concurrent creates cannot share a root.
+      await fs.mkdir(candidate)
+      return { taskRootPath: candidate, branchName }
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'EEXIST' &&
+        suffix < 10_000
+      ) {
+        candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
+        branchName = `${baseBranchName}-${suffix}`
+        suffix += 1
+        continue
+      }
+      throw error
+    }
   }
-  return { taskRootPath: candidate, branchName }
 }
 
 /** Materializes a plain-folder multi-repo TaskFolder when the folder repo belongs to a local multi-repo Project; returns null otherwise. */
