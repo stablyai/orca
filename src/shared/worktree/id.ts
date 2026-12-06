@@ -2,7 +2,10 @@ import {
   normalizeRuntimePathForComparison,
   normalizeRuntimePathForLocalPlatform
 } from '../file-access/cross-platform-path'
-import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
+import {
+  windowsDriveSeparatorKey,
+  WORKTREE_ID_SEPARATOR
+} from '../terminal/pty/lifecycle/pty-session-id-format'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
 
@@ -16,9 +19,14 @@ const FOLDER_WORKSPACE_INSTANCE_SUFFIX = new RegExp(
   `${FOLDER_WORKSPACE_INSTANCE_SEPARATOR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9a-f-]{36}$`
 )
 
-/** Use the full repoId::path; runtimes reject bare repo IDs with worktree_id_requires_full_path (#16447). */
-export function getRepoMainWorktreeId(repo: Pick<Repo, 'id' | 'path'>): string {
-  return composeWorktreeId(repo.id, repo.path)
+/** Use the full repoId::path; runtimes reject bare repo IDs with worktree_id_requires_full_path (#16447).
+ *  A Git checkout on a Windows drive takes the spelling Git lists (`C:/…`), so the id matches its
+ *  listed row without a re-key; folder projects and folder-upgraded repos keep their saved spelling. */
+export function getRepoMainWorktreeId(
+  repo: Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath'>
+): string {
+  const id = composeWorktreeId(repo.id, repo.path)
+  return isFolderRepo(repo) || repo.folderUpgradeGitRootPath ? id : windowsDriveSeparatorKey(id)
 }
 
 /** Worktree id for a checkout, spelled exactly as given: ids are never reassigned by a fold. */

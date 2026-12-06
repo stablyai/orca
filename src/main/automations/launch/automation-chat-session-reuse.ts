@@ -4,6 +4,7 @@ import type {
   AutomationChatAgentLaunch
 } from './automation-chat-agent-launch'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -66,7 +67,10 @@ export async function reuseAutomationChat(
       }
       if (
         current.provider !== automation.agentId ||
-        current.location.workspaceId !== automation.workspaceId
+        // Either drive-separator spelling names the same workspace.
+        !automation.workspaceId ||
+        windowsDriveSeparatorKey(current.location.workspaceId) !==
+          windowsDriveSeparatorKey(automation.workspaceId)
       ) {
         continue
       }
