@@ -82,6 +82,7 @@ export function createEndpointProfilesApi(): PreloadApi['endpointProfiles'] {
     add: unsupported,
     update: unsupported,
     remove: unsupported,
+    select: unsupported,
     test: unsupported
   }
 }

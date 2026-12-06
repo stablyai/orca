@@ -33,7 +33,9 @@ const sealedProfilesSchema = lazyZodSchema(() =>
         apiKey: z.string(),
         models: z.array(z.string()).optional(),
         presetId: z.string().optional(),
-        agents: z.array(z.enum(ENDPOINT_PROFILE_AGENTS))
+        agents: z.array(z.enum(ENDPOINT_PROFILE_AGENTS)),
+        defaultModel: z.string().optional(),
+        allowAutomations: z.boolean().optional()
       })
     )
   })

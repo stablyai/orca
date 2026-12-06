@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
+  EndpointProfileActiveIds,
+  EndpointProfileAgent,
   EndpointProfileSummary,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
@@ -11,6 +13,7 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { EndpointProfileAgentChecks } from './EndpointProfileAgentChecks'
+import { EndpointProfileUseControls } from './EndpointProfileUseControls'
 import { useEndpointProfileProtocolLabel } from './endpoint-profile-labels'
 
 const MODEL_PREVIEW_COUNT = 4
@@ -20,6 +23,8 @@ export function EndpointProfileRow({
   busy,
   editable,
   testResult,
+  active,
+  onSelect,
   onUpdate,
   onTest,
   onRemove
@@ -28,6 +33,8 @@ export function EndpointProfileRow({
   busy: boolean
   editable: boolean
   testResult: EndpointProfileTestResult | undefined
+  active: EndpointProfileActiveIds | undefined
+  onSelect: (agent: EndpointProfileAgent, id: string | null) => void
   onUpdate: (input: EndpointProfileUpdateInput) => Promise<boolean>
   onTest: () => void
   onRemove: () => void
@@ -118,6 +125,13 @@ export function EndpointProfileRow({
         value={profile.agents}
         disabled={busy || !editable}
         onChange={(agents) => void onUpdate({ id: profile.id, agents })}
+      />
+      <EndpointProfileUseControls
+        profile={profile}
+        active={active}
+        disabled={busy || !editable}
+        onSelect={onSelect}
+        onUpdate={onUpdate}
       />
       {testResult ? (
         testResult.ok ? (

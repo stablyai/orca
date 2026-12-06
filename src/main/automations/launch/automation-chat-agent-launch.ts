@@ -4,6 +4,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
+import { runUnattendedLaunch } from '../../endpoint-profiles/unattended-launch-scope'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
 import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
@@ -74,46 +75,48 @@ async function launchChat(
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
-    const result = await launchAgentOnHost(
-      {
-        agent: automation.agentId,
-        operationId,
-        surface: 'chat',
-        ...(views.chatSessionOptions !== undefined
-          ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
-          : {}),
-        presentation: 'background',
-        prompt: { text: automation.prompt, delivery: 'submit' },
-        target:
-          automation.workspaceMode === 'existing'
-            ? { kind: 'existing', worktree: `id:${automation.workspaceId}` }
-            : {
-                kind: 'create-worktree',
-                create: {
-                  repo: `id:${target.repo.id}`,
-                  name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
-                  ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
-                  setupDecision: automation.setupDecision ?? 'skip',
-                  ...(automation.setupTrustHash
-                    ? { approvedSetupHash: automation.setupTrustHash }
-                    : {}),
-                  activate: false,
-                  automationProvenanceRequest: {
-                    automationId: automation.id,
-                    automationRunId: run.id,
-                    dispatchToken: createAutomationDispatchToken(automation.id, run.id),
-                    createRequestId: operationId
+    const result = await runUnattendedLaunch(() =>
+      launchAgentOnHost(
+        {
+          agent: automation.agentId,
+          operationId,
+          surface: 'chat',
+          ...(views.chatSessionOptions !== undefined
+            ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
+            : {}),
+          presentation: 'background',
+          prompt: { text: automation.prompt, delivery: 'submit' },
+          target:
+            automation.workspaceMode === 'existing'
+              ? { kind: 'existing', worktree: `id:${automation.workspaceId}` }
+              : {
+                  kind: 'create-worktree',
+                  create: {
+                    repo: `id:${target.repo.id}`,
+                    name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+                    ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
+                    setupDecision: automation.setupDecision ?? 'skip',
+                    ...(automation.setupTrustHash
+                      ? { approvedSetupHash: automation.setupTrustHash }
+                      : {}),
+                    activate: false,
+                    automationProvenanceRequest: {
+                      automationId: automation.id,
+                      automationRunId: run.id,
+                      dispatchToken: createAutomationDispatchToken(automation.id, run.id),
+                      createRequestId: operationId
+                    }
                   }
                 }
-              }
-      },
-      { runtime, caller: AUTOMATION_AGENT_CALLER },
-      {
-        onSurfacePublished: (surface) => {
-          published = publishedLaunchTarget(runtime, surface)
         },
-        signal: gate.signal
-      }
+        { runtime, caller: AUTOMATION_AGENT_CALLER },
+        {
+          onSurfacePublished: (surface) => {
+            published = publishedLaunchTarget(runtime, surface)
+          },
+          signal: gate.signal
+        }
+      )
     )
     if (result.prompt?.outcome !== 'journaled' && result.prompt?.outcome !== 'handed-to-terminal') {
       throw new AutomationRunLaunchError(

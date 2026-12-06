@@ -124,6 +124,7 @@ import {
 import {
   EndpointProfileAddParams,
   EndpointProfileIdParams,
+  EndpointProfileSelectParams,
   EndpointProfileUpdateParams
 } from './accounts/endpoint-profile-params'
 import {
@@ -1251,6 +1252,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
   'accounts.endpointProfileAdd': EndpointProfileAddParams,
   'accounts.endpointProfileRemove': EndpointProfileIdParams,
+  'accounts.endpointProfileSelect': EndpointProfileSelectParams,
   'accounts.endpointProfileTest': EndpointProfileIdParams,
   'accounts.endpointProfileUpdate': EndpointProfileUpdateParams,
   'accounts.endpointProfilesState': null,

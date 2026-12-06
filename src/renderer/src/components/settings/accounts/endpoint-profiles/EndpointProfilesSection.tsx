@@ -98,6 +98,8 @@ export function EndpointProfilesSection({
             busy={profiles.busyId === profile.id}
             editable={editable && (profiles.busyId === null || profiles.busyId === profile.id)}
             testResult={profiles.testResults[profile.id]}
+            active={state.active}
+            onSelect={(agent, id) => void profiles.select({ agent, id })}
             onUpdate={profiles.update}
             onTest={() => void profiles.test(profile.id)}
             onRemove={() => void profiles.remove(profile.id)}

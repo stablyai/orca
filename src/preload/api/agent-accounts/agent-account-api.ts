@@ -18,6 +18,7 @@ import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/u
 
 import type {
   EndpointProfileAddInput,
+  EndpointProfileSelectInput,
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
@@ -140,6 +141,7 @@ export type EndpointProfilesApi = {
   add: (input: EndpointProfileAddInput) => Promise<EndpointProfilesState>
   update: (input: EndpointProfileUpdateInput) => Promise<EndpointProfilesState>
   remove: (input: { id: string }) => Promise<EndpointProfilesState>
+  select: (input: EndpointProfileSelectInput) => Promise<EndpointProfilesState>
   test: (input: { id: string }) => Promise<EndpointProfileTestResult>
 }
 

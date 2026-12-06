@@ -46,7 +46,14 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'account-profile',
-    keys: ['account profile add', 'account profile list', 'account profile rm'],
+    keys: [
+      'account profile add',
+      'account profile list',
+      'account profile rm',
+      'account profile select',
+      'account profile test',
+      'account profile set'
+    ],
     load: async () =>
       (await import('../accounts/endpoint-profile-commands.js')).ENDPOINT_PROFILE_HANDLERS
   },

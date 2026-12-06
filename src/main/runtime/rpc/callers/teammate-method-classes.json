@@ -660,6 +660,7 @@
     "accounts.deepseekSaveApiKey",
     "accounts.endpointProfileAdd",
     "accounts.endpointProfileRemove",
+    "accounts.endpointProfileSelect",
     "accounts.endpointProfileTest",
     "accounts.endpointProfileUpdate",
     "accounts.endpointProfilesState",
