@@ -96,7 +96,8 @@ class WakaTimeService {
     const deduped = new Map<string, WakaTimeOpenProject>()
     for (const list of this.openProjectsBySource.values()) {
       for (const item of list) {
-        const key = `${item.isRemote ? '1' : '0'}::${item.projectFolder}`
+        const hostKey = item.hostId ?? (item.isRemote ? 'remote' : 'local')
+        const key = `${hostKey}::${item.projectFolder}`
         if (!deduped.has(key)) {
           deduped.set(key, item)
         }

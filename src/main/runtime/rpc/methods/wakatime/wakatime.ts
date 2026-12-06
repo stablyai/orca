@@ -36,11 +36,16 @@ export const WAKATIME_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WakaTimeSyncOpenProjectsParams,
-    handler: (params, { connectionId }) => {
-      wakatimeService.syncOpenProjects(
-        params.projects,
-        connectionId ? `rpc:${connectionId}` : 'rpc:inproc'
-      )
+    handler: (params, { runtime, connectionId }) => {
+      const sourceKey = connectionId ? `rpc:${connectionId}` : 'rpc:inproc'
+      if (connectionId) {
+        runtime.registerSubscriptionCleanup(
+          `wakatime-relay-${connectionId}`,
+          () => wakatimeService.removeOpenProjectsSource(sourceKey),
+          connectionId
+        )
+      }
+      wakatimeService.syncOpenProjects(params.projects, sourceKey)
       return { ok: true as const }
     }
   }),
@@ -126,9 +131,6 @@ export const WAKATIME_METHODS = [
           subscriptionId,
           () => {
             unsubscribe()
-            if (connectionId) {
-              wakatimeService.removeOpenProjectsSource(`rpc:${connectionId}`)
-            }
             emit({ type: 'end' })
             resolve()
           },

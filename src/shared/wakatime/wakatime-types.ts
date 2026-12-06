@@ -36,6 +36,7 @@ export type WakaTimeOpenProject = {
   projectFolder: string
   branch?: string
   isRemote: boolean
+  hostId?: string
 }
 
 export type WakaTimeBrowserTrackMode = 'domain' | 'url'

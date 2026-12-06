@@ -73,7 +73,8 @@ export const WakaTimeOpenProjectParam: z.ZodType<WakaTimeOpenProject> = lazyZodS
       project: z.string(),
       projectFolder: z.string(),
       branch: z.string().optional(),
-      isRemote: z.boolean()
+      isRemote: z.boolean(),
+      hostId: z.string().optional()
     })
     .strict()
 )

@@ -81,7 +81,8 @@ export function partitionWakaTimeOpenProjects(
     }
     localProjects.push({
       ...project,
-      isRemote: Boolean(project.isRemote || environmentId)
+      isRemote: Boolean(project.isRemote || environmentId),
+      ...(environmentId ? { hostId: environmentId } : {})
     })
   }
 

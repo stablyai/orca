@@ -70,7 +70,12 @@ describe('wakatime host routing', () => {
 
     expect(partitioned.localProjects).toEqual([
       { project: 'local-app', projectFolder: '/Users/dev/app', isRemote: false },
-      { project: 'remote-fallback', projectFolder: '/home/dev/web', isRemote: true },
+      {
+        project: 'remote-fallback',
+        projectFolder: '/home/dev/web',
+        isRemote: true,
+        hostId: 'env-unconfigured'
+      },
       { project: 'ssh-direct', projectFolder: '/srv/worker', isRemote: true }
     ])
     expect(partitioned.remoteProjectsByEnvironmentId.get('env-owned')).toEqual([
