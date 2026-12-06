@@ -10,6 +10,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -238,11 +239,24 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
+    const rawBot = getPresentStringFlag(flags, 'bot')
+    const selector = rawBot?.trim()
+    if (rawBot !== undefined && !selector) {
+      throw new RuntimeClientError('invalid_argument', 'Missing value for --bot')
+    }
+    const bot = selector ? await findBot(client, selector) : undefined
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
       ...callerChat(),
+      ...(bot ? { botId: bot.id } : {}),
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
+    if (bot && result.result.item.owner.botId !== bot.id) {
+      throw new RuntimeClientError(
+        'not_found',
+        `Item ${result.result.item.number} is not ${bot.name}'s. Run \`orca bot item list --bot "${bot.name}" --all\` to list its items.`
+      )
+    }
     print(result, json, formatBotItemShow)
   }
 }

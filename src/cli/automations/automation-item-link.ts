@@ -40,9 +40,9 @@ export async function automationItemFlag(
       'This Orca host cannot link automations to items. Update Orca on that host.'
     )
   }
+  // Read unscoped so automationItemRefusal keeps the automation-specific cross-bot message.
   const shown = await client.call<{ item: BotItem }>('bots.items.show', {
     ...caller,
-    botId,
     item,
     limit: 1
   })
