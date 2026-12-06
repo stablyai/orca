@@ -13,6 +13,7 @@ import {
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
 import {
+  blockLines,
   headingStarts,
   literalValues,
   MARKS,
@@ -123,13 +124,15 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   // Without its hashes, `# ---` would be a rule and hide the heading's text; `# <div>` would be
   // block HTML; with them, a paragraph's indented second line would turn into code.
   const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
-  const literal =
-    literalValues(markdownNodes(result), RULES) !== literalValues(markdownNodes(text), RULES)
-  // Only the selected lines change: `# a` over an empty `-` would turn into a's underline.
+  const [before, after] = [markdownNodes(text), markdownNodes(result)]
+  const literal = literalValues(after, RULES) !== literalValues(before, RULES)
+  // Only the selected lines change: `# a` over an empty `-` would turn into a's underline. Nor do
+  // lists and quotes: `# b` on a lazy line would leave the item it went on with.
   const wanted = [...headings].filter((line) => !usable.has(line - first))
   wanted.push(...(remove ? [] : [...usable].map((index) => first + index)))
-  const headed = `${wanted.sort()}` === `${headingStarts(markdownNodes(result)).sort()}`
-  if (literal || !headed || shownText(result) !== shownText(text)) {
+  const headed = `${wanted.sort()}` === `${headingStarts(after).sort()}`
+  const held = blockLines(after) === blockLines(before)
+  if (literal || !headed || !held || shownText(result) !== shownText(text)) {
     return unchanged
   }
   const index = text.slice(change.from, start).split('\n').length - 1
@@ -153,8 +156,12 @@ function tableCommandEdit(
   end: number,
   command: TableCommand
 ): MarkdownFormatEdit {
-  // Outside a table, or when the operation has no effect, the text and selection stay as they are.
-  return tableEdit(text, start, TABLE_OPERATIONS[command]) ?? edit(start, start, '', start, end)
+  // Outside a table, or when the operation has no effect, the text and selection stay as they are;
+  // so they do where a table gone from under a paragraph leaves an empty marker to underline it.
+  const made = tableEdit(text, start, TABLE_OPERATIONS[command])
+  const next = made && text.slice(0, made.from) + made.insert + text.slice(made.to)
+  const headings = (source: string) => headingStarts(markdownNodes(source)).length
+  return made && headings(next!) === headings(text) ? made : edit(start, start, '', start, end)
 }
 
 /** A blank line before a block, so a rule or table is not read as part of the paragraph above. */
@@ -238,7 +245,10 @@ function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit 
   const linked = after.some(
     ({ type, position }) => type === 'link' && position!.start.offset === from
   )
-  const same = label.trim() !== '' && literalValues(after, MARKS) === literalValues(nodes, MARKS)
+  const same =
+    label.trim() !== '' &&
+    literalValues(after, MARKS) === literalValues(nodes, MARKS) &&
+    blockLines(after, true) === blockLines(nodes, true)
   if (!linked || !same || shownText(next) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }

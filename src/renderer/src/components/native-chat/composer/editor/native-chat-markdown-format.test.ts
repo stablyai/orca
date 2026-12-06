@@ -398,6 +398,17 @@ describe('markdown formatting round trips', () => {
     // Without its hashes, the heading over an empty item would be underlined by its marker.
     expect(at('# a^\n- ', 'paragraph')).toBe('# a\n- ')
     expect(at('# a^\n-', 'heading1')).toBe('# a\n-')
+    // A heading on a lazy line would end the item that line goes on with.
+    expect(at('- a\nb^', 'heading1')).toBe('- a\nb')
+    expect(at('a\nb^', 'heading1')).toBe('a\n# b')
+  })
+
+  it('links nothing across a blank line, and deletes no table that leaves an underline', () => {
+    const run = (text: string, start: number, end: number, command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, start, end, command))
+    expect(run('a\n\nb', 0, 2, 'link')).toBe('a\n\nb')
+    const listed = 'Intro\n- | a | b |\n  |---|---|'
+    expect(run(listed, 10, 10, 'tableDelete')).toBe(listed)
   })
 
   it('takes code out of its span with its backslashes showing, and keeps table cells whole', () => {
@@ -405,6 +416,12 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(text, markdownFormatEdit(text, 5, 12, 'inlineCode'))).toBe(
       'use \\d+\\\\.d+ here'
     )
+    // Coded again, the text shows as it did, escapes and all.
+    const plain = 'use \\d+\\\\.d+ here'
+    expect(applyEdit(plain, markdownFormatEdit(plain, 4, 13, 'inlineCode'))).toBe(text)
+    // Out of its span, `<div>` would be HTML, so it stays code.
+    const tag = '`<div>`'
+    expect(applyEdit(tag, markdownFormatEdit(tag, 1, 6, 'inlineCode'))).toBe(tag)
     const table = '| a | b |\n|---|---|\n| \\| | x |'
     const cut = table.indexOf('\\|') + 1
     expect(applyEdit(table, markdownFormatEdit(table, cut - 1, cut, 'inlineCode'))).toBe(table)
@@ -460,8 +477,9 @@ describe('markdown formatting round trips', () => {
 
   it('keeps a table cell pipe after an even backslash run, and a delimiter row, as table', () => {
     const escaped = '| a\\\\|\n| --- |'
+    // In code the cell shows `a\` as it did, its escaping backslash gone.
     expect(applyEdit(escaped, markdownFormatEdit(escaped, 0, escaped.length, 'inlineCode'))).toBe(
-      '| `a\\\\`|\n| --- |'
+      '| `a\\`|\n| --- |'
     )
     const delimiter = '| a |\n| --- |'
     expect(applyEdit(delimiter, markdownFormatEdit(delimiter, 9, 9, 'bold'))).toBe(delimiter)

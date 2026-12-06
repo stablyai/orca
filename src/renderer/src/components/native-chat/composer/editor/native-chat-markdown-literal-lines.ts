@@ -57,9 +57,26 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
 export const keepBackslashes = (code: string): string =>
   code.replace(/\\(?=[!-/:-@[-`{}~])/g, '\\\\')
 
-/** How many tables, rows and cells there are: a cut `\|` can break a row. */
-export const tableParts = (nodes: readonly Nodes[]): number =>
-  nodes.filter(({ type }) => type.startsWith('table')).length
+/** Text put in a code span shows as it did: an escaped character drops its backslash, which the
+ *  span would show. Not a pipe's, which a table cell needs inside the span too. */
+export const codeText = (text: string): string => text.replace(/\\([!-/:-@[-`{}~])/g, '$1')
+
+/** How many tables, rows and cells there are, which a cut `\|` can break, and with `html` how many
+ *  pieces of HTML, which code taken out of its span can turn into. */
+export const fixedParts = (nodes: readonly Nodes[], html: boolean): number =>
+  nodes.filter(({ type }) => type.startsWith('table') || (html && type === 'html')).length
+
+/** The lines every list, item and quote, and with `paragraphs` every paragraph, starts and ends
+ *  on: a heading put on a lazy line ends the item it went on with, and a link across a blank line
+ *  joins two paragraphs. */
+export const blockLines = (nodes: readonly Nodes[], paragraphs = false): string =>
+  nodes
+    .flatMap(({ type, position }) =>
+      ['list', 'listItem', 'blockquote'].includes(type) || (paragraphs && type === 'paragraph')
+        ? [`${type}:${position!.start.line}-${position!.end.line}`]
+        : []
+    )
+    .join()
 
 /** The numbers, from 0, of the lines headings start on. */
 export const headingStarts = (nodes: readonly Nodes[]): number[] =>

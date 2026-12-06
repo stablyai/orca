@@ -2,11 +2,12 @@ import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 import {
+  codeText,
+  fixedParts,
   keepBackslashes,
   linesOf,
   literalLines,
-  literalValues,
-  tableParts
+  literalValues
 } from './native-chat-markdown-literal-lines'
 import {
   caretPlace,
@@ -33,13 +34,6 @@ const WRAP_MARKERS: Record<WrapCommand, string> = {
   inlineCode: '`'
 }
 
-const NODE_TYPES: Record<WrapCommand, Nodes['type']> = {
-  bold: 'strong',
-  italic: 'emphasis',
-  strike: 'delete',
-  inlineCode: 'inlineCode'
-}
-
 /** Whether a node of the command's style starts within `opens` and ends within `closes`. */
 function parsed(
   nodes: readonly Nodes[],
@@ -51,7 +45,7 @@ function parsed(
     const from = position!.start.offset!
     const to = position!.end.offset!
     return (
-      type === NODE_TYPES[command] &&
+      type === STYLE_NODES[command] &&
       from >= opens[0] &&
       from <= opens[1] &&
       to >= closes[0] &&
@@ -156,8 +150,11 @@ function inlineCode(
     const plain = keepBackslashes(selected)
     return edit(from, around.end.offset!, plain, from, from + plain.length)
   }
+  const code = codeText(selected)
   if (!selected.includes('`')) {
-    return toggleWrap(text, start, end, 'inlineCode', nodes, placeholder)
+    return code === selected
+      ? toggleWrap(text, start, end, 'inlineCode', nodes, placeholder)
+      : edit(start, end, `\`${code}\``, start + 1, start + 1 + code.length)
   }
   const span = /^(`+)( ?)((?:(?!\1)[\s\S])*?)\2\1$/.exec(selected)
   if (span && parsed(nodes, 'inlineCode', [start, start], [end, end])) {
@@ -168,7 +165,8 @@ function inlineCode(
   const pad = selected.startsWith('`') || selected.endsWith('`') ? ' ' : ''
   const open = `${'`'.repeat(longest + 1)}${pad}`
   const close = `${pad}${'`'.repeat(longest + 1)}`
-  return edit(start, end, `${open}${selected}${close}`, start + open.length, end + open.length)
+  const at = start + open.length
+  return edit(start, end, `${open}${code}${close}`, at, at + code.length)
 }
 
 function wrapOne(
@@ -328,9 +326,9 @@ export function wrapEdit(
   const next = applied(text, changes)
   // A style never changes what is shown; a code span does, by showing its markers, but taking one
   // off must not: `---` out of its span is a rule.
-  // Nor may it cut a table cell's `\|` and break the row.
+  // Nor may it cut a table cell's `\|` and break the row, or take `<div>` out of code into HTML.
   const shown = command !== 'inlineCode' || wraps.length === 0
-  const broken = tableParts(markdownNodes(next)) !== tableParts(nodes)
+  const broken = fixedParts(markdownNodes(next), shown) !== fixedParts(nodes, shown)
   if (broken || (shown && shownText(next) !== shownText(text))) {
     return unchanged
   }

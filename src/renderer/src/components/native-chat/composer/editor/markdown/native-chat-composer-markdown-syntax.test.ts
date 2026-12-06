@@ -45,6 +45,11 @@ describe('composer Markdown syntax', () => {
     expect(styled('| a | b |').lines).toEqual([])
   })
 
+  it('ends a fence that a bare list marker holds where its item ends', () => {
+    expect(styled('-\n  ```js\n`x`').marks).toEqual(['code:`x`'])
+    expect(styled('1.\n   ```\n**b**').marks).toEqual(['strong:**b**'])
+  })
+
   it('resolves a reference in a block that ends in open HTML', () => {
     expect(styled('[r]: /url\n\n[r]\n<!--').marks).toEqual(['link:[r]'])
   })

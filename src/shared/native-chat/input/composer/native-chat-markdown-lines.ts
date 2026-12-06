@@ -208,7 +208,9 @@ export function* fencedLines(
     // Four columns past the text of the item holding it, a marker or fence is indented code, or
     // text going on with a paragraph.
     const holder = items.findLast((open) => open.contentColumn <= indent)?.contentColumn ?? 0
-    const listed = blank || indent - holder >= 4 ? null : parseListItem(line.text)
+    // A marker alone on its line opens an empty item, which holds the lines indented past it.
+    const bare = /^[ \t]*(?:[-*+]|\d{1,9}[.)])$/.test(line.text) ? ' ' : ''
+    const listed = blank || indent - holder >= 4 ? null : parseListItem(line.text + bare)
     // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
     const item: ListItem | null =
       listed &&
