@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -26,6 +26,8 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
 import type { BotChatTree } from './use-bot-chat-tree'
+import { BotChatTitleEditor } from './BotChatTitleEditor'
+import { renameOrcaChat } from '@/lib/agent-session/chat-rename/orca-chat-rename'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -305,6 +307,7 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { active, toggle, highlight } = useBotChatPress(bot, chat.chatId)
+  const [renaming, setRenaming] = useState(false)
   const title = chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing, intlLocale)
@@ -331,7 +334,12 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => pressRow({ detail: 1 })}
+        onRename={() => setRenaming(true)}
+      >
         {/* Its label names the slot's kind and state; pr-0.5 puts the chevron on the bot chevron's edge. */}
         <div
           role="button"
@@ -354,20 +362,33 @@ function BotSidebarChat({
           }}
         >
           <BotChatStatusSlot chat={chat} />
-          <span
-            className={cn(
-              'min-w-0 flex-1 truncate text-foreground',
-              (chat.unread || active) && 'font-semibold'
-            )}
-          >
-            {title}
-          </span>
+          {renaming ? (
+            <BotChatTitleEditor
+              title={title}
+              onSave={(next) => renameOrcaChat(bot.hostId, chat.chatId, next)}
+              onClose={() => setRenaming(false)}
+            />
+          ) : (
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate text-foreground',
+                (chat.unread || active) && 'font-semibold'
+              )}
+            >
+              {title}
+            </span>
+          )}
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
               botChatHasMenu(chat) ? (
-                <BotChatMoreButton bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })} />
+                <BotChatMoreButton
+                  bot={bot}
+                  chat={chat}
+                  onOpen={() => pressRow({ detail: 1 })}
+                  onRename={() => setRenaming(true)}
+                />
               ) : null
             }
             className="max-w-[60%]"

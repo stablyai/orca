@@ -13,9 +13,19 @@ import {
 } from '../session-ownership/structured-agent-session-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendTabChangeToLayoutOwner } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { captureStructuredChatRename } from './structured-chat-rename-action'
 
 type RenameResult = { name: string | null; applied: boolean }
+
+/** The one write of a chat's name to its host, for a tab's rename and a chat row's alike. */
+export async function saveStructuredChatName(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  name: string
+): Promise<void> {
+  await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', { sessionId, name })
+}
 
 /**
  * Names a chat on the host that owns it: the one name Session History, tabs, sidebars and phones
@@ -68,10 +78,7 @@ async function submitRename(
     get().recordFeatureInteraction?.('terminal-tabs')
   }
   try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
-      sessionId: tab.entityId,
-      name
-    })
+    await saveStructuredChatName(target, tab.entityId, name)
   } catch (error) {
     console.warn('[structured-chat-rename] rename failed', error)
     if (action.current()) {
