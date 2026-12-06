@@ -8,12 +8,8 @@ import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-sha
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
-import {
-  providerRelayRouteInstalled,
-  takeProviderRelayHandedBack
-} from '../../../provider-relay/app-provider-relays'
+import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
-import { refuseUnprovenUnroutedRun } from '../../../provider-relay/provider-relay-unrouted-gate'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
@@ -115,15 +111,6 @@ export function codexConnectionOpener(
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {
-    if (!providerRelayRouteInstalled()) {
-      // No daemon to ask: the setting alone picks the path, and the last run's proof runs once in it.
-      if (!pooled) {
-        sharedOpeners.delete(open)
-        return own(connectionLaunch, handlers)
-      }
-      await refuseUnprovenUnroutedRun(sessionId)
-      return viaPool(connectionLaunch, handlers)
-    }
     // A chat's own agent kept from its last run is reattached as its own, never beside a pooled one;
     // a pooled run that ended lets a chat no longer pooled start its own.
     const ownNext = pooledRun
@@ -133,9 +120,6 @@ export function codexConnectionOpener(
       sharedOpeners.delete(open)
       return own(connectionLaunch, handlers)
     }
-    return viaPool(connectionLaunch, handlers)
-  }
-  const viaPool: CodexConnectionOpen = async (connectionLaunch, handlers) => {
     // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.

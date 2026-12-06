@@ -1,9 +1,7 @@
 import {
   installProviderRelayRunGate,
-  providerRelayRouteInstalled,
   providerRelayRunLiveness,
   providerRelayRunUnknown,
-  unroutedProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from '../../../provider-relay/app-provider-relays'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
@@ -68,10 +66,7 @@ export class StructuredAgentSessionKeptOpens {
       if (!record) {
         return 'gone'
       }
-      // No route: no daemon can be asked, so only the agent's own exit proof ends the run.
-      const verdict = providerRelayRouteInstalled()
-        ? await providerRelayRunLiveness(record, { fresh: true, ...purpose })
-        : await unroutedProviderRelayRunLiveness(record)
+      const verdict = await providerRelayRunLiveness(record, { fresh: true, ...purpose })
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
       } else if (verdict === 'kept') {

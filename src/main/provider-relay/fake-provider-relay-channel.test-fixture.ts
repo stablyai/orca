@@ -11,27 +11,15 @@ export const EMPTY_RELAY_ATTACH: ProviderRelayAttachResult = {
   exit: null
 }
 
-/**
- * One relay's daemon channel; `sink()` is what the child bound, for the test to send events on.
- * `connect` is what a reattach after a dropped stream waits on; `write` and `detach` default to
- * accepting at once.
- */
+/** One relay's daemon channel; `sink()` is what the child bound, for the test to send events on. */
 export function fakeProviderRelayChannel(members: {
   attach: () => Promise<ProviderRelayAttachResult>
   ack?: (relayId: string, seq: number, keepFrom?: number) => Promise<unknown>
   /** A same-host reattach after a dropped stream; `current` is its dispatch check (quit included). */
   reattach?: (current: () => boolean) => Promise<unknown>
   detach?: (relayId: string) => Promise<unknown>
-  write?: (relayId: string, data: string) => Promise<unknown>
-  connect?: () => Promise<unknown>
-}): {
-  channel: ProviderRelayChannel
-  sink: () => ProviderRelaySink
-  /** Hands the child one line of the agent's output, as the daemon's next spool record. */
-  emit: (line: string) => void
-} {
+}): { channel: ProviderRelayChannel; sink: () => ProviderRelaySink } {
   let bound: ProviderRelaySink | null = null
-  let seq = 0
   const fake = {
     bind: (_relayId: string, sink: ProviderRelaySink) => {
       bound = sink
@@ -39,48 +27,29 @@ export function fakeProviderRelayChannel(members: {
     },
     attach: members.attach,
     ack: members.ack ?? (async () => ({})),
+    reattach: (
+      _relayId: string,
+      _fromSeq: () => number,
+      _policy: unknown,
+      current: () => boolean,
+      quitting?: () => boolean
+    ) => (members.reattach ?? (async () => null))(() => current() && !quitting?.()),
     detach: members.detach ?? (async () => ({})),
     isBound: () => false,
     scheduleAck: (run: () => void) => {
       const timer = setTimeout(run, 1_000)
       return () => clearTimeout(timer)
     },
-    write: members.write ?? (async () => ({})),
-    close: async () => ({}),
-    release: () => {},
-    daemonPid: 1,
-    client: { ensureConnected: members.connect ?? (async () => {}) },
-    // As the real channel: a dropped stream reattaches once its daemon answers again.
-    reattach: async (
-      _relayId: string,
-      fromSeq: () => number,
-      _policy: unknown,
-      current: () => boolean,
-      quitting?: () => boolean
-    ) => {
-      const allowed = () => current() && !quitting?.()
-      if (members.reattach) {
-        return members.reattach(allowed)
-      }
-      await fake.client.ensureConnected()
-      if (!allowed()) {
-        return null
-      }
-      const cursor = fromSeq()
-      const result = await members.attach()
-      return allowed() ? { fromSeq: cursor, result } : null
-    }
-  }
-  const sink = () => {
-    if (!bound) {
-      throw new Error('The child has not bound its relay yet')
-    }
-    return bound
+    close: async () => ({})
   }
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a relayed child calls only these members
     channel: fake as unknown as ProviderRelayChannel,
-    sink,
-    emit: (line) => sink().line('relayData', ++seq, line)
+    sink: () => {
+      if (!bound) {
+        throw new Error('The child has not bound its relay yet')
+      }
+      return bound
+    }
   }
 }

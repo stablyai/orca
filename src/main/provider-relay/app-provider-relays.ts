@@ -34,7 +34,6 @@ import {
   offProvenStart,
   provenRestartAdmitted
 } from './provider-relay-placed-records'
-import { refuseUnprovenUnroutedRun } from './provider-relay-unrouted-gate'
 import {
   forgetProviderRelayRunPlacement,
   noteProviderRelayRunPlacement
@@ -49,7 +48,6 @@ export {
 export {
   installProviderRelayRunGate,
   providerRelayRunLiveness,
-  unroutedProviderRelayRunLiveness,
   type ProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from './provider-relay-run-liveness'
@@ -95,12 +93,13 @@ import {
 export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
 export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { providerRelayChannel } from './provider-relay-channel'
+import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
+import { RelayedProviderChild } from './relayed-provider-child'
 import { providerRelayChatDurable } from './provider-relay-durability'
 export { providerRelayChatDurable }
 export { installProviderRelayDurability } from './provider-relay-durability'
 import { prepareProviderRelaySpawn } from './provider-relay-spawn-request'
-import { relayedChild } from './provider-relay-launch-child'
+import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import {
   endUnattachedProviderRelaySpawn,
@@ -122,6 +121,29 @@ export type { ProviderRelayLaunch, RelayedProviderProcess }
 
 /** How long one chat's hand-back waits for its paused reader, apart from quit's shared deadline. */
 const KEEP_READER_WAIT_MS = 2_000
+
+function relayedChild(
+  channel: ProviderRelayChannel,
+  relayId: string,
+  pid: number,
+  launch: ProviderRelayLaunch,
+  passWhileHeld?: (line: string) => boolean
+): RelayedProviderChild {
+  const carried = new ProviderRelayCarriedWork(launch.markers.markers)
+  const child = new RelayedProviderChild({
+    channel,
+    relayId,
+    pid,
+    policy: () => policyFor(launch.markers),
+    quitting: providerRelayQuitting,
+    durable: launch.durable ?? ((force) => providerRelayChatDurable(launch.chatKey, force)),
+    ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
+    ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
+    ...(passWhileHeld ? { passWhileHeld } : {})
+  })
+  carriedFor.set(child, carried)
+  return child
+}
 
 /**
  * The chat's agent kept from before this app started, attached from its last acked line. The
@@ -191,8 +213,6 @@ export async function launchRelayedProviderProcess(
   launch: ProviderProcessLaunch,
   relay: ProviderRelayLaunch
 ): Promise<RelayedProviderProcess | null> {
-  // Before anything below changes: a refused open retires nothing.
-  await refuseUnprovenUnroutedRun(relay.chatKey)
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
   // An agent spawned for this chat whose first attach failed may still run: none starts beside it.

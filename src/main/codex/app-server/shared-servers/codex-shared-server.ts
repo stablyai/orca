@@ -24,7 +24,6 @@ import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
-const settled = (): void => {}
 const NO_OWNER_ERROR_CODE = -32000
 
 /** One Codex app-server many chats lease; each chat's threads route to that chat alone. */
@@ -344,14 +343,18 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       return
     }
     this.hasExited = true
-    this.keep.exited(error)
     this.draining = true
     this.turns.endAll()
     this.threadClosings.dispose()
     this.backlogs.dispose()
     // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.
     const physical = this.physicalConnection
-    this.reaping = physical ? physical.close().then(settled, settled) : Promise.resolve()
+    this.reaping = physical
+      ? physical.close().then(
+          () => {},
+          () => {}
+        )
+      : Promise.resolve()
     // Every chat on it sees its own unexpected exit and reopens its thread on its next send.
     for (const lease of this.leases) {
       lease.fail(error, false)
