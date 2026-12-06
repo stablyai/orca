@@ -8983,9 +8983,6 @@
           "515baa0f5c": "Grabación de pantalla"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantiene visible un resaltado a nivel de panel después de una campana del terminal o eventos de finalización de agente hasta que interactúes con ese panel. Experimental mientras ajustamos la señal.",
-          "ec897e8d89": "Atención del terminal",
-          "88b7613afb": "Resaltado persistente del panel para campanas del terminal y eventos de finalización de agentes.",
           "ca2219fe5e": "Muestra una pequeña mascota animada fijada en la esquina inferior derecha. Elige un personaje (Claudino, OpenCode, Gremlin) o carga tu propio PNG, APNG, GIF, WebP, JPG o SVG desde el menú de mascota de la barra de estado. Ocúltala cuando quieras desde el mismo menú sin desactivar este ajuste.",
           "dd6f0a1d45": "Mascota",
           "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha.",
@@ -11114,17 +11111,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "no leído",
-            "f10d307468": "finalización",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notificación",
-            "8facf10138": "campana",
-            "edc49480a1": "panel",
-            "268e99d957": "resaltado",
-            "01567f19ca": "atención",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Resaltado persistente del panel para eventos de timbre de terminal y finalización de agentes.",
-            "9e4ddf776d": "Atención de terminal",
             "9af7a518db": "personaje",
             "791fefc0b0": "esquina",
             "65df471ab2": "animado",
@@ -22054,10 +22040,13 @@
       "settings": "Configuración del chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenido copiado",
-        "textAttachment": "Archivo de texto adjunto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar contenido",
         "saveFile": "Guardar archivo",
+        "tooLargeToCopy": "Demasiado grande para copiar",
+        "moreActions": "Más acciones",
+        "openInOrcaBrowser": "Abrir en el navegador Orca",
+        "openInSystemBrowser": "Abrir en el navegador del sistema",
+        "openInEditor": "Abrir en el editor",
         "copyTooLarge": "Este archivo es demasiado grande para copiarlo. Guárdalo en su lugar.",
         "exportError": "No se pudo exportar el archivo adjunto. Inténtalo de nuevo.",
         "unreadableReply": "No se pudo leer la respuesta del archivo adjunto. Inténtalo de nuevo.",
@@ -22454,7 +22443,10 @@
         "gcloudProject": "Proyecto {{project}}",
         "otherWaysMenu": "Otras formas de iniciar sesión…",
         "useGcloudLogin": "Usar tu inicio de sesión de gcloud",
-        "otherWaysLabel": "Otras formas de iniciar sesión"
+        "otherWaysLabel": "Otras formas de iniciar sesión",
+        "useGateway": "Usar la puerta de enlace configurada",
+        "gatewayFound": "Configurada para Antigravity en este host",
+        "askGateway": "¿Usar la puerta de enlace de Antigravity configurada en su lugar?"
       },
       "pairedServerAsk": {
         "always": "Permitir siempre {{server}}",
@@ -25390,7 +25382,9 @@
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
       "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
+      "gateway": "Puerta de enlace configurada",
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",

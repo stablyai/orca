@@ -10249,9 +10249,6 @@
           "515baa0f5c": "Screen recording"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.",
-          "ec897e8d89": "Terminal attention",
-          "88b7613afb": "Persistent pane highlight for terminal bell and agent-completion events.",
           "agentHibernation": {
             "copy": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again. Agent sleep preserves launch options for agents started by Orca. Manually started agents may resume with your current Orca defaults. Experimental while we tune the safety model.",
             "description": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again.",
@@ -12472,17 +12469,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "unread",
-            "f10d307468": "completion",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "bell",
-            "edc49480a1": "pane",
-            "268e99d957": "highlight",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Persistent pane highlight for terminal bell and agent-completion events.",
-            "9e4ddf776d": "Terminal attention",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",
@@ -16392,7 +16378,7 @@
             "aaf1451654": "Create draft {{value0}}",
             "26511c22b4": "Creating...",
             "d7ae61269b": "Committed",
-            "48a003c1b1": "Staged Changes",
+            "48a003c1b1": "Staged",
             "d4ef4bafc5": "Changes",
             "9339382454": "Unstage all",
             "24d2598eff": "Stage all",
@@ -18146,6 +18132,8 @@
           "reconnectTitle": "Your Orca account session expired.",
           "reconnectBody": "Sign in again to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "notEntitledTitle": "Orca Relay isn’t included with this Orca account.",
+          "signInTitle": "Orca Relay needs an Orca account.",
+          "signInBody": "Sign in under Settings > Orca Account to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "rateLimitedBody": "Orca Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi."
         },
         "relayClockSkewMessage": {
@@ -22452,6 +22440,8 @@
         "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+        "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
+        "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
@@ -23585,10 +23575,13 @@
       },
       "textAttachmentPreview": {
         "copiedContents": "Copied contents",
-        "textAttachment": "Text attachment",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copy contents",
         "saveFile": "Save file",
+        "tooLargeToCopy": "Too large to copy",
+        "moreActions": "More actions",
+        "openInOrcaBrowser": "Open in Orca browser",
+        "openInSystemBrowser": "Open in system browser",
+        "openInEditor": "Open in editor",
         "copyTooLarge": "This file is too large to copy. Save it instead.",
         "exportError": "Unable to export attachment. Try again.",
         "unreadableReply": "Unreadable attachment reply. Try again.",
@@ -24057,7 +24050,10 @@
         "gcloudProject": "Project {{project}}",
         "otherWaysMenu": "Other ways to sign in…",
         "useGcloudLogin": "Use your gcloud login",
-        "otherWaysLabel": "Other ways to sign in"
+        "otherWaysLabel": "Other ways to sign in",
+        "useGateway": "Use configured gateway",
+        "gatewayFound": "Configured for Antigravity on this host",
+        "askGateway": "Use the configured Antigravity gateway instead?"
       },
       "pairedServerAsk": {
         "always": "Always allow {{server}}",
@@ -26728,6 +26724,12 @@
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
+    "attentionDeprecated": {
+      "badge": "Experimental",
+      "title": "Terminal attention deprecated",
+      "body": "Tab and notification alerts still work.",
+      "gotIt": "Got it"
+    },
     "windowsFontWeight": {
       "title": "Terminal text on Windows is now lighter",
       "okay": "Okay",
@@ -26960,7 +26962,9 @@
       "openSwitcherAria": "Open Antigravity details and account switcher",
       "lastReadAgo": "Last read {{time}}",
       "notReadYet": "Not read yet",
-      "notReadYetHint": "Updates when this account is active"
+      "notReadYetHint": "Updates when this account is active",
+      "gateway": "Configured gateway",
+      "gatewayOption": "Your configured Antigravity gateway"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
