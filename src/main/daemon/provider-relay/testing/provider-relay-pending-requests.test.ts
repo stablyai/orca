@@ -568,6 +568,109 @@ describe('provider relay kept lines', () => {
     empty.kept.configure({ answers: [], lines: [], outstanding: [], note: '' })
     expect(empty.kept.attachDetails(0)).toEqual({})
   })
+
+  it('keys kept answers, updates, and multi-session outstanding prompts per sessionId and evicts on session/close', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({
+      answers: ['session/new', 'session/resume', 'session/set_config_option'],
+      lines: ['"sessionUpdate":"config_option_update"'],
+      outstanding: ['session/prompt'],
+      requests: ['session/set_model', 'session/resume', 'authenticate'],
+      note: 'spec-key-1',
+      perSession: true
+    })
+    const client = (msg: Record<string, unknown>) =>
+      pending.observeClientData(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`)
+    const agent = (seq: number, msg: Record<string, unknown>) =>
+      pending.observeAgentLine({ seq, line: JSON.stringify({ jsonrpc: '2.0', ...msg }) })
+
+    client({ id: 1, method: 'authenticate', params: { methodId: 'gemini-api-key' } })
+    agent(1, { id: 1, result: {} })
+    client({ id: 2, method: 'session/new', params: { cwd: '/a' } })
+    agent(2, {
+      id: 2,
+      result: { sessionId: 'sA', configOptions: [{ id: 'model', currentValue: 'm1' }] }
+    })
+    client({ id: 3, method: 'session/resume', params: { sessionId: 'sB', cwd: '/b' } })
+    agent(3, { id: 3, result: { configOptions: [{ id: 'model', currentValue: 'm2' }] } })
+    agent(4, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sA',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
+    })
+    client({ id: 4, method: 'session/set_model', params: { sessionId: 'sB', modelId: 'm3' } })
+    agent(5, { id: 4, result: {} })
+    // Two overlapping steered prompts in sA (one answered while detached, one still running) + two in sB (one answered, one still awaited).
+    client({ id: 5, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
+    client({ id: 6, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
+    client({ id: 7, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
+    client({ id: 9, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
+    agent(6, { id: 5, result: { stopReason: 'end_turn' } })
+    agent(7, { id: 7, result: { stopReason: 'end_turn' } })
+
+    pending.kept.sendOnAttach = true
+    const details = pending.kept.attachDetails(5)
+    expect(details.launchNote).toBe('spec-key-1')
+    expect(details.kept?.map((k) => k.name)).toEqual([
+      'q:authenticate',
+      'a:session/new:sA',
+      'a:session/resume:sB',
+      'q:session/resume:sB',
+      'l:"sessionUpdate":"config_option_update":sA',
+      'q:session/set_model:sB'
+    ])
+    expect(details.outstanding).toEqual([
+      { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
+      { id: 7, method: 'session/prompt', sessionId: 'sB', answered: true, replayedWhole: true },
+      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true },
+      { id: 9, method: 'session/prompt', sessionId: 'sB', replayedWhole: true }
+    ])
+
+    // Closing sB evicts sB's kept lines, answered prompts, AND awaited prompts, leaving sA intact.
+    client({ id: 8, method: 'session/close', params: { sessionId: 'sB' } })
+    agent(8, { id: 8, result: {} })
+    const afterClose = pending.kept.attachDetails(5)
+    expect(afterClose.kept?.map((k) => k.name)).toEqual([
+      'q:authenticate',
+      'a:session/new:sA',
+      'l:"sessionUpdate":"config_option_update":sA'
+    ])
+    expect(afterClose.outstanding).toEqual([
+      { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
+      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true }
+    ])
+
+    // Normal replacement reuses sessionKeys Set; oversized replacement drops stale line and prunes empty Set.
+    agent(9, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Inspecting private map identity in unit test.
+    const keys = (pending.kept as unknown as { sessionKeys: Map<string, Set<string>> }).sessionKeys
+    const initialSet = keys.get('sC')
+    agent(10, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [{ id: 'x' }] }
+      }
+    })
+    expect(keys.get('sC')).toBe(initialSet)
+    agent(11, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', blob: 'x'.repeat(1024 * 1024 + 16) }
+      }
+    })
+    expect(pending.kept.attachDetails(5).kept?.some((k) => k.name.endsWith(':sC'))).toBe(false)
+    expect(keys.has('sC')).toBe(false)
+  })
 })
 
 describe('a request asking to start an item', () => {

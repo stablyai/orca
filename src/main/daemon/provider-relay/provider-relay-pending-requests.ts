@@ -197,7 +197,11 @@ export class ProviderRelayPendingRequests {
       }
       if (key) {
         this.working.delete(key)
-        this.kept.observeAnswer(key, 'result' in message, record)
+        const sid =
+          isObject(message.result) && typeof message.result.sessionId === 'string'
+            ? message.result.sessionId || undefined
+            : undefined
+        this.kept.observeAnswer(key, 'result' in message, record, sid)
       }
     }
   }
@@ -347,7 +351,11 @@ export class ProviderRelayPendingRequests {
       if (message.method === 'initialize' && this.initializeKey === null) {
         this.initializeKey = rpcId(message.id)
       }
-      this.kept.observeRequest(id, message.id, message.method, line)
+      const sid =
+        isObject(message.params) && typeof message.params.sessionId === 'string'
+          ? message.params.sessionId || undefined
+          : undefined
+      this.kept.observeRequest(id, message.id, message.method, line, sid)
       return null
     }
     if (message.type === 'control_request') {

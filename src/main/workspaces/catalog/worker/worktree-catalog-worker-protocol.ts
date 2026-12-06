@@ -75,20 +75,14 @@ export type WorktreeCatalogWorkerResponse =
   | BuildDetectedGitWorktreesResult
   | { type: 'listing:buildDetectedGitError'; reqId: number; message: string; code?: string }
 
-export function computeWorktreeListingMetaFlags(meta: WorktreeMeta | undefined): number {
-  if (!meta) {
-    return 0
-  }
-  return hasStrongOrcaMetadata(meta) ? META_FLAG_EXISTS | META_FLAG_STRONG_ORCA : META_FLAG_EXISTS
-}
+export const computeWorktreeListingMetaFlags = (meta: WorktreeMeta | undefined): number =>
+  !meta ? 0 : META_FLAG_EXISTS | (hasStrongOrcaMetadata(meta) ? META_FLAG_STRONG_ORCA : 0)
 
 export function setBoundedLruEntry<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
   map.delete(key)
   map.set(key, value)
-  if (map.size > limit) {
-    const oldest = map.keys().next()
-    if (!oldest.done) {
-      map.delete(oldest.value)
-    }
+  const oldest = map.size > limit ? map.keys().next() : undefined
+  if (oldest && !oldest.done) {
+    map.delete(oldest.value)
   }
 }

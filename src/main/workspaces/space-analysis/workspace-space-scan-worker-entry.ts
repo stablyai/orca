@@ -1,5 +1,6 @@
 import { parentPort } from 'node:worker_threads'
 import { scanLocalWorkspaceSpaceWorktree } from './workspace-space-local-scan'
+import { measureWorkspaceReclaimableBytes } from './workspace-reclaimable-bytes'
 import type {
   WorkspaceSpaceScanWorkerRequest,
   WorkspaceSpaceScanWorkerResponse
@@ -13,13 +14,13 @@ if (!parentPort) {
 }
 const port = parentPort
 
-async function handleRequest(
+async function scan(
   request: WorkspaceSpaceScanWorkerRequest
 ): Promise<WorkspaceSpaceScanWorkerResponse> {
-  if (request.kind === 'measure-reclaimable') {
-    const { measureWorkspaceReclaimableSize } = await import('./workspace-space-reclaimable-size')
-    const sizeBytes = await measureWorkspaceReclaimableSize(request.path, request.windowsInventory)
-    return { id: request.id, ok: true, sizeBytes }
+  if ('kind' in request) {
+    const deadline = performance.now() + request.budgetMs
+    const bytes = await measureWorkspaceReclaimableBytes(request.target, deadline)
+    return { id: request.id, ok: true, bytes }
   }
   const row = await scanLocalWorkspaceSpaceWorktree(
     request.repo,
@@ -31,7 +32,7 @@ async function handleRequest(
 }
 
 port.on('message', (request: WorkspaceSpaceScanWorkerRequest) => {
-  void handleRequest(request).then(
+  void scan(request).then(
     (response) => port.postMessage(response),
     (error: unknown) => {
       const response: WorkspaceSpaceScanWorkerResponse = {

@@ -506,6 +506,10 @@
       "defaultTitle": "Visualisation",
       "openFullscreen": "Ouvrir {{title}} en plein écran",
       "retryHint": "Tente à nouveau de la charger",
+      "imageNotFound": "Image introuvable",
+      "imageNotAnImage": "Ce n’est pas un fichier image",
+      "imageTooLarge": "Image trop volumineuse",
+      "imageUnavailable": "Image indisponible",
       "unavailable": "Visualisation indisponible"
     },
     "notice": {
@@ -520,6 +524,7 @@
       "autoReviewDenied": "La revue automatique de {{agent}} a refusé : {{action}}",
       "truncatedResponse": "Réponse du fournisseur tronquée (taille d’origine : {{bytes}} octets).",
       "accountSwitch": "Ce tour se termine sur {{from}}. Votre prochain message utilisera {{to}}.",
+      "antigravityNativeAccountChanged": "Le compte natif d’Antigravity a changé. Sélectionnez à nouveau le compte dans « Comptes » avant de lancer agy.",
       "accountNotMoved": "Impossible de passer ce chat sur {{to}} : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
       "signIn": "Se connecter",
@@ -527,7 +532,11 @@
       "forkedFrom": "Branche créée à partir de",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
-      "signedInSendAgain": "Connecté. Renvoyez votre message."
+      "signedInSendAgain": "Connecté. Renvoyez votre message.",
+      "compactionTokens": "{{before}} → {{after}} jetons",
+      "compactionTokensBefore": "depuis {{before}} jetons",
+      "compactionTokensAfter": "maintenant {{after}} jetons",
+      "idleCompaction": "Contexte compacté pendant l’inactivité"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -585,7 +594,8 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
+      "sendAll": "Tout envoyer"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -652,6 +662,7 @@
       "speed": "Vitesse",
       "standard": "Standard",
       "thinking": "Réflexion",
+      "noEffortLevels": "Aucun niveau d’effort disponible",
       "toggleOption": "Basculer {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra élevé",
@@ -829,6 +840,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Interrompu après {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "En attente : {{agent}}…",
       "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
       "responding": "L'agent répond",
       "seconds_many": "{{count}} s",
@@ -840,7 +852,16 @@
       "toggleDetails": "Afficher ou masquer les détails du tour",
       "workedFor": "A travaillé pendant {{value0}}",
       "working": "Traitement…",
-      "workingFor": "En cours depuis {{value0}}"
+      "workingFor": "En cours depuis {{value0}}",
+      "compacting": "Compaction du contexte…",
+      "rateLimitedRetryingInAttempts": "Limite de débit atteinte · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Limite de débit atteinte · nouvelle tentative dans {{duration}}",
+      "rateLimitedRetryingAttempts": "Limite de débit atteinte · nouvelle tentative ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Limite de débit atteinte · nouvelle tentative",
+      "serverBusyRetryingInAttempts": "Serveur occupé · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Serveur occupé · nouvelle tentative dans {{duration}}",
+      "serverBusyRetryingAttempts": "Serveur occupé · nouvelle tentative ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Serveur occupé · nouvelle tentative"
     },
     "usageLimit": {
       "reached": "{{agent}} a atteint sa limite d’utilisation.",
@@ -863,6 +884,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
+      "imageCountLimit": "Vous pouvez joindre jusqu’à {{max}} images par message. Retirez d’autres images ou scindez la capture d’écran.",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
       "permissionDenied": "Accès aux photos refusé"
@@ -2468,7 +2490,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Retour aux fichiers",
-      "chooseWorkspaceFile": "Choisissez un fichier dans cet espace de travail.",
       "discard": "Abandonner",
       "discardMessage": "Les modifications non enregistrées seront perdues.",
       "discardMessageSaving": "L'enregistrement en cours risque de ne pas aboutir. Les modifications non enregistrées seront perdues.",
@@ -2611,6 +2632,7 @@
       "seeAll": "Voir tous les agents"
     },
     "bots": {
+      "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
       "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
@@ -4191,7 +4213,6 @@
       "deleteWord": "Supprimer le mot",
       "deleteLine": "Supprimer jusqu’au début de ligne",
       "shortcuts": "Raccourcis",
-      "functionKeys": "Touches de fonction",
       "add": "Ajouter"
     },
     "terminalPaneView": {
@@ -5676,7 +5697,8 @@
       "trustFailed": "Échec de l'approbation du script de setup."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Échec de la création de l'espace de travail"
+      "createFailed": "Échec de la création de l'espace de travail",
+      "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
       "title": "Connecter Jira",
@@ -6857,7 +6879,6 @@
         "replyTo": "Répondre à {{name}}…",
         "replyingTo": "En réponse à :",
         "showLess": "Afficher moins",
-        "fileOnComputer": "Ouvrez {{name}} sur votre ordinateur.",
         "hideReplyingTo": "Masquer"
       },
       "link": {
@@ -8719,5 +8740,19 @@
     "hostUnavailable": "Cet ordinateur est injoignable",
     "cloneAccessFailed": "Dépôt introuvable ou privé. Connectez-vous à {{service}} sur {{host}} puis réessayez.",
     "cloneFailedLine": "Impossible de cloner {{name}}."
+  },
+  "queueBatch": {
+    "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",
+    "command": "Les commandes commençant par une barre oblique doivent être envoyées séparément.",
+    "editing": "Terminez la modification du message avant d’envoyer les messages en attente.",
+    "held": "L’envoi d’un message de la file d’attente est suspendu. Ce message doit être envoyé seul.",
+    "incomplete": "La file d’attente doit être chargée intégralement pour envoyer tous les messages.",
+    "limits": "Les messages en attente dépassent les limites d’un message unique.",
+    "prompt": "Répondez à la demande en cours avant d’envoyer les messages en attente.",
+    "separate": "Un message de la file d’attente doit être remis séparément.",
+    "settings": "Les messages en attente utilisent des paramètres différents.",
+    "stopping": "Attendez que l’agent soit arrêté avant d’envoyer les messages en attente.",
+    "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
+    "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente."
   }
 }

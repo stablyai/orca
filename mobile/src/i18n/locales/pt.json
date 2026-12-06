@@ -506,6 +506,10 @@
       "defaultTitle": "Visualização",
       "openFullscreen": "Abrir {{title}} em tela cheia",
       "retryHint": "Tenta carregar novamente",
+      "imageNotFound": "Imagem não encontrada",
+      "imageNotAnImage": "Não é um arquivo de imagem",
+      "imageTooLarge": "Imagem muito grande",
+      "imageUnavailable": "Imagem indisponível",
       "unavailable": "Visualização indisponível"
     },
     "notice": {
@@ -520,6 +524,7 @@
       "autoReviewDenied": "A revisão automática de {{agent}} negou: {{action}}",
       "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
       "accountSwitch": "Concluindo este turno com {{from}}. Sua próxima mensagem usará {{to}}.",
+      "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas” antes de iniciar o agy.",
       "accountNotMoved": "Não foi possível transferir este chat para {{to}}: {{reason}}",
       "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
       "signIn": "Entrar",
@@ -527,7 +532,11 @@
       "forkedFrom": "Ramificado de",
       "notSignedIn": "O {{agent}} não está conectado à conta.",
       "signInAccountHint": "Entra novamente nesta conta no computador que executa este chat",
-      "signedInSendAgain": "Login feito. Envie novamente."
+      "signedInSendAgain": "Login feito. Envie novamente.",
+      "compactionTokens": "{{before}} → {{after}} tokens",
+      "compactionTokensBefore": "de {{before}} tokens",
+      "compactionTokensAfter": "agora {{after}} tokens",
+      "idleCompaction": "Contexto compactado enquanto ocioso"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -585,7 +594,8 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila"
+      "resumeSending": "Retomar o envio das mensagens na fila",
+      "sendAll": "Enviar tudo"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -651,6 +661,7 @@
       "speed": "Velocidade",
       "standard": "Padrão",
       "thinking": "Pensando",
+      "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra alto",
@@ -829,6 +840,7 @@
       "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
       "interruptedAfter": "Interrompido após {{value0}}",
       "minutesSeconds": "{{minutes}}m {{seconds}}s",
+      "waitingFor": "Aguardando {{agent}}…",
       "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
       "responding": "O agente está respondendo",
       "seconds_many": "{{count}}s",
@@ -840,7 +852,16 @@
       "toggleDetails": "Alternar detalhes do turno",
       "workedFor": "Trabalhou por {{value0}}",
       "working": "Trabalhando…",
-      "workingFor": "Trabalhando há {{value0}}"
+      "workingFor": "Trabalhando há {{value0}}",
+      "compacting": "Compactando o contexto…",
+      "rateLimitedRetryingInAttempts": "Limite de taxa atingido · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Limite de taxa atingido · tentando novamente em {{duration}}",
+      "rateLimitedRetryingAttempts": "Limite de taxa atingido · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Limite de taxa atingido · tentando novamente",
+      "serverBusyRetryingInAttempts": "Servidor ocupado · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Servidor ocupado · tentando novamente em {{duration}}",
+      "serverBusyRetryingAttempts": "Servidor ocupado · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Servidor ocupado · tentando novamente"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",
@@ -863,6 +884,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Falha ao anexar",
+      "imageCountLimit": "Você pode anexar até {{max}} imagens por mensagem. Remova outras imagens ou divida a captura de tela.",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
       "permissionDenied": "Permissão de acesso às fotos negada"
@@ -2468,7 +2490,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Voltar aos arquivos",
-      "chooseWorkspaceFile": "Selecione um arquivo neste espaço de trabalho.",
       "discard": "Descartar",
       "discardMessage": "As alterações não salvas serão perdidas.",
       "discardMessageSaving": "O salvamento em andamento pode não ser concluído. As edições não salvas serão perdidas.",
@@ -4192,7 +4213,6 @@
       "deleteWord": "Excluir palavra",
       "deleteLine": "Excluir até o início da linha",
       "shortcuts": "Atalhos",
-      "functionKeys": "Teclas de função",
       "add": "Adicionar"
     },
     "terminalPaneView": {
@@ -5601,7 +5621,8 @@
       "trustFailed": "Falha ao marcar o script de configuração como confiável."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Falha ao criar espaço de trabalho"
+      "createFailed": "Falha ao criar espaço de trabalho",
+      "hostBusy": "Este host está ocupado. Tente novamente em instantes."
     },
     "hostedMerge": {
       "confirmGitHubMerge": "Mesclar PR #{{number}}?",
@@ -6858,7 +6879,6 @@
         "replyTo": "Responder a {{name}}…",
         "replyingTo": "Respondendo a:",
         "showLess": "Mostrar menos",
-        "fileOnComputer": "Abra {{name}} no seu computador.",
         "hideReplyingTo": "Ocultar"
       },
       "link": {
@@ -8723,5 +8743,19 @@
     "hostUnavailable": "Esse computador não está acessível",
     "cloneAccessFailed": "Não foi possível encontrar este repositório, ou ele é privado. Entre no {{service}} em {{host}} e tente novamente.",
     "cloneFailedLine": "Não foi possível clonar {{name}}."
+  },
+  "queueBatch": {
+    "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",
+    "command": "Comandos de barra na fila precisam ser enviados separadamente.",
+    "editing": "Termine de editar a mensagem antes de enviar as mensagens da fila.",
+    "held": "Há uma mensagem retida na fila que precisa ser enviada separadamente.",
+    "incomplete": "É preciso carregar a fila inteira para enviar todas as mensagens.",
+    "limits": "As mensagens da fila excedem os limites de uma única mensagem.",
+    "prompt": "Responda à solicitação pendente antes de enviar as mensagens da fila.",
+    "separate": "Uma mensagem da fila precisa ser entregue separadamente.",
+    "settings": "As mensagens da fila usam configurações diferentes.",
+    "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
+    "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
+    "working": "Aguarde o agente terminar para enviar as mensagens da fila."
   }
 }

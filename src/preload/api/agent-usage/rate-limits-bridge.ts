@@ -21,10 +21,10 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
-  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean): Promise<void> =>
-    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview),
-  fetchInactiveCodexAccounts: (): Promise<void> =>
-    ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts'),
+  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview, force),
+  fetchInactiveCodexAccounts: (force?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts', force),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
   refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
   refreshCopilot: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCopilot'),

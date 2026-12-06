@@ -1,16 +1,11 @@
 import React from 'react'
 import { CircleX } from 'lucide-react'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import type { SlotException, SlotSignal } from './worktree-card-slot-signal'
 import type { SlotTarget } from './worktree-card-slot-targets'
 import { SlotJumpTrigger } from './worktree-card-slot-jump'
-
-function formatSlotTime(at: number | null, now: number): string {
-  return at === null ? '' : formatShortTimeAgo(at, now)
-}
 
 function slotLabel(signal: SlotSignal, t: Translate): string | undefined {
   switch (signal.kind) {
@@ -45,11 +40,12 @@ export function WorktreeCardSlot({
   timeTone?: 'unread' | 'working'
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   return (
     <span
       data-worktree-card-slot={signal.kind}
       title={slotLabel(signal, t)}
-      // Why 2.5em: fits the widest time ("999d") so title icons line up across rows; "offline" grows past it.
+      // Why 2.5em: fits the widest English time ("999d") so title icons line up; "offline" and longer localized labels grow past it.
       className={cn(
         'inline-flex min-w-[2.5em] shrink-0 items-center justify-end whitespace-nowrap text-3xs leading-none tabular-nums',
         signal.kind === 'offline'
@@ -63,7 +59,9 @@ export function WorktreeCardSlot({
     >
       {signal.kind === 'offline'
         ? t('sidebar.cardSlot.offline', 'offline')
-        : formatSlotTime(signal.at, now)}
+        : signal.at === null
+          ? ''
+          : formatUiShortTimeAgo(signal.at, intlLocale, now)}
     </span>
   )
 }
@@ -91,13 +89,10 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
           : 'bg-destructive/15 text-destructive'
       )}
     >
-      {signal.kind === 'needs' ? (
-        // Same question glyph tabs, the dashboard and kanban use for an agent waiting on you.
-        <AgentQuestionIcon className="size-2.5 shrink-0" />
-      ) : (
+      {signal.kind === 'failed' ? (
         // A crossed circle, not a red dot, so failed never reads like the blue unread dot.
         <CircleX className="size-2.5 shrink-0" aria-hidden="true" />
-      )}
+      ) : null}
       {signal.kind === 'failed'
         ? t('sidebar.cardSlot.failed', 'Failed')
         : signal.count > 1

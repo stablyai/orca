@@ -170,6 +170,7 @@
       "statusBar": {
         "claudeToggleDescription": "显示当前工作区的 Claude Token 与费用消耗情况",
         "codexToggleDescription": "显示当前工作区的 Codex Token 与费用消耗情况",
+        "geminiToggleDescription": "显示当前工作区的 Gemini Token 与费用消耗情况",
         "opencodeGoToggleDescription": "显示当前工作区的 OpenCode Go Token 与费用消耗情况",
         "kimiToggleDescription": "显示当前工作区的 Kimi 订阅使用情况",
         "minimaxToggleDescription": "显示当前工作区的 MiniMax 订阅使用情况",
@@ -288,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "缩小",
         "zoomIn": "放大"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 优先",
+        "minimal": "极简"
       }
     },
     "browser": {
@@ -708,6 +713,7 @@
         "conflicts": "冲突"
       },
       "conflict": "{{binding}} 与 {{titles}} 冲突",
+      "dashboardOff": "仪表盘未启用",
       "groups": {
         "agents": "智能体",
         "browser": "浏览器",
@@ -795,7 +801,6 @@
       "keywordShare": "分享"
     },
     "groupHooks": {
-      "title": "项目设置 > {{name}}",
       "example": "示例：在每个仓库中创建一个工作树（仅限此计算机）",
       "useExample": "使用此示例",
       "description": "创建工作区时在此文件夹中运行的脚本，所有工作区共享此文件夹。本地脚本保存在此计算机上；`orca.yaml` 脚本会与你的团队共享",
@@ -1911,9 +1916,6 @@
           "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
-          "78e08cd877": "Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
-          "3b57982bf6": "删除工作区“{{value1}}”后，Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
-          "81f13f48d2": "删除工作树“{{value1}}”后，Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
           "runtimeScopeForbiddenDescription": "移动端范围的配对无法使用工作区，请通过设置 → 远程 Orca 服务器 → 分享此 Orca 服务器中的浏览器访问链接重新连接",
           "createdWithoutParentNesting": "已创建，但未嵌套在“{{value0}}”下",
@@ -2048,6 +2050,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -2070,7 +2073,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI 中国版"
+          "qoder_cn_label": "Qoder CLI 中国版",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -2642,6 +2646,11 @@
           "failedToLoadUsage": "无法加载用量数据",
           "failedToParseCliOutput": "解析 CLI 输出失败",
           "fetchAborted": "速率限制获取已中止",
+          "geminiCredentialsNotFound": "未找到 Gemini CLI 凭据",
+          "geminiOauthDisabled": "设置中已禁用 Gemini CLI OAuth",
+          "geminiProjectIdLoadFailed": "加载 Gemini 项目 ID 失败 (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "API 响应中未找到 Gemini 项目 ID",
+          "geminiProjectIdNotFound": "未找到 Gemini 项目 ID",
           "grokAuthInvalid": "Grok 认证文件无效",
           "grokAuthUnreadable": "无法读取 Grok 认证文件",
           "grokBillingConfigMissing": "Grok 账单响应未包含配置",
@@ -2680,11 +2689,13 @@
           "opencodeNoWorkspaceIdShort": "未找到工作区 ID",
           "ptyTimeout": "PTY 超时",
           "ptyUsageTimeout": "PTY 超时 — /usage 面板未渲染",
+          "quotaFetchFailed": "配额获取失败 ({{status}})",
           "rpcFailed": "RPC 失败",
           "rpcProcessExited": "RPC 进程意外退出",
           "rpcTimeout": "RPC 超时",
           "sessionCookieNotConfigured": "未配置会话 Cookie",
           "signInWithChatgpt": "请使用 ChatGPT 登录",
+          "tokenRefreshFailed": "Token 刷新失败",
           "unknown": "未知错误",
           "usagePageFetchFailed": "用量页面获取失败 ({{status}})",
           "waitingForClaudeSession": "正在等待 Claude 会话",
@@ -5356,6 +5367,7 @@
             "24ac89df1a": "远程主机",
             "5e59007df4": "Kimi 使用情况",
             "8c86cd77b0": "OpenCode Go 使用情况",
+            "c1df0d67ec": "Gemini 使用情况",
             "c0909c686e": "Codex 使用情况",
             "3885eb74d8": "Claude 使用情况",
             "c8857b40f7": "刷新使用数据",
@@ -6650,11 +6662,7 @@
           "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
-          "fb33359f69": "将这些仓库分组吗？",
-          "d75170194e": "如果这些项目应放在一起(可以是 Monorepo，也可以只是一组相关仓库)，请选择此项，Orca 会将它们分组，并让你从父文件夹开始工作",
-          "39d51212cc": "组名称",
           "aa0247680d": "单独导入",
-          "a0bc4d1f8e": "是，作为组导入",
           "24eda6c8b2": "正在扫描... {{value0}}",
           "6149d5203f": "未选择任何仓库，改为打开父文件夹，即可在没有 Git 功能的情况下使用编辑器、终端和搜索",
           "e52454b7f6": "作为文件夹打开",
@@ -7364,14 +7372,7 @@
           "bff3bdd00c": "重命名工作区",
           "8df295a78d": "无法重命名工作区"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "哪些工作树默认隐藏？",
-          "8db4e19a26": "此设置不会隐藏通过 Orca 创建的工作树",
-          "ec1e6a10fb": "其他工作树默认隐藏，以免侧边栏意外变得杂乱",
-          "1c68c9cf77": "启用来源可显示其当前及未来的所有工作树，也可以在下方单独显示工作树"
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "无需启用来源即可单独显示一个工作树",
           "showWorktree": "显示位于 {{value1}} 的 {{value0}}"
         },
         "WorktreeVisibilityDialog": {
@@ -7379,21 +7380,18 @@
           "a3f19c07d2": "检查中…",
           "b8d24e61f5": "无法列出此仓库的工作树",
           "c5e70a93b1": "重试",
-          "7d21c5e848": "已隐藏的工作树（{{value0}}）",
           "2f80cd4b97": "显示中…",
           "e64b81d3a9": "显示",
           "d40d436fc2": "无法更新工作树可见性，请重试",
           "unsupportedHost": "此主机不支持按来源设置工作树可见性，请更新主机上的 Orca 以更改此设置",
           "search": "搜索隐藏的工作树",
           "noMatches": "没有匹配的工作树",
-          "allShown": "已显示所有检测到的工作树",
           "noneFound": "未找到非 Orca 工作树",
-          "tryDifferentSearch": "请尝试其他名称或路径",
-          "disableSource": "禁用来源后可单独管理其工作树",
-          "appearWhenDetected": "Orca 检测到新工作树后，它们会显示在这里",
           "openGlobalSettings": "全局设置",
-          "globalSettingsSources": "这些来源有全局设置，你可以在此处覆盖：",
-          "searchHiddenPlaceholder_other": "搜索 {{count}} 个工作树…"
+          "searchHiddenPlaceholder_other": "搜索 {{count}} 个工作树…",
+          "hiddenCount": "已隐藏 {{count}} 个",
+          "showAllFrom": "显示来自 {{value0}} 的全部",
+          "sourceOptions": "{{value0}} 选项"
         },
         "WorktreeVisibilitySourceList": {
           "claude": "Claude Code",
@@ -7413,12 +7411,9 @@
           "worktreeRoot": "工作树根目录",
           "add": "添加",
           "rootHelp": "Orca 会识别此文件夹下的工作树",
-          "visibility": "{{value0}} 的可见性",
           "show": "显示",
           "hide": "隐藏",
           "overridingGlobal": "覆盖全局设置：{{value0}}",
-          "projectOnly": "仅在此项目中添加",
-          "useGlobalFor": "对 {{value0}} 使用全局设置",
           "useGlobal": "使用全局设置"
         },
         "add": {
@@ -7460,6 +7455,8 @@
               "lockedReason": "此工作区被 Git 锁定，Git 报告：{{value0}}，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此在删除任何文件前已停止，可使用强制删除仍然移除",
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
+              "runningAgentSession": "Orca 无法确认此工作区中的代理会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
+              "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的代理会话。“强制删除”会丢弃这些会话持有的所有工作。",
               "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
             },
             "failure": {
@@ -7669,7 +7666,6 @@
           "addRemoteServerDetail": "另一台电脑的 Orca，无需 SSH",
           "addRemoteHostDetail": "SSH 主机或 Orca 服务器",
           "addWslHost": "添加 WSL 发行版",
-          "addWslHostDetail": "在 WSL 2 发行版内运行 Orca 服务器，实验性",
           "addRemoteHostDetailWithWsl": "SSH 主机、Orca 服务器或 WSL 发行版",
           "turnOnWslHosts": "开启"
         },
@@ -7974,8 +7970,6 @@
           "idle": "空闲",
           "failed": "启动失败",
           "kind": "WSL 发行版",
-          "turnedOff": "WSL 主机已在设置 → 实验性中关闭",
-          "turnedOffShort": "已在设置 → 实验性中关闭",
           "serverFilesMissing": "此版本的 Orca 无法运行 WSL 主机（缺少服务器文件）",
           "serverFilesMissingShort": "此版本无法运行 WSL 主机",
           "removalPending": "移除未完成",
@@ -8189,6 +8183,12 @@
           "67e3c33670": "OpenCode Go 会话 cookie",
           "ea631977b5": "配置 OpenCode Go 提供商设置",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "从本机 Gemini CLI 提取 OAuth 凭据，供 {{value0}} Google 登录，可能随 CLI 更新失效",
+          "96f3649526": "使用 Gemini CLI 凭据(实验)",
+          "d676c41fc6": "从本机 Gemini CLI 提取 Google OAuth 凭据，可能随 CLI 更新失效",
+          "0c7f915b01": "使用 Gemini CLI 凭据",
+          "973741a871": "配置 Gemini 提供商设置",
+          "0c64dc2a64": "Gemini CLI（旧版）",
           "db209ee572": "移除",
           "8a0f870153": "重新验证",
           "3d245ef7d9": "Codex 报告此登录已过时",
@@ -8709,9 +8709,6 @@
           "515baa0f5c": "屏幕录制"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "在终端响铃或代理完成事件后保持窗格级突出显示可见，直到你与该窗格交互，我们在调整信号时进行实验",
-          "ec897e8d89": "终端关注",
-          "88b7613afb": "终端响铃和代理完成事件的持久窗格突出显示",
           "ca2219fe5e": "右下角显示小动画宠物，可在状态栏菜单选择角色或上传图片，也可随时隐藏",
           "dd6f0a1d45": "宠物",
           "0e89a574ae": "右下角漂浮的动画宠物",
@@ -9195,7 +9192,8 @@
           "workerAutoReleaseKeywordRelease": "释放",
           "8a94078d05": "智能体编排",
           "coordinatorApprovalsTitle": "允许协调者批准工作者的权限提示",
-          "coordinatorApprovalsDescription": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准，此设置仅适用于在这台计算机上运行的工作者",
+          "coordinatorApprovalsDescription": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。",
+          "coordinatorApprovalsDescriptionOnHost": "协调智能体可以允许工作者的权限提示并说明原因，你仍会看到“允许”和“拒绝”，以最先给出的回答为准。此设置适用于在 {{host}} 上运行的工作者。",
           "coordinatorApprovalsKeywordApprove": "批准",
           "coordinatorApprovalsKeywordPermission": "权限"
         },
@@ -9453,7 +9451,6 @@
           "hostStateWorkspaceWindowClosed": "工作区窗口已关闭",
           "07deadaa00": "显示名称",
           "41ccd99b57": "项目运行时",
-          "04eebebbea": "移除项目",
           "38df44846b": "默认工作树基础",
           "077dc18a4a": "使用全局",
           "5ff7788414": "工作树位置",
@@ -9612,7 +9609,6 @@
           "unusedLinkExpires": "未使用的链接将于 {{time}} 过期"
         },
         "Settings": {
-          "3bf149e873": "项目设置 > {{value0}}",
           "075341c763": "仍在完善中的新功能，欢迎试用",
           "8b017f2506": "实验性",
           "499c1cd7f9": "排查问题用的底层兼容性设置",
@@ -9924,7 +9920,6 @@
           "30255b39dc": "任务提供者"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "窗格分隔线的厚度",
           "db632cb50e": "不透明度应用于当前不活动的窗格",
           "04cdf85dec": "终端光标的不透明度",
           "2de6b5a699": "使用所选光标形状的闪烁变体",
@@ -9949,14 +9944,15 @@
           "4adb9364f4": "Cursor 形状",
           "4d8b35c479": "非活动窗格不透明度",
           "55c3f22e7c": "Cursor 不透明度",
-          "835aad4f9d": "分隔线粗细",
           "e4cccb139e": "字体连字",
           "0f6515bf50": "终端面板",
           "d9c0df9673": "行高",
           "bb4ac88514": "字体粗细",
           "5ae74b7796": "终端排版",
           "a157b95a08": "字体家族",
-          "kitty_import": "从 Kitty 导入"
+          "kitty_import": "从 Kitty 导入",
+          "a14a427ae4": "窗格分隔线的厚度",
+          "835aad4f9d": "分隔线粗细"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "像素",
@@ -10068,32 +10064,31 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "预览 {{value0}} 主题",
-          "2c248fcc27": "预览主题",
-          "f8931d407d": "在预览中显示窗格分隔线",
-          "50419052fe": "窗格分隔线"
+          "2c248fcc27": "预览主题"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "控制浅色模式下窗格之间的分割分隔线",
           "d56af60e6f": "选择 Orca 处于浅色模式时使用的主题",
-          "cbe56a0f79": "控制深色模式下窗格之间的分割分隔线",
           "7add204bd5": "选择深色模式下使用的终端主题",
           "target_aria": "终端主题模式",
           "target_dark": "深色",
           "target_light": "浅色",
           "match_dark_mode": "匹配深色模式",
-          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
           "light_preview_description": "显示实际生效的浅色终端外观",
           "dark_preview_description": "显示实际生效的深色终端外观",
           "3ebb499929": "深色模式预览",
-          "43afde3df7": "浅色模式分隔线颜色",
           "2a11e028ff": "浅色模式预览",
           "a39d64fe4a": "终端主题",
           "2318e07c68": "主题模式",
-          "3a05b51211": "深色分隔线颜色",
           "3d91303d0d": "浅色主题",
           "44a006ab99": "深色主题",
           "deleted_imported_theme": "已删除“{{value0}}”",
-          "undo": "撤销"
+          "undo": "撤销",
+          "5e0c24b5c8": "控制浅色模式下窗格之间的分割分隔线",
+          "cbe56a0f79": "控制深色模式下窗格之间的分割分隔线",
+          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
+          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题",
+          "43afde3df7": "浅色模式分隔线颜色",
+          "3a05b51211": "深色分隔线颜色"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋红色",
@@ -10241,6 +10236,13 @@
             "38d22ff8d6": "如果自动查找失败，可选的工作区 ID 覆盖",
             "9c4e40cf6b": "会话",
             "61f7d1fcbe": "cookies",
+            "b7c2cee442": "实验性",
+            "7118d2f908": "证书",
+            "933deaf732": "OAuth",
+            "8630464352": "CLI",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "从本地 Gemini CLI 安装中提取 OAuth 凭据以通过 Google 认证",
+            "d819755b02": "使用 Gemini CLI 凭据",
             "35b461d817": "登入",
             "f2d666a886": "可选",
             "8b06729e0f": "活跃",
@@ -10572,6 +10574,7 @@
             "1b404ee6ad": "显示 Orca 手机端按钮",
             "183e6b8ef9": "Z代码使用",
             "d408ece868": "关闭时最小化到托盘",
+            "585be839e9": "Gemini 使用情况",
             "20e7d30150": "OpenCode Go 使用情况",
             "ca64c95969": "Grok 使用情况",
             "7f5d534f81": "显示自动化按钮",
@@ -10600,6 +10603,8 @@
             "antigravityUsageDescription": "在状态栏中显示 Antigravity 订阅使用情况",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "在状态栏中显示 Gemini Token 和成本使用情况",
             "deepseekTitle": "DeepSeek 余额",
             "deepseekDescription": "在状态栏中显示你的 DeepSeek API 预付余额",
             "balance": "余额",
@@ -10870,17 +10875,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "实验性",
-            "7b79081695": "未读",
-            "f10d307468": "完成",
-            "5f067ba0f9": "代理",
-            "7695fd30e9": "通知",
-            "8facf10138": "钟",
-            "edc49480a1": "窗格",
-            "268e99d957": "强调",
-            "01567f19ca": "注意力",
-            "9bb3bd5098": "终端",
-            "11877246fc": "终端响铃和代理完成事件的持久窗格突出显示",
-            "9e4ddf776d": "终端关注",
             "9af7a518db": "特点",
             "791fefc0b0": "角落",
             "65df471ab2": "动画",
@@ -11853,15 +11847,12 @@
             "rows": "行",
             "f7d56b6281": "保留的桌面终端行数",
             "411229c636": "浅色",
-            "781f49d942": "分隔线",
-            "77d9f9cd55": "控制浅色模式下窗格之间的分割分隔线",
             "7718d70356": "预览",
             "1dee533bd9": "选择 Orca 处于浅色模式时使用的主题",
             "da864e6cec": "浅色模式",
             "f268092ee3": "浅色模式可以使用自己的终端主题",
             "match_dark_mode_title": "匹配深色模式",
             "f785374072": "深色",
-            "9c32726f47": "控制深色模式下窗格之间的分割分隔线",
             "13f6310dd3": "选择深色模式下使用的终端主题",
             "f036794286": "活跃",
             "846a7a1204": "窗格",
@@ -11869,8 +11860,6 @@
             "b5116e7b12": "如下",
             "f5d1e3d472": "重点",
             "17cc3ea102": "悬停即可激活终端窗格，无需点击(同 Ghostty 焦点跟随鼠标)",
-            "f637a7dee9": "厚度",
-            "e58d4040d0": "窗格分隔线的厚度",
             "6c4c85ba43": "调光",
             "18dd5026c6": "不透明度应用于当前不活动的窗格",
             "d4f7d1ce5c": "终端光标的不透明度",
@@ -11988,15 +11977,20 @@
             "6e795fc619": "非活动窗格不透明度",
             "bf8746544c": "管理会话",
             "1b00063795": "关闭运行中的终端前询问",
-            "9ae234eae2": "分隔线粗细",
-            "88f3d1cec0": "深色分隔线颜色",
             "e4d3288a81": "浅色主题",
             "3fdccf0277": "垂直内边距",
             "651c993c32": "字体家族",
             "64f6b4fdf6": "焦点跟随鼠标",
-            "18a9f63aff": "浅色模式分隔线颜色",
             "kitty_import": "从 Kitty 导入",
-            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置"
+            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置",
+            "781f49d942": "分隔线",
+            "77d9f9cd55": "控制浅色模式下窗格之间的分割分隔线",
+            "9c32726f47": "控制深色模式下窗格之间的分割分隔线",
+            "f637a7dee9": "厚度",
+            "e58d4040d0": "窗格分隔线的厚度",
+            "9ae234eae2": "分隔线粗细",
+            "88f3d1cec0": "深色分隔线颜色",
+            "18a9f63aff": "浅色模式分隔线颜色"
           },
           "windows": {
             "search": {
@@ -13720,18 +13714,15 @@
         "wslHostsExperimental": {
           "toggleLabel": "切换“WSL 发行版作为主机”",
           "title": "WSL 发行版作为主机",
-          "description": "在 WSL 2 发行版内运行 Orca 的服务器，让 git、文件和终端在 Linux 中原生运行",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "发行版"
         },
         "wslHosts": {
           "title": "WSL 主机",
-          "experimental": "实验性",
           "description": "Orca 在每个发行版内运行一个服务器。要启动已停止的发行版，请点击“启动”、打开终端或在此处连接",
           "add": "添加 WSL 发行版",
           "connect": "连接",
-          "turnOn": "打开实验功能",
           "forceUpdate": "强制更新",
           "chip": "WSL",
           "notStartedAsWslHost": "此服务器由 SSH 主机启动，因此无法将项目移到这里。请将其作为 WSL 主机重启以解决此问题",
@@ -14201,7 +14192,6 @@
           "noOtherAccess": "无其他访问权限",
           "replacesShortcut": "{{value0}}（{{value1}}）将替换你为 {{value2}} 设置的快捷键",
           "updatesKeepApproval": "仅在需要新访问权限时更新才会再次询问",
-          "fullAccessUpdates": "更新可能会在不询问的情况下更改其代码",
           "editsFileTypes": "在 Orca 中打开并编辑 {{value0}} 文件，且可读取它所打开的文件",
           "install": "安装并启用",
           "keepOff": "保持关闭",
@@ -14462,6 +14452,7 @@
           "ghMismatch": "GitHub CLI 已以 @{{ghLogin}} 身份登录；当前使用 @{{copilotLogin}} 的 Copilot CLI 缓存",
           "signedOut": "在此电脑上未找到 GitHub Copilot CLI 登录信息",
           "signedOutHelp": "请在终端中运行 copilot login，然后点击此处的“刷新用量”",
+          "statusLoadFailed": "无法读取 Copilot CLI 登录信息",
           "refreshUsage": "刷新用量",
           "usageTitle": "AI 额度",
           "usageDescription": "状态栏显示你剩余的 AI 额度。Chat 和 Completions 会显示在用量详情中",
@@ -16184,7 +16175,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option 键",
           "6c51398942": "鼠标",
-          "8ca01945f2": "分隔线",
           "b3a99a2d29": "窗口",
           "86c0f1caa2": "内边距",
           "06a24f4f2d": "颜色",
@@ -16202,7 +16192,8 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>"
+          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>",
+          "8ca01945f2": "分隔线"
         },
         "use": {
           "onboarding": {
@@ -19660,6 +19651,7 @@
           "openSettings": "打开产物设置",
           "sharing": "正在分享…",
           "sharePublicLink": "生成链接",
+          "shareAnyway": "仍要分享",
           "publishedDescription": "任何持有此链接的人都可以查看已分享的文件",
           "checkingLink": "正在检查是否已有链接…",
           "checkFailed": "无法检查是否已有链接",
@@ -20509,6 +20501,7 @@
         "shortenMessage": "请缩短或拆分后再发送",
         "optionRejected": "智能体未接受此设置",
         "goalsUnsupported": "此智能体不支持目标",
+        "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",
         "agentRefused": "智能体拒绝了此请求",
         "ownerUnproven": "此聊天之前的智能体可能仍在运行",
         "reopenChat": "请重新打开聊天以再次检查",
@@ -20771,7 +20764,16 @@
         "workedFor": "工作了 {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
-        "toggleDetails": "切换回合详情"
+        "toggleDetails": "切换回合详情",
+        "compacting": "正在压缩上下文…",
+        "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",
+        "rateLimitedRetryingAttempts": "已达到速率限制 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "已达到速率限制 · 正在重试",
+        "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
+        "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "服务器繁忙 · 正在重试"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -20916,7 +20918,8 @@
         "loading": "正在加载图片…",
         "loadFailed": "无法加载 {{name}}",
         "closedImageChanged": "由于图片已更改，预览已关闭。请打开缩略图以获取当前图片集",
-        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集"
+        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集",
+        "annotateUnavailable": "这张图片已不在屏幕上。请关闭预览后重新打开再添加标注。"
       },
       "launchPromptNotDelivered": "未送达 — 请检查终端",
       "taskList": {
@@ -20988,6 +20991,7 @@
         "autoReviewApproveHint": "{{agent}} 可以将这个操作原样重试一次，重试仍会经过其审查",
         "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
         "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+        "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“AI 提供商账户”中重新选择账户，再启动 agy。",
         "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
@@ -20995,7 +20999,11 @@
         "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。"
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
+        "compactionTokens": "{{before}} → {{after}} 个 token",
+        "compactionTokensBefore": "原 {{before}} 个 token",
+        "compactionTokensAfter": "现 {{after}} 个 token",
+        "idleCompaction": "空闲时已压缩上下文"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节"
@@ -21287,6 +21295,11 @@
         "action": "回溯到此处"
       },
       "visualUnavailable": "可视化不可用",
+      "visualImageNotFound": "找不到图片",
+      "visualImageNotAnImage": "不是图片文件",
+      "visualImageTooLarge": "图片太大",
+      "visualImageUnavailable": "图片不可用",
+      "visualShareImagesLeftOut": "部分图片无法放入分享的副本，将以占位符显示：{{names}}",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
       "promptSuggestion": {
@@ -21527,10 +21540,13 @@
       "settings": "聊天设置",
       "textAttachmentPreview": {
         "copiedContents": "已复制内容",
-        "textAttachment": "文本附件",
-        "byteSize": "{{size}} 字节",
         "copyContents": "复制内容",
         "saveFile": "保存文件",
+        "tooLargeToCopy": "文件过大，无法复制",
+        "moreActions": "更多操作",
+        "openInOrcaBrowser": "在 Orca 浏览器中打开",
+        "openInSystemBrowser": "在系统浏览器中打开",
+        "openInEditor": "在编辑器中打开",
         "copyTooLarge": "此文件过大，无法复制。请改为保存文件",
         "exportError": "无法导出附件。请重试",
         "unreadableReply": "无法读取附件响应。请重试",
@@ -22103,7 +22119,10 @@
         "gcloudProject": "项目 {{project}}",
         "otherWaysMenu": "其他登录方式…",
         "useGcloudLogin": "使用你的 gcloud 登录",
-        "otherWaysLabel": "其他登录方式"
+        "otherWaysLabel": "其他登录方式",
+        "useGateway": "使用已配置的网关",
+        "gatewayFound": "已为此主机上的 Antigravity 配置",
+        "askGateway": "改用已配置的 Antigravity 网关？"
       },
       "pairedServerAsk": {
         "always": "始终允许 {{server}}",
@@ -22185,7 +22204,63 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "notes": {
+        "add": "添加",
+        "addNote": "添加备注",
+        "annotate": "标注",
+        "annotateUnavailable": "无法在这张图片上绘制备注。",
+        "atTime": "{{time}} 处",
+        "clear": "清除",
+        "close": "关闭",
+        "closeEditor": "关闭编辑器",
+        "copied": "已复制为 PNG",
+        "copy": "复制图片",
+        "discard": "丢弃",
+        "discardNew": "丢弃备注 {{number}}",
+        "done": "完成",
+        "download": "下载",
+        "editNote": "编辑备注 {{number}}：{{text}}",
+        "emptyBox": "拖动以框选区域",
+        "emptyPin": "点击以标记位置",
+        "fit": "适应窗口",
+        "frameLimit": "每条消息最多包含 8 个视频帧。请先关闭以添加这些备注，或在已有备注的时间点添加此备注。",
+        "hide": "隐藏备注",
+        "hint": "点击添加标记，拖动框选区域",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "继续编辑",
+        "markLabel": "备注 {{number}}：{{text}}",
+        "markUnadded": "备注 {{number}}，尚未添加",
+        "mediaLabel": "媒体。点击标记位置，或拖动框选区域；按 Enter 在中心添加标记。",
+        "newNote": "新备注",
+        "notAdded": "备注 {{number}} 尚未添加。",
+        "notSaved": "你对备注 {{number}} 的修改尚未保存。",
+        "noteNumber": "备注 {{number}}",
+        "placeholder": "添加备注",
+        "remove": "移除",
+        "removeNote": "移除备注 {{number}}",
+        "removed_other": "已移除 {{count}} 条",
+        "save": "保存",
+        "showNotes_other": "显示备注（{{count}}）",
+        "stepBlocked": "关闭或清除备注后才能切换图片",
+        "title": "备注",
+        "undo": "撤销",
+        "zoom": "缩放",
+        "zoomIn": "放大",
+        "zoomOut": "缩小",
+        "annotateTooLarge": "这张图片太大，无法绘制备注（超过 3300 万像素）。",
+        "imageNotReady": "图片尚未准备好。",
+        "closeNoMessageBox": "没有可添加备注的消息框。",
+        "closeNoImages": "此聊天不接受图片。",
+        "closeEditingQueued": "请先完成队列中的编辑。",
+        "closeGoal": "设置目标时不能添加图片。",
+        "closeCommand": "消息框中有一条命令。",
+        "closeFailed": "无法添加标注后的图片。",
+        "closeTooLarge": "图片太大，无法绘制备注。",
+        "goneNotAdded": "{{name}} 的备注未添加。",
+        "closeAdds": "关闭时会添加到你的消息",
+        "closeAndAdd": "关闭并将备注添加到消息"
+      }
     },
     "tab": {
       "bar": {
@@ -22414,7 +22489,9 @@
           "gitListFailed": "Git 无法列出工作树",
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
-          "readyCount_other": "找到 {{count}} 个工作区"
+          "readyCount_other": "找到 {{count}} 个工作区",
+          "pairedServerDisconnected": "已配对的 Orca 服务器已断开连接",
+          "pairedScanStreamClosed": "工作区清理扫描流已关闭"
         },
         "presentation": {
           "gitlabMergeRequestNumber": "MR #{{value0}}",
@@ -22814,7 +22891,7 @@
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "代理",
         "usageLimitContinueTitle": "使用额度重置后自动继续聊天",
-        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off.”。适用于所有已知重置时间的聊天",
+        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off. Retry with the same models you were using, including for subagents.”。适用于所有已知重置时间的聊天",
         "usageLimitContinueSearchLimit": "使用额度",
         "usageLimitContinueSearchReset": "重置",
         "usageLimitContinueToggleLabel": "切换使用额度重置后自动继续聊天",
@@ -23595,6 +23672,7 @@
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
+      "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
       "worktreeCreateFailed": "创建工作树失败",
@@ -24181,6 +24259,38 @@
     },
     "claimedDownload": {
       "saved": "已保存到 {{place}}"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} 请求{{permission}}，已被 Orca 拒绝。",
+        "deniedFromThisPage": "此页面请求{{permission}}，已被 Orca 拒绝。",
+        "media": "访问摄像头或麦克风",
+        "pointerLock": "指针锁定",
+        "storageAccess": "在嵌入此页面时访问其自身的 Cookie 和存储空间",
+        "topLevelStorageAccess": "代表嵌入的网站访问 Cookie",
+        "geolocation": "获取你的位置信息",
+        "notifications": "发送通知",
+        "clipboardRead": "访问你的剪贴板",
+        "idleDetection": "检测你处于空闲状态的权限",
+        "displayCapture": "捕获你的屏幕的权限",
+        "windowManagement": "屏幕信息和多屏窗口排列权限",
+        "keyboardLock": "捕获键盘输入的权限",
+        "openExternal": "在 Orca 外部打开链接的权限",
+        "fileSystem": "访问你的文件或文件夹",
+        "hid": "访问已连接的人机接口设备 (HID)",
+        "usb": "访问 USB 设备",
+        "serial": "访问串行设备",
+        "midi": "访问你的 MIDI 设备",
+        "midiSysex": "访问系统独占 MIDI 消息",
+        "mediaKeySystem": "访问受保护的媒体播放",
+        "speakerSelection": "选择音频输出设备的权限"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} 已在你的默认浏览器中打开新窗口。",
+        "openedExternalFromSite": "某个网站已在你的默认浏览器中打开新窗口。",
+        "blockedFromOrigin": "{{origin}} 尝试打开 Orca 在此不支持的弹窗。",
+        "blockedFromSite": "某个网站尝试打开 Orca 在此不支持的弹窗。"
+      }
     }
   },
   "runtimeRpc": {
@@ -24242,10 +24352,38 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
+      "classicTitle": "试用极简卡片",
+      "v1Title": "了解极简卡片",
+      "minimalTitle": "自定义工作区卡片",
       "dismiss": "暂不",
+      "classicBody": "侧边栏正在预览极简卡片。你可以与经典样式对比，也可以选择每张卡片显示哪些信息。",
+      "v1Body": "侧边栏正在预览比 PR 优先样式更简洁的布局。你可以对比两种样式，也可以调整卡片显示的内容。",
+      "minimalBodyGit": "选择要在工作区卡片上显示的信息，例如代理状态、PR 或分支名称。",
+      "minimalBodyFolder": "选择要在工作区卡片上显示的信息，例如代理状态、文件夹路径、端口或笔记。",
+      "minimalBodyMixed": "选择要在工作区卡片上显示的信息，例如代理状态、PR 或路径。",
+      "showOnCards": "卡片上显示",
+      "elements": {
+        "agents": "代理状态",
+        "pr": "PR / MR",
+        "branch": "分支",
+        "folderPath": "文件夹路径",
+        "branchOrPath": "分支 / 路径",
+        "issues": "议题",
+        "ports": "端口",
+        "notes": "笔记"
+      },
       "switchLabel": "卡片样式",
-      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用 Minimal 卡片",
-      "saveFailedToast": "无法保存卡片样式。请重试"
+      "keepMinimal": "保留极简样式",
+      "keepClassic": "保留经典样式",
+      "keepPrFocused": "保留 PR 优先样式",
+      "gotIt": "知道了",
+      "laterToast": "你可以随时在“工作区选项 › 卡片样式”中试用极简卡片",
+      "minimalLaterToast": "你可以随时在“工作区选项 › 卡片显示”中自定义卡片",
+      "saveFailedToast": "无法保存卡片样式。请重试",
+      "keptTitleMinimal": "已启用极简卡片",
+      "keptTitleDisplay": "随时自定义卡片",
+      "keptBodyWithStyle": "你可以随时在这里更改卡片样式或显示内容。",
+      "keptBodyDisplayOnly": "在这里打开“卡片显示”，选择要显示的内容。"
     },
     "botsSplit": {
       "resize": "调整 bots 和项目区域的大小"
@@ -25130,6 +25268,8 @@
       "transcriptTooLarge": "有一个 {{label}} 会话过大，无法在会话历史中加载。请尝试直接在 {{label}} 中恢复该会话",
       "openCodeScannerUnavailable": "由于无法启动后台扫描器，已跳过 OpenCode 历史记录；应用仍可正常响应",
       "openCodeScanIncomplete": "OpenCode 历史记录扫描未完成：{{detail}}",
+      "orcaJournalScannerUnavailable": "由于无法启动扫描器，已跳过 Orca 聊天记录",
+      "orcaJournalScanIncomplete": "Orca 聊天记录扫描未完成：{{detail}}",
       "openCodeWslReaderPreparing": "正在准备 WSL SQLite 读取器。设置完成后请刷新 Vault",
       "openCodeWslReaderNotPrepared": "WSL SQLite 读取器尚未准备就绪。请刷新 Vault 以重试",
       "openCodeDatabaseBusy": "{{label}} 正在写入 {{name}}，因此已跳过其历史记录。下次刷新时会重新读取",
@@ -25382,7 +25522,9 @@
       "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
       "lastReadAgo": "上次读取 {{time}}",
       "notReadYet": "尚未读取",
-      "notReadYetHint": "此账号处于活跃状态时更新"
+      "notReadYetHint": "此账号处于活跃状态时更新",
+      "gateway": "已配置的网关",
+      "gatewayOption": "已配置的 Antigravity 网关"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
@@ -25782,6 +25924,7 @@
       "keepChildren": "保留子工作区",
       "forceReason": {
         "runningAgentSession": "仍有代理会话在运行，无法删除。",
+        "runningAgentSessionUnconfirmed": "无法确认所有代理会话都已关闭。",
         "unstoppedPty": "仍有终端进程在运行，无法删除。",
         "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
@@ -25918,7 +26061,6 @@
       "reviews": "评审",
       "tasks": "议题与任务",
       "openItem": "打开 {{label}}",
-      "open": "打开链接",
       "unlinkItem": "取消关联 {{label}}",
       "unlink": "取消与工作区的关联",
       "details": "工作区详情",
@@ -27285,7 +27427,10 @@
         "linearTeam": "{{count}} 个 Linear 团队",
         "people": "{{count}} 人",
         "linearProject_one": "一个 Linear 项目",
-        "linearProject_other": "{{count}} 个 Linear 项目"
+        "linearProject_other": "{{count}} 个 Linear 项目",
+        "githubAccount_other": "{{count}} 个 GitHub 账户",
+        "slackWorkspace_other": "{{count}} 个 Slack 工作区",
+        "linearWorkspace_other": "{{count}} 个 Linear 工作区"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
@@ -29138,7 +29283,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
-      "mentionPlaceholder": "随心输入，@ 提及 bots 或文件，/ 使用命令",
+      "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
       "mentionMissing": "此 bot 已不存在，此消息不会送达给它",
       "mentionStateTitle": "{{name}}：{{why}}",
@@ -31400,7 +31545,14 @@
     "caughtUp": "已全部处理",
     "caughtUpDetail": "等待你的代理、有待办任务的机器人以及已完成的工作会显示在这里。运行中的代理留在工作区卡片上。",
     "itemNeedsYou": "需要你",
+    "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
-    "toDo": "待办"
+    "toDo": "待办",
+    "rowCount_other": "{{count}} 项"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+    }
   }
 }

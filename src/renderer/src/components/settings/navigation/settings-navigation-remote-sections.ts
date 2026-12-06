@@ -3,6 +3,7 @@ import { getRepositoryGitHooksSearchEntries } from '@/components/settings/reposi
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
+import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
 import {
   getPluginsPaneSearchEntries,
   getPluginsSectionPresentation
@@ -10,6 +11,7 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
+import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
 import {
   getSettingsCheckoutsSearchEntry,
   groupSettingsCheckoutsByHost
@@ -71,7 +73,7 @@ export function buildRemoteSettingsSections(
             'Work on another machine from here.'
           ),
       icon: Server,
-      searchEntries: [runtimeEnvironmentsSearchEntry],
+      searchEntries: [runtimeEnvironmentsSearchEntry, ...getWslHostsSearchEntries()],
       group: 'remote'
     },
     ...(showDesktopOnlySettings && isMac
@@ -183,7 +185,7 @@ export function buildProjectSettingsSections(
       return owner
         ? [
             {
-              id: `group-${encodeURIComponent(owner.id)}`,
+              id: getSettingsGroupSectionId(owner.id),
               title: group.settingsLabel ?? group.name,
               description: owner.path,
               icon: SlidersHorizontal,

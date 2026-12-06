@@ -1,3 +1,6 @@
+import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
@@ -51,6 +54,7 @@ import {
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
+import { notifyRuntimeEnvironmentCatalogChanged } from '../catalog/runtime-environment-catalog-broadcast'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -84,6 +88,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
   )
+  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
+    listRelayedWslHosts(getUserDataPath())
+  )
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
       (environment) => !isGatedOffWslHost(environment)
@@ -103,6 +110,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
         pairingCode: withTestRelayReach(args.pairingCode)
       })
       clearRuntimeEnvironmentManualDisconnect(environment.id)
+      notifyRuntimeEnvironmentCatalogChanged()
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
@@ -111,6 +119,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
       if (result.ok) {
+        notifyRuntimeEnvironmentCatalogChanged()
         await publishVerifiedPairing(
           getUserDataPath(),
           result,
@@ -155,6 +164,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewStatus(args.selector, isHostWindowDocument(event))
+      }
+      const relayed = parseRelayedWslHostEnvironmentId(args.selector)
+      if (relayed) {
+        return await connectRelayedWslHost(getUserDataPath(), relayed, args.timeoutMs)
       }
       // An ended share answers as one, before its host is resolved (it no longer resolves).
       const ended = await sharedHostEndedAnswer(args.selector, 'status.get')
@@ -244,7 +257,8 @@ function registerPassiveCallHandler(
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> =>
       isTeammateViewSelector(args.selector)
         ? answerTeammateViewCall(args, isHostWindowDocument(event))
-        : // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+        : (relayedWslHostCall(getUserDataPath(), args) ??
+          // A shared agent's share answers first, before its host is resolved (an ended one isn't).
           answerSharedHostFirst(args.selector, args.method, args.params, (method, params) =>
             callFromWindow(
               getUserDataPath,
@@ -253,6 +267,6 @@ function registerPassiveCallHandler(
               settingsReader,
               readDesktopConnectorAccount
             )
-          )
+          ))
   )
 }

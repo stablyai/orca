@@ -7,6 +7,7 @@ import {
   type SlackCard
 } from '../../shared/connector-slack-card'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { refuseForwardedShell } from './slack-action-files'
@@ -93,7 +94,7 @@ export async function readBoundedStdin(
     }
     chunks.push(buf)
   }
-  return Buffer.concat(chunks, total).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks, total), 'stdin')
 }
 
 async function readBoundedFile(resolved: string, limit: InputLimit): Promise<string> {
@@ -124,7 +125,7 @@ async function readBoundedFile(resolved: string, limit: InputLimit): Promise<str
       }
       chunks.push(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead))
     }
-    return Buffer.concat(chunks, total).toString('utf8')
+    return decodeInputText(Buffer.concat(chunks, total), resolved)
   } catch (error) {
     if (error instanceof RuntimeClientError) {
       throw error

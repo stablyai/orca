@@ -91,7 +91,9 @@ export function nativeChatReceiptAnswers(
     })
   }
   const option = body.options.find((option) => option.id === selected)
-  return [{ key: 'answer', question: null, answer: option?.label ?? null }]
+  const { feedback } = body.resolution
+  const answer = option && feedback ? `${option.label} · ${feedback}` : (option?.label ?? null)
+  return [{ key: 'answer', question: null, answer }]
 }
 
 /** Null for an approval, which shows its title instead. */

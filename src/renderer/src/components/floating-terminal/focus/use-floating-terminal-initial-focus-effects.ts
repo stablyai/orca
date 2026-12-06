@@ -21,11 +21,6 @@ export function useFloatingTerminalInitialFocusEffects({
       return
     }
     focusTerminalTabSurface(activeTerminalId, null, {
-      // A pane menu can focus its group before its portaled content takes keyboard focus.
-      shouldFocus: () =>
-        !document.activeElement?.closest(
-          '[data-pane-actions-menu-trigger][data-state="open"],[data-slot="dropdown-menu-content"]'
-        ),
       onImeRefocusSkipped: (active) => reportFloatingFocus(active),
       refreshImeContext: true
     })
