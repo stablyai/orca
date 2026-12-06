@@ -31,6 +31,14 @@ export class RelayRecoveryFailureCount {
 
   // Why: one quick redial per streak; a desktop whose data link keeps missing
   // the attach deadline falls back to the known-offline wait.
+  /** Books what a failure was; true for the one quick redial a host-offline attach timeout gets. */
+  noteFailure(hostOffline: boolean, error: Error | null): boolean {
+    this.handoffs.noteFailure(hostOffline)
+    // HOST_OFFLINE is the relay's authoritative answer, whichever network the dial left on.
+    this.staleDial &&= !hostOffline
+    return hostOffline && this.claimAttachTimeoutRedial(error)
+  }
+
   claimAttachTimeoutRedial(error: Error | null): boolean {
     if (!isHostAttachTimeout(error) || this.attachTimeoutRedialSpent) {
       return false

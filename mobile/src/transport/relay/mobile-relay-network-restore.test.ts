@@ -8,8 +8,11 @@ import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/r
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { ConnectivityHandoffs, connectivityHandoffs } from '../connection/connectivity-handoff'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
+import { RELAY_HANDOFF_REDIAL_WINDOW_MS } from './relay-connectivity-handoff'
 
 const hostOffline = () => new RelayOuterError(4404)
+// The phone's own network failing a dial: no answer from the relay at all.
+const networkDrop = () => new RelayOuterError(1006)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
 const downLogical = {
   getState: () => 'disconnected',
@@ -28,12 +31,15 @@ function sameNetworkReported(type = 'cellular'): void {
 }
 
 /**
- * A host's controller whose retries really dial: a dial runs only when nothing defers it, and the
- * desktop is offline, so each dial fails with 4404. `inFlight` holds the next dial open.
+ * A host's controller whose retries really dial: a dial runs only when nothing defers it, and fails
+ * with `failure`. `hold()` keeps the next dial open until `failHeld()`. The host starts with an
+ * escalated streak: its next scheduled retry is about 30 s (network drops) or 60 s (desktop offline)
+ * away.
  */
-function host() {
+function host(failure: () => Error = networkDrop) {
   let dials = 0
   let inFlight = false
+  let holdNext = false
   const reconnect: RelayReconnectController = new RelayReconnectController(
     {
       now: Date.now,
@@ -46,27 +52,39 @@ function host() {
         return
       }
       dials += 1
-      reconnect.beginDial()
-      reconnect.registerFailure(hostOffline())
+      reconnect.failureCount.handoffs.beginDial()
+      if (holdNext) {
+        holdNext = false
+        inFlight = true
+        return
+      }
+      reconnect.registerFailure(failure())
     }
   )
-  // Settle the first dial and a long offline streak: retries are a minute apart.
   sameNetworkReported()
-  for (let i = 0; i < 5; i++) {
-    reconnect.beginDial()
-    reconnect.registerFailure(hostOffline())
+  for (let i = 0; i < 8; i++) {
+    reconnect.failureCount.handoffs.beginDial()
+    reconnect.registerFailure(failure())
   }
   return {
     reconnect,
     dials: () => dials,
-    hold: () => {
-      inFlight = true
-      reconnect.beginDial()
+    /** The next scheduled retry's dial stays open until `failHeld()`. */
+    holdNextDial: () => {
+      holdNext = true
     },
-    failHeld: (error: Error = hostOffline()) => {
+    inFlight: () => inFlight,
+    failHeld: (error: Error = failure()) => {
       inFlight = false
       reconnect.registerFailure(error)
     }
+  }
+}
+
+function handoff(reconnect: RelayReconnectController, type?: string, reports = 1): void {
+  networkComesBack(type)
+  for (let report = 0; report < reports; report++) {
+    reconnect.handleActiveNudge(downLogical, 'network-change')
   }
 }
 
@@ -74,11 +92,10 @@ describe('Relay recovery on a connectivity handoff', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('dials at once when the network comes back, despite a minute-long offline backoff', () => {
+  it('dials at once when the network comes back, ahead of an escalated backoff', () => {
     const { reconnect, dials } = host()
     expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
-    networkComesBack()
-    reconnect.handleActiveNudge(downLogical, 'network-change')
+    handoff(reconnect)
     expect(dials()).toBe(1)
   })
 
@@ -90,64 +107,89 @@ describe('Relay recovery on a connectivity handoff', () => {
     expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
   })
 
-  it('race 1: a dial in flight across the handoff does not swallow it; the new network dials once', () => {
-    const { reconnect, dials, hold, failHeld } = host()
-    vi.advanceTimersByTime(60_000)
-    const before = dials()
-    hold()
-    networkComesBack('wifi')
-    reconnect.handleActiveNudge(downLogical, 'network-change')
-    // The dial from the old network fails afterwards: it books no backoff and counts no failure.
-    failHeld()
-    expect(reconnect.getFailureCount()).toBe(0)
-    vi.advanceTimersByTime(0)
-    expect(dials() - before).toBe(1)
-    // That one dial failing books the ordinary short wait, not another immediate dial.
-    vi.advanceTimersByTime(4_000)
-    expect(dials() - before).toBe(1)
-  })
-
-  it('race 2: a resume that read the new network first is not followed by a second dial', () => {
-    const { reconnect, dials } = host()
-    networkComesBack()
-    // The resume nudge lands before the OS callback for the same handoff.
-    reconnect.handleActiveNudge(downLogical, 'app-resume')
-    expect(dials()).toBe(1)
-    reconnect.handleActiveNudge(downLogical, 'network-change')
-    expect(dials()).toBe(1)
+  it('keeps the ordinary backoff for a host whose last answer was HOST_OFFLINE', () => {
+    const { reconnect, dials } = host(hostOffline)
+    handoff(reconnect)
+    vi.advanceTimersByTime(15_000)
+    expect(dials()).toBe(0)
     expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
   })
 
-  it('race 3: five handoffs in two seconds, each reported three times, dial once per handoff', () => {
-    const { reconnect, dials } = host()
-    for (let flap = 0; flap < 5; flap++) {
-      networkComesBack(flap % 2 === 0 ? 'wifi' : 'cellular')
-      for (let report = 0; report < 3; report++) {
-        reconnect.handleActiveNudge(downLogical, 'network-change')
-      }
-      vi.advanceTimersByTime(400)
-    }
-    expect(dials()).toBe(5)
+  it('race 1: a dial in flight across the handoff does not swallow it; the new network dials once', () => {
+    const { reconnect, dials, holdNextDial, inFlight, failHeld } = host()
+    holdNextDial()
+    vi.advanceTimersByTime(40_000)
+    expect(inFlight()).toBe(true)
+    const before = dials()
+    const streak = reconnect.getFailureCount()
+    handoff(reconnect, 'wifi')
+    // The dial from the old network fails afterwards: it counts nothing and books no backoff.
+    failHeld()
+    expect(reconnect.getFailureCount()).toBe(streak)
+    vi.advanceTimersByTime(0)
+    expect(dials() - before).toBe(1)
+    // That one dial failing books the escalated wait again, not another immediate dial.
+    vi.advanceTimersByTime(9_000)
+    expect(dials() - before).toBe(1)
   })
 
-  it('race 4: a handoff under a credential gate keeps the gate and drops the escalated streak', () => {
+  it('an in-flight dial answered HOST_OFFLINE after the handoff gets no immediate redial', () => {
+    const { reconnect, dials, holdNextDial, inFlight, failHeld } = host()
+    holdNextDial()
+    vi.advanceTimersByTime(40_000)
+    expect(inFlight()).toBe(true)
+    const before = dials()
+    handoff(reconnect, 'wifi')
+    failHeld(hostOffline())
+    vi.advanceTimersByTime(4_000)
+    expect(dials() - before).toBe(0)
+  })
+
+  it('race 2: a resume that fires before the network callback in the same flap dials once', () => {
+    const { reconnect, dials } = host()
+    reconnect.handleActiveNudge(downLogical, 'app-resume')
+    expect(dials()).toBe(1)
+    // The OS callback for the same flap lands right after the resume's dial.
+    handoff(reconnect)
+    expect(dials()).toBe(1)
+  })
+
+  it('race 3: five handoffs in two seconds, each reported three times, collapse into one trailing dial', () => {
+    const { reconnect, dials } = host()
+    for (let flap = 0; flap < 5; flap++) {
+      handoff(reconnect, flap % 2 === 0 ? 'wifi' : 'cellular', 3)
+      vi.advanceTimersByTime(400)
+    }
+    expect(dials()).toBe(1)
+    vi.advanceTimersByTime(RELAY_HANDOFF_REDIAL_WINDOW_MS)
+    expect(dials()).toBe(2)
+  })
+
+  it('sustained flapping for 30 s gives a host at most four dials', () => {
+    const { reconnect, dials } = host()
+    for (let elapsed = 0; elapsed < 30_000; elapsed += 500) {
+      handoff(reconnect, elapsed % 1_000 === 0 ? 'wifi' : 'cellular', 2)
+      vi.advanceTimersByTime(500)
+    }
+    expect(dials()).toBeGreaterThanOrEqual(3)
+    expect(dials()).toBeLessThanOrEqual(4)
+  })
+
+  it('race 4: a handoff under a credential gate keeps the gate and dials nothing', () => {
     const { reconnect, dials } = host()
     reconnect.registerFailure(
       new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, true)
     )
     expect(reconnect.blocksUntilFreshCredential()).toBe(true)
-    networkComesBack()
-    reconnect.handleActiveNudge(downLogical, 'network-change')
+    handoff(reconnect)
     expect(reconnect.blocksUntilFreshCredential()).toBe(true)
-    expect(reconnect.getFailureCount()).toBe(0)
     expect(dials()).toBe(0)
   })
 
   it('never dials ahead of a director Retry-After, then dials once it passes', () => {
     const { reconnect, dials } = host()
     reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
-    networkComesBack()
-    reconnect.handleActiveNudge(downLogical, 'network-change')
+    handoff(reconnect)
     expect(dials()).toBe(0)
     expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
     vi.advanceTimersByTime(120_000)

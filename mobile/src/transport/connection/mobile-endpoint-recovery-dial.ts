@@ -148,7 +148,7 @@ export async function executeRelayRecoveryDial(args: {
     }
   }
   args.logical.setRecoveryPath('relay', args.relayReconnect.getFailureCount())
-  args.relayReconnect.beginDial()
+  args.relayReconnect.failureCount.handoffs.beginDial()
   const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
   if (dialed.outcome === 'established') {
     return {
