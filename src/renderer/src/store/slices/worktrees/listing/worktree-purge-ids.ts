@@ -1,3 +1,4 @@
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { AppState } from '../../../types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -5,8 +6,12 @@ import {
   getRepoIdFromWorktreeId,
   repoCatalogCoversWorktree
 } from '../../../../../../shared/worktree/id'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -63,5 +68,24 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   for (const worktree of detected.worktrees) {
     detectedIds.add(worktree.id)
   }
-  return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter((id) => !detectedIds.has(id))
+  const knownIds = new Set(getKnownWorktreeIdsForPurge(state, repoId, hostId))
+  const repo = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
+  if (
+    detected.source === 'git' &&
+    parseExecutionHostId(hostId)?.kind === 'runtime' &&
+    repo &&
+    !isFolderRepo(repo)
+  ) {
+    // A removed remote worktree can survive exclusively in the restored session.
+    for (const [key, owner] of ownWorkspaceEntries(
+      state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
+    )) {
+      const scope = parseWorkspaceKey(key)
+      const id = scope?.type === 'worktree' ? scope.worktreeId : key
+      if (owner === hostId && scope?.type !== 'folder' && getRepoIdFromWorktreeId(id) === repoId) {
+        knownIds.add(id)
+      }
+    }
+  }
+  return [...knownIds].filter((id) => !detectedIds.has(id))
 }
