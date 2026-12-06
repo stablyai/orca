@@ -62,6 +62,7 @@ export function drawHostBotGroupEntry(
     activity: {
       asleep: Boolean(input.offline),
       needsYou: !input.offline && botStatusNeedsAttention(getWorktreeDotStatus(input.homeRow)),
+      working: dot === 'working',
       activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
     }
   }

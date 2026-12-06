@@ -11,6 +11,7 @@ import {
 import { compactAgentStatusLine } from '../../../src/shared/agent-status/presentation/agent-compact-status'
 import { resolveProgramStatusPresentation } from '../../../src/shared/program-status/presentation'
 import { botNeedsYouCount } from '../../../src/shared/bots/bot-now'
+import { botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import type { BotGroup } from '../../../src/shared/bots/bot-group-schema'
 import { botGroupRowLine } from '../../../src/shared/bots/bot-sidebar-entries'
 import {
@@ -153,4 +154,15 @@ export function mobileBotGroupLine(
         }),
         at: null
       }
+}
+
+// Nothing live, asking or unread (a down host shows none), and not open.
+export function hostBotListingAsleep(
+  offline: string | undefined,
+  preview: Parameters<typeof botPreviewSignal>[0],
+  line: { itemsNeedingYou?: unknown },
+  rows: readonly { row: { isActive?: boolean } }[]
+): boolean {
+  const idle = botPreviewSignal(preview) === null && !line.itemsNeedingYou
+  return (Boolean(offline) || idle) && !rows.some((row) => row.row.isActive)
 }

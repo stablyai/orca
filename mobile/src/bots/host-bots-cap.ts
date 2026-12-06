@@ -1,7 +1,5 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
-import { visibleWithOverflow } from '../../../src/shared/list-overflow'
 import type { DrawnBotEntry } from './host-bot-entries'
-import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** How many bots or groups the phone's Bots list shows before "Show more", so workspaces start on screen one. */
 export const HOST_BOTS_SHOWN = 3
@@ -12,21 +10,25 @@ export type HostBotsCap = {
   hidden: number
 }
 
+type BotEntryRows = { entry: DrawnBotEntry; items: WorkspaceListItem[] }
+
 /** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
-  entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
-  now: number
+  entries: readonly BotEntryRows[],
+  keepRecentPrefix: boolean
 ): HostBotsCap | null {
-  const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
-    entries,
-    HOST_BOTS_SHOWN,
-    ({ entry, items }) =>
-      entry.activity.needsYou ||
-      (entry.preview !== undefined &&
-        mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
-      entry.live ||
-      items.some((item) => item.row.isActive === true)
-  )
+  if (entries.length <= HOST_BOTS_SHOWN) {
+    return null
+  }
+  const keeps = ({ entry, items }: BotEntryRows, index: number) =>
+    index < HOST_BOTS_SHOWN ||
+    entry.activity.needsYou ||
+    entry.live ||
+    items.some((item) => item.row.isActive === true)
+  // Keep the newer rows above any live exception that needs to stay visible.
+  const lastKept = keepRecentPrefix ? entries.findLastIndex(keeps) : -1
+  const kept = keepRecentPrefix ? entries.slice(0, lastKept + 1) : entries.filter(keeps)
+  const hidden = entries.length - kept.length
   if (hidden === 0) {
     return null
   }

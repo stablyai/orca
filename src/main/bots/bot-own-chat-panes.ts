@@ -39,6 +39,8 @@ export type BotOwnWork = {
   chats: Record<string, BotRowLineChat[]>
   /** Agent id to its work that is someone else's; an agent with none is absent. */
   othersWork: Record<string, BotOthersWork>
+  /** Agent id to the latest non-empty chat activity timestamp (ms) of the reader's chats. */
+  lastChatActivityAt: Record<string, number>
 }
 
 type Built = { bot: Bot; inputs: BotChatInputs; build: BotChatBaseBuild }
@@ -57,7 +59,7 @@ export async function readBotOwnWork(
   const named = botIds ? new Set(botIds) : null
   const bots = host.bots().filter((bot) => !named || named.has(bot.id))
   if (bots.length === 0) {
-    return { chats: {}, othersWork: {} }
+    return { chats: {}, othersWork: {}, lastChatActivityAt: {} }
   }
   const built: Built[] = bots.map((bot) => {
     const inputs = readBotChatInputs(host, bot)
@@ -96,7 +98,15 @@ export async function readBotOwnWork(
   const ownsChat = (chat: { chatId: string }): boolean =>
     !ownership || isWorkOf(people?.chats.get(chat.chatId) ?? 'owner', ownership.reader)
   const chats: Record<string, BotRowLineChat[]> = {}
+  const lastChatActivityAt: Record<string, number> = {}
   for (const { bot, inputs, build } of built) {
+    let latest = 0
+    for (const chat of build.chats.values()) {
+      if (!chat.empty && ownsChat(chat)) {
+        latest = Math.max(latest, chat.lastActiveAt)
+      }
+    }
+    lastChatActivityAt[bot.id] = latest
     const own = store
       ? await ownSideChats(host, store, db, inputs, build, ownership?.reader ?? 'owner', ownsChat)
       : []
@@ -106,7 +116,7 @@ export async function readBotOwnWork(
   }
   const othersWork =
     ownership && people ? readOthersWork(bots, built, live, workers, people, ownership.reader) : {}
-  return { chats, othersWork }
+  return { chats, othersWork, lastChatActivityAt }
 }
 
 async function ownSideChats(

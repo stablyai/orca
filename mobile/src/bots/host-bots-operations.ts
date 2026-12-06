@@ -217,7 +217,8 @@ export const botOwnChatsRead = bindDeferredRpcOperation(
       z.looseObject({
         chats: z.record(z.string(), salvagingArray(botOwnChatSchema)),
         // Other people's work, which the status leaves out; absent from an older host.
-        othersWork: z.record(z.string(), botOthersWorkSchema).optional().catch(undefined)
+        othersWork: z.record(z.string(), botOthersWorkSchema).optional().catch(undefined),
+        lastChatActivityAt: salvagingRecord(z.number()).optional().catch(undefined)
       })
     )
   })

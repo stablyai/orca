@@ -76,6 +76,7 @@ type ArrangedEntry =
 export type BotSidebarEntryActivity = {
   /** It or one of its workers waits on the owner. */
   needsYou: boolean
+  working?: boolean
   /** Its newest activity, ms; 0 when never active. */
   activityAt: number
   /** Nothing of it or its workers runs, waits on the owner, or is unread, and none is open. */
@@ -125,13 +126,14 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       .map(({ entry }) => entry)
   }
   const ranked = shown.map((entry, index) => {
-    const { needsYou, activityAt } = activity(entry)
-    return { entry, index, needsYou, activityAt: botSidebarEntryRecency(entry, activityAt) }
+    const { needsYou, working, activityAt } = activity(entry)
+    const tier = needsYou ? 2 : working ? 1 : 0
+    return { entry, index, tier, activityAt: botSidebarEntryRecency(entry, activityAt) }
   })
   return ranked
     .sort(
       (left, right) =>
-        (view.sortBy === 'smart' ? Number(right.needsYou) - Number(left.needsYou) : 0) ||
+        (view.sortBy === 'smart' ? right.tier - left.tier : 0) ||
         right.activityAt - left.activityAt ||
         left.index - right.index
     )

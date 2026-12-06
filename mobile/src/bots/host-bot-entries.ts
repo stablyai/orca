@@ -2,11 +2,11 @@ import {
   botPreviewFacts,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotAsleep } from './host-bot-asleep'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
@@ -42,15 +42,17 @@ import {
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
-import { readersRows } from './mobile-bot-row-line'
+import { mobileBotRowNeedsYou, readersRows } from './mobile-bot-row-line'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import { hostBotListingActivityAt, hostBotListingEntryActivity } from './host-bot-listing-activity'
 
 export type HostBotSectionInputs = {
+  sortBy?: WorkspaceSortBy
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
@@ -141,10 +143,10 @@ export function drawHostBotEntries(
   hostRows: readonly Worktree[],
   inputs: HostBotSectionInputs,
   lineageOf: ReturnType<typeof lazyHostBotLineage>,
-  hosts: BotHostNames
+  hosts: BotHostNames,
+  now: number
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
-  const shown = inputs.drawRow
-  const { hostId } = listing
+  const { hostId, offline } = listing
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
@@ -164,13 +166,11 @@ export function drawHostBotEntries(
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
-  const offline = listing.offline
+  // A server bot says where it runs; a down one says the host's word in place of its own.
   const host =
     hostId === LOCAL_EXECUTION_HOST_ID
       ? undefined
       : { id: hostId, label: listing.hostLabel, ...(offline ? { word: offline } : {}) }
-  const activityAt = (rows: readonly Worktree[]): number =>
-    Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
   for (const entry of entries) {
     const { home } = entry
     listed.add(identity(home.row))
@@ -183,12 +183,12 @@ export function drawHostBotEntries(
             hostId: groupHostId,
             hostLabel: listing.hostLabel,
             offline,
-            drawnHome: shown(home.row),
+            drawnHome: inputs.drawRow(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
             bots: botsById,
             agentByPaneKey,
             homeRow: home.row,
-            homeActivityAt: activityAt([home.row])
+            homeActivityAt: hostBotListingActivityAt([home.row])
           })
         )
       }
@@ -201,7 +201,7 @@ export function drawHostBotEntries(
       listing,
       homeRow: home.row,
       lineage: lineageOf(),
-      drawRow: shown,
+      drawRow: inputs.drawRow,
       paused: bot.paused,
       ...(othersWork ? { others: othersWork } : {})
     })
@@ -234,7 +234,7 @@ export function drawHostBotEntries(
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
     // A down host's last read is not live: no dot, no fold status.
     const dot: BotRowStatus = offline ? 'inactive' : foldBotStatus(own, bot.paused)
-    const drawnHome = shown(home.row)
+    const drawnHome = inputs.drawRow(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
     // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
@@ -314,6 +314,8 @@ export function drawHostBotEntries(
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
+    const latestChat = listing.lastChatActivityAt?.[bot.id] ?? 0
+    const asking = mobileBotRowNeedsYou(botFacts.line, home.row.agents ?? [], now) > 0
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
@@ -333,12 +335,8 @@ export function drawHostBotEntries(
         // A down host's bots carry no live mark.
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
-      activity: {
-        asleep: hostBotAsleep(preview, botFacts.line, offline, [drawnHome, ...lines]),
-        needsYou: preview.attention === true,
-        // Other people's work never moves it up the list.
-        activityAt: activityAt([home.row, ...statusWorkers])
-      }
+      // prettier-ignore
+      activity: hostBotListingEntryActivity(offline, preview, botFacts.line, [drawnHome, ...lines], asking, status, latestChat, [home.row, ...statusWorkers])
     })
   }
   return { drawn, listed, total: entries.length }

@@ -35,7 +35,11 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
 import type { BotsChangeScope } from '../worktree/execution-hosts/host-worktree-refresh'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import { hostBotSortBy } from '../bots/host-bot-sections'
 
 export type HostScreenProps = {
   embedded?: boolean
@@ -207,6 +211,10 @@ export function useHostScreenController({
     activeFilterCount,
     activeWorktreeScroll,
     bots,
+    botSortBy: hostBotSortBy(
+      bots.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID),
+      state.view.sortBy
+    ),
     catalog,
     collapsedGroups,
     feed,
