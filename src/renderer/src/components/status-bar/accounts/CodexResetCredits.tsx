@@ -13,7 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
-import { rowActionStopProps } from '../usage/UsageRefreshButton'
+import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
 
 export function CodexResetActionButton({
   resetCreditCount,
@@ -48,14 +48,13 @@ export function CodexResetActionButton({
         'Uses 1 of {{count}} reset credits',
         { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
       )
-  const stopProps = rowActionStopProps(stopRowEvents)
   const button = (
     <Button
       type="button"
       variant="outline"
       size="xs"
       disabled={disabled || isRedeemingReset}
-      onKeyDown={stopProps.onKeyDown}
+      onKeyDown={stopRowKeyDown(stopRowEvents)}
       onClick={(event) => {
         if (stopRowEvents) {
           event.preventDefault()
@@ -70,22 +69,13 @@ export function CodexResetActionButton({
       {label}
     </Button>
   )
-  const wrappedButton = stopRowEvents ? (
-    <span
-      className="inline-flex shrink-0"
-      onPointerDown={stopProps.onPointerDown}
-      onPointerUp={stopProps.onPointerUp}
-      onClick={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-      }}
-    >
-      {button}
-    </span>
+  const trigger = wrapTrigger ? (
+    wrapTrigger(button)
+  ) : stopRowEvents ? (
+    <RowActionGuard enabled>{button}</RowActionGuard>
   ) : (
     button
   )
-  const trigger = wrapTrigger ? wrapTrigger(button) : wrappedButton
   if (isRedeemingReset) {
     return <>{trigger}</>
   }

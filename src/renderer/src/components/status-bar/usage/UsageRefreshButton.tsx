@@ -13,23 +13,52 @@ import { canRefreshProviderUsage } from './usage-row-actions'
 
 type ProviderId = ProviderRateLimits['provider']
 
-export function rowActionStopProps(enabled: boolean): {
-  onPointerDown?: React.PointerEventHandler
-  onPointerUp?: React.PointerEventHandler
-  onKeyDown?: React.KeyboardEventHandler
-} {
+export function stopRowKeyDown(enabled: boolean): React.KeyboardEventHandler | undefined {
   if (!enabled) {
-    return {}
+    return undefined
   }
-  return {
-    onPointerDown: (event) => event.stopPropagation(),
-    onPointerUp: (event) => event.stopPropagation(),
-    onKeyDown: (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.stopPropagation()
-      }
+  return (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.stopPropagation()
     }
   }
+}
+
+export function RowActionGuard({
+  enabled,
+  children,
+  onPointerDown,
+  onPointerUp,
+  onClick,
+  ...props
+}: React.ComponentProps<'span'> & { enabled: boolean }): React.JSX.Element {
+  return (
+    <span
+      {...props}
+      className="inline-flex shrink-0"
+      onPointerDown={(event) => {
+        if (enabled) {
+          event.stopPropagation()
+        }
+        onPointerDown?.(event)
+      }}
+      onPointerUp={(event) => {
+        if (enabled) {
+          event.stopPropagation()
+        }
+        onPointerUp?.(event)
+      }}
+      onClick={(event) => {
+        if (enabled) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        onClick?.(event)
+      }}
+    >
+      {children}
+    </span>
+  )
 }
 
 export function useProviderUsageRefresh({
@@ -116,23 +145,10 @@ export function UsageRefreshButton({
   const tooltip = isRefreshing
     ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
     : label
-  const stopProps = rowActionStopProps(stopRowEvents)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          className="inline-flex shrink-0"
-          onPointerDown={stopProps.onPointerDown}
-          onPointerUp={stopProps.onPointerUp}
-          onClick={
-            stopRowEvents
-              ? (event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                }
-              : undefined
-          }
-        >
+        <RowActionGuard enabled={stopRowEvents}>
           <Button
             type="button"
             variant="ghost-muted"
@@ -140,7 +156,7 @@ export function UsageRefreshButton({
             className="size-5"
             disabled={isRefreshing}
             aria-label={label}
-            onKeyDown={stopProps.onKeyDown}
+            onKeyDown={stopRowKeyDown(stopRowEvents)}
             onClick={(event) => {
               if (stopRowEvents) {
                 event.preventDefault()
@@ -153,7 +169,7 @@ export function UsageRefreshButton({
               className={cn('size-3', isRefreshing && 'animate-spin motion-reduce:animate-none')}
             />
           </Button>
-        </span>
+        </RowActionGuard>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
         {tooltip}
