@@ -79,6 +79,15 @@ export function initializeFeishuInbox(db: Database.Database): void {
   if (!columns.some((c) => c.name === 'created_at')) {
     db.exec('ALTER TABLE inbox ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0')
   }
+  if (!columns.some((c) => c.name === 'reaction_id')) {
+    db.exec('ALTER TABLE inbox ADD COLUMN reaction_id TEXT')
+  }
+  if (!columns.some((c) => c.name === 'reaction_state')) {
+    db.exec("ALTER TABLE inbox ADD COLUMN reaction_state TEXT NOT NULL DEFAULT 'none'")
+  }
+  if (!columns.some((c) => c.name === 'reaction_at')) {
+    db.exec('ALTER TABLE inbox ADD COLUMN reaction_at INTEGER NOT NULL DEFAULT 0')
+  }
   if (
     !db
       .prepare('PRAGMA table_info(group_topics)')
@@ -94,6 +103,9 @@ export function initializeFeishuInbox(db: Database.Database): void {
   )
   db.exec('CREATE INDEX IF NOT EXISTS aged_feishu_messages ON inbox(created_at)')
   db.exec('CREATE INDEX IF NOT EXISTS idle_feishu_topics ON group_topics(last_seen_at)')
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS active_feishu_reactions ON inbox(account,reaction_at) WHERE reaction_state IN ('adding','added')"
+  )
   const refusalKeys = db
     .prepare('PRAGMA table_info(refusals)')
     .all()

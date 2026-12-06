@@ -37,7 +37,7 @@ export function BotFeishuPairingFields({
       <p className="text-xs text-muted-foreground">
         {t(
           'bots.feishu.awaitingPairHelp',
-          'In the Feishu developer console, grant these permissions under App identity (tenant): im:message, im:message.p2p_msg:readonly, im:message.group_at_msg:readonly, im:message:send_as_bot, and im:resource (images and files). Then set Receive message (im.message.receive_v1) to receive events through a long connection, publish the app, and note that admin approval may take a while.'
+          'In the Feishu developer console, grant these permissions under App identity (tenant): im:message, im:message.p2p_msg:readonly, im:message.group_at_msg:readonly, im:message:send_as_bot, im:resource (images and files), im:message.reactions:write_only and im:message.reactions:read (message reactions). Then set Receive message (im.message.receive_v1) to receive events through a long connection, publish the app, and note that admin approval may take a while.'
         )}
       </p>
       <div className="flex flex-wrap gap-2">

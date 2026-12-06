@@ -278,3 +278,46 @@ it('accepts a new group topic after one capacity slot is released', async () => 
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
+
+it('does not add a receipt reaction after its group sender is removed in flight', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-reaction-rule-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [initial] = inbox.bindings('scope')
+    expect(inbox.accept(initial, groupMessage)).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_group')
+
+    inbox.updateRules(added.account, [], { chatIds: ['oc_group'], senders: [] })
+    const [current] = inbox.bindings('scope')
+    const addReaction = vi.fn(async () => 'reaction_1')
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(
+          () => null,
+          async () => ({ initial: { outcome: 'accepted' as const } })
+        ),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test only reads the reaction seam.
+        { addReaction } as unknown as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        current,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('accepted')
+    expect(addReaction).not.toHaveBeenCalled()
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/bots/feishu-local'
 import type { FeishuProfile } from './feishu-cli'
 import { binding, type Binding } from './feishu-binding'
+import { FeishuDmRoute } from './feishu-message'
 import { readFeishuDmAllowlist, readFeishuGroupPolicy } from './feishu-policy'
 import { FEISHU_MAX_REFUSALS_PER_ACCOUNT, FEISHU_RECORD_MAX_AGE_MS } from './feishu-resource-limits'
 
@@ -136,4 +137,26 @@ export function recordFeishuRefusal(
 
 export function clearFeishuRefusal(db: Database.Database, account: string): void {
   db.prepare('DELETE FROM refusals WHERE account=?').run(account)
+}
+
+export function claimLegacyFeishuDm(
+  db: Database.Database,
+  account: string,
+  mid: string,
+  chatId: string,
+  sender: string
+): FeishuDmRoute {
+  const existing = db
+    .prepare('SELECT dm_route FROM inbox WHERE account=? AND mid=?')
+    .get(account, mid)?.dm_route
+  if (typeof existing === 'string') {
+    return FeishuDmRoute.parse(JSON.parse(existing))
+  }
+  const route = FeishuDmRoute.parse({ chatId, sender })
+  db.prepare('UPDATE inbox SET dm_route=? WHERE account=? AND mid=? AND dm_route IS NULL').run(
+    JSON.stringify(route),
+    account,
+    mid
+  )
+  return route
 }

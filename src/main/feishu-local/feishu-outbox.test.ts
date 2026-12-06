@@ -8,14 +8,25 @@ import { dmKey, groupKey, type Binding } from './feishu-binding'
 import type { FeishuGroupMessage } from './feishu-message'
 import { acknowledgeFeishuMessage } from './feishu-replies'
 import type { FeishuTransport } from './feishu-transport'
-import { FeishuReplyTargetGone, FeishuUploadPermissionError } from './feishu-transport'
+import {
+  FeishuReactionRequestError,
+  FeishuReplyTargetGone,
+  FeishuUploadPermissionError
+} from './feishu-transport'
 import { drainFeishuOutbox } from './feishu-outbox'
+import { FEISHU_ACK_REACTION } from './feishu-reactions'
 import { feishuStore, type FeishuStore } from './feishu-store-ops'
 
 let client: BotsDbWorkerClient, inbox: FeishuStore, binding: Binding
 let owed: JournalConnectorReplyRow[]
 const changed = vi.fn()
 const api = { reply: vi.fn<FeishuTransport['reply']>(), upload: vi.fn<FeishuTransport['upload']>() }
+const reactionApi = {
+  reply: vi.fn<FeishuTransport['reply']>(),
+  upload: vi.fn<FeishuTransport['upload']>(),
+  addReaction: vi.fn<NonNullable<FeishuTransport['addReaction']>>(),
+  removeReaction: vi.fn<NonNullable<FeishuTransport['removeReaction']>>()
+}
 beforeEach(async () => {
   client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   inbox = feishuStore(client, ':memory:')
@@ -37,6 +48,10 @@ beforeEach(async () => {
   ;[binding] = await inbox.bindings('scope')
   api.reply.mockReset().mockResolvedValue(undefined)
   api.upload.mockReset().mockResolvedValue('file_fixture')
+  reactionApi.reply.mockReset().mockResolvedValue(undefined)
+  reactionApi.upload.mockReset().mockResolvedValue('file_fixture')
+  reactionApi.addReaction.mockReset().mockResolvedValue('reaction_1')
+  reactionApi.removeReaction.mockReset().mockResolvedValue(undefined)
   owed = []
   changed.mockClear()
 })
@@ -67,9 +82,13 @@ async function admit(mid: string, outcome: 'answered' | 'no_answer' | 'failed' =
     fill: { outcome, answerDeliveryId: mid, filledAt: 1 }
   })
 }
-const drain = (beforeSettle: (mid: string) => void = () => {}, activeBinding = binding) =>
+const drain = (
+  beforeSettle: (mid: string) => void = () => {},
+  activeBinding = binding,
+  transport = api
+) =>
   drainFeishuOutbox(
-    api,
+    transport,
     {
       readOwed: async (_, after, limit) =>
         owed.filter((r) => after === null || r.deliveryId > after).slice(0, limit),
@@ -86,6 +105,110 @@ const drain = (beforeSettle: (mid: string) => void = () => {}, activeBinding = b
     () => true,
     changed
   )
+
+it('adds the OnIt reaction once and removes it only after the final reply', async () => {
+  await admit('om_reaction')
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  expect(reactionApi.addReaction).toHaveBeenCalledOnce()
+  expect(reactionApi.addReaction).toHaveBeenCalledWith('om_reaction', FEISHU_ACK_REACTION)
+  await drain(undefined, binding, reactionApi)
+  expect(reactionApi.reply).toHaveBeenCalledOnce()
+  expect(reactionApi.removeReaction).toHaveBeenCalledWith('om_reaction', 'reaction_1')
+  expect(reactionApi.addReaction.mock.invocationCallOrder[0]).toBeLessThan(
+    reactionApi.reply.mock.invocationCallOrder[0]
+  )
+  expect(reactionApi.reply.mock.invocationCallOrder[0]).toBeLessThan(
+    reactionApi.removeReaction.mock.invocationCallOrder[0]
+  )
+})
+
+it('falls back to one text acknowledgement after a definite reaction failure', async () => {
+  await admit('om_reaction_failed')
+  reactionApi.addReaction.mockRejectedValueOnce(
+    new FeishuReactionRequestError('no reaction permission', true)
+  )
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction_failed',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  expect(reactionApi.reply).toHaveBeenCalledOnce()
+  await drain(undefined, binding, reactionApi)
+  expect(reactionApi.reply).toHaveBeenCalledTimes(2)
+  expect(reactionApi.removeReaction).not.toHaveBeenCalled()
+})
+
+it('keeps an uncertain reaction result for list cleanup', async () => {
+  await admit('om_reaction_uncertain')
+  reactionApi.addReaction.mockRejectedValueOnce(new Error('request timed out'))
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction_uncertain',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  expect(reactionApi.reply).not.toHaveBeenCalled()
+  await drain(undefined, binding, reactionApi)
+  expect(reactionApi.removeReaction).toHaveBeenCalledWith('om_reaction_uncertain', undefined)
+})
+
+it('removes the receipt reaction after every part of a split final reply', async () => {
+  await admit('om_reaction_parts')
+  owed[0].fill = { ...owed[0].fill!, prose: 'x'.repeat(9000) }
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction_parts',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  await drain(undefined, binding, reactionApi)
+  expect(reactionApi.reply).toHaveBeenCalledTimes(3)
+  const lastReply = reactionApi.reply.mock.invocationCallOrder.at(-1)!
+  expect(reactionApi.removeReaction.mock.invocationCallOrder[0]).toBeGreaterThan(lastReply)
+})
+
+it('removes the receipt reaction when the final reply window has expired', async () => {
+  await admit('om_reaction_expired')
+  await acknowledgeFeishuMessage(
+    reactionApi,
+    inbox,
+    binding,
+    'om_reaction_expired',
+    AbortSignal.timeout(1_000),
+    () => true
+  )
+  await inbox.postWindowStart(binding.account, 'om_reaction_expired', 1)
+  vi.spyOn(Date, 'now').mockReturnValue(60 * 60_000)
+  await drain(undefined, binding, reactionApi)
+  expect(reactionApi.reply).not.toHaveBeenCalled()
+  expect(reactionApi.removeReaction).toHaveBeenCalledWith('om_reaction_expired', 'reaction_1')
+  expect(await inbox.replyState(binding.account, 'om_reaction_expired')).toMatchObject({
+    done: true,
+    review: true
+  })
+})
 
 it('settles a group message independently and releases only its topic queue', async () => {
   const first: FeishuGroupMessage = {

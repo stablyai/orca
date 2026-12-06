@@ -4,6 +4,7 @@ import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
 import type { FeishuGroupRoute } from './feishu-message'
 import type { FeishuReply, FeishuReplyThread, FeishuTransport } from './feishu-transport'
+import { addFeishuAckReaction } from './feishu-reactions'
 export async function replyFeishu(
   api: Pick<FeishuTransport, 'reply'>,
   account: string,
@@ -36,7 +37,7 @@ export function finalFeishuMessage(text: string): { type: 'post' | 'text'; conte
 }
 /** Progress is best effort: reserve once before posting so a lost receipt cannot repeat the notice. */
 export async function acknowledgeFeishuMessage(
-  api: Pick<FeishuTransport, 'reply'>,
+  api: Pick<FeishuTransport, 'reply' | 'addReaction'>,
   inbox: FeishuStore,
   b: Binding,
   mid: string,
@@ -45,13 +46,38 @@ export async function acknowledgeFeishuMessage(
   group?: FeishuGroupRoute
 ): Promise<void> {
   const chat = group?.chatId ?? b.chat
-  if (
-    !chat ||
-    signal.aborted ||
-    !active() ||
-    !(await inbox.takeProgress(b.account, mid)) ||
-    !active()
-  ) {
+  if (!chat || signal.aborted || !active()) {
+    return
+  }
+  if (api.addReaction) {
+    const result = await addFeishuAckReaction(api, inbox, b.account, mid, signal, active)
+    if (result === 'definitive-failed' && !signal.aborted && active()) {
+      await replyFeishu(
+        api,
+        b.account,
+        mid,
+        chat,
+        {
+          type: 'text',
+          content: {
+            text: group
+              ? translateMain(
+                  'bots.feishu.reactionFallbackGroup',
+                  'Received in Orca. I’ll reply to this message when it’s done.'
+                )
+              : translateMain(
+                  'bots.feishu.reactionFallbackDm',
+                  'Received in Orca. I’m working on this.'
+                )
+          }
+        },
+        'progress',
+        group
+      ).catch(() => {})
+    }
+    return
+  }
+  if (!(await inbox.takeProgress(b.account, mid)) || !active()) {
     return
   }
   await replyFeishu(
@@ -65,9 +91,12 @@ export async function acknowledgeFeishuMessage(
         text: group
           ? translateMain(
               'bots.feishu.receiptGroup',
-              'Received in Orca. I’ll reply to this message when it’s done.'
+              'CLI connection: received in Orca. I’ll reply to this message when it’s done.'
             )
-          : translateMain('bots.feishu.receiptDm', 'Received in Orca. I’m working on this.')
+          : translateMain(
+              'bots.feishu.receiptDm',
+              'CLI connection: received in Orca. I’m working on this.'
+            )
       }
     },
     'progress',

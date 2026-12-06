@@ -1,13 +1,18 @@
-import type { FeishuConnection } from './feishu-connection'
 import type { FeishuStore } from './feishu-store-ops'
+
+type RemovalConnection = {
+  binding: { account: string }
+  clearReactions(): Promise<void>
+  stop(): Promise<void>
+}
 
 type RemovalContext = {
   opening: Promise<void>
   stopping: () => boolean
-  active: Map<string, FeishuConnection>
+  active: Map<string, RemovalConnection>
   retiring: Map<string, Promise<void>>
   failedRemovals: Set<string>
-  inbox: FeishuStore
+  inbox: Pick<FeishuStore, 'remove'>
   scope: string
   notify: (bot: string) => void
 }
@@ -25,7 +30,8 @@ export async function removeFeishuLocal(context: RemovalContext, bot: string): P
     return
   }
   const removal = connection
-    .stop()
+    .clearReactions()
+    .then(() => connection.stop())
     .then(async () => {
       await context.inbox.remove(context.scope, bot, connection.binding.account)
       context.failedRemovals.delete(bot)

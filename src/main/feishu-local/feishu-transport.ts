@@ -11,6 +11,8 @@ export type FeishuTransport = {
   original(mid: string): Promise<unknown>
   download(mid: string, key: string, kind: 'image' | 'file', limit: number): Promise<Buffer>
   upload(name: string, bytes: Uint8Array): Promise<string>
+  addReaction?(mid: string, emoji: string): Promise<string>
+  removeReaction?(mid: string, reactionId?: string): Promise<void>
   reply(
     mid: string,
     chat: string,
@@ -24,3 +26,11 @@ export type FeishuTransport = {
 export class FeishuReplyTargetGone extends Error {}
 export class FeishuPermissionError extends Error {}
 export class FeishuUploadPermissionError extends Error {}
+export class FeishuReactionRequestError extends Error {
+  constructor(
+    message: string,
+    readonly definitive: boolean
+  ) {
+    super(message)
+  }
+}

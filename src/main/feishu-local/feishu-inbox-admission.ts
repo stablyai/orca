@@ -183,7 +183,7 @@ export function releaseFeishuGroupTopic(
 
 export function cleanupFeishuInbox(db: Database.Database, now: number): void {
   db.prepare(
-    'DELETE FROM inbox WHERE reply_done=1 AND ((review=0 AND created_at<=?) OR (review=1 AND created_at<=?))'
+    "DELETE FROM inbox WHERE reply_done=1 AND reaction_state NOT IN ('adding','added') AND ((review=0 AND created_at<=?) OR (review=1 AND created_at<=?))"
   ).run(now - FEISHU_SETTLED_RETENTION_MS, now - FEISHU_REVIEW_RETENTION_MS)
   db.prepare('DELETE FROM group_topics WHERE last_seen_at<=?').run(now - FEISHU_RECORD_MAX_AGE_MS)
   db.prepare('DELETE FROM refusals WHERE at<=?').run(now - FEISHU_RECORD_MAX_AGE_MS)

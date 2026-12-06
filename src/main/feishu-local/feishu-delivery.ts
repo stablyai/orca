@@ -55,6 +55,12 @@ export async function deliverFeishuInboxRow(
     }
   }
   const ownerDm = !group && dm?.sender === owner
+  const senderStillAllowed = group
+    ? Boolean(
+        binding.group?.chatIds.includes(group.chatId) &&
+        binding.group.senders.includes(group.sender)
+      )
+    : dm?.sender === owner || Boolean(dm && binding.dmAllowlist.includes(dm.sender))
   // A member's receipt must reply in the member's DM, not in the owner's.
   const ackBinding = group ? binding : { ...binding, chat: dm?.chatId ?? chat }
   const started = await seam
@@ -98,7 +104,7 @@ export async function deliverFeishuInboxRow(
     return 'backlog'
   }
   if (initial.outcome === 'accepted') {
-    if (group || dm) {
+    if ((group || dm) && senderStillAllowed) {
       await acknowledgeFeishuMessage(api, inbox, ackBinding, row.mid, signal, active, group)
     }
   } else {

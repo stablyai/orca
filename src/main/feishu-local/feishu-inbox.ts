@@ -12,6 +12,7 @@ import type { Binding } from './feishu-binding'
 import { initializeFeishuInbox } from './feishu-inbox-schema'
 import {
   clearFeishuRefusal,
+  claimLegacyFeishuDm,
   readFeishuBindings,
   readFeishuRefusal,
   recordFeishuRefusal,
@@ -28,6 +29,18 @@ import {
   readFeishuPending,
   releaseFeishuGroupTopic
 } from './feishu-inbox-admission'
+import {
+  markFeishuInboxReactionAdded,
+  markFeishuInboxReactionFailed,
+  markFeishuInboxReactionRemoved,
+  readFeishuInboxReactionCandidates,
+  readFeishuInboxReactionState,
+  startFeishuInboxReaction
+} from './feishu-inbox-reactions'
+import { shrinkFeishuInboxMemory } from './feishu-inbox-database'
+import { markFeishuReplyFilePosted, markFeishuReplyUploaded } from './feishu-inbox-files'
+import { takeFeishuInboxProgress } from './feishu-inbox-progress'
+import { startFeishuPostWindow } from './feishu-inbox-post-window'
 
 /** One database per installation. A CLI app can belong to just one Orca profile and bot. */
 export class FeishuInbox {
@@ -41,13 +54,7 @@ export class FeishuInbox {
     this.db.close()
   }
   shrinkMemory(): void {
-    if (!this.db.isTransaction) {
-      try {
-        this.db.pragma('shrink_memory')
-      } catch {
-        // Best-effort release of idle SQLite page cache.
-      }
-    }
+    shrinkFeishuInboxMemory(this.db)
   }
   bindings(scope: string): Binding[] {
     return readFeishuBindings(this.db, scope)
@@ -167,15 +174,7 @@ export class FeishuInbox {
   }
   /** A pending DM from before `dm_route` existed belongs to the paired owner. */
   claimLegacyDm(account: string, mid: string, chatId: string, sender: string): FeishuDmRoute {
-    const existing = this.dmRoute(account, mid)
-    if (existing) {
-      return existing
-    }
-    const route = FeishuDmRoute.parse({ chatId, sender })
-    this.db
-      .prepare('UPDATE inbox SET dm_route=? WHERE account=? AND mid=? AND dm_route IS NULL')
-      .run(JSON.stringify(route), account, mid)
-    return route
+    return claimLegacyFeishuDm(this.db, account, mid, chatId, sender)
   }
   stored(account: string, mid: string, path: string): void {
     this.db
@@ -223,27 +222,31 @@ export class FeishuInbox {
     )
   }
   uploaded(account: string, mid: string, key: string): void {
-    const row = this.db
-      .prepare('SELECT bytes FROM reply_files WHERE account=? AND mid=?')
-      .get(account, mid)
-    if (row?.bytes instanceof Uint8Array) {
-      const digest = createHash('sha256').update(row.bytes).digest('hex')
-      this.db
-        .prepare(
-          'UPDATE reply_files SET file_key=?,sha256=?,bytes=NULL WHERE account=? AND mid=? AND file_key IS NULL'
-        )
-        .run(key, digest, account, mid)
-    }
+    markFeishuReplyUploaded(this.db, account, mid, key)
   }
   filePosted(account: string, mid: string): void {
-    this.db.prepare('UPDATE reply_files SET posted=1 WHERE account=? AND mid=?').run(account, mid)
+    markFeishuReplyFilePosted(this.db, account, mid)
   }
   takeProgress(account: string, mid: string): boolean {
-    return Boolean(
-      this.db
-        .prepare('UPDATE inbox SET progress=1 WHERE account=? AND mid=? AND progress=0')
-        .run(account, mid).changes
-    )
+    return takeFeishuInboxProgress(this.db, account, mid)
+  }
+  startReaction(account: string, mid: string, now: number): boolean {
+    return startFeishuInboxReaction(this.db, account, mid, now)
+  }
+  reactionAdded(account: string, mid: string, reactionId: string): void {
+    markFeishuInboxReactionAdded(this.db, account, mid, reactionId)
+  }
+  reactionFailed(account: string, mid: string): void {
+    markFeishuInboxReactionFailed(this.db, account, mid)
+  }
+  reactionState(account: string, mid: string) {
+    return readFeishuInboxReactionState(this.db, account, mid)
+  }
+  reactionCandidates(account: string, cutoff: number, limit: number) {
+    return readFeishuInboxReactionCandidates(this.db, account, cutoff, limit)
+  }
+  reactionRemoved(account: string, mid: string): void {
+    markFeishuInboxReactionRemoved(this.db, account, mid)
   }
   admitted(account: string, mid: string): void {
     this.db
@@ -292,12 +295,6 @@ export class FeishuInbox {
   }
   /** A reply whose outcome was lost must only be retried within Feishu's one-hour UUID window. */
   postWindowStart(account: string, mid: string, now: number): number | null {
-    this.db
-      .prepare(
-        'UPDATE inbox SET first_post=? WHERE account=? AND mid=? AND first_post IS NULL AND review=0 AND reply_done=0'
-      )
-      .run(now, account, mid)
-    const row = this.replyState(account, mid)
-    return row && !row.review && !row.done ? row.firstPost : null
+    return startFeishuPostWindow(this.db, account, mid, now)
   }
 }
