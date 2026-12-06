@@ -257,7 +257,9 @@ function vibeHome(
  * link lands where the link points even when the last folder does not exist yet. */
 function resolvePhysically(base: string, relative: string): string {
   let current = realpathOrSelf(base)
-  for (const segment of relative.split(/[\\/]+/)) {
+  // POSIX keeps a backslash as a literal filename character, so it only separates segments on Windows.
+  const separator = process.platform === 'win32' ? /[\\/]+/ : /\/+/
+  for (const segment of relative.split(separator)) {
     if (!segment || segment === '.') {
       continue
     }

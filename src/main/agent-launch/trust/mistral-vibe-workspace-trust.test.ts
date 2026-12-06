@@ -41,6 +41,23 @@ vi.mock('../../filesystem/atomic-file-publication', async (importOriginal) => {
   }
 })
 
+// Windows only lacks symlinks without developer mode or an elevated shell, which is a setup
+// limitation rather than something these tests can branch on at runtime.
+function symlinksAvailable(): boolean {
+  if (process.platform !== 'win32') {
+    return true
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-link-probe-'))
+  try {
+    symlinkSync(dir, join(dir, 'probe'))
+    return true
+  } catch {
+    return false
+  }
+}
+
+const itWithSymlinks = it.runIf(symlinksAvailable())
+
 let home: string
 let workspace: string
 
@@ -105,7 +122,7 @@ describe('markMistralVibeWorkspaceTrusted', () => {
     expect(parsed).toEqual({ trusted: [workspace], untrusted: [] })
   })
 
-  it('follows a link when resolving `..` in VIBE_HOME, the way Vibe does', () => {
+  itWithSymlinks('follows a link when resolving `..` in VIBE_HOME, the way Vibe does', () => {
     const target = realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-target-')))
     mkdirSync(join(target, 'child'))
     symlinkSync(join(target, 'child'), join(workspace, 'alias'))
@@ -116,7 +133,7 @@ describe('markMistralVibeWorkspaceTrusted', () => {
     expect(parsed).toEqual({ trusted: [workspace], untrusted: [] })
   })
 
-  it('writes through a linked store instead of replacing the link', () => {
+  itWithSymlinks('writes through a linked store instead of replacing the link', () => {
     const backing = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-dot-'))), 'vibe.toml')
     writeFileSync(backing, 'trusted = []\n')
     mkdirSync(join(home, '.vibe'), { recursive: true })
@@ -130,6 +147,19 @@ describe('markMistralVibeWorkspaceTrusted', () => {
       untrusted: []
     })
   })
+
+  it.runIf(process.platform !== 'win32')(
+    'keeps a backslash in a relative VIBE_HOME as a filename character on POSIX',
+    () => {
+      markMistralVibeWorkspaceTrusted(workspace, { VIBE_HOME: 'config\\v' }, home)
+
+      const parsed = parseToml(
+        readFileSync(join(workspace, 'config\\v', 'trusted_folders.toml'), 'utf-8')
+      )
+      expect(parsed).toEqual({ trusted: [workspace], untrusted: [] })
+      expect(existsSync(join(workspace, 'config', 'v'))).toBe(false)
+    }
+  )
 
   it('keeps a decision Vibe recorded between the read and the write', () => {
     writeLists([], [])
