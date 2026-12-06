@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap. */
-export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
+export type PageInputStep =
+  | { text: string }
+  | { readText: () => Promise<string> }
+  | { key: string }
+  | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
 export type MobileBrowserPageInput = {
@@ -53,10 +57,11 @@ export function useMobileBrowserPageInputQueue({
           step.settle(true)
           continue
         }
+        const text = 'readText' in step ? await step.readText() : 'text' in step ? step.text : ''
         const delivered =
-          'text' in step
-            ? await sendersRef.current.sendText(step.text)
-            : await sendersRef.current.sendKeypress(step.key)
+          'key' in step
+            ? await sendersRef.current.sendKeypress(step.key)
+            : !text || (mountedRef.current && (await sendersRef.current.sendText(text)))
         step.settle(delivered)
         // The page no longer matches what was typed after it; drop the rest instead of typing it out of place.
         if (!delivered) {

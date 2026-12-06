@@ -134,7 +134,17 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
-  const typing = useMobileBrowserLiveTyping({ disabled: controlsDisabled, pageInput })
+  const typing = useMobileBrowserLiveTyping({
+    disabled: controlsDisabled,
+    pageInput,
+    pageId: tab.browserPageId,
+    url: tab.url,
+    onClipboardError: () =>
+      onToast(
+        t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard"),
+        1500
+      )
+  })
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -290,6 +300,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           keyboardLift={keyboardLift}
           hostPlatform={hostPlatform}
           onKey={typing.pressKey}
+          onPaste={typing.paste}
           onDone={typing.blur}
         />
       ) : null}
