@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 import type {
@@ -21,7 +21,7 @@ import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty
 import { collectWorktreePtyIds } from './worktree-pty-collection'
 import { collectPinnedTerminalTabIds } from './worktree-terminal-pinned-tabs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
+import { withMainBoundLeaves, startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
@@ -202,18 +202,13 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       options.list
     )
 
-    // A pin outlives an in-process stop: only teardown that removes the workspace may lift it.
-    const pinnedTabIds = options.includePinned
-      ? null
-      : collectPinnedTerminalTabIds(this.store, worktree.id)
-
     let stopped = 0
     for (const ptyId of ptyIds) {
-      if (pinnedTabIds !== null) {
-        const tabId = this.paneOfPty(this.ptysById.get(ptyId)).tabId
-        if (tabId !== null && tabId !== undefined && pinnedTabIds.has(tabId)) {
-          continue
-        }
+      // A pin outlives an in-process stop: only teardown that removes the workspace may lift it.
+      // Read per PTY: each stop waits for its provider to exit, so a pin set during that wait
+      // must still be honoured by the stops after it.
+      if (!options.includePinned && this.stopSweepLeavesPinned(ptyId, worktree.id, options.list)) {
+        continue
       }
       if (pastDeadline()) {
         if (!options.requestStopsPastDeadline) {
@@ -254,6 +249,37 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       }
     }
     return { stopped }
+  }
+
+  /** The tab holding this PTY, from its record or, when it has none, main's layout binding. */
+  private tabOfStopCandidate(ptyId: string, worktreeId: string): string | null {
+    const tabId = this.paneOfPty(this.ptysById.get(ptyId)).tabId
+    if (tabId) {
+      return tabId
+    }
+    // A saved SSH terminal has no record until it re-registers after a restart, but main's
+    // layout still names its tab: read the published leaf rather than skip the pin.
+    return (
+      startedMainTerminalSurfaces(this)
+        ?.boundLeaves()
+        .find((leaf) => leaf.ptyId === ptyId && worktreeIdsEqual(leaf.worktreeId, worktreeId))
+        ?.tabId ?? null
+    )
+  }
+
+  /** Whether the sweep must leave this PTY running because a tab that holds it is pinned. */
+  private stopSweepLeavesPinned(
+    ptyId: string,
+    worktreeId: string,
+    list: PtyList | 'every'
+  ): boolean {
+    const tabId = this.tabOfStopCandidate(ptyId, worktreeId)
+    // `every` never reaches here (teardown lifts pins), but a host tab's pin still holds for it.
+    return collectPinnedTerminalTabIds(
+      this.store,
+      worktreeId,
+      list === 'every' ? 'host' : list
+    ).has(tabId ?? '')
   }
 
   private requestPtyStopWithoutWaiting(ptyId: string): void {

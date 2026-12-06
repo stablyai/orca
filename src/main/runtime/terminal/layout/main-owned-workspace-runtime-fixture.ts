@@ -15,6 +15,9 @@ import {
   withRuntimePaneAdmission
 } from '../../construction/test-context/runtime-durable-store-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { listSleepWorkspaceId } from '../stop/worktree-terminal-sleep-key'
 
 export const REPO = {
   id: 'repo-1',
@@ -29,8 +32,15 @@ export const LEAF_A = '11111111-1111-4111-8111-111111111111'
 export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const PTY_A = 'pty-a'
 export const PTY_B = 'pty-b'
+export const PTY_C = 'pty-c'
 
-function session(split: boolean, pinned: boolean): WorkspaceSessionState {
+type ExtraTab = { id: string; ptyId: string; leafId: string; isPinned?: boolean }
+
+function session(
+  split: boolean,
+  pinned: boolean,
+  extraTabs: readonly ExtraTab[] = []
+): WorkspaceSessionState {
   const root: TerminalPaneLayoutNode = split
     ? {
         type: 'split',
@@ -39,6 +49,28 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
         second: { type: 'leaf', leafId: LEAF_B }
       }
     : { type: 'leaf', leafId: LEAF_A }
+  const extraRows = extraTabs.map((tab, index) => ({
+    id: tab.id,
+    ptyId: tab.ptyId,
+    worktreeId: WORKTREE_ID,
+    title: `Terminal ${index + 2}`,
+    customTitle: null,
+    color: null,
+    sortOrder: index + 1,
+    createdAt: 1,
+    ...(tab.isPinned ? { isPinned: true } : {})
+  }))
+  const extraLayouts = Object.fromEntries(
+    extraTabs.map((tab) => [
+      tab.id,
+      {
+        root: { type: 'leaf', leafId: tab.leafId } as TerminalPaneLayoutNode,
+        activeLeafId: tab.leafId,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [tab.leafId]: tab.ptyId }
+      }
+    ])
+  )
   return {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
@@ -53,7 +85,8 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
           sortOrder: 0,
           createdAt: 1,
           ...(pinned ? { isPinned: true } : {})
-        }
+        },
+        ...extraRows
       ]
     },
     terminalLayoutsByTabId: {
@@ -62,31 +95,61 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
         activeLeafId: LEAF_A,
         expandedLeafId: null,
         ptyIdsByLeafId: split ? { [LEAF_A]: PTY_A, [LEAF_B]: PTY_B } : { [LEAF_A]: PTY_A }
-      }
+      },
+      ...extraLayouts
     }
   }
 }
 
-export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: boolean } = {}) {
-  let current = session(opts.split === true, opts.pinned === true)
+export async function setupMainOwnedWorkspace(
+  opts: {
+    split?: boolean
+    pinned?: boolean
+    extraTabs?: readonly ExtraTab[]
+    // A teammate's own workspace in a shared agent's Home: tab rows live in the teammates'
+    // partition under `person:`, not beside the host list's rows.
+    teammateList?: boolean
+  } = {}
+) {
+  const listWorkspaceId = opts.teammateList
+    ? listSleepWorkspaceId(
+        WORKTREE_ID,
+        teammateTabListKey({ botId: 'bot-1', accountId: 'account-1' })
+      )
+    : WORKTREE_ID
+  let current = session(opts.split === true, opts.pinned === true, opts.extraTabs)
+  const partitions: Record<string, WorkspaceSessionState> = { local: current }
   const written = new Set<(hostId: string | null) => void>()
-  const write = (next: WorkspaceSessionState): void => {
-    current = next
+  const write = (next: WorkspaceSessionState, hostId: string = 'local'): void => {
+    partitions[hostId] = next
+    if (hostId === 'local') {
+      current = next
+    }
     for (const listener of written) {
-      listener('local')
+      listener(hostId)
+    }
+  }
+  if (opts.teammateList) {
+    const teammate = session(false, opts.pinned === true)
+    partitions[TEAMMATE_HOMES_SESSION_PARTITION] = {
+      ...teammate,
+      tabsByWorktree: { [listWorkspaceId]: teammate.tabsByWorktree[WORKTREE_ID]! }
     }
   }
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
-      getWorkspaceSession: () => current,
+      getWorkspaceSession: (hostId?: string) =>
+        partitions[hostId ?? 'local'] ?? getDefaultWorkspaceSession(),
       getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => Object.keys(partitions),
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
+      setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string) =>
+        write(next, hostId ?? 'local'),
       // Queued behind earlier writes, as the Store's durable mutations are.
       applyLayoutCommand: (command: LayoutCommand, hostIds: readonly string[] = []) =>
         store.runDurableMutation(() => {
@@ -129,10 +192,16 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     getForegroundProcess: async () => null
   })
   await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  const registrations: { ptyId: string; tabId: string; leafId: string }[] = []
   const ptyIds = opts.split ? [PTY_A, PTY_B] : [PTY_A]
   for (const [index, ptyId] of ptyIds.entries()) {
-    const leafId = index === 0 ? LEAF_A : LEAF_B
-    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
+    registrations.push({ ptyId, tabId: TAB_ID, leafId: index === 0 ? LEAF_A : LEAF_B })
+  }
+  for (const tab of opts.extraTabs ?? []) {
+    registrations.push({ ptyId: tab.ptyId, tabId: tab.id, leafId: tab.leafId })
+  }
+  for (const { ptyId, tabId, leafId } of registrations) {
+    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId, leafId })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are declared on OrcaRuntimeService's inheritance chain.
   const internals = runtime as unknown as {
@@ -141,6 +210,26 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
   }
   const handleOf = (ptyId: string): string =>
     internals.issuePtyHandle(internals.ptysById.get(ptyId))
+  // What a user's pin edit writes: the tab's row in the partition that lists it.
+  const pinTab = (tabId: string, isPinned: boolean): void => {
+    const hostId = opts.teammateList ? TEAMMATE_HOMES_SESSION_PARTITION : 'local'
+    const currentPartition = partitions[hostId]
+    if (!currentPartition) {
+      return
+    }
+    write(
+      {
+        ...currentPartition,
+        tabsByWorktree: {
+          ...currentPartition.tabsByWorktree,
+          [listWorkspaceId]: (currentPartition.tabsByWorktree[listWorkspaceId] ?? []).map((tab) =>
+            tab.id === tabId ? { ...tab, isPinned } : tab
+          )
+        }
+      },
+      hostId
+    )
+  }
   let frames = 0
   runtime.subscribeWorkspaceLayouts(() => {
     frames += 1
@@ -151,6 +240,10 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     frames: () => frames,
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
-    session: () => current
+    dropPtyRecord: (ptyId: string) => internals.ptysById.delete(ptyId),
+    pinTab,
+    session: () => current,
+    partition: (hostId: string) => partitions[hostId],
+    teammateListWorkspaceId: opts.teammateList ? listWorkspaceId : null
   }
 }
