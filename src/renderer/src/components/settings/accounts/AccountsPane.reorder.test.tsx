@@ -491,7 +491,10 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
         weekly: null,
         updatedAt: 1,
         status: 'error',
-        error: 'Your access token could not be refreshed'
+        error: 'Your access token could not be refreshed',
+        usageMetadata: {
+          attemptedAccount: { accountId: 'codex-stale', runtime: 'host', wslDistro: null }
+        }
       },
       codexTarget: { runtime: 'host', wslDistro: null }
     }

@@ -134,10 +134,7 @@ export function AccountRowMoreMenu({
           </DropdownMenuItem>
         ) : null}
         {copySignInLink ? (
-          <DropdownMenuItem
-            disabled={copySignInLink.disabled}
-            onSelect={copySignInLink.onCopyLink}
-          >
+          <DropdownMenuItem disabled={copySignInLink.disabled} onSelect={copySignInLink.onCopyLink}>
             <Link className="size-3.5" />
             {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
           </DropdownMenuItem>
