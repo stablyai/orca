@@ -41,7 +41,7 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
   }
 
   /** Main's layout of a workspace, from its routed partition; undefined when main holds none. */
-  protected mainLayoutWorkspace(worktreeId: string): WorkspaceLayout | undefined {
+  mainLayoutWorkspace(worktreeId: string): WorkspaceLayout | undefined {
     const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
     return hostId
       ? this.workspaceLayoutReads.readPartition(hostId)?.layout.workspaces[worktreeId]
@@ -49,7 +49,7 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
   }
 
   /** The tab main's layout lists a row under (a chat row's id is not its tab's), if it holds it. */
-  protected mainLayoutTabOfRow(worktreeId: string, rowId: string | undefined): string | undefined {
+  mainLayoutTabOfRow(worktreeId: string, rowId: string | undefined): string | undefined {
     const workspace = rowId ? this.mainLayoutWorkspace(worktreeId) : undefined
     return workspace && rowId ? resolveSessionTabRow(workspace, rowId)?.tab.id : undefined
   }

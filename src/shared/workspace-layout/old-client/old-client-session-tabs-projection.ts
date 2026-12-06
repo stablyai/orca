@@ -26,6 +26,7 @@ import { groupsInLayoutOrder } from './old-client-group-order'
 import { resolveGroupTab } from '../client-views/workspace-layout-views'
 import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/workspace-layout-beside'
 import type { LayoutContentTab, LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
+import { isReopenedChatTabId } from '../../agent-session/view/structured-agent-session-host-tab-id'
 
 /** Selections belong to the view: current desktop record or a phone’s own record when supported. */
 export type SessionTabsView = Pick<
@@ -54,7 +55,10 @@ type Scope = {
   /** The user's generated-titles setting, which today's title order reads. */
   generatedTitlesEnabled: boolean
   disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
+  chatSlotCounts: ReadonlyMap<string, number>
   reportedEditorFiles?: ReportedWorkspaceView['editorFiles']
+  filePathPlatform?: string
+  filePathWebClient?: boolean
 }
 
 export function projectSessionTabs(
@@ -66,7 +70,8 @@ export function projectSessionTabs(
   /** A client's live view, laid over the saved one (workspace-layout-reported-view.ts). */
   reported?: ReportedWorkspaceView,
   /** The rows last published under this view: a group it never picked a tab in keeps the one shown. */
-  shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
+  shown?: Pick<ProjectedSessionTabs, 'tabGroups'>,
+  filePathOptions?: { platform?: string; webClient?: boolean }
 ): ProjectedSessionTabs {
   if (ORCA_LAYOUT_OWNER_IS_MAIN && reported) {
     view = withReportedView(view, key, workspace, reported)
@@ -86,6 +91,12 @@ export function projectSessionTabs(
     facts,
     generatedTitlesEnabled
   )
+  const chatSlotCounts = new Map<string, number>()
+  for (const tab of workspace.tabs) {
+    if (tab.kind === 'agent-session') {
+      chatSlotCounts.set(tab.entityId, (chatSlotCounts.get(tab.entityId) ?? 0) + 1)
+    }
+  }
   const scope: Scope = {
     key,
     workspace,
@@ -93,10 +104,13 @@ export function projectSessionTabs(
     facts,
     generatedTitlesEnabled,
     disambiguatedTerminalTitles,
+    chatSlotCounts,
     ...(ORCA_LAYOUT_OWNER_IS_MAIN && reported?.editorFiles
       ? { reportedEditorFiles: reported.editorFiles }
       : {}),
-    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
+    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null,
+    filePathPlatform: filePathOptions?.platform,
+    filePathWebClient: filePathOptions?.webClient
   }
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []
@@ -233,6 +247,8 @@ function agentSessionRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSess
   if (!agent) {
     return null
   }
+  const ambiguous =
+    (scope.chatSlotCounts.get(tab.entityId) ?? 0) > 1 && !isReopenedChatTabId(tab.id)
   return {
     type: 'agent-session',
     id: agentSessionRowId(tab.entityId, tab.id),
@@ -242,6 +258,12 @@ function agentSessionRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSess
       defaultAgentChatLabel(agent),
     sessionId: tab.entityId,
     agent,
+    ...(ambiguous
+      ? {}
+      : {
+          tabReference: { unifiedTabId: tab.id, kind: 'chat', orcaSessionId: tab.entityId },
+          tabReferenceSource: 'layout' as const
+        }),
     ...tabProps(tab),
     isActive: scope.activeTabId === tab.id
   }

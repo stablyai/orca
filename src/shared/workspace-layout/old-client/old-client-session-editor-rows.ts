@@ -10,6 +10,7 @@ import { editorRowHost } from '../../workspace-session/session-tab-file-host'
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
+import { formatHostFilePath } from '../../file-access/clipboard-file-path'
 
 export type EditorRowScope = {
   key: string
@@ -18,6 +19,8 @@ export type EditorRowScope = {
   activeTabId: string | null
   /** A client's report of its open files (by entity id); when given, its dirty set is the one shown. */
   reportedEditorFiles?: Readonly<Record<string, ReportedEditorFile>>
+  filePathPlatform?: string
+  filePathWebClient?: boolean
 }
 
 type EditorRow = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
@@ -25,11 +28,45 @@ type EditorRow = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
 const fileName = (relativePath: string, fallback: string): string =>
   relativePath.split(/[\\/]/).pop() || relativePath || fallback
 
-const tabRowProps = (tab: LayoutContentTab, scope: EditorRowScope) => ({
-  color: tab.color ?? null,
-  isPinned: tab.isPinned === true,
-  isActive: scope.activeTabId === tab.id
-})
+function editorReference(
+  file: LayoutEditorFile,
+  tab: LayoutContentTab,
+  scope: EditorRowScope,
+  isUntitled = scope.reportedEditorFiles?.[tab.entityId]?.isUntitled === true
+) {
+  if (isUntitled) {
+    return undefined
+  }
+  return {
+    unifiedTabId: tab.id,
+    kind: 'editor' as const,
+    filePath: formatHostFilePath(file.filePath, {
+      platform: scope.filePathPlatform ?? process.platform,
+      webClient: scope.filePathWebClient ?? false,
+      localOpenable: !file.runtimeEnvironmentId && !file.externalSshTargetId
+    })
+  }
+}
+
+const tabRowProps = (
+  tab: LayoutContentTab,
+  scope: EditorRowScope,
+  file: LayoutEditorFile,
+  untitledEntityId = tab.entityId
+) => {
+  const tabReference = editorReference(
+    file,
+    tab,
+    scope,
+    untitledOf(scope, untitledEntityId).isUntitled === true
+  )
+  return {
+    color: tab.color ?? null,
+    isPinned: tab.isPinned === true,
+    isActive: scope.activeTabId === tab.id,
+    ...(tabReference ? { tabReference } : {})
+  }
+}
 
 function hasDraft(
   scope: EditorRowScope,
@@ -72,7 +109,7 @@ export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): Edit
     filePath: file.filePath,
     relativePath: file.relativePath,
     isDirty: hasDraft(scope, file, tab.entityId),
-    ...tabRowProps(tab, scope),
+    ...tabRowProps(tab, scope, file),
     ...editorRowHost(file)
   }
   if (file.language === 'markdown') {
@@ -127,7 +164,7 @@ function markdownPreviewRow(
     sourceRelativePath: sourceFile.relativePath,
     ...untitledOf(scope, sourceId),
     documentVersion: documentVersionOf(scope, sourceId),
-    ...tabRowProps(tab, scope),
+    ...tabRowProps(tab, scope, preview, sourceId),
     ...editorRowHost(preview)
   }
 }
@@ -160,7 +197,7 @@ export function diffTabRow(
       : {}),
     // The model holds no unsaved edit of a diff's modified side; only a client's report has one.
     isDirty: scope.reportedEditorFiles?.[tab.entityId]?.isDirty === true,
-    ...tabRowProps(tab, scope),
+    ...tabRowProps(tab, scope, file),
     ...editorRowHost(file)
   }
 }

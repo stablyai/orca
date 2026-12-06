@@ -3570,7 +3570,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
       "agentHistoryHint": "浏览并恢复智能体会话",
-      "checks": "检查项"
+      "checks": "检查项",
+      "copyTabId": "复制标签页 ID",
+      "tabIdCopied": "标签页 ID 已复制",
+      "tabIdCopyFailed": "无法复制标签页 ID"
     },
     "markdownReader": {
       "changedOnDesktop": "已在桌面上更改",

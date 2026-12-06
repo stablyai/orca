@@ -3592,7 +3592,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
       "agentHistoryHint": "Ajan oturumlarına göz atın ve kaldığınız yerden devam edin",
-      "checks": "Kontroller"
+      "checks": "Kontroller",
+      "copyTabId": "Sekme kimliğini kopyala",
+      "tabIdCopied": "Sekme kimliği kopyalandı",
+      "tabIdCopyFailed": "Sekme kimliği kopyalanamadı"
     },
     "markdownReader": {
       "changedOnDesktop": "Masaüstünde değişti",

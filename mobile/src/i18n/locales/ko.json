@@ -3606,7 +3606,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
       "agentHistoryHint": "에이전트 세션 탐색 및 재개",
-      "checks": "체크"
+      "checks": "체크",
+      "copyTabId": "탭 ID 복사",
+      "tabIdCopied": "탭 ID를 복사했습니다",
+      "tabIdCopyFailed": "탭 ID를 복사할 수 없습니다"
     },
     "markdownReader": {
       "changedOnDesktop": "데스크톱에서 변경됨",

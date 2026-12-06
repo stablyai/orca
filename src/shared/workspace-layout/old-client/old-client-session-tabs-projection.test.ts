@@ -189,6 +189,7 @@ describe('projectSessionTabs', () => {
             title: 'logs',
             customTitle: 'api server',
             parentTabId: apiTab,
+            tabReference: { unifiedTabId: apiTab, kind: 'terminal', terminalTabId: apiTab },
             leafId: api!.leafId!,
             ptyId: 'pty-1',
             incarnationId: 'inc-1',
@@ -203,6 +204,7 @@ describe('projectSessionTabs', () => {
             title: 'Terminal',
             customTitle: 'api server',
             parentTabId: apiTab,
+            tabReference: { unifiedTabId: apiTab, kind: 'terminal', terminalTabId: apiTab },
             leafId: apiSplit,
             ptyId: 'pty-2',
             parentLayout,
@@ -216,6 +218,11 @@ describe('projectSessionTabs', () => {
             title: 'Claude Code',
             customTitle: null,
             parentTabId: agent!.tabId!,
+            tabReference: {
+              unifiedTabId: agent!.tabId!,
+              kind: 'terminal',
+              terminalTabId: agent!.tabId!
+            },
             leafId: agent!.leafId!,
             launchAgent: 'claude',
             startupCwd: '/Users/dev/orca',
@@ -229,6 +236,11 @@ describe('projectSessionTabs', () => {
           {
             type: 'markdown',
             id: readme!.tabId!,
+            tabReference: {
+              unifiedTabId: readme!.tabId!,
+              kind: 'editor',
+              filePath: '/Users/dev/orca/README.md'
+            },
             title: 'README.md',
             filePath: '/Users/dev/orca/README.md',
             relativePath: 'README.md',
@@ -246,6 +258,7 @@ describe('projectSessionTabs', () => {
           {
             type: 'browser',
             id: browser!.tabId!,
+            tabReference: { unifiedTabId: browser!.tabId!, kind: 'browser' },
             title: 'Example',
             browserWorkspaceId: browser!.tabId!,
             browserPageId: 'page-live',
@@ -263,6 +276,8 @@ describe('projectSessionTabs', () => {
           {
             type: 'agent-session',
             id: 'agent-session:session-1',
+            tabReference: { unifiedTabId: chat!.tabId!, kind: 'chat', orcaSessionId: 'session-1' },
+            tabReferenceSource: 'layout',
             title: 'Codex Chat',
             sessionId: 'session-1',
             agent: 'codex',
@@ -271,6 +286,36 @@ describe('projectSessionTabs', () => {
         ]
       }
     expect(projectSessionTabs(WS, model.workspaces[WS]!, view, facts, false)).toEqual(expected)
+  })
+
+  it('omits chat references when normal slots for one session are ambiguous', () => {
+    const { model, chat } = workspace()
+    const layout = model.workspaces[WS]!
+    const chatTab = layout.tabs.find((tab) => tab.id === chat!.tabId!)!
+    const ambiguous: WorkspaceLayoutModel = {
+      ...model,
+      workspaces: {
+        [WS]: {
+          ...layout,
+          tabs: [...layout.tabs, { ...chatTab, id: 'chat-second' }],
+          groups: layout.groups.map((group) => ({
+            ...group,
+            tabOrder: group.tabOrder.includes(chatTab.id)
+              ? [...group.tabOrder, 'chat-second']
+              : group.tabOrder
+          }))
+        }
+      }
+    }
+    const rows = projectSessionTabs(
+      WS,
+      ambiguous.workspaces[WS]!,
+      views(),
+      noFacts,
+      false
+    ).tabs.filter((tab) => tab.type === 'agent-session')
+    expect(rows).toHaveLength(2)
+    expect(rows.every((tab) => tab.tabReference === undefined)).toBe(true)
   })
 
   describe("titles follow today's order", () => {

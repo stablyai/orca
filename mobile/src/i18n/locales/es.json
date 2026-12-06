@@ -3713,7 +3713,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
       "agentHistoryHint": "Explora y reanuda sesiones de agentes",
-      "checks": "Checks"
+      "checks": "Checks",
+      "copyTabId": "Copiar ID de pestaña",
+      "tabIdCopied": "ID de pestaña copiado",
+      "tabIdCopyFailed": "No se pudo copiar el ID de pestaña"
     },
     "markdownReader": {
       "changedOnDesktop": "Modificado en el escritorio",
