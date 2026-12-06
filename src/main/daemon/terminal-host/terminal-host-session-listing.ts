@@ -26,17 +26,23 @@ export function recordSessionWslGuestRoot(session: Session, root: WslGuestRoot):
 
 export function listLiveTerminalHostSessions(
   sessions: ReadonlyMap<string, Session>,
-  agentSessionOwners: ClaimedAgentPtyOwnerRegistry
+  agentSessionOwners: ClaimedAgentPtyOwnerRegistry,
+  /** A targeted read: only these sessions are described, in the order an untargeted read lists them. */
+  sessionIds?: readonly string[]
 ): SessionInfo[] {
   const result: SessionInfo[] = []
-  for (const session of sessions.values()) {
-    if (!session.isAlive) {
+  const wanted = sessionIds && new Set(sessionIds)
+  // One named session is looked up; several are picked out of the walk, which keeps their order.
+  const listed = wanted?.size === 1 ? [...wanted].map((id) => sessions.get(id)) : sessions.values()
+  for (const session of listed) {
+    if (!session?.isAlive || (wanted && !wanted.has(session.sessionId))) {
       continue
     }
     const size = session.getAppliedSize()
     const paneKey = spawnPaneKeys.get(session)
     const wslGuestRoot = wslGuestRoots.get(session)
     const foregroundProcess = session.getForegroundProcess({ cachedOnly: true })
+    const diagnostics = session.getEmulatorDiagnostics()
     result.push({
       sessionId: session.sessionId,
       ...(foregroundProcess ? { foregroundProcess } : {}),
@@ -54,6 +60,14 @@ export function listLiveTerminalHostSessions(
       cols: size?.cols ?? 0,
       rows: size?.rows ?? 0,
       createdAt: 0,
+      ...(diagnostics.emulatorState !== 'disposed'
+        ? {
+            emulatorState: diagnostics.emulatorState,
+            ...(diagnostics.suspendedBytes > 0
+              ? { suspendedBytes: diagnostics.suspendedBytes }
+              : {})
+          }
+        : {}),
       agentSessionOwners: agentSessionOwners.listForPty(session.sessionId)
     })
   }

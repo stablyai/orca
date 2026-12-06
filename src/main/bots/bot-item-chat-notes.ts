@@ -6,7 +6,8 @@ import {
   type BotItemNoteBy
 } from '../../shared/bots/bot-item-note'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import { botItemEventId, type BotItemLinkView } from '../../shared/bots/bot-items'
+import { botItemAskOf } from '../../shared/bots/bot-item-ask'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -24,9 +25,7 @@ export function botItemNote(
   changes: readonly Change[],
   owner?: BotItemOwner | null
 ): AgentJournalBotItemNoteItem | null {
-  const entries = changes.flatMap(
-    ({ event, item, links }) => botItemNoteEntry(event, item, links) ?? []
-  )
+  const entries = changes.flatMap(({ event, item, links }) => noteEntry(event, item, links) ?? [])
   const normalizedOwner = owner ? normalizeBotItemOwner(owner.botId, owner.name) : null
   return entries.length > 0
     ? {
@@ -37,6 +36,17 @@ export function botItemNote(
         ...(normalizedOwner ? { owner: normalizedOwner } : {})
       }
     : null
+}
+
+function noteEntry(event: Change['event'], item: Change['item'], links: Change['links']) {
+  const entry = botItemNoteEntry(event, item, links)
+  if (entry?.event !== 'commented' || event.actor.kind === 'owner') {
+    return entry
+  }
+  const question = botItemAskOf(event.data)
+    ?.questions.map(({ prompt }) => prompt)
+    .join('\n')
+  return question ? { ...entry, question: { id: botItemEventId(event.id), text: question } } : entry
 }
 
 /** Draws a note in `sessionId`'s chat, when this host runs it. */

@@ -1,5 +1,6 @@
 ---
 title: Settings reference
+description: 'Complete reference to every Orca Settings pane: updates, appearance, chat, terminal, agents, MCP servers, browser, voice, SSH, plugins, and shortcuts.'
 ---
 
 Settings are grouped into panes. Everything here is searchable with `Cmd-,` then typing a keyword. Feature pages in these docs link directly to the relevant pane.
@@ -7,7 +8,8 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 ## General
 
 - **Orca CLI** — register the bundled command-line tool for shells and agents.
-- **Updates** — check for and install updates. Modifier clicks on **Check for Updates**:
+- **Update behavior** — under **General → Orca Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
+- **Updates** — check for and install updates. **Update Delay** waits None (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip Delay Once** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
 
 | Modifier                                               | Effect                                                                                                                                         |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,23 +17,37 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 | **Cmd+click** (macOS) / **Ctrl+click** (Windows/Linux) | Latest **perf**-tagged prerelease                                                                                                              |
 | **Option+click** (macOS only)                          | Pick a **validated local macOS build** (compatibility-checked). Failures surface as “Could Not Use Local Build” with **Choose Another Build**. |
 
-- **Open in menu** — choose apps on the worktree **Open in** menu. VS Code / Insiders enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
+- **Open in menu** — choose apps on the worktree **Open in** menu. VS Code / Insiders, Cursor, and Zed enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
 - **UI zoom** — per-install UI scale.
 - **Default new-worktree name** — custom prefix or marine creatures.
+- **Format on Save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
+- **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
 - **Editor Word Wrap** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Diff Word Wrap**.
 - **Insert Final Newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
 - **End of Line** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
+- **Reuse a preview tab when browsing files** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
+- **Collapse Unchanged Regions** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
 
 ## Appearance
 
-- Theme, accent color, density.
+- Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - Editor minimap toggle.
-- Status bar toggles, including **Resource Manager** (CPU/memory/sessions, daemon controls, workspace disk scans).
-- **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster.
+- Status bar toggles, including **Resource Manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
+- **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - **Show Agent Status at the Notch** (macOS, under **Advanced**) — working, needs-you, and finished agent counts beside the camera cutout. Click it for the list; a row opens that agent's pane, reopening the window if it was closed. On by default; turn it off here.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
 - **Language** — primary Interface control. Switch between System (follows the OS), English, 中文（简体）, 繁體中文（台灣）, 한국어, 日本語, Español, Français, Português (Brasil), Русский, Türkçe, or Deutsch. Settings search also matches native words for “language” (语言 / 語言 / 언어 / 言語 / Idioma / Langue / Язык / Dil / Sprache) so you can find Language while the UI is still in English.
+
+## Chat
+
+Choose whether agents open as chats under **Settings → Chat** or **Settings → Agents** for this computer (a [Remote Orca Server](/docs/remote-servers)'s settings page doesn't offer it). **Open agents as** sets the default to **Chat** or **Terminal**, and each supported agent's row in the **Installed** list has its own **Chat | CLI** override. Existing users keep their previous launch choices, and existing conversations keep their form. See [Chat UI](/docs/agents/native-chat).
+
+- **Behavior** — choose whether follow-ups queue, whether sending moves the scroll position, when idle chat agents stop, whether working chats resume after a restart, and whether a usage-limited chat continues automatically after its limit resets. Set permission defaults for new sessions under **Agents**; an existing chat keeps its own mode.
+- **Agents** — choose Chat or CLI for each supported agent. Choices apply to starts from this desktop, including CLI, orchestration, and relayed phone launches. If Antigravity's chat runtime is not installed, its row offers **Install**; **Remove** stops its running chats and removes the runtime while keeping chat history.
+- **Appearance** — choose a chat **Font family** (with a preview and suggestions from installed fonts), **Text size** and **Code text size** in pixels, **Line height**, **Width**, and **Contrast**. Turn on **Match terminal interface** to use your terminal's font and colors for the whole chat, and stay in sync if you change your terminal theme later; the font and size controls are disabled while it is on. **Reset chat appearance** restores the defaults.
+- **Inline visuals** — let the agent show charts, diagrams, and mockups inside its replies. Applies to newly started chats.
+- **Chat naming** — new chats use their own agent and account to generate a name by default. Choose a different naming agent under **Advanced**; previously saved naming commands and arguments continue to work.
 
 ## Git
 
@@ -44,11 +60,12 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 ## Terminal
 
 - Font, theme, cursor style, padding.
+- **Bold text in bright colors** — under **Rendering**, turn this off to draw bold text in normal ANSI colors. It is on by default.
 - Ghostty import.
 - Warp theme import — bring in your Warp YAML themes with **Import themes from Warp** (auto-discovers Warp's themes folder per OS) or **Import from YAML** for any folder of Warp-format theme files.
 - JIS Yen (¥) to Backslash (\\) for macOS Japanese keyboards.
-- **Terminal shell** (local macOS / Linux) — system shell or a custom executable, with login startup by default. **Custom shell → Advanced → Custom args** requests replacement arguments for ordinary local panes. See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
-- Windows default shell (PowerShell or CMD).
+- **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and WSL when available). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
+- **Running terminal limit** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
 - **Allow TUI Clipboard Writes (OSC 52)** — **on by default**. Lets Zellij, tmux, Neovim, fzf, Grok (and similar) write the system clipboard over the PTY, including over SSH. Turn off if you prefer the older lockdown.
 
 ## Quick Commands
@@ -59,9 +76,14 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 ## Agents
 
-- Installed agents — detected CLIs you can enable or disable.
-- Enable or disable detected agents so launch menus only show the CLIs you want to use.
-- Agent Permissions — choose **Yolo** for fewer CLI permission prompts, or **Manual** to keep each agent's own approval flow for agents you haven't customized.
+- Installed agents — enable or disable detected CLIs so launch menus only show the ones you want to use.
+- **Default agent** — under **New agents**, choose Auto, Blank Terminal, or an installed agent for new sessions on the selected host.
+- **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
+- **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
+- **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
+- **Folder trust** — the first time you start an agent in a new repository, choose whether Orca trusts the repository for agents or lets each agent ask for itself. Repositories you already use keep their previous behavior. You can change the choice in the repository settings. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
+- **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to system default. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
+- **Run each Codex terminal on its own server** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn when a Codex tab shares a server** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Orca. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `orca agent hooks on|off|status`.
 - **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Caffeinate** (coffee icon). Hidden on paired web clients.
@@ -73,32 +95,31 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 ## AI Provider Accounts
 
-- Optional saved accounts per provider. Without any, Orca uses your existing logins.
-- **Claude** and **Codex** — **Add Account** signs in a separate, isolated account; switching applies to new sessions. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
-- **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. Antigravity chats use their own sign-in. See [Antigravity accounts](/docs/agents/antigravity-accounts).
-
-## Chat
-
-- Choose whether agents open as chats in **Settings → Agents** for this computer (a [Remote Orca Server](/docs/remote-servers)'s settings page doesn't offer it). **Open agents as** sets the default to **Chat** or **Terminal**; fresh installs default to Terminal. Each supported agent's row in the **Installed** list has its own **Chat | CLI** choice. Agents without their own choice follow the default.
-- Existing users keep their previous launch choices. Existing conversations keep their form. See [Chat UI](/docs/agents/native-chat) for continuing conversations in chat or the terminal.
+- Optional saved accounts per provider (Claude, Codex, OpenCode, Devin, Antigravity, and the GLM Coding Plan). Without any, Orca uses your existing logins. Search provider account lists and look for the active badge to find the current account. On Linux, a saved credential that could not be encrypted is flagged here with a warning.
+- **Claude** and **Codex** — **Add Account** signs in a separate, isolated account; switching applies to new sessions. Each Claude account keeps its own config folder, and adding one offers **Copy sign-in link instead** when your default browser is already signed in to another Claude email. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
+- **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. Antigravity chats use their own sign-in; the Antigravity row also shows its chat runtime's install status and lets you install or remove it for that host. See [Antigravity accounts](/docs/agents/antigravity-accounts).
+- **Automatic account switching** — to opt in, first enable **Account order and auto-switching** under **Experimental**, then turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host. Turning off the experiment stops pending automatic switches. See [Usage tracking](/docs/agents/usage-tracking).
+- **OpenCode Go session cookie** — paste the full `opencode.ai` Cookie header, including `__Host-console_session`, to show Go rate limits. An `auth` cookie alone is insufficient.
 
 ## Browser
 
 - Profiles (see [Browser-use profiles](/docs/browser/profiles)).
+- **Password manager** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - Default Zoom — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
 - Design Mode defaults.
 - Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
 - **Browse through SSH workspace hosts** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
 - **Link Routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. Nested **Hold Shift…** inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
+- **Terminal URL clicks** — choose whether a plain URL click opens the action menu, opens directly, or requires a modifier; configure middle-click URL behavior separately.
 - **Show terminal link actions** — **on by default**. A plain click on a terminal link opens a compact action popover. Turn off to require `⌘`-click / `Ctrl`-click. See [Terminal → Link actions](/docs/terminal#link-actions).
 - **Default Search Engine** — used when you type non-URL text in the browser address bar or the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox).
 
 ## Artifacts
 
 - **Orca account** — sign in (same account family as Orca Relay) to publish and manage shared files.
-- **Allow publishing public artifact links** — **on by default for new profiles**; profiles created before this default keep their previous setting. Device-wide gate: when on, you, agents, and the `orca` CLI on this machine can upload HTML/Markdown and mint public view links. Turning it off does not delete existing links.
-- **Show Artifacts** / sidebar shortcut — open the Artifacts list to search, preview, copy, or delete account-owned links.
+- **Allow publishing public artifact links** — **on by default for new profiles**; profiles created before this default keep their previous setting. Device-wide gate: when on, you, agents, and the `orca` CLI on this machine can upload HTML/Markdown up to **10 MiB** and mint public view links. Turning it off does not delete existing links.
+- **Show Artifacts** / sidebar shortcut — open the Artifacts list to search, preview, copy, or delete account-owned links. Use filters and sortable columns to find artifacts, or select several for bulk deletion.
 - **Ask Before Deleting Artifacts** — optional confirmation before breaking a public link.
 - Share from an open local HTML page or Markdown editor with **Share as artifact**, or via `orca artifacts …`. See [CLI reference → Artifacts](/docs/cli/reference#artifacts).
 
@@ -112,38 +133,50 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 ## Notifications
 
+- Choose a paired server in the Settings host picker to view and change the notifications it sends for its agents and terminals, including phone pushes. Older servers must be updated to edit these switches. Local sound and per-machine controls apply to this computer. See [Notifications & Inbox](/docs/notifications#per-machine).
 - Agent-finished: system, sound, chip.
 - Custom desktop notification sound per category.
+- **Machines** — choose which machines can show notifications on this computer (this computer, SSH targets, paired Orca Servers). A paired server's switch also covers work reached through it; a newly added machine still notifies. See [Notifications & Inbox](/docs/notifications#per-machine).
 - PR check failures.
 - Update available.
 
 ## Voice
 
-- **Enable Voice Dictation** — requires microphone permission (macOS may open Privacy & Security).
+- **Enable Voice Dictation / Set up** — requires microphone permission (macOS may open Privacy & Security). When no usable model is selected, Voice suggests an on-device model for your language; **Set up** selects and downloads it, requests microphone access, and enables dictation. Existing local model downloads may need an update; start it from Voice settings or the dictation pill before relying on offline dictation.
 - **Microphone** — pick which input device dictation uses. Defaults to the system mic; choose a specific device (for example a headset) when you do not want the OS default. If the chosen mic is unplugged or missing, Orca falls back to the system default and shows a non-blocking notice.
-- **Dictation mode** — **Toggle** (press shortcut to start/stop) or **Hold** (hold shortcut to talk).
+- **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
+- **Stop After Silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
+- **Dictation mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
+- **Dictation language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
 - **Speech Model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
   - **Parakeet TDT v3** (recommended) — multilingual European languages, offline.
   - **Parakeet TDT v2** — English, faster.
-  - **Zipformer** family — bilingual ZH+EN streaming; streaming EN/ZH; **Zipformer Streaming KO** (Korean).
+  - **Parakeet Unified EN** — English-only streaming; download it in Voice settings.
+  - **Nemotron 3.5** — streaming transcription with live text.
+  - **Zipformer** family — bilingual ZH+EN streaming; streaming ZH; **Zipformer Streaming KO** (Korean). **Zipformer Streaming EN** is no longer offered; existing selections move to Parakeet v2, which you may need to download.
   - **Paraformer Bilingual** — Chinese dialects + English.
   - **Parakeet TDT-CTC JA** — Japanese.
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
-  - **GPT Transcribe** — cloud; needs OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
-- While listening, a **Listening…** pill shows a **Stop** control; in toggle mode the tooltip also shows the dictation shortcut.
+  - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
+- You can also configure an OpenAI-compatible transcription service, choose whether to use the GPU for on-device models, add personal or repository vocabulary, and remove filler words.
+- With voice enabled, Orca loads the on-device speech model ahead of your first dictation. Use **Unload Speech Model** to choose when to free that memory.
+- **AI cleanup** is optional and off by default. It can fix punctuation and spoken corrections before insertion, and asks before sending dictated text, vocabulary, and instructions to your selected agent. If cleanup fails or times out, Orca inserts the original words.
+- While listening, the dictation pill shows committed and pending words and lets you finish or cancel (in toggle mode the tooltip also shows the dictation shortcut). On-device dictation inserts phrases as you pause. If transcription fails, you can retry the recording. Pressing Enter or Send while dictating waits for the words before sending. You can also dictate into a focused field in the [browser](/docs/browser/overview) using Toggle or Auto mode; Hold mode cannot detect key release inside a page.
 
 ## SSH
 
-- SSH worktrees, targets, passphrases, default identity file.
-- Advanced: proxy / jump host; **Reuse SSH connection for faster setup** (system OpenSSH multiplexing; default on).
+- SSH worktrees, targets, passphrases, default identity file, and bulk host management. Select several hosts to **Test** or **Remove** them together; hosts removed from the OpenSSH-config list stay removed until you choose **Restore removed hosts…**.
+- Advanced: proxy / jump host; **Reuse SSH connection for faster setup** (system OpenSSH multiplexing; default on); **Reconnect on launch**; per-host **Allow this host's orca CLI to control Orca**.
+- **Orca on your SSH hosts** — Orca installs and runs its own managed server on each SSH host and keeps it up to date; view its version and terminals, **Update**, **Roll back**, **Recover**, or **Stop…** / **Forget…** each one. Every SSH host runs on this managed server — the old Runtime selector is gone, and a host it cannot run on shows the reason and does not connect. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 - Kerberos hosts: `GSSAPIAuthentication` from OpenSSH config drives system OpenSSH auth (see [SSH worktrees](/docs/ssh)).
 
 ## Remote Orca Servers
 
-- Pair and connect to remote Orca runtimes.
-- Advertise this desktop app as a server and create revocable access links.
-- Advanced default runtime selection for server-routed projects, terminals, and provider checks.
+- Pair and connect to remote Orca runtimes in one server list. Use **Add server** to paste an access link, install on an SSH host, or set up a Cloud VM; each row shows its status and puts less-common actions in its **⋯** menu.
+- Advertise this desktop app as a server under **Share this computer** and create revocable access links.
+- Set this desktop's **Machine name** for paired mobile hosts; leave it blank to use the detected computer name. See [Mobile companion](/docs/mobile#pairing).
+- Advanced default runtime selection (**New projects open on**) for server-routed projects, terminals, and provider checks.
 
 ## Shortcuts
 
@@ -163,7 +196,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 - Per-repo base ref and hooks.
 - Auto-run commands on worktree create.
 - Repo icons for the sidebar: choose an icon, full searchable emoji picker, uploaded image, website favicon, or GitHub avatar, then pick a preset or custom hex badge color.
-- Source Control AI overrides for commit messages, pull request details, and branch names.
+- Source Control AI overrides for commit messages, pull request details, and branch names. See [AI action recipes](/docs/review/commit-push#per-repo-ai-action-recipes).
 - **MCP servers** — turn each of the host's servers on or off for this repo, and see the servers the repo's own `.mcp.json` defines. See [MCP servers](/docs/agents/mcp-servers#in-a-repository-and-for-bots).
 - **Worktree Shared Paths** — gitignored paths to materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise symlink). Complements repo-checked-in `worktree.sharedDirectories` in `orca.yaml` and `.worktreeinclude` (see [Worktrees](/docs/model/worktrees)).
 
@@ -173,12 +206,11 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 - **Terminal Directory** — start directory for new floating terminal tabs (`~` = home).
 - **Toggle Button Location** — where the floating-workspace toggle appears; the keyboard shortcut works regardless of button placement.
 
-## Plugins (Alpha)
+## Plugins
 
-- **Plugin system** — Settings → Plugins. Turn the system on, then review and enable each plugin individually. Nothing runs until you consent.
-- **Marketplaces** — add a git marketplace source, browse plugins, preview capabilities (panels, commands, language packs, VM recipes), install, update, or roll back.
-- Plugin workers always run on this computer; SSH workspace actions still route through Orca.
-- Capability and API shapes may change; treat third-party plugins as untrusted software.
+- Open **Settings → Plugins**, use the status bar's right-click menu, or press `Cmd-Shift-X` / `Ctrl-Shift-X` outside text fields. Browse the catalog, filter by category or install state, and enable or disable installed plugins.
+- Plugins can add themes, icon themes, syntax highlighting, custom editors, panels, commands, language packs, VM recipes, and other capabilities. You can also add a git marketplace source and manage, update, or roll back installed versions.
+- The plugin system is on by default. Installing a plugin, including through an `orca://plugins` link, opens a review screen. Plugins that run code require your consent before installation and, once approved, have full access to your computer. Install only plugins you trust. Plugin workers run on this computer; SSH workspace actions still route through Orca.
 
 ## Experimental
 
@@ -186,5 +218,6 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 - Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Agent hibernation](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
 - **Agent Dashboard** — no longer offered to new users; the switch appears here only if you already turned it on. Kanban of Needs You / Working / Done agents (optional Idle), with search and project/workspace/PR filters; open in-window or as a pop-out. **Show idle agents** lives on the dashboard board settings control, not here. See [Agents & sessions](/docs/model/agents-sessions#agent-dashboard).
+- **Browser extensions** — enable Chrome Web Store extensions in local browser profiles after a restart. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - **Cloud VM** — show setup controls and workspace **Run on** targets for repo-owned, on-demand environments (cloud sandboxes, VMs, or local Docker). Setup guide and recipe install live under this experimental toggle. See [Ways to run Orca](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).
 - Features not yet stable — behavior may change.

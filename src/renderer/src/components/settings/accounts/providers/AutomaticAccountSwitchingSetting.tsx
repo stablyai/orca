@@ -1,30 +1,19 @@
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { DialogCancel } from '@/components/ui/dialog-parts'
-import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  automaticAccountSwitchAcceptedAt,
-  readHostOwnedSetting
-} from '../../../../../../shared/settings/host-owned-settings'
+import { readHostOwnedSetting } from '../../../../../../shared/settings/host-owned-settings'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
+import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const readSetting = (settings: HostSettingsReply) =>
   readHostOwnedSetting(settings, 'automaticAccountSwitching')
+
 export function useAutomaticAccountSwitching({
   available,
   environmentId,
@@ -55,9 +44,9 @@ export function useAutomaticAccountSwitching({
   }
   const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
   return {
-    enabled: automaticAccountSwitchAcceptedAt(value) !== undefined,
+    enabled: value === true,
     save: async (on: boolean) => {
-      const patch = { automaticAccountSwitching: on ? { acceptedAt: Date.now() } : null }
+      const patch = { automaticAccountSwitching: on }
       try {
         await (owner ? update(patch) : updateSettingsOrThrow(patch))
       } catch {
@@ -75,54 +64,21 @@ export function AutomaticAccountSwitchingSetting({
   switching: NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [accepted, setAccepted] = useState<boolean | null>(null)
   const [saving, startTransition] = useTransition()
-  const save = (on: boolean) => {
-    startTransition(() => saveSetting(on))
-  }
+  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
-    <>
-      <SettingsSwitchRow
-        label={label}
-        checked={enabled}
-        disabled={saving}
-        onChange={() => (enabled ? save(false) : setAccepted(false))}
-      />
-      <Dialog open={accepted !== null} onOpenChange={(open) => setAccepted(open ? false : null)}>
-        <DialogContent size="confirm" surface="security" initialFocus="cancel">
-          <DialogHeader>
-            <DialogTitle>
-              {t('accounts.automaticSwitch.dialogTitle', 'Switch accounts automatically?')}
-            </DialogTitle>
-            <DialogDescription>
-              {t(
-                'accounts.automaticSwitch.risk',
-                'When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <Label variant="dialog">
-            <Checkbox
-              checked={accepted === true}
-              onCheckedChange={(checked) => setAccepted(checked === true)}
-            />
-            {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
-          </Label>
-          <DialogFooter>
-            <DialogCancel>{t('accounts.automaticSwitch.cancel', 'Cancel')}</DialogCancel>
-            <Button
-              size="sm"
-              disabled={!accepted || saving}
-              onClick={() => {
-                setAccepted(null)
-                save(true)
-              }}
-            >
-              {t('accounts.automaticSwitch.confirm', 'Turn on')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <div id="accounts-automatic-switch" className="scroll-mt-6">
+      <SettingsGroup>
+        <SearchableSetting title={label} forceVisible>
+          <SettingsSwitchRow
+            label={<SettingsTitleWithBadge title={label} badge={badge} />}
+            ariaLabel={label}
+            checked={enabled}
+            disabled={saving}
+            onChange={() => startTransition(() => saveSetting(!enabled))}
+          />
+        </SearchableSetting>
+      </SettingsGroup>
+    </div>
   )
 }

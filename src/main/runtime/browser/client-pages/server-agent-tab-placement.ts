@@ -15,11 +15,11 @@ export function opensOnPairedDesktop(
     'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry'
   >,
   params: { placement?: unknown; worktree?: string; url?: string; page?: string } | undefined,
-  caller: { pairedDeviceId?: string; opensPageLink?: boolean } | undefined,
+  caller: { pairedDeviceId?: string; agent?: true; opensPageLink?: boolean } | undefined,
   hasOwnBrowser: boolean
 ): boolean {
-  // Paired callers choose their own placement, and a page link opens beside its opener.
-  if (params?.placement || caller?.pairedDeviceId || caller?.opensPageLink) {
+  // Non-agent paired callers (desktop/mobile UI) choose their own placement, and a page link opens beside its opener.
+  if (params?.placement || (caller?.pairedDeviceId && !caller.agent) || caller?.opensPageLink) {
     return false
   }
   // Keep what this host's own browser can do better.

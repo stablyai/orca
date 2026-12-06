@@ -13,6 +13,14 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
     : null
 }
 
+export function agentModelCatalogProbeUnavailability(
+  error: unknown
+): AgentSessionUnavailable | null {
+  return error instanceof AgentModelCatalogUnavailableError
+    ? error.unavailable
+    : agentModelCatalogCommandRefusal(error)
+}
+
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
 
@@ -113,10 +121,7 @@ export class AgentModelCatalogFailures {
 
   /** Failed probes replace prior verdicts; only a reason a chat start would give is held. */
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
-    const unavailable =
-      error instanceof AgentModelCatalogUnavailableError
-        ? error.unavailable
-        : agentModelCatalogCommandRefusal(error)
+    const unavailable = agentModelCatalogProbeUnavailability(error)
     this.failures.set(fingerprint, {
       agent,
       detail: error instanceof Error ? error.message : String(error),

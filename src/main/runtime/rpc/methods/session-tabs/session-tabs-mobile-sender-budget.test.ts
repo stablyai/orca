@@ -555,6 +555,7 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     const oversizedMethod = defineMethod({
       name: 'worktree.list',
       permission: 'workspace',
+      share: 'not-shared',
       params: null,
       handler: async () => ({ blob: 'x'.repeat(4.5 * 1024 * 1024) })
     })

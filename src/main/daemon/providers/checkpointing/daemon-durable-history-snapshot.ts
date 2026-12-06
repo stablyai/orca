@@ -1,6 +1,9 @@
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
+import {
+  DAEMON_HISTORY_RESIZE_MODEL,
+  historyReplayWindowsPty
+} from '../../protocol/daemon-history-replay-pty'
 import {
   DurableHistoryReplayEmulator,
   type NormalBufferHead
@@ -9,12 +12,88 @@ import { isValidTerminalHistorySize } from '../../history/restoration/terminal-h
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
 import { RESET_GRAPHIC_RENDITION } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import type {
+  ColdRestoreInfo,
+  IncrementalLogReplay
+} from '../../history/restoration/terminal-history-cold-restore-info'
+import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
 // Reset the older-row serializer's pen and hyperlink before appending live content.
 const OLDER_ROWS_SEAM = `${RESET_GRAPHIC_RENDITION}\x1b]8;;\x1b\\`
+
+/** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
+export async function foldDurableHistorySnapshot(opts: {
+  historyReader: HistoryReader
+  sessionId: string
+  liveSnapshot: TerminalSnapshot
+  pendingRecords: readonly PendingOutputRecord[]
+  isFirstTake: boolean
+  requiredPreviousPendingOutputSeq?: number
+  wslDistro?: string
+  resizeModel?: string | null
+}): Promise<TerminalSnapshot> {
+  const { liveSnapshot, pendingRecords } = opts
+  const requiredSeq = opts.requiredPreviousPendingOutputSeq
+  const folded: { snapshot?: TerminalSnapshot } = {}
+  // Seeds and idle folds read the serialized restore info; any other fold extends the log replay in place.
+  const continueLogReplay =
+    pendingRecords.length > 0 && !opts.isFirstTake
+      ? async (replayed: IncrementalLogReplay): Promise<boolean> => {
+          if (requiredSeq !== undefined && replayed.lastBatchSeq !== requiredSeq) {
+            console.warn(
+              '[history] durable continuity unproven; using live snapshot:',
+              opts.sessionId
+            )
+            folded.snapshot = liveSnapshot
+            return true
+          }
+          if (replaysLikeConpty(replayed.resizeModel) !== replaysLikeConpty(opts.resizeModel)) {
+            return false
+          }
+          try {
+            folded.snapshot = await rebaseLiveOnReplay(
+              replayed.emulator,
+              replayed.replay,
+              liveSnapshot,
+              pendingRecords,
+              replayed.cwd
+            )
+          } catch (error) {
+            console.warn('[history] durable snapshot rebuild failed:', error)
+            folded.snapshot = liveSnapshot
+          }
+          return true
+        }
+      : undefined
+  const restoreInfo = await opts.historyReader.detectColdRestore(opts.sessionId, {
+    ignoreCleanEnd: true,
+    wslDistro: opts.wslDistro,
+    ...(continueLogReplay ? { continueLogReplay } : {})
+  })
+  if (folded.snapshot) {
+    return folded.snapshot
+  }
+  if (
+    (!restoreInfo && !opts.isFirstTake) ||
+    (requiredSeq !== undefined && restoreInfo?.pendingOutputSeq !== requiredSeq)
+  ) {
+    console.warn('[history] durable continuity unproven; using live snapshot:', opts.sessionId)
+    return liveSnapshot
+  }
+  return await buildDurableCheckpointSnapshot({
+    liveSnapshot,
+    restoreInfo,
+    pendingRecords,
+    isFirstTake: opts.isFirstTake,
+    resizeModel: opts.resizeModel
+  })
+}
+
+function replaysLikeConpty(resizeModel: string | null | undefined): boolean {
+  return resizeModel === DAEMON_HISTORY_RESIZE_MODEL
+}
 
 /** Live owns current state; disk contributes only normal-buffer rows evicted from live. */
 export async function buildDurableCheckpointSnapshot(opts: {
@@ -60,26 +139,41 @@ export async function buildDurableCheckpointSnapshot(opts: {
         }
       }
     }
-    if (!(await replayPendingRecords(replay, pendingRecords))) {
-      return liveSnapshot
-    }
-    if (!isValidTerminalHistorySize(liveSnapshot.cols, liveSnapshot.rows)) {
-      return liveSnapshot
-    }
-    // Bottom-relative row counts require both buffers to wrap on the same grid.
-    await replay.resize(liveSnapshot.cols, liveSnapshot.rows)
-    const head = emulator.serializeNormalBufferHead(
-      liveSnapshot.scrollbackLines + liveSnapshot.rows
+    return await rebaseLiveOnReplay(
+      emulator,
+      replay,
+      liveSnapshot,
+      pendingRecords,
+      restoreInfo?.cwd
     )
-    return {
-      ...rebaseOnOlderRows(liveSnapshot, head),
-      ...(!liveSnapshot.cwd && restoreInfo?.cwd ? { cwd: restoreInfo.cwd } : {})
-    }
   } catch (error) {
     console.warn('[history] durable snapshot rebuild failed:', error)
     return liveSnapshot
   } finally {
     emulator.dispose()
+  }
+}
+
+/** Finish a replay that holds the durable base; any failure yields live unchanged. */
+async function rebaseLiveOnReplay(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  liveSnapshot: TerminalSnapshot,
+  pendingRecords: readonly PendingOutputRecord[],
+  baseCwd: string | undefined
+): Promise<TerminalSnapshot> {
+  if (!(await replayPendingRecords(replay, pendingRecords))) {
+    return liveSnapshot
+  }
+  if (!isValidTerminalHistorySize(liveSnapshot.cols, liveSnapshot.rows)) {
+    return liveSnapshot
+  }
+  // Bottom-relative row counts require both buffers to wrap on the same grid.
+  await replay.resize(liveSnapshot.cols, liveSnapshot.rows)
+  const head = emulator.serializeNormalBufferHead(liveSnapshot.scrollbackLines + liveSnapshot.rows)
+  return {
+    ...rebaseOnOlderRows(liveSnapshot, head),
+    ...(!liveSnapshot.cwd && baseCwd ? { cwd: baseCwd } : {})
   }
 }
 

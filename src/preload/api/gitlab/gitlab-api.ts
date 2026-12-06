@@ -105,6 +105,7 @@ export type GitLabApi = {
       includeReviewDetails?: boolean
       /** A checks-panel poll: refused rather than booting a stopped WSL distro. */
       background?: boolean
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabWorkItemDetails | null>
   closeMR: (
@@ -158,6 +159,7 @@ export type GitLabApi = {
       iid: number
       discussionId: string
       resolved: boolean
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabDiscussionResolveResult>
   jobTrace: (

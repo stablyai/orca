@@ -11,6 +11,7 @@ import {
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '../../ui/switch'
 import {
   NumberField,
@@ -177,13 +178,15 @@ export function WorkspaceCleanupRuleRows({
             />
           }
         />
-        {key === 'inactive' && rules.inactive.enabled ? (
-          <InactiveRuleOptions
-            key={inactiveDraftKey}
-            rules={rules}
-            onChange={onChange}
-            disabled={disabled || Boolean(operation?.busy)}
-          />
+        {key === 'inactive' ? (
+          <Collapse open={rules.inactive.enabled}>
+            <InactiveRuleOptions
+              key={inactiveDraftKey}
+              rules={rules}
+              onChange={onChange}
+              disabled={disabled || Boolean(operation?.busy)}
+            />
+          </Collapse>
         ) : null}
       </SearchableSetting>
     )
@@ -328,8 +331,8 @@ function RuleMatchesLine({
             : t('components.settings.workspaceCleanup.rules.showMatches', 'Show')}
         </button>
       </span>
-      {open ? (
-        <span className="mt-1 block space-y-0.5">
+      <Collapse open={open}>
+        <div className="mt-1 space-y-0.5">
           {matches.rows.map((row) => (
             <WorkspaceCleanupWorkspaceLine
               key={workspaceCleanupRowKey(row)}
@@ -337,8 +340,8 @@ function RuleMatchesLine({
               trailing={row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : undefined}
             />
           ))}
-        </span>
-      ) : null}
+        </div>
+      </Collapse>
     </>
   )
 }

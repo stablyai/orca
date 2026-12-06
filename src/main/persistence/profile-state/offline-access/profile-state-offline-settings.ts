@@ -1,7 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-// oxfmt-ignore
-import { parseAgentHookConsent, parseAgentHookRoute } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -27,6 +25,7 @@ import {
   NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
   newProfileSeededState,
+  ONE_SHOT_MIGRATION_MARKERS,
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
@@ -39,22 +38,11 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  | 'agentStatusHooksEnabled'
-  | 'disabledTuiAgents'
-  | 'agentHookConsent'
-  | 'agentHookAdmission'
-  | 'agentHookPrompt'
+  'agentStatusHooksEnabled' | 'disabledTuiAgents'
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<
-    GlobalSettings,
-    | 'agentCmdOverrides'
-    | 'disabledTuiAgents'
-    | 'agentHookConsent'
-    | 'agentHookAdmission'
-    | 'agentHookPrompt'
-  >
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
   settingsPath: string
 }
 
@@ -153,6 +141,9 @@ export function updateAgentHookSettingsInProfileState(
       floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
       // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
       showMobileButton: _showMobileButton,
+      // Same for App rail and Activity Center: the loader keeps them off for an existing profile without a choice.
+      experimentalAppRail: _experimentalAppRail,
+      experimentalActivityCenter: _experimentalActivityCenter,
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
       ...settingsDefaults
@@ -162,7 +153,7 @@ export function updateAgentHookSettingsInProfileState(
     // An imported telemetry-only profile takes the cohorts its JSON import would have seeded.
     const cohortSeeds =
       revision === 0 && persistedSettings === undefined
-        ? NEW_PROFILE_COHORT_SEEDS
+        ? { ...NEW_PROFILE_COHORT_SEEDS, ...ONE_SHOT_MIGRATION_MARKERS.settings }
         : freshProfile
           ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
           : {}
@@ -180,7 +171,7 @@ export function updateAgentHookSettingsInProfileState(
           // A never-written profile saves the full default UI, as its first load would.
           payload: JSON.stringify(
             revision === 0
-              ? { ...defaults.ui, ...NEW_OFFLINE_PROFILE_NOTICES }
+              ? { ...defaults.ui, ...NEW_OFFLINE_PROFILE_NOTICES, ...ONE_SHOT_MIGRATION_MARKERS.ui }
               : NEW_OFFLINE_PROFILE_NOTICES
           )
         },
@@ -221,9 +212,7 @@ function projectAgentHookSettings(
       : {},
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
-      : [],
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
-    ...parseAgentHookRoute(settings)
+      : []
   }
 }
 
@@ -268,8 +257,6 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
   const settings = isRecord(value) ? value : {}
   return {
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
-    ...parseAgentHookRoute(settings)
+    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
   }
 }

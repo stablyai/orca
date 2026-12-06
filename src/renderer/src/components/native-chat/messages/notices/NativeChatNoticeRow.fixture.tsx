@@ -7,6 +7,7 @@ import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/n
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 import {
   lookAroundOffNoteBody,
+  tidyUpOffNoteBody,
   type LookAroundOffNote
 } from '../../../../../../shared/bots/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
@@ -17,6 +18,10 @@ import {
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
 } from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+import {
+  AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+  agentPermissionNextMessageText
+} from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 
 export const codexFailures = defineFixture({
   width: 440,
@@ -130,13 +135,14 @@ export const contextNotes = defineFixture({ width: 600, render: () => <ContextNo
 
 export const contextNotesNarrow = defineFixture({ width: 340, render: () => <ContextNotes /> })
 
-// The Home Chat line failed looks leave when they turn Look around off.
+// The Home Chat lines failed looks and tidy-ups leave when they turn themselves off.
 function LookAroundOffNotes(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1 bg-chat-pane p-4">
       {[10, 1].map((count) => (
         <NativeChatNoticeRow key={count} block={lookAroundOffNoteBlock({ botId: 'b1', count })} />
       ))}
+      <NativeChatNoticeRow block={tidyUpOffNoteBlock()} />
     </div>
   )
 }
@@ -144,6 +150,15 @@ function LookAroundOffNotes(): React.JSX.Element {
 function lookAroundOffNoteBlock(note: LookAroundOffNote): NativeChatTextBlock {
   const { text, presentation, lookAroundOff } = lookAroundOffNoteBody(note)
   return { type: 'text', text, presentation, lookAroundOff }
+}
+
+function tidyUpOffNoteBlock(): NativeChatTextBlock {
+  const { text, presentation, tidyUpOff } = tidyUpOffNoteBody({
+    botId: 'b1',
+    count: 10,
+    error: 'The agent exited before it answered.'
+  })
+  return { type: 'text', text, presentation, tidyUpOff }
 }
 
 export const lookAroundOff = defineFixture({ width: 600, render: () => <LookAroundOffNotes /> })
@@ -189,6 +204,31 @@ export const accountNotMoved = defineFixture({
       }}
     />
   )
+})
+
+// A Claude chat where Full access was picked during a running reply that can't take it live.
+export const permissionNextMessage = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { mode: 'full-access' as const, agent: 'claude' }
+    const head = JSON.stringify(notice)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: agentPermissionNextMessageText(notice),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'orca',
+        kind: AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Claude" />
+      </div>
+    )
+  }
 })
 
 function OutdatedAgyNotice({

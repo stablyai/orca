@@ -89,7 +89,11 @@ function buildBotGroupJournalIndex(
     operationId: string,
     workerDispatchIds: readonly string[] = []
   ): AgentJournalRenderItem[] => {
-    const { turnId } = readOperation(operationId)
+    const { submission, turnId } = readOperation(operationId)
+    if (submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer') {
+      const turn = items.get(submission.answeredInTurn.turnItemId)
+      return turn ? [turn] : []
+    }
     return turnId
       ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
       : []
@@ -123,17 +127,60 @@ export function indexBotGroupJournal(
   return buildBotGroupJournalIndex(snapshot, turnAnchors).itemsForOperation
 }
 
-/** The group operation whose message opened this turn, if one did. */
-export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string): string | null {
-  const anchor = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions).get(turnItemId)
-  const submission = snapshot.submissions.find(
+function turnSubmission(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  anchors: ReadonlyMap<string, string>
+): AgentJournalSubmission | undefined {
+  const anchor = anchors.get(turnItemId)
+  return snapshot.submissions.find(
     (submission) =>
-      submission.answeredInTurn?.turnItemId === turnItemId ||
-      (anchor !== undefined &&
-        (submission.providerItemId === anchor ||
-          agentJournalSubmissionKey(submission.clientMessageId) === anchor))
+      submission.answeredInTurn?.via !== 'steer' &&
+      (submission.answeredInTurn?.turnItemId === turnItemId ||
+        (anchor !== undefined &&
+          (submission.providerItemId === anchor ||
+            agentJournalSubmissionKey(submission.clientMessageId) === anchor)))
   )
-  return submission ? (submission.queuedMessageId ?? submission.clientMessageId) : null
+}
+
+/** The group operation a send carries: its queued card's id, else its own client id. */
+export const botGroupSendOperation = (
+  submission: Pick<AgentJournalSubmission, 'queuedMessageId' | 'clientMessageId'>
+): string => submission.queuedMessageId ?? submission.clientMessageId
+
+/** The group operation whose message opened this turn, if one did. */
+export function botGroupTurnOperation(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+): string | null {
+  const submission = turnSubmission(snapshot, turnItemId, anchors)
+  return submission ? botGroupSendOperation(submission) : null
+}
+
+/** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of
+ *  the work before it (after a usage limit or a restart, an idle compaction). Room deliveries name
+ *  the person and mail its sender, so neither matches. */
+export const botGroupOrcaContinue = (
+  submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
+): boolean =>
+  submission.origin === 'host' &&
+  submission.source === undefined &&
+  submission.queuedMessageId === undefined
+
+/** The group operation of the newest turn through this one that a message opened: a turn the agent
+ *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
+ *  the one before it. */
+export function botGroupLatestOperation(snapshot: GroupJournal, turnItemId: string): string | null {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const turns = [...anchors.keys()]
+  for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
+    const submission = turnSubmission(snapshot, turns[at], anchors)
+    if (submission && !botGroupOrcaContinue(submission)) {
+      return botGroupSendOperation(submission)
+    }
+  }
+  return null
 }
 
 /** The session took this operation in, so a turn with no loaded rows is older than the window,

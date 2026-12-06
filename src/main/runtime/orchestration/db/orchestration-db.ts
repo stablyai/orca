@@ -5,6 +5,7 @@ import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
+import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
 import {
   installRemovedWorkCapture,
@@ -31,6 +32,7 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
+import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from './messages/approval-reason-mail'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
@@ -43,6 +45,8 @@ class OrchestrationDbCore {
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
+  // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
+  armedAutoReleasePaneKeys: Set<string> | null = null
   localMutationCallerFingerprint: string | undefined
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []
@@ -74,6 +78,8 @@ class OrchestrationDbCore {
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
   readonly releasedPointerPtyIds = new Set<string>()
+  /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
+  readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
@@ -95,6 +101,7 @@ class OrchestrationDbCore {
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
     migrate.call(this as unknown as OrchestrationDb)
+    migratePairedServerAccessFromAllowances(this.db)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
@@ -206,27 +213,39 @@ class OrchestrationDbCore {
         ON worker_dispatches(dispatch_id, worktree_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
         ON worker_terminal_resources(owner_dispatch_id, worktree_id);
+      -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
+        ON bot_requests(to_bot_id, message_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
+        ON messages(id) WHERE read = 0;
+      ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    installWorkerStatusNotice(this.db, (dispatchId, change) => {
-      this.idleShrink.schedule(this.getShrinkableDb)
-      if (this.workerStatusNoticeSuppressedDepth > 0) {
-        return
+    installWorkerStatusNotice(
+      this.db,
+      (dispatchId, change) => {
+        this.idleShrink.schedule(this.getShrinkableDb)
+        if (this.workerStatusNoticeSuppressedDepth > 0) {
+          return
+        }
+        const effectiveChange: DispatchRowChange =
+          change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
+        if (dispatchId) {
+          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+        }
+        this.workerStatusListener?.(dispatchId, effectiveChange)
+        this.crewDispatchNotice?.(dispatchId, effectiveChange)
+        if (dispatchId) {
+          this.noteWorkerChanged(dispatchId)
+        }
+      },
+      () => {
+        this.armedAutoReleasePaneKeys = null
       }
-      const effectiveChange: DispatchRowChange =
-        change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
-      if (dispatchId) {
-        revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
-      }
-      this.workerStatusListener?.(dispatchId, effectiveChange)
-      this.crewDispatchNotice?.(dispatchId, effectiveChange)
-      if (dispatchId) {
-        this.noteWorkerChanged(dispatchId)
-      }
-    })
+    )
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
   }
@@ -298,6 +317,8 @@ class OrchestrationDbCore {
       listener()
     }
     this.closeListeners.clear()
+    this.briefFetchedListeners.clear()
+    this.armedAutoReleasePaneKeys = null
     this.db.close()
   }
 }

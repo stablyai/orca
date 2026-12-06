@@ -162,10 +162,7 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:resolveMRDiscussion',
-    async (
-      _event,
-      args: GitLabRepoSelectorArgs & { iid: number; discussionId: string; resolved: boolean }
-    ) => {
+    async (_event, args: GitLabMRMutationArgs & { discussionId: string; resolved: boolean }) => {
       const repo = assertRegisteredRepo(args, store)
       return resolveMRDiscussion(
         repo.path,
@@ -174,7 +171,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.resolved,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }

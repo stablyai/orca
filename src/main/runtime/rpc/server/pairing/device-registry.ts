@@ -36,7 +36,8 @@ import {
   type DeviceOrcaAccount,
   type DeviceKeyLookup,
   type PendingOfferOptions,
-  type TokenDeviceEntry
+  type TokenDeviceEntry,
+  withPushRegistration
 } from './device-entry'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
@@ -91,7 +92,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     )
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
-      const widen = pairingReach === 'network' && existing.pairingReach === 'this-computer'
+      const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
       // Removed on disk meanwhile: mint a fresh offer rather than hand out a revoked one.
       const offered = widen ? this.setPairingReach(existing, 'network') : existing
       return offered ?? this.addDevice(name, scope, pairingReach, grants, options)
@@ -202,10 +203,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   setPushRegistration(deviceId: string, registration: MobilePushRegistration | null): boolean {
     return (
       this.getDevice(deviceId)?.scope === 'mobile' &&
-      this.replaceRow(deviceId, (device) => {
-        const { pushRegistration: _dropped, ...rest } = device
-        return registration ? { ...rest, pushRegistration: registration } : rest
-      })
+      this.replaceRow(deviceId, (device) => withPushRegistration(device, registration))
     )
   }
 

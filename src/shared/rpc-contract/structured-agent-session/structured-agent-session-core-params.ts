@@ -11,6 +11,7 @@ import { CREATE_TAB_FIELDS } from './structured-agent-session-create-tab-params'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_LENGTH } from '../../agent-session/requests/prompts/agent-session-question-answer'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../agent-session/requests/prompts/agent-session-approval-decline'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -220,7 +221,9 @@ export const RespondParams = lazyZodSchema(() =>
       itemId: Identifier('Invalid item id'),
       /** Compare-and-set: the revision the client had on screen. */
       expectedRevision: z.number().int().positive(),
-      optionId: Identifier('Invalid option id', MAX_RESPONSE_OPTION_ID_LENGTH)
+      optionId: Identifier('Invalid option id', MAX_RESPONSE_OPTION_ID_LENGTH),
+      // Words sent with a decline; hashed verbatim by both peers, so no trim here.
+      feedback: z.string().max(APPROVAL_DECLINE_WORDS_MAX_LENGTH).optional()
     })
     .strict()
 )
