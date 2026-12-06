@@ -3,14 +3,16 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupJournalReader,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupJournalReader
+  /** The room operations that only joined a turn another operation opened. */
+  joinedTurns: ReadonlySet<string>
 }
 
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
@@ -46,6 +48,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ),
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
   )
+  const joinedTurns = journal.joined
   useBotGroupSessionHistoryPaging({
     target,
     sessionId: turn.sessionId,
@@ -63,7 +66,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
+  const session = useMemo(
+    () => ({ ...controller, groupTurnItems: journal, joinedTurns }),
+    [controller, journal, joinedTurns]
+  )
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

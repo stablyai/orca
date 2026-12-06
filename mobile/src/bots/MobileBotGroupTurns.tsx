@@ -12,7 +12,7 @@ import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/
 import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupJournalReader,
   type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
@@ -49,7 +49,9 @@ import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupJournalReader
+  /** The room operations that only joined a turn another operation opened. */
+  joinedTurns: ReadonlySet<string>
 }
 
 export function useMobileBotGroupSessions() {
@@ -108,6 +110,7 @@ export const MobileBotGroupReader = memo(function Reader({
     () => indexJournal(session.journal, turn.operationIds),
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
   )
+  const joinedTurns = groupTurnItems.joined
   const { hasMore, loadingEarlier, loadEarlier, status } = session.session
   useEffect(() => {
     if (
@@ -118,7 +121,11 @@ export const MobileBotGroupReader = memo(function Reader({
       !loadingEarlier &&
       // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
       turn.operationIds.some(
-        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
+        (id) =>
+          groupTurnItems(id).length === 0 &&
+          // A joined turn has no rows of its own to page for.
+          !joinedTurns.has(id) &&
+          botGroupOperationAdmitted(session.journal, id)
       )
     ) {
       void loadEarlier()
@@ -132,9 +139,13 @@ export const MobileBotGroupReader = memo(function Reader({
     loadEarlier,
     turn.operationIds,
     groupTurnItems,
+    joinedTurns,
     session.journal
   ])
-  const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
+  const view = useMemo(
+    () => ({ ...session, groupTurnItems, joinedTurns }),
+    [session, groupTurnItems, joinedTurns]
+  )
   useEffect(() => {
     report(turn.sessionId, view)
   }, [turn.sessionId, view, report])
@@ -179,6 +190,7 @@ export function MobileBotGroupTurn({
     () => canHide && isQuietBotGroupWake(turn, items, detached),
     [canHide, turn, items, detached]
   )
+  const joined = session?.joinedTurns.has(turn.operationId) === true
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)
@@ -271,101 +283,103 @@ export function MobileBotGroupTurn({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
-            <View style={styles.turn}>
-              <MobileNativeChatTurnStatus
-                pendingLabel={
-                  turn.revoked && !finished && clock?.state !== 'completed'
-                    ? t('bots.groups.memberRemoved', 'Member removed')
-                    : !clock && !finished
-                      ? queued
-                        ? t('chat.queuedMessages.queuedState', 'Queued')
-                        : turn.error
-                          ? t('bots.groups.notStarted', 'Not started')
-                          : t('bots.groups.starting', 'Starting…')
+            {joined ? null : (
+              <View style={styles.turn}>
+                <MobileNativeChatTurnStatus
+                  pendingLabel={
+                    turn.revoked && !finished && clock?.state !== 'completed'
+                      ? t('bots.groups.memberRemoved', 'Member removed')
+                      : !clock && !finished
+                        ? queued
+                          ? t('chat.queuedMessages.queuedState', 'Queued')
+                          : turn.error
+                            ? t('bots.groups.notStarted', 'Not started')
+                            : t('bots.groups.starting', 'Starting…')
+                        : undefined
+                  }
+                  startedAt={clock?.startedAt ?? null}
+                  workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
+                  verdict={clock?.outcome}
+                  expanded={expanded}
+                  fontScale={fontScale}
+                  onToggleExpanded={
+                    fold.foldableTurnKeys.has(turn.operationId)
+                      ? () => setExpanded(!expanded)
                       : undefined
-                }
-                startedAt={clock?.startedAt ?? null}
-                workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
-                verdict={clock?.outcome}
-                expanded={expanded}
-                fontScale={fontScale}
-                onToggleExpanded={
-                  fold.foldableTurnKeys.has(turn.operationId)
-                    ? () => setExpanded(!expanded)
-                    : undefined
-                }
-                trailing={
-                  !settled && !turn.revoked && !turn.error ? (
-                    // The chat's Stop glyph, in the time line's 24pt box.
+                  }
+                  trailing={
+                    !settled && !turn.revoked && !turn.error ? (
+                      // The chat's Stop glyph, in the time line's 24pt box.
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                          value0: turn.botName
+                        })}
+                        hitSlop={10}
+                        onPress={onStop}
+                        style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
+                      >
+                        <Square
+                          size={13}
+                          color={colors.textSecondary}
+                          fill={colors.textSecondary}
+                          strokeWidth={2.4}
+                        />
+                      </Pressable>
+                    ) : undefined
+                  }
+                />
+                {turn.error ? (
+                  <Text
+                    style={[
+                      styles.notice,
+                      styles.turnNotice,
+                      scaledType(typography.metaSize, fontScale, 4)
+                    ]}
+                  >
+                    {botCodedText(turn.error, turn.failure, t)}
+                  </Text>
+                ) : null}
+                {shown.map((message) => (
+                  <MobileNativeChatMessage
+                    key={message.id}
+                    message={message}
+                    fontScale={fontScale}
+                    activeTurnIsWorking={working}
+                    mayStillGrow={working}
+                    withoutMeta
+                  />
+                ))}
+                {!working && (settled || turn.error || shown.length > 0) ? (
+                  <View
+                    style={[
+                      messageStyles.meta,
+                      styles.turnMeta,
+                      shown.length > 0 && styles.turnMetaUnderRow
+                    ]}
+                  >
+                    <MobileNativeChatMessageTime
+                      timestamp={
+                        messages.findLast((message) => message.timestamp)?.timestamp ??
+                        (clock?.state === 'completed' ? clock.completedAt : null)
+                      }
+                      fontScale={fontScale}
+                    />
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                      accessibilityLabel={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
                         value0: turn.botName
                       })}
                       hitSlop={10}
-                      onPress={onStop}
+                      onPress={onReply}
                       style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                     >
-                      <Square
-                        size={13}
-                        color={colors.textSecondary}
-                        fill={colors.textSecondary}
-                        strokeWidth={2.4}
-                      />
+                      <Reply size={14} color={colors.textMuted} />
                     </Pressable>
-                  ) : undefined
-                }
-              />
-              {turn.error ? (
-                <Text
-                  style={[
-                    styles.notice,
-                    styles.turnNotice,
-                    scaledType(typography.metaSize, fontScale, 4)
-                  ]}
-                >
-                  {botCodedText(turn.error, turn.failure, t)}
-                </Text>
-              ) : null}
-              {shown.map((message) => (
-                <MobileNativeChatMessage
-                  key={message.id}
-                  message={message}
-                  fontScale={fontScale}
-                  activeTurnIsWorking={working}
-                  mayStillGrow={working}
-                  withoutMeta
-                />
-              ))}
-              {!working && (settled || turn.error || shown.length > 0) ? (
-                <View
-                  style={[
-                    messageStyles.meta,
-                    styles.turnMeta,
-                    shown.length > 0 && styles.turnMetaUnderRow
-                  ]}
-                >
-                  <MobileNativeChatMessageTime
-                    timestamp={
-                      messages.findLast((message) => message.timestamp)?.timestamp ??
-                      (clock?.state === 'completed' ? clock.completedAt : null)
-                    }
-                    fontScale={fontScale}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                      value0: turn.botName
-                    })}
-                    hitSlop={10}
-                    onPress={onReply}
-                    style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
-                  >
-                    <Reply size={14} color={colors.textMuted} />
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
+                  </View>
+                ) : null}
+              </View>
+            )}
           </MobileNativeChatBotIdentityContext.Provider>
         </MobileNativeChatItemSourceContext.Provider>
       </MobileNativeChatVisualContext.Provider>

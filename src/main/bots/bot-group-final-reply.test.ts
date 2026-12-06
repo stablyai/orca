@@ -126,6 +126,70 @@ it('publishes final room prose while keeping legacy archived answers in context'
   expect(store.messages(groupId).some(({ mentioned }) => mentioned)).toBe(false)
   expect(cases.map(({ id }) => store.message(id)?.turns[0]?.reply)).toEqual(['done', null, null])
 
+  const owner = append('owner')
+  const wake = append('wake')
+  store.update({ ...owner, turns: [{ ...owner.turns[0]!, operationId: 'owner' }] })
+  store.update({ ...wake, turns: [{ ...wake.turns[0]!, operationId: 'wake' }] })
+  journal.mockResolvedValueOnce({
+    snapshot: {
+      items: [
+        {
+          itemId: 'owner-prompt',
+          revision: 1,
+          sequence: 1,
+          observedAt: 1,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'Check the item' }]
+          }
+        },
+        {
+          itemId: 'owner-turn',
+          revision: 1,
+          sequence: 2,
+          observedAt: 2,
+          body: {
+            kind: 'turn',
+            turnId: 'owner-turn',
+            userItemId: 'owner-prompt',
+            state: 'completed',
+            completedAt: 20
+          }
+        },
+        {
+          itemId: 'owner-answer',
+          revision: 1,
+          sequence: 3,
+          observedAt: 3,
+          turnScope: { kind: 'turn', turnItemId: 'owner-turn' },
+          body: say('done')
+        },
+        {
+          itemId: 'wake-prompt',
+          revision: 1,
+          sequence: 4,
+          observedAt: 4,
+          turnScope: { kind: 'turn', turnItemId: 'owner-turn' },
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Changed' }] }
+        }
+      ],
+      submissions: [
+        journalSubmission({ clientMessageId: 'owner', providerItemId: 'owner-prompt' }),
+        journalSubmission({
+          clientMessageId: 'wake',
+          answeredInTurn: { turnItemId: 'owner-turn', via: 'start' }
+        })
+      ]
+    }
+  })
+  await completedGroupReplies(groups, [store.message('owner')!, store.message('wake')!])
+  expect(store.message('owner')?.turns[0]?.reply).toBe('done')
+  expect(store.message('wake')?.turns[0]?.reply).toBeNull()
+  const readsAfterSettlement = journal.mock.calls.length
+  await completedGroupReplies(groups, [store.message('owner')!, store.message('wake')!])
+  expect(journal).toHaveBeenCalledTimes(readsAfterSettlement)
+
   const legacy = append('legacy')
   const frozen = indexFrozenBotGroupJournal(snapshot('legacy', undefined, say('Archived answer.')))
   store.update({
