@@ -48,7 +48,7 @@ export type AntigravitySwitchableMethod = Exclude<Method, 'oauth-business'>
 /** An Antigravity chat's host. */
 export type NativeChatAntigravityAuthTarget = {
   host: RuntimeClientTarget
-  /** This chat runs on agy's own home and Google login, whatever method new chats use. */
+  /** This chat runs on agy's own home; API key and Agent Platform apply, Enterprise stays on new chats. */
   ownLogin: boolean
 }
 
@@ -97,16 +97,15 @@ async function applyAntigravityChatAuthMethod(
       ...(saved?.gcpProject ? { gcpProject: saved.gcpProject } : {}),
       ...(saved?.gcpLocation ? { gcpLocation: saved.gcpLocation } : {})
     })
-    // agy without a Google login has nothing to use until it signs in.
-    if (
-      method === 'oauth-personal' &&
-      !readAntigravityChatAuthDetection(target)?.googleSignIn.personal
-    ) {
+    const detection = readAntigravityChatAuthDetection(target)
+    const gateway = Boolean(detection?.gateway?.available)
+    // agy without a Google login or configured gateway has nothing to use until it signs in.
+    if (method === 'oauth-personal' && !detection?.googleSignIn.personal && !gateway) {
       await startAntigravityChatSignIn(target, 'signIn')
     } else {
       toast.success(
         t('components.native-chat.antigravityAuth.switched', 'Antigravity now uses {{method}}.', {
-          method: antigravityChatAuthMethodLabel(method, t) ?? method
+          method: antigravityChatAuthMethodLabel(method, t, { gateway }) ?? method
         })
       )
     }
@@ -244,7 +243,11 @@ export function NativeChatAntigravityAuthProvider({
     'components.native-chat.antigravityAuth.confirmTitle',
     'Switch to {{method}}?',
     {
-      method: confirming ? (antigravityChatAuthMethodLabel(confirming, t) ?? '') : ''
+      method: confirming
+        ? (antigravityChatAuthMethodLabel(confirming, t, {
+            gateway: Boolean(detection?.gateway?.available)
+          }) ?? '')
+        : ''
     }
   )
   return (

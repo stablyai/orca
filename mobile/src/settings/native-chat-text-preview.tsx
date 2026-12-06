@@ -3,9 +3,9 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import { MobileSyntaxSegments } from '../components/code-presentation/MobileSyntaxSegments'
 import {
   markdownTonesSheet,
-  scaledMarkdownText,
-  stylesSheet as markdownStylesSheet
+  scaledMarkdownText
 } from '../components/markdown/mobile-markdown-styles'
+import { chatStylesSheet as markdownStylesSheet } from '../components/markdown/mobile-markdown-chat-ramp'
 import type { MobileSyntaxSegment } from '../files/session-documents/mobile-file-syntax'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useNativeChatProseText } from '../session/native-chat/preferences/native-chat-text-settings'
@@ -134,10 +134,10 @@ export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: num
             </Text>
             <View style={markdownStyles.codeActions}>
               <View style={markdownStyles.codeWrapButton}>
-                <TextWrap size={14} color={colors.textMuted} />
+                <TextWrap size={16} color={colors.textMuted} />
               </View>
               <View style={markdownStyles.codeWrapButton}>
-                <Copy size={14} color={colors.textMuted} />
+                <Copy size={16} color={colors.textMuted} />
               </View>
             </View>
           </View>

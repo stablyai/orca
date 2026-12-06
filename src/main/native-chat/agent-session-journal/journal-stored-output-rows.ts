@@ -11,6 +11,7 @@ import {
   storeJournalItemOutput
 } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
+import { hydrateJournalItemOwner, hydratedItemOwnerWireBytes } from './journal-item-owner-column'
 
 type Prefix = readonly [sessionId: string, epoch: string]
 
@@ -22,37 +23,51 @@ export function readJournalStoredItem<T extends AgentJournalRenderItem = AgentJo
   prefix: Prefix,
   json: unknown,
   /** The row's `output_blob` when the read already selected it, saving a lookup per row. */
-  blob?: unknown
+  blob?: unknown,
+  /** The row's optional additive `item_owner_json` column, hydrated onto the in-memory item. */
+  itemOwnerJson?: unknown
 ): T {
   const item: T = JSON.parse(String(json))
-  return hydrateJournalStoredItem(db, prefix, item, blob)
+  return hydrateJournalStoredItem(db, prefix, item, blob, itemOwnerJson)
 }
 
-/** A row that selected `payload_json` and, to save a lookup, `output_blob`. */
+/** A row that selected `payload_json` and, to save a lookup, `output_blob` and `item_owner_json`. */
 export function readJournalStoredRow(
   db: Database.Database,
   prefix: Prefix,
-  row: { payload_json?: unknown; output_blob?: unknown }
+  row: { payload_json?: unknown; output_blob?: unknown; item_owner_json?: unknown }
 ): AgentJournalRenderItem {
   // A row that did not select the blob reads it by key, never as missing.
-  return readJournalStoredItem(db, prefix, row.payload_json, row.output_blob)
+  return readJournalStoredItem(db, prefix, row.payload_json, row.output_blob, row.item_owner_json)
 }
 
 /** A page row's size counts its stored text, which is read only if the row joins the page. */
 export function measureJournalStoredRow(
   db: Database.Database,
   prefix: Prefix,
-  row: { payload_json?: unknown; output_blob?: unknown }
+  row: { payload_json?: unknown; output_blob?: unknown; item_owner_json?: unknown }
 ): ItemsByKindRowRead {
   const json = String(row.payload_json)
   const blob = row.output_blob
+  const ownerJson = row.item_owner_json
   if (!(blob instanceof Uint8Array)) {
-    return { bytes: json.length, item: () => hydrateJournalTextTail(db, prefix, JSON.parse(json)) }
+    const ownerExtra =
+      typeof ownerJson === 'string' && ownerJson.length > 0
+        ? Buffer.byteLength(ownerJson, 'utf8') + 13
+        : 0
+    return {
+      bytes: json.length + ownerExtra,
+      item: () =>
+        hydrateJournalItemOwner(hydrateJournalTextTail(db, prefix, JSON.parse(json)), ownerJson)
+    }
   }
   const parsed: AgentJournalRenderItem = JSON.parse(json)
   return {
-    bytes: json.length + journalStoredTextJsonBytes(parsed),
-    item: () => hydrateJournalStoredItem(db, prefix, parsed, blob)
+    bytes:
+      json.length +
+      journalStoredTextJsonBytes(parsed) +
+      hydratedItemOwnerWireBytes(parsed, ownerJson),
+    item: () => hydrateJournalStoredItem(db, prefix, parsed, blob, ownerJson)
   }
 }
 
@@ -61,20 +76,22 @@ export function hydrateJournalStoredItem<T extends AgentJournalRenderItem>(
   db: Database.Database,
   prefix: Prefix,
   item: T,
-  blob?: unknown
+  blob?: unknown,
+  itemOwnerJson?: unknown
 ): T {
-  if (!hasJournalStoredOutput(item)) {
-    return hydrateJournalTextTail(db, prefix, item)
+  const owned = hydrateJournalItemOwner(item, itemOwnerJson)
+  if (!hasJournalStoredOutput(owned)) {
+    return hydrateJournalTextTail(db, prefix, owned)
   }
   // Read on first use of the output; a revision check keeps a later rewrite's blob out.
-  return lazyJournalItemOutput(item, () => {
+  return lazyJournalItemOutput(owned, () => {
     let held = blob
     if (held === undefined) {
       try {
         held = db
           .prepare(`SELECT output_blob FROM journal_items
             WHERE session_id=? AND epoch=? AND item_id=? AND revision=?`)
-          .get(...prefix, item.itemId, item.revision)?.output_blob
+          .get(...prefix, owned.itemId, owned.revision)?.output_blob
       } catch {
         held = null
       }

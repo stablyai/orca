@@ -1,4 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -30,7 +32,10 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  AgentSessionAccountHome,
+  SwitchAccountHomeResolver
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
   AgentSessionNamingError,
@@ -66,6 +71,7 @@ import type { StructuredAgentSessionStartupLimits } from '../startup/structured-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -75,6 +81,8 @@ export type StructuredAgentSessionCaller = {
   /** Consent-owning paired desktop, including the authenticated parent of a delegated phone. */
   telemetryOwnerKey?: string
   readsOptionsWithoutModel?: boolean
+  /** Whether this client can use `agent`; absent means it can use any. */
+  readsAgent?: (agent: string) => boolean
 }
 
 /** Reveal record-authoritative identity; unreadable chats retain tabs for failure display and Retry. */
@@ -153,6 +161,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
+  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
+  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -198,16 +208,23 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: SwitchAccountHomeResolver
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
-  usageLimitAutoContinue?: {
+  /** Read when a turn ends and again before compacting, so a settings change applies at once. */
+  idleCompaction?: { enabled: () => boolean }
+  usageLimitAutoContinue?: UsageLimitAccountSwitching & {
     isEnabled: () => boolean
+    isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -218,6 +235,13 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
+    /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
+    legacyHitAccountId?: (
+      record: AgentSessionRecord,
+      home: AgentSessionAccountHome
+    ) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
@@ -225,6 +249,8 @@ export type StructuredAgentSessionHostDeps = {
     ) => string | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
+    /** Called when the set of providers with an open usage-limited chat changes. */
+    setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -292,8 +318,13 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
+   *  host's tab table never records; absent: none does. */
+  teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
+  /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -333,15 +364,17 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
-  holdClosedInput?: (
-    clientMessageId: string,
-    fence: number,
-    cause: UnsentSendHold['cause']
-  ) => Promise<void>
+  holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
+  clearProviderHandoff?: () => Promise<void>
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
+  /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */
+  accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

@@ -3,8 +3,7 @@
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
-import { ExternalLink, House, MessageSquare } from 'lucide-react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -25,7 +24,6 @@ import {
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { botErrorMessage } from '../bot-presentation'
-import { openBotSession } from '../bot-session-open'
 import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -38,7 +36,7 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment } from './bot-item-comment-reveal'
+import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -48,6 +46,14 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import {
+  BotItemAssigneeRow,
+  BotItemBotNamesContext,
+  useBotItemHostOwnership,
+  useFollowReassignedItem
+} from './BotItemAssigneeMenu'
+import { BotItemChatLink } from './BotItemChatLink'
+import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 const NO_FOLDERS: never[] = []
@@ -78,6 +84,7 @@ export function BotItemView({
 }): React.JSX.Element {
   const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
+  useFollowReassignedItem(bot, item?.owner.botId, uid)
   useEffect(() => {
     if (deleted) {
       onGone?.(uid)
@@ -160,7 +167,7 @@ export function BotItemDeletedNotice(): React.JSX.Element {
 
 /** The open item, from a read the caller owns. */
 export function BotItemBody({
-  bot,
+  bot: viewBot,
   view,
   item,
   notice,
@@ -182,6 +189,7 @@ export function BotItemBody({
   nav?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
@@ -193,26 +201,28 @@ export function BotItemBody({
       pane.current?.focus({ preventScroll: true })
     }
   }, [takeFocus, deleted])
-  const chatTitle =
-    item.chat.kind === 'home'
-      ? t('bots.items.homeChat', 'Home Chat')
-      : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
+  const chat = botItemChatTarget(bot, item)
+  const chatTitle = chat.isHome
+    ? t('bots.items.homeChat', 'Home Chat')
+    : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
   const setStatus = (to: BotItemStatus, reason?: string): void =>
     void setBotItemsStatus(bot, [item.uid], to, reason).catch((error: unknown) =>
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
-  const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
-  // The header and comment box paint first; the Activity, the costly part, renders right after.
-  const activityMounted = useDeferredValue(true, false)
-  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } =
-    useBotTranscriptFollow({
-      itemCount: view.events.length + pending.shown.length,
-      isWorking: false,
-      isVisible: true,
-      preserveReaderOnViewportResize: true
-    })
+  const pending = useBotItemPendingComments(viewBot, item.uid, view.events)
+  const [activityMounted, setActivityMounted] = useState(false)
+  // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
+  useEffect(() => {
+    startTransition(() => setActivityMounted(true))
+  }, [])
+  const follow = useBotTranscriptFollow({
+    itemCount: view.events.length + pending.shown.length,
+    isWorking: false,
+    isVisible: true,
+    preserveReaderOnViewportResize: true
+  })
+  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
   const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (
     text,
@@ -250,7 +260,7 @@ export function BotItemBody({
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -276,20 +286,14 @@ export function BotItemBody({
           },
     [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
   )
-  // The waiting question's comment, with its words and quick replies, is read even when it is older
-  // than the loaded page (later comments can push it back): earlier pages load until it shows.
   const questionId = item.waitingAsk ?? item.question?.eventId
-  const questionUnread =
-    view.eventsRead &&
-    questionId !== undefined &&
-    !view.events.some((event) => event.id === questionId)
-  const { hasEarlier, loadEarlier } = view
-  const earliest = view.events[0]?.id
-  useEffect(() => {
-    if (questionUnread && hasEarlier) {
-      loadEarlier()
-    }
-  }, [questionUnread, hasEarlier, earliest, loadEarlier])
+  useScrollToInitialBotItemQuestion(
+    scrollRef,
+    questionId,
+    view,
+    activityMounted,
+    follow.scrollMessageToTop
+  )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,
@@ -345,19 +349,12 @@ export function BotItemBody({
                           <BotItemCloseNote item={item} />
                         ) : null}
                         <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                          <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                           <dt className="leading-6 text-muted-foreground">
                             {t('bots.items.field.chat', 'Chat')}
                           </dt>
                           <dd className="flex h-6 items-center">
-                            <button
-                              type="button"
-                              className="flex min-w-0 items-center gap-1.5 text-foreground hover:underline"
-                              onClick={() => openBotSession(bot, item.chat.id)}
-                            >
-                              <ChatIcon className="size-3 shrink-0 text-muted-foreground" />
-                              <span className="truncate">{chatTitle}</span>
-                              <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
-                            </button>
+                            <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
                           </dd>
                           {item.doneMeans ? (
                             <>
@@ -381,13 +378,15 @@ export function BotItemBody({
                           ) : null}
                           {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                           {view.eventsRead && activityMounted ? (
-                            <BotItemActivityList
-                              bot={bot}
-                              item={item}
-                              events={view.events}
-                              pending={pending}
-                              quickReplies={quickReplies}
-                            />
+                            <BotItemBotNamesContext value={botNames}>
+                              <BotItemActivityList
+                                bot={bot}
+                                item={item}
+                                events={view.events}
+                                pending={pending}
+                                quickReplies={quickReplies}
+                              />
+                            </BotItemBotNamesContext>
                           ) : null}
                         </section>
                       </div>
@@ -395,7 +394,7 @@ export function BotItemBody({
                     {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
                     <div
                       aria-hidden
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-sidebar"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
                     />
                     <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                   </div>
@@ -409,7 +408,7 @@ export function BotItemBody({
             ) : (
               <BotItemCommentBox
                 ref={comment}
-                bot={bot}
+                bot={viewBot}
                 item={item}
                 attachTo={attachTo}
                 nav={nav}

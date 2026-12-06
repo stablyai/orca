@@ -17,7 +17,8 @@ import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { localProvider } from '../provider/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
-import type { PaneAgentLaunch } from './spawn-agent-launch-end'
+import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
+import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps
@@ -51,6 +52,7 @@ export type PtyIpcSpawnState = {
   provider: IPtyProvider
   preAdoptedStablePane: AdoptStablePaneResult | null
   paneAgentLaunch: PaneAgentLaunch | null
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   isClaudeLaunch: boolean
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {

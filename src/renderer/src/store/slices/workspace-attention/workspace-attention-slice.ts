@@ -32,6 +32,14 @@ import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+import {
+  executionHostIdForNotificationOwner,
+  readBotWorkspacePlace,
+  terminalBellBotSpawnedNews
+} from '@/attention/bot-spawned-agent'
+import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
+import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/bot-spawned-agent-mute'
+import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { getTerminalTabOwnerWorktreeId } from '../../terminals/ownership/terminal-tab-owner-index'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
@@ -59,13 +67,6 @@ export const createWorkspaceAttentionSlice: StateCreator<
     }
     // Why: a marker stays until its tab is read on screen, Marked as read, or closed.
     set((s) => ({ unreadTerminalTabs: { ...s.unreadTerminalTabs, [tabId]: reason } }))
-  }
-  const markPaneUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
-    set((s) =>
-      s.unreadTerminalPanes[paneKey]
-        ? s
-        : { unreadTerminalPanes: { ...s.unreadTerminalPanes, [paneKey]: reason } }
-    )
   }
   const markCompletionUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
     set((s) =>
@@ -99,7 +100,6 @@ export const createWorkspaceAttentionSlice: StateCreator<
     }
     return removed
   }
-  const paneAttentionEnabled = (): boolean => get().settings?.experimentalTerminalAttention === true
   const setWorkspacesMarkedUnreadByUser = (
     identities: readonly HostScopedWorktreeKey[],
     marked: boolean
@@ -124,41 +124,43 @@ export const createWorkspaceAttentionSlice: StateCreator<
 
   return {
     unreadTerminalTabs: {},
-    unreadTerminalPanes: {},
     unreadAgentCompletionPanes: {},
-    markTerminalBell: ({ worktreeId, tabId, paneKey }) => {
+    markTerminalBell: ({ worktreeId, tabId, paneKey, workspaceOwner }) => {
       // Why: a bell on the tab on screen is already read; marking it would persist the flag
       // true then false, and a remote owner turns each persist into an RPC.
       if (isTabOnScreen(get(), worktreeId, tabId, 'terminal')) {
         return
       }
       // Why here too: the bell's marker is written before its delayed banner reaches the attention policy.
+      const state = get()
+      const statuses = runtimeStatusSubscriptionsFor(api).readStatuses()
+      if (isWorkspaceNotificationMutedBySidebarFilters(state, statuses, worktreeId)) {
+        return
+      }
       if (
-        isWorkspaceNotificationMutedBySidebarFilters(
-          get(),
-          runtimeStatusSubscriptionsFor(api).readStatuses(),
-          worktreeId
+        isBotSpawnedNewsMuted(
+          terminalBellBotSpawnedNews(state, paneKey),
+          () =>
+            readBotWorkspacePlace(state, worktreeId, {
+              statuses,
+              executionHostId: executionHostIdForNotificationOwner(
+                resolveTerminalNotificationOwner(state, worktreeId, { paneKey, workspaceOwner })
+              )
+            }),
+          () => canonicalOrchestrationForRow(state, paneKey)
         )
       ) {
         return
       }
       markWorkspaceUnreadFlag(set, get, worktreeId)
       markTabUnread(tabId, 'terminal-bell')
-      if (paneAttentionEnabled()) {
-        markPaneUnread(paneKey, 'terminal-bell')
-      }
     },
-    markAgentAttentionUnread: ({ workspaceId, subjectKey, groupId, reason }) => {
+    markAgentAttentionUnread: ({ workspaceId, subjectKey, reason }) => {
       markWorkspaceUnreadFlag(set, get, workspaceId)
       if (subjectKey === null) {
         return
       }
-      // Auto-ack needs completion-specific markers; generic bell/pane markers remain behind the experimental attention gate.
       markCompletionUnread(subjectKey, reason)
-      if (groupId !== null && paneAttentionEnabled()) {
-        markTabUnread(groupId, reason)
-        markPaneUnread(subjectKey, reason)
-      }
     },
     readOnScreenAttention: ({ workspaceIds, targets }, { screenArrived, markersRead }) => {
       // Arriving fulfils "come back to this", even while other tabs still hold markers.
@@ -235,10 +237,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
       const removed = removeAndDismiss(
         workspaceMarkerTabIdsForHost(before, worktreeId, executionHostId),
         {
-          keys: hostPanes([
-            ...Object.keys(before.unreadTerminalPanes),
-            ...Object.keys(before.unreadAgentCompletionPanes)
-          ])
+          keys: hostPanes(Object.keys(before.unreadAgentCompletionPanes))
         },
         hostPanes
       )

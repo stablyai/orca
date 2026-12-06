@@ -3,13 +3,12 @@ import {
   EVENT_ONLY_SCHEDULE,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { offeredEvents, parseAutomationEventTrigger } from './automation-event-trigger-spec'
 import {
   formatAutomationTriggerOptions,
-  offeredEvents,
   offeredEventSources,
-  parseAutomationEventSource,
-  parseAutomationEventTrigger
-} from './automation-event-trigger-spec'
+  parseAutomationEventSource
+} from './automation-trigger-options'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'

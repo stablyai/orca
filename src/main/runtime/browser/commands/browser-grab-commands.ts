@@ -8,11 +8,13 @@ import {
 import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
 import { watchBrowserGuestDocument } from '../../../browser/element-grab/watch-browser-guest-document'
 import type { BrowserGuestDocumentEvent } from '../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserDomNavDirection } from '../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabRect,
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
 } from '../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserAnnotationViewportBridgeMarker } from '../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
@@ -49,7 +51,9 @@ export class RuntimeBrowserGrab {
       RuntimeBrowserCommandTargets,
       'resolveBrowserCommandTarget' | 'resolveBrowserPageWebContents'
     >,
-    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>
+    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>,
+    /** Streams viewers a frame captured after a teardown and returns the mark its frames carry. */
+    private readonly emitCleanFrame?: (browserPageId: string) => number | undefined
   ) {}
 
   /** Passive lookups never wake, mount or wait on a page; a dormant page resolves no guest. */
@@ -153,6 +157,10 @@ export class RuntimeBrowserGrab {
     if (params.enabled && signal?.aborted) {
       cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
       return supersededGrabMode()
+    }
+    if (!params.enabled && result.ok && result.clean === true) {
+      const cleanFrameMark = this.emitCleanFrame?.(browserPageId)
+      return cleanFrameMark === undefined ? result : { ...result, cleanFrameMark }
     }
     return result
   }
@@ -270,6 +278,22 @@ export class RuntimeBrowserGrab {
     }
     const payload = await browserManager.extractHoverPayload(browserPageId, guest)
     return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
+  }
+
+  async browserGrabNavigate(
+    params: BrowserCommandTargetParams & { direction: BrowserDomNavDirection }
+  ): Promise<BrowserNavigateGrabResult> {
+    const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
+    const guest = resolveGuest()
+    if (!guest) {
+      return { ok: false, reason: 'Guest not ready' }
+    }
+    const payload = await browserManager.navigateGrabSelection(
+      browserPageId,
+      params.direction,
+      guest
+    )
+    return payload ? { ok: true, payload } : { ok: false, reason: 'No element to navigate' }
   }
 
   async browserGrabViewportBridge(

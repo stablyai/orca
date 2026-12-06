@@ -45,7 +45,8 @@ function publish(next: Map<number, PendingVmCheckout>): void {
   republish()
 }
 
-function attachMain(): void {
+/** Follows other windows' VM creates; app startup attaches so unmounted-list reads are current. */
+export function attachHiddenVmCheckoutsToMain(): void {
   const api = typeof window === 'undefined' ? undefined : window.api?.ephemeralVm
   if (detachMain || !api?.onPendingCheckoutsChanged) {
     return
@@ -117,7 +118,7 @@ export function settleVmCreateCheckoutAfterCleanup(creationId: string, cleanedUp
 }
 
 export function subscribeHiddenVmCheckouts(listener: () => void): () => void {
-  attachMain()
+  attachHiddenVmCheckoutsToMain()
   listeners.add(listener)
   return () => listeners.delete(listener)
 }

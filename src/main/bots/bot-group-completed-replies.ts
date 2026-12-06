@@ -7,6 +7,7 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -46,7 +47,10 @@ export async function completedGroupReplies(
       replies.set(turn.operationId, reply)
     }
     // An answer to a member's request went by mail; the room history carries it too.
-    const text = botGroupTurnReplyText(reply, answers.get(turn.operationId) ?? turn.answer)
+    const text = botGroupTurnReplyText(
+      reply ? stripQuietBotMarker(reply) : reply,
+      answers.get(turn.operationId) ?? turn.answer
+    )
     if (text) {
       completed.set(turn.operationId, text)
     }

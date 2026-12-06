@@ -1,4 +1,5 @@
 import { translate } from './i18n/mobile-i18n'
+import { toastHostName } from './host-update-notice/toast-host-name'
 
 // Carry the notice with navigation because the bouncing session screen unmounts before a toast can survive.
 
@@ -35,6 +36,6 @@ export function visibleHostRouteNotice(
 /** The shared update notice's toast line for a server the computer updates, so it has no phone action. */
 export function serverUpdateNeededNotice(serverLabel: string): string {
   return translate('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
-    host: serverLabel
+    host: toastHostName(serverLabel)
   })
 }

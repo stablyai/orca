@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,7 @@ import type { ProjectUpdateArgs } from '../../../../shared/project/project-types
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
+import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 type Step =
   | { kind: 'idle' }
@@ -22,12 +24,15 @@ type Step =
  */
 export function WslDriveProjectGitRow({
   projectId,
+  repoIds,
   repoPath,
   resolution,
   acceptsNewWork,
   updateProject
 }: {
   projectId: string
+  /** The project's repos, for leaving the pre-rollout Git split. */
+  repoIds: readonly string[]
   repoPath: string
   resolution: ProjectExecutionRuntimeResolution
   /** False in serve-only, after a live block or with the setting off: no new conversion. */
@@ -40,6 +45,14 @@ export function WslDriveProjectGitRow({
   const t = useTranslate()
   const [step, setStep] = useState<Step>({ kind: 'idle' })
   const [alignLineEndings, setAlignLineEndings] = useState(true)
+  // Pre-rollout project: Git on Windows except worktree commands, until a route is picked here.
+  const legacy = useAppStore((s) => repoIds.some((id) => isWslDriveLegacyGitRepo(s.settings, id)))
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  // The pick is the project's, so every repo of it leaves the set.
+  const leaveLegacy = (): void => {
+    const ids = useAppStore.getState().settings?.wslDriveLegacyGitRepoIds ?? []
+    void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
+  }
   if (!isWslDriveProject(resolution, repoPath)) {
     return null
   }
@@ -78,6 +91,9 @@ export function WslDriveProjectGitRow({
         return
       }
       await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
+      if (legacy) {
+        leaveLegacy()
+      }
       setStep({ kind: 'idle' })
     } catch {
       setStep({ kind: 'review', preview })
@@ -93,22 +109,37 @@ export function WslDriveProjectGitRow({
       <SettingsRow
         label={t('wslDriveProject.label', 'Git')}
         alignTop
-        description={t(
-          'wslDriveProject.description',
-          'This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.',
-          { distro: resolution.runtime.distro }
-        )}
+        description={
+          legacy
+            ? t(
+                'wslDriveProject.legacyDescription',
+                'Orca runs Git for this project on Windows, except workspace commands, which run in {{distro}}. Pick one Git for all of it; terminals and agents stay in {{distro}}.',
+                { distro: resolution.runtime.distro }
+              )
+            : t(
+                'wslDriveProject.description',
+                'This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.',
+                { distro: resolution.runtime.distro }
+              )
+        }
         control={
           preview ? null : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={step.kind === 'checking'}
-              onClick={() => void check()}
-            >
-              {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
-            </Button>
+            <div className="flex gap-2">
+              {legacy ? (
+                <Button type="button" variant="ghost" size="sm" onClick={leaveLegacy}>
+                  {t('wslDriveProject.useWslGit', 'Use WSL Git')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={step.kind === 'checking'}
+                onClick={() => void check()}
+              >
+                {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
+              </Button>
+            </div>
           )
         }
       />

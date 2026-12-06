@@ -50,6 +50,7 @@ type CodexRpcRateLimitProbeOptions = {
   initTimeoutMs: number
   rpcTimeoutMs: number
   fetchOptions?: CodexRateLimitFetchOptions
+  onSpawnError?: (error: Error) => void
   terminate: () => Promise<void>
 }
 
@@ -76,7 +77,7 @@ export function readCodexRateLimitsViaRpc(
       fetchOptions?.signal?.removeEventListener('abort', onAbort)
       child.stdout.off('data', onStdoutData)
       child.stderr.off('data', onStderrData)
-      child.off('error', onError)
+      child.off('error', onChildError)
       child.off('close', onClose)
     }
 
@@ -160,6 +161,11 @@ export function readCodexRateLimitsViaRpc(
       )
     }
 
+    function onChildError(error: Error): void {
+      options.onSpawnError?.(error)
+      onError(error)
+    }
+
     function onStdinError(error: Error): void {
       onError(error)
     }
@@ -236,7 +242,7 @@ export function readCodexRateLimitsViaRpc(
     child.stdin.on('error', onStdinError)
     child.stdout.on('data', onStdoutData)
     child.stderr.on('data', onStderrData)
-    child.on('error', onError)
+    child.on('error', onChildError)
     child.once('close', detachStdinErrorListener)
     child.on('close', onClose)
 

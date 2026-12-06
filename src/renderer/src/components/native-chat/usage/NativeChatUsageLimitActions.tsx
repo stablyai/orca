@@ -1,13 +1,12 @@
 import {
-  createContext,
-  useContext,
   useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  type ReactNode,
+  type RefObject
 } from 'react'
-import type { ReactNode } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
@@ -27,42 +26,63 @@ import type { AgentSessionOptionsResult } from '../../../../../shared/agent-sess
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDock'
+import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
+import { useStructuredUsageLimitDockBinding } from './native-chat-usage-limit-dock-focus'
+import {
+  UsageLimitActionsContext,
+  useNativeChatUsageLimitActions,
+  type UsageLimitActions
+} from './native-chat-usage-limit-actions-context'
 
-export type UsageLimitActions = {
-  account: ReactNode
-  handOff?: () => void
-  disabled: boolean
-  /** Hand off is gathering the chat's context. */
-  preparing: boolean
-}
-/** Exported for fixtures and tests; the provider below is the only production writer. */
-export const UsageLimitActionsContext = createContext<UsageLimitActions | null>(null)
+export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
 
 export function NativeChatUsageLimitActionsProvider({
   pane,
   directory,
-  messages,
   view,
   recovery,
+  dock,
   children
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   directory: NativeChatFileLinkContext | null
-  messages: readonly NativeChatMessage[]
   view: NativeChatOrcaStopView
   recovery: {
     readCurrent: boolean
     canSwitchAccount: boolean | undefined
     canSwitchAntigravityAccount?: boolean | undefined
     epoch?: string | null
+    messages: readonly NativeChatMessage[]
+  }
+  dock: {
+    shown: boolean
+    composerShown: boolean
+    answerablePrompt: boolean
+    rootRef: RefObject<HTMLDivElement | null>
+    questionAnswerInputRef: RefObject<HTMLTextAreaElement | null>
+    focusComposer: () => void
   }
   children: ReactNode
 }): React.JSX.Element {
+  const { messages } = recovery
+  const { joinTo, scopeKey, focusController } = useStructuredUsageLimitDockBinding(
+    pane,
+    recovery.epoch,
+    dock.composerShown,
+    dock.answerablePrompt,
+    dock.rootRef,
+    dock.questionAnswerInputRef,
+    dock.focusComposer
+  )
   const loading = !recovery.readCurrent
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
+  const hasUsageLimitStop = active || view.usageLimitCut != null
+  const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
-    executionHostIdForStructuredTarget(pane.target),
+    hostId,
     pane.sessionId,
     pane.agent,
     recovery.epoch,
@@ -97,63 +117,84 @@ export function NativeChatUsageLimitActionsProvider({
   } | null>(null)
   const request = prepared?.key === intentKey ? prepared.request : null
   const canHandOff =
-    active &&
+    hasUsageLimitStop &&
     pane.isVisible &&
     recovery.epoch &&
     directory &&
     isTuiAgent(pane.agent) &&
     directory.runtimeEnvironmentId ===
       (pane.target.kind === 'environment' ? pane.target.environmentId : null)
-  const stillSwitchable = async (
-    canSwitch: (result: AgentSessionOptionsResult) => boolean
-  ): Promise<boolean> => {
-    const current = intent.current
-    if (!current || !active) {
-      return false
-    }
-    const result = await callStructuredAgentSession<AgentSessionOptionsResult>(
-      pane.target,
-      'agentSession.options',
-      { sessionId: pane.sessionId }
-    )
-    return intent.current === current && canSwitch(result)
-  }
-  let account: ReactNode = null
-  if (
-    pane.agent === 'antigravity' &&
-    active &&
-    pane.isVisible &&
-    recovery.canSwitchAntigravityAccount
-  ) {
-    account = (
-      <AntigravityChatSwitcherMenu
-        key={executionHostIdForStructuredTarget(pane.target)}
-        chatAction={{
-          target: pane.target,
-          canSwitch: () => stillSwitchable((result) => result.canSwitchAntigravityAccount === true)
-        }}
-      />
-    )
-  }
-  if (pane.agent === 'claude' && active && pane.isVisible) {
-    if (canSwitchAccount === undefined) {
-      account = <ProviderAccountChatButton provider="claude" target={pane.target} disabled busy />
-    } else if (canSwitchAccount) {
-      account = (
-        <ClaudeSwitcherMenu
-          key={executionHostIdForStructuredTarget(pane.target)}
-          claude={null}
-          iconOnly
+  const stillSwitchable = useCallback(
+    async (canSwitch: (result: AgentSessionOptionsResult) => boolean): Promise<boolean> => {
+      const current = intent.current
+      if (!current || !active) {
+        return false
+      }
+      const result = await callStructuredAgentSession<AgentSessionOptionsResult>(
+        pane.target,
+        'agentSession.options',
+        { sessionId: pane.sessionId }
+      )
+      return intent.current === current && canSwitch(result)
+    },
+    [active, pane.sessionId, pane.target]
+  )
+  const account = useMemo<ReactNode>(() => {
+    if (
+      pane.agent === 'antigravity' &&
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      recovery.canSwitchAntigravityAccount
+    ) {
+      if (!active) {
+        return <ProviderAccountChatButton provider="antigravity" target={pane.target} disabled />
+      }
+      return (
+        <AntigravityChatSwitcherMenu
+          key={hostId}
           chatAction={{
             target: pane.target,
-            canSwitch: () => stillSwitchable((result) => result.canSwitchAccount === true)
+            canSwitch: () =>
+              stillSwitchable((result) => result.canSwitchAntigravityAccount === true)
           }}
         />
       )
     }
-  }
+    if (pane.agent === 'claude' && hasUsageLimitStop && pane.isVisible) {
+      if (canSwitchAccount === undefined) {
+        return <ProviderAccountChatButton provider="claude" target={pane.target} disabled busy />
+      }
+      if (canSwitchAccount) {
+        if (!active) {
+          return <ProviderAccountChatButton provider="claude" target={pane.target} disabled />
+        }
+        return (
+          <ClaudeSwitcherMenu
+            key={hostId}
+            claude={null}
+            iconOnly
+            chatAction={{
+              target: pane.target,
+              canSwitch: () => stillSwitchable((result) => result.canSwitchAccount === true)
+            }}
+          />
+        )
+      }
+    }
+    return null
+  }, [
+    active,
+    canSwitchAccount,
+    hasUsageLimitStop,
+    hostId,
+    pane.agent,
+    pane.isVisible,
+    pane.target,
+    recovery.canSwitchAntigravityAccount,
+    stillSwitchable
+  ])
   const openHandOff = useCallback(async (): Promise<void> => {
-    if (!canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {
+    if (!active || !canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {
       return
     }
     const current = intent.current
@@ -204,6 +245,7 @@ export function NativeChatUsageLimitActionsProvider({
       current.pending = false
     }
   }, [
+    active,
     canHandOff,
     directory,
     pane.agent,
@@ -246,7 +288,21 @@ export function NativeChatUsageLimitActionsProvider({
   return (
     <UsageLimitActionsContext.Provider value={actions}>
       <NativeChatOrcaStopContext.Provider value={stopView}>
-        {children}
+        <NativeChatDock
+          shown={dock.shown}
+          active={pane.isVisible}
+          keepFloatingTerminalTriggerClear={pane.isVisible}
+        >
+          <NativeChatUsageLimitDock
+            messages={messages}
+            agentName={structuredAgentLabel(pane.agent)}
+            joinTo={joinTo}
+            scopeKey={scopeKey}
+            focusController={focusController}
+          >
+            {children}
+          </NativeChatUsageLimitDock>
+        </NativeChatDock>
       </NativeChatOrcaStopContext.Provider>
       {request ? (
         <AgentSessionContinuationDialog
@@ -263,9 +319,4 @@ export function NativeChatUsageLimitActionsProvider({
       ) : null}
     </UsageLimitActionsContext.Provider>
   )
-}
-
-/** The account switcher and Hand off a usage-limit row offers; null outside a structured chat. */
-export function useNativeChatUsageLimitActions(): UsageLimitActions | null {
-  return useContext(UsageLimitActionsContext)
 }

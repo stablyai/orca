@@ -3,7 +3,17 @@ import {
   FOLDER_WORKTREE_CARD_CLASS,
   FolderWorktreeSectionHeader
 } from '../../folder-workspaces/folder-worktree-section-header'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import {
+  buildGitStatusSourceControlTree,
+  compactSourceControlTree,
+  flattenSourceControlTree
+} from '../../../../../../shared/source-control/listing/source-control-tree'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { CommitArea } from '../commit/commit-area'
+import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'
+import { SourceControlTreeDirectoryRow } from '../listing/tree-directory-rows'
+import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
 import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
 import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
 import { SourceControlHeaderActionsSlot } from './header-actions-slot'
@@ -109,5 +119,51 @@ export function FixtureCommitComposer({ hasChanges }: { hasChanges: boolean }) {
       onPrimaryAction={() => {}}
       onDropdownAction={() => {}}
     />
+  )
+}
+
+export function FixtureFileRows({
+  files,
+  viewMode
+}: {
+  files: GitStatusEntry[]
+  viewMode: SourceControlViewMode
+}) {
+  const tree = compactSourceControlTree(buildGitStatusSourceControlTree('unstaged', files))
+  const rows = flattenSourceControlTree(tree, new Set()).filter(
+    (node) => viewMode === 'tree' || node.type === 'file'
+  )
+  return rows.map((node) =>
+    node.type === 'directory' ? (
+      <SourceControlTreeDirectoryRow
+        key={node.key}
+        node={node}
+        actionPaths={getSourceControlDirectoryActionPaths(node)}
+        hideBulkActions={false}
+        isExecutingBulk={false}
+        isCollapsed={false}
+        onToggle={() => {}}
+        onRequestDiscardPaths={() => {}}
+        onStagePaths={async () => {}}
+        onUnstagePaths={async () => {}}
+      />
+    ) : (
+      <UncommittedEntryRow
+        key={node.key}
+        entryKey={node.key}
+        entry={node.entry}
+        depth={viewMode === 'tree' ? node.depth : 0}
+        showPathHint={viewMode === 'list'}
+        currentWorktreeId="fixture-workspace"
+        worktreePath="/workspace/settings-panel"
+        onRevealInExplorer={() => {}}
+        onOpen={() => {}}
+        onStage={async () => {}}
+        onResolveConflict={async () => {}}
+        onUnstage={async () => {}}
+        onDiscard={() => {}}
+        commentCount={0}
+      />
+    )
   )
 }

@@ -17,6 +17,7 @@ import {
   type AgentSessionStatusSnapshot
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
@@ -98,17 +99,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       }
       for (const session of event.sessions) {
         confirmedSessions.add(session.sessionId)
-        knownSleep.set(
-          session.sessionId,
-          session.hostExecutionOwned ? null : (session.sleptAt ?? null)
-        )
+        knownSleep.set(session.sessionId, agentSessionStatusSleptAt(session))
       }
     } else if (event.type === 'status') {
       confirmedSessions.add(event.session.sessionId)
-      knownSleep.set(
-        event.session.sessionId,
-        event.session.hostExecutionOwned ? null : (event.session.sleptAt ?? null)
-      )
+      knownSleep.set(event.session.sessionId, agentSessionStatusSleptAt(event.session))
     } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
       for (const sessionId of event.sessionIds) {
         confirmedSessions.delete(sessionId)

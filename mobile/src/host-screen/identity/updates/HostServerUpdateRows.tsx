@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
@@ -17,6 +17,7 @@ import { relayHostsFeed, useRelayHosts } from '../../../worktree/execution-hosts
 import {
   runManagedServerUpdate,
   settleManagedServerUpdate,
+  managedServerBehindComputer,
   useDueManagedServerUpdateKeys,
   useManagedServerUpdate
 } from './host-managed-server-update'
@@ -39,6 +40,7 @@ import {
   relaysServerUpdates,
   useReadServerUpdates
 } from './use-read-server-updates'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -70,6 +72,9 @@ function HostServerUpdateRow(props: {
   online: boolean
   /** The Orca this computer would move an SSH-managed server to: its own. */
   computerVersion: string | null
+  /** A newer Orca the computer's own updater offers, if any. */
+  computerOffer: string | null
+  computerName: string
   onOpenSheet: (key: string, name: string) => void
 }) {
   const relayed = useHostOrcaUpdate(props.updateKey)
@@ -130,15 +135,26 @@ function ManagedServerRow(props: {
   client: RpcClient | null
   online: boolean
   computerVersion: string | null
+  computerOffer: string | null
+  computerName: string
   update: ReturnType<typeof useManagedServerUpdate>
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
+  // The answer can outlast this screen; a refusal buzzes only while it is shown.
+  const shownRef = useRef(true)
+  useEffect(() => {
+    shownRef.current = true
+    return () => {
+      shownRef.current = false
+    }
+  }, [])
   const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
     const { client, host } = props
     if (client) {
+      triggerSelection()
       // Asked when the update ends, from the computer's list as it stands then: a reply lost to the
       // phone's own reconnect waits for that list, as the read itself would.
       const connected = async () =>
@@ -150,7 +166,11 @@ function ManagedServerRow(props: {
         environmentIdOf(host),
         connected,
         pastLiveTerminals
-      )
+      ).then((refused) => {
+        if (refused && shownRef.current) {
+          triggerError()
+        }
+      })
     }
   }
   // The computer moves the server to its own Orca, so the versions read as Orca's; only when those
@@ -198,6 +218,19 @@ function ManagedServerRow(props: {
               onPress={() => update()}
             />
           }
+        />
+      ) : run.phase === 'idle' && managedServerBehindComputer(props.update, props.computerOffer) ? (
+        // Nothing to deploy yet: the newer Orca comes to the server through the computer's update.
+        <ListRow
+          title={props.host.label}
+          leading={leading}
+          subtitle={status?.activeAppVersion ?? ''}
+          subtitleNote={{
+            text: t('host.updates.updateComputerFirst', 'Update {{computer}} first', {
+              computer: props.computerName
+            }),
+            color: colors.textSecondary
+          }}
         />
       ) : (
         <ListRow
@@ -261,6 +294,9 @@ export function useHostServerUpdates(props: {
   online: boolean
   hostCapabilities: readonly string[]
   computerVersion: string | null
+  /** A newer Orca the computer's own updater offers, if any. */
+  computerOffer: string | null
+  computerName: string
   showToast: (message: string) => void
 }): { rows: ReactNode; anyDue: boolean; sheet: ReactNode } {
   const t = useMobileTranslation()
@@ -289,7 +325,10 @@ export function useHostServerUpdates(props: {
     listed.filter((host) => !managed(host)).map(keyOf),
     relayedServerUpdateDue
   )
-  const managedDue = useDueManagedServerUpdateKeys(listed.filter(managed).map(keyOf))
+  const managedDue = useDueManagedServerUpdateKeys(
+    listed.filter(managed).map(keyOf),
+    props.computerOffer
+  )
   // ListGroup draws a separator per row, so only servers with something to show get one.
   const due = new Set([...relayedDue.split('\n'), ...managedDue.split('\n')].filter(Boolean))
   const dueHosts = listed.filter((host) => due.has(keyOf(host)))
@@ -328,6 +367,8 @@ export function useHostServerUpdates(props: {
         client={client}
         online={online}
         computerVersion={props.computerVersion}
+        computerOffer={props.computerOffer}
+        computerName={props.computerName}
         onOpenSheet={openSheet}
       />
     )),

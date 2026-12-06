@@ -5,10 +5,9 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
 import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
 import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import { botNewChatAgents } from '../../../../../shared/bots/bot-agent-choices'
+import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   buildAgentPickerLaunchOptions,
@@ -29,8 +28,9 @@ export function TabBarAgentPickerEntry({
   botHome = null,
   ...props
 }: PickerEntryProps & {
-  /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat. */
-  botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel } | null
+  /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat.
+   *  `agents` are the ones its + menu offers (a shared agent's are its owner's). */
+  botHome?: { bot: Bot; agents: BotNewChatAgent[] } | null
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
@@ -50,20 +50,19 @@ export function TabBarAgentPickerEntry({
 
 function BotChatPickerEntry({
   bot,
-  agentMenu,
+  agents,
   overrides,
   onLaunchAgentOption,
   ...props
 }: Omit<PickerEntryProps, 'inventory' | 'hideAgents'> & {
   bot: Bot
-  agentMenu: NewTabAgentMenuModel
+  agents: BotNewChatAgent[]
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
-  // The menu model is a new object on every parent render; keep the offered agents until what
+  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, props.worktreeId)
+  // The offered agents are a new array on every parent render; keep them until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
-  const agents = botNewChatAgents(bot, agentMenu)
   const agentsKey = agents
     .map(({ agent, unavailable }) => (unavailable ? `${agent}:${unavailable}` : agent))
     .join(',')

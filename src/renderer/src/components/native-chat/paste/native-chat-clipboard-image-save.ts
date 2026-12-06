@@ -70,8 +70,9 @@ export async function saveNativeChatClipboardImage(
     ready?: () => void
     eventImage?: Blob
     discardPreview?: () => void
+    png?: Uint8Array
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
+): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -89,7 +90,9 @@ export async function saveNativeChatClipboardImage(
     }
     const save = window.api.ui.saveClipboardImageAsTempFile
     let tempPath: string | null
-    if (eventImage && isWebClientLocation()) {
+    if (report.png) {
+      tempPath = await save({ ...target.args, png: report.png })
+    } else if (eventImage && isWebClientLocation()) {
       tempPath = await save({ ...target.args, eventImage })
     } else {
       if (eventImage?.type === 'image/png') {
@@ -104,12 +107,12 @@ export async function saveNativeChatClipboardImage(
         report.discardPreview?.()
       }
       tempPath = await save(target.args)
-      if (!tempPath && eventImage) {
-        report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
-        return { status: 'failed' }
-      }
     }
-    return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
+    if (tempPath) {
+      return { status: 'saved', tempPath }
+    }
+    report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
+    return { status: 'failed' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.
     setNativeChatPasteFailure(
@@ -135,12 +138,14 @@ export function saveNativeChatPastedClipboardImage(
     ready?: () => void
     eventImage?: Blob
     discardPreview?: () => void
+    png?: Uint8Array
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
     discardPreview: paste.discardPreview,
+    ...(paste.png ? { png: paste.png } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

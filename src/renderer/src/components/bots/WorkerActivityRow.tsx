@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { NativeChatEventIcon } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { Button } from '@/components/ui/button'
 import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
@@ -27,6 +28,10 @@ import {
 } from '../../../../shared/orchestration-session-workers'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  sessionWorkerActivityBadge,
+  workerActivityBadgeLabel
+} from '../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerActivityRowProps = {
   dispatchId: string
@@ -114,6 +119,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
+  const badge = worker && !props.icon ? sessionWorkerActivityBadge(worker) : null
+  const spokenBadge =
+    badge && (badge !== 'idle' || look?.waitsOnBackground || props.meta !== undefined)
+      ? workerActivityBadgeLabel(badge, t)
+      : null
   const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
@@ -135,20 +145,29 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             icon={
               props.icon ? (
                 props.icon
-              ) : look?.asksCoordinator ? (
-                // The question glyph, quiet: its coordinator owes the answer, not you.
-                <AgentQuestionIcon className="size-3 text-muted-foreground" />
-              ) : look ? (
+              ) : badge ? (
+                <NativeChatEventIcon
+                  badge={badge}
+                  badgeClassName="bg-background group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent"
+                >
+                  <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
+                </NativeChatEventIcon>
+              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
                 <StatusIndicator status={look.status} />
               ) : props.dot ? (
                 <AgentStateDot state={props.dot} />
               ) : null
             }
-            title={props.title || t('bots.activity.worker', 'Worker')}
+            title={
+              <>
+                {props.title || t('bots.activity.worker', 'Worker')}
+                {spokenBadge ? <span className="sr-only">{`, ${spokenBadge}`}</span> : null}
+              </>
+            }
             meta={
               props.meta !== undefined ? (
                 props.meta
-              ) : worker && look ? (
+              ) : worker && look && (look.group !== 'working' || badge) ? (
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }

@@ -90,19 +90,19 @@ export async function acquireOwner(
             sessionId: record.sessionId,
             fence,
             process,
-            placement: takeProviderRelayRunPlacement(record.sessionId),
+            placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
             now: input.now()
           })
         }
       })
       // The launch's front pin served its spawn, or the launch failed: none outlives it.
-      .finally(() => takeProviderRelayFrontPin(record.sessionId))
+      .finally(() => takeProviderRelayFrontPin({ chatKey: record.sessionId, spawnToken }))
     if (record.lease.ownerProcess === null) {
       await input.store.commitProcessIdentity({
         sessionId: record.sessionId,
         fence,
         process: acquired.process,
-        placement: takeProviderRelayRunPlacement(record.sessionId),
+        placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
         now: input.now()
       })
     } else if (!sameOwnerProcess(record.lease.ownerProcess, acquired.process)) {
@@ -115,12 +115,13 @@ export async function acquireOwner(
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
     }
+    const launchedAccountId = acquired.launchedAccountId ?? acquired.accountKey
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
       ...(acquired.link ? { link: acquired.link } : {}),
       ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
-      ...(acquired.accountKey ? { launchedAccountId: acquired.accountKey } : {}),
+      ...(launchedAccountId ? { launchedAccountId } : {}),
       ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
       ...(acquired.accountRecipe
         ? {

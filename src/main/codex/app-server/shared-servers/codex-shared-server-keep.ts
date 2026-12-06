@@ -1,3 +1,4 @@
+import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
 import {
   detachProviderRelayForQuit,
   detachProviderRelayToDaemon,
@@ -16,6 +17,7 @@ import {
   readCodexSharedOpenWork
 } from './codex-shared-server-open-work'
 import { CodexSharedServerRequests } from './codex-shared-server-requests'
+import { CodexThreadSpawnSourceCache } from './codex-thread-spawn-source-cache'
 import { REBUILT_BY_RESUME } from './codex-shared-server-start'
 import {
   CODEX_PAYLOAD_CLASSIFIED_METHODS,
@@ -65,6 +67,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   private handedOff = false
   /** From a hand-off's first status read: no ack, so the daemon replays every later line's work. */
   private fenced = false
+  private wakeAck: (() => void) | null = null
   /** Handed to its daemon while the app runs: held requests wait there, never answered here. */
   toDaemon = false
   /** The server process's start time, for its chats' run exit proof; undefined when unread. */
@@ -74,6 +77,16 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   /** Chats whose close here proved their part ended (until one opens here again): their run is
    *  over though the server runs on for others. */
   readonly endedChats = new Set<string>()
+
+  /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
+   *  sharing off opens it on its own server. */
+  partEnded(sessionId: string, workload: string): void {
+    this.endedChats.add(sessionId)
+    void endProviderRelayPooledRunPart(sessionId, workload)
+  }
+
+  /** Loaded threads' spawn sources, read once for every chat's reopen on this server. */
+  readonly spawnSources = new CodexThreadSpawnSourceCache()
 
   /** Every metadata read on this server (hand-offs, close's turn reads) shares these permits. */
   private readonly readPermits = new PrioritySemaphore(CODEX_SHARED_METADATA_READS)
@@ -130,6 +143,10 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
 
   /** False while a hand-off is fenced, which holds the ack where it was. */
   durable = async (): Promise<boolean> => !this.fenced
+
+  wake = (ack: () => void): void => {
+    this.wakeAck = ack
+  }
 
   async detachForQuit(lease: CodexSharedServerLease): Promise<void> {
     if (lease.handedOff || !this.server.leases.has(lease)) {
@@ -189,15 +206,18 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
       { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: FORGETTABLE_ON_HAND_BACK }
     )
     this.toDaemon = handed
-    this.fenced &&= handed || providerRelayQuitting()
+    if (!handed) {
+      this.unfence()
+    }
     return handed
   }
 
   /** The server stays with this app after all (stopped, or a chat opened on it): acks go on. */
   unfence(): void {
     // A quit's hand-off owns the fence from its first lease to the end; a quit is never undone.
-    if (!providerRelayQuitting()) {
+    if (this.fenced && !providerRelayQuitting()) {
       this.fenced = false
+      this.wakeAck?.()
     }
   }
 

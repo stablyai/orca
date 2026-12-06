@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProcess, setDefaultProcessLauncher } from '@orca/process-host'
 import type * as WorkerChildModule from '../../../worker-thread-child-process/worker-thread-child-process'
 import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildRequest } from '../../../worker-thread-child-process/worker-thread-child-process-protocol'
 import { serveWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-server'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import { launchPlainProcessSpecOnPosixWorker } from './process-spec-worker-launch'
+import {
+  launchPlainProcessSpecOnPosixWorker,
+  launchProcessSpecOnWindowsWorker
+} from './process-spec-worker-launch'
 
 const workerMock: {
   readyNow: boolean
@@ -24,6 +28,7 @@ vi.mock(
     const actual = await importOriginal<typeof WorkerChildModule>()
     return {
       ...actual,
+      canSpawnOnWorkerThread: () => workerMock.host?.available() ?? false,
       spawnWorkerReadyNow: () => workerMock.readyNow,
       spawnProcessOnWorkerThread: (
         spec: Parameters<typeof actual.spawnProcessOnWorkerThread>[0]
@@ -34,6 +39,47 @@ vi.mock(
         workerMock.lastChild = workerMock.host.spawn(spec)
         return workerMock.lastChild
       }
+    }
+  }
+)
+
+it.skipIf(process.platform !== 'win32')(
+  'keeps a WSL Git writer fenced when the worker is lost and only the Windows root exited',
+  async () => {
+    const transport = Object.assign(new EventEmitter(), {
+      postMessage: (request: WorkerThreadChildRequest) => {
+        if (request.type === 'spawn') {
+          queueMicrotask(() => {
+            const { id } = request
+            transport.emit('message', { type: 'spawn', id, pid: 0x7fffffff })
+            transport.emit('message', { type: 'exit', id, code: 0, signal: null })
+            transport.emit('exit', 1)
+          })
+        }
+      },
+      terminate: async () => 0,
+      unref: () => {}
+    })
+    const host = new WorkerThreadChildProcessHost(() => transport)
+    workerMock.host = host
+    try {
+      const ready = host.whenReady()
+      transport.emit('message', { type: 'ready' })
+      expect(await ready).toBe(true)
+      const lifecycle: string[] = []
+      const reportTerminated = () => lifecycle.push('terminated')
+      const result = runProcess({
+        program: process.execPath,
+        terminationBarrier: { signal: async () => false, force: async () => false },
+        onChildTerminated: reportTerminated,
+        launch: (spec) =>
+          launchProcessSpecOnWindowsWorker(spec, () => lifecycle.push('lost'), reportTerminated)
+      })
+      await expect(result).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(lifecycle).toEqual(['lost'])
+    } finally {
+      workerMock.host = null
     }
   }
 )

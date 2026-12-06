@@ -10,6 +10,7 @@ import {
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
@@ -32,7 +33,7 @@ export function useMobileStructuredSessionOpening(
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
-  const hostUpdateLine = useHostUpdateToast().message
+  const hostUpdate = useHostUpdateToast()
   const { hostId, worktreeId, client, connState, showToast, switchSessionTab } = scope
   const generation = client?.getGeneration?.()
   const owner = useMemo(
@@ -82,7 +83,7 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if (result.kind === 'opened') {
-        if (result.target.worktreeId !== worktreeId) {
+        if (!worktreeIdsEqual(result.target.worktreeId, worktreeId)) {
           router.push(mobileStructuredSessionHref(hostId, result.target))
         } else if (isStructuredAgentId(result.tab.agent)) {
           const existing = scope.sessionTabsRef.current.find((tab) => tab.id === result.tab.id)
@@ -100,13 +101,17 @@ export function useMobileStructuredSessionOpening(
         router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {
         showToast(
-          mobileStructuredSessionOpenMessage(
-            result.failure.reason,
-            source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? ''),
-            undefined,
-            undefined,
-            hostUpdateLine
-          ),
+          {
+            message: mobileStructuredSessionOpenMessage(
+              result.failure.reason,
+              source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? ''),
+              undefined,
+              undefined,
+              hostUpdate.message
+            ),
+            // Only an update reopens it: the shared notice's Update.
+            action: result.failure.reason === 'unsupported' ? hostUpdate.action : null
+          },
           3_000
         )
       }
@@ -117,7 +122,7 @@ export function useMobileStructuredSessionOpening(
       connState,
       worktreeId,
       hostId,
-      hostUpdateLine,
+      hostUpdate,
       router,
       scope,
       showToast,

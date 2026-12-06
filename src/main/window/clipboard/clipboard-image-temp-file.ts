@@ -24,11 +24,14 @@ export type SaveClipboardImageAsTempFileArgs = {
   forNativeChatDraft?: boolean
   /** With forNativeChatDraft, sends claim local structured-chat pastes from the chat attachment store. */
   forStructuredChat?: boolean
+  /** A marked image Orca drew for chat notes, saved where a paste would be instead of reading the clipboard. */
+  png?: Uint8Array
+  /** Desktop: PNG bytes captured by the paste event. */
   eventImageBytes?: Uint8Array
 }
 
 // The path is typed into terminals, so keep no character a shell would expand.
-function shellInertFileName(name: string): string {
+export function shellInertFileName(name: string): string {
   return sanitizeAgentSessionAttachmentName(name).replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_')
 }
 

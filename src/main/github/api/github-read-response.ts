@@ -60,9 +60,16 @@ export function mapCommitStatusRESTConclusion(state: string): PRCheckDetail['con
   return null
 }
 
+// Matches gh pr checks bucketing: these states are not finished yet.
+function isQueuedCheckState(s: string | undefined): boolean {
+  return (
+    s === 'PENDING' || s === 'QUEUED' || s === 'EXPECTED' || s === 'WAITING' || s === 'REQUESTED'
+  )
+}
+
 export function mapCheckStatus(state: string): PRCheckDetail['status'] {
   const s = state?.toUpperCase()
-  if (s === 'PENDING' || s === 'QUEUED') {
+  if (isQueuedCheckState(s)) {
     return 'queued'
   }
   if (s === 'IN_PROGRESS') {
@@ -76,7 +83,7 @@ export function mapCheckConclusion(state: string): PRCheckDetail['conclusion'] {
   if (s === 'SUCCESS' || s === 'PASS') {
     return 'success'
   }
-  if (s === 'FAILURE' || s === 'FAIL') {
+  if (s === 'FAILURE' || s === 'FAIL' || s === 'ERROR') {
     return 'failure'
   }
   if (s === 'ACTION_REQUIRED') {
@@ -94,7 +101,7 @@ export function mapCheckConclusion(state: string): PRCheckDetail['conclusion'] {
   if (s === 'SKIPPED') {
     return 'skipped'
   }
-  if (s === 'PENDING' || s === 'QUEUED' || s === 'IN_PROGRESS') {
+  if (isQueuedCheckState(s) || s === 'IN_PROGRESS') {
     return 'pending'
   }
   if (s === 'NEUTRAL') {

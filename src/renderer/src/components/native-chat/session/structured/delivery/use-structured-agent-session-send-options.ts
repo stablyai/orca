@@ -1,5 +1,9 @@
 import { useCallback } from 'react'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { StructuredAgentSessionSendControl } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionMessageSelection,
   structuredAgentSessionSendSelection
@@ -10,28 +14,61 @@ import type { useStructuredAgentSessionOptionState } from '../../options/structu
 
 /** What each send carries to a host that takes it: the chat's own model and effort, picks over them. */
 export function useStructuredAgentSessionSendOptions(
-  sessionId: string,
-  launch: StructuredAgentSessionLaunchView | undefined,
+  args: {
+    sessionId: string
+    agent: string
+    target: RuntimeClientTarget
+    launch?: StructuredAgentSessionLaunchView
+  },
   source: Pick<
     ReturnType<typeof useStructuredAgentSessionOptionState>,
     'optionStateRef' | 'optionView' | 'takesSendOptions' | 'takesSelection'
   >
-): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'> {
+): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'> {
+  const { sessionId, agent, target, launch } = args
   const { optionStateRef, optionView, takesSendOptions, takesSelection } = source
+  const remoteSwitchSupported =
+    useStructuredAgentSessionHostCapabilityState(
+      target.kind === 'local' ? null : target,
+      AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+      true
+    ) === 'supported'
+  const takesOptionsAgent = target.kind === 'local' || remoteSwitchSupported
   return useCallback(() => {
     if (!takesSendOptions && !takesSelection) {
       return {}
     }
     // Read held picks directly because launch acceptance can precede this render’s props.
-    const selection = getStructuredAgentSessionLaunchSelection(sessionId)
+    const rawSelection = getStructuredAgentSessionLaunchSelection(sessionId)
+    const selection =
+      rawSelection && (!rawSelection.agent || rawSelection.agent === agent)
+        ? rawSelection
+        : undefined
+    const matchingLaunch = launch && (!launch.agent || launch.agent === agent) ? launch : undefined
     // A pick on its way resolves as the picker shows it.
     const view = optionView(
       optionStateRef.current,
-      selection?.seed ?? launch?.seedOptions,
-      selection?.explicit ?? launch?.explicitOptions
+      selection?.seed ?? matchingLaunch?.seedOptions,
+      selection?.explicit ?? matchingLaunch?.explicitOptions
     )
+    const optionsAgent = takesOptionsAgent && isStructuredAgentId(agent) ? agent : undefined
     return takesSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
-      : { options: structuredAgentSessionSendSelection(view) }
-  }, [launch, optionStateRef, optionView, sessionId, takesSendOptions, takesSelection])
+      ? {
+          selection: structuredAgentSessionMessageSelection(view),
+          ...(optionsAgent ? { optionsAgent } : {})
+        }
+      : {
+          options: structuredAgentSessionSendSelection(view),
+          ...(optionsAgent ? { optionsAgent } : {})
+        }
+  }, [
+    agent,
+    launch,
+    optionStateRef,
+    optionView,
+    sessionId,
+    takesOptionsAgent,
+    takesSendOptions,
+    takesSelection
+  ])
 }

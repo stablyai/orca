@@ -18,6 +18,7 @@ export type BotConnectorService = {
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
   signedIn: boolean
+  connectionUnknown?: true
   /** The one line to tell the owner when it isn't signed in. */
   gap?: string
   /** Connected to Orca Cloud, which wakes the bot there. */
@@ -60,6 +61,7 @@ export const LINEAR_NO_KEY =
 export type LocalSignIns = {
   gh?: 'signed-in' | 'signed-out' | 'missing'
   server?: string | null
+  cloudFailure?: string
   linear: boolean
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
@@ -144,7 +146,7 @@ export type CloudSource = { source: string; approveUrl?: string }
 
 /**
  * Each service's row, from the bot's links and what this computer is signed in to. `cloud`: Orca
- * Cloud's sources, when it answered; without them, the Slack app this computer set up stands.
+ * Cloud's sources, when it answered; a local app record alone does not confirm an install.
  */
 export function botConnectorServices(
   bot: Pick<
@@ -157,7 +159,8 @@ export function botConnectorServices(
   const hasApp = botSlackApps(bot).length > 0
   const cloudSlack = cloud?.find((entry) => entry.source === 'slack')
   // A created app whose install Slack refused or nobody finished is not connected.
-  const slack = cloud ? cloudSlack !== undefined : hasApp
+  const slack = cloudSlack !== undefined
+  const slackUnknown = hasApp && cloud === undefined
   return [
     {
       source: 'github',
@@ -189,7 +192,16 @@ export function botConnectorServices(
       tool: 'orca slack',
       actsAs: 'bot',
       signedIn: slack,
-      ...(slack ? {} : { gap: hasApp ? SLACK_NOT_INSTALLED : SLACK_NO_APP }),
+      ...(slackUnknown ? { connectionUnknown: true as const } : {}),
+      ...(slack
+        ? {}
+        : {
+            gap: slackUnknown
+              ? (local.cloudFailure ?? 'Try again.')
+              : hasApp
+                ? SLACK_NOT_INSTALLED
+                : SLACK_NO_APP
+          }),
       wakes: slack,
       ...(cloudSlack?.approveUrl ? { approveUrl: cloudSlack.approveUrl } : {})
     },
@@ -209,14 +221,16 @@ export function botConnectorServices(
 function serviceLines(service: BotConnectorService, botName: string): string[] {
   const name = CONNECTOR_OFFER_NAMES[service.source]
   const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
-  const state = service.signedIn
-    ? service.actsAs === 'bot'
-      ? 'Connected.'
-      : 'Signed in.'
-    : // GitHub's signed-out line says so itself.
-      service.source === 'github' && service.gap !== GH_MISSING
-      ? (service.gap ?? '')
-      : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
+  const state = service.connectionUnknown
+    ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
+    : service.signedIn
+      ? service.actsAs === 'bot'
+        ? 'Connected.'
+        : 'Signed in.'
+      : // GitHub's signed-out line says so itself.
+        service.source === 'github' && service.gap !== GH_MISSING
+        ? (service.gap ?? '')
+        : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
   const wakes =
     service.source === 'slack' || service.source === 'google'
       ? null

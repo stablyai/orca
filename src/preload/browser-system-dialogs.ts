@@ -38,7 +38,8 @@ const cancel: unknown = contextBridge.executeInMainWorld({
   func: installBrowserPasskeyRequestWatch,
   args: [
     (pending: boolean) => ipcRenderer.send(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, pending),
-    () => !(passkeysOpenSystemDialog && agentLed !== false)
+    () => !(passkeysOpenSystemDialog && agentLed !== false),
+    passkeysOpenSystemDialog
   ]
 })
 ipcRenderer.on(BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL, () => {

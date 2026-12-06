@@ -1,15 +1,23 @@
 import { createHash } from 'node:crypto'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
-/** Chat agents that take a turn on their own when a background task ends (Claude Code does). */
-const SELF_WAKING_CHAT_AGENTS: ReadonlySet<string> = new Set(['claude'])
+/** How long Orca waits for a best-effort self-waking agent to start its own turn after a
+ *  background exit before falling back to waking it through its Dispatch mailbox. */
+export const SELF_WAKE_FALLBACK_MS = 30_000
 
-export function chatWakesItselfOnBackgroundExit(agentType: string | undefined): boolean {
-  return agentType !== undefined && SELF_WAKING_CHAT_AGENTS.has(agentType)
+export type ChatBackgroundExitWake = 'guaranteed' | 'fallback' | 'none'
+
+/** How `agentType`'s runtime definition handles background-task exits. */
+export function chatBackgroundExitWake(agentType: string | undefined): ChatBackgroundExitWake {
+  if (agentType === undefined) {
+    return 'none'
+  }
+  return structuredAgentRuntimeMetadata(agentType)?.definition.wakesOnBackgroundExit ?? 'none'
 }
 
 /** Still idle on the turn end it waited from, which neither failed nor was cut: the held turn finished. */
@@ -36,7 +44,7 @@ export function wakeChatWorkerAfterBackgroundExit(
     .slice(0, 24)}`
   const to = `dispatch:${dispatch.id}`
   // Mail already waiting (an `orca-bg-wake` WAKE, say) starts that turn by itself.
-  if (db.getMessageById(id) || db.getUnreadMessages(to).length > 0) {
+  if (db.getMessageById(id) || db.hasUnreadMessages(to)) {
     return
   }
   const commands = wait.commands?.length

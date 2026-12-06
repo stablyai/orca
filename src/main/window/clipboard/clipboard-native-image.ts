@@ -1,9 +1,5 @@
 import { nativeImage, type NativeImage } from 'electron'
-import { open } from 'node:fs/promises'
 import type { ClipboardFormatReader } from './clipboard-formats'
-import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
-import { readClipboardImageSource } from './clipboard-image-source'
-import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import {
   assertClipboardImageByteLengthWithinLimit,
@@ -28,7 +24,7 @@ function decodeClipboardImageBuffer(
   return image
 }
 
-function decodeClipboardImageBytes(bytes: unknown): NativeImage | null {
+export function decodeClipboardImageBytes(bytes: unknown): NativeImage | null {
   if (!(bytes instanceof Uint8Array)) {
     throw new Error('Clipboard image must be binary data')
   }
@@ -70,29 +66,4 @@ export async function readClipboardNativeImage(
     }
   }
   return nativeImage.createEmpty()
-}
-
-export async function readClipboardPastePng(
-  reader: ClipboardFormatReader,
-  eventImageBytes: unknown
-): Promise<Buffer | null> {
-  if (eventImageBytes !== undefined) {
-    const captured = decodeClipboardImageBytes(eventImageBytes)
-    // Let chat discard the event preview before it retries against a possibly different clipboard.
-    return captured && encodeClipboardNativeImagePng(captured)
-  }
-  const source = await readClipboardImageSource(reader)
-  if (!source) {
-    return null
-  }
-  const image = await readClipboardNativeImage(reader)
-  if (!image.isEmpty()) {
-    return encodeClipboardNativeImagePng(image)
-  }
-  return source.windowsFileFormats
-    ? readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
-        createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
-        openFile: (filePath) => open(filePath, 'r')
-      })
-    : null
 }

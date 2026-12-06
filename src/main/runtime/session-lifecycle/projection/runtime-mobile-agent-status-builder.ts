@@ -122,7 +122,7 @@ export function buildRuntimeMobileAgentStatus(
   const ownerAgent = ownerRecord?.agent ?? pty?.foregroundAgent ?? null
   const ownerOptions = { ownerIsLaunch: ownerRecord?.ownerIsLaunch === true }
   const terminalTitle = normalizeCompatibleAgentTitleForOwner(
-    trackerOnlyTitle ?? (pty ? getLatestPtyTitle(pty) : null) ?? tab.title,
+    trackerOnlyTitle ?? (pty ? getLatestPtyTitle(pty) : ptyTitle) ?? tab.title,
     ownerAgent,
     ownerOptions
   )
