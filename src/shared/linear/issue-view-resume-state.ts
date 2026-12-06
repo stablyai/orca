@@ -28,8 +28,8 @@ export type LinearGroupBy = (typeof LINEAR_GROUP_BY_OPTIONS)[number]
 export type LinearOrderBy = (typeof LINEAR_ORDER_BY_OPTIONS)[number]
 export type LinearDisplayProperty = (typeof LINEAR_DISPLAY_PROPERTIES)[number]
 
-export const DEFAULT_LINEAR_VIEW_MODE: LinearViewMode = 'list'
-export const DEFAULT_LINEAR_GROUP_BY: LinearGroupBy = 'none'
+export const DEFAULT_LINEAR_VIEW_MODE: LinearViewMode = 'board'
+export const DEFAULT_LINEAR_GROUP_BY: LinearGroupBy = 'status'
 export const DEFAULT_LINEAR_ORDER_BY: LinearOrderBy = 'priority'
 
 export type LinearIssueViewResumeState = {

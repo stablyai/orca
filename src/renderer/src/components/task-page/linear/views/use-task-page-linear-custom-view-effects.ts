@@ -41,14 +41,16 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
     filteredLinearIssues
   } = model
   useEffect(() => {
-    if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'views') {
+    const modelsToLoad: readonly LinearCustomViewModel[] =
+      linearMode === 'views' ? LINEAR_CUSTOM_VIEW_MODELS : linearMode === 'issues' ? ['issue'] : []
+    if (!taskResumeApplied || taskSource !== 'linear' || modelsToLoad.length === 0) {
       return
     }
     if (!linearConnected || selectedLinearCustomView) {
       return
     }
     let cancelled = false
-    const cachedResults = LINEAR_CUSTOM_VIEW_MODELS.map((model) =>
+    const cachedResults = modelsToLoad.map((model) =>
       getCachedLinearCustomViews(model, LINEAR_ITEM_LIMIT, undefined, {
         sourceContext: linearTaskSourceContext
       })
@@ -62,9 +64,9 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
     const force = linearRefreshNonce > 0
     setLinearCustomViewsLoading(force || !allCached)
     setLinearCustomViewsError(null)
-    // Why: the Views tab already has a Model column, so list both models rather than add a redundant Issues/Projects switch.
+    // Why: the Views tab lists both models; Issues loads issue views so pinned tabs appear immediately.
     void Promise.all(
-      LINEAR_CUSTOM_VIEW_MODELS.map((model) =>
+      modelsToLoad.map((model) =>
         listLinearCustomViews(model, LINEAR_ITEM_LIMIT, undefined, {
           force,
           sourceContext: linearTaskSourceContext

@@ -8,7 +8,7 @@ export function TaskPageFrame({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   return (
-    <RailPage>
+    <RailPage className={model.taskSource === 'linear' ? 'bg-editor-surface' : undefined}>
       <TaskPageListChrome model={model} />
       <RailPageBody>
         <TaskPageContent model={model} />

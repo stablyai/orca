@@ -8,15 +8,10 @@ import {
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
 } from '../../../../../shared/linear/issue-attribute-filter'
-import {
-  getProviderRuntimeContextKey,
-  getEnvironmentRuntimeContextKey
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey, linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { getLinearCacheGeneration, getLinearMutationGeneration } from './linear-slice-request-state'
-import {
-  defaultScopeSource,
-  rowLessSourceTarget
-} from '@/runtime/hosts/selection/default-creation-host'
+import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 export function normalizeListAttributeFilter(
@@ -41,7 +36,7 @@ export function isCurrentLinearRuntimeContext(
   contextKey: string,
   settings: AppState['settings']
 ): boolean {
-  return getProviderRuntimeContextKey(settings) === contextKey
+  return getLinearRuntimeContextKey(settings) === contextKey
 }
 
 export function canWriteLinearReadResult(
@@ -62,7 +57,7 @@ export function getLinearReadScope(
   settings: AppState['settings'],
   sourceContext?: TaskSourceContext | null
 ): LinearReadScope {
-  return getLinearSourceScope(sourceContext ?? defaultScopeSource(settings))
+  return getLinearSourceScope(sourceContext ?? linearScopeSource(settings))
 }
 
 export function getLinearSourceScope(source: RowLessSource): LinearReadScope {
@@ -82,7 +77,7 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
     runtimeContextKey: runtimeKey,
     contextKey: cachePrefix ? `${runtimeKey}::${cachePrefix}` : runtimeKey,
     cachePrefix,
-    explicitSource: source.kind !== 'default-scope',
+    explicitSource: source.kind !== 'default-scope' && source.kind !== 'linear-scope',
     isCurrentRuntime: () => getEnvironmentRuntimeContextKey(environmentId) === runtimeKey
   }
 }
@@ -97,7 +92,6 @@ export function canPublishLinearScopeCache(
 ): boolean {
   return (
     scope.isCurrentRuntime() &&
-    (scope.cachePrefix !== null ||
-      scope.runtimeContextKey === getProviderRuntimeContextKey(settings))
+    (scope.cachePrefix !== null || scope.runtimeContextKey === getLinearRuntimeContextKey(settings))
   )
 }

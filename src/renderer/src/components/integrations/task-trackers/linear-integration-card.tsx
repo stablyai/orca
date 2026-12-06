@@ -1,17 +1,15 @@
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearHostTarget, getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import type { LinearExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import {
   IntegrationCardDetails,
@@ -19,9 +17,7 @@ import {
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
-import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
-import { useProviderAccountScope } from '../../provider-accounts/use-provider-host-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
+import { LinearHostScopeRow } from './linear-host-scope-row'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -37,24 +33,46 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
   const testLinearConnection = useAppStore((s) => s.testLinearConnection)
   const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const mountedRef = useMountedRef()
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [testingWorkspaceId, setTestingWorkspaceId] = useState<string | null>(null)
+  const [testingByWorkspace, setTestingByWorkspace] = useState<Record<string, boolean>>({})
   const [testResultByWorkspace, setTestResultByWorkspace] = useState<
     Record<string, VerificationResult>
   >({})
 
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
   )
-  const contextMatches = linearStatusContextKey === providerRuntimeContextKey
+  const contextMatches = linearStatusContextKey === linearRuntimeContextKey
   const checking = !contextMatches || !linearStatusChecked
   const connected = contextMatches && linearStatus.connected
   const workspaces = linearStatus.workspaces ?? []
-  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
+  const linearHostTarget = getLinearHostTarget(settings)
+  const linearRuntimeContextKeyRef = useRef(linearRuntimeContextKey)
+  const hostGenerationRef = useRef(0)
+  const testReqByWorkspaceRef = useRef<Record<string, number>>({})
+  useEffect(() => {
+    if (linearRuntimeContextKeyRef.current !== linearRuntimeContextKey) {
+      linearRuntimeContextKeyRef.current = linearRuntimeContextKey
+      hostGenerationRef.current += 1
+      testReqByWorkspaceRef.current = {}
+      setTestingByWorkspace({})
+      setTestResultByWorkspace({})
+    }
+  }, [linearRuntimeContextKey])
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+
+  const handleHostChange = (nextHostId: LinearExecutionHostId | null): void => {
+    hostGenerationRef.current += 1
+    testReqByWorkspaceRef.current = {}
+    setTestingByWorkspace({})
+    setTestResultByWorkspace({})
+    void updateSettings({ linearHostId: nextHostId })
+  }
 
   const handleDisconnect = async (workspaceId?: string): Promise<void> => {
     await (workspaceId ? disconnectLinearWorkspace(workspaceId) : disconnectLinear())
@@ -65,14 +83,23 @@ export function LinearIntegrationCard(): React.JSX.Element {
 
   // Decrypt Linear keys only on explicit verification to avoid surprise keychain prompts.
   const handleTest = async (workspaceId: string): Promise<void> => {
-    setTestingWorkspaceId(workspaceId)
+    const startedContextKey = linearRuntimeContextKey
+    const startedHostGen = hostGenerationRef.current
+    const reqId = (testReqByWorkspaceRef.current[workspaceId] ?? 0) + 1
+    testReqByWorkspaceRef.current[workspaceId] = reqId
+    setTestingByWorkspace((prev) => ({ ...prev, [workspaceId]: true }))
     setTestResultByWorkspace((prev) => {
       const next = { ...prev }
       delete next[workspaceId]
       return next
     })
     const result = await testLinearConnection(workspaceId)
-    if (!mountedRef.current) {
+    if (
+      !mountedRef.current ||
+      linearRuntimeContextKeyRef.current !== startedContextKey ||
+      hostGenerationRef.current !== startedHostGen ||
+      testReqByWorkspaceRef.current[workspaceId] !== reqId
+    ) {
       return
     }
     setTestResultByWorkspace((prev) => ({
@@ -81,7 +108,11 @@ export function LinearIntegrationCard(): React.JSX.Element {
         ? { state: 'ok' }
         : { state: 'error', error: taskProviderErrorMessage(result) }
     }))
-    setTestingWorkspaceId(null)
+    setTestingByWorkspace((prev) => {
+      const next = { ...prev }
+      delete next[workspaceId]
+      return next
+    })
   }
 
   return (
@@ -144,7 +175,11 @@ export function LinearIntegrationCard(): React.JSX.Element {
       }
     >
       <IntegrationCardDetails>
-        <ProviderAccountScopeRow scope={accountScope} />
+        <LinearHostScopeRow
+          target={linearHostTarget}
+          environments={runtimeEnvironments}
+          onChangeHost={handleHostChange}
+        />
         <UnsealedCredentialNotice
           protection={linearStatus.credentialProtection ?? null}
           credentialName={t(
@@ -156,7 +191,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
           <div className="space-y-2">
             {workspaces.map((workspace) => {
               const testResult = testResultByWorkspace[workspace.id]
-              const testing = testingWorkspaceId === workspace.id
+              const testing = Boolean(testingByWorkspace[workspace.id])
               return (
                 <div key={workspace.id} className={subordinateRowClass}>
                   <div className="min-w-0 flex-1">
@@ -221,7 +256,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
             <p className="text-[11px] text-muted-foreground/70">
               {t(
                 'auto.components.settings.task.tracker.integration.cards.6224fe9d34',
-                'Each connected Linear workspace has one key stored by the active runtime. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
+                'Each connected Linear workspace has one key stored by the selected Linear host. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
               )}
             </p>
           </div>
@@ -250,21 +285,5 @@ export function LinearIntegrationCard(): React.JSX.Element {
         contentClassName="z-[120]"
       />
     </IntegrationCardShell>
-  )
-}
-
-function ProviderAccountScopeRow({ scope }: { scope: ProviderHostScope }) {
-  const t = useTranslate()
-  const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
-
-  return (
-    <ProviderHostScopeControl
-      labelPrefix={t(
-        'auto.components.settings.task.tracker.integration.cards.account_scope_prefix',
-        'Account scope'
-      )}
-      scope={scope}
-      className={subordinateRowClass}
-    />
   )
 }

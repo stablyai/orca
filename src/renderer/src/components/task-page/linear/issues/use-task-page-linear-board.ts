@@ -2,7 +2,7 @@ import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import type { TaskPageLinearListProjectionModel } from './use-task-page-linear-list-projection'
-import React, { useMemo, useCallback } from 'react'
+import React, { useMemo, useCallback, useRef } from 'react'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import {
   writeLinearBoardIssueDragData,
@@ -17,7 +17,8 @@ import type { LinearDisplayProperty } from '../../../../../../shared/linear/issu
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
+import { useTeamsStates } from '@/lib/work-items/linear/useIssueMetadata'
 import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
 
 export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel) {
@@ -25,6 +26,10 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     settings,
     invalidateLinearIssueLists,
     linearTaskSourceContext,
+    selectedLinearWorkspaceId,
+    availableTeams,
+    linearTeamSelection,
+    linearViewMode,
     linearGroupBy,
     linearOrderBy,
     setLinearDisplayProperties,
@@ -35,18 +40,46 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     linearBoardUpdatingIssueIds,
     setLinearBoardUpdatingIssueIds,
     filteredLinearIssues,
-    pagedLinearIssues
+    orderedLinearIssues
   } = model
+  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
+  const scopedWorkspaceId =
+    selectedLinearWorkspaceId && selectedLinearWorkspaceId !== 'all'
+      ? selectedLinearWorkspaceId
+      : null
+  const boardTeamIds = useMemo(() => {
+    if (linearViewMode !== 'board' || !linearStatusBoardEnabled || !scopedWorkspaceId) {
+      return [] as string[]
+    }
+    const workspaceTeams = availableTeams.filter(
+      (team) => !team.workspaceId || team.workspaceId === scopedWorkspaceId
+    )
+    if (linearTeamSelection.size > 0) {
+      return workspaceTeams
+        .filter((team) => linearTeamSelection.has(team.id))
+        .map((team) => team.id)
+    }
+    return workspaceTeams.map((team) => team.id)
+  }, [
+    availableTeams,
+    linearStatusBoardEnabled,
+    linearTeamSelection,
+    linearViewMode,
+    scopedWorkspaceId
+  ])
+  const providerSettings = linearTaskSourceContext ?? linearScopeSource(settings)
+  const boardStates = useTeamsStates(boardTeamIds, providerSettings, scopedWorkspaceId)
   const linearBoardSections = useMemo(
     () =>
       groupLinearIssues(
-        pagedLinearIssues,
+        orderedLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
-        linearOrderBy
+        linearOrderBy,
+        translate,
+        linearStatusBoardEnabled ? boardStates.data : undefined
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    [orderedLinearIssues, linearGroupBy, linearOrderBy, linearStatusBoardEnabled, boardStates.data]
   )
-  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(
     (issue: LinearIssue, event: React.DragEvent<HTMLDivElement>) => {
       if (!linearStatusBoardEnabled || linearBoardUpdatingIssueIds.has(issue.id)) {
@@ -72,6 +105,8 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     },
     [linearStatusBoardEnabled, setLinearBoardDragOverKey]
   )
+  const filteredLinearIssuesRef = useRef(filteredLinearIssues)
+  filteredLinearIssuesRef.current = filteredLinearIssues
   const handleLinearBoardDrop = useCallback(
     async (section: LinearGroupSection, event: React.DragEvent<HTMLElement>) => {
       event.preventDefault()
@@ -102,11 +137,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
         return next
       })
       try {
-        const states = await linearTeamStates(
-          linearTaskSourceContext ?? defaultScopeSource(settings),
-          issue.team.id,
-          issue.workspaceId
-        )
+        const states = await linearTeamStates(providerSettings, issue.team.id, issue.workspaceId)
         const workflowState = findLinearWorkflowStateForStatus(states, targetState)
         if (!workflowState) {
           toast.error(
@@ -121,23 +152,27 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
           )
           return
         }
+        const latestIssue = filteredLinearIssuesRef.current.find((item) => item.id === issue.id)
+        if (
+          latestIssue &&
+          (latestIssue.state.name !== issue.state.name ||
+            latestIssue.state.type !== issue.state.type)
+        ) {
+          return
+        }
         const nextState: LinearIssue['state'] = {
           name: workflowState.name,
           type: workflowState.type,
           color: workflowState.color
         }
-        const scope = getLinearSourceScope(linearTaskSourceContext ?? defaultScopeSource(settings))
-        const result = await writeLinearIssue(
-          issue,
-          { state: nextState },
-          linearTaskSourceContext ?? defaultScopeSource(settings),
-          () =>
-            linearUpdateIssue(
-              linearTaskSourceContext ?? defaultScopeSource(settings),
-              issue.id,
-              { stateId: workflowState.id },
-              issue.workspaceId
-            )
+        const scope = getLinearSourceScope(providerSettings)
+        const result = await writeLinearIssue(issue, { state: nextState }, providerSettings, () =>
+          linearUpdateIssue(
+            providerSettings,
+            issue.id,
+            { stateId: workflowState.id },
+            issue.workspaceId
+          )
         )
         if (result.ok === false) {
           toast.error(
@@ -168,8 +203,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
       linearBoardDraggingIssueId,
       linearBoardUpdatingIssueIds,
       linearStatusBoardEnabled,
-      linearTaskSourceContext,
-      settings,
+      providerSettings,
       setLinearBoardDragOverKey,
       setLinearBoardUpdatingIssueIds
     ]
@@ -215,15 +249,15 @@ export function getLinearStatusSectionState(
   if (!section.key.startsWith('status:')) {
     return null
   }
-  return section.issues[0]?.state ?? null
+  return section.state ?? section.issues[0]?.state ?? null
 }
 
 export function findLinearWorkflowStateForStatus(
   states: LinearWorkflowState[],
   targetState: LinearIssue['state']
 ): LinearWorkflowState | undefined {
-  return (
-    states.find((state) => state.name === targetState.name && state.type === targetState.type) ??
-    states.find((state) => state.name === targetState.name)
+  const targetType = targetState.type.toLowerCase()
+  return states.find(
+    (state) => state.name === targetState.name && state.type.toLowerCase() === targetType
   )
 }

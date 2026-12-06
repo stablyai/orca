@@ -17,7 +17,7 @@ import {
 import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { writeNewLinearIssueDraft, writeNewLinearProjectDraft } from '../../task-page-draft-storage'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
 type FormAction = (value: LinearIssueForm, target: string) => LinearIssueForm
 export function useLinearIssueCreationForm(
   runtime: string,
@@ -153,12 +153,12 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   )
   const newLinearProjectMembers = useTeamMembers(
     newLinearProjectOpen ? (newLinearProjectTargetTeam?.id ?? null) : null,
-    defaultScopeSource(settings),
+    linearTaskSourceContext ?? linearScopeSource(settings),
     newLinearProjectTargetTeam?.workspaceId
   )
   const newLinearProjectLabels = useTeamLabels(
     newLinearProjectOpen ? (newLinearProjectTargetTeam?.id ?? null) : null,
-    defaultScopeSource(settings),
+    linearTaskSourceContext ?? linearScopeSource(settings),
     newLinearProjectTargetTeam?.workspaceId
   )
   const setNewLinearProjectTeamId = (id: string | null): void => {
@@ -212,23 +212,21 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   }
   const newLinearStates = useTeamStates(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    linearTaskSourceContext ?? linearScopeSource(settings),
     newLinearIssueTargetTeam?.workspaceId
   )
   const newLinearMembers = useTeamMembers(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    linearTaskSourceContext ?? linearScopeSource(settings),
     newLinearIssueTargetTeam?.workspaceId
   )
   const newLinearLabels = useTeamLabels(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    linearTaskSourceContext ?? linearScopeSource(settings),
     newLinearIssueTargetTeam?.workspaceId
   )
   useEffect(() => {
-    // Why: a team switch clears the state, but this effect can first run against the previous
-    // team's states and pick one of them. Reset whenever the state is not in the current list.
-    // While the new list loads or after it fails, null lets Linear use the team's default.
+    // Reset stale state across team switches; null falls back to the team default.
     if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
       const defaultState =
         newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]

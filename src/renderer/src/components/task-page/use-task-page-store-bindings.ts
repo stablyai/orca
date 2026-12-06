@@ -9,6 +9,7 @@ import {
   getProviderRuntimeContextKey,
   isEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { useRef } from 'react'
 import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -78,11 +79,15 @@ export function useTaskPageStoreBindings() {
   const listJiraIssues = useAppStore((s) => s.listJiraIssues)
   const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
+  const linearRuntimeContextKey = getLinearRuntimeContextKey(settings)
   const providerRuntimeContextKeyRef = useRef(providerRuntimeContextKey)
+  const linearRuntimeContextKeyRef = useRef(linearRuntimeContextKey)
   // Submit handlers must fence against the current provider context immediately.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   providerRuntimeContextKeyRef.current = providerRuntimeContextKey
-  const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+  linearRuntimeContextKeyRef.current = linearRuntimeContextKey
+  const linearStatusCurrent = linearStatusContextKey === linearRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   // Why: the shared preflight follows the focused host; only a local one answers for desktop-owned repos.
@@ -154,6 +159,8 @@ export function useTaskPageStoreBindings() {
     checkJiraConnection,
     providerRuntimeContextKey,
     providerRuntimeContextKeyRef,
+    linearRuntimeContextKey,
+    linearRuntimeContextKeyRef,
     linearStatusCurrent,
     jiraStatusCurrent,
     preflightStatusCurrent,

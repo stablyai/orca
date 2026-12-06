@@ -3317,7 +3317,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "선택한 이슈를 미리보기하고, 편집하고, 작업을 시작하세요.",
-        "c23e79e5c0": "작업",
         "b0eac92d85": "다시 시도",
         "543970c87a": "활동",
         "df4c86ed12": "닫기",
@@ -3327,7 +3326,6 @@
         "30c1242f3a": "식별자 복사",
         "9a9a884236": "URL 복사",
         "97c19a84f1": "Linear URL 복사",
-        "f63ef94ea8": "이슈",
         "f6c6381593": "프롬프트 복사",
         "5d670ec8dc": "추천 브랜치 이름 복사",
         "937ba6ad9a": "프로젝트 로드 중",
@@ -3355,9 +3353,7 @@
         "startNewWorkspace": "새 워크스페이스 시작",
         "workspaceSection": "워크스페이스",
         "noWorkspaceYet": "아직 없음",
-        "issueDescriptionLabel": "이슈 설명",
-        "namedUserUpdatedIssue": "{{name}}님이 이슈를 업데이트함 · {{time}}",
-        "someoneUpdatedIssue": "누군가 이슈를 업데이트함 · {{time}}"
+        "issueDescriptionLabel": "이슈 설명"
       },
       "LinearItemDrawer": {
         "04008e6c46": "워크스페이스 시작",
@@ -3728,7 +3724,6 @@
         "1361275ec3": "Linear 프로젝트 새로 만들기",
         "7f3f7b4c18": "설명(선택사항, markdown)",
         "d3d0998b7d": "GitHub 이슈 새로 만들기",
-        "6244a02f46": "Linear에서 열기",
         "606a85c774": "열기",
         "592a55611b": "더 많은 팀을 선택하거나 새로고침해 보세요. 팀 필터는 현재 가져온 이슈 세트에 적용됩니다.",
         "618107fab3": "선택한 팀과 일치하는 가져온 이슈가 없습니다",
@@ -3742,7 +3737,6 @@
         "5d2d835467": "정렬 순서",
         "5659da12fc": "그룹화",
         "9c57663908": "보기",
-        "af377b13b1": "{{value0}} 보기",
         "d47248df4d": "Linear 보기 모드",
         "f397d513e3": "뒤로",
         "8675cd6188": "Linear",
@@ -19643,7 +19637,6 @@
         "teamRequired": "이 워크스페이스의 상태, 담당자, 라벨을 로드하려면 팀을 선택하세요.",
         "allWorkspacesTitle": "워크스페이스 선택",
         "allWorkspacesBody": "상태, 담당자, 라벨 필터는 단일 Linear 워크스페이스의 ID를 사용합니다. 해당 속성으로 필터링할 워크스페이스 하나를 선택하세요.",
-        "clearAll": "모든 필터 지우기",
         "partialCoverage": "부분 연결",
         "partialCoverageTitle": "일부 팀은 이 필터에서 제외될 수 있습니다. 자세한 내용을 보려면 필터를 여세요."
       },

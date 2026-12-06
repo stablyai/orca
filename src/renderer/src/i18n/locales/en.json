@@ -4661,7 +4661,9 @@
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
         "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "someoneUpdatedIssue": "Someone updated the issue · {{time}}",
+        "prevIssue": "Previous issue",
+        "nextIssue": "Next issue"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",
@@ -4698,7 +4700,11 @@
         "moreWorkspaceActions": "More issue workspace actions",
         "startNewWorkspace": "Start new workspace",
         "setEstimate": "Set estimate",
-        "estimateValue": "Estimate {{estimate}}"
+        "estimateValue": "Estimate {{estimate}}",
+        "dueDatePlaceholder": "Set due date",
+        "dueDateLabel": "Due date",
+        "clearDueDate": "Clear due date",
+        "editLabels": "Edit labels"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Open existing workspace",
@@ -5328,7 +5334,37 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "linearMyIssues": "My issues",
+        "linearFilterPriority": "Priority",
+        "linearEmptyStagePresetTitle": "No issues in this view",
+        "linearEmptyStagePresetBody": "None of the loaded issues match this stage filter.",
+        "linearShowAllIssues": "Show all issues",
+        "linearLoadMoreIssues": "Load more issues",
+        "linearAddIssueToSection": "Add issue to {{value0}}",
+        "linearQuickAddTooltip": "Add issue (hold Shift for full form)",
+        "linearAddIssueShort": "Add issue",
+        "linearDisplayButton": "Display",
+        "linearColumnsLabel": "Columns",
+        "linearShowEmptyColumns": "Show empty columns",
+        "linearPropertyControlledByGrouping": "Controlled by the current grouping",
+        "linearPresetAll": "All issues",
+        "linearPresetActive": "Active",
+        "linearPresetBacklog": "Backlog",
+        "linearDueDateOverdue": "Overdue: {{value0}}",
+        "linearDueDateSoon": "Due soon: {{value0}}",
+        "linearDueDateNormal": "Due {{value0}}",
+        "linearSearchAssignee": "Assign to...",
+        "linearAssigneeUpdateFailed": "Failed to update assignee",
+        "linearChangeAssignee": "Assignee: {{value0}}",
+        "linearPriorityUpdateFailed": "Failed to update priority",
+        "linearChangePriority": "Change priority from {{value0}}",
+        "linearSearchStatus": "Change status...",
+        "linearQuickAddStateLookupFailed": "Could not load workflow states for this team. Try again.",
+        "linearQuickAddStateMissing": "\"{{value0}}\" is not available for the selected team.",
+        "linearQuickAddFailed": "Failed to create Linear issue",
+        "linearQuickAddPlaceholder": "Issue title...",
+        "linearQuickAddHint": "Enter to create · Esc to cancel"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -26653,7 +26689,9 @@
     "delete": "Delete",
     "close": "Close",
     "save": "Save",
-    "undo": "Undo"
+    "undo": "Undo",
+    "clear": "Clear",
+    "create": "Create"
   },
   "terminal": {
     "recentImages": {
@@ -28575,7 +28613,14 @@
         "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
         "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
-      }
+      },
+      "remoteHostScopeDescription": "Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.",
+      "localHostScopePickerDescription": "Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.",
+      "localHostScopeDescription": "Credentials and issue requests for Linear run on this desktop client.",
+      "hostScopeSelectLabel": "Linear host",
+      "pairedServerKeyStorage": "This key is stored by the paired Orca server.",
+      "pairedServerHostLabel": "Paired server",
+      "pairedServerHostScopeDescription": "Credentials and issue requests for Linear run on the paired Orca server."
     },
     "jira": {
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",

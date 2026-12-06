@@ -7,6 +7,7 @@ export const ALL_EXECUTION_HOSTS_SCOPE = 'all'
 
 export type ExecutionHostKind = 'local' | 'ssh' | 'runtime'
 export type ExecutionHostId = typeof LOCAL_EXECUTION_HOST_ID | `ssh:${string}` | `runtime:${string}`
+export type LinearExecutionHostId = typeof LOCAL_EXECUTION_HOST_ID | `runtime:${string}`
 
 export type ExecutionHostScope = typeof ALL_EXECUTION_HOSTS_SCOPE | ExecutionHostId
 
@@ -333,6 +334,17 @@ export function getSettingsFocusedExecutionHostId(
   return runtimeEnvironmentId
     ? toRuntimeExecutionHostId(runtimeEnvironmentId)
     : LOCAL_EXECUTION_HOST_ID
+}
+
+/** Host that owns Linear credentials and API requests; defaults to local even when a remote server is active. */
+export function getLinearExecutionHostId(
+  settings: Pick<GlobalSettings, 'linearHostId'> | null | undefined
+): ExecutionHostId {
+  const parsed = parseExecutionHostId(settings?.linearHostId)
+  if (parsed?.kind === 'runtime') {
+    return toRuntimeExecutionHostId(parsed.environmentId)
+  }
+  return LOCAL_EXECUTION_HOST_ID
 }
 
 export function getExecutionHostLabel(id: ExecutionHostScope | null | undefined): string {

@@ -4096,7 +4096,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Seçili sorunu önizleyin, düzenleyin ve üzerinde çalışmaya başlayın.",
-        "c23e79e5c0": "İşlemler",
         "b0eac92d85": "Yeniden dene",
         "543970c87a": "Etkinlik",
         "df4c86ed12": "Kapat",
@@ -4106,7 +4105,6 @@
         "30c1242f3a": "Tanımlayıcıyı kopyala",
         "9a9a884236": "URL'yi kopyala",
         "97c19a84f1": "Linear URL'sini kopyala",
-        "f63ef94ea8": "Sorunlar",
         "f6c6381593": "İstemi kopyala",
         "5d670ec8dc": "Önerilen branch adını kopyala",
         "937ba6ad9a": "Projeler yükleniyor",
@@ -4134,9 +4132,7 @@
         "startNewWorkspace": "Yeni çalışma alanı başlat",
         "workspaceSection": "Çalışma alanı",
         "noWorkspaceYet": "Henüz yok",
-        "issueDescriptionLabel": "Sorun açıklaması",
-        "namedUserUpdatedIssue": "{{name}} sorunu güncelledi · {{time}}",
-        "someoneUpdatedIssue": "Birisi sorunu güncelledi · {{time}}"
+        "issueDescriptionLabel": "Sorun açıklaması"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Çalışma alanı başlat",
@@ -4522,7 +4518,6 @@
         "1361275ec3": "Yeni Linear projesi",
         "7f3f7b4c18": "Açıklama (isteğe bağlı, markdown)",
         "d3d0998b7d": "Yeni GitHub sorunu",
-        "6244a02f46": "Linear'da aç",
         "606a85c774": "Aç",
         "592a55611b": "Daha fazla takım seçmeyi veya yenilemeyi deneyin; takım filtreleri şu ana kadar yüklenen sorunlara uygulanır.",
         "618107fab3": "Getirilen sorunlardan hiçbiri seçili takımlarla eşleşmiyor",
@@ -4536,7 +4531,6 @@
         "5d2d835467": "Sıralama",
         "5659da12fc": "Gruplama",
         "9c57663908": "Görünüm",
-        "af377b13b1": "{{value0}} görünümü",
         "d47248df4d": "Linear görünüm modu",
         "f397d513e3": "Geri",
         "8675cd6188": "Linear",
@@ -20440,7 +20434,6 @@
         "teamRequired": "Bu çalışma alanı için durum, atanan kişi ve etiketleri yüklemek üzere bir takım seçin.",
         "allWorkspacesTitle": "Bir çalışma alanı seçin",
         "allWorkspacesBody": "Durum, atanan kişi ve etiket filtreleri tek bir Linear çalışma alanından gelen id'leri kullanır. Bu özelliklere göre filtrelemek için bir çalışma alanı seçin.",
-        "clearAll": "Tüm filtreleri temizle",
         "partialCoverage": "kısmi",
         "partialCoverageTitle": "Bazı takımlar bu filtreye dahil edilmemiş olabilir. Ayrıntılar için Filtreler'i açın."
       },

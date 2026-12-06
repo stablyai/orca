@@ -1,12 +1,9 @@
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey, linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useLinearIssueResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
 import React, { useMemo } from 'react'
@@ -142,17 +139,8 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     [githubSourceContext, gitlabSourceContext, repoBackedSearchRepos, selectedRepo]
   )
   const linearSourceContext = useMemo(
-    () =>
-      props.linearSourceContext?.provider === 'linear'
-        ? props.linearSourceContext
-        : selectedRepo
-          ? buildTaskSourceContextFromRepo({
-              provider: 'linear',
-              projectId: selectedRepo.id,
-              repo: selectedRepo
-            })
-          : null,
-    [props.linearSourceContext, selectedRepo]
+    () => (props.linearSourceContext?.provider === 'linear' ? props.linearSourceContext : null),
+    [props.linearSourceContext]
   )
   const state = useWorkItemSourceState(textOnly, value)
   // Why: Linear's status must come from the host the search runs on, not the focused one (#32924).
@@ -164,7 +152,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const defaultStatusCurrent =
     linearStatusContextKey ===
-    recomputeOn([providerRuntimeSessionGeneration], () => getProviderRuntimeContextKey(settings))
+    recomputeOn([providerRuntimeSessionGeneration], () => getLinearRuntimeContextKey(settings))
   const linearStatus = hasLinearSearchSource
     ? (linearConnection.status ?? { connected: false, viewer: null })
     : defaultStatusCurrent
@@ -183,7 +171,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
         ? (linearStatus.selectedWorkspaceId ?? linearStatus.activeWorkspaceId ?? null)
         : undefined)
   )
-  const source = linearSourceContext ?? defaultScopeSource(settings)
+  const source = linearSourceContext ?? linearScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const jiraConnection = useJiraSourceConnection({
     enabled: !disabled && !textOnly && jiraSourceContext !== null,

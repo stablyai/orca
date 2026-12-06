@@ -16956,7 +16956,6 @@
         "1361275ec3": "Criar projeto do Linear",
         "7f3f7b4c18": "Descrição (opcional, markdown)",
         "d3d0998b7d": "Criar issue do GitHub",
-        "6244a02f46": "Abrir no Linear",
         "606a85c774": "Abrir",
         "592a55611b": "Tente selecionar mais equipes ou atualizar; os filtros de equipe se aplicam ao conjunto de issues já buscado.",
         "618107fab3": "Nenhuma issue buscada corresponde às equipes selecionadas",
@@ -16970,7 +16969,6 @@
         "5d2d835467": "Ordenação",
         "5659da12fc": "Agrupamento",
         "9c57663908": "Visualização",
-        "af377b13b1": "Visualização de {{value0}}",
         "d47248df4d": "Modo de visualização do Linear",
         "f397d513e3": "Voltar",
         "8675cd6188": "Linear",
@@ -20643,7 +20641,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Pré-visualize, edite e comece a trabalhar a partir da issue selecionada.",
-        "c23e79e5c0": "Ações",
         "b0eac92d85": "Tentar novamente",
         "543970c87a": "Atividade",
         "df4c86ed12": "Fechar",
@@ -20653,7 +20650,6 @@
         "30c1242f3a": "Copiar identificador",
         "9a9a884236": "Copiar URL",
         "97c19a84f1": "Copiar URL do Linear",
-        "f63ef94ea8": "Issues",
         "f6c6381593": "Copiar prompt",
         "5d670ec8dc": "Copiar nome de branch sugerido",
         "937ba6ad9a": "Carregando projetos",
@@ -20681,9 +20677,7 @@
         "startNewWorkspace": "Iniciar novo espaço de trabalho",
         "workspaceSection": "Espaço de Trabalho",
         "noWorkspaceYet": "Nenhum ainda",
-        "issueDescriptionLabel": "Descrição da issue",
-        "namedUserUpdatedIssue": "{{name}} atualizou a issue · {{time}}",
-        "someoneUpdatedIssue": "Alguém atualizou a issue · {{time}}"
+        "issueDescriptionLabel": "Descrição da issue"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",
@@ -21663,7 +21657,6 @@
         "teamRequired": "Selecione uma equipe para carregar status, responsáveis e rótulos para este espaço de trabalho.",
         "allWorkspacesTitle": "Selecione um espaço de trabalho",
         "allWorkspacesBody": "Os filtros de status, responsável e rótulo usam IDs de um único espaço de trabalho do Linear. Escolha um espaço de trabalho para filtrar por esses atributos.",
-        "clearAll": "Limpar todos os filtros",
         "partialCoverage": "parcial",
         "partialCoverageTitle": "Algumas equipes podem ser deixadas de fora deste filtro. Abra Filtros para detalhes."
       },
