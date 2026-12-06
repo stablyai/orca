@@ -29066,6 +29066,7 @@
       "hostUnreachable": "Нет связи с {{host}}",
       "hostUpdate": "Обновите Orca на {{host}}",
       "hostNoBots": "Orca на {{host}} пока не может запускать ботов",
+      "hostCantAcceptOffer": "Orca на {{host}} пока не может это принять",
       "fromTemplate": "Шаблон",
       "agent": "Агент",
       "colorButter": "Сливочный",

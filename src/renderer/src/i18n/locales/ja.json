@@ -28311,6 +28311,7 @@
       "hostUnreachable": "{{host}} に接続できません",
       "hostUpdate": "{{host}} の Orca を更新",
       "hostNoBots": "{{host}} の Orca はまだボットを実行できません",
+      "hostCantAcceptOffer": "{{host}} の Orca はまだこれを受け入れられません",
       "fromTemplate": "テンプレート",
       "uploadOrPaste": "<upload>アップロード</upload>または貼り付け",
       "purposeLabel": "人物像",

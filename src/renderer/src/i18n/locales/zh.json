@@ -28413,6 +28413,7 @@
       "hostUnreachable": "无法连接到 {{host}}",
       "hostUpdate": "更新 {{host}} 上的 Orca",
       "hostNoBots": "{{host}} 上的 Orca 暂时无法运行 bots",
+      "hostCantAcceptOffer": "{{host}} 上的 Orca 暂时无法接受该提议",
       "hostNeedsServer": "需要 Orca 服务器",
       "hostNeedsServerHint": "要运行 bots，请在“设置 → 远程 Orca 服务器”中为 {{host}} 设置 Orca 服务器",
       "hostAs": "以 {{account}} 身份",

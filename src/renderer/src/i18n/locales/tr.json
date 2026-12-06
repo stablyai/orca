@@ -28515,6 +28515,7 @@
       "hostUnreachable": "{{host}} adresine ulaşılamıyor",
       "hostUpdate": "{{host}} üzerindeki Orca'yı güncelle",
       "hostNoBots": "{{host}} üzerindeki Orca henüz bot çalıştıramıyor",
+      "hostCantAcceptOffer": "{{host}} üzerindeki Orca bunu henüz kabul edemiyor",
       "hostAs": "{{account}} olarak",
       "hostReconnect": "Yeniden bağlan",
       "hostReconnecting": "Yeniden bağlanılıyor…",

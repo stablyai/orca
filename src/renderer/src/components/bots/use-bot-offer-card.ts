@@ -31,8 +31,7 @@ import {
   type BotOfferRoute
 } from './bot-offer-acceptance'
 import { botErrorMessage } from './bot-presentation'
-import { botCreateHostBlockedHint } from './bot-create-hosts'
-import { useServerUpdatable } from './bot-create-server-accounts'
+import { isServerUpdatablePhase } from './bot-create-server-accounts'
 import { useOwnInstallation } from './use-paired-server-client-mentions'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
@@ -120,7 +119,6 @@ export function useBotOfferCard({
   creating: [boolean, (creating: boolean) => void, () => boolean]
 }) {
   const t = useTranslate()
-  const updatable = useServerUpdatable()
   const explicit = offer.proposal.destination
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
   // A deleted marker may be a remote receipt; a named computer's card always reads its receipt.
@@ -144,15 +142,21 @@ export function useBotOfferCard({
       : explicit?.label)
   const routeBlocked = !teammate && Boolean(targetLabel && (!destination || destination.blocked))
   const sourceBlocked = !teammate && (explicit || pending) && (!source || source.blocked)
+  // Only this destination's update phase, so other servers' update progress doesn't rerender the card.
+  const updatePhase = useAppStore((state) =>
+    destination?.environmentId
+      ? state.remoteServerUpdates.get(destination.environmentId)?.phase
+      : undefined
+  )
   // A connected computer whose Orca can't accept offers yet needs an update, not a reconnect;
-  // like the New bot picker, ask for one only when the server-update dialog can do it.
+  // ask for one only when the server-update dialog can do it.
   const blockedHint =
     routeBlocked && destination?.blocked === 'no-bots'
-      ? botCreateHostBlockedHint(
-          destination,
-          Boolean(destination.environmentId && updatable(destination.environmentId)),
-          t
-        )
+      ? isServerUpdatablePhase(updatePhase)
+        ? t('bots.new.hostUpdate', 'Update Orca on {{host}}', { host: targetLabel })
+        : t('bots.new.hostCantAcceptOffer', 'Orca on {{host}} can’t accept this yet', {
+            host: targetLabel
+          })
       : routeBlocked || sourceBlocked
         ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
             host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
