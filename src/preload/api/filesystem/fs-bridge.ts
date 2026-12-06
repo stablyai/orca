@@ -27,10 +27,6 @@ import type {
   FsWatchPausedPayload
 } from '../../../shared/file-watch/filesystem-change-event'
 import type {
-  HostBrowseEntryResolution,
-  HostDirectoryListing
-} from '../../../shared/file-listing/host-directory-browse'
-import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '../../../shared/file-import/filesystem-import-result'
@@ -41,6 +37,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { PreloadApi } from '../../api-types'
+import { hostBrowseFsApi } from './host-browse-bridge'
 
 export const fsApi = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
@@ -193,12 +190,7 @@ export const fsApi = {
       permanent?: boolean
     } & SshMutationExpectation
   ): Promise<void> => ipcRenderer.invoke('fs:deletePath', args),
-  browseHostDir: (args: { dirPath: string }): Promise<HostDirectoryListing> =>
-    ipcRenderer.invoke('fs:browseHostDir', args),
-  resolveHostBrowseEntry: (args: {
-    targetPath: string
-    workspaceRoot?: string
-  }): Promise<HostBrowseEntryResolution> => ipcRenderer.invoke('fs:resolveHostBrowseEntry', args),
+  ...hostBrowseFsApi,
   stat: (args: {
     filePath: string
     connectionId?: string

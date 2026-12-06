@@ -97,9 +97,8 @@ export function FileExplorerToolbar({
           <span className="inline-flex">
             <Button
               type="button"
-              variant={hostMode.active ? 'secondary' : 'ghost'}
+              variant={hostMode.active ? 'secondary' : 'ghost-muted'}
               size="icon-xs"
-              className={cn(!hostMode.active && 'text-muted-foreground hover:text-foreground')}
               aria-label={hostModeLabel}
               aria-pressed={hostMode.active}
               disabled={!canToggleHostMode}
