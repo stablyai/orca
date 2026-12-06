@@ -164,6 +164,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
+  // `qodercli update` replaces its native install and re-links the launcher.
+  qoder: { latest: () => npm('@qoder-ai/qodercli'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
