@@ -38,3 +38,26 @@ it('focus target is restricted to the named open session in its workspace', () =
     )
   ).toBeNull()
 })
+
+it('selects only the session tab on the requested execution host', () => {
+  const twins = [
+    { ...chat, id: 'chat-local', executionHostId: 'local' },
+    { ...chat, id: 'chat-remote', executionHostId: 'runtime:remote' },
+    { ...terminal, id: 'terminal-local', executionHostId: 'local' },
+    { ...terminal, id: 'terminal-remote', executionHostId: 'runtime:remote' }
+  ]
+  const statuses = [
+    { ...status, paneKey: `terminal-local:${paneKey.split(':')[1]}` },
+    { ...status, paneKey: `terminal-remote:${paneKey.split(':')[1]}` }
+  ]
+  expect(
+    selectOpenSessionTarget({ tabs: twins, statuses }, workspaceId, 'chat-session', [
+      'runtime:remote'
+    ])
+  ).toEqual({ kind: 'chat', tabId: 'chat-remote' })
+  expect(
+    selectOpenSessionTarget({ tabs: twins, statuses }, workspaceId, 'terminal-session', [
+      'runtime:remote'
+    ])
+  ).toEqual({ kind: 'terminal', tabId: 'terminal-remote', paneKey: statuses[1].paneKey })
+})

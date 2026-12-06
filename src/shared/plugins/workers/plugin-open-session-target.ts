@@ -3,6 +3,7 @@ type OpenTab = {
   worktreeId: string
   contentType: string
   entityId: string
+  executionHostId?: string
 }
 
 type AgentRow = {
@@ -14,9 +15,14 @@ type AgentRow = {
 export function selectOpenSessionTarget(
   state: { tabs: readonly OpenTab[]; statuses: readonly AgentRow[] },
   workspaceId: string,
-  sessionId: string
+  sessionId: string,
+  allowedHostIds?: readonly string[]
 ): { kind: 'chat'; tabId: string } | { kind: 'terminal'; tabId: string; paneKey: string } | null {
-  const tabs = state.tabs.filter((tab) => tab.worktreeId === workspaceId)
+  const tabs = state.tabs.filter(
+    (tab) =>
+      tab.worktreeId === workspaceId &&
+      (!allowedHostIds || !tab.executionHostId || allowedHostIds.includes(tab.executionHostId))
+  )
   const chats = tabs.filter(
     (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
   )
