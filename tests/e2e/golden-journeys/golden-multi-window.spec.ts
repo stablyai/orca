@@ -20,7 +20,7 @@ import {
   assertNothingShownTwice,
   findPageByWindowKey,
   quitAppPreservingWindowList
-} from './helpers/multi-window-golden-assertions'
+} from './multi-window/multi-window-golden-assertions'
 import {
   assertTabLiveAndEcho,
   assertTerminalMarkersExactlyOnce,
@@ -29,20 +29,20 @@ import {
   closeWindowByKey,
   createTerminalTabAndEcho,
   waitForTabWindowPage
-} from './helpers/multi-window-golden-steps'
+} from './multi-window/multi-window-golden-steps'
 import {
   assertInFlightSequenceIntact,
   assertReadmeDraftInStoreAndEditor,
   assertRestoredTerminal,
   ensureTerminalAndTypeMarker,
   startInFlightTerminalSequence
-} from './helpers/multi-window-golden-terminal-probes'
+} from './multi-window/multi-window-golden-terminal-probes'
 import {
   assertRestoredTabWindowJourneyState,
   closeSplitTabAndWaitRetired,
   splitTerminalInTabWindow
-} from './helpers/multi-window-tab-restore-assertions'
-import { runMultiWindowBotPopoutJourney } from './helpers/multi-window-bot-golden-journey'
+} from './multi-window/multi-window-tab-restore-assertions'
+import { runMultiWindowBotPopoutJourney } from './multi-window/multi-window-bot-golden-journey'
 import {
   activateBrowserTabInWorkspace,
   activateSimulatorTabInWorkspace,
@@ -53,7 +53,7 @@ import {
   waitForBrowserGuestReady,
   waitForStoreBrowserUrl,
   waitForWebContentsDestroyed
-} from './helpers/multi-window-pane-move-probes'
+} from './multi-window/multi-window-pane-move-probes'
 
 test('@golden multi-window journey: pop out project and workspace, type, create worktree, close preserving drafts, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
 {}, testInfo) => {

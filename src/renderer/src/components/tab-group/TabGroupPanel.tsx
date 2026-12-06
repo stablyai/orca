@@ -118,6 +118,7 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
+  isTopEdge = true,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
   reserveClosedExplorerToggleSpace,
@@ -131,6 +132,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
+  isTopEdge?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
@@ -228,6 +230,7 @@ export default function TabGroupPanel({
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          isTopEdge={isTopEdge}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           leading={stripLeading}
@@ -235,7 +238,10 @@ export default function TabGroupPanel({
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
-        <div className="h-(--app-header-height) shrink-0" aria-hidden="true" />
+        <div
+          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          aria-hidden="true"
+        />
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}

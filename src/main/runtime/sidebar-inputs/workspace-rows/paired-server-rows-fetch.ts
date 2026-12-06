@@ -1,9 +1,5 @@
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
-import {
-  SERVER_WORKTREE_LIMIT,
-  WorktreePsReplySchema,
-  stampServerWorktreeRows
-} from '../../mobile-desktop-relay/server-worktree-fetch'
+import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
 import type { ServerEntry } from './paired-server-rows-state'
 
@@ -24,11 +20,9 @@ export async function fetchPairedServerEntry(params: {
   // Only on contact, ready, a replay or reposChanged, which every catalog write announces.
   const readCatalog = entry.catalogStale
   entry.catalogStale = false
-  const [response, catalog] = await Promise.all([
-    call('worktree.ps', {
-      limit: SERVER_WORKTREE_LIMIT,
-      supportsWorktreeVisibilitySourceDefaults: true
-    }).catch(() => null), // An unreachable server keeps its last rows.
+  const [fetched, catalog] = await Promise.all([
+    // An unreachable server keeps its last rows.
+    fetchServerWorktreeRows(entry.environmentId, call),
     readCatalog
       ? fetchPairedServerCatalog(entry.environmentId, call, entry.catalog).catch(() => null)
       : null
@@ -43,12 +37,12 @@ export async function fetchPairedServerEntry(params: {
   } else if (readCatalog) {
     entry.catalogStale = true
   }
-  const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
-  if (!reply?.success) {
+  if (!fetched) {
     unconfirm(entry)
     return
   }
-  entry.rows = stampServerWorktreeRows(entry.environmentId, reply.data.worktrees)
+  entry.rows = fetched.rows
+  entry.rowsSentAt = fetched.sentAt
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
   entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
   // Every answer moves the revision: rows carry activity that changes without a catalog event.

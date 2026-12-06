@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
 import { HermesHookService } from './hook-service'
@@ -119,7 +119,7 @@ describe('HermesHookService', () => {
 
   it.each(['__init__.py', 'plugin.yaml'])(
     'preserves an existing unmanaged local %s instead of overwriting it',
-    (fileName) => {
+    async (fileName) => {
       const home = makeTempHome()
       const configPath = join(home, 'config.yaml')
       const pluginDir = join(home, 'plugins', HERMES_PLUGIN_NAME)
@@ -130,7 +130,7 @@ describe('HermesHookService', () => {
       writeFileSync(join(pluginDir, fileName), userContent, 'utf-8')
 
       const service = new HermesHookService()
-      const status = service.install()
+      const status = await service.install()
 
       expect(status.state).toBe('partial')
       expect(status.managedHooksPresent).toBe(false)
@@ -169,7 +169,7 @@ describe('HermesHookService', () => {
         join(profile('soros'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py')
       ].map((path) => readFileSync(path, 'utf-8'))
 
-    service.install()
+    await service.install()
     const files = readSorosFiles()
     expect(parse(files[0])).toMatchObject({
       model: 'x',
@@ -178,7 +178,7 @@ describe('HermesHookService', () => {
     })
     // Past the hooks check, the bot stops only on this Hermes being too old.
     await expect(bot()).rejects.toMatchObject({ installation: { minimumVersion: '0.23.1' } })
-    service.install()
+    await service.install()
     expect(readSorosFiles()).toEqual(files)
     expect(existsSync(join(profile('other'), 'plugins'))).toBe(false)
 
@@ -190,19 +190,58 @@ describe('HermesHookService', () => {
     writeFileSync(join(root, 'active_profile'), 'mine')
     mkdirSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME), { recursive: true })
     writeFileSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), userInit)
-    service.install()
+    await service.install()
     expect(
       readFileSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
     ).toBe(userInit)
     expect(existsSync(join(profile('mine'), 'config.yaml'))).toBe(false)
     writeFileSync(join(root, 'active_profile'), 'off')
     writeFileSync(join(profile('off'), 'config.yaml'), disabled)
-    service.install()
+    await service.install()
     expect(readFileSync(join(profile('off'), 'config.yaml'), 'utf-8')).toBe(disabled)
     expect(existsSync(join(profile('off'), 'plugins'))).toBe(false)
   })
 
-  it('installs the plugin files into an active profile that already enables orca-status', () => {
+  it('covers the profile the Hermes Arguments run, and only a live one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const root = makeTempHome()
+    const profile = (name: string) => join(root, 'profiles', name)
+    for (const name of ['work', 'ghost']) {
+      mkdirSync(profile(name), { recursive: true })
+    }
+    writeFileSync(join(profile('work'), 'config.yaml'), 'model: x\n')
+    const installWith = (args: string) =>
+      new HermesHookService().install({ launchSettings: { agentDefaultArgs: { hermes: args } } })
+    const plugin = (name: string) => join(profile(name), 'plugins', HERMES_PLUGIN_NAME)
+
+    await installWith('--yolo -p work')
+    const files = [join(profile('work'), 'config.yaml'), join(plugin('work'), '__init__.py')].map(
+      (path) => readFileSync(path, 'utf-8')
+    )
+    expect(parse(files[0])).toMatchObject({ plugins: { enabled: [HERMES_PLUGIN_NAME] } })
+    // A second pass, and one after the Arguments move on, keeps the copy as it is.
+    await installWith('--yolo -p work')
+    await installWith('')
+    expect(
+      [join(profile('work'), 'config.yaml'), join(plugin('work'), '__init__.py')].map((path) =>
+        readFileSync(path, 'utf-8')
+      )
+    ).toEqual(files)
+
+    // Hermes would refuse these, so Orca writes nothing for them.
+    for (const args of ['-p ghost', '-p missing', '-p "Bad Name"', '-p "']) {
+      await installWith(args)
+    }
+    expect(existsSync(join(profile('ghost'), 'plugins'))).toBe(false)
+    expect(existsSync(join(profile('ghost'), 'config.yaml'))).toBe(false)
+    expect(existsSync(profile('missing'))).toBe(false)
+
+    new HermesHookService().remove()
+    expect(existsSync(plugin('work'))).toBe(false)
+    warn.mockRestore()
+  })
+
+  it('installs the plugin files into an active profile that already enables orca-status', async () => {
     const root = makeTempHome()
     const home = join(root, 'profiles', 'soros')
     const pluginDir = join(home, 'plugins', HERMES_PLUGIN_NAME)
@@ -210,7 +249,7 @@ describe('HermesHookService', () => {
     writeFileSync(join(root, 'active_profile'), 'soros\n')
     writeFileSync(join(home, 'config.yaml'), `plugins:\n  enabled: [${HERMES_PLUGIN_NAME}]\n`)
 
-    new HermesHookService().install()
+    await new HermesHookService().install()
 
     for (const fileName of ['__init__.py', 'plugin.yaml']) {
       expect(readFileSync(join(pluginDir, fileName), 'utf-8')).toContain(HERMES_PLUGIN_MARKER)
@@ -226,7 +265,7 @@ describe('HermesHookService', () => {
     mkdirSync(anchored, { recursive: true })
     writeFileSync(join(anchored, 'config.yaml'), anchoredConfig)
     writeFileSync(join(root, 'active_profile'), 'anchored\n')
-    new HermesHookService().install()
+    await new HermesHookService().install()
     expect(
       readFileSync(join(anchored, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
     ).toContain(HERMES_PLUGIN_MARKER)

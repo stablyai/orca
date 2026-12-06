@@ -108,6 +108,9 @@ function installWillQuitHandler(): void {
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
       .catch(() => {})
+    void import('../../git/source-control/diffs/git-cat-file-batch-pool')
+      .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
+      .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {
       try {

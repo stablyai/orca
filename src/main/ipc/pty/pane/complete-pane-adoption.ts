@@ -87,7 +87,7 @@ export async function completePaneAdoption(
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
-      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence)
+      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
       : undefined
     const snapshotSeq = result.providerSequence
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
