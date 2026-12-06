@@ -18,6 +18,8 @@ export async function applyPluginConsent(input: {
   reviewedFingerprint: PluginConsentRequest['reviewedFingerprint']
   decision: PluginConsentRequest['decision']
   teamRequirementStillApplies?: () => boolean
+  /** A desktop update may grant consent only while its reviewed install and authority still match. */
+  approvalStillApplies?: () => boolean
 }): Promise<void> {
   const { store, pluginService, pluginKey } = input
   const plugin = pluginService.findValidPlugin(pluginKey)
@@ -32,6 +34,9 @@ export async function applyPluginConsent(input: {
     // Why: IPC and serve callers can bypass the renderer dialog, so main must
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
+    if (input.approvalStillApplies?.() === false) {
+      throw new Error(`plugin ${pluginKey} changed before update consent could be recorded`)
+    }
   }
   if (input.teamRequirementStillApplies?.() === false) {
     return

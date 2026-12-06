@@ -126,6 +126,38 @@ animation on `visibilitychange` to `hidden`. This has not yet been confirmed ins
 so do not rely on it alone. With isolated frames turned off, or in a browser client, the page gets no
 such signal, so save as you go. A kept page holds its memory the whole time it is hidden.
 
+#### Git plugin updates
+
+An installed Git plugin can show an update action in its desktop panel when
+`orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.
+The host checks the panel's own install and Git source. When
+`await orca.host.call('plugin.checkForUpdate')` returns `status: 'available'`, display its
+`version` and keep its `candidateId`. Pass `{ candidateId }` to
+`orca.host.call('plugin.requestUpdate', { candidateId })` directly from the user's button press
+(`onPress` in a components panel).
+
+`updated` means that version was installed. If the result includes `needsReview: true`,
+the installed version needs approval in Settings → Plugins. `review-required` means Orca opened its
+own review and the old version stays active while the user decides. On `changed`, clear the
+candidate and offer to check again. `busy` means an operation is already in progress, or the
+plugin was replaced while Orca checked; check again later. After a successful update, Orca may replace the panel before its JavaScript receives the result.
+
+A panel that only updates from a specific repository and its version tags can pass
+`{ requireSource: { origin: 'https://example.com/group/plugin.git', refKind: 'version-tag' } }`.
+Orca compares the configured source and the recorded tag provenance locally before Git runs.
+Use the exact configured checkout origin with a canonical host and port. Transport and path
+spelling are significant. Orca accepts plain HTTPS origins and the conventional `git` SSH
+account for this filter. A mismatch, including an older install with unknown tag provenance,
+returns `source-mismatch`. A matching `available` result includes both
+`sourceTags.current` and `sourceTags.candidate` for the candidate. A panel can compare these
+with its own tag naming policy and the corresponding manifest versions before offering the button.
+
+On remount, call the check again. A pending review reports `review-required` with
+`currentVersion` and the candidate `version`. `lastUpdate` can report `updated`,
+`changed`, `cancelled` or `failed` for the same window and installed content during
+the desktop session. If refreshing Git fails while Orca has that result, it returns
+`check-failed` with the installed version and `lastUpdate`.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,

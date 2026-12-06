@@ -8,6 +8,10 @@ import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugi
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import {
+  PLUGIN_GIT_UPDATE_REVIEW_CHANNEL,
+  type PluginGitUpdateReview
+} from '../../../shared/plugins/installation/plugin-git-update-review'
+import {
   PLUGIN_STATUS_BAR_CHANGED_CHANNEL,
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
@@ -109,6 +113,15 @@ export const pluginsApi = {
   getAutoUpdateState: () => ipcRenderer.invoke('plugins:getAutoUpdateState'),
   takeRequiredPluginFailures: () => ipcRenderer.invoke('plugins:takeRequiredPluginFailures'),
   takeUpdateReviewNotices: () => ipcRenderer.invoke('plugins:takeUpdateReviewNotices'),
+  onGitUpdateReview: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, review: PluginGitUpdateReview): void =>
+      callback(review)
+    ipcRenderer.on(PLUGIN_GIT_UPDATE_REVIEW_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_GIT_UPDATE_REVIEW_CHANNEL, listener)
+    }
+  },
+  decideGitUpdateReview: (args) => ipcRenderer.invoke('plugins:decideGitUpdateReview', args),
   getInstallCounts: () => ipcRenderer.invoke('plugins:getInstallCounts'),
   onInstallCountsChanged: (callback): (() => void) => {
     const listener = (): void => callback()

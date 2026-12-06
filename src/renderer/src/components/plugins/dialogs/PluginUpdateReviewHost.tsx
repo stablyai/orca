@@ -12,6 +12,7 @@ import {
 } from '@/store/plugins/updates/plugin-update-review-toast'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { useOrcaVersion } from '../state/use-plugin-page-navigation'
+import type { PluginGitUpdateReview } from '../../../../../shared/plugins/installation/plugin-git-update-review'
 
 const PluginUpdateReviewToast = lazy(() =>
   import('../review/PluginUpdateReviewToast').then((module) => ({
@@ -21,6 +22,11 @@ const PluginUpdateReviewToast = lazy(() =>
 const PluginUpdateAllDialog = lazy(() =>
   import('./PluginUpdateAllDialog').then((module) => ({
     default: module.PluginUpdateAllDialog
+  }))
+)
+const PluginGitUpdateReviewDialog = lazy(() =>
+  import('./PluginGitUpdateReviewDialog').then((module) => ({
+    default: module.PluginGitUpdateReviewDialog
   }))
 )
 
@@ -92,6 +98,16 @@ export function PluginUpdateReviewHost(): React.JSX.Element | null {
   const request = usePluginUpdateReviewDialogStore((state) => state.request)
   const orcaVersion = useOrcaVersion()
   const [loaded, setLoaded] = useState<{ id: number; entries: PluginListEntry[] } | null>(null)
+  const [gitReviews, setGitReviews] = useState<PluginGitUpdateReview[]>([])
+  useEffect(
+    () =>
+      window.api.plugins.onGitUpdateReview?.((review) =>
+        setGitReviews((current) =>
+          current.some((item) => item.reviewId === review.reviewId) ? current : [...current, review]
+        )
+      ),
+    []
+  )
   useEffect(() => {
     if (!request) {
       return
@@ -119,6 +135,22 @@ export function PluginUpdateReviewHost(): React.JSX.Element | null {
       stale = true
     }
   }, [request])
+  const gitReview = gitReviews[0]
+  if (!request && gitReview) {
+    return (
+      <Suspense fallback={null}>
+        <PluginGitUpdateReviewDialog
+          key={gitReview.reviewId}
+          review={gitReview}
+          onClose={() =>
+            setGitReviews((current) =>
+              current.filter((item) => item.reviewId !== gitReview.reviewId)
+            )
+          }
+        />
+      </Suspense>
+    )
+  }
   if (!request || loaded?.id !== request.id) {
     return null
   }

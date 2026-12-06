@@ -17,7 +17,8 @@ import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
-  type PluginPanelBridgeServices
+  type PluginPanelBridgeServices,
+  type PluginSelfUpdateDesktopServices
 } from './plugin-host-panel-method-bindings'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
@@ -53,7 +54,7 @@ export type PluginWorktreeContext = {
 }
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */
-export type PluginDesktopFrameServices = {
+export type PluginDesktopFrameServices = PluginSelfUpdateDesktopServices & {
   /** Asks the person in the calling frame's window, else Orca's focused or first window. */
   confirm(
     pluginId: string,
