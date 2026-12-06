@@ -50,6 +50,8 @@ import {
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import { useTranslate } from '@/i18n/use-translate'
+import { copyInlineCode, inlineCodeCopyTarget } from './native-chat-inline-code-copy'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -288,8 +290,10 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  onClick,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
+  const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
@@ -350,6 +354,13 @@ export function NativeChatMarkdown({
             variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
           }
           onLinkClick={onLinkClick}
+          onClick={(event) => {
+            onClick?.(event)
+            const code = inlineCodeCopyTarget(event)
+            if (code) {
+              copyInlineCode(code, t('components.native-chat.copyMessage.copied', 'Copied'))
+            }
+          }}
           allowFileUriLinks={onLinkClick !== undefined}
           content={
             visualExtension && streaming
