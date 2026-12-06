@@ -398,7 +398,7 @@ The `orca linear` surface is what agents use via the `orca-linear` skill (legacy
 
 ### Connect
 
-Each Orca host keeps its own Linear connection. Connect a paired server, headless server or recipe VM from its own shell, with the API key on stdin:
+Each Orca host keeps its own Linear connection. For a paired server, add it in Orca under Settings > Integrations > Linear, with that server picked in the Host menu. Or connect a paired server, headless server or recipe VM from its own shell, with the API key on stdin:
 
 ```bash
 printf %s "$LINEAR_API_KEY" | orca linear connect
