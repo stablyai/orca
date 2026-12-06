@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, FileText } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
@@ -88,6 +88,7 @@ export function TableOfContents({
 }) {
   const filtered = useMemo(() => headings.filter((h) => h.depth >= 2 && h.depth <= 3), [headings])
   const [activeId, setActiveId] = useState<string>(filtered[0]?.id ?? '')
+  const asideRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (filtered.length === 0) {
@@ -100,59 +101,103 @@ export function TableOfContents({
       return
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting)
-        if (visible.length > 0) {
-          visible.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-          const firstId = visible[0]?.target.id
-          if (firstId) {
-            setActiveId(firstId)
-          }
+    let rafId = 0
+    const computeActive = () => {
+      rafId = 0
+      const scrollBottom = window.scrollY + window.innerHeight
+      const docHeight = document.documentElement.scrollHeight
+      if (docHeight - scrollBottom <= 24) {
+        const last = elements.at(-1)
+        if (last) {
+          setActiveId(last.id)
+          return
         }
-      },
-      { rootMargin: '-88px 0px -65% 0px', threshold: 0 }
-    )
+      }
 
-    for (const el of elements) {
-      observer.observe(el)
+      // Pick the last heading scrolled past the fixed header offset.
+      const offset = 128
+      let current = elements[0]?.id ?? ''
+      for (const el of elements) {
+        if (el.getBoundingClientRect().top <= offset) {
+          current = el.id
+        } else {
+          break
+        }
+      }
+      setActiveId(current)
     }
-    return () => observer.disconnect()
+
+    const onScroll = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(computeActive)
+      }
+    }
+
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    return () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId)
+      }
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
   }, [filtered])
 
+  useEffect(() => {
+    const aside = asideRef.current
+    if (!aside || !activeId) {
+      return
+    }
+    const activeLink = aside.querySelector<HTMLElement>(`[data-toc-id="${CSS.escape(activeId)}"]`)
+    if (!activeLink) {
+      return
+    }
+    const asideRect = aside.getBoundingClientRect()
+    const linkRect = activeLink.getBoundingClientRect()
+    if (linkRect.top < asideRect.top + 32 || linkRect.bottom > asideRect.bottom - 32) {
+      activeLink.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activeId])
+
   return (
-    <aside aria-label="On this page" className="hidden w-56 shrink-0 xl:block">
-      <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pe-2 pb-10">
-        {filtered.length > 0 && (
-          <div className="mb-6">
-            <div className="mb-3 text-xs font-medium text-foreground">On this page</div>
-            <ul className="space-y-1.5 border-s border-border text-[13px] leading-snug">
-              {filtered.map((heading) => {
-                const isActive = heading.id === activeId
-                return (
-                  <li key={heading.id}>
-                    <a
-                      href={`#${heading.id}`}
-                      onClick={() => setActiveId(heading.id)}
-                      className={cn(
-                        '-ms-px block border-s py-0.5 transition-colors',
-                        heading.depth === 3 ? 'ps-5' : 'ps-3',
-                        isActive
-                          ? 'border-foreground font-medium text-foreground'
-                          : 'border-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground'
-                      )}
-                    >
-                      {heading.title}
-                    </a>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )}
-        <div className={cn(filtered.length > 0 && 'border-t border-border pt-4')}>
-          <PageActions githubEditUrl={githubEditUrl} rawMarkdownPath={rawMarkdownPath} compact />
+    <aside
+      ref={asideRef}
+      aria-label="On this page"
+      className="scrollbar-sleek sticky top-24 hidden max-h-[calc(100vh-7rem)] w-56 shrink-0 self-start overflow-y-auto pb-10 pe-2 xl:block"
+    >
+      {filtered.length > 0 && (
+        <div className="mb-6">
+          <div className="mb-3 text-xs font-medium text-foreground">On this page</div>
+          <ul className="space-y-1.5 border-s border-border text-[13px] leading-snug">
+            {filtered.map((heading) => {
+              const isActive = heading.id === activeId
+              return (
+                <li key={heading.id}>
+                  <a
+                    href={`#${heading.id}`}
+                    data-toc-id={heading.id}
+                    aria-current={isActive ? 'location' : undefined}
+                    onClick={() => setActiveId(heading.id)}
+                    className={cn(
+                      '-ms-px block border-s py-0.5 transition-colors',
+                      heading.depth === 3 ? 'ps-5' : 'ps-3',
+                      isActive
+                        ? 'border-foreground font-medium text-foreground'
+                        : 'border-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground'
+                    )}
+                  >
+                    {heading.title}
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
         </div>
+      )}
+      <div className={cn(filtered.length > 0 && 'border-t border-border pt-4')}>
+        <PageActions githubEditUrl={githubEditUrl} rawMarkdownPath={rawMarkdownPath} compact />
       </div>
     </aside>
   )
