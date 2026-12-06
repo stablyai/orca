@@ -14,7 +14,7 @@ import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
-import { nameChatFromClaudeRename } from '../naming/claude-user-rename'
+import { nameChatFromClaudeRename, nameChatFromProviderRename } from '../naming/claude-user-rename'
 import { claudeAtRestDiscovery, codexAtRestSkillRoots } from './structured-agent-at-rest-discovery'
 import { acpListsCommandsAtRest } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -252,6 +252,23 @@ function createAcpAdapter(
         })
       },
       logger: deps.logger,
+      onTitleChanged: nameChatFromProviderRename({
+        source: spec.agent,
+        naming: deps.conversationNaming,
+        logger: deps.logger
+      }),
+      providerTitle: {
+        read: (sessionId) => context.store.getRecord(sessionId)?.providerConversationTitle,
+        write: (sessionId, title) => {
+          void context.store.setProviderConversationTitle(sessionId, title).catch((error) => {
+            deps.logger.warn('saving the provider conversation title failed', {
+              scope: 'conversation-name',
+              sessionId,
+              error
+            })
+          })
+        }
+      },
       onEvent: context.deliverLifecycle
     })
   }

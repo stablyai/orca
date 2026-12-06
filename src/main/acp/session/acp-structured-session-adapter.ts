@@ -39,6 +39,7 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
@@ -49,6 +50,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
+  /** Title baselines across child restarts, keyed by `<chat>:<provider session>`. */
+  private readonly observedTitles = new BoundedMap<string, string>({ maxEntries: 2_048 })
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     if (deps.spec.reconcileAtRestHistory) {
@@ -90,7 +93,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         attempt,
         this.now,
         this.graceMs,
-        this.sharedServers
+        this.sharedServers,
+        this.observedTitles
       )
     } catch (error) {
       throw acpAcquireFailure(error)

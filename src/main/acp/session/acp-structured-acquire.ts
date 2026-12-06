@@ -30,6 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker, type AcpSessionTitleStore } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -51,6 +52,7 @@ export async function acquireAcpStructuredSession(input: {
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  observedTitles?: AcpSessionTitleStore
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
@@ -84,6 +86,8 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker(input.observedTitles)
+  let persistedTitle = deps.providerTitle?.read(sessionId)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -124,6 +128,40 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          if (event.notification.sessionId === slot.lane.translator.providerSessionId) {
+            const providerSessionId = slot.lane.translator.providerSessionId
+            const live =
+              childState.isAcpReadySession(session) &&
+              !session.ended &&
+              !slot.reattaching &&
+              !isReplay
+            if (session?.resumed === true && !titleTracker.knows(providerSessionId)) {
+              const persisted = deps.providerTitle?.read(sessionId)
+              if (persisted !== undefined) {
+                titleTracker.seed(providerSessionId, persisted)
+              }
+            }
+            // A resumed conversation whose baseline neither this process nor the record knows
+            // seeds it from its first live snapshot, so a stale provider title cannot overwrite
+            // an Orca rename.
+            const seedsResumedBaseline =
+              live && session?.resumed === true && !titleTracker.knows(providerSessionId)
+            const changedTitle = titleTracker.observe(
+              providerSessionId,
+              event.notification.update,
+              {
+                live: live && !seedsResumedBaseline
+              }
+            )
+            if (changedTitle !== null) {
+              deps.onTitleChanged?.(sessionId, changedTitle)
+            }
+            const observed = titleTracker.current(providerSessionId)
+            if (observed !== undefined && observed !== persistedTitle) {
+              persistedTitle = observed
+              deps.providerTitle?.write(sessionId, observed)
+            }
+          }
         }
         if (
           event.kind === 'known' &&

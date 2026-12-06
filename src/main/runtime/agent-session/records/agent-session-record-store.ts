@@ -211,6 +211,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
+  setProviderConversationTitle = (sessionId: string, title: string | null) =>
+    this.updateRecord(sessionId, { kind: 'provider-title', title, now: Date.now() })
+
   setUserConversationName = (sessionId: string, name: string, write: AgentSessionUserNameWrite) =>
     this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now() })
 
