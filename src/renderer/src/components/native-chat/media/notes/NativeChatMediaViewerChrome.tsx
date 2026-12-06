@@ -5,12 +5,16 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
+import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
+import { nativeChatNoteTimesNeedTenths } from './native-chat-media-notes'
+import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 export type NativeChatMediaViewerStep = {
   previous: (() => void) | null
@@ -33,6 +37,8 @@ export function NativeChatMediaViewerTopBar({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const isFullScreen = useAppStore((s) => s.isFullScreen)
+  const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const closeLabel =
     noteCount > 0
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
@@ -41,13 +47,11 @@ export function NativeChatMediaViewerTopBar({
   return (
     <div
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-2 pr-3 transition-opacity duration-200',
-        hasMacTrafficLights ? 'pl-0' : 'pl-4',
-        !annotating &&
-          'can-hover:opacity-80 group-hover/media-viewer:opacity-100 group-focus-within/media-viewer:opacity-100'
+        'pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-2 pr-3',
+        reserveMacTrafficLights ? 'pl-0' : 'pl-4'
       )}
     >
-      {hasMacTrafficLights ? <div className="titlebar-traffic-light-pad" aria-hidden /> : null}
+      {reserveMacTrafficLights ? <div className="titlebar-traffic-light-pad" aria-hidden /> : null}
       <div
         className="pointer-events-auto min-w-0 truncate text-xs font-medium text-media-canvas-foreground/80"
         title={title}
@@ -55,17 +59,23 @@ export function NativeChatMediaViewerTopBar({
         {title}
       </div>
       <div className="flex-1" />
-      <Button
-        type="button"
-        onClick={onClose}
-        aria-label={closeLabel}
-        title={closeLabel}
-        variant="media-tool"
-        size="icon-sm"
-        className="pointer-events-auto"
+      <span
+        className={cn(
+          'pointer-events-auto transition-opacity duration-200',
+          !annotating && 'can-hover:opacity-75 hover:opacity-100 focus-within:opacity-100'
+        )}
       >
-        <X className="size-3.5" />
-      </Button>
+        <Button
+          type="button"
+          onClick={onClose}
+          aria-label={closeLabel}
+          title={closeLabel}
+          variant="media-tool"
+          size="icon-sm"
+        >
+          <X className="size-3.5" />
+        </Button>
+      </span>
       {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" aria-hidden /> : null}
     </div>
   )
@@ -142,12 +152,13 @@ export function NativeChatMediaViewerDock({
       panZoom.showActualSize()
     }
   }
-  const zoomLabel = panZoom.isFitted
-    ? t('components.native-chat.notes.fit', 'Fit')
-    : `${zoomPercent}%`
+  const fitLabel = t('components.native-chat.notes.fit', 'Fit')
+  const zoomInLabel = t('components.native-chat.notes.zoomIn', 'Zoom in')
+  const zoomLabel = panZoom.isFitted ? fitLabel : `${zoomPercent}%`
+  // WCAG 2.5.3: accessible name includes the visible label text.
   const zoomActionLabel = panZoom.isFitted
-    ? t('components.native-chat.notes.zoomIn', 'Zoom in')
-    : t('components.native-chat.notes.fit', 'Fit')
+    ? `${fitLabel} — ${zoomInLabel}`
+    : `${zoomPercent}% — ${fitLabel}`
   const annotateLabel = annotating
     ? t('components.native-chat.notes.done', 'Done')
     : t('components.native-chat.notes.annotate', 'Annotate')
@@ -155,17 +166,18 @@ export function NativeChatMediaViewerDock({
   return (
     <div
       className={cn(
-        'pointer-events-none absolute z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center transition-opacity duration-200',
+        'pointer-events-none absolute z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center',
         offsetForPanel ? 'left-[calc(50%-10.75rem)]' : 'left-1/2',
-        aboveSheet ? 'bottom-[calc(54%+0.75rem)]' : 'bottom-4',
-        !annotating &&
-          'can-hover:opacity-80 group-hover/media-viewer:opacity-100 group-focus-within/media-viewer:opacity-100'
+        aboveSheet ? 'bottom-[calc(54%+0.75rem)]' : 'bottom-4'
       )}
     >
       <div
-        role="toolbar"
-        aria-label={t('components.native-chat.notes.zoom', 'Zoom')}
-        className="pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md"
+        role="group"
+        aria-label={title}
+        className={cn(
+          'pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md transition-opacity duration-200',
+          !annotating && 'can-hover:opacity-75 hover:opacity-100 focus-within:opacity-100'
+        )}
       >
         {step && step.count > 1 ? (
           <>
@@ -282,6 +294,41 @@ export function NativeChatMediaViewerDock({
           </a>
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** Positioned holder for the notes panel (right card on desktop, bottom sheet when narrow). */
+export function NativeChatMediaNotesHolder({
+  editor,
+  narrow,
+  onHide,
+  onConfirmed,
+  onEditorClosed
+}: {
+  editor: NativeChatNotesEditor
+  narrow: boolean
+  onHide: () => void
+  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
+  onEditorClosed: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      className={cn(
+        'absolute z-10',
+        narrow
+          ? 'inset-x-0 bottom-0 flex max-h-[54%] flex-col'
+          : 'top-12 right-3 flex max-h-[calc(100%-6rem)]'
+      )}
+    >
+      <NativeChatMediaNotesPanel
+        editor={editor}
+        preciseTimes={nativeChatNoteTimesNeedTenths(editor.notes)}
+        narrow={narrow}
+        onHide={onHide}
+        onConfirmed={onConfirmed}
+        onEditorClosed={onEditorClosed}
+      />
     </div>
   )
 }

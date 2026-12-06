@@ -12,10 +12,10 @@ type Point = { x: number; y: number }
 
 // Fixed blue that also marks the image the agent receives, so it reads the same in both themes.
 const BADGE =
-  'flex size-5 items-center justify-center rounded-full border-2 border-media-note-foreground bg-media-note text-2xs font-semibold text-media-note-foreground ring-1 ring-media-canvas'
-// Two-tone ring: dark edge and light halo, visible on light and dark media alike.
+  'flex size-5 items-center justify-center rounded-full border-2 border-media-note-foreground bg-media-note text-2xs font-semibold text-media-note-foreground ring-1 ring-media-note-edge'
+// Two-tone ring: fixed dark edge and theme-contrasting halo, visible on light and dark media alike.
 const FOCUS_RING =
-  'focus-visible:outline-2 focus-visible:outline-media-canvas focus-visible:outline-offset-1 focus-visible:ring-4 focus-visible:ring-media-note-ring'
+  'focus-visible:outline-2 focus-visible:outline-media-note-edge focus-visible:outline-offset-1 focus-visible:ring-4 focus-visible:ring-media-note-ring'
 
 /** Numbered pins and boxes over the media, sized with it so zoom never moves a mark or scales its badge. */
 export function NativeChatMediaMarks({
@@ -270,7 +270,7 @@ function NoteMark({
     }
   }
   const ring = selected
-    ? 'outline-2 outline-media-canvas outline-offset-1 ring-4 ring-media-note-selected'
+    ? 'outline-2 outline-media-note-edge outline-offset-1 ring-4 ring-media-note-selected'
     : ''
   if (note.mark.kind === 'box') {
     return (

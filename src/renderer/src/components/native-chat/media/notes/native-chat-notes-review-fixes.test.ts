@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
+import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatNotesImageName } from './native-chat-media-notes'
 import {
   nativeChatAnnotateReason,
@@ -94,4 +95,47 @@ it('stepping to another image keeps the opener, and closing returns focus to it'
   second.result.current.onCloseAutoFocus(event())
   expect(document.activeElement).toBe(opener)
   opener.remove()
+})
+
+it('contained pan insets let a zoomed image pan both edges clear of floating top and bottom chrome', () => {
+  const originalResizeObserver = globalThis.ResizeObserver
+  let notifyResize: (() => void) | null = null
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) {
+      notifyResize = () => cb([], this)
+    }
+    observe(): void {
+      notifyResize?.()
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  try {
+    const canvas = document.createElement('div')
+    Object.defineProperty(canvas, 'clientWidth', { value: 800, configurable: true })
+    Object.defineProperty(canvas, 'clientHeight', { value: 600, configurable: true })
+    const { result } = renderHook(() =>
+      usePanZoomViewport({
+        content: { width: 1000, height: 1000 },
+        contain: true,
+        fitPadding: 64,
+        insets: { top: 44, right: 0, bottom: 64, left: 0 }
+      })
+    )
+    act(() => result.current.setCanvas(canvas))
+    act(() => result.current.showActualSize())
+    expect(result.current.scale).toBeCloseTo(1, 5)
+    // Pan down as far as containment allows: top edge must reach y = 44 (clear of top bar).
+    act(() => {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -2000, cancelable: true }))
+    })
+    expect(result.current.offset?.y).toBeCloseTo(44, 1)
+    // Pan up as far as containment allows: bottom edge must reach viewport.height - 64 = 536 (clear of dock).
+    act(() => {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 2000, cancelable: true }))
+    })
+    expect((result.current.offset?.y ?? 0) + 1000).toBeCloseTo(600 - 64, 1)
+  } finally {
+    globalThis.ResizeObserver = originalResizeObserver
+  }
 })

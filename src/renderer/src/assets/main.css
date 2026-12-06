@@ -87,6 +87,7 @@
   --color-media-note: var(--media-note);
   --color-media-note-hover: var(--media-note-hover);
   --color-media-note-foreground: var(--media-note-foreground);
+  --color-media-note-edge: var(--media-note-edge);
   --color-media-note-ring: var(--media-note-ring);
   --color-media-note-selected: var(--media-note-selected);
   --color-media-paper: var(--media-paper);
@@ -1031,6 +1032,7 @@ body[data-modal-overlay-open]
   --media-surface: rgb(255 255 255 / 0.88);
   --media-surface-hover: rgb(240 240 244 / 0.96);
   --media-surface-border: rgb(0 0 0 / 0.11);
+  --media-note-ring: #1d4ed8;
   --media-paper: #ffffff;
   --media-paper-foreground: #171717;
   --media-paper-muted: #737373;
@@ -1045,6 +1047,7 @@ body[data-modal-overlay-open]
   --media-surface: rgb(24 24 27 / 0.88);
   --media-surface-hover: rgb(44 44 49 / 0.94);
   --media-surface-border: rgb(255 255 255 / 0.11);
+  --media-note-ring: #8fb0ff;
   --media-paper: #171717;
   --media-paper-foreground: #fafafa;
   --media-paper-muted: #a1a1a1;
@@ -1057,7 +1060,7 @@ body[data-modal-overlay-open]
   --media-note: #2f5bd3;
   --media-note-hover: #244bb5;
   --media-note-foreground: #ffffff;
-  --media-note-ring: #8fb0ff;
+  --media-note-edge: #121212;
   --media-note-selected: #ffd54a;
 }
 
