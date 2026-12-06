@@ -24360,7 +24360,11 @@
         },
         "chatRename": {
           "empty": "A chat name can't be empty",
-          "failed": "Couldn't rename this chat"
+          "failed": "Couldn't rename this chat",
+          "notSaved": "Couldn't save this chat's name on its host",
+          "notSavedUnreachable": "Orca couldn't reach the host. Rename the chat again once it's connected.",
+          "windowOnly": "Renamed in this window only",
+          "windowOnlyOlderHost": "This chat's host runs an Orca version that can't save chat names, so other windows and devices keep the old name."
         }
       }
     },
