@@ -1,6 +1,6 @@
 // The note a bot chat's turn gets on its own idle items: In progress ones nothing runs for, and
 // Waiting ones nothing linked has woken for a day, each said once until it changes.
-import { botItemEventId } from '../../shared/bots/bot-items'
+import { type BotItem, botItemEventId, botItemHasWake } from '../../shared/bots/bot-items'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type {
   BotActiveWorkSection,
@@ -184,7 +184,9 @@ export async function botTurnIdleItems(
   }
 }
 
-/** Of these items, those still Waiting, each with its newest event (an idle item's `key`). */
+/** Of these items, those still Waiting with nothing linked that will wake the bot now (a wait
+ *  linked earlier may have been turned on since, which adds no item event), each with its newest
+ *  event (an idle item's `key`). */
 export async function botWaitingItemKeys(
   store: {
     list: (
@@ -192,7 +194,8 @@ export async function botWaitingItemKeys(
     ) => { items: BotItemRecord[] } | Promise<{ items: BotItemRecord[] }>
   },
   botId: string,
-  uids: readonly string[]
+  uids: readonly string[],
+  views: (items: BotItemRecord[]) => Promise<readonly Pick<BotItem, 'uid' | 'links'>[]>
 ): Promise<ReadonlyMap<string, string>> {
   const { items } = await store.list({
     botId,
@@ -201,5 +204,12 @@ export async function botWaitingItemKeys(
     limit: uids.length,
     counts: false
   })
-  return new Map(items.map((item) => [item.uid, botItemEventId(item.lastEventId)]))
+  const woken = new Set(
+    (await views(items)).flatMap((view) => (botItemHasWake(view) ? [view.uid] : []))
+  )
+  return new Map(
+    items.flatMap((item): [string, string][] =>
+      woken.has(item.uid) ? [] : [[item.uid, botItemEventId(item.lastEventId)]]
+    )
+  )
 }

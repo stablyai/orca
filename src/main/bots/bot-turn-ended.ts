@@ -90,7 +90,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     },
     waitingNow: (botId, uids) =>
       import('./bot-idle-items-note').then(({ botWaitingItemKeys }) =>
-        botWaitingItemKeys(runtime.botItems.store(), botId, uids)
+        botWaitingItemKeys(runtime.botItems.store(), botId, uids, (items) =>
+          runtime.botItems.views(items, true)
+        )
       ),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)

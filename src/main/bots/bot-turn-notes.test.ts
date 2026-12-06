@@ -124,7 +124,10 @@ async function turnText(
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId,
-    waitingNow: (botId, uids) => botWaitingItemKeys(items, botId, uids)
+    waitingNow: (botId, uids) =>
+      botWaitingItemKeys(items, botId, uids, async (records) =>
+        records.map(({ uid }) => ({ uid, links: [] }))
+      )
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -334,4 +337,34 @@ it('checks a Waiting item when the note is built, while the turn may still read 
   }
   expect(await plan(true)).not.toContain('Item 7 has been Waiting')
   expect(await plan(false)).toContain('Item 7 has been Waiting')
+})
+
+// A wait linked earlier and turned on since adds no item event: the check reads link states too.
+it('leaves out a Waiting item whose linked wait is active now', async () => {
+  const store = BotItemsStore.open(':memory:')
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const add = (title: string) =>
+    store.add(
+      {
+        ownerBotId: BOT,
+        chatId: OWNER_CHAT,
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor
+    ).uid
+  const [idle, woken, working] = [add('Idle'), add('Woken'), add('Working')]
+  store.set(idle, { status: 'waiting', note: 'CI' }, actor)
+  store.set(woken, { status: 'waiting', note: 'CI' }, actor)
+  const keys = await botWaitingItemKeys(store, BOT, [idle, woken, working], async (records) =>
+    records.map(({ uid }) => ({
+      uid,
+      links:
+        uid === woken ? [{ kind: 'automation' as const, ref: 'a1', name: 'CI', active: true }] : []
+    }))
+  )
+  expect([...keys.keys()]).toEqual([idle])
+  store.dispose()
 })
