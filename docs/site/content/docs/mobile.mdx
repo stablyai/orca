@@ -54,6 +54,10 @@ Open **Files** from the session sidebar to search workspace files, preview them,
 
 On supported paired computers, open **New workspace** and choose **Add project…** to open an existing folder, clone a repository from a URL, or create a Git repository. Choose the computer when more than one eligible host is available. A plain folder is added as a folder project without worktrees or source control. See [File explorer](/docs/editing/file-explorer) for the desktop view.
 
+## Plugins
+
+Plugins don't carry over to mobile yet. Panels, commands, status bar items and themes from plugins installed on the paired desktop or server don't appear in the mobile app. The same goes for panels in the browser client that `orca serve` prints. Plugins keep running on the host, and their panels show only in the Orca desktop app. Follow [#16835](https://github.com/stablyai/orca/issues/16835) for mobile plugin support.
+
 ## Pairing
 
 1. On desktop, open Orca's pairing flow from the account / status menu. Orca shows a pairing code. Treat it as a secret and share it only with the device you want to authorize.
