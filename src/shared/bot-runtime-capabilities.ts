@@ -136,6 +136,10 @@ export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
 // steering its running turn. An older host only takes them typed.
 export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as const
 
+export const BOTS_FEISHU_SDK_CAPABILITY = 'bots.feishu-sdk.v1' as const
+export const BOTS_FEISHU_LOCAL_CAPABILITY = 'bots.feishu-local.v1' as const
+export const BOTS_FEISHU_GROUP_CAPABILITY = 'bots.feishu-group.v1' as const
+
 // Host takes `agent` on bots.createOffer and puts it on the card; an older host drops it, and the card
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
@@ -153,6 +157,9 @@ export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
 
 export const BOT_RUNTIME_CAPABILITIES = [
+  BOTS_FEISHU_LOCAL_CAPABILITY,
+  BOTS_FEISHU_SDK_CAPABILITY,
+  BOTS_FEISHU_GROUP_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,

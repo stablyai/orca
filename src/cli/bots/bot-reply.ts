@@ -1,17 +1,18 @@
+import { replyWithGeneratedFile } from './bot-reply-generated-file'
 import { randomUUID } from 'node:crypto'
-import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
 import {
   CONNECTOR_REPLY_MAX_FILES,
   type ConnectorActionArgs
 } from '../../shared/connector-action-contract'
-import {
-  CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
-  CONNECTOR_REPLY_UNAVAILABLE
-} from '../../shared/rpc-contract/connectors/connector-params'
+import { CONNECTOR_REPLY_HTML_PAGE_AS_FILE } from '../../shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readReplyNotes } from './bot-reply-notes'
@@ -19,6 +20,7 @@ import { readReplyChoices } from './bot-reply-choices'
 import { readReplyCard } from './bot-reply-card'
 import { leaveThread } from './bot-reply-leave-thread'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { refusalOf, replyCaller, REPLY_TIMEOUT_MS } from './bot-reply-caller'
 import {
   localFile,
   newPostId,
@@ -37,52 +39,6 @@ import {
   type BotReplyResult,
   type ConnectorReply
 } from './bot-reply-format'
-
-// The host retries an unavailable cloud itself, waiting out Retry-After, so the call can take a while.
-const REPLY_TIMEOUT_MS = 180_000
-
-// A host that can't post for anyone: connectors off or signed out.
-const REPLY_UNAVAILABLE_CODES = new Set(['connector_not_connected', 'connectors_disabled'])
-
-// Each says what was true and what to do instead; a Home chat or automation run is the common case.
-const REPLY_REFUSALS: Readonly<Record<string, string>> = {
-  not_a_cloud_conversation:
-    "Nothing was posted: this chat isn't attached to a Slack, GitHub, Linear or Discord thread on this host. A reply works only in a conversation someone started by messaging the bot there, or an event's run that answers in its thread. Your Home chat has none, and an automation run has one only when its results go to the event's thread (--results-to thread); put it in your final message, which goes wherever this chat's results go.",
-  bot_chat_reply:
-    'Nothing was posted: this is your Chat, which has no one conversation to post into. Your final message is posted when you finish.',
-  not_this_bots_conversation:
-    "Nothing was posted: this chat's conversation doesn't belong to this bot."
-}
-
-type ReplyCaller = { paneKey: string } | { sessionId: string }
-
-function replyCaller(): ReplyCaller {
-  // Claude can scrub names containing KEY from its tools' environment; the alias survives.
-  const paneKey = process.env.ORCA_PANE_KEY || process.env[ORCA_SCRUB_SAFE_PANE_ENV]
-  // A native chat's agent has no pane; its session id names the chat.
-  const sessionId = readInjectedAgentSessionId()
-  if (paneKey) {
-    return { paneKey }
-  }
-  if (sessionId) {
-    return { sessionId }
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    'Run this from an agent a Slack, GitHub or Linear message woke; this is not an Orca agent pane or chat.'
-  )
-}
-
-function refusalOf(error: unknown): never {
-  if (error instanceof RuntimeClientError && REPLY_UNAVAILABLE_CODES.has(error.code)) {
-    throw new RuntimeClientError('not_a_cloud_conversation', CONNECTOR_REPLY_UNAVAILABLE)
-  }
-  const refusal = error instanceof RuntimeClientError && REPLY_REFUSALS[error.code]
-  if (refusal) {
-    throw new RuntimeClientError(error.code, refusal)
-  }
-  throw error
-}
 
 type ActResponse =
   | { ok: true; result: ActionResult & { place?: string } }
@@ -203,6 +159,17 @@ function refuseFlags(flags: HandlerContext['flags']): void {
 
 export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
   'bot reply': async ({ flags, client, json, cwd }) => {
+    const generated = getOptionalStringFlagAllowingEmpty(flags, 'file-stdin')
+    if (generated !== undefined) {
+      if (
+        ['text', 'text-file', 'note', 'file', 'choice', 'react', 'leave-thread'].some((k) =>
+          flags.has(k)
+        )
+      ) {
+        throw new RuntimeClientError('invalid_argument', 'Send --file-stdin on its own.')
+      }
+      return replyWithGeneratedFile(generated, client, json)
+    }
     if (flags.has('leave-thread')) {
       return leaveThread({ client, flags, json })
     }

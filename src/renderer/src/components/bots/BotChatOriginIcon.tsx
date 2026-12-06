@@ -1,5 +1,6 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
 import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import feishuLogo from '@/assets/connector-brands/feishu.png'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -12,8 +13,16 @@ import { usageLimitStopTip } from './BotUsageLimitMark'
 import type { BotUsageLimitStop } from './use-bot-usage-limit-stops'
 import { SlackIcon } from '../icons/SlackIcon'
 
+function FeishuBrandIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <img src={feishuLogo} alt="" draggable={false} className={cn(className, 'object-contain')} />
+  )
+}
+
 const ORIGIN_ICONS = {
   home: House,
+  'feishu-local': FeishuBrandIcon,
+  'feishu-group': FeishuBrandIcon,
   slack: SlackIcon,
   linear: LinearIcon,
   github: GitHubIcon,
@@ -31,6 +40,10 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
   switch (origin) {
     case 'home':
       return t('bots.chats.home', 'Home Chat')
+    case 'feishu-local':
+      return t('bots.feishu.chat', 'Feishu DM')
+    case 'feishu-group':
+      return t('bots.feishu.groupChat', 'Feishu group topic')
     case 'slack':
       return t('bots.chats.kindSlack', 'Slack thread')
     case 'linear':

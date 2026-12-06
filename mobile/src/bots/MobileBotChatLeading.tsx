@@ -9,11 +9,12 @@ import {
   WorkingRing
 } from '../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { Translate } from '../i18n/mobile-i18n'
 import { radii } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import type { SuggestionSource } from '../../../src/shared/bots/bot-look-around'
+import type { ConnectorSource } from '../../../src/shared/connectors/external-conversation-link'
 import { MobileConnectorSourceIcon, SOURCE_ICON_VIEW_BOX } from './MobileConnectorSourceIcon'
 
 type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
@@ -41,8 +42,16 @@ export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15
 
-function isSource(origin: BotChatTreeChat['origin']): origin is SuggestionSource {
-  return origin === 'slack' || origin === 'linear' || origin === 'github'
+type ChatSource = Extract<BotChatTreeChat['origin'], ConnectorSource>
+
+function isSource(origin: BotChatTreeChat['origin']): origin is ChatSource {
+  return (
+    origin === 'slack' ||
+    origin === 'linear' ||
+    origin === 'github' ||
+    origin === 'feishu-local' ||
+    origin === 'feishu-group'
+  )
 }
 // The badge sits 2 pt past the icon's corner, with a 1 pt gap cut around it.
 const WORKING_BADGE_SIZE = 7
@@ -89,6 +98,8 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
     case 'slack':
     case 'linear':
     case 'github':
+    case 'feishu-local':
+    case 'feishu-group':
       return (
         <MobileConnectorSourceIcon source={chat.origin} mask={mask}>
           {defs}
@@ -115,21 +126,31 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
   }
 }
 
+function chatKindLabel(t: Translate, origin: LeadingChat['origin']): string {
+  switch (origin) {
+    case 'feishu-local':
+      return t('bots.chats.kindFeishuDm', 'Feishu DM')
+    case 'feishu-group':
+      return t('bots.chats.kindFeishuGroup', 'Feishu group topic')
+    case 'home':
+      return t('bots.chats.home', 'Home Chat')
+    case 'slack':
+      return t('bots.chats.kindSlack', 'Slack thread')
+    case 'linear':
+      return t('bots.chats.kindLinear', 'Linear issue')
+    case 'github':
+      return t('bots.chats.kindGithub', 'GitHub thread')
+    case 'automation':
+      return t('bots.chats.kindAutomation', 'Automation run')
+    case 'side':
+      return t('bots.chats.kindSide', 'Side chat')
+  }
+}
+
 /** A chat row's spoken name: title, kind, state; the kind skipped when the title already says it. */
 export function useMobileBotChatLabel(chat: LeadingChat, title: string): string {
   const t = useMobileTranslation()
-  const kind =
-    chat.origin === 'home'
-      ? t('bots.chats.home', 'Home Chat')
-      : chat.origin === 'slack'
-        ? t('bots.chats.kindSlack', 'Slack thread')
-        : chat.origin === 'linear'
-          ? t('bots.chats.kindLinear', 'Linear issue')
-          : chat.origin === 'github'
-            ? t('bots.chats.kindGithub', 'GitHub thread')
-            : chat.origin === 'automation'
-              ? t('bots.chats.kindAutomation', 'Automation run')
-              : t('bots.chats.kindSide', 'Side chat')
+  const kind = chatKindLabel(t, chat.origin)
   const state =
     chat.live === 'replying'
       ? t('bots.chats.replyingState', 'Replying')

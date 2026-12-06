@@ -1,4 +1,5 @@
 // Who can ask the bot, every connector at once: each Slack workspace, Linear workspace and GitHub org's own whole list.
+import { useTranslate } from '@/i18n/use-translate'
 import type { Bot, BotLinear } from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BotNoConnectors } from '../../settings/bots/BotConnectorsSection'
@@ -72,15 +73,36 @@ function GitHubPeople({
 }
 
 export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const entries = useBotConnectorEntries(bot).filter(
+  const t = useTranslate()
+  const all = useBotConnectorEntries(bot)
+  const feishu = all.find((entry) => entry.kind === 'feishu-local')
+  const entries = all.filter(
     (entry): entry is PeopleEntry =>
       entry.kind === 'slack' || entry.kind === 'linear' || entry.kind === 'github'
   )
-  if (entries.length === 0) {
+  if (entries.length === 0 && !feishu) {
     return <BotNoConnectors bot={bot} />
   }
   return (
     <>
+      {feishu ? (
+        <section className="flex min-w-0 flex-col gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            {t('bots.feishu.name', 'Feishu')}
+          </h3>
+          <p className="text-sm">
+            {feishu.state.group
+              ? t(
+                  'bots.feishu.whoGroup',
+                  'Your DM, DM allowlist members, and trusted senders in allowed groups can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response. Everyone in a group can see the bot’s replies.'
+                )
+              : t(
+                  'bots.feishu.who',
+                  'Your DM and DM allowlist members can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response.'
+                )}
+          </p>
+        </section>
+      ) : null}
       {entries.map((entry) => {
         switch (entry.kind) {
           case 'slack':

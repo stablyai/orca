@@ -272,6 +272,7 @@
     "@electron/rebuild": "^4.2.1",
     "@eslint-community/regexpp": "4.12.2",
     "@floating-ui/dom": "1.8.0",
+    "@larksuiteoapi/node-sdk": "1.73.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@monaco-editor/react": "^4.7.0",
     "@noble/hashes": "1.8.0",

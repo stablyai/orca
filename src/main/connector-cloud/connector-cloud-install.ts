@@ -145,7 +145,10 @@ export function createConnectorCloud({
       hostName: () => runtime.readMachineName(),
       ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
-      resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
+      resetConversations: () => {
+        runtime.getExternalConversationSeam()?.resetAccount()
+        runtime.feishuLocal?.rewatch()
+      },
       conversationHost: () => runtimeConversationHost(runtime),
       bots: () =>
         connectorBots(
