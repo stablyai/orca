@@ -211,7 +211,8 @@ export function planSidebarFeedRows(
     worktreesByRepo,
     visibleWorktrees,
     filterRepoIds: view.filters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace
   })
   const plan = planSidebarRows({
     groupBy,
