@@ -79,8 +79,24 @@ function withoutActivePointers(session: WorkspaceSessionState): WorkspaceSession
   return { ...rest, activeWorktreeId: null }
 }
 
+export type WorktreeIdentityMigrationState = Pick<PersistedState, 'worktreeMeta'> &
+  Partial<
+    Pick<
+      PersistedState,
+      | 'worktreeMetaByIdentity'
+      | 'worktreeLineageById'
+      | 'workspaceLineageByChildKey'
+      | 'crossStoreLineageByChildKey'
+      | 'workspaceSession'
+      | 'workspaceSessionsByHostId'
+      | 'mobileClientTabSelectionsByDeviceId'
+    >
+  > & {
+    ui?: Partial<PersistedState['ui']>
+  }
+
 /** Plain records keyed by worktree id; the migration moves and the collision check probes the same list. */
-function worktreeKeyedRecords(state: PersistedState): Record<string, unknown>[] {
+function worktreeKeyedRecords(state: WorktreeIdentityMigrationState): Record<string, unknown>[] {
   const ui = state.ui
   const records: (Record<string, unknown> | undefined)[] = [
     ...Object.values(state.mobileClientTabSelectionsByDeviceId ?? {}),
@@ -94,7 +110,7 @@ function worktreeKeyedRecords(state: PersistedState): Record<string, unknown>[] 
 
 /** Mutate worktree references in place (sessions are replaced); return whether anything changed so callers can gate persistence. */
 export function migrateWorktreeIdentity(
-  state: PersistedState,
+  state: WorktreeIdentityMigrationState,
   oldWorktreeId: string,
   newWorktreeId: string,
   /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
@@ -137,28 +153,32 @@ export function migrateWorktreeIdentity(
     }
   }
 
-  changed = moveKey(state.worktreeLineageById) || changed
-  const movedLineage = state.worktreeLineageById[newWorktreeId]
-  if (movedLineage && movedLineage.worktreeId === oldWorktreeId) {
-    movedLineage.worktreeId = newWorktreeId
-    // Repairing an already-rekeyed row still needs a save.
-    changed = true
-  }
-  // Keep children's path-derived parent IDs consistent; parent instance identity stays stable.
-  for (const lineage of Object.values(state.worktreeLineageById)) {
-    if (lineage.parentWorktreeId === oldWorktreeId) {
-      lineage.parentWorktreeId = newWorktreeId
+  const worktreeLineageById = state.worktreeLineageById
+  if (worktreeLineageById) {
+    changed = moveKey(worktreeLineageById) || changed
+    const movedLineage = worktreeLineageById[newWorktreeId]
+    if (movedLineage && movedLineage.worktreeId === oldWorktreeId) {
+      movedLineage.worktreeId = newWorktreeId
+      // Repairing an already-rekeyed row still needs a save.
       changed = true
+    }
+    // Keep children's path-derived parent IDs consistent; parent instance identity stays stable.
+    for (const lineage of Object.values(worktreeLineageById)) {
+      if (lineage.parentWorktreeId === oldWorktreeId) {
+        lineage.parentWorktreeId = newWorktreeId
+        changed = true
+      }
     }
   }
 
-  if (oldWorkspaceKey in state.workspaceLineageByChildKey) {
-    const lineage = state.workspaceLineageByChildKey[oldWorkspaceKey]
-    state.workspaceLineageByChildKey[newWorkspaceKey] = {
+  const workspaceLineageByChildKey = state.workspaceLineageByChildKey
+  if (workspaceLineageByChildKey && oldWorkspaceKey in workspaceLineageByChildKey) {
+    const lineage = workspaceLineageByChildKey[oldWorkspaceKey]
+    workspaceLineageByChildKey[newWorkspaceKey] = {
       ...lineage,
       childWorkspaceKey: newWorkspaceKey
     }
-    delete state.workspaceLineageByChildKey[oldWorkspaceKey]
+    delete workspaceLineageByChildKey[oldWorkspaceKey]
     changed = true
   }
   // Only the child moves; a cross-store parent names another store's workspace, never this one.
@@ -170,13 +190,15 @@ export function migrateWorktreeIdentity(
     delete state.crossStoreLineageByChildKey[oldWorkspaceKey]
     changed = true
   }
-  for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
-    if (lineage.parentWorkspaceKey === oldWorkspaceKey) {
-      state.workspaceLineageByChildKey[childKey as WorkspaceKey] = {
-        ...lineage,
-        parentWorkspaceKey: newWorkspaceKey
+  if (workspaceLineageByChildKey) {
+    for (const [childKey, lineage] of Object.entries(workspaceLineageByChildKey)) {
+      if (lineage.parentWorkspaceKey === oldWorkspaceKey) {
+        workspaceLineageByChildKey[childKey as WorkspaceKey] = {
+          ...lineage,
+          parentWorkspaceKey: newWorkspaceKey
+        }
+        changed = true
       }
-      changed = true
     }
   }
 

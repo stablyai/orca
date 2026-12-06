@@ -80,6 +80,6 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
   state.worktreeMeta = worktreeMeta
   state.worktreeLineageById ??= {}
   state.workspaceLineageByChildKey ??= {}
-  migrateWorktreeIdentity(state as PersistedState, oldKey, worktreeId)
+  migrateWorktreeIdentity(state, oldKey, worktreeId)
   return worktreeId
 }
