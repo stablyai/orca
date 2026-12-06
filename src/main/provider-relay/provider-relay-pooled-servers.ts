@@ -50,6 +50,8 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
 
   find = (relayId: string): S | undefined => this.byRelay.get(relayId)
 
+  allServers = (): Iterable<S> => this.byRelay.values()
+
   async awaitHandBack(relayId: string): Promise<void> {
     await this.handing.get(relayId)
   }
