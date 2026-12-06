@@ -33170,5 +33170,14 @@
       "label": "{{distro}} on {{machine}}",
       "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
+  },
+  "shell": {
+    "uncConfirm": {
+      "title": "Open file on network share \\\\{{host}}?",
+      "detail": "Windows may send your sign-in credentials to {{host}}. Only continue if you trust this server.",
+      "open": "Open",
+      "alwaysAllow": "Always allow {{host}}",
+      "cancel": "Cancel"
+    }
   }
 }
