@@ -17,6 +17,12 @@ function isCssFontKeyword(fontFamily: string): boolean {
   return fontFamily.startsWith('-') || CSS_FONT_KEYWORDS.has(fontFamily.toLowerCase())
 }
 
+/** A generic mono resolves Han to the OS serif face, so a CJK fallback must come before it. */
+export function isGenericMonoKeyword(fontFamily: string): boolean {
+  const lower = fontFamily.toLowerCase()
+  return lower === 'monospace' || lower === 'ui-monospace'
+}
+
 /** Quotes a family name, leaving a CSS generic or vendor keyword bare. */
 function quoteFontFamilyOrKeyword(fontFamily: string): string {
   return isCssFontKeyword(fontFamily) ? fontFamily : JSON.stringify(fontFamily)
@@ -56,12 +62,20 @@ export function prepareFontFallbacks(fallbacks: readonly string[]): FontFallback
 /** Each family quoted unless it is a keyword, then each fallback the families do not name. */
 export function buildFontFamilyList(
   families: readonly string[],
-  fallbacks: readonly FontFallback[]
+  fallbacks: readonly FontFallback[],
+  deferMonoKeyword = false
 ): string {
   const listed = new Set(families.map((family) => family.toLowerCase()))
+  const quotedFamilies = families.map(quoteFontFamilyOrKeyword)
+  const rest = fallbacks.filter(({ lower }) => !listed.has(lower)).map(({ quoted }) => quoted)
+  if (!deferMonoKeyword) {
+    return [...quotedFamilies, ...rest].join(', ')
+  }
+  const isDeferred = (index: number): boolean => isGenericMonoKeyword(families[index])
   return [
-    ...families.map(quoteFontFamilyOrKeyword),
-    ...fallbacks.filter(({ lower }) => !listed.has(lower)).map(({ quoted }) => quoted)
+    ...quotedFamilies.filter((_, index) => !isDeferred(index)),
+    ...rest,
+    ...quotedFamilies.filter((_, index) => isDeferred(index))
   ].join(', ')
 }
 

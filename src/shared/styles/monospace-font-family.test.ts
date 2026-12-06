@@ -1,16 +1,32 @@
 import { describe, expect, it } from 'vitest'
+import { resolveEditorFontStack } from '../editor/editor-typography'
 import { buildChatFontFamily, buildFontFamily } from './monospace-font-family'
 
 const FALLBACKS =
   '"SF Mono", "Menlo", "Monaco", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Orca Nerd Font Symbols", "Symbols Nerd Font Mono", "MesloLGS Nerd Font", "JetBrainsMono Nerd Font", "Hack Nerd Font", monospace'
 const CJK_FALLBACKS =
   '"Sarasa Mono SC", "Noto Sans Mono CJK SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC"'
+const CHAT = FALLBACKS.replace(', monospace', `, ${CJK_FALLBACKS}, monospace`)
 
 describe('buildChatFontFamily', () => {
   it('names CJK faces before the generic monospace, after the configured family', () => {
-    const chain = FALLBACKS.replace(', monospace', `, ${CJK_FALLBACKS}, monospace`)
-    expect(buildChatFontFamily('')).toBe(chain)
-    expect(buildChatFontFamily('JetBrains Mono')).toBe(`"JetBrains Mono", ${chain}`)
+    expect(buildChatFontFamily('')).toBe(CHAT)
+    expect(buildChatFontFamily('JetBrains Mono')).toBe(`"JetBrains Mono", ${CHAT}`)
+  })
+
+  it('keeps a generic mono a list names behind the CJK faces', () => {
+    expect(buildChatFontFamily('Consolas, monospace')).toBe(
+      `"Consolas", ${CHAT.replace('"Consolas", ', '').replace(', monospace', '')}, monospace`
+    )
+    expect(buildChatFontFamily('ui-monospace, Menlo')).toBe(
+      `"Menlo", ${CHAT.replace('"Menlo", ', '')}, ui-monospace`
+    )
+  })
+
+  it('builds a comma-list editor setting with the chat chain', () => {
+    expect(
+      resolveEditorFontStack({ editorFontFamily: 'Consolas, monospace' }, buildChatFontFamily)
+    ).toBe(buildChatFontFamily('Consolas, monospace'))
   })
 })
 

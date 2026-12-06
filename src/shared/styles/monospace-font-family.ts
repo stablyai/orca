@@ -34,10 +34,14 @@ const FALLBACKS = prepareFontFallbacks([...MONO_FONTS, 'monospace'])
 /** Chat code surfaces name CJK faces; terminals keep their configured stack (#58476). */
 const CHAT_FALLBACKS = prepareFontFallbacks([...MONO_FONTS, ...CJK_FONTS, 'monospace'])
 
-function buildWith(fontFamily: string, fallbacks: readonly FontFallback[]): string {
+function buildWith(
+  fontFamily: string,
+  fallbacks: readonly FontFallback[],
+  deferMonoKeyword = false
+): string {
   const families = splitFontFamilyList(fontFamily)
   if (families.length > 1) {
-    return buildFontFamilyList(families, fallbacks)
+    return buildFontFamilyList(families, fallbacks, deferMonoKeyword)
   }
   // Why: a single family is quoted as typed, keyword or not, and drops each fallback its name contains.
   const family = families[0] ?? ''
@@ -58,5 +62,5 @@ export function buildFontFamily(fontFamily: string): string {
 }
 
 export function buildChatFontFamily(fontFamily: string): string {
-  return buildWith(fontFamily, CHAT_FALLBACKS)
+  return buildWith(fontFamily, CHAT_FALLBACKS, true)
 }

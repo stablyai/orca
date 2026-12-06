@@ -62,8 +62,7 @@ export function resolveEditorFontStack(
 ): string {
   const family =
     trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
-  // A comma list is already a CSS stack; quoting it would make it one unknown family name.
-  return family.includes(',') ? family : build(family)
+  return build(family)
 }
 
 function isPositiveNumber(value: unknown): value is number {
