@@ -259,7 +259,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Installers expose vibe; keep mistral-vibe for wrapped installs.
     detectCmd: 'vibe',
     detectCmdAliases: ['mistral-vibe'],
-    promptInjectionMode: 'stdin-after-start'
+    promptInjectionMode: 'stdin-after-start',
+    // Why: Vibe drops an Enter that lands within ~1.5 s of the paste, leaving `[Pasted N characters]` held (#56913).
+    submitRetryBudgetMs: 15_000
   },
   // Qwen 0.24.7 drops Enter for 500ms after paste on Windows/Node <20; delayed retry is harmless if the first submit landed.
   // prettier-ignore

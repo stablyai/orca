@@ -236,7 +236,9 @@ export const TERMINAL_SEND_METHODS = [
                         recordMutationReceipt?.(acceptedPromptCheckpoint)
                       }
                     }
-                  : {})
+                  : params.waitSubmitMs
+                    ? { observationTimeoutMs: params.waitSubmitMs }
+                    : {})
               })
             : await runtime.sendTerminal(
                 params.terminal,
