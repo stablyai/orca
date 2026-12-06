@@ -8,11 +8,14 @@ import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
 
 type Deferred = { promise: Promise<void>; resolve: () => void }
 
+const pendingReleases: (() => void)[] = []
+
 function deferred(): Deferred {
   let resolve!: () => void
   const promise = new Promise<void>((res) => {
     resolve = res
   })
+  pendingReleases.push(resolve)
   return { promise, resolve }
 }
 
@@ -95,6 +98,16 @@ const SENTINEL_MS = Date.UTC(2020, 0, 1)
 const HEARTBEAT_MS = Date.UTC(2026, 6, 1)
 const NEXT_HEARTBEAT_MS = Date.UTC(2026, 6, 1, 0, 1)
 const roots: string[] = []
+const activeLocks: { release: () => void }[] = []
+
+function acquireTrackedLock(
+  root: string,
+  overrides: OrcadInstanceLockHooks = {}
+): ReturnType<typeof acquireOrcadInstanceLock> {
+  const lock = acquireOrcadInstanceLock(root, hooks(overrides))
+  activeLocks.push(lock)
+  return lock
+}
 
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'orcad-lock-ts-'))
@@ -125,14 +138,23 @@ afterEach(async () => {
   gate.beforeOpen = null
   gate.beforeUtimes = null
   gate.failNextOpen = false
-  await flushRefreshes()
-  gate.openCalls = 0
-  gate.openHandles = 0
-  gate.utimesCalls = 0
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true })
+  try {
+    for (const release of pendingReleases.splice(0)) {
+      release()
+    }
+    for (const lock of activeLocks.splice(0)) {
+      lock.release()
+    }
+    await flushRefreshes()
+  } finally {
+    gate.openCalls = 0
+    gate.openHandles = 0
+    gate.utimesCalls = 0
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    for (const root of roots.splice(0)) {
+      rmSync(root, { recursive: true, force: true })
+    }
   }
 })
 
@@ -142,7 +164,7 @@ describe('orcad lock timestamp refresh', () => {
     vi.setSystemTime(HEARTBEAT_MS - 60_000)
 
     const root = makeRoot()
-    const lock = acquireOrcadInstanceLock(root, hooks())
+    const lock = acquireTrackedLock(root)
     utimesSync(lock.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
 
     const openEntered = deferred()
@@ -173,7 +195,7 @@ describe('orcad lock timestamp refresh', () => {
     vi.setSystemTime(HEARTBEAT_MS - 60_000)
 
     const root = makeRoot()
-    const lock = acquireOrcadInstanceLock(root, hooks())
+    const lock = acquireTrackedLock(root)
 
     const openEntered = deferred()
     const allowOpen = deferred()
@@ -186,7 +208,7 @@ describe('orcad lock timestamp refresh', () => {
     await openEntered.promise
 
     lock.release()
-    const successor = acquireOrcadInstanceLock(root, hooks())
+    const successor = acquireTrackedLock(root)
     utimesSync(successor.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
 
     allowOpen.resolve()
@@ -205,7 +227,7 @@ describe('orcad lock timestamp refresh', () => {
 
     // Case 1: takeover lands while open is pending (missed release / before onExclusivityLost).
     const rootOpen = makeRoot()
-    const lockOpen = acquireOrcadInstanceLock(rootOpen, hooks())
+    const lockOpen = acquireTrackedLock(rootOpen)
     const openEntered = deferred()
     const allowOpen = deferred()
     gate.beforeOpen = async () => {
@@ -216,7 +238,7 @@ describe('orcad lock timestamp refresh', () => {
     vi.advanceTimersByTime(60_000)
     await openEntered.promise
 
-    const successorOpen = acquireOrcadInstanceLock(rootOpen, hooks({ processIsAlive: () => false }))
+    const successorOpen = acquireTrackedLock(rootOpen, { processIsAlive: () => false })
     utimesSync(successorOpen.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
 
     allowOpen.resolve()
@@ -231,7 +253,7 @@ describe('orcad lock timestamp refresh', () => {
 
     // Case 2: atomic takeover lands after handle verification while utimes is pending.
     const rootUtimes = makeRoot()
-    const lockUtimes = acquireOrcadInstanceLock(rootUtimes, hooks())
+    const lockUtimes = acquireTrackedLock(rootUtimes)
     const utimesEntered = deferred()
     const allowUtimes = deferred()
     gate.beforeUtimes = async () => {
@@ -242,10 +264,7 @@ describe('orcad lock timestamp refresh', () => {
     vi.advanceTimersByTime(60_000)
     await utimesEntered.promise
 
-    const successorUtimes = acquireOrcadInstanceLock(
-      rootUtimes,
-      hooks({ processIsAlive: () => false })
-    )
+    const successorUtimes = acquireTrackedLock(rootUtimes, { processIsAlive: () => false })
     utimesSync(successorUtimes.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
 
     allowUtimes.resolve()
@@ -266,7 +285,7 @@ describe('orcad lock timestamp refresh', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const root = makeRoot()
-    const lock = acquireOrcadInstanceLock(root, hooks())
+    const lock = acquireTrackedLock(root)
     utimesSync(lock.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
 
     gate.failNextOpen = true
