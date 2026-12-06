@@ -200,8 +200,7 @@ export function isPathContinuation(text: string, start: number, minIndex = 0): b
   }
   while (pos >= minIndex && !PATH_CONTINUATION_BREAK.test(text[pos]!)) {
     if (text[pos] === '/' || text[pos] === '\\') {
-      const sep = text[pos]
-      while (pos > minIndex && text[pos - 1] === sep) {
+      while (pos > minIndex && (text[pos - 1] === '/' || text[pos - 1] === '\\')) {
         pos--
       }
       return pos > minIndex && !NON_COMPONENT_BEFORE_SEP.test(text[pos - 1]!)
