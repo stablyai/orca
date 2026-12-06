@@ -31569,7 +31569,7 @@
       "bulkDelete": "Delete selected",
       "bulkCount": "Selected: {{count}}",
       "bulkConfirmTitle": "Delete selected chats?",
-      "bulkConfirmBody": "Removes the selected closed chats from {{bot}}. This can’t be undone. Chats that reopened or are still in use are skipped.",
+      "bulkConfirmBody": "Removes the selected closed chats from {{bot}}. This can’t be undone. Chats that changed, reopened, or are still in use are skipped.",
       "bulkUnavailable": "Couldn't reach the bot's host.",
       "bulkResult": "Removed: {{removed}} · Not confirmed: {{remaining}}",
       "open": "Open",

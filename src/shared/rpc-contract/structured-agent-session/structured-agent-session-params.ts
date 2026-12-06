@@ -37,7 +37,15 @@ export {
 } from './structured-agent-session-core-params'
 
 export const DeleteChatParams = lazyZodSchema(() =>
-  OptionsParams.extend({ closedBotId: Identifier('Invalid bot').optional() }).strict()
+  OptionsParams.extend({
+    closedBotChat: z
+      .object({
+        botId: Identifier('Invalid bot'),
+        sessionIds: z.array(SessionId).min(1)
+      })
+      .strict()
+      .optional()
+  }).strict()
 )
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */

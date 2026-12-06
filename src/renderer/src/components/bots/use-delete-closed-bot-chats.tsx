@@ -12,6 +12,7 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 export function canSelectClosedBotChat(chat: BotChatTreeChat): boolean {
   return (
     chat.closed &&
+    Boolean(chat.closedDeleteSessionIds?.length) &&
     !chat.tab &&
     !chat.run &&
     !chat.homeOf &&
@@ -43,6 +44,14 @@ export function useDeleteClosedBotChats(bot: Bot): {
       toast.error(t('bots.chats.bulkUnavailable', "Couldn't reach the bot's host."))
       return []
     }
+    const selection = chats.flatMap((chat) =>
+      canSelectClosedBotChat(chat) && chat.closedDeleteSessionIds
+        ? [{ chat, sessionIds: [...chat.closedDeleteSessionIds] }]
+        : []
+    )
+    if (selection.length === 0) {
+      return []
+    }
     running.current = true
     setBusy(true)
     const deleted: string[] = []
@@ -51,12 +60,12 @@ export function useDeleteClosedBotChats(bot: Bot): {
         title: t('bots.chats.bulkConfirmTitle', 'Delete selected chats?'),
         description: t(
           'bots.chats.bulkConfirmBody',
-          'Removes the selected closed chats from {{bot}}. This can’t be undone. Chats that reopened or are still in use are skipped.',
+          'Removes the selected closed chats from {{bot}}. This can’t be undone. Chats that changed, reopened, or are still in use are skipped.',
           { bot: bot.name }
         ),
         details: (
-          <ul className="max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
-            {chats.map((chat) => (
+          <ul className="scrollbar-sleek max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
+            {selection.map(({ chat }) => (
               <li key={chat.chatId} className="break-words">
                 {chat.title || t('bots.chats.untitled', 'New chat')}
               </li>
@@ -69,12 +78,12 @@ export function useDeleteClosedBotChats(bot: Bot): {
       if (!confirmed) {
         return []
       }
-      for (const chat of chats) {
+      for (const { chat, sessionIds } of selection) {
         try {
           const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
             target,
             'agentSession.delete',
-            { sessionId: chat.chatId, closedBotId: bot.id },
+            { sessionId: chat.chatId, closedBotChat: { botId: bot.id, sessionIds } },
             pairingRevision === undefined
               ? {}
               : { expectedEnvironmentPairingRevision: pairingRevision }
@@ -91,10 +100,10 @@ export function useDeleteClosedBotChats(bot: Bot): {
         'Removed: {{removed}} · Not confirmed: {{remaining}}',
         {
           removed: deleted.length,
-          remaining: chats.length - deleted.length
+          remaining: selection.length - deleted.length
         }
       )
-      if (deleted.length < chats.length) {
+      if (deleted.length < selection.length) {
         toast.warning(message)
       } else {
         toast.success(message)

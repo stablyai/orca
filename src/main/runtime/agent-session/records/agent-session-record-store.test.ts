@@ -452,6 +452,31 @@ describe('host and workspace isolation', () => {
 })
 
 describe('chat delete', () => {
+  it('keeps a reopened tab and background chat at the durable closed-only delete boundary', async () => {
+    const store = await open()
+    const owned = await establishOwner(store)
+    const sessionId = owned.sessionId
+    await store.evictProvenDeadOwner({
+      sessionId,
+      expectedFence: 1,
+      probe: { outcome: 'pid-absent' },
+      now: owned.lease.leaseDeadlineAt + 60 * 60 * 1000
+    })
+    const selection = { chatId: sessionId, sessionIds: [sessionId], conversations: [] }
+
+    await store.setSessionTabVisibility(sessionId, true)
+    expect(await store.forgetChat({ ...selection, closedOnly: true })).toBe(false)
+    expect(store.isSessionTabVisible(sessionId)).toBe(true)
+    await store.setSessionTabVisibility(sessionId, false, undefined, { background: true })
+    expect(await store.forgetChat({ ...selection, closedOnly: true })).toBe(false)
+    expect(store.isSessionInBackground(sessionId)).toBe(true)
+    expect(store.deletedChats.hasSession(sessionId)).toBe(false)
+
+    await store.setSessionTabVisibility(sessionId, false)
+    expect(await store.forgetChat({ ...selection, closedOnly: true })).toBe(true)
+    expect(store.deletedChats.hasSession(sessionId)).toBe(true)
+  })
+
   it("never reuses a deleted chat's id, even after the store reopens", async () => {
     const store = await open()
     const owned = await establishOwner(store)

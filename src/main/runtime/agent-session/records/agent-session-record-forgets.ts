@@ -91,22 +91,24 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or
    *  none: each must be at rest. The caller holds every session's conversation lane; each journal
    *  lane is held here after any conversion. */
-  forgetChat = (forget: AgentSessionChatForget): Promise<boolean> => {
+  forgetChat = (forget: AgentSessionChatForget, check?: () => void): Promise<boolean> => {
     const inJournalLanes = (ids: readonly string[]): Promise<boolean> => {
       const [first, ...rest] = ids
       return first === undefined
-        ? this.commitChatForget(forget)
+        ? this.commitChatForget(forget, check)
         : this.journalDatabase.forgetChat(first, () => inJournalLanes(rest))
     }
     return inJournalLanes(forget.sessionIds)
   }
 
-  private async commitChatForget(forget: AgentSessionChatForget): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand({
-      kind: 'forget-chat',
-      ...forget,
-      legacyTabIds: this.transactions.legacySessionTabIds
-    })
+  private async commitChatForget(
+    forget: AgentSessionChatForget,
+    check?: () => void
+  ): Promise<boolean> {
+    const forgotten = await this.commitStoreCommand(
+      { kind: 'forget-chat', ...forget, legacyTabIds: this.transactions.legacySessionTabIds },
+      check
+    )
     if (forgotten) {
       this.deletedChats.add({
         chatId: forget.chatId,
