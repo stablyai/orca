@@ -400,10 +400,13 @@ export function TableOfContents({
     const containerRect = container.getBoundingClientRect()
     const firstRect = firstLink.getBoundingClientRect()
     const lastRect = lastLink.getBoundingClientRect()
+    // Scroll only the TOC container directly; scrollIntoView can interrupt window anchor scrolling.
     if (firstRect.top < containerRect.top + 24) {
-      firstLink.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      const targetTop = Math.max(0, container.scrollTop + (firstRect.top - containerRect.top) - 24)
+      container.scrollTo({ top: targetTop, behavior: 'smooth' })
     } else if (lastRect.bottom > containerRect.bottom - 24) {
-      lastLink.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      const targetTop = container.scrollTop + (lastRect.bottom - containerRect.bottom) + 24
+      container.scrollTo({ top: targetTop, behavior: 'smooth' })
     }
   }, [activeIds])
 
@@ -460,7 +463,6 @@ export function TableOfContents({
                   data-depth={heading.depth}
                   data-active={isActive ? 'true' : 'false'}
                   aria-current={isActive ? 'location' : undefined}
-                  onClick={() => setActiveIds([heading.id])}
                   className={cn(
                     'block py-1.5 text-[13px] leading-5 transition-colors duration-150 first-of-type:pt-0 last-of-type:pb-0',
                     heading.depth >= 3 ? 'ps-[26px]' : 'ps-3.5',
