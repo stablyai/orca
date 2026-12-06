@@ -8955,10 +8955,13 @@
     "options": {
       "groupBy": "Group by",
       "showWorkers": "Show worker agents",
-      "unreadOnly": "Unread only",
+      "unreadOnly": "Unread",
       "markAllRead": "Mark all read",
       "clearFinished": "Clear finished",
-      "more": "More"
+      "more": "More",
+      "workingOnly": "Working",
+      "workingOnlyA11y": "Show only working agents",
+      "unreadOnlyA11y": "Show only unread agents"
     },
     "search": {
       "placeholder": "Search agents"
