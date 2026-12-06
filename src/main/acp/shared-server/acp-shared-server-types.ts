@@ -130,6 +130,15 @@ export type AcpSharedServerOpenInput = {
   version?: string
   accountKey?: string
   refreshAccountKey?: () => Promise<string | undefined>
+  /** Refreshes accountKey, process launch env/args, and credentialStoreKey atomically on pool retirement retries. */
+  refreshLaunch?: () => Promise<{
+    accountKey: string | undefined
+    launch: ProviderProcessLaunch
+    credentialStoreKey?: string
+    isolatedProfile?: boolean
+  }>
+  /** True when the server runs in an isolated per-account profile rather than the shared host ~/.gemini home. */
+  isolatedProfile?: boolean
   authSignature?: string
   loginRevision?: number | (() => number | undefined)
   sharedToolProvider?: string

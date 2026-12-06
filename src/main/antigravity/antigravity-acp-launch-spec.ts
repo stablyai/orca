@@ -3,9 +3,14 @@
 
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { isAntigravityIsolatedProfileHome } from './antigravity-isolated-profile'
+import {
+  buildAgyIsolatedProfileSpec,
+  resolveLegacyHostAccountProxyPatch,
+  selectAntigravityHostAccountHome
+} from './antigravity-isolated-launch-spec'
 import {
   antigravityAgyOrcaHomeRevision,
-  antigravityChatRunsOnAgyHome,
   captureAntigravityAgyAuthSnapshot,
   clearAntigravityAgySignedInProof,
   noteAntigravityAgySignedIn,
@@ -26,7 +31,6 @@ import {
 import {
   agyOrcaHomeArgs,
   antigravityAgyOrcaAccount,
-  antigravityAgyOrcaAccountHome,
   antigravityLegacyOrcaAccount,
   antigravityOrcaHomeFolder,
   ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
@@ -157,14 +161,26 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: async (env, config, _assertCurrent, purpose, envToDelete) => {
+    prepare: async (env, config, _assertCurrent, purpose = 'chat', envToDelete) => {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
-      return restoreSelectedAntigravityAccount(env, envToDelete)
+      const login = await restoreSelectedAntigravityAccount(env, envToDelete)
+      if (!('foreign' in login) && login.key && login.key !== '?') {
+        const proxyPatch = await resolveLegacyHostAccountProxyPatch(
+          login.key,
+          env,
+          envToDelete ?? [],
+          purpose
+        )
+        if (proxyPatch) {
+          return { ...login, ...proxyPatch }
+        }
+      }
+      return login
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
@@ -285,16 +301,16 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     antigravityChatNamingHome(ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC, chatHome, folder),
   hostBackend: {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
-    pins: (home) => isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home) !== null,
+    pins: (home) =>
+      isAntigravityHostAccountHome(home) ||
+      antigravityOrcaHomeFolder(home) !== null ||
+      isAntigravityIsolatedProfileHome(home),
     ownLogin: isAntigravityHostAccountHome,
     followsSelectionBeforeFirstTurn: true,
-    specFor: agyOrcaHomeSpec,
+    specFor: (home) =>
+      agyOrcaHomeSpec(home) ?? buildAgyIsolatedProfileSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, home),
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],
-    // The saved method alone picks the home, so nothing here waits on agy.
-    select: async (input) =>
-      antigravityChatRunsOnAgyHome(input.settings.antigravityChatAuth)
-        ? antigravityHostAccountHome(input.homePath)
-        : antigravityAgyOrcaAccountHome(input.stateDirectory),
+    select: selectAntigravityHostAccountHome,
     // A key coming or going decides whether key chats and their listings run.
     selectionRevision: antigravityAgyOrcaHomeRevision,
     onSelectionChanged: onAntigravityAgyOrcaHomeChanged

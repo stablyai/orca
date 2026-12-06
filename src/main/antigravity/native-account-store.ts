@@ -12,16 +12,26 @@ import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../shared/agent-acco
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 import {
+  normalizeAntigravityProxyBypassRules,
+  normalizeAntigravityProxyUrl
+} from '../../shared/agent-accounts/antigravity/antigravity-account-proxy'
+import {
   sanitizeStoredAntigravityUsage,
   type StoredAntigravityUsage
 } from './native-account-usage-reading'
 
 export type { StoredAntigravityUsage }
 
+export const INVALID_ANTIGRAVITY_PROXY_SENTINEL = '__orca_invalid_proxy__' as const
+
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
   /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
   usage?: StoredAntigravityUsage[]
+  /** Encrypted plaintext proxy URL (may contain user:pass). Never projected to IPC/renderer. */
+  proxyUrl?: string
+  /** Normalized semicolon-separated bypass rules. */
+  proxyBypassRules?: string
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
@@ -83,6 +93,34 @@ function sanitizeStoredDisplayName(value: unknown): string | undefined {
   return trimmed.length > 0 && trimmed.length <= MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH
     ? trimmed
     : undefined
+}
+
+function sanitizeStoredProxyFields(
+  rawProxyUrl: unknown,
+  rawProxyBypassRules: unknown,
+  rawProxyInvalid: unknown
+): Pick<StoredAntigravityAccount, 'proxyUrl' | 'proxyBypassRules' | 'proxyInvalid'> {
+  if (rawProxyUrl === undefined || rawProxyUrl === '') {
+    if (rawProxyInvalid === true) {
+      return { proxyUrl: INVALID_ANTIGRAVITY_PROXY_SENTINEL, proxyInvalid: true }
+    }
+    return {}
+  }
+  if (typeof rawProxyUrl !== 'string' || rawProxyUrl === INVALID_ANTIGRAVITY_PROXY_SENTINEL) {
+    return { proxyUrl: INVALID_ANTIGRAVITY_PROXY_SENTINEL, proxyInvalid: true }
+  }
+  const normalizedUrl = normalizeAntigravityProxyUrl(rawProxyUrl)
+  if (!normalizedUrl.ok || !normalizedUrl.value) {
+    return { proxyUrl: INVALID_ANTIGRAVITY_PROXY_SENTINEL, proxyInvalid: true }
+  }
+  const normalizedBypass = normalizeAntigravityProxyBypassRules(rawProxyBypassRules)
+  if (!normalizedBypass.ok) {
+    return { proxyUrl: INVALID_ANTIGRAVITY_PROXY_SENTINEL, proxyInvalid: true }
+  }
+  return {
+    proxyUrl: normalizedUrl.value,
+    ...(normalizedBypass.value ? { proxyBypassRules: normalizedBypass.value } : {})
+  }
 }
 
 function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
@@ -185,14 +223,33 @@ export function createEncryptedAntigravityAccountStore(
               ({
                 usage,
                 displayName,
+                proxyUrl,
+                proxyBypassRules,
+                proxyInvalid,
+                proxyDisplay: _proxyDisplay,
+                proxyHasCredentials: _proxyHasCredentials,
                 ...account
-              }: StoredAntigravityAccount & { usage?: unknown; displayName?: unknown }) => {
+              }: StoredAntigravityAccount & {
+                usage?: unknown
+                displayName?: unknown
+                proxyUrl?: unknown
+                proxyBypassRules?: unknown
+                proxyInvalid?: unknown
+                proxyDisplay?: unknown
+                proxyHasCredentials?: unknown
+              }) => {
                 const validUsage = sanitizeStoredAntigravityUsage(usage)
                 const validDisplayName = sanitizeStoredDisplayName(displayName)
+                const proxyFields = sanitizeStoredProxyFields(
+                  proxyUrl,
+                  proxyBypassRules,
+                  proxyInvalid
+                )
                 return {
                   ...account,
                   ...(validDisplayName ? { displayName: validDisplayName } : {}),
-                  ...(validUsage ? { usage: validUsage } : {})
+                  ...(validUsage ? { usage: validUsage } : {}),
+                  ...proxyFields
                 }
               }
             ),

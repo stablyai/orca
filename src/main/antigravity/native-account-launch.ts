@@ -1,7 +1,15 @@
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
+import {
+  AntigravityAccountProxyError,
+  type ResolvedAntigravityAccountProxy
+} from './antigravity-account-proxy-env'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
+import {
+  resolveWslDefaultDistro,
+  UNRESOLVED_WSL_DEFAULT
+} from '../wsl/discovery/wsl-default-distro'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
 import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
 import {
@@ -107,6 +115,64 @@ export async function prepareAntigravityAccountForLaunch(args: {
   })
   notePane()
   return prepared
+}
+
+/** Resolves the Fail-Closed dedicated proxy for an explicit/recognized `agy` PTY launch (host or WSL).
+ *  Returns null for plain shells, non-Antigravity agents, ADC auth, or accounts without a bound proxy.
+ *  Throws AntigravityAccountProxyError when the selected account's stored proxy is invalid. */
+export async function resolveAntigravityPtyProxyForLaunch(args: {
+  launchAgent?: string
+  command?: string
+  connectionId?: string | null
+  isWsl?: boolean
+  wslDistro?: string | null
+  env?: NodeJS.ProcessEnv
+  envIsComplete?: boolean
+  envToDelete?: readonly string[]
+}): Promise<ResolvedAntigravityAccountProxy | null> {
+  if (args.connectionId) {
+    return null
+  }
+  const agent =
+    args.launchAgent ??
+    (args.command ? recognizeAgentProcessFromCommandLine(args.command)?.agent : null)
+  if (agent !== 'antigravity') {
+    return null
+  }
+  const env = mergeLaunchEnv(args)
+  if (envSelectsAgyAdcAuth(env)) {
+    return null
+  }
+  if (args.isWsl) {
+    let distro = args.wslDistro?.trim() || null
+    if (!distro) {
+      const resolved = await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT)
+      distro = typeof resolved === 'string' ? resolved : null
+    }
+    if (!distro) {
+      return null
+    }
+    const vaultPath = getAntigravityAccountVaultPath(distro)
+    if (!(await credentialFileExists(vaultPath))) {
+      return null
+    }
+    const service = await getAntigravityAccountService({ runtime: 'wsl', wslDistro: distro })
+    const selected = await service.readSelectedAccountProxy()
+    if (selected?.proxy?.kind === 'invalid') {
+      throw new AntigravityAccountProxyError(selected.proxy.message)
+    }
+    return selected?.proxy ?? null
+  }
+  const vaultPath = getAntigravityAccountVaultPath()
+  if (!(await credentialFileExists(vaultPath))) {
+    return null
+  }
+  const service = await getAntigravityAccountService({ runtime: 'host' })
+  const selected = await service.readSelectedAccountProxy()
+  if (selected?.proxy?.kind === 'invalid') {
+    throw new AntigravityAccountProxyError(selected.proxy.message)
+  }
+  return selected?.proxy ?? null
 }
 
 /** A login no fresh evidence names. */

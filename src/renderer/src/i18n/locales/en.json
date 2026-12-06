@@ -2063,7 +2063,11 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
-      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access."
+      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
+      "antigravityAccountDescription": "Pins this bot's chats and background runs to one isolated Antigravity account and its proxy, separate from other bots and the host account.",
+      "antigravityAccount": "Antigravity account",
+      "antigravityFollowHost": "Follow host account",
+      "antigravityPinnedMissing": "Pinned account is no longer saved. Pick another account or follow the host account."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -27006,7 +27010,26 @@
       "notReadYet": "Not read yet",
       "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
-      "gatewayOption": "Your configured Antigravity gateway"
+      "gatewayOption": "Your configured Antigravity gateway",
+      "proxy": {
+        "enterUrlOrClear": "Enter a proxy URL, or choose Clear proxy to remove the dedicated proxy.",
+        "saveFailed": "Could not save the account proxy.",
+        "clearFailed": "Could not clear the account proxy.",
+        "title": "Account proxy",
+        "description": "Dedicated proxy for {{account}}.",
+        "invalidStored": "The stored proxy for this account is invalid. Launches fail closed until you save a valid proxy URL or clear it.",
+        "currentLabel": "Current proxy",
+        "newUrlLabel": "New proxy URL",
+        "urlLabel": "Proxy URL",
+        "bypassLabel": "Bypass rules (optional)",
+        "help": "Strict fail-closed: this account never falls back to global, system, or direct network. Loopback (localhost, 127.0.0.1, ::1) is always bypassed. Running agy terminals apply changes after restart.",
+        "clear": "Clear proxy",
+        "cancel": "Cancel",
+        "save": "Save"
+      },
+      "reauthenticate": "Re-authenticate",
+      "invalidProxy": "Invalid proxy",
+      "configureProxy": "Configure proxy"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

@@ -20,6 +20,7 @@ import { mergePersistedWindowsPath } from '../../../pty/environment/windows-envi
 import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-startup/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
+import { applyAntigravityAccountProxyEnvInPlace } from '../../../antigravity/antigravity-account-proxy-env'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
@@ -47,6 +48,9 @@ export function buildPtyHostEnv(
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
+  if (opts.antigravityAccountProxy) {
+    applyAntigravityAccountProxyEnvInPlace(baseEnv, opts.antigravityAccountProxy, process.platform)
+  }
 
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
@@ -273,16 +277,11 @@ export function buildPtyHostEnv(
     } else {
       delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
     }
-  } else if (opts.stripInheritedOrcaCodexHome) {
-    stripInheritedOrcaCodexHomeOverride(baseEnv)
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else {
+    if (opts.stripInheritedOrcaCodexHome) {
+      stripInheritedOrcaCodexHomeOverride(baseEnv)
+    }
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  }
-
-  if (!opts.isWsl) {
-    // Native panes may run Codex later by typing it; recheck hooks against any updated Codex install.
-    scheduleCodexHookReconcile()
   }
 
   // An inherited WSL CLI path belongs to another launch.
@@ -329,6 +328,8 @@ export function buildPtyHostEnv(
   stripLegacyTerminalShimEnv(baseEnv, process.platform)
 
   if (!opts.isWsl) {
+    // Native panes may run Codex later by typing it; recheck hooks against any updated Codex install.
+    scheduleCodexHookReconcile()
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
   }
   return baseEnv

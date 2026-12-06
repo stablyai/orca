@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { ResolvedAntigravityAccountProxy } from '../../../antigravity/antigravity-account-proxy-env'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../../claude-accounts/selection/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -34,6 +35,8 @@ export type BuildPtyHostEnvOptions = {
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
+  /** Fail-Closed proxy override for a dedicated Antigravity PTY launch. */
+  antigravityAccountProxy?: ResolvedAntigravityAccountProxy | null
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
   /** The daemon reapplies the Git credential guard after merging its inherited env, so askpass reflects the final pane env. */

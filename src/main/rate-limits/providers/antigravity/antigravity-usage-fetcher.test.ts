@@ -670,3 +670,84 @@ it('latches unsupported /usage on billed model-turn stdout even if cancelled con
   expect(second.status).toBe('unavailable')
   expect(usageSpawns).toBe(1)
 })
+
+it('routes isolated account /usage probes via usage-home + file-storage env with fail-closed proxy and zero fallbacks', async () => {
+  const usageHome = '/tmp/orca-state/antigravity-accounts/profiles/acct-a/usage-home'
+  const seenEnvs: NodeJS.ProcessEnv[] = []
+
+  // 1. Bound proxy overrides shell/global proxy, sets isolated home & file-storage flags, and performs ZERO direct failover on failure.
+  const failedProxied = await fetchAntigravityRateLimits({
+    platform: 'linux',
+    resolveEnvironment: async () => ({
+      HOME: '/home/real-user',
+      PATH: '/usr/local/bin',
+      HTTP_PROXY: 'http://shell-proxy:8080',
+      NO_PROXY: '*,evil-bypass.internal'
+    }),
+    networkProxySettings: { httpProxyUrl: 'http://global-proxy:8080', httpProxyBypassRules: '' },
+    isolatedAccount: {
+      accountId: 'acct-a',
+      usageHomePath: usageHome,
+      proxy: {
+        kind: 'configured',
+        proxyUrl: 'socks5h://u:s3cr3t@10.0.0.5:1080',
+        bypassRules: ['.corp.local'],
+        redacted: 'socks5h://***:***@10.0.0.5:1080'
+      }
+    },
+    checkCredentialPresence: async ({ homePath }) => {
+      expect(homePath).toBe(usageHome)
+      return 'present'
+    },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.25\n', stderr: '', timedOut: false }
+      }
+      seenEnvs.push({ ...spec.env })
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'proxyconnect tcp: socks5h://u:s3cr3t@10.0.0.5:1080: connection refused',
+        timedOut: false
+      }
+    },
+    now: () => 1_700_000_000_000
+  })
+
+  // Strictly 1 attempt (zero fallback to direct or OS/global proxy) and credentials scrubbed from error text!
+  expect(seenEnvs).toHaveLength(1)
+  expect(seenEnvs[0]?.HOME).toBe(usageHome)
+  expect(seenEnvs[0]?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+  expect(seenEnvs[0]?.AGY_ACP_FORCE_FILE_STORAGE).toBe('1')
+  expect(seenEnvs[0]?.HTTP_PROXY).toBe('socks5h://u:s3cr3t@10.0.0.5:1080')
+  expect(seenEnvs[0]?.ALL_PROXY).toBe('socks5h://u:s3cr3t@10.0.0.5:1080')
+  expect(seenEnvs[0]?.NO_PROXY).toBe('localhost,127.0.0.1,::1,.corp.local')
+  expect(failedProxied.status).toBe('error')
+  expect(failedProxied.error).not.toContain('s3cr3t')
+
+  // 2. Invalid stored account proxy fails closed immediately WITHOUT spawning agy at all.
+  let spawnsOnInvalid = 0
+  const invalidResult = await fetchAntigravityRateLimits({
+    platform: 'linux',
+    isolatedAccount: {
+      accountId: 'acct-bad',
+      usageHomePath: null,
+      proxy: {
+        kind: 'invalid',
+        message: 'The proxy configured for this Antigravity account is invalid.'
+      }
+    },
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async () => {
+      spawnsOnInvalid += 1
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    },
+    now: () => 1_700_000_000_000
+  })
+  expect(spawnsOnInvalid).toBe(0)
+  expect(invalidResult.status).toBe('error')
+  expect(invalidResult.usageMetadata?.failureKind).toBe('network')
+  expect(invalidResult.error).toContain('invalid')
+})

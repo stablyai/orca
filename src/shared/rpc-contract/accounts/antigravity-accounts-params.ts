@@ -36,6 +36,15 @@ export const AntigravityAccountRenameParams = lazyZodSchema(() =>
   })
 )
 
+export const AntigravityAccountSetProxyParams = lazyZodSchema(() =>
+  z.strictObject({
+    target: AntigravityAccountTargetParams,
+    accountId: z.string().min(1).max(128),
+    proxyUrl: z.string().max(2048).nullable(),
+    proxyBypassRules: z.string().max(4096).nullable().optional()
+  })
+)
+
 export const AntigravityAccountSelectParams = lazyZodSchema(() =>
   z
     .object({
@@ -64,7 +73,12 @@ export const AntigravityUnheldTerminalsParams = lazyZodSchema(() =>
 
 export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
   z.strictObject({
-    intent: z.enum(['signIn', 'changeAccount']).optional()
+    intent: z.enum(['signIn', 'changeAccount']).optional(),
+    /** Existing account ID to re-authenticate in place using its isolated profile and bound proxy. */
+    reauthAccountId: z.string().min(1).max(128).optional(),
+    /** Optional proxy to route sign-in through and bind to the saved account. */
+    proxyUrl: z.string().max(2048).nullable().optional(),
+    proxyBypassRules: z.string().max(4096).nullable().optional()
   })
 )
 

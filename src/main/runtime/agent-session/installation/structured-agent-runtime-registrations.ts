@@ -220,6 +220,14 @@ function createAcpAdapter(
         : {}),
       resolveLaunch: composeStructuredLaunch(definition, sources, part),
       readLaunch: composeStructuredLaunchRead(definition, sources, part),
+      ...(deps.resolveSessionPinnedAntigravityAccount
+        ? {
+            resolveSessionAccountTarget: (sessionId: string) => {
+              const record = context.store.getRecord(sessionId)
+              return record ? (deps.resolveSessionPinnedAntigravityAccount?.(record) ?? null) : null
+            }
+          }
+        : {}),
       dataDirectory: deps.stateDirectory,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect:

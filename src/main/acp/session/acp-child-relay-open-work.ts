@@ -1,6 +1,7 @@
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
+import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 /**
  * The open work a detached agent's idle stop counts. OMP's, like its open-app idle, is unknown.
@@ -84,13 +85,56 @@ export async function acpChildKeptLaunchOutgrown(
  *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
 export function acpChildLaunchAccountKey(
   session: AcpStructuredChild | undefined,
-  launchAccount?: { target(): string | null }
+  launchAccount?: { target(sessionId?: string): string | null },
+  sessionId?: string,
+  pinnedAccountTarget?: string | null
 ): string | null {
-  const target = launchAccount?.target() ?? null
+  const target =
+    pinnedAccountTarget !== undefined && pinnedAccountTarget !== null
+      ? pinnedAccountTarget
+      : (launchAccount?.target(sessionId) ?? null)
   if (target === null) {
     return null
   }
   return isAcpReadySession(session) && session.connection.sharedServerLoginInvalidated
     ? `${target}\0retired`
     : target
+}
+
+export function acpChildSteeringMode(
+  session: AcpStructuredChild | undefined,
+  isPreparingMail: (session: AcpStructuredSession) => boolean
+): 'inject' | 'queue' {
+  return isAcpReadySession(session) &&
+    session.turns.running &&
+    session.turns.steersMail &&
+    !session.turns.holdsSteers &&
+    !isPreparingMail(session)
+    ? 'inject'
+    : 'queue'
+}
+
+export function acpChildAcknowledgeRelease(
+  sessions: Map<string, AcpStructuredChild>,
+  pendingBackgroundWrites: Set<Promise<unknown>>,
+  sessionId: string
+): void {
+  const s = sessions.get(sessionId)
+  if (s?.ended) {
+    const write = s.resumeCursorWrite
+    if (write) {
+      pendingBackgroundWrites.add(write)
+      void write.finally(() => pendingBackgroundWrites.delete(write))
+    }
+    sessions.delete(sessionId)
+  }
+}
+
+export function acpChildHoldsLiveProcess(
+  sessions: Map<string, AcpStructuredChild>,
+  sessionId: string,
+  generation: string
+): boolean {
+  const session = sessions.get(sessionId)
+  return session?.acquisitionGeneration === generation && !session.connection.exited
 }

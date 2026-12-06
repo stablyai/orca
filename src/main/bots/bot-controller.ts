@@ -1,3 +1,4 @@
+import { cleanupDeletedBotWorkspace, newBotRecord } from './bot-new-record'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
@@ -34,7 +35,6 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
-import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
@@ -54,6 +54,8 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Saved with a different pinned Antigravity account: release idle Antigravity sessions for this bot. */
+  botAntigravityAccountChanged?: (bot: Bot, previousAccountId: string | undefined) => void
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
@@ -241,6 +243,9 @@ export class BotController {
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }
+      if (next.antigravityAccountId !== bot.antigravityAccountId) {
+        this.deps.botAntigravityAccountChanged?.(next, bot.antigravityAccountId)
+      }
       return next
     })
   }
@@ -332,20 +337,15 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspaces = store.getFolderWorkspaces()
-      const workspace =
-        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-        (includePending && bot.folderWorkspaceId === bot.id
-          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-          : undefined)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      if (deleteFolder) {
-        // Before the record goes, so a failed removal can be retried.
-        await this.deps.filesystem.removeTree(folderPath)
-      }
+      await cleanupDeletedBotWorkspace(
+        store,
+        bot,
+        folderPath,
+        includePending,
+        (id) => this.deps.deleteFolderWorkspace(id),
+        (path) => this.deps.filesystem.removeTree(path),
+        Boolean(deleteFolder)
+      )
       store.removeBot(bot)
       await persistBotStore(store)
       await this.deps.forgetBot?.(bot.id)

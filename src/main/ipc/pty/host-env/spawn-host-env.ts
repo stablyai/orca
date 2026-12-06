@@ -39,6 +39,7 @@ import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { promoteAgentTeamsShimPath } from './path'
 import type { GetSelectedCodexHomePath } from './types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { resolveAntigravityPtyProxyForLaunch } from '../../../antigravity/native-account-launch'
 
 export type PtySpawnCodexResumeDeps = {
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
@@ -253,6 +254,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
     ])
+    const antigravityAccountProxy = await resolveAntigravityPtyProxyForLaunch({
+      launchAgent: args.launchAgent,
+      command: launchCommand,
+      isWsl,
+      wslDistro,
+      env
+    })
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
@@ -271,10 +279,23 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
+      antigravityAccountProxy,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
     })
+    if (process.platform === 'win32' && isWsl && antigravityAccountProxy) {
+      addWslEnvKeys(env, [
+        'HTTP_PROXY',
+        'http_proxy',
+        'HTTPS_PROXY',
+        'https_proxy',
+        'ALL_PROXY',
+        'all_proxy',
+        'NO_PROXY',
+        'no_proxy'
+      ])
+    }
     stampWslOrchestrationCompatibilityHost(
       env,
       deps.runtime?.getOrchestrationCompatibilityHostId?.(),

@@ -15,6 +15,14 @@ export type AntigravityAccountSummary = {
   authMethod: string
   createdAt: number
   updatedAt: number
+  /** Redacted dedicated proxy for display (e.g. "socks5h://***:***@1.2.3.4:1080"). Never contains plaintext credentials. */
+  proxyDisplay?: string
+  /** True when the stored proxy URL includes username/password credentials. */
+  proxyHasCredentials?: true
+  /** Semicolon-separated custom bypass rules (loopback is always added automatically). */
+  proxyBypassRules?: string
+  /** True when a stored proxy value failed validation; launches for this account fail closed until fixed or cleared. */
+  proxyInvalid?: true
 }
 
 export type AntigravityAccountState = {
@@ -138,6 +146,16 @@ export type AntigravityAccountTarget = {
 export type AntigravityAccountRenameResult = {
   accountId: string
   displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
+}
+
+/** Result of updating a saved Antigravity account's dedicated proxy configuration. */
+export type AntigravityAccountSetProxyResult = {
+  accountId: string
+  proxyDisplay: string | null
+  proxyHasCredentials?: true
+  proxyBypassRules: string | null
   /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
   resolvedWslDistro?: string
 }

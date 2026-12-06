@@ -50,6 +50,8 @@ export const BotCreate = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
+    /** Optional pinned saved Antigravity account ID; absent follows the host's selected account. */
+    antigravityAccountId: z.string().min(1).max(128).optional(),
     /** Absent, its chats follow the native chat permission default. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** Absent, the bot gets a random mascot. */
@@ -156,6 +158,8 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
+        /** null clears the pin so the bot follows the host's selected Antigravity account. */
+        antigravityAccountId: z.string().min(1).max(128).nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */

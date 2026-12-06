@@ -1,5 +1,4 @@
 import type {
-  AntigravityChatAuth,
   AntigravityChatSignInIntent,
   AntigravityChatSignInState,
   AntigravityChatSignInStartResult,
@@ -27,17 +26,13 @@ import {
  * a host shows the same flow and the server's last sign-in answer, from another client's flow too.
  */
 
-export type AntigravityChatSignInView = {
-  /** Whether the host has answered; `readFailed` says nothing about the sign-in. */
-  status: RevisionedHostSnapshot<AntigravityChatSignInStatus>['kind']
-  flow: AntigravityChatSignInState | null
-  auth: AntigravityChatAuth
-  /** Why this client's last request failed; empty when it gave no reason. */
-  error: string | null
-  /** The browser could not open the link this client asked for. */
-  openFailed: boolean
-  retryIntent: AntigravityChatSignInIntent
-}
+import {
+  buildAntigravityChatSignInView,
+  endedSignInFlowKey as endedFlowKey,
+  type AntigravityChatSignInView
+} from './antigravity-chat-sign-in-view'
+
+export type { AntigravityChatSignInView }
 
 type HostStatus = AntigravityChatSignInStatus & { runtimeId?: string }
 
@@ -66,10 +61,6 @@ type Local = {
 
 const NO_NOTES: Notes = { error: null, openFailed: false, attempt: null, dismissedFlow: null }
 
-const endedFlowKey = (flow: AntigravityChatSignInState | null | undefined): string | null =>
-  flow && (flow.phase === 'failed' || flow.phase === 'cancelled' || flow.phase === 'expired')
-    ? `${flow.flowId ?? ''}|${flow.phase}|${flow.error ?? ''}`
-    : null
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
 
@@ -196,7 +187,12 @@ onRuntimeEnvironmentsRetired((ids) => {
 /** Starts a sign-in on the host, or rejoins this client's running one; the host's status shows it. */
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
-  intent: AntigravityChatSignInIntent
+  intent: AntigravityChatSignInIntent,
+  options?: {
+    reauthAccountId?: string
+    proxyUrl?: string | null
+    proxyBypassRules?: string | null
+  }
 ): Promise<void> {
   const local = localFor(owner)
   const ticket = ++local.starts
@@ -211,7 +207,14 @@ export async function startAntigravityChatSignIn(
     const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
       owner,
       'Start',
-      { intent }
+      {
+        intent,
+        ...(options?.reauthAccountId ? { reauthAccountId: options.reauthAccountId } : {}),
+        ...(options?.proxyUrl !== undefined ? { proxyUrl: options.proxyUrl } : {}),
+        ...(options?.proxyBypassRules !== undefined
+          ? { proxyBypassRules: options.proxyBypassRules }
+          : {})
+      }
     )
     if (ticket === local.starts) {
       const current = observed(owner)
@@ -308,16 +311,10 @@ export function readAntigravityChatSignIn(owner: RuntimeClientTarget): Antigravi
   if (cached?.snapshot === snapshot && cached.notes === notes) {
     return cached.view
   }
-  const view = {
-    status: known ? ('known' as const) : snapshot.kind,
-    flow: notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow,
-    auth: known?.auth ?? 'unknown',
-    error: notes.error,
-    openFailed: notes.openFailed,
-    retryIntent: notes.attempt?.receipt
-      ? (notes.attempt.receipt.flow?.intent ?? 'signIn')
-      : (notes.attempt?.intent ?? known?.flow?.intent ?? 'signIn')
-  }
+  const view = buildAntigravityChatSignInView(snapshot, known, {
+    ...notes,
+    dismissedFlow: notes.dismissedFlow ?? null
+  })
   views.set(hostKey(owner), { snapshot, notes, view })
   return view
 }

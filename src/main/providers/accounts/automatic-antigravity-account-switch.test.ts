@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { credential } from '../../antigravity/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
@@ -18,7 +19,8 @@ import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-c
 import { AntigravityAccountService } from '../../antigravity/native-account-service'
 import type {
   AntigravityAccountStore,
-  AntigravityAccountVault
+  AntigravityAccountVault,
+  StoredAntigravityAccount
 } from '../../antigravity/native-account-store'
 import {
   parseAntigravityUsageEnvelope,
@@ -26,6 +28,10 @@ import {
 } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  antigravityIsolatedProfileAccountHome,
+  antigravityIsolatedProfileDir
+} from '../../antigravity/antigravity-isolated-profile'
 import {
   switchAntigravityAfterLimit,
   type HostAutomaticAccountSwitchRequest
@@ -93,7 +99,7 @@ function storedAccount(
   id: string,
   credentials: string,
   usage?: ReturnType<typeof projectAntigravityUsageLimits>
-) {
+): StoredAntigravityAccount {
   return {
     id,
     email: `${id}@example.invalid`,
@@ -131,7 +137,7 @@ async function createAgyHarness(
   }
   const activeCred =
     vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE
-  await writeFile(path, activeCred, { mode: 0o600 })
+  await writeCredentialFileAtomic(path, Buffer.from(activeCred, 'utf8'), undefined, true)
   let settings = getDefaultSettings(root)
   settings.automaticAccountSwitching = true
   const store: AntigravityAccountStore = {
@@ -214,7 +220,16 @@ async function createAgyHarness(
       }
     }
   }
-  const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
+  const runSwitch = async (
+    cuts: HostAutomaticAccountSwitchRequest['cuts'],
+    now = NOW,
+    extraDeps?: {
+      isSessionAccountPinned?: (
+        record: HostAutomaticAccountSwitchRequest['cuts'][number]['record']
+      ) => boolean
+      stateDirectory?: () => string | null
+    }
+  ) =>
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
@@ -240,11 +255,13 @@ async function createAgyHarness(
         flushState: async () => {},
         launchEnvironment: async () => ({ HOME: root }),
         now: () => now,
-        service
+        service,
+        ...extraDeps
       }
     )
 
   return {
+    root,
     makeCut,
     runSwitch,
     settings: () => settings,
@@ -425,4 +442,78 @@ it('rolls back persisted cooldown and handled cut when credential write fails', 
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
   expect(h.settings().accountCooldowns).toBeUndefined()
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+})
+
+it('never switches host account for Bot-pinned sessions and skips proxyInvalid backup candidates on isolated profiles', async () => {
+  const onSwitched = vi.fn()
+  const h = await createAgyHarness({
+    onSwitched,
+    accounts: [
+      storedAccount('a', SOURCE),
+      { ...storedAccount('b', DESTINATION), proxyInvalid: true },
+      storedAccount('c', THIRD)
+    ]
+  })
+  const pinnedCut = await h.makeCut('bot-pinned-chat', 'a', 'gemini-4-neon-high')
+  // Bot-pinned session hitting rate limit NEVER triggers host-wide automatic switch.
+  const pinnedResult = await h.runSwitch([pinnedCut], NOW, {
+    isSessionAccountPinned: () => true
+  })
+  expect(pinnedResult).toBeUndefined()
+  expect(onSwitched).not.toHaveBeenCalled()
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  // Unpinned session on an isolated profile DOES switch and skips `b` (proxyInvalid: true) to select `c`.
+  const stateDir = join(h.root, 'state')
+  const isolatedProfile = antigravityIsolatedProfileDir(stateDir, 'a')
+  const isolatedHome = antigravityIsolatedProfileAccountHome(stateDir, 'a')
+  const isolatedTranscriptDir = join(
+    isolatedProfile,
+    'antigravity-acp',
+    'brain',
+    'isolated-chat',
+    '.system_generated',
+    'logs'
+  )
+  await mkdir(isolatedTranscriptDir, { recursive: true })
+  await writeFile(join(isolatedTranscriptDir, 'transcript.jsonl'), '{}\n')
+  const isolatedRecord = agentSessionRecordFixture({
+    sessionId: 'isolated-chat',
+    provider: 'antigravity',
+    accountHome: isolatedHome,
+    launchedAccount: { accountHome: isolatedHome, accountId: 'a', fence: FENCE },
+    providerHandleChain: [
+      {
+        linkId: 'isolated-chat',
+        origin: 'created',
+        mintedAtFence: FENCE,
+        observedAt: NOW,
+        handle: {
+          agent: 'antigravity',
+          transport: 'acp',
+          nativeId: 'isolated-chat',
+          resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-4-neon-high' })
+        }
+      }
+    ]
+  })
+  const isolatedCut: HostAutomaticAccountSwitchRequest['cuts'][number] = {
+    id: 'isolated-chat',
+    record: isolatedRecord,
+    home: isolatedHome,
+    cut: {
+      chain: 0,
+      turnItemId: 'isolated-chat',
+      fence: FENCE,
+      turnEndedAt: NOW - 1,
+      resetsAt: RESET
+    }
+  }
+  const moved = await h.runSwitch([isolatedCut], NOW, {
+    isSessionAccountPinned: () => false,
+    stateDirectory: () => stateDir
+  })
+  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(onSwitched).toHaveBeenCalledTimes(1)
 })

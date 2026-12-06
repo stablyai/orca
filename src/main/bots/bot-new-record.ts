@@ -41,3 +41,48 @@ export function newBotRecord(
     updatedAt: now
   }
 }
+
+export function findBotFolderWorkspace<
+  T extends { id: string; connectionId?: string | null; folderPath: string }
+>(
+  workspaces: readonly T[],
+  bot: { id: string; folderWorkspaceId: string },
+  folderPath: string,
+  includePending: boolean
+): T | undefined {
+  return (
+    workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
+    (includePending && bot.folderWorkspaceId === bot.id
+      ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
+      : undefined)
+  )
+}
+
+export async function cleanupDeletedBotWorkspace(
+  store: {
+    getFolderWorkspaces: () => readonly {
+      id: string
+      connectionId?: string | null
+      folderPath: string
+    }[]
+  },
+  bot: { id: string; folderWorkspaceId: string },
+  folderPath: string,
+  includePending: boolean,
+  deleteFolderWorkspace: (id: string) => Promise<unknown>,
+  removeTree: (path: string) => Promise<unknown>,
+  deleteFolder: boolean
+): Promise<void> {
+  const workspace = findBotFolderWorkspace(
+    store.getFolderWorkspaces(),
+    bot,
+    folderPath,
+    includePending
+  )
+  if (workspace) {
+    await deleteFolderWorkspace(workspace.id)
+  }
+  if (deleteFolder) {
+    await removeTree(folderPath)
+  }
+}

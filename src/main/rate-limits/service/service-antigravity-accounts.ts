@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   antigravityTargetMatchesFetchTarget,
+  type AntigravityIsolatedProbeAccount,
   type AntigravityUsageLoginToken
 } from '../../antigravity/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
@@ -19,6 +20,7 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
   login: AntigravityUsageLoginToken | null
+  isolatedProbeAccount?: AntigravityIsolatedProbeAccount | null
 }
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
@@ -222,6 +224,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
+      isolatedAccount: accountRead?.isolatedProbeAccount ?? null,
       isStillValid
     })
     if (!rawAntigravity || !isStillValid()) {
@@ -244,6 +247,13 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     })
   }
 
+  private isCurrentAntigravityFetch(generation: number, targetKey: string): boolean {
+    return (
+      generation === this.antigravityFetchGeneration &&
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
+    )
+  }
+
   protected async beginAntigravityAccountRead(
     target: RateLimitRuntimeTarget,
     generation: number
@@ -256,14 +266,15 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     try {
       const snapshot = await recorder.readSnapshot(target)
-      if (
-        generation !== this.antigravityFetchGeneration ||
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-      ) {
+      if (!this.isCurrentAntigravityFetch(generation, targetKey)) {
         return null
       }
       this.publishReconciledAccounts(snapshot.accounts, targetKey, nameGeneration, false)
-      return { target, login: snapshot.login }
+      return {
+        target,
+        login: snapshot.login,
+        isolatedProbeAccount: snapshot.isolatedProbeAccount ?? null
+      }
     } catch {
       return null
     }
@@ -278,25 +289,20 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (!read?.login || !recorder) {
       return limits
     }
+    const login = read.login
     const nameGeneration = this.displayNames.capture()
-    let finish
-    try {
-      finish = await recorder.finish(read.target, read.login, limits)
-    } catch {
-      return limits
-    }
+    const finish = await readingFetch.finishAntigravityAccountAttribution(() =>
+      recorder.finish(read.target, login, limits, undefined, read.isolatedProbeAccount ?? null)
+    )
     const targetKey = localAccountRuntimeTargetKey(read.target)
-    if (
-      generation !== this.antigravityFetchGeneration ||
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-    ) {
+    if (!this.isCurrentAntigravityFetch(generation, targetKey)) {
       return null
     }
-    if (!finish) {
-      return limits
+    if (finish) {
+      this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, false)
     }
-    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, false)
-    if (finish.switched) {
+    const resolved = readingFetch.resolveAttributedAntigravityReading(limits, read.target, finish)
+    if (resolved.kind === 'switched') {
       // Login changed mid-fetch; drop the stale reading and queue a fresh read for the new login.
       this.antigravityFetchGeneration += 1
       this.updateState({ ...this.state, antigravity: null })
@@ -305,9 +311,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       return null
     }
-    if (!finish.account) {
-      return limits
-    }
-    return readingFetch.stampAttributedAntigravityReading(limits, read.target, finish.account)
+    return resolved.limits
   }
 }

@@ -149,6 +149,7 @@ export function agyUsageLimitAccounts(
   options?: {
     onDirectLoginChanged?: () => void
     followLoginChanges?: typeof followAgyLoginChanges
+    resolvePinnedAccountId?: (record: AgentSessionRecord) => string | null
   }
 ) {
   let hasLimitedAntigravity = false
@@ -183,6 +184,11 @@ export function agyUsageLimitAccounts(
           undefined,
           isAntigravityHostAccountHome(record.accountHome)
         )
+      }
+      const pinnedId = options?.resolvePinnedAccountId?.(record) ?? null
+      if (pinnedId) {
+        // Bot-pinned sessions stay strictly bound to their pinned account; host switches never release their holds.
+        return antigravityBillingAccountId(chatAuth, pinnedId, false)
       }
       if (AGY_HOST_SELECTION.current() === null) {
         // Nothing read the saved accounts since Orca started; the next sweep pass has them.

@@ -31,7 +31,10 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import {
+  prepareAntigravityAccountForLaunch,
+  resolveAntigravityPtyProxyForLaunch
+} from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
   runtime?: OrcaRuntimeService
@@ -54,6 +57,14 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       command: ctx?.command,
       isWsl: ctx?.isWsl,
+      env: baseEnv,
+      envIsComplete: true
+    })
+    const antigravityAccountProxy = await resolveAntigravityPtyProxyForLaunch({
+      launchAgent: ctx?.launchAgent,
+      command: ctx?.command,
+      isWsl: ctx?.isWsl,
+      wslDistro: ctx?.wslDistro ?? null,
       env: baseEnv,
       envIsComplete: true
     })
@@ -122,6 +133,7 @@ export function configureLocalPtyProvider(args: {
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
+      antigravityAccountProxy,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
     })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.

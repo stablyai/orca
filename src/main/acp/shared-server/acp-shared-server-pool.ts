@@ -6,7 +6,17 @@ import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-
 import * as serverKey from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
-import { awaitWithAbort, closeAdapterWithSharedServers } from './acp-shared-server-process'
+import { closeAdapterWithSharedServers } from './acp-shared-server-process'
+import {
+  closeAllSharedPoolServers,
+  evictSharedPoolStart,
+  handleSharedServerFreed,
+  handleSharedServerRetired,
+  joinOrStartSharedServer,
+  resolveNextPoolOpenIdentity,
+  retireMatchingSharedPoolServers,
+  type SharedStartEntry
+} from './acp-shared-server-open-coordination'
 import {
   antigravityRelayOwnershipEnabled,
   attachSharedServerLease,
@@ -23,11 +33,7 @@ export { closeAdapterWithSharedServers }
 
 const DEFAULT_IDLE_STOP_MS = 60_000
 
-type PendingStart = {
-  promise: Promise<AcpSharedServer | null>
-  spec: serverKey.AcpSharedServerSpec
-  state: { waiters: number; retired: boolean }
-}
+type PendingStart = SharedStartEntry
 
 export class AcpSharedServerPool {
   private readonly servers = new Map<string, AcpSharedServer>()
@@ -48,27 +54,68 @@ export class AcpSharedServerPool {
     const readLoginRevision = (): number | undefined =>
       typeof input.loginRevision === 'function' ? input.loginRevision() : input.loginRevision
     let currentAccountKey = input.accountKey
-    const open = this.guard.beginOpen(currentAccountKey, readLoginRevision() !== undefined)
+    let currentLaunch = input.launch
+    let currentCredentialStoreKey = input.credentialStoreKey
+    let currentIsolatedProfile = serverKey.isLaunchIsolatedProfile(
+      currentLaunch,
+      input.isolatedProfile
+    )
+    const open = this.guard.beginOpen(
+      currentAccountKey,
+      readLoginRevision() !== undefined,
+      currentIsolatedProfile
+    )
     let needsRefresh = false
     try {
       for (;;) {
         if (needsRefresh) {
           needsRefresh = false
-          currentAccountKey = await this.guard.refreshOpenAccount(
+          const refreshed = await resolveNextPoolOpenIdentity(
+            this.guard,
+            open,
+            input,
+            {
+              accountKey: currentAccountKey,
+              launch: currentLaunch,
+              credentialStoreKey: currentCredentialStoreKey,
+              isolatedProfile: currentIsolatedProfile
+            },
+            readLoginRevision,
+            () => this.assertOpen(input)
+          )
+          currentAccountKey = refreshed.accountKey
+          currentLaunch = refreshed.launch
+          currentCredentialStoreKey = refreshed.credentialStoreKey
+          currentIsolatedProfile = refreshed.isolatedProfile
+        } else {
+          this.guard.resetOpen(
             open,
             currentAccountKey,
-            readLoginRevision,
-            input.refreshAccountKey,
-            () => this.assertOpen(input),
-            input.signal
+            readLoginRevision() !== undefined,
+            false,
+            currentIsolatedProfile
           )
-        } else {
-          this.guard.resetOpen(open, currentAccountKey, readLoginRevision() !== undefined)
+        }
+        const currentInput: AcpSharedServerOpenInput = {
+          ...input,
+          launch: currentLaunch,
+          credentialStoreKey: currentCredentialStoreKey,
+          isolatedProfile: currentIsolatedProfile
         }
         const loginRevision = readLoginRevision()
-        this.guard.setOpenIdentity(open, currentAccountKey, loginRevision !== undefined)
+        this.guard.setOpenIdentity(
+          open,
+          currentAccountKey,
+          loginRevision !== undefined,
+          currentIsolatedProfile
+        )
         const spec = await this.specResolver.resolve(input.signal, (signal) =>
-          serverKey.resolveSharedServerOpenSpec(input, loginRevision, currentAccountKey, signal)
+          serverKey.resolveSharedServerOpenSpec(
+            currentInput,
+            loginRevision,
+            currentAccountKey,
+            signal
+          )
         )
         this.assertOpen(input)
         const waited = await this.guard.awaitForKey(
@@ -90,47 +137,26 @@ export class AcpSharedServerPool {
           }
           return this.attachForChat(existing, input)
         }
-        let entry = this.starting.get(spec.key)
-        const joinedExistingStart = entry !== undefined
-        if (entry) {
-          entry.state.waiters += 1
-        } else {
-          const state = { waiters: 1, retired: false }
-          const promise = startAcpSharedServer(spec, input, this.config, state, {
-            isClosed: () => this.closed,
-            register: (server) => this.servers.set(spec.key, server),
-            onUnproven: (managed) => this.trackUnproven(managed),
-            onFreed: (server) => this.onServerFreed(server),
-            onRetired: (server, mode) => this.onServerRetired(server, mode),
-            onStopping: (server, done) => this.trackStopping(server, done)
-          }).finally(() => {
-            if (this.starting.get(spec.key)?.promise === promise) {
-              this.starting.delete(spec.key)
-            }
-          })
-          entry = { promise, spec, state }
-          this.starting.set(spec.key, entry)
-        }
-        let server: AcpSharedServer | null
-        let waitedForStart = false
-        try {
-          server = await awaitWithAbort(entry.promise, input.signal)
-        } catch (error) {
-          const freed = entry.promise.then(
-            (s) => s && this.onServerFreed(s),
-            () => undefined
-          )
-          if (this.config.relayOwnership) {
-            this.leaveStart(spec.key, entry)
-            waitedForStart = true
-            await freed
-          }
-          throw error
-        } finally {
-          if (!waitedForStart) {
-            this.leaveStart(spec.key, entry)
-          }
-        }
+        const { server, entry, joinedExistingStart } = await joinOrStartSharedServer(
+          this.starting,
+          spec,
+          input,
+          this.config.relayOwnership,
+          (state) =>
+            startAcpSharedServer(spec, currentInput, this.config, state, {
+              isClosed: () => this.closed,
+              register: (s) => this.servers.set(spec.key, s),
+              onUnproven: (managed) => this.trackUnproven(managed),
+              onFreed: (s) => this.onServerFreed(s),
+              onRetired: (s, mode) => this.onServerRetired(s, mode),
+              onStopping: (s, done) => {
+                this.remove(s)
+                this.guard.trackStopping(s, done)
+              }
+            }),
+          (key, pending) => this.leaveStart(key, pending),
+          (s) => this.onServerFreed(s)
+        )
         try {
           this.assertOpen(input)
         } catch (error) {
@@ -173,19 +199,13 @@ export class AcpSharedServerPool {
     scope: AcpSharedServerRetireScope = 'all'
   ): void {
     this.guard.recordRetire(scope)
-    for (const server of Array.from(this.servers.values())) {
-      if (predicate(server.spec)) {
-        server.drain(true)
-      }
-    }
-    for (const [key, entry] of Array.from(this.starting.entries())) {
-      if (!predicate(entry.spec)) {
-        continue
-      }
-      entry.state.retired = true
-      this.evictStart(key, entry)
-    }
-    this.guard.drainMatching(predicate)
+    retireMatchingSharedPoolServers(
+      this.servers,
+      this.starting,
+      predicate,
+      (key, entry) => this.evictStart(key, entry),
+      (pred) => this.guard.drainMatching(pred)
+    )
   }
 
   /** Subscribes this pool to a login-invalidation source, auto-unsubscribed on `closeAll()`. */
@@ -208,19 +228,16 @@ export class AcpSharedServerPool {
     this.retireUnsubscribers.forEach((unsub) => unsub())
     this.retireUnsubscribers.clear()
     this.guard.wakeAll()
-    await Promise.allSettled([
-      this.specResolver.closeAll(),
-      ...[...this.starting.values()].map((entry) => entry.promise),
-      ...this.retiredStarts
-    ])
-    const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
-    all.forEach((server) => this.remove(server))
-    const results = await Promise.allSettled([
-      ...[...all].map((server) => server.close()),
-      ...[...this.unprovenRelays].map((owner) => owner.close())
-    ])
-    all.forEach((server) => server.exited && this.guard.clearExited(server))
-    return results.every((result) => result.status === 'fulfilled' && result.value === true)
+    return closeAllSharedPoolServers(
+      this.specResolver,
+      this.starting,
+      this.retiredStarts,
+      this.servers,
+      () => this.guard.allGuarded(),
+      this.unprovenRelays,
+      (s) => this.remove(s),
+      (s) => this.guard.clearExited(s)
+    )
   }
 
   private trackUnproven(owner: serverTypes.AcpUnprovenRelayOwner): void {
@@ -229,15 +246,7 @@ export class AcpSharedServerPool {
   }
 
   private evictStart(key: string, entry: PendingStart): void {
-    if (this.config.relayOwnership) {
-      return
-    }
-    if (this.starting.get(key) === entry) {
-      this.starting.delete(key)
-    }
-    const pending = entry.promise.catch(() => null)
-    this.retiredStarts.add(pending)
-    void pending.finally(() => this.retiredStarts.delete(pending))
+    evictSharedPoolStart(this.config.relayOwnership, this.starting, this.retiredStarts, key, entry)
   }
 
   private leaveStart(key: string, entry: PendingStart): void {
@@ -262,42 +271,33 @@ export class AcpSharedServerPool {
     server: AcpSharedServer,
     mode: serverTypes.AcpSharedServerRetireMode
   ): void {
-    this.remove(server)
-    if (server.exited) {
-      return
-    }
-    if (mode === 'drain' && server.hasActiveLeases) {
-      this.guard.markDraining(server)
-      return
-    }
-    this.guard.markRetired(server)
-    if (!server.hasActiveLeases) {
-      this.stopServer(server)
-    }
+    handleSharedServerRetired(
+      server,
+      mode,
+      (s) => this.remove(s),
+      (s) => this.guard.markDraining(s),
+      (s) => this.guard.markRetired(s),
+      (s) => this.stopServer(s)
+    )
   }
 
   private onServerFreed(server: AcpSharedServer): void {
-    if (server.exited) {
-      this.remove(server)
-      this.guard.clearExited(server)
-      return
-    }
-    if ((server.retired || server.closed || this.closed) && !server.hasActiveLeases) {
-      this.stopServer(server)
-      return
-    }
-    this.idleTimers.schedule(server, this.config.idleStopMs ?? DEFAULT_IDLE_STOP_MS, () =>
-      this.stopServer(server)
+    handleSharedServerFreed(
+      server,
+      this.closed,
+      (s) => this.remove(s),
+      (s) => this.guard.clearExited(s),
+      (s) => this.stopServer(s),
+      (s) =>
+        this.idleTimers.schedule(s, this.config.idleStopMs ?? DEFAULT_IDLE_STOP_MS, () =>
+          this.stopServer(s)
+        )
     )
   }
 
   private stopServer(server: AcpSharedServer): void {
     this.remove(server)
     void server.close().catch(() => false)
-  }
-  private trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
-    this.remove(server)
-    this.guard.trackStopping(server, done)
   }
   private remove(server: AcpSharedServer): void {
     this.idleTimers.cancel(server)

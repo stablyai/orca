@@ -97,6 +97,7 @@ export function botStructuredSessionWiring(deps: {
     | 'readOnlySession'
     | 'quietTurnEnd'
     | 'isBotHome'
+    | 'resolveSessionPinnedAntigravityAccount'
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
@@ -320,6 +321,13 @@ export function botStructuredSessionWiring(deps: {
           : null,
     quietTurnEnd: (sessionId, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(sessionId, outcome, usageLimited === true),
-    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
+    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null,
+    resolveSessionPinnedAntigravityAccount: (record) => {
+      if (record.provider !== 'antigravity') {
+        return null
+      }
+      const bot = botOfRecord(record)
+      return bot?.antigravityAccountId ?? null
+    }
   }
 }

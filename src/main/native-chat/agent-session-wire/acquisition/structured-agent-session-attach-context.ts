@@ -7,6 +7,7 @@ import type { StructuredAgentSessionAttachLock } from './structured-agent-sessio
 // Passing the host itself would let this quietly grow new dependencies; an explicit context makes
 // each one a deliberate addition and keeps the orchestration testable without constructing a host.
 
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -89,4 +90,14 @@ export function attachStartupAttemptFields(
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
     ...(options.accountFence ? { accountFence: options.accountFence } : {})
   }
+}
+
+export type AdmittedMessage = {
+  sessionId: string
+  workspaceId: string
+  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
+  clientMessageId: string
+  body: AgentJournalMessageItem
+  /** Sent into the running turn rather than opening one. */
+  joinsRunningTurn: boolean
 }

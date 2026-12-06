@@ -56,7 +56,17 @@ export type AcpConversationBackend = {
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
-export type AcpPreparedLogin = { key: string; target: string; failure?: string }
+export type AcpPreparedLogin = {
+  key: string
+  target: string
+  failure?: string
+  /** Account-scoped env overrides (e.g. Fail-Closed proxy & isolated file-storage flags) applied atomically at prepare/re-prepare time. */
+  envPatch?: Readonly<Record<string, string>>
+  envToDeletePatch?: readonly string[]
+  /** Updated args/accountHome when an unpinned pre-spawn switch moves to another isolated profile. */
+  argsOverride?: readonly string[]
+  accountHomeOverride?: AgentSessionAccountHome
+}
 /** `foreign`: the launch runs on another home or credential store than the login saved accounts
  *  swap, so none names its login and no switch moves it. */
 export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
@@ -64,6 +74,7 @@ export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
 export type AcpSharedServerRetireScope =
   | 'direct'
   | 'all'
+  | 'host-shared'
   | { accountKey: string }
   | { exceptAccountKey: string }
 
@@ -80,10 +91,10 @@ export type AcpSharedServerArgsResolver = (input: {
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
 export type AcpLaunchAccount = {
   atLaunch(): Promise<string>
-  /** The selected account; null until known. */
-  current(): string | null
-  /** What a running child should match: the selection, or null while moving to it is known to fail. */
-  target(): string | null
+  /** The selected account (or session-pinned account when `sessionId` is supplied); null until known. */
+  current(sessionId?: string): string | null
+  /** What a running child should match: the selection/pin, or null while moving to it is known to fail. */
+  target(sessionId?: string): string | null
   /** False for a launch that signs in some other way (a key, gcloud), which no saved account names. */
   usedBy?(launch: { antigravityChatAuth?: AntigravityChatAuthConfig }): boolean
   /** Billing/auth identity stored on `launchedAccount.accountId` for usage-limit attribution. */
@@ -331,6 +342,8 @@ export type AcpHostBackendInput = {
   /** The question comes from someone using the agent, so it may start the program to answer;
    *  otherwise only what is already known (files, earlier answers) decides. */
   startsProgram: boolean
+  /** Optional saved Antigravity account pinned by a Bot record for this session/workspace. */
+  pinnedAntigravityAccountId?: string | null
 }
 
 /** See `AcpLaunchSpec.textTaskHome`. */

@@ -17,7 +17,7 @@ type LaunchBasis = Parameters<StructuredAgentLaunchPartResolver<unknown>>[0]
 export async function homeBeforeFirstTurn(
   agentSpec: AcpLaunchSpec,
   record: AgentSessionRecord,
-  basis: Pick<LaunchBasis, 'environment' | 'commandSettings'>,
+  basis: Pick<LaunchBasis, 'environment' | 'commandSettings' | 'pinnedAntigravityAccountId'>,
   dataDirectory: string
 ): Promise<AgentSessionAccountHome | null> {
   const backend = agentSpec.hostBackend
@@ -33,7 +33,10 @@ export async function homeBeforeFirstTurn(
     // The agent's own environment, so a per-agent HOME picks the same home the launch uses.
     await basis.environment(),
     dataDirectory,
-    basis.commandSettings?.() ?? {}
+    basis.commandSettings?.() ?? {},
+    basis.pinnedAntigravityAccountId !== undefined
+      ? { pinnedAntigravityAccountId: basis.pinnedAntigravityAccountId }
+      : {}
   )
   return selected && !agentSessionAccountHomesEqual(selected, record.accountHome) ? selected : null
 }
