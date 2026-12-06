@@ -6,6 +6,12 @@ import { setupGrabShortcutForwarding } from '../input/shortcuts/browser-guest-gr
 import { setupGuestMouseWheelZoomForwarding } from '../input/browser-guest-wheel-zoom'
 import { setupGuestShortcutForwarding } from '../input/shortcuts/browser-guest-shortcut-forwarding'
 import { setupGuestTargetUrlForwarding } from '../input/browser-guest-target-url'
+import {
+  canHistorySwipeNavigate,
+  routeHistorySwipe,
+  trackHistorySwipe
+} from '../input/history-swipe-tracking'
+import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import { BrowserManagerGrab } from './grab/browser-manager-grab'
 
 export abstract class BrowserManagerBindings extends BrowserManagerGrab {
@@ -52,22 +58,39 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
       this.shortcutForwardingCleanupByTabId.delete(browserTabId)
     }
 
-    this.shortcutForwardingCleanupByTabId.set(
+    const resolveRenderer = (tabId: string): Electron.WebContents | null =>
+      resolveRendererWebContents(this.rendererWebContentsIdByTabId, tabId)
+    const cleanupShortcuts = setupGuestShortcutForwarding({
       browserTabId,
-      setupGuestShortcutForwarding({
-        browserTabId,
-        guest,
-        resolveRenderer: (tabId) =>
-          resolveRendererWebContents(this.rendererWebContentsIdByTabId, tabId),
-        isLocalRenderer: isTrustedBrowserRenderer,
-        shouldForwardDictationShortcut: () => this.shouldForwardDictationShortcut?.() ?? false,
-        isMobileEmulatorEnabled: () => this.settingsResolver?.().mobileEmulatorEnabled !== false,
-        getKeybindings: () => this.settingsResolver?.().keybindings,
-        getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
-        resolveWorktreeId: (tabId) => this.worktreeIdByTabId.get(tabId) ?? null,
-        resolveWorkspaceId: (tabId) => this.workspaceIdByPageId.get(tabId) ?? null
-      })
-    )
+      guest,
+      resolveRenderer,
+      isLocalRenderer: isTrustedBrowserRenderer,
+      shouldForwardDictationShortcut: () => this.shouldForwardDictationShortcut?.() ?? false,
+      isMobileEmulatorEnabled: () => this.settingsResolver?.().mobileEmulatorEnabled !== false,
+      getKeybindings: () => this.settingsResolver?.().keybindings,
+      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
+      resolveWorktreeId: (tabId) => this.worktreeIdByTabId.get(tabId) ?? null,
+      resolveWorkspaceId: (tabId) => this.workspaceIdByPageId.get(tabId) ?? null
+    })
+    const cleanupHistorySwipe = trackHistorySwipe({
+      contents: guest,
+      isSuppressed: () =>
+        isAgentInjectingInput(guest) || this.isViewportPresetActive(browserTabId, guest.id),
+      canNavigate: (direction) =>
+        canHistorySwipeNavigate(resolveRenderer(browserTabId), direction, {
+          guest,
+          browserPageId: browserTabId
+        }),
+      onUpdate: (update) =>
+        routeHistorySwipe(resolveRenderer(browserTabId), update, {
+          guest,
+          browserPageId: browserTabId
+        })
+    })
+    this.shortcutForwardingCleanupByTabId.set(browserTabId, () => {
+      cleanupShortcuts()
+      cleanupHistorySwipe()
+    })
   }
 
   protected setupMouseWheelZoomForwarding(browserTabId: string, guest: Electron.WebContents): void {
