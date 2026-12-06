@@ -40,15 +40,20 @@ export function splitA1(range: string): {
 
 const cellText = (value: string) => value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ⏎ ')
 
+export function sheetTableHeader(width: number, column: number): string {
+  const letters = Array.from({ length: width }, (_, index) => columnLetters(column + index))
+  return `row | ${letters.join(' | ')}`
+}
+
+export function sheetTableRow(row: string[], number: number, width: number): string {
+  return `${number} | ${Array.from({ length: width }, (_, column) => cellText(row[column] ?? '')).join(' | ')}`
+}
+
 /** Rows under column letters, each row led by its number. */
 export function sheetTable(values: string[][], origin: { row: number; column: number }): string {
   const width = values.reduce((max, row) => Math.max(max, row.length), 1)
-  const letters = Array.from({ length: width }, (_, index) => columnLetters(origin.column + index))
   return [
-    `row | ${letters.join(' | ')}`,
-    ...values.map(
-      (row, index) =>
-        `${origin.row + index} | ${Array.from({ length: width }, (_, column) => cellText(row[column] ?? '')).join(' | ')}`
-    )
+    sheetTableHeader(width, origin.column),
+    ...values.map((row, index) => sheetTableRow(row, origin.row + index, width))
   ].join('\n')
 }
