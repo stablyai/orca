@@ -19,11 +19,13 @@ const FOLDER_WORKSPACE_INSTANCE_SUFFIX = new RegExp(
   `${FOLDER_WORKSPACE_INSTANCE_SEPARATOR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9a-f-]{36}$`
 )
 
-/** Use the full repoId::path; runtimes reject bare repo IDs with worktree_id_requires_full_path (#16447).
- *  A Git checkout on a Windows drive takes the spelling Git lists (`C:/…`), so the id matches its
- *  listed row without a re-key; folder projects and folder-upgraded repos keep their saved spelling. */
-export function getRepoMainWorktreeId(
-  repo: Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath'>
+type MainWorktreeRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath'>
+// Why: `kind` decides the spelling, so a narrowed `{ id, path }` must not compile as a Git repo.
+type KeysOf<T, K extends PropertyKey> = [K] extends [keyof T] ? unknown : never
+
+/** Full repoId::path (#16447); a Git drive checkout takes Git's listed `C:/…` spelling, a folder project its saved one. */
+export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
+  repo: T & KeysOf<T, 'kind' | 'folderUpgradeGitRootPath'>
 ): string {
   const id = composeWorktreeId(repo.id, repo.path)
   return isFolderRepo(repo) || repo.folderUpgradeGitRootPath ? id : windowsDriveSeparatorKey(id)
@@ -137,7 +139,8 @@ export function repoCatalogCoversWorktree(
 ): boolean {
   return (
     splitWorktreeId(worktreeId)?.repoId === repo.id &&
-    (!isFolderRepo(repo) || worktreeIdsShareCheckout(worktreeId, getRepoMainWorktreeId(repo)))
+    (!isFolderRepo(repo) ||
+      worktreeIdsShareCheckout(worktreeId, composeWorktreeId(repo.id, repo.path)))
   )
 }
 

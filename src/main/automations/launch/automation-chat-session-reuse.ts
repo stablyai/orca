@@ -74,7 +74,6 @@ export async function reuseAutomationChat(
       ) {
         continue
       }
-      target.workspaceId = current.location.workspaceId
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
       }
