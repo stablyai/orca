@@ -114,6 +114,37 @@ function clientCouldCreate(client: CorrelatedClient, createdAtMs: number): boole
   )
 }
 
+/** Order in-batch parents before descendants so children inherit same-round owners regardless of input order. */
+function orderParentsFirst(
+  sessions: readonly CorrelatedSession[],
+  sessionById: ReadonlyMap<string, CorrelatedSession>
+): CorrelatedSession[] {
+  const ordered: CorrelatedSession[] = []
+  const visited = new Set<string>()
+  const visiting = new Set<string>()
+
+  const visit = (session: CorrelatedSession): void => {
+    if (visited.has(session.id) || visiting.has(session.id)) {
+      return
+    }
+    visiting.add(session.id)
+    if (session.parentId) {
+      const parent = sessionById.get(session.parentId)
+      if (parent) {
+        visit(parent)
+      }
+    }
+    visiting.delete(session.id)
+    visited.add(session.id)
+    ordered.push(session)
+  }
+
+  for (const session of sessions) {
+    visit(session)
+  }
+  return ordered
+}
+
 /** Explicit argv binds first, children inherit known owners, otherwise require exactly one directory candidate with overlapping client lifetime. Leave ambiguity unbound. */
 export function correlateOpenCodeSessionOwners(args: {
   sessions: readonly CorrelatedSession[]
@@ -159,11 +190,19 @@ export function correlateOpenCodeSessionOwners(args: {
     const target = normalizeDir(directory)
     const found: CorrelatedPane[] = []
     for (const [root, list] of panesByDirectory) {
-      if (target === root || target.startsWith(`${root}/`)) {
+      if (
+        target === root ||
+        (root === '/' ? target.startsWith('/') : target.startsWith(`${root}/`))
+      ) {
         found.push(...list)
       }
     }
     return found
+  }
+
+  const sessionById = new Map<string, CorrelatedSession>()
+  for (const session of sessions) {
+    sessionById.set(session.id, session)
   }
 
   /** Walk the parent chain for an already-known root owner. */
@@ -176,12 +215,12 @@ export function correlateOpenCodeSessionOwners(args: {
       if (owner) {
         return owner
       }
-      current = sessions.find((s) => s.id === current?.parentId)
+      current = sessionById.get(current.parentId)
     }
     return current && current !== session ? owners.get(current.id) : undefined
   }
 
-  for (const session of sessions) {
+  for (const session of orderParentsFirst(sessions, sessionById)) {
     if (owners.has(session.id)) {
       continue
     }
