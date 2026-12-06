@@ -21,6 +21,7 @@ import {
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { probeOpenCodeLaunchCapabilities } from './opencode-launch-capabilities'
+import { probeOpenCodeConfiguredModel } from './opencode-configured-model'
 import { resolveOpenCodeDirectModelExecutable } from './opencode-model-executable'
 import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
@@ -34,15 +35,17 @@ type StartupScope = {
   isWsl?: boolean
   hostIdentity?: string
   signal?: AbortSignal
+  /** Only orchestration launches wait for the model row; user launches keep their own path. */
+  launchSource?: string
 }
 
 function refuseModel(message = OPENCODE_MODEL_TRANSPORT_REFUSAL): never {
   throw new OrchestrationError('capability_unsupported', message)
 }
 
-export async function resolveOpenCodeModelLaunchRoute(
+function resolveOpenCodeLaunchCommandAndEnv(
   options: Pick<StartupScope, 'inputs' | 'cwd' | 'hostIdentity'>
-) {
+): { command: string; env: Record<string, string> } {
   const { inputs } = options
   const command =
     inputs.cmdOverrides.opencode ||
@@ -54,6 +57,48 @@ export async function resolveOpenCodeModelLaunchRoute(
     }
   }
   applyManagedDataAccountEnvironment(env, { launchAgent: 'opencode' })
+  return { command, env }
+}
+
+/** The provider token a TUI status row paints for a `provider/model#variant` reference. */
+function modelProviderToken(model: string): string | undefined {
+  const slash = model.indexOf('/')
+  return slash > 0 ? model.slice(0, slash).trim() || undefined : undefined
+}
+
+/** A config-model provider is only knowable from OpenCode's own resolved config. */
+async function resolveConfiguredProviderName(options: StartupScope): Promise<string | null> {
+  if (
+    options.launchSource !== 'orchestration' ||
+    options.inputs.isRemote ||
+    options.isWsl ||
+    options.inputs.platform !== process.platform ||
+    options.signal?.aborted
+  ) {
+    return null
+  }
+  const { command, env } = resolveOpenCodeLaunchCommandAndEnv(options)
+  const executable = await resolveOpenCodeDirectModelExecutable({
+    command,
+    cwd: options.cwd,
+    env
+  }).catch(() => null)
+  if (!executable) {
+    return null
+  }
+  const configured = await probeOpenCodeConfiguredModel({
+    executable,
+    cwd: options.cwd,
+    env,
+    ...(options.signal ? { signal: options.signal } : {})
+  }).catch(() => null)
+  return configured?.providerName ?? configured?.providerID ?? null
+}
+
+export async function resolveOpenCodeModelLaunchRoute(
+  options: Pick<StartupScope, 'inputs' | 'cwd' | 'hostIdentity'>
+) {
+  const { command, env } = resolveOpenCodeLaunchCommandAndEnv(options)
   const capabilities = await probeOpenCodeLaunchCapabilities({
     command,
     agent: 'opencode',
@@ -72,12 +117,26 @@ export async function prepareOpenCodeModelStartupInputs(
   options: StartupScope
 ): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
   const { inputs } = options
-  const model = inputs.sessionOptions?.model
-  if (
-    inputs.agent !== 'opencode' ||
-    !Object.values(inputs.sessionOptions ?? {}).some((value) => value !== undefined)
-  ) {
+  if (inputs.agent !== 'opencode') {
     return { inputs }
+  }
+  const model = inputs.sessionOptions?.model
+  const hasSessionOptions = Object.values(inputs.sessionOptions ?? {}).some(
+    (value) => value !== undefined
+  )
+  if (!hasSessionOptions) {
+    // A worker without an explicit model still races the TUI against the configured model
+    // catalog. Wait on the provider its resolved config names, not on whichever model paints
+    // first; only orchestration launches pay for the probe.
+    const providerName = await resolveConfiguredProviderName(options)
+    return providerName
+      ? {
+          inputs: {
+            ...inputs,
+            agentEnv: { ...inputs.agentEnv, ORCA_OPENCODE_EXPECTED_PROVIDER: providerName }
+          }
+        }
+      : { inputs }
   }
   if (typeof model !== 'string' || model.trim().length === 0) {
     refuseModel()
@@ -121,17 +180,23 @@ export async function prepareOpenCodeModelStartupInputs(
   if (configContent === null) {
     refuseModel(OPENCODE_MODEL_CONFIG_REFUSAL)
   }
+  // The model row names the provider by display name ("OpenCode Go"), not by id.
+  const expectedEnv: Record<string, string> = {}
+  const expectedProvider = modelProviderToken(model)
+  if (expectedProvider) {
+    expectedEnv.ORCA_OPENCODE_EXPECTED_PROVIDER = expectedProvider
+  }
   return {
     inputs: {
       ...inputs,
       agentArgs: '--standalone',
-      agentEnv: { ...inputs.agentEnv, OPENCODE_CONFIG_CONTENT: configContent },
+      agentEnv: { ...inputs.agentEnv, OPENCODE_CONFIG_CONTENT: configContent, ...expectedEnv },
       sessionOptions: undefined
     },
     launchConfig: buildSleepingAgentLaunchConfig({
       agentCommand: command,
       agentArgs: inputs.agentArgs,
-      agentEnv: inputs.agentEnv
+      agentEnv: { ...inputs.agentEnv, ...expectedEnv }
     })
   }
 }

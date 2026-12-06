@@ -203,7 +203,8 @@ async function buildRuntimeAgentTerminalStartupOptions(
     prompt: opts.startupPrompt ?? '',
     cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
     hostIdentity: host.hostIdentity,
-    signal: opts.signal
+    signal: opts.signal,
+    ...(opts.launchSource ? { launchSource: opts.launchSource } : {})
   }
   // TEMPORARY (createAgentSession parity, removed with force-line): a draft skips the carry rule.
   const { plan: startupPlan, promptCarried } =
