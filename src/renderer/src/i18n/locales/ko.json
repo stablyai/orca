@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "기존 채팅 선택",
     "chatUnavailable": "채팅을 사용할 수 없음",
-    "noChats": "먼저 각 프로젝트에서 네이티브 채팅을 여세요.",
+    "noChats": "프로젝트에서 네이티브 채팅이나 CLI 터미널을 열면 여기에 추가할 수 있습니다.",
     "open": "프로젝트 간 작업대",
     "title": "프로젝트 간 작업대",
     "catalog": "프로젝트 채팅",

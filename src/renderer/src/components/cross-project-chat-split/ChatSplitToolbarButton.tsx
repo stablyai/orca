@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
 import { useChatSplitStore } from './chat-split-state'
 import { closeChatSplitWorkbench, openChatSplitWorkbench } from './chat-split-activation'
 
@@ -22,7 +23,9 @@ export function ChatSplitToolbarButton(): React.JSX.Element {
           className="text-muted-foreground"
           aria-label={label}
           aria-pressed={enabled}
-          onClick={enabled ? closeChatSplitWorkbench : openChatSplitWorkbench}
+          onClick={() =>
+            navigateFromRail(enabled ? closeChatSplitWorkbench : openChatSplitWorkbench)
+          }
         >
           <LayoutGrid className="size-3.5" />
         </Button>

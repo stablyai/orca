@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "Choisir une conversation existante",
     "chatUnavailable": "Conversation indisponible",
-    "noChats": "Ouvrez d’abord une conversation native dans chaque projet.",
+    "noChats": "Ouvrez une conversation native ou un terminal CLI dans un projet pour ajouter la session ici.",
     "open": "Espace multiprojet",
     "title": "Espace multiprojet",
     "catalog": "Conversations des projets",

@@ -92,7 +92,10 @@ export function ChatSplitCatalog(): React.JSX.Element {
         {filtered.length === 0 ? (
           <p className="p-3 text-xs text-muted-foreground">
             {choices.length === 0
-              ? t('chatSplit.noChats', 'Open a native chat in each project first.')
+              ? t(
+                  'chatSplit.noChats',
+                  'Open a native chat or CLI terminal in a project to add it here.'
+                )
               : t('chatSplit.noMatches', 'No matching chats.')}
           </p>
         ) : null}

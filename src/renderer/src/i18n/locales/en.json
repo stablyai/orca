@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "Choose an existing chat",
     "chatUnavailable": "Chat unavailable",
-    "noChats": "Open a native chat in each project first.",
+    "noChats": "Open a native chat or CLI terminal in a project to add it here.",
     "open": "Multi-project workbench",
     "title": "Multi-project workbench",
     "catalog": "Project chats",

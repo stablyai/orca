@@ -88,14 +88,22 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
       aria-hidden={!isVisible && !hasAnchoredTerminal}
       data-workspace-surface-id={worktreeId}
     >
-      {surfaceReleased || hasAnchoredTerminal ? null : (
-        <TabGroupSplitLayout
-          layout={layout}
-          worktreeId={worktreeId}
-          focusedGroupId={focusedGroupId}
-          isWorktreeActive={isVisible}
-        />
-      )}
+      <div
+        inert={hasAnchoredTerminal}
+        aria-hidden={hasAnchoredTerminal}
+        className={
+          hasAnchoredTerminal ? 'pointer-events-none absolute inset-0 flex opacity-0' : 'contents'
+        }
+      >
+        {surfaceReleased ? null : (
+          <TabGroupSplitLayout
+            layout={layout}
+            worktreeId={worktreeId}
+            focusedGroupId={focusedGroupId}
+            isWorktreeActive={isVisible && !hasAnchoredTerminal}
+          />
+        )}
+      </div>
       <WorkspacePaneOverlayLayers
         worktreeId={worktreeId}
         worktreePath={worktreePath}

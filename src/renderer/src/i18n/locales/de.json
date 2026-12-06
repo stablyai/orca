@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "Vorhandenen Chat auswählen",
     "chatUnavailable": "Chat nicht verfügbar",
-    "noChats": "Öffne zuerst einen nativen Chat im jeweiligen Projekt.",
+    "noChats": "Öffne einen nativen Chat oder ein CLI-Terminal in einem Projekt, um die Sitzung hier hinzuzufügen.",
     "open": "Projektübergreifender Arbeitsbereich",
     "title": "Projektübergreifender Arbeitsbereich",
     "catalog": "Projekt-Chats",

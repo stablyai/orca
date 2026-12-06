@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "选择已有聊天",
     "chatUnavailable": "聊天不可用",
-    "noChats": "先在项目中打开原生聊天。",
+    "noChats": "在项目中打开原生聊天或 CLI 终端，即可将会话添加到这里。",
     "open": "跨项目工作台",
     "title": "跨项目工作台",
     "catalog": "项目会话",

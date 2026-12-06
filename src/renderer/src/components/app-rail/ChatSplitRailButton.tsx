@@ -3,6 +3,7 @@ import { LayoutGrid } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useChatSplitStore } from '@/components/cross-project-chat-split/chat-split-state'
+import { navigateFromRail } from './app-rail-navigation'
 import {
   closeChatSplitWorkbench,
   openChatSplitWorkbench
@@ -34,7 +35,7 @@ export function ChatSplitRailButton({ tabStop }: { tabStop: boolean }): React.JS
         label={label}
         pressed={enabled}
         tabStop={tabStop}
-        onClick={enabled ? closeChatSplitWorkbench : openChatSplitWorkbench}
+        onClick={() => navigateFromRail(enabled ? closeChatSplitWorkbench : openChatSplitWorkbench)}
       />
     </RailItem>
   )

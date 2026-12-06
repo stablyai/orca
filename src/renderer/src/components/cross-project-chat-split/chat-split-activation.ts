@@ -25,25 +25,23 @@ export function focusChatSplitPane(id: string): void {
   if (!tab) {
     return
   }
-  if (
+  const alreadySelected =
     state.activeWorktreeId === tab.worktreeId &&
     state.activeWorkspaceExecutionHostId === reference.executionHostId &&
     state.activeGroupIdByWorktree[tab.worktreeId] === tab.groupId &&
     state.groupsByWorktree[tab.worktreeId]?.some(
       (group) => group.id === tab.groupId && group.activeTabId === tab.id
     )
-  ) {
-    return
-  }
-
-  state.setActiveWorktree(tab.worktreeId, reference.executionHostId, {
-    skipActivationSpawn: true,
-    stateTransition: (current) => ({
-      activate: true,
-      preferredActiveUnifiedTabId: tab.id,
-      patch: tabActivationPatch(current, tab, tab.worktreeId, { preservePreview: true }, false)
+  if (!alreadySelected) {
+    state.setActiveWorktree(tab.worktreeId, reference.executionHostId, {
+      skipActivationSpawn: true,
+      stateTransition: (current) => ({
+        activate: true,
+        preferredActiveUnifiedTabId: tab.id,
+        patch: tabActivationPatch(current, tab, tab.worktreeId, { preservePreview: true }, false)
+      })
     })
-  })
+  }
   const target = structuredAgentSessionTargetForHost(reference.executionHostId)
   if (isStructuredTab(tab) && target?.kind === 'environment') {
     activateStructuredAgentSessionTabOnOwner(tab.worktreeId, tab.entityId, target, {

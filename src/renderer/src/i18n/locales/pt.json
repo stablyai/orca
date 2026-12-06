@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "Escolher uma conversa existente",
     "chatUnavailable": "Conversa indisponível",
-    "noChats": "Abra primeiro uma conversa nativa em cada projeto.",
+    "noChats": "Abra um chat nativo ou um terminal CLI em um projeto para adicionar a sessão aqui.",
     "open": "Bancada multiprojeto",
     "title": "Bancada multiprojeto",
     "catalog": "Conversas dos projetos",

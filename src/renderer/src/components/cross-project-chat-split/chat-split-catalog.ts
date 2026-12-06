@@ -56,7 +56,10 @@ export function createChatSplitCatalogSelector(): (state: AppState) => readonly 
           return []
         }
         const executionHostId = structuredAgentSessionOwnerForTab(state, tab)
-        if (!executionHostId || !structuredAgentSessionTargetForHost(executionHostId)) {
+        if (
+          !executionHostId ||
+          (isStructuredTab(tab) && !structuredAgentSessionTargetForHost(executionHostId))
+        ) {
           return []
         }
         const workspace = selectWorkspaceByHostTarget(

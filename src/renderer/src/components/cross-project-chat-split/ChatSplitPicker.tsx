@@ -47,7 +47,10 @@ export function ChatSplitPicker({ paneId }: { paneId: string }): React.JSX.Eleme
       <SelectContent position="popper" className="max-w-md">
         {choices.length === 0 ? (
           <div className="p-3 text-xs text-muted-foreground">
-            {t('chatSplit.noChats', 'Open a native chat in each project first.')}
+            {t(
+              'chatSplit.noChats',
+              'Open a native chat or CLI terminal in a project to add it here.'
+            )}
           </div>
         ) : null}
         {choices.map((choice) => (

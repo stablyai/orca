@@ -12,7 +12,7 @@ import {
   sameChatSplitReference,
   type ChatSplitReference,
   type ChatSplitSnapshot
-} from './chat-split-reference'
+} from './chat-split-snapshot'
 
 const STORAGE_KEY = 'orca.cross-project-chat-split.v2'
 const DEFAULT_SNAPSHOT: ChatSplitSnapshot = {

@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "選擇現有聊天",
     "chatUnavailable": "聊天無法使用",
-    "noChats": "請先在專案中開啟原生聊天。",
+    "noChats": "在專案中開啟原生聊天或 CLI 終端，即可將對話加入此處。",
     "open": "跨專案工作台",
     "title": "跨專案工作台",
     "catalog": "專案對話",

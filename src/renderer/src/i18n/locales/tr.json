@@ -2,7 +2,7 @@
   "chatSplit": {
     "chooseChat": "Mevcut bir sohbet seç",
     "chatUnavailable": "Sohbet kullanılamıyor",
-    "noChats": "Önce her projede yerel bir sohbet açın.",
+    "noChats": "Oturumu buraya eklemek için bir projede yerel sohbet veya CLI terminali açın.",
     "open": "Projeler arası çalışma alanı",
     "title": "Projeler arası çalışma alanı",
     "catalog": "Proje sohbetleri",

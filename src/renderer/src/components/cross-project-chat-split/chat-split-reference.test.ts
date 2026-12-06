@@ -42,6 +42,14 @@ describe('persisted cross-project chat identity', () => {
       }
     }
     expect(resolveChatSplitTab(state, reference)).toBe(tab)
+    const sshHost: ExecutionHostId = 'ssh:terminal-host'
+    const sshTab = { ...tab, executionHostId: sshHost }
+    const sshState = {
+      ...state,
+      unifiedTabsByWorktree: { [reference.worktreeId]: [sshTab] }
+    }
+    expect(resolveChatSplitTab(sshState, { ...reference, executionHostId: sshHost })).toBe(sshTab)
+    expect(resolveChatSplitTab(sshState, reference)).toBeNull()
     expect(resolveChatSplitTab({ ...state, tabsByWorktree: {} }, reference)).toBeNull()
     expect(
       resolveChatSplitTab(state, { ...reference, executionHostId: 'runtime:other-host' })

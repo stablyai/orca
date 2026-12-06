@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import {
+  applyBackgroundMountTabRestriction,
   canAdmitTerminalTabsForStartup,
   canDeferColdActivationTabsForHost,
   planColdActivationTabDeferral,
@@ -232,6 +233,12 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
   }
   for (const target of activityTerminalPortals) {
     if (target.anchor && workspaceSurfaceIdSet.has(target.worktreeId)) {
+      applyBackgroundMountTabRestriction(
+        backgroundMountTabIdsByWorktreeRef.current,
+        mountedWorktreeIdsRef.current,
+        target.worktreeId,
+        [target.tabId]
+      )
       mountedWorktreeIdsRef.current.add(target.worktreeId)
     }
   }
