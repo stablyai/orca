@@ -540,6 +540,7 @@ it('invalidates same-revision pre-disconnect status reads and ignores late repli
   expect(clearImageCache).not.toHaveBeenCalled()
   // A second rev-8 status call still joins rev8Read1 (not invalidated by the retired rev-7 reply).
   const rev8Read2 = jiraStatusForTarget(target)
+  await flush()
   expect(statusCalls).toBe(3)
 
   resolvePreDisconnectStatus({ ok: true, result: connected })

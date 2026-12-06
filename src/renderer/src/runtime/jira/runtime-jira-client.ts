@@ -24,17 +24,16 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { searchLocalJiraIssues } from './local-jira-search-cancellation'
 import { assertRuntimeEnvironmentCapability } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import {
-  getRuntimeEnvironmentRevision,
-  type IntegrationHostWritePin
-} from '../rpc/environment-revisions/runtime-environment-revision'
+import type { IntegrationHostWritePin } from '../rpc/environment-revisions/runtime-environment-revision'
 import { clearJiraImageCache } from './runtime-jira-image-cache'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/default-creation-host'
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
 import {
+  captureJiraTargetRevision,
   invalidateInFlightJiraStatus,
+  isSameJiraTargetRevision,
   jiraListProjectsForTarget,
   jiraStatusForTarget
 } from './runtime-jira-project-client'
@@ -59,22 +58,12 @@ export async function jiraStatus(settings: RuntimeJiraSettings): Promise<JiraCon
   return jiraStatusForTarget(rowLessSourceTarget(settings))
 }
 
-function isCurrentTargetPairing(
-  target: RuntimeClientTarget,
-  pin?: IntegrationHostWritePin
-): boolean {
-  return (
-    target.kind !== 'environment' ||
-    pin?.expectedEnvironmentPairingRevision === undefined ||
-    getRuntimeEnvironmentRevision(target.environmentId) === pin.expectedEnvironmentPairingRevision
-  )
-}
-
 export async function jiraConnectForTarget(
   target: RuntimeClientTarget,
   args: JiraConnectArgs,
   pin?: IntegrationHostWritePin
 ): Promise<JiraConnectResult> {
+  const revision = captureJiraTargetRevision(target, pin)
   const result =
     target.kind === 'environment'
       ? await callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, {
@@ -82,7 +71,7 @@ export async function jiraConnectForTarget(
           ...pin
         })
       : await window.api.jira.connect(args)
-  if (result.ok && isCurrentTargetPairing(target, pin)) {
+  if (result.ok && isSameJiraTargetRevision(target, revision)) {
     invalidateInFlightJiraStatus(target)
   }
   return result
@@ -100,11 +89,12 @@ export async function jiraDisconnectForTarget(
   siteId?: string | null,
   pin?: IntegrationHostWritePin
 ): Promise<void> {
+  const revision = captureJiraTargetRevision(target, pin)
   const params = siteId ? { siteId } : undefined
   await (target.kind === 'environment'
     ? callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', params, { timeoutMs: 15_000, ...pin })
     : window.api.jira.disconnect(params))
-  if (isCurrentTargetPairing(target, pin)) {
+  if (isSameJiraTargetRevision(target, revision)) {
     invalidateInFlightJiraStatus(target)
     clearJiraImageCache(target.kind === 'environment' ? target.environmentId : 'local')
   }
@@ -122,11 +112,14 @@ export async function jiraSelectSite(
   siteId: JiraSiteSelection
 ): Promise<JiraConnectionStatus> {
   const target = rowLessSourceTarget(settings)
+  const revision = captureJiraTargetRevision(target)
   const raw =
     target.kind === 'environment'
       ? await callRuntimeRpc<unknown>(target, 'jira.selectSite', { siteId }, { timeoutMs: 15_000 })
       : await window.api.jira.selectSite({ siteId })
-  invalidateInFlightJiraStatus(target)
+  if (isSameJiraTargetRevision(target, revision)) {
+    invalidateInFlightJiraStatus(target)
+  }
   return parseJiraConnectionStatus(raw)
 }
 

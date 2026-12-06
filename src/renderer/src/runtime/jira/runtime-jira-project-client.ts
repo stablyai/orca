@@ -9,7 +9,11 @@ import {
 } from '../../../../shared/concurrency/abort-signal-reason'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import { getRuntimeEnvironmentRevision } from '../rpc/environment-revisions/runtime-environment-revision'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision,
+  type IntegrationHostWritePin
+} from '../rpc/environment-revisions/runtime-environment-revision'
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
 
 type SharedJiraStatusRead = {
@@ -30,6 +34,28 @@ function jiraStatusKey(target: RuntimeClientTarget): string {
 /** Drops any pre-mutation in-flight status read so post-write refreshes read fresh host state. */
 export function invalidateInFlightJiraStatus(target: RuntimeClientTarget): void {
   inFlightJiraStatus.delete(jiraStatusKey(target))
+}
+
+export function captureJiraTargetRevision(
+  target: RuntimeClientTarget,
+  pin?: IntegrationHostWritePin
+): number | undefined {
+  return target.kind === 'environment'
+    ? captureRuntimeEnvironmentRequestRevision(
+        target.environmentId,
+        pin?.expectedEnvironmentPairingRevision
+      )
+    : undefined
+}
+
+export function isSameJiraTargetRevision(
+  target: RuntimeClientTarget,
+  revision: number | undefined
+): boolean {
+  return (
+    target.kind !== 'environment' ||
+    getRuntimeEnvironmentRevision(target.environmentId) === revision
+  )
 }
 
 export async function jiraStatusForTarget(
