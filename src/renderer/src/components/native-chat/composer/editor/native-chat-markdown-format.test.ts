@@ -273,6 +273,20 @@ describe('markdown formatting round trips', () => {
     )
   })
 
+  it('keeps the tabs of code an item holds when its marker changes, goes or becomes a quote', () => {
+    const text = '- recipe\n  ```make\n  target:\n  \tcc main.c\n  ```'
+    const run = (command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, 2, 2, command))
+    expect(run('numberedList')).toBe('1. recipe\n   ```make\n   target:\n   \tcc main.c\n   ```')
+    expect(run('bulletList')).toBe('recipe\n```make\ntarget:\n\tcc main.c\n```')
+    expect(run('quote')).toBe('> recipe\n> ```make\n> target:\n> \tcc main.c\n> ```')
+  })
+
+  it('takes a code span off with its own delimiter runs', () => {
+    const text = '```a`b```'
+    expect(applyEdit(text, markdownFormatEdit(text, 3, 6, 'inlineCode'))).toBe('a`b')
+  })
+
   it('styles a whole line whose number the parser reads as paragraph text', () => {
     const text = 'intro\n2. release'
     expect(applyEdit(text, markdownFormatEdit(text, 6, text.length, 'bold'))).toBe(

@@ -64,10 +64,33 @@ export function nester() {
       const shift = parent.content === null ? 0 : parent.movedContent - parent.content
       return Math.max(parent.movedContent, from + shift)
     },
+    /** The line at `from` columns moved to `to`, as `indent` gave it: past the text column of the
+     *  item that holds it, what the line indents by is its own, such as a code line's tab. */
+    move(line: string, from: number, to: number): string {
+      if (to === from) {
+        return line
+      }
+      const content = levels.at(-1)?.content
+      const boundary = content == null ? from : Math.min(from, content)
+      return reindented(line, boundary, to - from + boundary)
+    },
     push(level: Level): void {
       levels.push(level)
     }
   }
+}
+
+/** The line with its indent up to column `boundary` made `to` spaces. Past that column the line
+ *  keeps its whitespace as written, so a code line's tab stays a tab; a tab across the boundary
+ *  gives the columns past it as spaces, as Markdown reads them. */
+export function reindented(line: string, boundary: number, to: number): string {
+  const space = leadingSpace(line)
+  let length = 0
+  while (length < space.length && columns(space.slice(0, length)) < boundary) {
+    length++
+  }
+  const over = Math.max(0, columns(space.slice(0, length)) - boundary)
+  return `${' '.repeat(Math.max(0, to + over))}${line.slice(length)}`
 }
 
 /** The column the text of the line's list marker starts at, or null without one. */

@@ -24,8 +24,14 @@ export function applyMarkdownPlan(
   input.applyTextEdit(markdownTextEdit(value, edit))
 }
 
-/** The empty pair a style button last added at a bare caret, while the text is still as it left it. */
-let placeholder: { command: MarkdownFormatCommand; text: string; caret: number } | null = null
+/** The empty pair a style button last added at a bare caret, in the composer it was added to,
+ *  while the text is still as it left it. */
+let placeholder: {
+  input: NativeChatComposerInput
+  command: MarkdownFormatCommand
+  text: string
+  caret: number
+} | null = null
 
 export function applyMarkdownCommand(
   input: NativeChatComposerInput | null,
@@ -35,18 +41,21 @@ export function applyMarkdownCommand(
     // Only the pair this button just added comes off at a bare caret; any other `**` is text.
     const tracked =
       start === end &&
-      placeholder?.command === command &&
+      placeholder?.input === input &&
+      placeholder.command === command &&
       placeholder.text === text &&
       placeholder.caret === start
     const edit = markdownFormatEdit(text, start, end, command, input?.pillRanges?.(), tracked)
     const added = start === end && edit.from === edit.to && edit.insert.length > 0
-    placeholder = added
-      ? {
-          command,
-          text: text.slice(0, edit.from) + edit.insert + text.slice(edit.to),
-          caret: edit.selectionStart
-        }
-      : null
+    placeholder =
+      added && input
+        ? {
+            input,
+            command,
+            text: text.slice(0, edit.from) + edit.insert + text.slice(edit.to),
+            caret: edit.selectionStart
+          }
+        : null
     return edit
   })
 }

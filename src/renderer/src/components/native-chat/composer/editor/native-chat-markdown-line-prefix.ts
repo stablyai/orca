@@ -5,7 +5,7 @@ import {
   leadingSpace
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
-import { contentColumn, nester, numberer } from './native-chat-markdown-list-nesting'
+import { contentColumn, nester, numberer, reindented } from './native-chat-markdown-list-nesting'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
 export type MarkdownFormatEdit = {
@@ -104,6 +104,11 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
+/** The text of every code block, in order. */
+function codeValues(nodes: readonly Nodes[]): string {
+  return JSON.stringify(nodes.flatMap((node) => (node.type === 'code' ? [node.value] : [])))
+}
+
 type LineBlock = { start: number; end: number; lines: string[] }
 
 /** The whole lines the selection touches. */
@@ -147,8 +152,7 @@ function addLinePrefix(
       held = null
       return null
     }
-    const inner = ' '.repeat(Math.max(0, column - held.content))
-    return `${held.indent}${LINE_MARKERS.quote}${inner}${line.slice(space.length)}`
+    return `${held.indent}${LINE_MARKERS.quote}${reindented(line, held.content, 0)}`
   }
   const selected = lines.map((line, index) => {
     if (literal(index)) {
@@ -157,9 +161,8 @@ function addLinePrefix(
       if (command === 'quote') {
         return heldLine(line) ?? `${LINE_MARKERS.quote}${line}`
       }
-      const space = leadingSpace(line)
-      const to = line.trim() === '' ? columns(space) : nest.indent(columns(space))
-      return to === columns(space) ? line : `${' '.repeat(to)}${line.slice(space.length)}`
+      const from = columns(leadingSpace(line))
+      return line.trim() === '' ? line : nest.move(line, from, nest.indent(from))
     }
     // Only a marker the parser reads is replaced; one that is text stays in the line. A task
     // keeps its checkbox when it stays a task.
@@ -216,11 +219,11 @@ function addLinePrefix(
       continue
     }
     const to = nest.indent(indent)
+    moved.push(nest.move(line, indent, to))
     const content = contentColumn(line)
     if (content !== null) {
       nest.push({ indent, content, movedContent: to + content - indent })
     }
-    moved.push(`${' '.repeat(to)}${line.slice(space.length)}`)
     changed = to === indent ? changed : moved.length
   }
   return { selected, moved: moved.slice(0, changed) }
@@ -241,10 +244,8 @@ function removeLinePrefix(
     if (!parent || line.trim() === '') {
       return parent ? line : null
     }
-    const space = leadingSpace(line)
-    const width = columns(space)
-    return width >= parent.content
-      ? `${' '.repeat(width - parent.shift)}${line.slice(space.length)}`
+    return columns(leadingSpace(line)) >= parent.content
+      ? reindented(line, parent.content, parent.content - parent.shift)
       : null
   }
   const selected = lines.map((line, index) => {
@@ -327,7 +328,11 @@ export function linePrefixEdit(
   const insert = [...selected, ...moved].join('\n')
   // A marker never changes what is shown: `- [ ] # Heading` would show its hash as text.
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
-  if (shownText(next) !== shownText(text)) {
+  // Nor does it change code, whose every space and tab counts.
+  if (
+    shownText(next) !== shownText(text) ||
+    codeValues(markdownNodes(next)) !== codeValues(nodes)
+  ) {
     return edit(start, start, '', start, end)
   }
   return edit(

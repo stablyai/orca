@@ -1,4 +1,4 @@
-import { htmlOpening } from './native-chat-markdown-html'
+import { htmlOpening, LONE_TAG } from './native-chat-markdown-html'
 import { fencedLines, lineAt } from './native-chat-markdown-lines'
 
 /** What the line keys ask about a text's Markdown structure. The desktop answers with the parser;
@@ -31,7 +31,11 @@ export const lineStructure: MarkdownStructure = {
     return text
       .slice(0, lineAt(text, start).end)
       .split('\n')
-      .some((line) => htmlOpening(line.replace(CONTAINER_MARKERS, '')))
+      .some((line) => {
+        const content = line.replace(CONTAINER_MARKERS, '')
+        // A lone tag opens HTML only at a block's start, which a line at a time cannot tell.
+        return htmlOpening(content) !== undefined || LONE_TAG.test(content)
+      })
   },
   inCodeSpan(text, start) {
     const paragraph = text.lastIndexOf('\n\n', start - 1)

@@ -38,6 +38,17 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| a |\n| --- |\n|  |^\n| 2 |')).toBe('| a |\n| --- |\n|  |\n| ^ |\n| 2 |')
   })
 
+  it('continues a table quoted with a tab after each marker', () => {
+    expect(lineBreak('>\t| a |\n>\t| --- |\n>\t| x |^')).toBe(
+      '>\t| a |\n>\t| --- |\n>\t| x |\n>\t| ^ |'
+    )
+  })
+
+  it('makes no table under pipe rows whose delimiter row does not match', () => {
+    expect(lineBreak('| a | b |\n| --- |^')).toBeNull()
+    expect(lineBreak('| a |\n| b |^')).toBeNull()
+  })
+
   it('adds no table syntax to quoted code: a tab-indented line, or a span a lazy line holds', () => {
     expect(lineBreak('>\t  | a |^')).toBe('>\t  | a |\n> ^')
     expect(lineBreak('> `alpha\nlazy\n> | x |^\n> omega`')).toBe(

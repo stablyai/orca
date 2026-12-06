@@ -62,6 +62,32 @@ it('deletes the row asked for when two rows hold the same skill name', () => {
   ).toEqual([{ name: 'review', path: '/second/SKILL.md' }])
 })
 
+it('takes back an empty pair only in the composer that added it', () => {
+  const editor = (scopeKey: string, initialValue: string) => {
+    const inputRef = createRef<NativeChatComposerInput>()
+    render(
+      <NativeChatPromptEditor
+        scopeKey={scopeKey}
+        inputRef={inputRef}
+        initialValue={initialValue}
+        disabled={false}
+        placeholder="Message"
+        onChange={noop}
+        onSelect={noop}
+      />
+    )
+    return inputRef.current!
+  }
+  const first = editor('markdown-toolbar-first', 'ab')
+  const second = editor('markdown-toolbar-second', 'a****b')
+  act(() => first.setSelectionRange(1, 1))
+  act(() => applyMarkdownCommand(first, 'bold'))
+  expect(first.value).toBe('a****b')
+  act(() => second.setSelectionRange(3, 3))
+  act(() => applyMarkdownCommand(second, 'bold'))
+  expect(second.value).toBe('a********b')
+})
+
 it('clears the formatting around a bot mention, which is a link in the text', () => {
   const inputRef = createRef<NativeChatComposerInput>()
   render(

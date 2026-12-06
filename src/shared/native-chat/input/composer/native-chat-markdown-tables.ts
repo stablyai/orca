@@ -113,13 +113,19 @@ export function tableLineBreak(text: string, caret: number, structure: MarkdownS
   if (delimiter !== -1) {
     rows = [emptyRow(splitTableCells(block[delimiter - 1]).length)]
   } else {
-    if (!OUTER_ROW.test(line.text) || isDelimiterFor(line.text, below)) {
+    // Only a lone header gets a table made under it. Pipe rows with no matching delimiter row, or
+    // a delimiter row whose header has another cell count, are no table, and none is guessed.
+    if (
+      !OUTER_ROW.test(line.text) ||
+      isDelimiterFor(line.text, below) ||
+      isDelimiterRow(line.text) ||
+      OUTER_ROW.test(above.at(-1) ?? '')
+    ) {
       return null
     }
     const count = splitTableCells(line.text).length
-    const headed = OUTER_ROW.test(above.at(-1) ?? '') || isDelimiterRow(line.text)
     const separator = indent + renderTableRow(Array<string>(count).fill('---'))
-    rows = headed ? [emptyRow(count)] : [separator, emptyRow(count)]
+    rows = [separator, emptyRow(count)]
   }
   const insert = `\n${rows.join('\n')}`
   // The caret goes after the last row's "| ".

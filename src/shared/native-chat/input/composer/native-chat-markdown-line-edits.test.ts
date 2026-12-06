@@ -48,6 +48,10 @@ describe('markdown line edits', () => {
     expect(seen.has('native-chat-markdown-tree')).toBe(false)
   })
 
+  it('keeps a phone Return plain after a lone tag, which may open HTML', () => {
+    expect(markdownReturnEdit('<custom>\n>', '<custom>\n>\n', 10)).toBeNull()
+  })
+
   it('keeps a phone Return plain where the line-by-line reading is in doubt', () => {
     expect(markdownReturnEdit('<!--\n- a', '<!--\n- a\n', 9)).toBeNull()
     expect(markdownReturnEdit('`x\n| a |', '`x\n| a |\n', 8)).toBeNull()

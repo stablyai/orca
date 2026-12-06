@@ -140,9 +140,16 @@ function inlineCode(
   const pad = selected.startsWith('`') || selected.endsWith('`') ? ' ' : ''
   const open = `${'`'.repeat(longest + 1)}${pad}`
   const close = `${pad}${'`'.repeat(longest + 1)}`
-  if (text.slice(0, start).endsWith(open) && text.slice(end).startsWith(close)) {
-    const from = start - open.length
-    return edit(from, end + close.length, selected, from, from + selected.length)
+  // The span the parser reads around the selection comes off with its own delimiter runs.
+  const around = nodes.find(
+    ({ type, position }) =>
+      type === 'inlineCode' &&
+      /^`+ ?$/.test(text.slice(position!.start.offset!, start)) &&
+      /^ ?`+$/.test(text.slice(end, position!.end.offset!))
+  )?.position
+  if (around) {
+    const from = around.start.offset!
+    return edit(from, around.end.offset!, selected, from, from + selected.length)
   }
   return edit(start, end, `${open}${selected}${close}`, start + open.length, end + open.length)
 }

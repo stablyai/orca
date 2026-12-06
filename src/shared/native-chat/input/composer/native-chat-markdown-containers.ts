@@ -114,11 +114,26 @@ function quoteAround(text: string, caret: number): Container | null {
   }
   const lines = text.slice(first.start, last.end).split('\n')
   const markers = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0])
-  // A tab after a marker reaches columns past the one it gives up, which the inner text would lose.
-  if (markers.some((held) => columns(held) > held.length)) {
+  // A tab after a marker indents the text by the columns past the one it gives up, which the inner
+  // text loses. Lost alike on every line, that changes nothing until the indent reaches code; the
+  // quote gets no edit where it does, or where lines lose different amounts.
+  const spares = new Set<number>()
+  const tabbed = lines.some((quoted, index) => {
+    const held = markers[index]
+    const spare = columns(held) - held.length
+    const rest = quoted.slice(held.length)
+    if (rest.trim() === '') {
+      return false
+    }
+    spares.add(spare)
+    return spare > 0 && spare + columns(leadingSpace(rest), columns(held)) >= 4
+  })
+  if (tabbed || spares.size > 1) {
     return null
   }
-  return { first, lines, cut: markers.map((held) => held.length), prefix: `${marker.trimEnd()} ` }
+  // New lines lose what the others lose, so a tab after the marker stays.
+  const prefix = columns(marker) > marker.length ? marker : `${marker.trimEnd()} `
+  return { first, lines, cut: markers.map((held) => held.length), prefix }
 }
 
 /** Whether unmarked lines above the quote's first marked line go on with a quote further up: a
