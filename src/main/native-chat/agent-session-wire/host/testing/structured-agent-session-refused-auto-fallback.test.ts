@@ -14,6 +14,7 @@ import { AgentSessionStartFailure } from '../../startup/structured-agent-session
 import { AgentCliInstallationError } from '../../../agent-launch/agent-cli-installation-error'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { acpAutoVersionFallbackAllowed } from '../../../../acp/launch/acp-launch-registry'
 
 const WORKER = 'session-worker'
 
@@ -31,8 +32,7 @@ async function workerCreatedInAuto(): Promise<QueuedMessageTestRig> {
     linksOnOpen: true,
     hostDeps: {
       autoFallsBackToAsk: (sessionId) => sessionId === WORKER,
-      // Copilot's Auto needs 1.0.119; any of its modes needs 1.0.88.
-      autoMinimumVersion: (agent) => (agent === 'copilot' ? '1.0.119' : undefined)
+      autoVersionFallback: acpAutoVersionFallbackAllowed
     }
   })
   rig = current
@@ -80,12 +80,14 @@ function deliveries(current: QueuedMessageTestRig, text: string): number {
 
 /** The refused message comes back to the person instead of reaching the agent. */
 async function returnedToThePerson(current: QueuedMessageTestRig, text: string): Promise<void> {
-  expect(await sendToWorker(current, text).result).toMatchObject({ ok: true })
+  const { id, result } = sendToWorker(current, text)
+  expect(await result).toMatchObject({ ok: true })
   await eventually(async () => {
     const page = await current.host.history({ sessionId: WORKER, direction: 'tail' })
-    expect(page.ok && page.page.queuedMessages?.some((card) => card.state === 'returned')).toBe(
-      true
-    )
+    expect(
+      page.ok &&
+        page.page.queuedMessages?.some((card) => card.messageId === id && card.state === 'returned')
+    ).toBe(true)
   })
   expect(deliveries(current, text)).toBe(0)
 }
@@ -144,6 +146,13 @@ it('starts a worker in Ask only when its CLI predates the version that offers Au
     AgentCliInstallationError.tooOld('copilot', { version: '1.0.87', minimumVersion: '1.0.88' })
   )
   await returnedToThePerson(current, 'before updating')
+  expect(current.store.getRecord(WORKER)?.permissionMode).toBe('auto')
+
+  // Handshake version below the 1.0.88 launch floor reporting Auto's 1.0.119 gate must still fail.
+  current.failNextStart(
+    AgentCliInstallationError.tooOld('copilot', { version: '1.0.87', minimumVersion: '1.0.119' })
+  )
+  await returnedToThePerson(current, 'below launch floor')
   expect(current.store.getRecord(WORKER)?.permissionMode).toBe('auto')
 
   // As Copilot's launch check does for Auto below 1.0.119, before anything spawns.

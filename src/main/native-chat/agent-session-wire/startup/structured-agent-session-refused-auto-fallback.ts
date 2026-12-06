@@ -10,7 +10,7 @@ import type {
 import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 
-type AutoMinimumVersion = StructuredAgentSessionHostDeps['autoMinimumVersion']
+type AutoVersionFallback = StructuredAgentSessionHostDeps['autoVersionFallback']
 
 const fellBackToAsk = new WeakSet<StructuredAgentSessionHostSession>()
 
@@ -21,10 +21,10 @@ export function firstStartFellBackToAsk(
   return session !== null && fellBackToAsk.has(session)
 }
 
-/** The session omits Auto, or the CLI predates the version its Auto needs, not its launch minimum. */
+/** The session omits Auto, or the CLI meets its launch floor and predates only Auto's version gate. */
 function refusalRefusesAuto(
   refusal: Pick<AgentSessionWireRefusal, 'code' | 'details'> | undefined,
-  autoMinimumVersion: AutoMinimumVersion
+  autoVersionFallback: AutoVersionFallback
 ): boolean {
   if (refusal?.code !== 'agent_session_operation_invalid') {
     return false
@@ -36,22 +36,26 @@ function refusalRefusesAuto(
   const installation = details?.reason === 'attachFailed' ? details.agentInstallation : undefined
   return (
     installation !== undefined &&
-    installation.minimumVersion === autoMinimumVersion?.(installation.agent)
+    autoVersionFallback?.(
+      installation.agent,
+      installation.installedVersion,
+      installation.minimumVersion
+    ) === true
   )
 }
 
 /** A pre-spawn CLI check refuses the acquisition; agy's handshake fails the opened child. */
 function outcomeRefusedAuto(
   result: StructuredAgentSessionResumeOutcome,
-  autoMinimumVersion: AutoMinimumVersion
+  autoVersionFallback: AutoVersionFallback
 ): boolean {
   if (result.ok || result.aborted || result.expired) {
     return false
   }
   return (
-    refusalRefusesAuto(result.refusal, autoMinimumVersion) ||
+    refusalRefusesAuto(result.refusal, autoVersionFallback) ||
     result.failure?.kind === 'autoPermissionUnavailable' ||
-    refusalRefusesAuto(result.failure?.refusal, autoMinimumVersion)
+    refusalRefusesAuto(result.failure?.refusal, autoVersionFallback)
   )
 }
 
@@ -76,7 +80,7 @@ export async function fallBackFromRefusedAuto(
   opened: StructuredAgentSessionProviderChildIdentity | null
 ): Promise<boolean> {
   if (
-    !outcomeRefusedAuto(result, context.deps.autoMinimumVersion) ||
+    !outcomeRefusedAuto(result, context.deps.autoVersionFallback) ||
     !firstStartInAuto(context.deps.store.getRecord(sessionId)) ||
     !context.deps.autoFallsBackToAsk?.(sessionId)
   ) {

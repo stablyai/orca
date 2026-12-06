@@ -112,8 +112,10 @@ export function registerStructuredAgentSessionStart(
           break
         }
         attempts.abandon(sessionId, attemptId)
-        await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
-        throwIfSignalAborted(acquire.signal)
+        if (!fellBack) {
+          await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
+          throwIfSignalAborted(acquire.signal)
+        }
         attemptId = randomUUID()
         handle = attempts.begin(sessionId, attemptId, registeredAt)
         register()

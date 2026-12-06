@@ -130,8 +130,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
   /** See `StructuredAgentSessionHostDeps.autoFallsBackToAsk`. */
   autoFallsBackToAsk?: StructuredAgentSessionHostDeps['autoFallsBackToAsk']
-  /** See `StructuredAgentSessionHostDeps.autoMinimumVersion`. */
-  autoMinimumVersion?: StructuredAgentSessionHostDeps['autoMinimumVersion']
+  /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
+  autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   resolveCodexAccountKind?: (home: string) => AgentSessionAccountKind | undefined

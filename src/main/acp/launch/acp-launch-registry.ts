@@ -6,6 +6,7 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
   OPENCODE_MODEL_LISTING_ARGS,
@@ -200,4 +201,19 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
+}
+
+/** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
+export function acpAutoVersionFallbackAllowed(
+  agent: string,
+  installed: string,
+  minimum: string
+): boolean {
+  const spec = acpLaunchSpecFor(agent)
+  const autoMinimum = spec?.permissionModeConfig?.minimumVersion
+  if (!autoMinimum || minimum !== autoMinimum) {
+    return false
+  }
+  const launchMinimum = agentCliMinimumVersion(installed, spec.minimumVersions ?? [])
+  return launchMinimum === null || compareAppVersions(installed, launchMinimum) >= 0
 }
