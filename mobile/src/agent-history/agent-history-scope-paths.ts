@@ -10,6 +10,9 @@ import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 type ScopeWorktree = Pick<Worktree, 'worktreeId' | 'path' | 'repoId' | 'priorWorktreeIds'>
 
+/** History's scopes on the phone: the host's three, plus Bookmarks, which lists bookmarked sessions from every project. */
+export type MobileAgentHistoryScope = AiVaultScope | 'bookmarks'
+
 /** The host's project setups a Project scope reads; empty on hosts that don't list them. */
 export type MobileAiVaultProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'>
 
@@ -36,12 +39,19 @@ export function deriveMobileAiVaultScopePaths(
   )
 }
 
-/** The scope sent to the host: capped because older hosts reject oversized scopePaths; All keeps the recency scan. */
+/**
+ * The scope sent to the host: capped because older hosts reject oversized scopePaths; All keeps the
+ * recency scan, and Bookmarks scans only the bookmarked folders when they cover every bookmark.
+ */
 export function mobileAiVaultScanScopeArgs(
-  scope: AiVaultScope,
-  scopePaths: readonly string[]
+  scope: MobileAgentHistoryScope,
+  scopePaths: readonly string[],
+  bookmarksScopeOnly = false
 ): Pick<AiVaultListArgs, 'scopePaths' | 'scopeOnly'> {
-  return boundedAiVaultScopeArgs(scopePaths, scope !== 'all')
+  return boundedAiVaultScopeArgs(
+    scopePaths,
+    scope === 'bookmarks' ? bookmarksScopeOnly : scope !== 'all'
+  )
 }
 
 function toScopePathWorktree(worktree: ScopeWorktree) {
@@ -51,4 +61,16 @@ function toScopePathWorktree(worktree: ScopeWorktree) {
     repoId: worktree.repoId,
     priorWorktreeIds: worktree.priorWorktreeIds
   }
+}
+
+/** One history query's input: the scope, plus the Bookmarks scope's folders and scan mode. */
+export type HistoryInput = {
+  scope: MobileAgentHistoryScope
+  bookmarkFolders: string | null
+  bookmarksScopeOnly: boolean
+}
+
+/** One query's identity: a Bookmarks read of other folders is another query. */
+export function historyInputKey(input: HistoryInput): string {
+  return JSON.stringify([input.scope, input.bookmarkFolders, input.bookmarksScopeOnly])
 }

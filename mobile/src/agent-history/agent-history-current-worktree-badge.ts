@@ -1,6 +1,6 @@
-import type { AiVaultScope } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { MobileAgentHistoryScope } from './agent-history-scope-paths'
 
-export function shouldShowMobileCurrentWorktreeBadge(scope: AiVaultScope): boolean {
-  // Only Project/All mix sibling worktrees; Workspace already means current worktree.
+export function shouldShowMobileCurrentWorktreeBadge(scope: MobileAgentHistoryScope): boolean {
+  // Only Project/All/Bookmarks mix sibling worktrees; Workspace already means current worktree.
   return scope !== 'workspace'
 }

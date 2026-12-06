@@ -7,7 +7,6 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
@@ -18,7 +17,11 @@ import {
 } from './ai-vault-resume-pick'
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { getActiveStickyHeaderIndexForScroll } from '../../../sidebar/worktree-list/viewport/virtual-rows'
-import { EmptyState, SessionLoadingState } from './AiVaultSessionListStates'
+import {
+  BookmarkListStates,
+  SessionListStates,
+  type AiVaultBookmarkListSummary
+} from './AiVaultSessionListStates'
 import type { AiVaultSessionListGroup } from './ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import type {
@@ -66,6 +69,7 @@ export function AiVaultSessionVirtualList({
   noAgentsSelected,
   error,
   vaultScope,
+  bookmarks,
   buildResumeStartup,
   getOriginalPaneTarget,
   isStructuredSessionOpen,
@@ -110,6 +114,8 @@ export function AiVaultSessionVirtualList({
   noAgentsSelected: boolean
   error: string | null
   vaultScope: AiVaultScope
+  /** Set in the Bookmarks scope: how many sessions are bookmarked, found or not, and whether the host keeps them. */
+  bookmarks?: AiVaultBookmarkListSummary
   buildResumeStartup: (session: AiVaultSession, worktreeId?: string | null) => AiVaultResumeStartup
   getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
@@ -143,7 +149,6 @@ export function AiVaultSessionVirtualList({
   /** Set in `/resume`: picking a row resumes it in that chat, and rows offer no other action. */
   resumeHere?: AiVaultResumeHere
 }): React.JSX.Element {
-  const t = useTranslate()
   const listScrollRef = useRef<HTMLDivElement>(null)
   const stickyRangeStartIndexRef = useRef(0)
   const activeStickyHeaderIndexRef = useRef<number | null>(null)
@@ -330,35 +335,26 @@ export function AiVaultSessionVirtualList({
         ref={listScrollRef}
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-sleek"
       >
-        {(loading && sessionsCount === 0) ||
-        (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
-          <SessionLoadingState showLabel={!scanProgressShown} />
-        ) : null}
-
-        {!loading && sessionsCount === 0 && !error ? (
-          <EmptyState
-            title={t(
-              'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
-              'No agent sessions found'
-            )}
+        {bookmarks === undefined ? (
+          <SessionListStates
+            loading={loading}
+            scopePending={scopePending}
+            sessionsCount={sessionsCount}
+            filteredSessionsCount={filteredSessionsCount}
+            noAgentsSelected={noAgentsSelected}
+            error={error}
+            showScanLabel={!scanProgressShown}
           />
-        ) : null}
-
-        {sessionsCount > 0 && filteredSessionsCount === 0 && (!scopePending || noAgentsSelected) ? (
-          <EmptyState
-            title={
-              noAgentsSelected
-                ? t(
-                    'auto.components.right.sidebar.AiVaultPanel.noAgentsSelected',
-                    'No agents selected'
-                  )
-                : t(
-                    'auto.components.right.sidebar.AiVaultPanel.noSessionsMatchFilters',
-                    'No sessions match the current filters'
-                  )
-            }
+        ) : (
+          <BookmarkListStates
+            bookmarks={bookmarks}
+            listed={filteredSessionsCount > 0}
+            loading={loading || scopePending}
+            filtered={noAgentsSelected || query.trim() !== '' || bookmarks.found > 0}
+            error={error}
+            showScanLabel={!scanProgressShown}
           />
-        ) : null}
+        )}
 
         {vaultRows.length > 0 ? (
           <div

@@ -2,6 +2,7 @@ import type React from 'react'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   ArchiveRestore,
+  Bookmark,
   ChevronRight,
   FolderOpen,
   ListFilter,
@@ -26,9 +27,9 @@ import { cn } from '@/lib/class-names'
 import {
   AI_VAULT_AGENTS,
   type AiVaultAgent,
-  type AiVaultGroup,
-  type AiVaultScope
+  type AiVaultGroup
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultPanelScope } from '../scope/ai-vault-scope-state'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import '../session-list/ai-vault-session-filters'
 import {
@@ -88,10 +89,10 @@ export function VaultScopeSwitch({
   projectAvailable,
   onScopeChange
 }: {
-  scope: AiVaultScope
+  scope: AiVaultPanelScope
   workspaceAvailable: boolean
   projectAvailable: boolean
-  onScopeChange: (scope: AiVaultScope) => void
+  onScopeChange: (scope: AiVaultPanelScope) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const workspaceLabel = t(
@@ -103,13 +104,22 @@ export function VaultScopeSwitch({
     'Project'
   )
   const allLabel = t('auto.components.right.sidebar.AiVaultPanelControls.allScope', 'All')
+  const bookmarksLabel = t(
+    'auto.components.right.sidebar.AiVaultPanelControls.bookmarksScope',
+    'Bookmarks'
+  )
 
   return (
     <ToggleGroup
       type="single"
       value={scope}
       onValueChange={(value) => {
-        if (value === 'workspace' || value === 'project' || value === 'all') {
+        if (
+          value === 'workspace' ||
+          value === 'project' ||
+          value === 'all' ||
+          value === 'bookmarks'
+        ) {
           onScopeChange(value)
         }
       }}
@@ -130,10 +140,15 @@ export function VaultScopeSwitch({
                     'auto.components.right.sidebar.AiVaultPanelControls.currentProjectLower',
                     'current project'
                   )
-                : t(
-                    'auto.components.right.sidebar.AiVaultPanelControls.allSessionsLower',
-                    'all sessions'
-                  )
+                : scope === 'bookmarks'
+                  ? t(
+                      'auto.components.right.sidebar.AiVaultPanelControls.bookmarkedSessionsLower',
+                      'bookmarked sessions'
+                    )
+                  : t(
+                      'auto.components.right.sidebar.AiVaultPanelControls.allSessionsLower',
+                      'all sessions'
+                    )
         }
       )}
     >
@@ -155,6 +170,15 @@ export function VaultScopeSwitch({
       </ToggleGroupItem>
       <ToggleGroupItem value="all" className={VAULT_SCOPE_TOGGLE_ITEM_CLASS} title={allLabel}>
         <span className="min-w-0 truncate">{allLabel}</span>
+      </ToggleGroupItem>
+      {/* Why: an icon-only segment keeps the three text scopes from truncating in a narrow sidebar. */}
+      <ToggleGroupItem
+        value="bookmarks"
+        className={cn(VAULT_SCOPE_TOGGLE_ITEM_CLASS, 'flex-none basis-auto')}
+        title={bookmarksLabel}
+        aria-label={bookmarksLabel}
+      >
+        <Bookmark className={cn('size-3', scope === 'bookmarks' && 'fill-current')} />
       </ToggleGroupItem>
     </ToggleGroup>
   )

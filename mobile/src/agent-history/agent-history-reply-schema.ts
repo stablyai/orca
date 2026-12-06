@@ -32,3 +32,6 @@ export const aiVaultSessionHandoffPromptSchema = z.looseObject({
   focused: salvagedOptional('focused', z.string()),
   full: salvagedOptional('full', z.string())
 })
+
+// Rows stay opaque: the shared normalizer drops unreadable ones, so a newer desktop's fields never reject the list.
+export const agentHistoryBookmarksSchema = z.looseObject({ bookmarks: z.array(z.unknown()) })

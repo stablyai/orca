@@ -575,7 +575,8 @@
       "showDetails": "Show details",
       "loading": "Loading agent sessions…",
       "showAllAgents": "Show all agents",
-      "needsNewerOrca": "Agent history needs a newer version."
+      "needsNewerOrca": "Agent history needs a newer version.",
+      "bookmarks": "Bookmarks"
     },
     "resumeTarget": {
       "runtimeUnavailable": "Resume from history is not available in runtime-hosted workspaces.",
@@ -630,6 +631,23 @@
       "noContext": "No session context is available to continue in a new session.",
       "launchFailed": "Could not start a new session.",
       "promptCopied": "Prompt copied. Open the agent to paste it."
+    },
+    "bookmarks": {
+      "bookmarked": "Bookmarked",
+      "emptyTitle": "No bookmarked sessions",
+      "notFoundTitle": "Bookmarked sessions not found",
+      "emptyMessage": "Long-press a session and tap Bookmark to keep it here.",
+      "notFoundMessage": "They may be on a computer that is offline, or deleted.",
+      "remove": "Remove bookmark",
+      "add": "Bookmark",
+      "removeFailed": "Couldn't remove this bookmark.",
+      "addFailed": "Couldn't bookmark this session.",
+      "unavailable": "Bookmarks are unavailable",
+      "limitReached": "You have reached the bookmark limit. Remove a bookmark to add another.",
+      "loadFailedTitle": "Couldn't load bookmarks",
+      "loadFailedMessage": "Check the connection to your computer, then try again.",
+      "retry": "Try again",
+      "loading": "Loading bookmarks…"
     }
   },
   "diagnostics": {

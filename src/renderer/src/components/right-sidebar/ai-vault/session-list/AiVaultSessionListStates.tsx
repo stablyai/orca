@@ -1,5 +1,16 @@
-import { ArchiveRestore, LoaderCircle } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArchiveRestore, Bookmark, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AiVaultBookmarkStatus } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmark-store'
+
+export type AiVaultBookmarkListSummary = {
+  count: number
+  status: AiVaultBookmarkStatus
+  /** Bookmarked sessions the scan found, before the search and filters narrow them. */
+  found: number
+  retry: () => void
+}
 
 export function SessionLoadingState({
   showLabel = true
@@ -36,11 +47,167 @@ export function SessionLoadingState({
   )
 }
 
-export function EmptyState({ title }: { title: string }): React.JSX.Element {
+export function EmptyState({
+  title,
+  description,
+  icon: Icon = ArchiveRestore,
+  action
+}: {
+  title: string
+  description?: string
+  icon?: LucideIcon
+  action?: ReactNode
+}): React.JSX.Element {
   return (
     <div className="flex h-full flex-col items-center justify-center px-4 text-center text-muted-foreground">
-      <ArchiveRestore className="mb-3 size-7 opacity-50" />
+      <Icon className="mb-3 size-7 opacity-50" />
       <p className="text-sm font-medium">{title}</p>
+      {description ? <p className="mt-1 max-w-56 text-xs">{description}</p> : null}
+      {action ? <div className="mt-3">{action}</div> : null}
     </div>
+  )
+}
+
+/** What the list shows before or instead of rows. */
+export function SessionListStates({
+  loading,
+  scopePending,
+  sessionsCount,
+  filteredSessionsCount,
+  noAgentsSelected,
+  error,
+  showScanLabel
+}: {
+  loading: boolean
+  scopePending: boolean
+  sessionsCount: number
+  filteredSessionsCount: number
+  noAgentsSelected: boolean
+  error: string | null
+  showScanLabel: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {(loading && sessionsCount === 0) ||
+      (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
+        <SessionLoadingState showLabel={showScanLabel} />
+      ) : null}
+
+      {!loading && sessionsCount === 0 && !error ? (
+        <EmptyState
+          title={t(
+            'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
+            'No agent sessions found'
+          )}
+        />
+      ) : null}
+
+      {sessionsCount > 0 && filteredSessionsCount === 0 && (!scopePending || noAgentsSelected) ? (
+        <EmptyState
+          title={
+            noAgentsSelected
+              ? t(
+                  'auto.components.right.sidebar.AiVaultPanel.noAgentsSelected',
+                  'No agents selected'
+                )
+              : t(
+                  'auto.components.right.sidebar.AiVaultPanel.noSessionsMatchFilters',
+                  'No sessions match the current filters'
+                )
+          }
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** The Bookmarks scope's own empty states: it teaches bookmarking before there is anything to find. */
+export function BookmarkListStates({
+  bookmarks,
+  listed,
+  loading,
+  filtered,
+  error,
+  showScanLabel
+}: {
+  bookmarks: AiVaultBookmarkListSummary
+  listed: boolean
+  loading: boolean
+  /** A search, the agent filter or another view filter hides the bookmarked sessions found. */
+  filtered: boolean
+  error: string | null
+  showScanLabel: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (bookmarks.status === 'unavailable') {
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title={t('aiVault.bookmarks.unavailableTitle', 'Bookmarks need a newer host')}
+        description={t(
+          'aiVault.bookmarks.unavailableDescription',
+          'Update Orca on the computer this client is paired with to bookmark sessions.'
+        )}
+      />
+    )
+  }
+  if (bookmarks.status === 'error') {
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title={t('aiVault.bookmarks.loadFailedTitle', "Couldn't load bookmarks")}
+        description={t(
+          'aiVault.bookmarks.loadFailedDescription',
+          'Check the connection to this host, then try again.'
+        )}
+        action={
+          <Button size="xs" variant="outline" onClick={bookmarks.retry}>
+            {t('aiVault.bookmarks.retry', 'Try again')}
+          </Button>
+        }
+      />
+    )
+  }
+  if (bookmarks.status !== 'ready') {
+    return <SessionLoadingState showLabel={false} />
+  }
+  if (bookmarks.count === 0) {
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title={t('aiVault.bookmarks.emptyTitle', 'No bookmarked sessions')}
+        description={t(
+          'aiVault.bookmarks.emptyDescription',
+          'Hover a session and click its bookmark to keep it here.'
+        )}
+      />
+    )
+  }
+  if (listed || error) {
+    return null
+  }
+  if (loading) {
+    return <SessionLoadingState showLabel={showScanLabel} />
+  }
+  if (filtered) {
+    return (
+      <EmptyState
+        title={t(
+          'auto.components.right.sidebar.AiVaultPanel.noSessionsMatchFilters',
+          'No sessions match the current filters'
+        )}
+      />
+    )
+  }
+  return (
+    <EmptyState
+      icon={Bookmark}
+      title={t('aiVault.bookmarks.notFoundTitle', 'Bookmarked sessions not found')}
+      description={t(
+        'aiVault.bookmarks.notFoundDescription',
+        'They may be on a host that is offline or filtered out, or deleted.'
+      )}
+    />
   )
 }

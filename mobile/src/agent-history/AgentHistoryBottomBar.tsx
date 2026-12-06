@@ -12,14 +12,14 @@ import {
   AI_VAULT_AGENTS,
   aiVaultAgentLabel,
   type AiVaultAgent,
-  type AiVaultScope,
   type AiVaultSession,
   type AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { MobileAgentHistoryScope } from './agent-history-scope-paths'
 
 // Desktop History's defaults: this workspace, every agent, most recently updated first.
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'
-const AGENT_HISTORY_DEFAULT_SCOPE: AiVaultScope = 'workspace'
+export const AGENT_HISTORY_DEFAULT_SCOPE: MobileAgentHistoryScope = 'workspace'
 
 export function agentHistoryShowsEveryAgent(agents: readonly AiVaultAgent[]): boolean {
   return AI_VAULT_AGENTS.every((agent) => agents.includes(agent))
@@ -27,10 +27,12 @@ export function agentHistoryShowsEveryAgent(agents: readonly AiVaultAgent[]): bo
 
 type FilterProps = {
   sessions: readonly AiVaultSession[]
-  scope: AiVaultScope
+  scope: MobileAgentHistoryScope
+  /** The paired desktop keeps bookmarks; an older one offers no Bookmarks scope. */
+  bookmarksAvailable: boolean
   agents: readonly AiVaultAgent[]
   sort: AiVaultSort
-  onScopeChange: (scope: AiVaultScope) => void
+  onScopeChange: (scope: MobileAgentHistoryScope) => void
   onAgentsChange: (agents: readonly AiVaultAgent[]) => void
   onSortChange: (sort: AiVaultSort) => void
 }
@@ -95,17 +97,29 @@ function AgentHistoryFilterSheet({
   onClose,
   ...filters
 }: FilterProps & { visible: boolean; onClose: () => void }) {
-  const { sessions, scope, agents, sort, onScopeChange, onAgentsChange, onSortChange } = filters
+  const {
+    sessions,
+    scope,
+    bookmarksAvailable,
+    agents,
+    sort,
+    onScopeChange,
+    onAgentsChange,
+    onSortChange
+  } = filters
   const t = useMobileTranslation()
   // Only agents with history here: desktop's full list is two dozen rows, most of them empty.
   const listedAgents = useMemo(() => {
     const present = new Set<AiVaultAgent>(sessions.map((session) => session.agent))
     return AI_VAULT_AGENTS.filter((agent) => present.has(agent) || !agents.includes(agent))
   }, [sessions, agents])
-  const scopeOptions: { value: AiVaultScope; label: string }[] = [
+  const scopeOptions: { value: MobileAgentHistoryScope; label: string }[] = [
     { value: 'workspace', label: t('agentHistory.panel.workspace', 'Workspace') },
     { value: 'project', label: t('agentHistory.panel.project', 'Project') },
-    { value: 'all', label: t('agentHistory.panel.all', 'All') }
+    { value: 'all', label: t('agentHistory.panel.all', 'All') },
+    ...(bookmarksAvailable
+      ? [{ value: 'bookmarks' as const, label: t('agentHistory.panel.bookmarks', 'Bookmarks') }]
+      : [])
   ]
   const sortOptions: { value: AiVaultSort; label: string }[] = [
     { value: 'updated', label: t('agentHistory.viewControls.lastUpdated', 'Last updated') },
