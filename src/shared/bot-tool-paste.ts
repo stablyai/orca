@@ -96,7 +96,7 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   })
 }
 
-/** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
+/** A `$NAME` or `${...}` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
 function expandsVariable(line: string, backslashEscapes: boolean): boolean {
   let quote: "'" | '"' | null = null
   for (let index = 0; index < line.length; index++) {
@@ -116,14 +116,14 @@ function expandsVariable(line: string, backslashEscapes: boolean): boolean {
     if (quote === '"') {
       if (char === '"') {
         quote = null
-      } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+      } else if (char === '$' && /[A-Za-z_{]/.test(line[index + 1] ?? '')) {
         return true
       }
       continue
     }
     if (char === "'" || char === '"') {
       quote = char
-    } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+    } else if (char === '$' && /[A-Za-z_{]/.test(line[index + 1] ?? '')) {
       return true
     }
   }

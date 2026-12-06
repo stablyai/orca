@@ -13,6 +13,14 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const HEADER_LINE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+:/
 const URL_LIKE = /^https?:\/\//i
 
+function splitLongFlag(token: string): [string, string | undefined] {
+  if (!token.startsWith('--')) {
+    return [token, undefined]
+  }
+  const eq = token.indexOf('=')
+  return eq === -1 ? [token, undefined] : [token.slice(0, eq), token.slice(eq + 1)]
+}
+
 /** The `mcp add` words a pasted line starts with, or null when it is no such line. */
 export function mcpAddCommandKind(
   tokens: readonly string[]
@@ -75,13 +83,10 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       index += 1
       continue
     }
-    const [flag, inline] =
-      token.startsWith('--') && token.includes('=')
-        ? [token.slice(0, token.indexOf('=')), token.slice(token.indexOf('=') + 1)]
-        : [token, undefined]
+    const [flag, inline] = splitLongFlag(token)
     const value = (): string => {
       const next = inline ?? tokens[index + 1]
-      if (next === undefined) {
+      if (next === undefined || next === '') {
         throw new McpAddCommandError('invalid')
       }
       index += inline === undefined ? 2 : 1
@@ -165,15 +170,34 @@ function parseClaudeAddJson(tokens: readonly string[]): AgentMcpConfigEntry {
   const positional: string[] = []
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!
-    if (token === '-s' || token === '--scope') {
-      if (index + 1 >= tokens.length) {
-        throw new McpAddCommandError('invalid')
-      }
-      index += 1
-    } else if (token === '--client-secret' || token.startsWith('--client-secret=')) {
-      throw new McpAddCommandError('unsupported')
-    } else if (!token.startsWith('--scope=')) {
+    if (token === '--') {
+      positional.push(...tokens.slice(index + 1))
+      break
+    }
+    if (!token.startsWith('-')) {
       positional.push(token)
+      continue
+    }
+    const [flag, inline] = splitLongFlag(token)
+    switch (flag) {
+      case '-s':
+      case '--scope': {
+        const next = inline ?? tokens[index + 1]
+        if (next === undefined || next === '') {
+          throw new McpAddCommandError('invalid')
+        }
+        if (inline === undefined) {
+          index += 1
+        }
+        break
+      }
+      case '--client-id':
+      case '--client-secret':
+      case '--callback-port':
+        // A pre-registered OAuth client of the agent's own; Orca signs in with its own client.
+        throw new McpAddCommandError('unsupported')
+      default:
+        throw new McpAddCommandError('invalid')
     }
   }
   const [name, json, ...rest] = positional
@@ -209,17 +233,14 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
         ...(Object.keys(env).length > 0 ? { env } : {})
       })
     }
-    const [flag, inline] =
-      token.includes('=') && token.startsWith('--')
-        ? [token.slice(0, token.indexOf('=')), token.slice(token.indexOf('=') + 1)]
-        : [token, undefined]
+    const [flag, inline] = splitLongFlag(token)
     const value = (): string | undefined => inline ?? tokens[++index]
     if (flag === '--env') {
       const [key, item] = assignment(value())
       env[key] = item
     } else if (flag === '--url') {
       const next = value()
-      if (next === undefined) {
+      if (next === undefined || next === '') {
         throw new McpAddCommandError('invalid')
       }
       url = next
