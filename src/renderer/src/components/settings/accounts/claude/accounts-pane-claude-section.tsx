@@ -15,6 +15,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
+import { ClaudeUsageLimitSwitchSetting } from './claude-usage-limit-switch-setting'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import {
   canOfferClaudeSignInLink,
@@ -312,6 +313,13 @@ export function renderClaudeAccountsSection(
             value={settings.claudeAccountSwitchRunningSessions}
             onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
           />
+        )}
+        {/* Why two host accounts: the switch only moves between accounts on this computer. */}
+        {isRemoteAccountScope ||
+        claudeAccounts.accounts.filter(
+          (account) => (account.managedAuthRuntime ?? 'host') === 'host'
+        ).length < 2 ? null : (
+          <ClaudeUsageLimitSwitchSetting settings={settings} updateSettings={updateSettings} />
         )}
       </SettingsGroup>
     </div>
