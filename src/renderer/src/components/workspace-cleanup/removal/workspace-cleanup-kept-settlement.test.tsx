@@ -446,15 +446,15 @@ describe('workspace cleanup kept replacement folder settlement', () => {
   it('clears a kept row Browse deleting phase immediately while sibling rows are still running', async () => {
     const keptRow = makeCandidate({
       executionHostId: 'local',
-      worktreeId: 'repo-1::/repo/kept-fast',
+      worktreeId: 'repo-1::/repo/kept-fast-first',
       displayName: 'feat/kept-fast',
-      path: '/repo/kept-fast'
+      path: '/repo/kept-fast-first'
     })
     const siblingRow = makeCandidate({
       executionHostId: 'local',
-      worktreeId: 'repo-1::/repo/sibling-slow',
+      worktreeId: 'repo-1::/repo/sibling',
       displayName: 'feat/sibling-slow',
-      path: '/repo/sibling-slow'
+      path: '/repo/sibling'
     })
     const keptIdentity = getWorkspaceCleanupCandidateIdentity(keptRow)
     const siblingIdentity = getWorkspaceCleanupCandidateIdentity(siblingRow)
