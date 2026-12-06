@@ -88,9 +88,10 @@ export type WorkspaceCleanupGitEvidenceParts = {
   readRefs: (local: WorkspaceCleanupLocalGitEvidence) => Promise<WorkspaceCleanupRefGitEvidence>
 }
 
+/** `'deferred'`: a budgeted pass left this row's read for later, so it has no evidence yet. */
 export type WorkspaceCleanupGitEvidenceReader = (
   parts: WorkspaceCleanupGitEvidenceParts
-) => Promise<WorkspaceCleanupGitEvidenceHalves | null>
+) => Promise<WorkspaceCleanupGitEvidenceHalves | 'deferred' | null>
 
 async function readBothHalves(
   parts: WorkspaceCleanupGitEvidenceParts
@@ -138,6 +139,10 @@ async function readGitEvidence(
     readRefs: (local) =>
       readRefGitEvidence(worktree, repo, prCache, repoRefs, local, signal, coordinatorBranch)
   })
+  if (halves === 'deferred') {
+    // Unread is not an error: absent evidence keeps the workspace without blaming Git.
+    return createEmptyWorkspaceCleanupGitEvidence()
+  }
   return halves ? combineGitEvidence(halves) : gitStatusErrorEvidence()
 }
 
