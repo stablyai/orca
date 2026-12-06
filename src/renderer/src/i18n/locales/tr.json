@@ -31865,5 +31865,10 @@
     "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
     "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
     "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
+    }
   }
 }
