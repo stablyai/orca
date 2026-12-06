@@ -71,6 +71,11 @@ export type ProviderRelaySpawnSpec = {
    */
   appVersion?: string
   entryPath?: string
+  /**
+   * The chat runs one agent at a time: the daemon answers `refused: 'chat-running'` while another
+   * relay of the chat is still running or starting. Older daemons ignore it and spawn as before.
+   */
+  exclusive?: true
 }
 
 export type ProviderRelayRequest =
@@ -207,7 +212,8 @@ export type ProviderRelaySpawnResult =
       releaseUsersRecorded?: true
     }
   | { spawnError: { code: string; message: string } }
-  | { refused: 'stale-bundle' | 'unavailable' }
+  /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
+  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
