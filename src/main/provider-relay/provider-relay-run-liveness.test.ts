@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
@@ -112,9 +114,46 @@ async function loadFreshModules(client: DaemonClient) {
   return { relays, inventory, ownership }
 }
 
+async function deadPid(): Promise<number> {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+  await once(child, 'exit')
+  return child.pid!
+}
+
 describe('targeted provider relay liveness lookup', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('ends a kept relay when the daemon still lists it but its agent PID is gone', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const dead = await deadPid()
+    const instance = 'daemon-stale-kept'
+    const client = makeFakeClient({
+      instance,
+      startedAtMs,
+      onRelayList: () => ({
+        daemonInstance: instance,
+        relays: [makeRelay('r-stale', 'chat-stale', { pid: dead })],
+        listsChats: true,
+        closesFinishedRelays: true
+      })
+    })
+    const { relays, ownership } = await loadFreshModules(client)
+    const stopTracking = ownership.trackManagedProviderRelayOwnership()
+    try {
+      const record = makeRecord('chat-stale', instance, 'r-stale', startedAtMs)
+      record.lastRunPlacement.agent = {
+        hostId: record.lastRunPlacement.agent.hostId,
+        pid: dead,
+        processStartTimeMs: 1,
+        spawnToken: 'stale-agent-token'
+      }
+
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+    } finally {
+      stopTracking()
+    }
   })
 
   it('sends targeted relayIds, settles absent same-start relays, rejects mismatched daemonInstance, recovers from lost replies, and reuses in-flight/fresh full listings', async () => {
