@@ -64,23 +64,16 @@ const focusAfterRail = (rail: Element) => {
   return false
 }
 
-/** Rail rows and padding and a footer row, in px, and the tallest model list cap (composer: search + 233px list). */
-const RAIL_ROW_HEIGHT = 30
-const RAIL_PADDING = 8
-const RAIL_DIVIDER_HEIGHT = 9
+/** The tallest model list cap (search + ~224–233px list) and a footer row, in px. */
 const LIST_CAP_HEIGHT = '17rem'
 export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
 
 /**
- * The picker body's one height for every agent and state (full list, short list, loading, errors):
- * the whole rail, or the list cap if taller, plus room for the rows under it.
+ * The picker body's one bounded height for every agent and state (full list, short list, loading,
+ * errors): the list cap plus room for the rows around the rail. Extra agents scroll inside the rail.
  */
-export function agentPickerBodyHeight(agents: number, blankTerminal: boolean, footerPx: number) {
-  const rail =
-    (agents + (blankTerminal ? 1 : 0)) * RAIL_ROW_HEIGHT +
-    RAIL_PADDING +
-    (blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
-  return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
+export function agentPickerBodyHeight(footerPx: number) {
+  return `calc(${LIST_CAP_HEIGHT} + ${footerPx}px)`
 }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })

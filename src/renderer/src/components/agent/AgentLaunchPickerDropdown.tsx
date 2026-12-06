@@ -133,6 +133,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
             ?.focus()
       : undefined
   }
+  const hasPermissions = entries.some((entry) => Boolean(entry.keptSetup?.permissions))
+  const hasOpenAs = !props.selectAgentOnTab && entries.some((entry) => !entry.textGeneration)
   return (
     <div
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
@@ -140,10 +142,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
       style={{
         height: agentPickerBodyHeight(
-          entries.length,
-          Boolean(blankTerminal),
           AGENT_PICKER_FOOTER_ROW_HEIGHT *
-            (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
+            ((hasPermissions ? 2 : 1) + (hasOpenAs ? 1.25 : 0) + (props.choices?.length ?? 0))
         )
       }}
       data-agent-launch-picker="true"
