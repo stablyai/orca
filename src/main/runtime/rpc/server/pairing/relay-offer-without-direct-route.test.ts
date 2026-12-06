@@ -77,6 +77,55 @@ describe('a Relay offer with no direct route', () => {
       })
       // Nothing was advertised, so nothing was exposed: still loopback only.
       expect(new URL(server.getWebSocketEndpoint()!).hostname).toBe('127.0.0.1')
+
+      // The phone is stored as Relay-only and connects: the next launch still binds loopback.
+      const registry = server.getDeviceRegistry()!
+      const [phone] = registry.listPendingDevices('mobile')
+      expect(phone?.pairingReach).toBe('relay')
+      registry.updateLastSeen(phone!.deviceId)
+      await server.stop()
+      const restarted = new OrcaRuntimeRpcServer({
+        runtime: new OrcaRuntimeService(),
+        userDataPath,
+        enableWebSocket: true,
+        wsPort: 0
+      })
+      await restarted.start()
+      try {
+        expect(restarted.getBoundWebSocketHost()).toBe('127.0.0.1')
+        expect(restarted.getDeviceRegistry()!.listDevices()[0]?.pairingReach).toBe('relay')
+      } finally {
+        await restarted.stop()
+      }
+
+      // A network pairing of the same phone widens it, and a launch after that binds every interface.
+      const reopened = new OrcaRuntimeRpcServer({
+        runtime: new OrcaRuntimeService(),
+        userDataPath,
+        enableWebSocket: true,
+        wsPort: 0
+      })
+      await reopened.start()
+      try {
+        const reopenedRegistry = reopened.getDeviceRegistry()!
+        reopenedRegistry.updateLastSeen(
+          reopenedRegistry.addDevice('LAN phone', 'mobile', 'network').deviceId
+        )
+      } finally {
+        await reopened.stop()
+      }
+      const widened = new OrcaRuntimeRpcServer({
+        runtime: new OrcaRuntimeService(),
+        userDataPath,
+        enableWebSocket: true,
+        wsPort: 0
+      })
+      await widened.start()
+      try {
+        expect(widened.getBoundWebSocketHost()).toBe('0.0.0.0')
+      } finally {
+        await widened.stop()
+      }
     } finally {
       await server.stop()
       rmSync(userDataPath, { recursive: true, force: true })
