@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { Keyboard, Modal, StyleSheet, View as RNView, useWindowDimensions } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -14,7 +22,6 @@ import {
   bottomDrawerTravel,
   shouldDismissBottomDrawer
 } from '../../components/bottom-drawer/bottom-drawer-drag-motion'
-import { resolveBottomDrawerKeyboardInset } from '../../components/bottom-drawer/bottom-drawer-keyboard-inset'
 import {
   InsideBottomDrawerContext,
   useBottomDrawerModalHost,
@@ -32,12 +39,8 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { hostOs } from '../../platform/host-os'
-import {
-  currentSoftKeyboardHeight,
-  subscribeSoftKeyboard
-} from '../../platform/keyboard/keyboard-occlusion'
 import { Pressable, View } from '../primitives'
+import { useSheetKeyboardInset } from './use-sheet-keyboard-inset'
 import { spring } from '../motion'
 
 // Paper Components › Sheet: the custom bottom sheet (the page has no native formSheet). Popover
@@ -156,8 +159,8 @@ function MountedSheet({
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const motion = { progress, fade, reducedMotion }
-  const [keyboardInset, setKeyboardInset] = useState(0)
+  const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
+  const keyboardInset = useSheetKeyboardInset(visible, insets.bottom)
   const detentHeight = detent === 'large' ? screenHeight - insets.top : Math.round(screenHeight / 2)
   const height = Math.max(0, Math.min(detentHeight, screenHeight - insets.top) - keyboardInset)
   const sheetHeight = useSharedValue(height)
@@ -175,38 +178,9 @@ function MountedSheet({
       }
     } else {
       Keyboard.dismiss()
-      setKeyboardInset(0)
       hideDrawer(motion, onHidden)
     }
   }, [onHidden, visible])
-
-  useEffect(() => {
-    if (!visible) {
-      return
-    }
-    function apply(keyboardHeight: number): void {
-      setKeyboardInset(
-        resolveBottomDrawerKeyboardInset({
-          keyboardHeight,
-          bottomInset: insets.bottom,
-          fillAvailable: true,
-          platform: hostOs()
-        })
-      )
-    }
-    const existing = currentSoftKeyboardHeight()
-    if (existing > 0) {
-      apply(existing)
-    }
-    const unsubscribe = subscribeSoftKeyboard(
-      (keyboardHeight) => apply(keyboardHeight),
-      () => setKeyboardInset(0)
-    )
-    return () => {
-      unsubscribe()
-      setKeyboardInset(0)
-    }
-  }, [visible, insets.bottom])
 
   const close = useCallback(() => {
     // Never restart a hide mid-close: its onHidden would be cancelled.
@@ -215,7 +189,7 @@ function MountedSheet({
     }
     Keyboard.dismiss()
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, visible, reducedMotion])
+  }, [dismissible, motion, onClose, visible])
   const askToDismiss = useCallback(() => onRequestDismiss?.(), [onRequestDismiss])
   const requestDismiss = useCallback(() => {
     if (!dismissible) {

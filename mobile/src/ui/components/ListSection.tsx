@@ -32,7 +32,7 @@ export function ListSection({
 }: ListSectionProps) {
   const rows = Children.toArray(children).filter(isValidElement)
   const body = rows.map((row, index) => (
-    <ListRowSeparatorContext value={separators && index < rows.length - 1} key={row.key ?? index}>
+    <ListRowSeparatorContext value={separators && index < rows.length - 1} key={String(row.key)}>
       {row}
     </ListRowSeparatorContext>
   ))
