@@ -101,6 +101,18 @@ describe('terminal path helpers', () => {
       expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
         { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
       ])
+      expect(location('makefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'makefile', line: 2, column: null, displayText: 'makefile:2' }
+      ])
+      expect(location('GNUmakefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'GNUmakefile', line: 2, column: null, displayText: 'GNUmakefile:2' }
+      ])
+      expect(location('Containerfile:7 DL3008 warning: Pin versions in apt get install')).toEqual([
+        { pathText: 'Containerfile', line: 7, column: null, displayText: 'Containerfile:7' }
+      ])
+      expect(location('——▶ justfile:3:7')).toEqual([
+        { pathText: 'justfile', line: 3, column: 7, displayText: 'justfile:3:7' }
+      ])
       expect(location('pkg/mod.py:1:0: C0114: Missing module docstring')).toEqual([
         { pathText: 'pkg/mod.py', line: 1, column: null, displayText: 'pkg/mod.py:1:0' }
       ])
