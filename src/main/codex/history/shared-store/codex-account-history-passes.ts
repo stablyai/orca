@@ -2,10 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import {
-  getOrcaUserDataPath,
-  getSystemCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
+import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
+import { CodexHostHistoryStore } from './codex-host-history-store'
 import {
   hasIncompleteHostCodexIndexHeal,
   isCodexAccountHistoryWorkStopping,
@@ -39,8 +37,8 @@ const MOVE_OUTCOMES: Record<string, CodexHistoryMoveOutcome> = {
   failed: 'failed'
 }
 
-const INDEX_PENDING_DIR = (): string =>
-  join(getOrcaUserDataPath(), 'codex-account-history', 'index-pending')
+const HISTORY_STORE_UNAVAILABLE =
+  'Could not switch the Codex history store. Close running Codex sessions and try again.'
 
 /**
  * Host account history passes, one at a time (homes merging into one store at once would race on
@@ -48,13 +46,18 @@ const INDEX_PENDING_DIR = (): string =>
  * an older one still queued. A home settled in a mode this run skips later passes.
  */
 export class CodexAccountHistoryPasses {
+  private readonly store: CodexHostHistoryStore
+
   constructor(
     private readonly homes: {
       /** The host homes that should be shared now; null while sharing is off. */
       sharedHomes: () => string[] | null
       wslHomeCount: () => number
+      isolated: boolean
     }
-  ) {}
+  ) {
+    this.store = new CodexHostHistoryStore(homes.isolated)
+  }
 
   private censusWaiting = false
   // The newest shared listing a census ran, as given; the copies cleanup reads it, never relisting.
@@ -99,7 +102,9 @@ export class CodexAccountHistoryPasses {
       const pending = import('../import/codex-history-import-runner').then(
         ({ CodexHistoryImportRunner }) =>
           new CodexHistoryImportRunner({
-            indexPendingDir: INDEX_PENDING_DIR,
+            indexPendingDir: this.store.indexPendingDir,
+            storeHome: this.store.home,
+            ledgerPath: this.store.importLedgerPath,
             // Only publishing pauses the index heal: a frozen import folder must not hold it.
             publish: (job) =>
               this.requests.enqueue('host', async () => {
@@ -112,19 +117,8 @@ export class CodexAccountHistoryPasses {
                 }
               }),
             waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-            requestIndexHeal: () =>
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              ),
-            imported: () => {
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              )
-            }
+            requestIndexHeal: () => this.requestIndexHeal(),
+            imported: () => this.requestIndexHeal()
           })
       )
       this.importsPromise = pending.catch((error) => {
@@ -138,6 +132,7 @@ export class CodexAccountHistoryPasses {
   }
   private startedPasses = 0
   private readonly copiesCleanup = new CodexAccountCopiesCleanupRun({
+    storeHome: () => this.store.home(),
     passRunning: () => this.activePasses > 0,
     homes: () => this.listedSharedHomes,
     moveOutcome: (home) => this.moveOutcomeNow(home),
@@ -149,6 +144,15 @@ export class CodexAccountHistoryPasses {
     started: (): number => this.startedPasses
   }
 
+  private requestIndexHeal = (): void => {
+    requestHostCodexIndexHeal(
+      this.store.indexPendingDir(),
+      this.store.home(),
+      this.passProgress,
+      this.homes.isolated
+    )
+  }
+
   /** `forLaunch`: a launch waits on it, so it goes ahead of queued background passes. */
   run(
     accountHome: string,
@@ -156,7 +160,7 @@ export class CodexAccountHistoryPasses {
     options: { forLaunch?: boolean; stillWanted?: () => boolean } = {}
   ): Promise<void> {
     const key = normalizeRuntimePathForComparison(accountHome)
-    if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
+    if (shared && !this.homes.isolated && this.busyRetries.has(key) && !this.requests.has(key)) {
       // Found busy and nothing queued for it: its retry looks again within five minutes. A launch
       // doesn't pay for a probe (a PowerShell start on Windows) meanwhile.
       return Promise.resolve()
@@ -169,17 +173,18 @@ export class CodexAccountHistoryPasses {
           return
         }
         const failedAt = this.lockFolderFailedAt.get(key)
-        if (shared && failedAt !== undefined && Date.now() - failedAt < BUSY_RETRY_MS) {
+        if (
+          shared &&
+          !this.homes.isolated &&
+          failedAt !== undefined &&
+          Date.now() - failedAt < BUSY_RETRY_MS
+        ) {
           return
         }
         if (this.settledThisRun.get(key) === shared) {
           // Moves are done; only index work a stopped or failed heal left behind is retried.
-          if (hasIncompleteHostCodexIndexHeal(INDEX_PENDING_DIR())) {
-            requestHostCodexIndexHeal(
-              INDEX_PENDING_DIR(),
-              getSystemCodexHomePath(),
-              this.passProgress
-            )
+          if (hasIncompleteHostCodexIndexHeal(this.store.indexPendingDir())) {
+            this.requestIndexHeal()
           }
           return
         }
@@ -191,7 +196,7 @@ export class CodexAccountHistoryPasses {
           this.activePasses -= 1
         }
         // Index once no pass is moving files.
-        requestHostCodexIndexHeal(INDEX_PENDING_DIR(), getSystemCodexHomePath(), this.passProgress)
+        this.requestIndexHeal()
       }
     )
   }
@@ -207,7 +212,7 @@ export class CodexAccountHistoryPasses {
     // settles must not gather one per launch.
     if (!shared || this.censusWaiting) {
       for (const home of accountHomes) {
-        void this.run(home, shared)
+        void this.run(home, shared).catch(() => {})
       }
       return
     }
@@ -248,6 +253,9 @@ export class CodexAccountHistoryPasses {
       span.setAttribute('account', basename(dirname(accountHome)))
       const result = await this.passOutcome(key, accountHome, shared)
       span.setAttribute('outcome', result)
+      if (forLaunch && result === 'store-unavailable') {
+        throw new Error(HISTORY_STORE_UNAVAILABLE)
+      }
       return result
     })
     const moveOutcome = shared ? MOVE_OUTCOMES[outcome] : undefined
@@ -271,51 +279,30 @@ export class CodexAccountHistoryPasses {
   }
 
   private async passOutcome(key: string, accountHome: string, shared: boolean): Promise<string> {
-    const storeHome = getSystemCodexHomePath()
-    const onWarning = (error: unknown): void => {
-      console.warn('[codex-account-history] Account history was not fully shared:', error)
-    }
-    // Whatever this pass settles, an older busy retry no longer speaks for the home.
     this.cancelRetry(key)
-    try {
-      const { shareCodexAccountHistory, unshareCodexAccountHistory } =
-        await import('./codex-account-history-links')
-      if (!shared) {
-        this.lockFolderFailedAt.delete(key)
-        if (await unshareCodexAccountHistory({ accountHome, storeHome, onWarning })) {
-          this.settledThisRun.set(key, false)
-          return 'unshared'
-        }
-        return 'incomplete'
-      }
-      const result = await shareCodexAccountHistory({
-        accountHome,
-        storeHome,
-        // A user's own CODEX_SQLITE_HOME already points every home's databases at the store.
-        sqliteHome: process.env.CODEX_SQLITE_HOME?.trim() ? null : storeHome,
-        indexPendingDir: INDEX_PENDING_DIR(),
-        platform: process.platform,
-        onWarning
-      })
-      if (result === 'shared') {
-        this.settledThisRun.set(key, true)
-      }
-      if (result === 'busy' || result === 'no-helper') {
-        this.retryWhenIdle(key, accountHome)
-      }
-      // Only a lock folder that couldn't link starts the helper again each pass; a history folder
-      // that failed (an antivirus handle, say) is cheap to retry.
-      if (
-        result === 'private' &&
-        !(await isLinkedDirectory(join(accountHome, WRITER_LOCKS), join(storeHome, WRITER_LOCKS)))
-      ) {
-        this.lockFolderFailedAt.set(key, Date.now())
-      }
-      return result
-    } catch (error) {
-      onWarning(error)
-      return 'failed'
+    if (!shared) {
+      this.lockFolderFailedAt.delete(key)
     }
+    const result = await this.store.prepareAccount(accountHome, shared)
+    if (result === 'shared' || result === 'unshared') {
+      this.settledThisRun.set(key, shared)
+    }
+    if (result === 'busy' || result === 'no-helper') {
+      this.retryWhenIdle(key, accountHome)
+    }
+    // Back off if the lock link failed, since each attempt needs a new lock probe.
+    if (
+      result === 'private' &&
+      !(await isLinkedDirectory(
+        join(accountHome, WRITER_LOCKS),
+        join(this.store.home(), WRITER_LOCKS)
+      ).catch(() => false))
+    ) {
+      this.lockFolderFailedAt.set(key, Date.now())
+    }
+    return this.homes.isolated && shared && result !== 'shared' && result !== 'incomplete'
+      ? 'store-unavailable'
+      : result
   }
 
   // Moved: this run's pass shared it and no pass is due. Turning sharing off or changing the

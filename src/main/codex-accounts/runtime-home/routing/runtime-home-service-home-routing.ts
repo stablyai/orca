@@ -30,6 +30,7 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes
 import { syncLegacySharedCodexConfigForRetainedPanes } from '../legacy-host/legacy-shared-config-compatibility'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
+import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import { CodexRuntimeHomeManagedHome } from './runtime-home-service-managed-home'
 
 export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHome {
@@ -44,6 +45,23 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       homes.push(perAccountHome)
     }
     return homes.filter((home, index) => homes.indexOf(home) === index)
+  }
+
+  /**
+   * For launches pinned to a home other than the selected account's, such as a resume. Only
+   * shares: provenance chose this home for a transcript that unsharing would move out of reach.
+   */
+  async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
+    if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
+      return
+    }
+    const key = normalizeRuntimePathForComparison(home)
+    const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(
+      (candidate) => normalizeRuntimePathForComparison(candidate) === key
+    )
+    if (accountHome) {
+      await this.prepareAccountHistory(accountHome, { forLaunch: true })
+    }
   }
 
   /** Read-only host-account home for session discovery; null means no trusted host-account home. */

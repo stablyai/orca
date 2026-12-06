@@ -18,7 +18,11 @@ import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
-import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import {
+  detachCodexAccountHistoryStore,
+  shareCodexAccountHistory,
+  unshareCodexAccountHistory
+} from './codex-account-history-links'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
@@ -266,6 +270,65 @@ describe('shareCodexAccountHistory', () => {
     expect(await f.share()).toBe('shared')
     expect(existsSync(lock)).toBe(false)
   })
+})
+
+describe('switching the shared store', () => {
+  // Windows starts a PowerShell lock probe for each share or detach.
+  it('waits for a live writer and sends new rollouts only to the new store', async () => {
+    const f = fixture()
+    const second = fixture()
+    writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'old history\n')
+    expect(await f.share()).toBe('shared')
+    const detach = () =>
+      detachCodexAccountHistoryStore({
+        accountHome: f.account,
+        storeHome: f.store,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    const lock = join(f.store, 'thread-writer-locks', '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock')
+    const release = await holdThreadLock(lock)
+    try {
+      expect(await detach()).toBe(false)
+      expect(realpathSync(join(f.account, 'sessions'))).toBe(join(f.store, 'sessions'))
+    } finally {
+      await release()
+    }
+
+    expect(await detach()).toBe(true)
+    writeFileSync(join(f.account, 'config.toml'), `sqlite_home = ${JSON.stringify(f.store)}\n`)
+    expect(
+      await shareCodexAccountHistory({
+        accountHome: f.account,
+        storeHome: second.store,
+        sqliteHome: second.store,
+        forceSqliteHome: true,
+        indexPendingDir: second.pending,
+        platform: process.platform,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    ).toBe('shared')
+    expect(await second.share()).toBe('shared')
+    mkdirSync(join(f.account, 'sessions', DAY), { recursive: true })
+    writeFileSync(join(f.account, 'sessions', DAY, OTHER), 'new history\n')
+    expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
+    expect(existsSync(join(f.store, 'sessions', DAY, OTHER))).toBe(false)
+    expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('old history\n')
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toContain(
+      `sqlite_home = ${JSON.stringify(second.store)} # orca:`
+    )
+    expect(
+      await detachCodexAccountHistoryStore({
+        accountHome: f.account,
+        storeHome: second.store,
+        onWarning: (error) => f.warnings.push(error)
+      })
+    ).toBe(true)
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe(
+      `sqlite_home = ${JSON.stringify(f.store)}\n`
+    )
+    expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
+    expect(f.warnings).toEqual([])
+  }, 20_000)
 })
 
 describe('unshareCodexAccountHistory', () => {

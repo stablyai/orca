@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { healPendingCodexAccountThreads } from '../index/codex-account-session-index-heal'
-import type { CodexSessionIndexHealOptions } from '../index/codex-session-index-heal'
+import {
+  buildNativeHealInvocation,
+  type CodexSessionIndexHealOptions
+} from '../index/codex-session-index-heal'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { listCodexIndexPendingRollouts } from './codex-account-history-links'
 
@@ -92,7 +95,8 @@ export async function healCodexIndexPendingRollouts(args: {
 export function requestHostCodexIndexHeal(
   pendingDir: string,
   storeHome: string,
-  passes: { isPaused: () => boolean; started: () => number }
+  passes: { isPaused: () => boolean; started: () => number },
+  isolated = false
 ): void {
   const { isPaused } = passes
   const key = normalizeRuntimePathForComparison(pendingDir)
@@ -119,7 +123,15 @@ export function requestHostCodexIndexHeal(
           }
         },
         passStartedSince: () => passes.started() !== startedAtRequest,
-        options: { shouldStop: isPaused }
+        options: {
+          shouldStop: isPaused,
+          ...(isolated && {
+            buildInvocation: (home, timeoutMs) => {
+              const invocation = buildNativeHealInvocation(home, timeoutMs)
+              return { ...invocation, env: { ...invocation.env, CODEX_SQLITE_HOME: home } }
+            }
+          })
+        }
       })
     )
     .then((finished) => {
@@ -136,7 +148,7 @@ export function requestHostCodexIndexHeal(
     .finally(() => {
       hostHealsByPendingDir.delete(key)
       if (rerunRequested.delete(key)) {
-        requestHostCodexIndexHeal(pendingDir, storeHome, passes)
+        requestHostCodexIndexHeal(pendingDir, storeHome, passes, isolated)
       }
     })
   hostHealsByPendingDir.set(key, task)

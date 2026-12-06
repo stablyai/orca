@@ -11,6 +11,7 @@ import {
 import { COORDINATION_LOCK } from './codex-thread-lock-probe-scripts'
 import {
   holdsThreadLock,
+  holdThreadLockFolders,
   keepsThreadLock,
   moveIdleThreadLockFolder,
   type LockFolderBusy,
@@ -68,6 +69,7 @@ export type CodexAccountHistoryShareArgs = {
   storeHome: string
   /** Where Codex keeps the store's databases, written into the home's config; null writes none. */
   sqliteHome: string | null
+  forceSqliteHome?: boolean
   /** Rollouts the store's index still has to learn, one empty file each, shared by every account. */
   indexPendingDir: string
   platform: NodeJS.Platform
@@ -106,6 +108,7 @@ export async function shareCodexAccountHistory(
       accountHome: args.accountHome,
       storeHome: args.storeHome,
       sqliteHome: args.sqliteHome,
+      forceSqliteHome: args.forceSqliteHome,
       platform: args.platform
     })
   ) {
@@ -199,7 +202,7 @@ export async function shareCodexAccountHistory(
   if (!(await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))) {
     return 'private'
   }
-  await writeSharedSqliteHome(args.accountHome, args.sqliteHome)
+  await writeSharedSqliteHome(args.accountHome, args.sqliteHome, args.forceSqliteHome)
   const result = failed ? 'incomplete' : 'shared'
   if (result === 'shared') {
     await recordSettledConflicts(args.accountHome, args.storeHome).catch(args.onWarning)
@@ -261,6 +264,47 @@ export async function unshareCodexAccountHistory(args: {
     databasesMovedToStore: false
   }).catch(args.onWarning)
   return complete
+}
+
+/** Leaves old history in place and drops its links only while the old store has no writers. */
+export async function detachCodexAccountHistoryStore(args: {
+  accountHome: string
+  storeHome: string
+  onWarning: (error: unknown) => void
+}): Promise<boolean> {
+  const accountLocks = join(args.accountHome, WRITER_LOCKS)
+  const storeLocks = join(args.storeHome, WRITER_LOCKS)
+  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
+    return true
+  }
+  const hold = await holdThreadLockFolders([storeLocks])
+  if (!hold) {
+    return false
+  }
+  try {
+    if ((await keepsThreadLock(storeLocks)) || !hold.stillHeld()) {
+      return false
+    }
+    if (!(await unshareCodexAccountHistory(args)) || !hold.stillHeld()) {
+      return false
+    }
+    for (const { name } of await readEntries(args.accountHome)) {
+      const path = join(args.accountHome, name)
+      if (
+        name !== WRITER_LOCKS &&
+        name.endsWith('-locks') &&
+        isSharedDirectoryName(name) &&
+        (await isLinkedDirectory(path, join(args.storeHome, name)))
+      ) {
+        await removeDirectoryLink(path)
+      }
+    }
+    // Keep the old writer-lock link until every history link and the SQLite setting are detached.
+    await removeDirectoryLink(accountLocks)
+    return true
+  } finally {
+    await hold.release()
+  }
 }
 
 /** Rollout file names whose rows the store's index still owes. */
