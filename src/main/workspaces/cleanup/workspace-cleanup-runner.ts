@@ -42,6 +42,7 @@ import {
 import {
   awakeMsOf,
   deferStartupRun,
+  evidencePassOptions,
   reportedWorkspaceCleanupNextRunAt,
   reusesEvidence,
   scheduledDelayAfterRun,
@@ -209,7 +210,7 @@ export class WorkspaceCleanupRunner {
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(scheduledDelayAfterRun(ranMs), 'hourly')
+        this.schedule(scheduledDelayAfterRun(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
       }
     }
   }
@@ -270,7 +271,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const pass = this.evidenceReuse.beginPass({ reuse: reusesEvidence(trigger), now: startedAt })
+      const pass = this.evidenceReuse.beginPass(evidencePassOptions(trigger, startedAt))
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0

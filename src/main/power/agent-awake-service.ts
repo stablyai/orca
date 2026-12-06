@@ -44,6 +44,8 @@ export class AgentAwakeService {
   private mode: ComputerAwakeMode = 'off'
   private blockedByTeam = false
   private blockerId: number | null = null
+  // Why separate from published active: a failing blocker must not be retried on every hook heartbeat.
+  private blockRequested = false
   private readonly statusListeners = new Set<(status: ComputerAwakeStatus) => void>()
   private lastPublishedStatus: ComputerAwakeStatus | null = null
   private readonly blocker: PowerSaveBlocker
@@ -157,18 +159,14 @@ export class AgentAwakeService {
     if (!this.statusLease.renew(status)) {
       return
     }
-    if (this.effectiveMode() === 'auto' && this.lastPublishedStatus?.active !== true) {
+    if (this.effectiveMode() === 'auto' && !this.blockRequested) {
       this.applyAwakeDecision('status-freshness', 1)
     }
   }
 
   getStatus(): ComputerAwakeStatus {
-    const mode = this.effectiveMode()
-    const workingAgentCount = this.getEligibleRunningStatusCount()
-    return {
-      mode,
-      active: mode === 'on' || (mode === 'auto' && workingAgentCount > 0)
-    }
+    // Why: active means a sleep blocker is held, which only the last decision knows.
+    return { mode: this.effectiveMode(), active: this.lastPublishedStatus?.active ?? false }
   }
 
   /** Local agents this runtime has seen working recently, independent of the awake setting.
@@ -203,20 +201,24 @@ export class AgentAwakeService {
   private applyAwakeDecision(reason: string, runningStatusCount: number): void {
     const mode = this.effectiveMode()
     const shouldBlock = mode === 'on' || (mode === 'auto' && runningStatusCount > 0)
+    this.blockRequested = shouldBlock
+    let held = false
     if (shouldBlock) {
+      // First: a failing Linux assertion re-enters refresh, and this call's result must publish last.
+      this.startLinuxAssertion(reason)
       const macosAssertionActive = this.startMacosAssertion(reason)
       if (this.platform !== 'darwin' || !macosAssertionActive) {
-        this.startBlocker(reason, runningStatusCount)
+        held = this.startBlocker(reason, runningStatusCount)
       } else {
         this.stopBlocker('macos-assertion-active', runningStatusCount)
+        held = true
       }
-      this.startLinuxAssertion(reason)
     } else {
       this.stopBlocker(reason, runningStatusCount)
       this.stopMacosAssertion(reason)
       this.stopLinuxAssertion(reason)
     }
-    this.publishStatus(shouldBlock)
+    this.publishStatus(held)
   }
 
   private publishStatus(active: boolean): void {
@@ -237,16 +239,16 @@ export class AgentAwakeService {
     return this.statusLease.countEligible() + this.wslHostStatusLease.countEligible()
   }
 
-  private startBlocker(reason: string, runningStatusCount: number): void {
+  private startBlocker(reason: string, runningStatusCount: number): boolean {
     if (this.blockerId !== null) {
       if (this.reconcileBlocker('start-reconcile')) {
-        return
+        return true
       }
     }
     try {
       const id = this.blocker.start('prevent-display-sleep')
       this.blockerId = id
-      this.reconcileBlocker('post-start')
+      return this.reconcileBlocker('post-start')
     } catch (err) {
       this.logger.warn('[agent-awake] failed to start blocker', {
         reason,
@@ -254,6 +256,7 @@ export class AgentAwakeService {
         runningStatusCount,
         error: err
       })
+      return false
     }
   }
 
