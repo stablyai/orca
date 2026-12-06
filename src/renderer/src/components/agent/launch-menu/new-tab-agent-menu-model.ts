@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentPickerDefaultSettings } from '../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 
@@ -24,7 +25,9 @@ export type NewTabAgentMenuModel =
         executionHostId: string
         pairingRevision?: number
         runtimeId?: string | null
-        settings: AgentPickerDefaultSettings | null
+        settings:
+          | (AgentPickerDefaultSettings & Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>)
+          | null
         key: string
       }
     }
@@ -48,6 +51,9 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
   }
   const x = a.pickerContext
   const y = b.pickerContext
+  if (!haveSameDisabledTuiAgents(x?.settings?.disabledTuiAgents, y?.settings?.disabledTuiAgents)) {
+    return false
+  }
   const same = (x: readonly unknown[], y: readonly unknown[]) =>
     x.length === y.length && x.every((value, index) => value === y[index])
   return same(

@@ -1,8 +1,8 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { AgentLaunchPickerEmptyMenu } from './AgentLaunchPickerEmptyMenu'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -64,11 +64,13 @@ type AgentLaunchPickerDropdownProps = {
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
   blankTerminal?: AgentPickerChoice
+  /** Shown when no usable agents exist on the target host. */
+  emptyMessage?: string
+  onOpenAgentSettings?: () => void
 }
 
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
 export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps) {
-  const t = useTranslate()
   const { entries, agent, draftScope, onPaneChange, blankTerminal } = props
   const leadingChoices = props.choices?.filter((choice) => choice.leading)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
@@ -88,6 +90,17 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     entries.find((entry) => entry.agent === agent) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
+  if (!pane) {
+    return (
+      <AgentLaunchPickerEmptyMenu
+        blankTerminal={blankTerminal}
+        choices={props.choices}
+        disabled={props.disabled}
+        emptyMessage={props.emptyMessage}
+        onOpenAgentSettings={props.onOpenAgentSettings}
+      />
+    )
+  }
   const showPane = (next: Agent) => {
     setPaneAgent(next)
     setSwitched(true)
@@ -95,23 +108,6 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       setSearching(false)
     }
     onPaneChange(next)
-  }
-  if (!pane) {
-    if (!props.selectAgentOnTab) {
-      return null
-    }
-    return props.choices?.length ? (
-      props.choices.map((choice) => (
-        <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
-          {choice.icon}
-          {choice.label}
-        </DropdownMenuItem>
-      ))
-    ) : (
-      <DropdownMenuItem disabled>
-        {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
-      </DropdownMenuItem>
-    )
   }
   const rail: AgentPickerAgentRailProps = {
     entries,
@@ -214,7 +210,8 @@ function AgentLaunchPickerPane({
   onShowAgent,
   onSearchQueryChange,
   frame,
-  searchSlot
+  searchSlot,
+  onOpenAgentSettings
 }: AgentLaunchPickerDropdownProps & {
   leadingChoices?: readonly AgentPickerChoice[]
   entry: AgentPickerEntry
@@ -325,6 +322,7 @@ function AgentLaunchPickerPane({
       onSearchQueryChange={onSearchQueryChange}
       frame={frame}
       searchSlot={searchSlot}
+      onOpenAgentSettings={onOpenAgentSettings}
       search={{
         entries,
         current: agent ? { agent, model: currentModel } : undefined,

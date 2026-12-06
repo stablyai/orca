@@ -9,6 +9,7 @@ import {
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { agentRecoveryMessage } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
 import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
@@ -110,6 +111,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   const setDefault =
     onSetDefault && entry.surfaces.length ? () => onSetDefault(entry.agent) : undefined
   if (setupDisabled) {
+    const description =
+      entry.description ?? (entry.recoveryReason ? agentRecoveryMessage(entry, t) : undefined)
     return (
       <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={setDefault}>
         <DropdownMenuItem
@@ -129,8 +132,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
           <AgentIcon agent={entry.agent} size={14} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">{label}</span>
-            {entry.description ? (
-              <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
+            {description ? (
+              <span className="truncate text-xs text-muted-foreground">{description}</span>
             ) : null}
           </span>
           {(selected?.surface ?? entry.defaultSurface) === 'chat' && entrySetupLabel(entry) ? (

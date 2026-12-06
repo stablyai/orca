@@ -195,6 +195,7 @@ export function SourceControlAgentActionDialogForm({
               cli={surfaceRows.selection.cli}
               disabled={!surfaceRows.selection.ready || isStarting}
               draftForEntry={draftForEntry}
+              onOpenAgentSettings={onOpenSettings}
               onPick={onPickerPick}
             />
           ) : (
