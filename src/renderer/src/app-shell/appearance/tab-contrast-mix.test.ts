@@ -13,7 +13,8 @@ const BUILT_INS = {
     '--card': '#ffffff',
     '--muted': '#f5f5f5',
     '--muted-foreground': '#696969',
-    '--sidebar': '#fafafa'
+    '--sidebar': '#fafafa',
+    '--worktree-sidebar': '#f5f5f5'
   },
   dark: {
     '--background': '#0a0a0a',
@@ -21,7 +22,8 @@ const BUILT_INS = {
     '--card': '#171717',
     '--muted': '#262626',
     '--muted-foreground': '#acacac',
-    '--sidebar': '#171717'
+    '--sidebar': '#171717',
+    '--worktree-sidebar': '#2a2a2a'
   }
 } as const
 
@@ -45,8 +47,8 @@ function paint(tokens: Record<string, string>, base: 'light' | 'dark') {
 
 describe('tabContrastMix', () => {
   it('paints the full depth for the built-in colors', () => {
-    expect(paint({}, 'light').mix).toBe(10)
-    expect(paint({}, 'dark').mix).toBe(14)
+    expect(paint({}, 'light').mix).toBe(12)
+    expect(paint({}, 'dark').mix).toBe(18)
   })
 
   it('derives an opaque 82% active label for unfocused split groups when contrast allows', () => {
@@ -93,17 +95,17 @@ describe('tabContrastMix', () => {
   })
 
   it("keeps the tabs apart where a light theme sets only the inactive tab's fill", () => {
-    const tokens = { '--tab-inactive': '#ebebeb' }
+    const tokens = { '--tab-bar': '#ffffff', '--tab-inactive': '#ebebeb' }
     const { safe, mix: percent } = paint(tokens, 'light')
     expect(safe).toEqual(tokens)
     const separation = (at: number) =>
       contrastRatio(mixedActive('#0a0a0a', '#ffffff', at), hexToRgb('#ebebeb'))
-    expect(separation(10)).toBeLessThan(separation(4))
+    expect(separation(12)).toBeLessThan(separation(4))
     expect(separation(percent)).toBeGreaterThanOrEqual(separation(4))
   })
 
   it("keeps the tabs apart where a dark theme sets only the inactive tab's fill", () => {
-    const tokens = { '--tab-inactive': '#353535' }
+    const tokens = { '--tab-bar': '#171717', '--tab-inactive': '#353535' }
     const { safe, mix: percent } = paint(tokens, 'dark')
     expect(safe).toEqual(tokens)
     expect(mixedActive('#f0f0f0', '#171717', 14)).toEqual(hexToRgb('#353535'))
@@ -120,7 +122,7 @@ describe('tabContrastMix', () => {
       '--muted-foreground': '#5c5f77'
     }
     const { mix: percent } = paint(latte, 'light')
-    expect(percent).toBe(10)
+    expect(percent).toBe(12)
     const active = mixedActive('#4c4f69', '#e6e9ef', percent)
     expect(contrastRatio(active, hexToRgb('#4c4f69'))).toBeGreaterThanOrEqual(4.5)
   })

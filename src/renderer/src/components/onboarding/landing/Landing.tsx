@@ -251,7 +251,11 @@ export default function Landing(): React.JSX.Element {
   ])
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-background">
+    // data-landing-surface: the app-rail shell rounds it to the canvas panel's corners (main.css).
+    <div
+      data-landing-surface=""
+      className="absolute inset-0 flex items-center justify-center bg-background"
+    >
       <div className="w-full max-w-lg px-6">
         <div className="flex flex-col items-center gap-4 py-8">
           <LandingBrand />

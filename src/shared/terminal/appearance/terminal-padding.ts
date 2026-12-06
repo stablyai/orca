@@ -1,4 +1,4 @@
-// Why: matches herdr's default terminal inset so text does not hug the rounded pane card edge.
+// Why: a tight inset that still keeps text off the rounded pane card edge.
 // Keep in sync with the --pane-padding-x/y fallbacks in terminal.css.
-export const DEFAULT_TERMINAL_PADDING_X = 10
-export const DEFAULT_TERMINAL_PADDING_Y = 6
+export const DEFAULT_TERMINAL_PADDING_X = 6
+export const DEFAULT_TERMINAL_PADDING_Y = 4

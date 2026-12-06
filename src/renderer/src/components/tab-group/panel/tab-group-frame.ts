@@ -47,26 +47,23 @@ export function resolveTabGroupEdgesById(
   return result
 }
 
-/** Pane-card frame attributes for a group host. A lone group hides its card border and lets the card overhang
- * its clip on the workspace edges; split groups never overhang, so the focus outline shows on every side. */
-export function tabGroupPaneFrameAttributes(hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
-  return hasSplitGroups ? SPLIT_GROUP_FRAME : SINGLE_GROUP_FRAME
+/** Pane-card frame attributes for a group host. Groups sit flush against 1px split lines and overhang
+ * outer edges by 1px so no double borders or rounded corner notches appear at split seams. */
+export function tabGroupPaneFrameAttributes(_hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
+  return FLUSH_GROUP_FRAME
 }
 
 export type TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '' | undefined
+  'data-quiet-single-pane-border': '' | undefined
   'data-flush-edges': '' | undefined
 }
 
-const SINGLE_GROUP_FRAME: TabGroupPaneFrameAttributes = {
+const FLUSH_GROUP_FRAME: TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '',
+  'data-quiet-single-pane-border': undefined,
   'data-flush-edges': ''
 }
 
-const SPLIT_GROUP_FRAME: TabGroupPaneFrameAttributes = {
-  'data-hide-single-pane-border': undefined,
-  'data-flush-edges': undefined
-}
-
-/** A pane toolbar right under the tab strip takes the strip's colour so the two read as one header. */
-export const STRIP_TINTED_TOOLBAR_CLASS = 'border-b border-strip-border bg-app-canvas'
+/** A pane toolbar (browser address row, emulator bar) takes the pane color so it reads as part of the pane. */
+export const STRIP_TINTED_TOOLBAR_CLASS = 'border-b border-strip-border bg-(--pane-header)'

@@ -6,9 +6,9 @@ import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rg
 
 export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
 // Keep in sync with --tab-contrast-mix in main.css.
-export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
+export const TAB_CONTRAST_MIX = { light: 12, dark: 18 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
-const UNFOCUSED_ACTIVE_PILL_MIX = { light: 65, dark: 40 } as const
+const UNFOCUSED_ACTIVE_PILL_MIX = { light: 75, dark: 60 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
 const DARK_UNFOCUSED_STRIP_CARD_MIX = 55
 // Keep in sync with --color-pill-active-fg-unfocused-group in main.css (82% foreground = 18% fill).
@@ -98,9 +98,11 @@ export function tabContrastTokens(
 ): Record<string, string> {
   const effective = paintedThemeColors(tokens, base, builtIns, probe)
   const foreground = effective('--foreground')
-  const bar = effective('--tab-bar')
+  // Unthemed strips sit on the shell frame (--shell-frame = --worktree-sidebar), which main.css mixes the pill into.
+  const bar = tokens['--tab-bar'] ? effective('--tab-bar') : effective('--worktree-sidebar')
   const page = effective('--background')
-  const inactiveTab = effective('--tab-inactive')
+  // Unthemed inactive tabs are transparent (--color-pill-bg), so they show the strip itself.
+  const inactiveTab = tokens['--tab-inactive'] ? effective('--tab-inactive') : bar
   const activeInk = effective('--tab-active-foreground')
   const strip =
     foreground?.[3] === 1 && bar?.[3] === 1 && page?.[3] === 1 && inactiveTab

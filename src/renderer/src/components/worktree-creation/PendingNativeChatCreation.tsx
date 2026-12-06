@@ -204,7 +204,8 @@ export default function PendingNativeChatCreation({
     ) : null
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame so the pane card's corners show (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={entry.request.displayName || entry.request.name}
         isError={isError}

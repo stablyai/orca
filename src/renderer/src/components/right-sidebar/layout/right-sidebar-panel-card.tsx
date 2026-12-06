@@ -17,11 +17,8 @@ export function RightSidebarPanelCard({
       data-right-sidebar-panel-card=""
       data-activity-bar-position={activityBarPosition}
       className={cn(
-        'ml-pane-card-gap flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar',
-        // Keep the 1px border box so nothing shifts; light needs a faint edge where canvas matches fill.
-        'border-[color-mix(in_srgb,var(--sidebar-border)_50%,var(--app-canvas))] dark:border-transparent',
-        // Name each drawn side: a later `.border` rule from another stylesheet chunk overrides `border-r-0`.
-        activityBarPosition === 'side' ? 'rounded-md border' : 'rounded-l-md border-y border-l'
+        'flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar',
+        activityBarPosition === 'side' && 'border-r border-sidebar-border'
       )}
     >
       {children}
