@@ -242,8 +242,8 @@ export class FeishuInbox {
   reactionState(account: string, mid: string) {
     return readFeishuInboxReactionState(this.db, account, mid)
   }
-  reactionCandidates(account: string, cutoff: number, limit: number) {
-    return readFeishuInboxReactionCandidates(this.db, account, cutoff, limit)
+  reactionCandidates(account: string, cutoff: number, limit: number, after?: string) {
+    return readFeishuInboxReactionCandidates(this.db, account, cutoff, limit, after)
   }
   reactionRemoved(account: string, mid: string): void {
     markFeishuInboxReactionRemoved(this.db, account, mid)

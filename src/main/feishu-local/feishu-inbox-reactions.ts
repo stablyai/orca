@@ -55,13 +55,14 @@ export function readFeishuInboxReactionCandidates(
   db: Database.Database,
   account: string,
   cutoff: number,
-  limit: number
+  limit: number,
+  after?: string
 ): { mid: string; id: string | null }[] {
   return db
     .prepare(
-      "SELECT mid,reaction_id AS id FROM inbox WHERE account=? AND reaction_state IN ('adding','added') AND (reply_done=1 OR (reaction_at>0 AND reaction_at<=?)) ORDER BY reaction_at LIMIT ?"
+      "SELECT mid,reaction_id AS id FROM inbox WHERE account=? AND reaction_state IN ('adding','added') AND (reply_done=1 OR (reaction_at>0 AND reaction_at<=?)) AND (? IS NULL OR mid>?) ORDER BY mid LIMIT ?"
     )
-    .all(account, cutoff, limit)
+    .all(account, cutoff, after ?? null, after ?? null, limit)
     .map((row) => ({
       mid: String(row.mid),
       id: typeof row.id === 'string' ? row.id : null

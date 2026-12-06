@@ -66,11 +66,18 @@ export async function clearFeishuAckReactions(
   includeUnsettled = false
 ): Promise<boolean> {
   const cutoff = includeUnsettled ? Number.MAX_SAFE_INTEGER : now - ORPHAN_REACTION_AFTER_MS
-  const rows = await inbox.reactionCandidates(account, cutoff, limit)
   let pending = false
-  for (const row of rows) {
-    if (!(await removeFeishuAckReaction(api, inbox, account, row.mid))) {
-      pending = true
+  let after: string | undefined
+  while (true) {
+    const rows = await inbox.reactionCandidates(account, cutoff, limit, after)
+    if (rows.length === 0) {
+      break
+    }
+    for (const row of rows) {
+      after = row.mid
+      if (!(await removeFeishuAckReaction(api, inbox, account, row.mid))) {
+        pending = true
+      }
     }
   }
   return pending
