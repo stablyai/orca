@@ -271,6 +271,8 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
+        // A tool-free run's folder is its own, so a delivery may write there.
+        ownRunFolder: basis.toolFree,
         version: probedVersion
       },
       visuals && !skillLoaded ? visuals : null

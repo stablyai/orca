@@ -162,7 +162,7 @@ async function replaceWhileUnchanged(
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing
  *  meanwhile, so no other writer mistakes it for absent; only a save landing between the last
  *  compare and the rename or removal is still replaced, as Node has no compare-and-swap. */
-async function publishIfUnchanged(
+export async function publishIfUnchanged(
   target: string,
   expected: string | null,
   content: string | null

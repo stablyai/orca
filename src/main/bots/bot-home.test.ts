@@ -105,6 +105,48 @@ describe('bot home', () => {
     expect(text).toContain('<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->')
   })
 
+  it('drops the Orca block once the bot runs on another agent', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot({ agent: 'doubao' }))
+    const home = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    await writeFile(
+      join(folder, 'AGENTS.md'),
+      `${home}\n<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->\n`
+    )
+
+    await writeBotHome(fs, folder, makeBot({ agent: 'claude' }))
+
+    const text = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    expect(text).toContain('You are Reviewer')
+    expect(text).not.toContain('orca:begin')
+    expect(text).not.toContain('Answer in one line.')
+  })
+
+  it('keeps a block a Doubao start wrote while the save was being built', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot({ agent: 'doubao' }))
+    const home = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    const withBlock = `${home}\n<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->\n`
+    let raced = false
+    const racing = {
+      ...fs,
+      readText: async (path: string) => {
+        const text = await fs.readText(path)
+        if (!raced && path.endsWith('AGENTS.md')) {
+          raced = true
+          await writeFile(path, withBlock)
+        }
+        return text
+      }
+    }
+
+    await writeBotHome(racing, folder, makeBot({ agent: 'doubao', name: 'Critic' }))
+
+    const text = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    expect(text).toContain('You are Critic')
+    expect(text).toContain('<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->')
+  })
+
   it('refuses only a home another bot owns', async () => {
     const folder = join(root, 'reviewer')
     await writeBotHome(fs, folder, makeBot())
