@@ -24069,7 +24069,9 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
-          "allowAutoClose": "Allow Auto-Close"
+          "allowAutoClose": "Allow Auto-Close",
+          "scrollColorsLeft": "Scroll colors left",
+          "scrollColorsRight": "Scroll colors right"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
