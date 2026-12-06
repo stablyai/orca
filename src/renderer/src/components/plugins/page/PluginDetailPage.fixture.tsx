@@ -77,6 +77,7 @@ const others = [
 function render(
   entries: readonly PluginListEntry[],
   entry = main,
+  orcaVersion = '1.4.250',
   fetchPreview: () => Promise<PluginPagePreview> = () => new Promise(() => undefined)
 ): React.JSX.Element {
   return (
@@ -84,7 +85,7 @@ function render(
       <PluginDetailPage
         entry={entry}
         busy={false}
-        orcaVersion="1.4.250"
+        orcaVersion={orcaVersion}
         logsState={undefined}
         handlers={{
           onOpen: () => undefined,
@@ -197,6 +198,7 @@ const ticketBoardListing: PluginMarketplaceHostListing = {
     ...communityListing('ticket-board', '', ['worker', 'editor']).release!,
     version: '0.1.1',
     execution: 'trusted-worker',
+    minimumOrca: '1.9.0',
     capabilities: [...ticketBoardCapabilities],
     repository: 'https://github.com/dixitram/ticket-board.git'
   }
@@ -240,7 +242,7 @@ function renderFullAccess(): React.JSX.Element {
     official: false,
     bundled: false
   }
-  return render([], ticketBoard, () => Promise.resolve({ ok: true, preview }))
+  return render([], ticketBoard, '1.9.0', () => Promise.resolve({ ok: true, preview }))
 }
 
 // Why: a full-access community plugin, the consent's most cautious case.

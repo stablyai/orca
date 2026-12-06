@@ -263,6 +263,7 @@
     "auto.components.settings.PluginDetailSections.accessFailed",
     "auto.components.settings.PluginDetailSections.accessLoading",
     "auto.components.settings.PluginDetailSections.retry",
+    "auto.components.settings.PluginInstallConsent.accessUnconfirmed",
     "auto.components.settings.PluginInstallConsent.allPermissions",
     "auto.components.settings.PluginInstallConsent.area.agents",
     "auto.components.settings.PluginInstallConsent.area.appearance",

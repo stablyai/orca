@@ -15735,7 +15735,8 @@
           "fullAccessSummary": "Runs its own code. It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Updates can change its code.",
           "allPermissions_one": "{{count}} permission",
           "allPermissions_other": "All {{count}} permissions",
-          "permissionsList": "Permissions"
+          "permissionsList": "Permissions",
+          "accessUnconfirmed": "Access not confirmed yet"
         },
         "PluginPageAction": {
           "failedTitle": "Couldn’t install {{value0}}",

@@ -131,35 +131,48 @@ export function PluginInstallConsent({
   )
   const warnings = pluginTrustWarnings(trust, t)
   const editorOnly = !trust.worker && !trust.declarative && (editorFileTypes?.length ?? 0) > 0
-  const title = trust.worker
+  // Why settled: an unread listing's worker flag is the catalog's word, not the files'.
+  const fullAccess = trust.worker && settled
+  const title = fullAccess
     ? t(
         'auto.components.settings.PluginInstallConsent.fullAccessTitle',
         'Full access, like any app you install'
       )
-    : editorOnly
-      ? t('auto.components.settings.pluginConsentCopy.opensAndEditsFiles', 'Opens and edits files')
-      : pluginTrustLabel(trust, t)
+    : trust.worker
+      ? t(
+          'auto.components.settings.PluginInstallConsent.accessUnconfirmed',
+          'Access not confirmed yet'
+        )
+      : editorOnly
+        ? t(
+            'auto.components.settings.pluginConsentCopy.opensAndEditsFiles',
+            'Opens and edits files'
+          )
+        : pluginTrustLabel(trust, t)
   // Why the first warning is replaced: the title already says "Full access"; the rest stays.
-  const leadLines = trust.worker
-    ? [
-        t(
-          'auto.components.settings.PluginInstallConsent.fullAccessSummary',
-          'Runs its own code. It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Updates can change its code.'
-        ),
-        ...warnings.slice(1)
-      ]
-    : [
-        ...warnings,
-        // Why settled: before its files are read, a plugin that runs code may still look sandboxed.
-        ...(settled
-          ? [
-              t(
-                'auto.components.settings.PluginInstallConsent.updatesKeepApproval',
-                'Updates ask again only for new access'
-              )
-            ]
-          : [])
-      ]
+  const leadLines = !trust.worker
+    ? null
+    : fullAccess
+      ? [
+          t(
+            'auto.components.settings.PluginInstallConsent.fullAccessSummary',
+            'Runs its own code. It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Updates can change its code.'
+          ),
+          ...warnings.slice(1)
+        ]
+      : warnings.slice(1)
+  const shownLeadLines = leadLines ?? [
+    ...warnings,
+    // Why settled: before its files are read, a plugin that runs code may still look sandboxed.
+    ...(settled
+      ? [
+          t(
+            'auto.components.settings.PluginInstallConsent.updatesKeepApproval',
+            'Updates ask again only for new access'
+          )
+        ]
+      : [])
+  ]
   const fileTypes = editorFileTypes ?? []
   const permissionCount = (capabilities?.length ?? 0) + (fileTypes.length > 0 ? 1 : 0)
   const tags =
@@ -170,7 +183,7 @@ export function PluginInstallConsent({
           t
         )
       : []
-  const LeadIcon = trust.worker ? AlertTriangle : ShieldAlert
+  const LeadIcon = fullAccess ? AlertTriangle : ShieldAlert
   return (
     <SecuritySurface>
       <section
@@ -186,16 +199,16 @@ export function PluginInstallConsent({
         >
           {t('auto.components.settings.PluginDetailSections.access', 'Can access')}
         </h3>
-        <div className="@container/consent overflow-hidden rounded-xl border border-border/50 bg-card/50 text-card-foreground shadow-xs">
+        <div className="@container/consent overflow-hidden rounded-xl border border-border/50 bg-card text-card-foreground shadow-xs">
           <div className="flex gap-2.5 px-3.5 pt-3 pb-3">
             <LeadIcon
               aria-hidden="true"
-              data-tone={trust.worker ? 'warning' : 'default'}
+              data-tone={fullAccess ? 'warning' : 'default'}
               className="mt-0.5 size-4 shrink-0 text-muted-foreground data-[tone=warning]:text-status-warning-text"
             />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{title}</p>
-              {leadLines.map((line) => (
+              {shownLeadLines.map((line) => (
                 <p key={line} className="mt-0.5 text-xs leading-5 text-muted-foreground">
                   {line}
                 </p>
@@ -221,7 +234,7 @@ export function PluginInstallConsent({
               {tags.map((tag) => (
                 <li
                   key={tag.key}
-                  className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 text-xs"
+                  className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs break-words"
                 >
                   <tag.icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   {tag.label}
