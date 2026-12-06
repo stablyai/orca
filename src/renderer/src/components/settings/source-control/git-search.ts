@@ -1,4 +1,5 @@
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
+import { getResolveReviewThreadsOnAiSendSearchEntry } from './ResolveReviewThreadsOnAiSendSetting'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -84,6 +85,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.gitChanges', 'git changes')
     ]
   },
+  getResolveReviewThreadsOnAiSendSearchEntry(),
   {
     title: translate('auto.components.settings.git.search.1ad8060ddc', 'Default compare base'),
     description: translate(

@@ -15,6 +15,8 @@ import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review
 import { clearPRCommentsListSelection } from '../comments/pr-comments-list-selection'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { shouldResolveReviewThreadsOnAiSend } from '../../../../../../shared/source-control/hosted-review/review-thread-ai-send-settings'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 
@@ -79,6 +81,13 @@ export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgem
   const resolveSelectedThreadsAfterLaunch = useCallback(
     async (resolution: NonNullable<ChecksAgentComposerState['commentResolution']>) => {
       clearSentCommentSelection(resolution.reviewContextKey)
+      // Why: some teams resolve a thread only once its fix is pushed (#22339).
+      if (!shouldResolveReviewThreadsOnAiSend(useAppStore.getState().settings)) {
+        toast.success(
+          translate('auto.components.right.sidebar.ChecksPanel.6f2a8d13b4', 'Started the agent.')
+        )
+        return
+      }
       // Ignore headSha churn; abort only when the user leaves this review/panel.
       const launchStableKey = checksPanelReviewStableKey(resolution.reviewContextKey)
       // Host calls keep the snapshotted target; gate UI writes so resolves cannot appear in another review.
