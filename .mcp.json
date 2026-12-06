@@ -1,0 +1,23 @@
+{
+	"mcpServers": {
+		"io.github.github/github-mcp-server": {
+			"type": "stdio",
+			"command": "docker",
+			"args": [
+				"run",
+				"-i",
+				"--rm",
+				"-p",
+				"127.0.0.1:8085:8085",
+				"-e",
+				"GITHUB_OAUTH_CALLBACK_PORT=8085",
+				"-e",
+				"GITHUB_PERSONAL_ACCESS_TOKEN=YOUR_GITHUB_TOKEN_HERE",
+				"ghcr.io/github/github-mcp-server:2.3.0"
+			],
+			"tools": [
+				"*"
+			]
+		}
+	}
+}
