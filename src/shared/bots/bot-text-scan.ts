@@ -145,9 +145,13 @@ const SHELLS = new Set([
   'perl',
   'ruby'
 ])
-const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
+const COMMAND_SEPARATORS = new Set(['|', '||', '&&', '&', ';'])
 // Commands that run the program after them, so `sudo wget … | sh` fetches too.
 const FETCH_WRAPPERS = new Set(['sudo', 'env', 'command', 'nohup'])
+// A wrapper's own options and assignments: `sudo -E curl`, `env MODE=x curl`.
+const WRAPPER_PREFIX = /^(?:-|[A-Za-z_][A-Za-z0-9_]*=)/
+// A shell's "run this string" flag: `cmd /c "curl …"`, `sh -c "curl …"`.
+const SHELL_COMMAND_FLAGS = new Set(['/c', '/k', '-c', '-command', '-encodedcommand'])
 // `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
 // run a download as surely as a pipe does. A downloader may be spelled by its path (`iex (C:\…\curl.exe …)`).
 const FETCH_PATH = '(?:[a-z]:)?[^\\s"\'()|;&:]*[\\\\/]'
@@ -157,8 +161,7 @@ const FETCH_SUBSTITUTION = new RegExp(
     `(?:<\\(|\\$\\()\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
     `\\b(?:iex|invoke-expression)\\s*\\(+\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
     // Only a WebClient download, not any New-Object (`iex (New-Object -ComObject Excel.Application)`).
-    // Bounded so a long line of `iex (New-Object` rescans a few hundred chars each, not the whole tail.
-    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]{0,400}?\\bdownload(?:string|file|data)\\b`
+    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]{0,200}?\\bdownload(?:string|file|data)\\b`
   ].join('|'),
   'i'
 )
@@ -168,31 +171,47 @@ const FORM_OPTION = /^(?:-F|--form)$/
 const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
 const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
+// A quoted span that is one program, not a command line: `cmd /c "curl -T file url"` holds several words.
+const EXECUTABLE_PATH = /^"[a-z]:[\\/][^"|&;]*\.(?:exe|cmd|bat|ps1)"?$/i
 
-/** Where a command starts: first, after a pipe, &&, ; or a `$` prompt, or after a wrapper and the
- *  wrapper's own arguments (`sudo -E env MODE=x curl …`). The wrapper must start a command itself,
- *  so `echo env sudo …` starts none. */
+/** Where a command starts: first, or after a pipe, &&, `&`, ;, a `$`, a wrapper like sudo, or `cmd /c`. */
 function startsCommand(words: readonly string[], index: number): boolean {
-  if (index === 0) {
-    return true
+  let word = index
+  while (word > 0) {
+    const before = words[word - 1]
+    if (COMMAND_SEPARATORS.has(before) || before === '$') {
+      return true
+    }
+    // `cmd /c …`, `bash -c …`: the flag runs a command, and the shell running it starts a command.
+    if (SHELL_COMMAND_FLAGS.has(before.toLowerCase()) && word > 1) {
+      if (!SHELLS.has(commandName(words[word - 2]))) {
+        return false
+      }
+      word -= 2
+      continue
+    }
+    // The wrapper must start a command itself: `echo env sudo whoami` runs neither env nor sudo.
+    if (FETCH_WRAPPERS.has(commandName(before))) {
+      word -= 1
+      continue
+    }
+    // A wrapper's options and assignments keep the command position: `sudo -E curl …`, `env MODE=x curl …`.
+    if (!WRAPPER_PREFIX.test(before)) {
+      return false
+    }
+    word -= 1
   }
-  const before = words[index - 1]
-  if (COMMAND_SEPARATORS.has(before) || before === '$') {
-    return true
-  }
-  let start = index - 1
-  while (start > 0 && !COMMAND_SEPARATORS.has(words[start - 1]) && words[start - 1] !== '$') {
-    start--
-  }
-  return FETCH_WRAPPERS.has(commandName(words[start]))
+  return true
 }
 
 /** The line's words, with pipes, && and ; as words of their own and quotes stripped. */
 function commandWords(line: string): string[] {
   const words: string[] = []
   for (const token of line.replace(/\|\|?|&&|;/g, ' $& ').match(COMMAND_WORD) ?? []) {
-    const quotedArgument = token.startsWith('"') && !startsCommand(words, words.length)
-    for (const piece of quotedArgument ? token.split(/\s+/) : [token]) {
+    // A quoted program path stays one word (`"C:\Program Files\sudo.exe" whoami`); any other quoted
+    // span is a command line with arguments (`cmd /c "curl -T file url"`), so it splits.
+    const oneWord = !token.startsWith('"') || EXECUTABLE_PATH.test(token)
+    for (const piece of oneWord ? [token] : token.split(/\s+/)) {
       const word = piece.replace(/^["'`(]+|["'`)]+$/g, '')
       if (word) {
         words.push(word)
@@ -225,7 +244,7 @@ function pipesToShell(words: readonly string[], line: string): boolean {
       fetched = true
     } else if (fetched && words[index] === '|') {
       // The shell may sit behind a wrapper's own arguments (`| sudo -E bash`); past the next
-      // separator it is another command's word, so the scan stops there.
+      // separator the words belong to another command, so the scan stops there.
       for (
         let next = index + 1;
         next < words.length && !COMMAND_SEPARATORS.has(words[next]);
@@ -253,7 +272,8 @@ function sendsFile(words: readonly string[]): boolean {
   let curl = false
   for (let index = 0; index < words.length; index++) {
     const word = words[index]
-    if (commandName(word) === 'curl') {
+    // Only a curl at a command position: `echo curl -T notes.txt` sends nothing.
+    if (!curl && commandName(word) === 'curl' && startsCommand(words, index)) {
       curl = true
       continue
     }
