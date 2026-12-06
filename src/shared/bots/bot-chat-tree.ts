@@ -66,6 +66,8 @@ export type BotChatTreeChat = {
   turnDone?: { paneKey: string; at: number }
   closed: boolean
   closedAt?: number
+  /** Exact /clear lineage this host offers for closed-chat deletion. Absent on older hosts. */
+  closedDeleteSessionIds?: readonly string[]
   /** Its tab is open where it is viewed: the host's own tabs for the owner; a teammate's client fills
    *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
    *  from an older host. */

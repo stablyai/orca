@@ -7,7 +7,44 @@ import { getToneForAutomationRunStatus } from '../../shared/automation-last-run'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { automationRunDot } from '../../shared/bots/bot-activity-model'
+import type { BotChatOrigin } from '../../shared/bots/bot-chat-tree'
+import type { BotChatInputs } from './bot-chat-tree-base'
 import type { BotChatFacts } from '../../shared/bots/bot-chat-tree-model'
+
+export type BotChatRowOrigin = {
+  origin: BotChatOrigin
+  label?: string
+  title?: string
+  external?: true
+}
+
+export function botChatRowOrigins(
+  inputs: Pick<BotChatInputs, 'runs' | 'automationById' | 'links'>,
+  rootOf: (id: string) => string
+): ReadonlyMap<string, BotChatRowOrigin> {
+  const originBySessionId = new Map<string, BotChatRowOrigin>()
+  for (const run of inputs.runs) {
+    const automation = inputs.automationById.get(run.automationId)
+    if (run.chatSessionId && automation) {
+      originBySessionId.set(rootOf(run.chatSessionId), {
+        origin: 'automation',
+        label: automation.name,
+        title: automation.name
+      })
+    }
+  }
+  for (const link of inputs.links) {
+    // Discord has no mark of its own; its threads show as side chats.
+    const origin: BotChatOrigin = link.source === 'discord' ? 'side' : link.source
+    originBySessionId.set(rootOf(link.sessionId), {
+      origin,
+      external: true,
+      ...(link.place ? { label: link.place } : {}),
+      ...(link.title ? { title: link.title } : {})
+    })
+  }
+  return originBySessionId
+}
 
 export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['live'] {
   if (row?.state === 'blocked' || row?.state === 'waiting') {

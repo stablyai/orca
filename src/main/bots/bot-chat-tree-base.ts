@@ -9,7 +9,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
@@ -38,7 +38,7 @@ import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
-import { terminalRunChatId } from './bot-chat-tree-rows'
+import { botChatRowOrigins, terminalRunChatId, type BotChatRowOrigin } from './bot-chat-tree-rows'
 
 // As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
 const NEW_CHAT_TITLE = 'New chat'
@@ -102,6 +102,7 @@ export type BotChatBaseChat = Pick<
   BotChatTreeChat,
   'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
 > & {
+  closedDeleteSessionIds?: readonly string[]
   /** The owner's Home Chat: owner-only work (extras, handed workspaces) binds to it alone. */
   home: boolean
   /** Whose Home Chat it is, the owner's or a teammate's; absent for any other chat. Host-internal:
@@ -128,7 +129,7 @@ export type BotChatBaseBuild = {
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
   homeRoots: ReadonlyMap<string, BotHomeOf>
-  originBySessionId: ReadonlyMap<string, { origin: BotChatOrigin; label?: string; title?: string }>
+  originBySessionId: ReadonlyMap<string, BotChatRowOrigin>
 }
 
 type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
@@ -189,7 +190,9 @@ function botChatBaseChatOfRow(
   // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
   // projection makes it theirs.
   const ownerHome = row.homeOf === 'owner'
-  const origin = ownerHome ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
+  const origin: BotChatRowOrigin | undefined = ownerHome
+    ? { origin: 'home' }
+    : build.originBySessionId.get(row.id)
   const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
   return {
     chatId: row.id,
@@ -208,6 +211,9 @@ function botChatBaseChatOfRow(
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
+    ...(closed && !row.homeOf && !origin?.external && running.kind === 'here'
+      ? { closedDeleteSessionIds: running.lineage }
+      : {}),
     empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
   }
 }
@@ -222,29 +228,7 @@ export function buildBotChatBase(
   const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
   const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
   const homeRoots = botHomeRoots(inputs.bot, rootOf)
-  const originBySessionId = new Map<
-    string,
-    { origin: BotChatOrigin; label?: string; title?: string }
-  >()
-  for (const run of inputs.runs) {
-    const automation = inputs.automationById.get(run.automationId)
-    if (run.chatSessionId && automation) {
-      originBySessionId.set(rootOf(run.chatSessionId), {
-        origin: 'automation',
-        label: automation.name,
-        title: automation.name
-      })
-    }
-  }
-  for (const link of inputs.links) {
-    // Discord has no mark of its own; its threads show as side chats.
-    const origin: BotChatOrigin = link.source === 'discord' ? 'side' : link.source
-    originBySessionId.set(rootOf(link.sessionId), {
-      origin,
-      ...(link.place ? { label: link.place } : {}),
-      ...(link.title ? { title: link.title } : {})
-    })
-  }
+  const originBySessionId = botChatRowOrigins(inputs, rootOf)
   const homeRecords = records.filter((record) =>
     botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
   )

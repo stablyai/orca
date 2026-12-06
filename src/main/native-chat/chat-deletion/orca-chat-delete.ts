@@ -15,6 +15,10 @@ import { botOfSession } from '../../bots/bot-session-tabs'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  closedBotChatCanBeDeleted,
+  type ClosedBotChatSelection
+} from './closed-bot-chat-delete-guard'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
@@ -83,15 +87,19 @@ function inLanes<T>(
 
 type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker'
 
+const closedChatChanged = new Error('closed chat changed before deletion')
+
 /** Inside every lane nothing can load the chat or start a turn: forget the lineage in one commit. */
 function commitChatDeletion(
   host: ChatHost,
   chatId: string,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  stillClosed?: () => boolean
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
+  const loaded = () => sessionIds.some((id) => host.hasSession(id))
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
-    if (sessionIds.some(host.hasSession)) {
+    if (loaded() || stillClosed?.() === false) {
       return 'reopened'
     }
     // Read again in the lanes: a send since the first read may have added a provider conversation.
@@ -100,9 +108,25 @@ function commitChatDeletion(
       return 'worker'
     }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat(
+        {
+          chatId,
+          sessionIds,
+          conversations: chatConversations(current),
+          ...(stillClosed ? { closedOnly: true } : {})
+        },
+        stillClosed
+          ? () => {
+              if (loaded() || !stillClosed() || ownsOpenDispatch(host, current)) {
+                throw closedChatChanged
+              }
+            }
+          : undefined
+      )
       .catch((error: unknown) => {
-        console.warn('[chat-delete] the chat store refused the delete', error)
+        if (error !== closedChatChanged) {
+          console.warn('[chat-delete] the chat store refused the delete', error)
+        }
         return false
       })
     if (!forgotten) {
@@ -218,7 +242,8 @@ async function forgetDeletedHome(
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  selection?: ClosedBotChatSelection
 ): Promise<OrcaChatDeleteResult> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -243,7 +268,17 @@ export async function deleteOrcaChat(
     return { outcome: 'refused', reason: 'workers' }
   }
   let committed: Commit = 'reopened'
-  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
+  if (selection !== undefined) {
+    // A batch must never stop or retarget a chat reopened after the owner's confirmation.
+    committed = await commitChatDeletion(host, chat.root, chat.records, () =>
+      closedBotChatCanBeDeleted(runtime, host, selection, chat.root, chatLineage(host, chat.root))
+    )
+  }
+  for (
+    let attempt = 0;
+    selection === undefined && attempt < STOP_ATTEMPTS && committed === 'reopened';
+    attempt++
+  ) {
     if (!(await stopChat(runtime, host, chat.records))) {
       return { outcome: 'refused', reason: 'unavailable' }
     }
