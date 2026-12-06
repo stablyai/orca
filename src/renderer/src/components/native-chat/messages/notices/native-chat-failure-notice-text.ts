@@ -19,7 +19,8 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
-  'sessionRestoredWithHistory'
+  'sessionRestoredWithHistory',
+  'sessionReplacedForMcpServers'
 ])
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const

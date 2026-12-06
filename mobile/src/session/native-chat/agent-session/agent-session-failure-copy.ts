@@ -177,6 +177,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.sessionBackendChanged',
           'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
         ),
+      sessionReplacedForMcpServers: () =>
+        t(
+          'session.failure.sessionReplacedForMcpServers',
+          "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages."
+        ),
       sessionRestoredWithHistory: (values) =>
         t(
           'session.failure.sessionRestoredWithHistory',

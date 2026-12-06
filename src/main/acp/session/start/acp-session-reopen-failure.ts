@@ -298,11 +298,14 @@ export function acpSessionNotRestoredRow(
   agentName: string,
   reason: string
 ): ProviderTimelineEvent[] {
+  // `mcp-servers-changed` replaces before any reopen attempt, so it must not say the reopen failed.
   const kind = acpIsBackendReplacementReason(reason)
     ? 'sessionBackendChanged'
-    : reason === 'restore-failed-catch-up' || reason === 'mcp-servers-changed'
-      ? 'sessionRestoredWithHistory'
-      : 'sessionNotRestored'
+    : reason === 'mcp-servers-changed'
+      ? 'sessionReplacedForMcpServers'
+      : reason === 'restore-failed-catch-up'
+        ? 'sessionRestoredWithHistory'
+        : 'sessionNotRestored'
   return [
     {
       type: 'item.update',
