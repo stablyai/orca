@@ -7,6 +7,8 @@ import type { NativeChatForkSurface } from './use-native-chat-fork'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
 import { useNativeChatSideChatCommand } from '../../composer/pickers/use-native-chat-side-chat-command'
 import { nativeChatComposerSendState } from '../../composer/submit/native-chat-composer-send-state'
+import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 
 afterEach(cleanup)
 
@@ -60,6 +62,10 @@ it('opens a side chat through the newest finished reply', async () => {
   expect(ready.request).toHaveBeenCalledWith('reply-1', { question: 'question' })
 })
 
+function writeDraft(text: string): void {
+  updateNativeChatComposerDraft(structuredAgentSessionDraftScopeKey('s'), { text }, 'immediate')
+}
+
 /** A chat whose fork stays pending from its request until the test settles it, as the pane's does. */
 function useOpeningChat(settled: Promise<NativeChatForkOutcome>) {
   const [pendingItemId, setPendingItemId] = useState<string | null>(null)
@@ -89,7 +95,7 @@ function useOpeningChat(settled: Promise<NativeChatForkOutcome>) {
   return { sideChat, command }
 }
 
-function sendButtonFor(draft: string, sideChatOpening: boolean) {
+function sendButtonFor(draft: string, sideChatOpening: boolean, sideChatSent = sideChatOpening) {
   return nativeChatComposerSendState({
     agent: 'claude',
     draft,
@@ -102,7 +108,8 @@ function sendButtonFor(draft: string, sideChatOpening: boolean) {
     isWorking: true,
     canStop: true,
     orcaCommand: true,
-    sideChatOpening
+    sideChatOpening,
+    sideChatSent
   })
 }
 
@@ -157,4 +164,39 @@ it('clears the opening state when the fork fails, so the question can be sent ag
   expect(result.current.sideChat!.opening).toBe(false)
   expect(result.current.sideChat!.notReadyReason).toBeNull()
   await expect(opened).resolves.toEqual({ started: false })
+})
+
+it('shows Send going out only for the side question that was sent', async () => {
+  const fork = Promise.withResolvers<NativeChatForkOutcome>()
+  const { result } = renderHook(() => useOpeningChat(fork.promise))
+  act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
+  const draft = '/btw how to trigger the collapsing?'
+  writeDraft(draft)
+
+  act(() => {
+    expect(result.current.command.consume(draft)).toBe(true)
+  })
+  expect(result.current.command.sent(draft)).toBe(true)
+  // Sent again while it opens: refused, and the first Send still shows it going out.
+  act(() => {
+    result.current.command.consume(draft)
+  })
+  await act(async () => {})
+  expect(result.current.command.sent(draft)).toBe(true)
+  // Another side question typed meanwhile waits, without claiming to be going out.
+  const typed = '/btw something else'
+  expect(result.current.command.opening(typed)).toBe(true)
+  expect(result.current.command.sent(typed)).toBe(false)
+  expect(sendButtonFor(typed, true, false)).toMatchObject({
+    sendPending: false,
+    sendButtonDisabled: true,
+    sendBlockedReason: 'Forking this chat…'
+  })
+
+  await act(async () => {
+    fork.resolve({ question: 'sent' })
+    await fork.promise
+  })
+  expect(result.current.command.sent(draft)).toBe(false)
+  expect(result.current.command.opening(typed)).toBe(false)
 })

@@ -45,6 +45,8 @@ export function useNativeChatComposerCommandPicker(
   sideChat: boolean
   /** The draft is a side question whose fork is still opening. */
   sideChatOpening: (draft: string) => boolean
+  /** The draft is the side question whose Send is opening that fork. */
+  sideChatSent: (draft: string) => boolean
 } {
   const { structuredTransport, editor, setNotice, mode, room, ...pickerArgs } = args
   const { agent, terminalTabId } = pickerArgs
@@ -124,6 +126,7 @@ export function useNativeChatComposerCommandPicker(
     picker,
     orcaCommands,
     sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
-    sideChatOpening: side.opening
+    sideChatOpening: side.opening,
+    sideChatSent: side.sent
   }
 }

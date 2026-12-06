@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -39,6 +39,8 @@ export type NativeChatSideChatCommand = {
   matchesDraft: (draft: string) => boolean
   /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
   opening: (draft: string) => boolean
+  /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
+  sent: (draft: string) => boolean
   /** Starts a side chat for a `/side` or `/btw` draft; false means the draft is not Orca's. */
   consume: (draft: string) => boolean
   /** Choosing the row completes `/btw ` for the question; only Send runs it. */
@@ -76,6 +78,12 @@ export function useNativeChatSideChatCommand(args: {
     (draft: string) => sideChat?.opening === true && matchesDraft(draft),
     [matchesDraft, sideChat]
   )
+  // The draft whose Send started the opening fork; a later side draft only waits on it.
+  const [sentDraft, setSentDraft] = useState<{ draft: string } | null>(null)
+  const sent = useCallback(
+    (draft: string) => opening(draft) && sentDraft?.draft === draft,
+    [opening, sentDraft]
+  )
   const consume = useCallback(
     (draft: string): boolean => {
       const command = parseNativeChatSideChatDraft(draft)
@@ -101,7 +109,15 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
+      // A Send refused now (a fork already opening) never marks the draft as the one going out.
+      const own = sideChat.notReadyReason === null ? { draft } : null
+      if (own) {
+        setSentDraft(own)
+      }
       void sideChat.open(command.question).then((result) => {
+        if (own) {
+          setSentDraft((current) => (current === own ? null : current))
+        }
         if ('refused' in result) {
           if (isCurrent()) {
             onError(result.refused)
@@ -136,5 +152,5 @@ export function useNativeChatSideChatCommand(args: {
       },
     [autocomplete, completeItem, sideChat]
   )
-  return { matchesDraft, opening, consume, interceptPick }
+  return { matchesDraft, opening, sent, consume, interceptPick }
 }
