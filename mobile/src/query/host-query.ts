@@ -34,6 +34,8 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: UseQueryOptions<TData, Error, TData, HostQueryKey>['refetchOnWindowFocus']
+  // A family may stop automatic reads against one authority until explicit recovery.
+  canAutomaticallyRefetch?: (client: RpcClient, hostId: string) => boolean
   // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
   retry?: false
   structuralSharing?: false
@@ -52,7 +54,7 @@ export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: '
 export type HostQuerySignal = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
-  canRefetch?: (error: unknown) => boolean
+  canRefetch?: () => boolean
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
   matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
 }
@@ -94,10 +96,21 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
   target: HostQueryTarget,
   input: TInput
 ) {
-  const { abortable, family, fetch, streamBacked, signal, persist, ...freshness } = query
+  const {
+    abortable,
+    canAutomaticallyRefetch,
+    family,
+    fetch,
+    streamBacked,
+    signal,
+    persist,
+    ...freshness
+  } = query
   const queryKey = hostQueryKey(hostId, family, target, input)
+  const canRefetch = canAutomaticallyRefetch && (() => canAutomaticallyRefetch(client, hostId))
   return queryOptions({
     ...freshness,
+    ...(canRefetch ? { refetchOnWindowFocus: canRefetch } : {}),
     queryKey,
     queryFn: fetch
       ? (context) =>
@@ -114,7 +127,12 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
             }
           )
       : skipToken,
-    meta: { abortable, streamBacked, signal, persist }
+    meta: {
+      abortable,
+      streamBacked,
+      signal: signal && canRefetch ? { ...signal, canRefetch } : signal,
+      persist
+    }
   })
 }
 

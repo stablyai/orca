@@ -1,7 +1,10 @@
 import type { WorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { areWorktreeListsEqual } from '../../worktree/catalog/worktree-list-snapshot'
 import type { SectionRepo, Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { hostCatalogDependencies } from '../workspace-list/host-catalog-dependencies'
+import {
+  hostCatalogDependencies,
+  type HostRepoContradictions
+} from '../workspace-list/host-catalog-dependencies'
 import {
   catalogDisplayCanAdvance,
   worktreeDisplayComplete,
@@ -29,6 +32,7 @@ export function advanceHostWorktreeDisplay(args: {
   disposition: Disposition
   transientRows?: Worktree[]
   answeredRepos?: readonly SectionRepo[]
+  contradictions?: HostRepoContradictions
 }): { display: HostWorktreeDisplay; admittedRows?: Worktree[]; lastKnownRows?: Worktree[] } {
   const { owner, modalOpen, modalAnswer, snapshot, disposition, transientRows } = args
   let next = args.display
@@ -82,7 +86,7 @@ export function advanceHostWorktreeDisplay(args: {
       error.retryable &&
       next.source === 'live' &&
       worktreeDisplayComplete(next) &&
-      hostCatalogDependencies(next, args.answeredRepos).mismatched.size === 0
+      hostCatalogDependencies(next, args.answeredRepos, args.contradictions).mismatched.size === 0
     if (
       !silent &&
       (next.failure?.code !== error.code || next.failure.retryable !== error.retryable)

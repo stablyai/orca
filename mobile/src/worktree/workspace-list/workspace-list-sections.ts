@@ -214,7 +214,7 @@ export function buildMobileWorkspacePlan(
           return {
             ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
             countRepoIds: [...repoIds],
-            ...(shown.length < items.length ? { count: items.length } : {})
+            ...(shown.length < items.length ? { count: items.length, countRows: items } : {})
           }
         }
         const tree = planProjectGroupTree({

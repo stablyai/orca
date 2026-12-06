@@ -1,5 +1,7 @@
+import { hasWorktreePsPage } from '../../../../../src/shared/worktree/catalog/worktree-catalog-pages'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { rpcRequestDeadline } from '../../../transport/rpc/rpc-request-budget'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeClientClosedError, BridgeReplyRefusedError } from './bridge-client-errors'
 import type { BridgeReplyMessage } from '../protocol/bridge-envelope'
@@ -40,7 +42,9 @@ export class BridgeClientRequests {
     id: string,
     response: Promise<RpcResponse>,
     options: SendRequestOptions | undefined,
-    cancel: () => void
+    cancel: () => void,
+    method: string,
+    params: unknown
   ): Promise<RpcResponse> {
     const signal = options?.signal
     if (!signal) {
@@ -88,8 +92,15 @@ export class BridgeClientRequests {
         onAbort()
         return
       }
+      const catalogRead =
+        options?.onWorktreeCatalogHop || (method === 'worktree.ps' && hasWorktreePsPage(params))
       timer = setTimeout(
-        () => abandon(new Error('Promise settlement wait timed out')),
+        () =>
+          abandon(
+            catalogRead
+              ? markRpcDeliveryUnknown(rpcRequestDeadline(method))
+              : new Error('Promise settlement wait timed out')
+          ),
         Math.max(1, options?.timeoutMs ?? 30_000)
       )
       const handle: unknown = timer

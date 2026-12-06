@@ -5,13 +5,13 @@ import { getRepoHostIdentity } from '../../../../src/shared/repository/repo-host
 import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeCatalogCoverage } from '../../../../src/shared/worktree/catalog/worktree-catalog-coverage'
+import {
+  buildSections,
+  NO_PROJECT_SECTION_CATALOG
+} from '../../worktree/workspace-list/workspace-list-sections'
 import type { HostWorktreeDisplay } from '../catalog/host-worktree-display'
-import type {
-  Section,
-  SectionRepo,
-  Worktree
-} from '../../worktree/workspace-list/workspace-list-types'
-import { hostCatalogDependencies } from './host-catalog-dependencies'
+import type { SectionRepo, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { hostCatalogCanProveEmpty, hostCatalogDependencies } from './host-catalog-dependencies'
 import { hostSectionCounts } from './host-section-counts'
 
 const group: ProjectGroup = {
@@ -64,36 +64,29 @@ function workspace(repo: SectionRepo): Worktree {
     linkedPR: null
   }
 }
-const gitRow = { row: workspace(git), view: {} }
-const folderRow = {
-  row: { ...workspace(folder), workspaceKind: 'folder-workspace' as const },
-  view: {}
-}
-const sections: Section[] = [
-  { key: 'git', title: git.displayName, repo: git, data: [gitRow] },
-  { key: 'folder', title: folder.displayName, repo: folder, data: [folderRow] },
-  { key: groupKey, title: group.name, isProjectGroup: true, count: 2, data: [] },
-  { key: 'pinned', title: 'Pinned', data: [gitRow] },
-  { key: 'all', title: 'All', data: [gitRow, folderRow] }
-]
-const registrations: WorktreeCatalogCoverage['registrations'] = [git, folder, ssh].map((repo) => [
+const gitRow = workspace(git)
+const folderRow = { ...workspace(folder), workspaceKind: 'folder-workspace' as const }
+const registrations: WorktreeCatalogCoverage['registrations'] = [git, ssh].map((repo) => [
   getRepoHostIdentity(repo),
   repo.path,
   repo.projectGroupId ?? null,
   repo.displayName
 ])
 
-function listing(coverage: Partial<WorktreeCatalogCoverage> = {}): HostWorktreeDisplay {
+function listing(
+  rows = [gitRow, folderRow],
+  coverage: Partial<WorktreeCatalogCoverage> = {}
+): HostWorktreeDisplay {
   return {
     source: 'live',
-    rows: [gitRow.row, folderRow.row],
+    rows,
     listing: {
       mode: 'paged',
-      enumerated: 2,
-      totalCount: 2,
+      enumerated: rows.length,
+      totalCount: rows.length,
       truncated: false,
       coverage: {
-        current: [gitKey, folderKey],
+        current: rows.includes(folderRow) ? [gitKey, folderKey] : [gitKey],
         lastStored: [sshKey],
         unknown: [],
         registrations,
@@ -104,58 +97,114 @@ function listing(coverage: Partial<WorktreeCatalogCoverage> = {}): HostWorktreeD
   }
 }
 
+function sections(
+  display: HostWorktreeDisplay,
+  repos: readonly SectionRepo[] = [],
+  localOnly = false
+) {
+  const filters = {
+    ...NO_WORKSPACE_ROW_FILTERS,
+    visibleHostIds: localOnly ? ['local' as const] : null
+  }
+  return {
+    sections: buildSections(
+      (_key, fallback) => fallback,
+      display.rows,
+      'name',
+      filters,
+      '',
+      'repo',
+      new Set([gitRow.worktreeId]),
+      { ...NO_PROJECT_SECTION_CATALOG, repos, projectGroups: [group] },
+      undefined,
+      undefined,
+      true
+    ),
+    filters
+  }
+}
+
 function counts(
   display: HostWorktreeDisplay,
   repos: readonly SectionRepo[] | undefined,
-  localOnly = false
+  localOnly = false,
+  held?: ReturnType<typeof hostCatalogDependencies>['contradictions']
 ) {
   return hostSectionCounts({
-    sections,
+    ...sections(display, repos, localOnly),
     display,
-    repos: repos ?? [],
-    groups: [group],
-    dependencies: hostCatalogDependencies(display, repos),
-    feed: false,
-    filters: { ...NO_WORKSPACE_ROW_FILTERS, visibleHostIds: localOnly ? ['local'] : null }
+    dependencies: hostCatalogDependencies(display, repos, held),
+    feed: false
   })
 }
 
 describe('hosted section count proof', () => {
-  it('keeps an unread repo catalog distinct from an answered empty one', () => {
+  it('keeps real row and registered-zero proof through missing metadata and an authoritative match', () => {
     const display = listing()
-    expect(hostCatalogDependencies(display, undefined).mismatched.size).toBe(0)
+    for (const metadata of [undefined, [git, ssh], undefined]) {
+      const countsBySection = counts(display, metadata)
+      expect(countsBySection.get('repo:git')).toBe(1)
+      expect(countsBySection.get('pinned')).toBe(1)
+      const zero = listing([])
+      const dependencies = hostCatalogDependencies(zero, metadata)
+      expect(dependencies.mismatched.size).toBe(0)
+      expect(hostCatalogCanProveEmpty(zero, dependencies, NO_WORKSPACE_ROW_FILTERS, false)).toBe(
+        true
+      )
+    }
     expect([...hostCatalogDependencies(display, []).mismatched.values()]).toEqual([
       'Git project',
-      'Folder workspace',
       'SSH twin'
     ])
-    expect([...counts(display, undefined).values()]).toEqual([null, null, null, null, null])
-    expect([...counts(display, []).values()]).toEqual([null, null, null, null, null])
   })
 
-  it('keeps a view-hidden registration known while distinguishing its SSH twin', () => {
+  it('distinguishes a known view-hidden registration and scopes partial and filtered proof to selected hosts and repos', () => {
+    const display = listing([gitRow, folderRow], { lastStored: [], unknown: [[sshKey, 'failed']] })
+    expect(hostCatalogDependencies(display, [{ ...git, hiddenAt: 2 }, ssh]).mismatched.size).toBe(0)
+    expect(counts(display, [git, ssh]).get('repo:git')).toBeNull()
+    expect(counts(display, [git, ssh]).get('pinned')).toBeNull()
+    const local = counts(display, [git, ssh], true)
+    expect(local.get('repo:git')).toBe(1)
+    expect(local.get(groupKey)).toBe(2)
+    expect(local.get('pinned')).toBe(1)
+
+    const dependencies = hostCatalogDependencies(display, undefined)
+    const filteredProof = (repo: string) =>
+      hostCatalogCanProveEmpty(
+        display,
+        dependencies,
+        {
+          visibleHostIds: ['local'],
+          filterRepoIds: [repo]
+        },
+        true
+      )
+    expect(filteredProof('git')).toBe(true)
+    expect(filteredProof('missing')).toBe(false)
+    expect(hostCatalogCanProveEmpty(display, dependencies, NO_WORKSPACE_ROW_FILTERS, false)).toBe(
+      false
+    )
+  })
+
+  it('keeps an admitted move or deletion scoped through missing metadata until compatible evidence', () => {
     const display = listing()
-    const repos = [{ ...git, hiddenAt: 2 }, folder, ssh]
-    expect(hostCatalogDependencies(display, repos).mismatched.size).toBe(0)
-    expect([...hostCatalogDependencies(display, [repos[0]!, folder]).mismatched.keys()]).toEqual([
-      sshKey
-    ])
-  })
-
-  it('masks only affected repo counts and respects the host filter, including in a collapsed group', () => {
-    const display = listing({ lastStored: [], unknown: [[sshKey, 'failed']] })
-    expect([...counts(display, [git, folder, ssh]).values()]).toEqual([1, 1, null, null, null])
-    expect([...counts(display, [git, folder, ssh], true).values()]).toEqual([1, 1, 2, 1, 2])
-  })
-
-  it('invalidates moved and deleted contributors without invalidating a folder in the same group', () => {
-    const display = listing()
-    const repos = [{ ...git, path: '/seeded/moved', projectGroupId: null }, folder]
-    const dependencies = hostCatalogDependencies(display, repos)
-    expect([...dependencies.mismatched]).toEqual([
+    const moved = { ...git, path: '/seeded/moved', projectGroupId: null }
+    const change = hostCatalogDependencies(display, [moved])
+    expect([...change.mismatched]).toEqual([
       [gitKey, 'Git project'],
       [sshKey, 'SSH twin']
     ])
-    expect([...counts(display, repos).values()]).toEqual([null, 1, null, null, null])
+    const pending = counts(display, undefined, false, change.contradictions)
+    expect(pending.get('repo:git')).toBeNull()
+    expect(pending.get(groupKey)).toBeNull()
+    expect(pending.get('pinned')).toBeNull()
+    expect(counts(display, [git, ssh], false, change.contradictions).get('pinned')).toBe(1)
+
+    const settledCatalog = listing([gitRow, folderRow], {
+      lastStored: [],
+      registrations: [[gitKey, moved.path, null, git.displayName]]
+    })
+    const settled = hostCatalogDependencies(settledCatalog, undefined, change.contradictions)
+    expect(settled.mismatched.size).toBe(0)
   })
 })

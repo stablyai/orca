@@ -109,6 +109,7 @@ export function useHostRepoMetadata(args: {
       const authority =
         repos.isSuccess &&
         !repos.isStale &&
+        !repos.isFetching &&
         !holdsRestoredHostQueryData(queryClient, hashKey(hostRepoCatalogKey(hostId)))
           ? repoCatalog?.authority
           : undefined
@@ -124,6 +125,7 @@ export function useHostRepoMetadata(args: {
     repos.dataUpdatedAt,
     repos.isSuccess,
     repos.isStale,
+    repos.isFetching,
     hostId
   ])
   useEffect(() => {

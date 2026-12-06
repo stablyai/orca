@@ -1,6 +1,6 @@
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostedWorktreeListing } from '../../worktree/catalog/hosted-worktree-catalog-listing'
-import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-read-error'
+import { worktreeCatalogErrorRetryable } from '../../worktree/catalog/worktree-catalog-read-error'
 
 export type HostWorktreeDisplay = {
   rows: Worktree[]
@@ -34,28 +34,8 @@ export function catalogDisplayCanAdvance(
   )
 }
 
-const TERMINAL_FAILURES = new Set([
-  'invalid_argument',
-  'invalid_response',
-  'page_undeliverable',
-  'page_owner_required',
-  'page_row_too_large',
-  'page_envelope_too_large',
-  'page_limit_capacity',
-  'page_reply_over_budget',
-  'page_catalog_too_large',
-  'page_bound_internal',
-  'page_internal'
-])
-
 export function hostCatalogFailure(error: unknown, code: string): HostCatalogFailure {
-  return {
-    code,
-    retryable:
-      error instanceof WorktreeCatalogReadError && error.retryable !== undefined
-        ? error.retryable
-        : !TERMINAL_FAILURES.has(code)
-  }
+  return { code, retryable: worktreeCatalogErrorRetryable(error, code) }
 }
 
 export function worktreeDisplayComplete(display: HostWorktreeDisplay): boolean {
@@ -75,6 +55,7 @@ export function worktreeDisplayAdmitted(display: HostWorktreeDisplay): boolean {
 
 export function worktreeDisplayEmpty(display: HostWorktreeDisplay): boolean {
   return (
+    !display.failure &&
     worktreeDisplayAdmitted(display) &&
     display.listing?.totalCount === 0 &&
     worktreeDisplayComplete(display)
