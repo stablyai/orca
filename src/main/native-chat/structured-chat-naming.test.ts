@@ -129,4 +129,15 @@ describe('automatic naming of a hand-off chat', () => {
     const lookalike = handOff({ sourceTitle: 'Not a hand-off' }).replace('\n', '\nextra\n')
     expect((await autoName(lookalike)).name).toMatch(/^Continue work from the prior/)
   })
+
+  it('seeds a hand-off whose source chat was itself named with the opening seed', async () => {
+    // Chaining hand-offs: the source chat's stored title is the seed, not a real name. A next-message
+    // hand-off opens differently, so inheriting that title would leak the earlier boilerplate.
+    const seed = conversationNameSeed(
+      'Continue work from the prior Orca session using the context below.'
+    )!
+    const prompt = handOff({ sourceTitle: seed }, true)
+    expect((await autoName(prompt)).name).toBe(conversationNameSeed(prompt.slice(0, 4000)))
+    expect((await autoName(prompt)).name).not.toBe(seed)
+  })
 })
