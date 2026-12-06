@@ -34,7 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setLocalGitRuntimeRouter(null)
-  vi.mocked(localGitRuntimeDistro).mockClear()
+  vi.mocked(localGitRuntimeDistro).mockReset()
   vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
