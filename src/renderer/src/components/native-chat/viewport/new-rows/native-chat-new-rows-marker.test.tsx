@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -163,4 +163,42 @@ it('keeps the mark on the folded turn bar, and through a leave and return, until
     expanded: true
   })
   expect(view.result.current.marker).toBeUndefined()
+})
+
+// Why: the window takes the click that brings it back, so the reader who returns by pressing on the
+// conversation (to select text, say) acts on what is under the pointer; moving the view pulls it away.
+function returnWithNewRow(pressedWhileAway: boolean) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
+  useAppStore.setState({ settings: { nativeChatMarkNewMessages: true } as never })
+  type ReturnProps = { slots: ReturnType<typeof turnSlots>; shown: boolean }
+  const view = renderHook(
+    ({ slots, shown }: ReturnProps) =>
+      useNativeChatNewRowsMarker(slots, [], NO_TURNS, shown, 'return'),
+    {
+      wrapper: inTab,
+      initialProps: { slots: turnSlots(2, { settled: false, expanded: false }), shown: true }
+    }
+  )
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+  if (pressedWhileAway) {
+    act(() => view.result.current.readerActed())
+  }
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+  return view
+}
+
+it('brings the marker into view when the reader comes back without pressing', () => {
+  const view = returnWithNewRow(false)
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+})
+
+it('keeps the place of a reader whose press brought them back, and still marks the new rows', () => {
+  const view = returnWithNewRow(true)
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
+})
+
+it('ends the arrival when the press lands just after the window gets focus back', () => {
+  const view = returnWithNewRow(false)
+  act(() => view.result.current.readerActed())
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
 })

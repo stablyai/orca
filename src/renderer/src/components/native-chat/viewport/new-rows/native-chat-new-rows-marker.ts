@@ -191,6 +191,8 @@ type Seen = {
   /** Stands until the reader answers. */
   missed: NativeChatMissedRows | null
   arriving: boolean
+  /** The reader pressed on the conversation while away: that press is what brought them back. */
+  pressedAway: boolean
 }
 
 /** The reader looks away: an unanswered marker whose row still stands is kept, as they may be midway through it. */
@@ -203,7 +205,12 @@ function leaving(
   const marked =
     nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed, expandedTurnKeys) !==
     undefined
-  return { ...seen, watching: false, left: marked ? null : nativeChatLeftAt(slots, waitingSlots) }
+  return {
+    ...seen,
+    watching: false,
+    left: marked ? null : nativeChatLeftAt(slots, waitingSlots),
+    pressedAway: false
+  }
 }
 
 export function useNativeChatNewRowsMarker(
@@ -222,6 +229,8 @@ export function useNativeChatNewRowsMarker(
   index: number
   /** The reader answered the conversation, so nothing in it is news to them. */
   dismiss: () => void
+  /** The reader pressed or typed on the conversation: their return keeps their place. */
+  readerActed: () => void
 } {
   // Off tracks nothing, so nothing is ever marked.
   const enabled = useAppStore((state) => nativeChatMarksNewMessages(state.settings))
@@ -232,13 +241,13 @@ export function useNativeChatNewRowsMarker(
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [seenState, setSeen] = useState<Seen>(
-    () => kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    () => kept.saved ?? { watching, left: null, missed: null, arriving: false, pressedAway: false }
   )
   let seen = seenState
   // A transcript key that changes mid-view takes that transcript's own kept place, never this one's.
   const [seenKey, setSeenKey] = useState(memoryKey)
   if (seenKey !== memoryKey) {
-    seen = kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    seen = kept.saved ?? { watching, left: null, missed: null, arriving: false, pressedAway: false }
     setSeenKey(memoryKey)
     setSeen(seen)
   }
@@ -268,13 +277,15 @@ export function useNativeChatNewRowsMarker(
   )
   if (!enabled) {
     if (!seen.watching || seen.left !== null || seen.missed !== null) {
-      setSeen({ watching, left: null, missed: null, arriving: false })
+      setSeen({ watching, left: null, missed: null, arriving: false, pressedAway: false })
     }
   } else if (seen.watching !== watching) {
     const all = [...slots, ...waitingSlots]
     if (watching) {
       const missed = seen.left ? nativeChatMissedRows(all, seen.left) : seen.missed
-      setSeen({ watching, left: null, missed, arriving: seen.left !== null && missed !== null })
+      // A press that brought the reader back acts on what is under the pointer, so the view stays put.
+      const arriving = seen.left !== null && missed !== null && !seen.pressedAway
+      setSeen({ watching, left: null, missed, arriving, pressedAway: false })
     } else {
       setSeen(leaving(seen, slots, waitingSlots, expandedTurnKeys))
     }
@@ -292,6 +303,14 @@ export function useNativeChatNewRowsMarker(
       held.missed === null && held.left === null ? held : { ...held, missed: null, left: null }
     )
   }, [])
+  const readerActed = useCallback(() => {
+    setSeen((held) => {
+      if (held.watching) {
+        return held.arriving ? { ...held, arriving: false } : held
+      }
+      return held.pressedAway ? held : { ...held, pressedAway: true }
+    })
+  }, [])
   const onArrived = useCallback(() => {
     setSeen((held) => (held.arriving ? { ...held, arriving: false } : held))
   }, [])
@@ -303,5 +322,5 @@ export function useNativeChatNewRowsMarker(
         : undefined,
     [key, place, seen.arriving, onArrived, dismiss]
   )
-  return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss }
+  return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss, readerActed }
 }

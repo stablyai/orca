@@ -278,10 +278,25 @@ export function NativeChatMessageList({
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
   }, [navigation, transcriptScroll])
+  const { releaseEndPin } = transcriptWindow
+  const { readerActed } = newRows
+  const onReaderAct = useCallback(() => {
+    releaseEndPin()
+    readerActed()
+  }, [readerActed, releaseEndPin])
+  // Focus entering a visual's frame is a press inside it, seen before the frame reports the press.
+  const onTranscriptFocus = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (event.target instanceof HTMLIFrameElement) {
+        readerActed()
+      }
+    },
+    [readerActed]
+  )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
-    onReaderAct: transcriptWindow.releaseEndPin,
+    onReaderAct,
     onLeaveEnd: readerLeavesEnd,
     onScrollGesture: transcriptScroll.forwardedGesture
   })
@@ -320,7 +335,7 @@ export function NativeChatMessageList({
           {scope.header}
           <NativeChatTranscriptViewport
             scrollRef={scrollRef}
-            scrollerProps={{ onScroll, ...readerInput.scrollerProps }}
+            scrollerProps={{ onScroll, onFocus: onTranscriptFocus, ...readerInput.scrollerProps }}
             toolRunScroll={toolRunScroll}
             forwardedGesture={readerInput.forwardedGesture}
             // An older window's end isn't the latest, so the jump stays offered there.
