@@ -21344,6 +21344,9 @@
       "visualShareImagesLeftOut": "一部の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
       "visualLoading": "ビジュアライゼーションを読み込み中",
       "visualOpenInNewTab": "新しいタブで開く",
+      "promptSuggestion": {
+        "accept": "候補を使用"
+      },
       "resumeCommand": {
         "description": "Agent セッション履歴を開く",
         "argumentHint": "[検索]",
@@ -31013,5 +31016,10 @@
     "stopping": "Agent が停止してから、キュー内のメッセージを送信してください。",
     "unavailable": "会話の準備ができてから、キュー内のメッセージを送信してください。",
     "working": "Agent の処理が終わってから、キュー内のメッセージを送信してください。"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+    }
   }
 }

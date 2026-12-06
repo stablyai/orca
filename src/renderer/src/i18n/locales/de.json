@@ -22320,6 +22320,9 @@
       "visualShareImagesLeftOut": "Einige Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
+      "promptSuggestion": {
+        "accept": "Vorschlag übernehmen"
+      },
       "queuedMessages": {
         "steer": "Steuern",
         "send": "Senden",
@@ -31429,5 +31432,10 @@
     "stopping": "Warte, bis der Agent gestoppt ist, bevor du die Warteschlange sendest.",
     "unavailable": "Warte, bis die Unterhaltung bereit ist, bevor du die Warteschlange sendest.",
     "working": "Warte, bis der Agent fertig ist, bevor du die Warteschlange sendest."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+    }
   }
 }

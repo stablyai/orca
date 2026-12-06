@@ -22326,6 +22326,9 @@
       "visualShareImagesLeftOut": "Bazı görseller paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
       "visualLoading": "Görselleştirme yükleniyor",
       "visualOpenInNewTab": "Yeni sekmede aç",
+      "promptSuggestion": {
+        "accept": "Öneriyi kullan"
+      },
       "queuedMessages": {
         "steer": "Yönlendir",
         "send": "Gönder",
@@ -31862,5 +31865,10 @@
     "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
     "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
     "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
+    }
   }
 }

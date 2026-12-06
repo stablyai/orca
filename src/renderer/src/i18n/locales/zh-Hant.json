@@ -22014,6 +22014,9 @@
       "visualShareImagesLeftOut": "部分圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
+      "promptSuggestion": {
+        "accept": "採用建議"
+      },
       "queuedMessages": {
         "steer": "引導",
         "send": "傳送",
@@ -31011,5 +31014,10 @@
     "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
     "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
     "working": "請等代理程式完成後，再傳送佇列中的訊息。"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+    }
   }
 }
