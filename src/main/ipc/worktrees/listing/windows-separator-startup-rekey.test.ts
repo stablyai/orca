@@ -34,7 +34,7 @@ const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
 const leadingForwardMixedId = 'repo-1::C:/Users\\dev\\gitproj'
 const local = (id: string) => hostWorktreeTarget({ id, hostId: 'local' })
 const tabs = (id: string, count: number) =>
-  Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, null))
+  Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, `pty-${id}-${i}`))
 
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-startup-'))
@@ -190,7 +190,7 @@ it('appends the old tabs after the C:/ ones and keeps a live C:/ active tab', as
   written.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
-      [forwardId]: [terminalTab('tab-d', forwardId, null, null)],
+      [forwardId]: [terminalTab('tab-d', forwardId, null, 'pty-d')],
       [backslashId]: tabs(backslashId, 2)
     },
     activeTabIdByWorktree: { [forwardId]: 'tab-d', [backslashId]: 'tab-1' }
@@ -227,7 +227,7 @@ it('never duplicates tabs when the merge runs again', () => {
   const session = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
-      [forwardId]: [terminalTab('tab-0', forwardId, null, null)],
+      [forwardId]: [terminalTab('tab-0', forwardId, null, 'pty-forward-0')],
       [backslashId]: tabs(backslashId, 2)
     }
   }
@@ -485,7 +485,7 @@ it.each([
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [oldId]: tabs(oldId, 2),
-      [otherId]: [terminalTab('other', otherId, null, null)]
+      [otherId]: [terminalTab('other', otherId, null, 'pty-other')]
     }
   })
   await written.flushPendingOrThrowAsync()
