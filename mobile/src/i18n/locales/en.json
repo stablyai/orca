@@ -4307,6 +4307,10 @@
       "action": "Quote",
       "hint": "Adds the selected text to your message as a quote"
     },
+    "promptSuggestion": {
+      "label": "Suggested prompt: {{text}}",
+      "hint": "Puts it in your message so you can edit it before sending"
+    },
     "botCards": {
       "request": {
         "notSentTo": "Not sent to",

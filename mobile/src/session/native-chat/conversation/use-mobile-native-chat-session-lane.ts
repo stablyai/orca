@@ -55,7 +55,10 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals' | 'nativeChatWorkerDock'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatPromptSuggestion'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -130,7 +133,8 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock
+      nativeChatWorkerDock: workerDock,
+      nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null
     }
   }
 }

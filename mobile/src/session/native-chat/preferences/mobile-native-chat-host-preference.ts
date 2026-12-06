@@ -1,5 +1,6 @@
 import {
   nativeChatCiResultLinesRead,
+  nativeChatPromptSuggestionsRead,
   nativeChatQueueFollowUpsRead
 } from './mobile-native-chat-host-preference-operations'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -11,9 +12,15 @@ import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/
 
 /** A desktop chat setting the host pushes live: its read, its change event and its ready-snapshot field. */
 export type MobileNativeChatHostPreferenceKind = {
-  read: typeof nativeChatQueueFollowUpsRead | typeof nativeChatCiResultLinesRead
+  read:
+    | typeof nativeChatQueueFollowUpsRead
+    | typeof nativeChatCiResultLinesRead
+    | typeof nativeChatPromptSuggestionsRead
   changed: (event: SharedClientEvent) => unknown
-  snapshotKey: 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
+  snapshotKey:
+    | 'nativeChatQueueFollowUps'
+    | 'nativeChatCiResultLines'
+    | 'nativeChatPromptSuggestions'
   /** What the phone uses while this host hasn't reported the value. */
   unreported: boolean
 }
@@ -33,6 +40,15 @@ export const CI_RESULT_LINES_PREFERENCE: MobileNativeChatHostPreferenceKind = {
     event.type === 'nativeChatCiResultLinesChanged' ? event.ciResultLines : undefined,
   snapshotKey: 'nativeChatCiResultLines',
   unreported: false
+}
+
+// On until this desktop reports it: an older desktop that offers suggestions shows them by default.
+export const PROMPT_SUGGESTIONS_PREFERENCE: MobileNativeChatHostPreferenceKind = {
+  read: nativeChatPromptSuggestionsRead,
+  changed: (event) =>
+    event.type === 'nativeChatPromptSuggestionsChanged' ? event.promptSuggestions : undefined,
+  snapshotKey: 'nativeChatPromptSuggestions',
+  unreported: true
 }
 
 const projections = new WeakMap<

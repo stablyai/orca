@@ -129,7 +129,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     threadGoal: nativeChatController.nativeChatThreadGoal,
     mcpPanel: nativeChatController.nativeChatMcpPanel,
     accountUsage: nativeChatController.nativeChatAccountUsage,
-    onCommandNotice: nativeChatSendError.show
+    onCommandNotice: nativeChatSendError.show,
+    promptSuggestion: nativeChatController.nativeChatPromptSuggestion
   })
 
   useEffect(() => {

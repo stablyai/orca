@@ -24,6 +24,7 @@ export type RuntimeClientEvent =
   | { type: 'reposChanged' }
   | { type: 'nativeChatQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatCiResultLinesChanged'; ciResultLines: boolean }
+  | { type: 'nativeChatPromptSuggestionsChanged'; promptSuggestions: boolean }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }
   // Index, HEAD or refs moved in a watched local repo; without `worktreeIds` any of its checkouts may have changed.
@@ -113,6 +114,7 @@ export type RuntimeClientEventStreamMessage =
       snapshot?: {
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
+        nativeChatPromptSuggestions?: boolean
         repos?: unknown[]
         sshStates?: { targetId: string; state: SshConnectionState }[]
       }

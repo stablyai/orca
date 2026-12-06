@@ -913,6 +913,10 @@
       "action": "Alıntıla",
       "hint": "Seçili metni mesaja alıntı olarak ekler"
     },
+    "promptSuggestion": {
+      "label": "Önerilen istem: {{text}}",
+      "hint": "Göndermeden önce düzenleyebilmeniz için mesajınıza ekler"
+    },
     "messageTime": {
       "today": "Bugün {{time}}",
       "yesterday": "Dün {{time}}"

@@ -943,6 +943,10 @@
       "action": "Citar",
       "hint": "Añade el texto seleccionado al mensaje como cita"
     },
+    "promptSuggestion": {
+      "label": "Prompt sugerido: {{text}}",
+      "hint": "Lo pone en tu mensaje para que puedas editarlo antes de enviarlo"
+    },
     "botCards": {
       "request": {
         "notSentTo": "No enviado a",

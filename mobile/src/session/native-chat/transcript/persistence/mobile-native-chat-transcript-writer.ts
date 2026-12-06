@@ -244,10 +244,15 @@ export function reduceStructuredChatState(
     savedAt !== undefined && live
       ? { ...previous, working: undefined, latestTurn: undefined, actionablePromptIds: undefined }
       : previous
-  const next = reduceStructuredAgentSession(base, action, receivedAt)
-  if (next === base) {
+  const reduced = reduceStructuredAgentSession(base, action, receivedAt)
+  if (reduced === base) {
     return previous
   }
+  // Each open offers only the suggestion its own stream restates, never one kept from before.
+  const next =
+    action.type === 'loading' && reduced.promptSuggestion
+      ? { ...reduced, promptSuggestion: null }
+      : reduced
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }

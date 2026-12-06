@@ -969,6 +969,10 @@
       "action": "Citer",
       "hint": "Ajoute le texte sélectionné au message sous forme de citation"
     },
+    "promptSuggestion": {
+      "label": "Prompt suggéré : {{text}}",
+      "hint": "Le place dans votre message pour que vous puissiez le modifier avant l’envoi"
+    },
     "botCards": {
       "request": {
         "notSentTo": "Non envoyé à",

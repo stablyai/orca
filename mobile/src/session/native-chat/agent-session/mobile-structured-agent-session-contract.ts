@@ -1,6 +1,9 @@
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
-import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPromptSuggestion,
+  AgentSessionSlashCommand
+} from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -91,6 +94,8 @@ export type StructuredMobileSession = Omit<
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The host's suggested next prompt while the composer may offer it; null otherwise. */
+    promptSuggestion: AgentSessionPromptSuggestion | null
   }
 
 export type MobileStructuredAgentSessionArgs = {

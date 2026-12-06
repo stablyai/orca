@@ -956,6 +956,10 @@
       "action": "引用",
       "hint": "選択したテキストを引用としてメッセージに追加します"
     },
+    "promptSuggestion": {
+      "label": "提案されたプロンプト：{{text}}",
+      "hint": "メッセージ欄に入れます。送信前に編集できます"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未送信の依頼先",

@@ -1,3 +1,4 @@
+import type { AgentSessionPromptSuggestion } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
@@ -117,6 +118,8 @@ export type MobileNativeChatController = {
   nativeChatInterruptedContinue: MobileStructuredInterruptedContinue | null
   nativeChatThreadGoal: MobileStructuredThreadGoal | null
   nativeChatMcpPanel: MobileStructuredMcpPanel | null
+  /** A structured chat's suggested next prompt, offered on the empty composer. */
+  nativeChatPromptSuggestion: AgentSessionPromptSuggestion | null
   nativeChatAccountUsage: MobileStructuredAccountUsage | null
   nativeChatRewind: AgentSessionRewindSurface | undefined
   nativeChatFilePaths: string[]

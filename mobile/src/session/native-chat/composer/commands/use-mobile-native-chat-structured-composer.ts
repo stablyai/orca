@@ -1,3 +1,4 @@
+import type { AgentSessionPromptSuggestion } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { useMemo } from 'react'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
@@ -21,9 +22,11 @@ export function useMobileNativeChatStructuredComposer(args: {
   mcpPanel: MobileStructuredMcpPanel | null
   accountUsage: MobileStructuredAccountUsage | null
   onCommandNotice: (message: string) => void
+  promptSuggestion?: AgentSessionPromptSuggestion | null
 }): MobileNativeChatStructuredComposer | null {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
   const { accountUsage, onCommandNotice } = args
+  const promptSuggestion = args.promptSuggestion ?? null
   const conversationCommands = args.conversationCommands ?? NO_COMMANDS
   const { commands, refresh, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
@@ -55,10 +58,12 @@ export function useMobileNativeChatStructuredComposer(args: {
             threadGoal,
             mcpPanel,
             accountUsage,
-            onCommandNotice
+            onCommandNotice,
+            promptSuggestion
           }
         : null,
     [
+      promptSuggestion,
       threadGoal,
       mcpPanel,
       accountUsage,

@@ -1,3 +1,4 @@
+import type { AgentSessionPromptSuggestion } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { MobileComposerStructuredCatalog } from '../menus/mobile-native-chat-composer-menu'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-structured-thread-goal'
@@ -22,4 +23,6 @@ export type MobileNativeChatStructuredComposer = {
   accountUsage?: MobileStructuredAccountUsage | null
   /** Why an Orca command (`/fork`, `/resume`) did not run, shown beside the composer. */
   onCommandNotice?: (message: string) => void
+  /** The host's suggested next prompt, which a tap puts in the draft. */
+  promptSuggestion?: AgentSessionPromptSuggestion | null
 }
