@@ -15,6 +15,7 @@ import {
   conversationNameSeed
 } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
+import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatAgentGenerationFailureOutputForDisplay,
@@ -218,7 +219,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     // Seeding is independent of the expensive execution owner.
     const seeded = await store.compareAndSetConversationName(
       record.sessionId,
-      conversationNameSeed(firstPrompt),
+      readAgentSessionContinuationSourceTitle(firstPrompt) ?? conversationNameSeed(firstPrompt),
       null,
       contextId(record)
     )

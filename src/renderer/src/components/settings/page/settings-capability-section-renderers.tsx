@@ -107,6 +107,7 @@ export function renderAccountsSettingsSection(
         'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
+      hideHeaderDivider
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />

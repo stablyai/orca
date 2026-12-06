@@ -84,3 +84,16 @@ it('reads a bare % in a link path as a literal', () => {
     column: undefined
   })
 })
+
+it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling', () => {
+  const expected = {
+    kind: 'file',
+    uri: 'file:///C:/Users/John%20Smith/a.ts',
+    absolutePath: 'C:/Users/John Smith/a.ts',
+    line: 3,
+    column: undefined
+  }
+  for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
+    expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
+  }
+})

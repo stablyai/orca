@@ -5,7 +5,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 import { HoverScrollText } from '@/components/hover-scroll-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -110,25 +109,23 @@ export function WorktreeCardReferenceRow({
       </div>
       <div className="min-w-0 flex-1">
         {url ? (
-          <FilePathCursorTooltip path={url}>
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="block w-full rounded-sm text-xs font-medium leading-snug underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={t('workspace.links.openItem', 'Open {{label}}', {
-                label
-              })}
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpen(url, event)
-              }}
-              onAuxClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => event.stopPropagation()}
-            >
-              <HoverScrollText>{title}</HoverScrollText>
-            </a>
-          </FilePathCursorTooltip>
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="block w-full rounded-sm text-xs font-medium leading-snug underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t('workspace.links.openItem', 'Open {{label}}', {
+              label
+            })}
+            onClick={(event) => {
+              event.stopPropagation()
+              onOpen(url, event)
+            }}
+            onAuxClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <HoverScrollText>{title}</HoverScrollText>
+          </a>
         ) : (
           <button
             type="button"
