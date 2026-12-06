@@ -76,6 +76,20 @@ describe('a replay’s account read within the start’s budget', () => {
     expect(removed).toHaveBeenCalledWith('abort', expect.any(Function))
   })
 
+  it('drops an answer that comes once the awake budget is spent, before its timer runs', async () => {
+    vi.useFakeTimers()
+    let left = 300
+    const answer = Promise.withResolvers<string>()
+    const settled = vi.fn()
+    void withinBudget(answer.promise, () => left, new AbortController().signal).then(settled)
+    // The awake budget runs out while the event loop has not yet run the timer.
+    left = 0
+    answer.resolve('home')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toHaveBeenCalledWith('outOfBudget')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('rejects with Stop’s reason and leaves no timer', async () => {
     const read = heldRead(300)
     read.stop()

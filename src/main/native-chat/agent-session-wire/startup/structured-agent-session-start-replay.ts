@@ -195,7 +195,9 @@ export function withinBudget<T>(
     work.then(
       (value) => {
         done()
-        resolve({ value })
+        // A timer the event loop held past the budget may not have fired yet: an answer with no
+        // awake budget left is as late as one that came after it.
+        resolve(remainingMs() > 0 ? { value } : 'outOfBudget')
       },
       (error: unknown) => {
         done()

@@ -42,11 +42,7 @@ import {
   type WorkspaceSleepCloseResult
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
-import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
-import {
-  oldestQueuedSubmission,
-  recordStructuredAgentSessionStartFailure
-} from '../startup/structured-agent-session-start-failure-row'
+import { recordStructuredAgentSessionOpenFailure } from '../startup/structured-agent-session-start-failure-row'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 
 export function createStructuredAgentSessionConversationLifetime(
@@ -243,18 +239,13 @@ export function createStructuredAgentSessionConversationLifetime(
           error: verdict.cause
         })
         if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
-          const record = deps().store.getRecord(sessionId)
-          const wording = structuredAgentSessionFailureWordsContext(record)
           // A start whose own exit settled first keeps that exit's wording; only a request
           // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
           const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
-          await recordStructuredAgentSessionStartFailure(
-            { journal: session.journal, fence: failed.fence },
-            {
-              startKey: failed.generation,
-              ...structuredAgentSessionStartFailure(cause, wording)
-            },
-            (await oldestQueuedSubmission(session))?.clientMessageId ?? null
+          // A failed read or write of the row is only logged: the stop below, the only close a
+          // direct attach's failed open gets, never waits on it.
+          await recordStructuredAgentSessionOpenFailure(session, failed, cause, () =>
+            structuredAgentSessionFailureWordsContext(deps().store.getRecord(sessionId))
           ).catch((writeError: unknown) =>
             deps().logger.warn('recording a failed provider open failed', {
               scope: 'provider-open-failure',
