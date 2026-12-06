@@ -146,10 +146,21 @@ const SHELLS = new Set([
   'ruby'
 ])
 const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
+// Commands that run the program after them, so `sudo wget … | sh` fetches too.
+const FETCH_WRAPPERS = new Set(['sudo', 'env', 'command', 'nohup'])
 // `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
-// run a download as surely as a pipe does.
-const FETCH_SUBSTITUTION =
-  /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
+// run a download as surely as a pipe does. A downloader may be spelled by its path (`iex (C:\…\curl.exe …)`).
+const FETCH_PATH = '(?:[a-z]:)?[^\\s"\'()|;&:]*[\\\\/]'
+const FETCH_NAME = '(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)'
+const FETCH_SUBSTITUTION = new RegExp(
+  [
+    `(?:<\\(|\\$\\()\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
+    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
+    // Only a WebClient download, not any New-Object (`iex (New-Object -ComObject Excel.Application)`).
+    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]*\\bdownload(?:string|file|data)\\b`
+  ].join('|'),
+  'i'
+)
 // Options whose value curl sends as the request body; `@file` makes that value a local file.
 const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
@@ -157,9 +168,13 @@ const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
 const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
 
-/** Whether the word at `index` is where a command starts: first, or after a pipe, &&, ; or a `$` prompt. */
+/** Where a command starts: first, or after a pipe, &&, ;, a `$` prompt or a wrapper like sudo. */
 function startsCommand(words: readonly string[], index: number): boolean {
-  return index === 0 || COMMAND_SEPARATORS.has(words[index - 1]) || words[index - 1] === '$'
+  if (index === 0) {
+    return true
+  }
+  const before = words[index - 1]
+  return COMMAND_SEPARATORS.has(before) || before === '$' || FETCH_WRAPPERS.has(commandName(before))
 }
 
 /** The line's words, with pipes, && and ; as words of their own and quotes stripped. */
@@ -195,7 +210,8 @@ function pipesToShell(words: readonly string[], line: string): boolean {
   let fetched = false
   for (let index = 0; index < words.length; index++) {
     const name = commandName(words[index])
-    if (FETCH_TOOLS.has(name)) {
+    // At a command position only: `echo "C:\Program Files\curl.exe" | bash` downloads nothing.
+    if (FETCH_TOOLS.has(name) && startsCommand(words, index)) {
       fetched = true
     } else if (fetched && words[index] === '|') {
       let next = index + 1
