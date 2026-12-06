@@ -71,15 +71,28 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
   const [away, setAway] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  // Starts at the end once the pill has reserved its room, as a following reader rests.
+  const following = useRef(true)
+  // Starts at the end once the pill has reserved its room, and stays there while the reader
+  // follows it and a row opens, as the chat's own list does.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const element = scroller.current
-      if (element) {
+    const element = scroller.current
+    if (!element) {
+      return
+    }
+    const toEnd = () => {
+      if (following.current) {
         element.scrollTop = element.scrollHeight
       }
-    })
-    return () => cancelAnimationFrame(frame)
+    }
+    const frame = requestAnimationFrame(toEnd)
+    const observer = new ResizeObserver(toEnd)
+    for (const child of element.children) {
+      observer.observe(child, { box: 'border-box' })
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [])
   return (
     <div
@@ -93,7 +106,9 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
         onScroll={(event) => {
           const element = event.currentTarget
-          setAway(element.scrollTop + element.clientHeight < element.scrollHeight - 4)
+          const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 4
+          following.current = atEnd
+          setAway(!atEnd)
         }}
       >
         <div className={nativeChatTranscriptOuterClass(false)}>
@@ -117,6 +132,7 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         onJump={() => {
           const element = scroller.current
           if (element) {
+            following.current = true
             element.scrollTop = element.scrollHeight
           }
         }}

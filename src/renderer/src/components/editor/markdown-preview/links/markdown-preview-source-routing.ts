@@ -160,11 +160,12 @@ export function resolveMarkdownPreviewSourceWorktree(
   sourceWorktreeId: string | null | undefined,
   filePath: string
 ): Worktree | null {
-  const sourceWorktree = sourceWorktreeId
-    ? (findFirstIndexedWorktree(worktreesByRepo, sourceWorktreeId) ?? null)
-    : null
+  if (sourceWorktreeId) {
+    // Why: an explicit workspace id (e.g. an SSH folder workspace) must never be replaced by a path-only local worktree match.
+    return findFirstIndexedWorktree(worktreesByRepo, sourceWorktreeId) ?? null
+  }
 
-  return sourceWorktree ?? findWorktreeForMarkdownPreviewPath(worktreesByRepo, filePath)
+  return findWorktreeForMarkdownPreviewPath(worktreesByRepo, filePath)
 }
 
 export function getMarkdownPreviewSourceRelativePath(

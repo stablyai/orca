@@ -12,6 +12,7 @@ import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { nextAutomationListSort } from './listing/automation-list-view'
 import { ExternalAutomationUncheckedHostsLine } from './external/ExternalAutomationUncheckedHostsLine'
 import { externalAutomationScopeKey } from './external/external-automation-scope-keys'
+import { AUTOMATIONS_FLUSH_BAND_CLASS } from './use-automations-list-chrome'
 
 export function AutomationsPageListPanel({
   loadingList,
@@ -84,6 +85,7 @@ export function AutomationsPageListPanel({
       <RailPageHeader
         title={title}
         count={count}
+        className={AUTOMATIONS_FLUSH_BAND_CLASS}
         actions={
           loadingList ? undefined : (
             <>
