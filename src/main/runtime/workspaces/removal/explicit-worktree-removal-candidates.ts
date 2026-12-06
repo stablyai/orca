@@ -14,12 +14,10 @@ import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/uni
 import {
   projectRepoWorktreeRows,
   scanRepoWorktreeRows,
-  stampRepoWorktreeRows,
   type RepoWorktreeRowDeps
 } from '../catalog/repo-worktree-row-resolution'
-import { scanRowsForIdentity, scanRowsForPath } from '../catalog/scoped-worktree-scan-index'
+import { scanRowsForIdentity, scanRowsForPath } from '../catalog/scoped-worktree-row-resolution'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
 function explicitCandidateRepos(
   store: RuntimeStore,
@@ -58,9 +56,8 @@ export async function readExplicitRemovalCandidates(args: {
   matchPath: string | undefined
   scopedOwner: WorktreeRemovalRepoOwner | undefined
   requiredHostId?: ExecutionHostId
-  stampForGuard: boolean
 }): Promise<ResolvedWorktree[]> {
-  const { store, exact, matchPath, scopedOwner, requiredHostId, stampForGuard } = args
+  const { store, exact, matchPath, scopedOwner, requiredHostId } = args
   const { repos, counts } = explicitCandidateRepos(store, exact, scopedOwner, requiredHostId)
   if (repos.length === 0) {
     return []
@@ -98,20 +95,7 @@ export async function readExplicitRemovalCandidates(args: {
         }
       }
       const narrowedScan = { ...scan, worktrees }
-      if (!stampForGuard) {
-        return projectRepoWorktreeRows(deps, repo, narrowedScan, metaById, count)
-      }
-      const ownedMeta = new Map<string, WorktreeMeta | undefined>()
-      const stamped = stampRepoWorktreeRows(
-        deps,
-        repo,
-        narrowedScan,
-        metaById,
-        count,
-        ownedMeta,
-        false
-      )
-      return projectRepoWorktreeRows(deps, repo, narrowedScan, metaById, count, stamped, ownedMeta)
+      return projectRepoWorktreeRows(deps, repo, narrowedScan, metaById, count)
     })
   )
   return byRepo.flat()

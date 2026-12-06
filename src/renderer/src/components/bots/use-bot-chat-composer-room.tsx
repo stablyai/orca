@@ -131,10 +131,7 @@ export function useBotChatComposerRoom(
         }
         return botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
       },
-      placeholder: t(
-        'bots.chat.mentionPlaceholder',
-        'Ask anything, @ to mention bots or files, / for commands'
-      )
+      placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
   }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
 }

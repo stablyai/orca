@@ -16,6 +16,7 @@ import type {
   InitializeResponse
 } from '../generated/acp-protocol.generated'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
+import type { AcpSharedServerArgsResolver } from '../launch/acp-launch-contract'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
@@ -123,6 +124,8 @@ export type AcpSharedServerOpenInput = {
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  isolatedCwd?: boolean
   options: AcpAgentConnectionOptions
   version?: string
   accountKey?: string

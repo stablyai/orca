@@ -45,10 +45,6 @@ import {
 } from '../../persistence/host-qualified-worktree-meta'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
-import type {
-  ScopedRemovalLineage,
-  ScopedWorktreeIdArgs
-} from './catalog/scoped-worktree-row-resolution'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
   protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
@@ -59,7 +55,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     requiredHostId?: ExecutionHostId
   ): ResolvedWorktree
   protected abstract resolveExplicitWorktreeIdScoped(
-    ...args: ScopedWorktreeIdArgs
+    worktreeId: string,
+    requiredHostId?: ExecutionHostId
   ): Promise<ResolvedWorktree | null>
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
@@ -71,7 +68,6 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
-    deferRemovalLineage?: ScopedRemovalLineage,
     options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
@@ -81,19 +77,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
       matchWorktree: (value, rows, hostId) =>
         this.matchWorktreeSelector(value, rows, undefined, hostId),
-      resolveWorktree: (selector, hostId, skipScoped) =>
-        this.resolveGitWorktreeSelector(selector, hostId, undefined, skipScoped),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage, owner) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage, owner),
+      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
       requiredHostId,
-      validateSelection: options?.validateSelection,
-      skipCheckoutGuard: options?.skipCheckoutGuard,
-      guard: deferRemovalLineage
-        ? {
-            deferLineage: deferRemovalLineage,
-            catalogGeneration: () => this.resolvedWorktrees.generation
-          }
-        : undefined
+      skipCheckoutGuard: options?.skipCheckoutGuard
     })
   }
 
@@ -121,7 +107,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   /** Failed intent schedules a retry; current Git/filesystem proof still controls every deletion. */
   protected async retryFailedRemoval(
     route: { kind: string },
-    target: RuntimeWorktreeRemovalTarget,
+    target: { id: string; path: string },
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
@@ -144,7 +130,6 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           (record) =>
             interruptedLocalWorktreeRemovalJob(record, {
               ...this.localRemovalJobHost(store),
-              owner: target.owner?.kind === 'resolved' ? target.owner : undefined,
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
                   allowUnverifiedStop: allowUnverifiedPtyStop

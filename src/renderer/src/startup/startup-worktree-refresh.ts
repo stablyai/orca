@@ -5,6 +5,7 @@ import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrat
 import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
+import { watchRelayVouchingMachines } from '../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-vouch-reload'
 
 type WorktreeRefreshActions = Pick<
   StartupActions,
@@ -86,6 +87,13 @@ export async function refreshStartupWorktrees(
     }
   }
   if (!isCancelled()) {
+    // A paired machine that vouches for its WSL hosts only after this load lists them then.
+    watchRelayVouchingMachines(() => {
+      void actions.fetchReposForAllHosts()
+      void actions
+        .fetchProjectGroupsForAllHosts()
+        .then(() => actions.fetchFolderWorkspacesForAllHosts())
+    })
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.
     void actions

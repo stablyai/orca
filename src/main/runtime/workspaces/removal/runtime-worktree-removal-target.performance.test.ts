@@ -134,7 +134,7 @@ it('retains selector spelling rules and returns the listed checkout path', async
   const mounted = translateWslOutputPath('/custom-drives/c/dev/Topic', 'C:\\dev\\project', {
     wslDistro: distro
   })
-  expect(mounted).toBe('C:\\dev\\Topic')
+  expect(mounted).toBe('C:/dev/Topic')
   const unicode = '/work/Café '
   const unc = '\\\\wsl.localhost\\Ubuntu\\home\\Topic'
   const owner = { ...repo, connectionId: 'fixture-ssh' }
@@ -147,6 +147,7 @@ it('retains selector spelling rules and returns the listed checkout path', async
     ['path://WSL$/UBUNTU/home/Topic/', unc],
     ['id:owner:://WSL$/UBUNTU/home/Topic/', unc],
     ['path:c:/DEV/topic/', mounted],
+    ['path:c:\\DEV\\topic\\', mounted],
     ['id:owner::c:/DEV/topic/', mounted],
     ['owner::c:/DEV/topic/', mounted]
   ]) {

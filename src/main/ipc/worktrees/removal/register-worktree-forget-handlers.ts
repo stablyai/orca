@@ -88,16 +88,12 @@ export function registerWorktreeForgetHandlers(
       const forget = (async (): Promise<RemoveWorktreeResult> => {
         const isFolderRootOf = (candidate: Repo): boolean =>
           isFolderRepo(candidate) && args.worktreeId === getFolderWorkspaceRootId(candidate)
-        const isFolderRoot = repo
-          ? isFolderRootOf(repo)
-          : store
+        const fallbackRepos = args.hostId
+          ? store
               .getRepos()
-              .some(
-                (candidate) =>
-                  (!args.hostId || getRepoExecutionHostId(candidate) === args.hostId) &&
-                  isFolderRootOf(candidate)
-              )
-        if (isFolderRoot) {
+              .filter((candidate) => getRepoExecutionHostId(candidate) === args.hostId)
+          : store.getRepos()
+        if (repo ? isFolderRootOf(repo) : fallbackRepos.some(isFolderRootOf)) {
           throw new Error(
             'Cannot delete the project root workspace. Remove the folder project instead.'
           )

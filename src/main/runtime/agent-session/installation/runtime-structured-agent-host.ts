@@ -31,19 +31,24 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import {
-  switchUsageEvidence,
-  usageLimitAccountSources,
-  withSavedAccounts
-} from './usage-limit-account-usage'
+import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
+import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import {
   automaticAccountSwitchAfter,
-  automaticAccountSwitchHistoryWrites
+  type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
+import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
-import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import type {
+  AccountSwitchSettings,
+  AccountSwitchStatePatch
+} from '../../../providers/accounts/automatic-account-switch'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -83,9 +88,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
-      // Resolve plain folder workspaces as well as git worktrees.
-      resolveWorkspacePath: async (workspaceId) =>
-        (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
+      resolveWorkspacePath: async (workspaceId) => {
+        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
+        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
+      },
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>
@@ -120,7 +127,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = false
+    let agyHost = process.platform !== 'linux'
     if (process.platform === 'linux') {
       void isWslGuestProcessAsync().then((wsl) => {
         agyHost = !wsl
@@ -134,118 +141,124 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       shellEnvironmentRevision: hostShellEnvironmentRevision,
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
+    const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
+      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
+        .filter(([, until]) => Number.isFinite(until) && until > now)
+        .map(([key]) => key)
+        .sort()
+        .join(',')
+      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
+    }
+    const managedAdapter = (
+      provider: OrderedAccountProvider,
+      label: string
+    ): AutomaticSwitchAdapter => ({
+      provider,
+      label,
+      after: () => automaticAccountSwitchAfter(settings(), provider),
+      idle: () => this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
+      stateKey: (now) => stateKey(provider, now),
+      switch: async (input) => {
+        const selection = this.accounts.hostAccountSelection(provider)
+        if (!selection?.accountMutationIdle()) {
+          return
+        }
+        const store = this.requireStore()
+        const [
+          { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit },
+          { structuredSessionRecoveryOptions }
+        ] = await Promise.all([
+          import('../../../providers/accounts/automatic-account-switch'),
+          import('../lifecycle/structured-session-recovery-options')
+        ])
+        return switchAccountAfterLimit(
+          { ...input, provider },
+          {
+            lane: MANAGED_ACCOUNT_LANES[provider],
+            settings,
+            saveState: (patch: AccountSwitchStatePatch) => {
+              store.updateSettings?.(patch)
+            },
+            rateLimits: this.accounts.usageRateLimits(),
+            now: Date.now,
+            launchEnv: () => ({
+              ...process.env,
+              ...this.structuredAgentLaunchEnv(provider, settings())
+            }),
+            launchHome: (record) =>
+              this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+            transcript: async (record, env, assertCurrent) => {
+              const cache = transcripts.get(record) ?? {}
+              transcripts.set(record, cache)
+              const recovery = await structuredSessionRecoveryOptions(record, env, {
+                cache,
+                resolveWorkspacePath: async (id) =>
+                  (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
+                assertCurrent
+              })
+              return recovery.transcriptPath
+            },
+            canPrepare: selection.accountMutationIdle,
+            select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
+          }
+        )
+      }
+    })
+    const antigravityAdapter: AutomaticSwitchAdapter = {
+      provider: 'antigravity',
+      label: 'Antigravity',
+      after: () => (agyHost ? automaticAccountSwitchAfter(settings(), 'antigravity') : Infinity),
+      idle: () => true,
+      stateKey: (now) => stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
+      holdsAcquire: true,
+      switch: async (input) => {
+        const store = this.requireStore()
+        if (!agyHost || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+          return
+        }
+        const rateLimits = this.accounts.usageRateLimits()
+        const { switchAntigravityAfterLimit } =
+          await import('../../../providers/accounts/automatic-antigravity-account-switch')
+        return switchAntigravityAfterLimit(input, {
+          runtime: {
+            requireStore: () => store,
+            getUsageRateLimits: () => rateLimits,
+            onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change)
+          },
+          settings,
+          saveState: (patch: AccountSwitchStatePatch) => {
+            store.updateSettings?.(patch)
+          },
+          flushState: () =>
+            store.flushPendingOrThrowAsync!({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            }),
+          launchEnvironment: (value) =>
+            resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
+          now: Date.now
+        })
+      }
+    }
+    const automaticSwitchAdapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> =
+      new Map(
+        [
+          managedAdapter('claude', 'Claude'),
+          managedAdapter('codex', 'Codex'),
+          antigravityAdapter
+        ].map((adapter) => [adapter.provider, adapter])
+      )
     return {
       isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
-      isAccountSwitchingEnabled: () => settings().experimentalAccountSwitching === true,
+      isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
-      automaticSwitchAfter: (provider) =>
-        provider === 'antigravity' && !agyHost
-          ? Infinity
-          : automaticAccountSwitchAfter(settings(), provider),
-      switchAccountAfterLimit: async (input) => {
-        if (settings().experimentalAccountSwitching !== true) {
-          return
-        }
-        const { provider } = input
-        const rateLimits = this.accounts.usageRateLimits()
-        const store = this.requireStore()
-        const saveHistory = (
-          automaticAccountSwitchHistory: AccountSwitchSettings['automaticAccountSwitchHistory']
-        ) => {
-          const patch = { automaticAccountSwitchHistory }
-          automaticAccountSwitchHistoryWrites.add(patch)
-          store.updateSettings?.(patch)
-        }
-        if (provider === 'antigravity') {
-          if (!agyHost || !rateLimits || !store.flushPendingOrThrowAsync || !store.updateSettings) {
-            return
-          }
-          const { switchAntigravityAfterLimit } =
-            await import('../../../providers/accounts/automatic-antigravity-account-switch')
-          return switchAntigravityAfterLimit(input, {
-            runtime: {
-              requireStore: () => store,
-              getUsageRateLimits: () => rateLimits,
-              onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change)
-            },
-            rateLimits,
-            settings,
-            saveHistory: (antigravity) =>
-              saveHistory({ ...settings().automaticAccountSwitchHistory, antigravity }),
-            flushHistory: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              }),
-            launchEnvironment: (value) =>
-              resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
-            now: Date.now
-          })
-        }
-        const selection = this.accounts.hostAccountSelection(provider)
-        if (!rateLimits || !selection?.accountMutationIdle()) {
-          return
-        }
-        const [{ switchAccountAfterLimit }, { structuredSessionRecoveryOptions }] =
-          await Promise.all([
-            import('../../../providers/accounts/automatic-account-switch'),
-            import('../lifecycle/structured-session-recovery-options')
-          ])
-        const legacy = { ...input, provider }
-        return switchAccountAfterLimit(legacy, {
-          settings,
-          saveHistory,
-          rateLimits,
-          now: Date.now,
-          launchEnv: () => ({
-            ...process.env,
-            ...this.structuredAgentLaunchEnv(provider, settings())
-          }),
-          launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
-          accountUsage: (home) => sources.accountUsage(provider, home),
-          transcript: async (record, env, assertCurrent) => {
-            const cache = transcripts.get(record) ?? {}
-            transcripts.set(record, cache)
-            const recovery = await structuredSessionRecoveryOptions(record, env, {
-              cache,
-              resolveWorkspacePath: async (id) =>
-                (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
-              assertCurrent
-            })
-            return recovery.transcriptPath
-          },
-          canPrepare: selection.accountMutationIdle,
-          select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
-        })
-      },
-      readAccountRecovery: async (input) => {
-        if (
-          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
-          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
-        ) {
-          return undefined
-        }
-        const { resolveNextAccount } =
-          await import('../../../providers/accounts/next-account-resolution')
-        return resolveNextAccount(input, {
-          settings,
-          rateLimits: this.accounts.usageRateLimits(),
-          now: Date.now()
-        })
-      },
-      ...switchUsageEvidence({
-        settings,
-        accounts: this.accounts,
-        accountUsage: sources.accountUsage,
-        isAntigravityHost: () => agyHost,
-        resolveLaunchHome: (record) =>
-          this.resolveStructuredAgentLaunchAccountHome(record, 'identity')
-      }),
-      ...withSavedAccounts(sources, () => settings().antigravityChatAuth)
+      automaticSwitchAdapters,
+      ...accountSources
     }
   }
 

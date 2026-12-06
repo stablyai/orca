@@ -13,6 +13,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { isAscii } from './worktree-retention-path-comparison'
+import { adoptWindowsSeparatorWorktreeMeta } from './windows-separator-worktree-meta'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
   adoptWorktreeIdentity?: Store['adoptWorktreeIdentity']
@@ -138,9 +139,24 @@ function adoptOneTargetUnicodeVariantWorktreeMeta(
   return adopted
 }
 
-/** Re-key metadata saved under another Unicode spelling of a listed path (pre-#51828 NFD keys, #51798).
- *  Adopts a time-bounded batch per turn across all repos listed in it; later turns finish the rest. */
+/** Re-key metadata saved under another spelling of a listed path: Unicode variants on macOS and
+ *  backslash drive paths from WSL Git listings on Windows. Returns whether anything moved. */
 export function adoptUnicodeVariantWorktreeMeta(
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  options: { oneTarget?: true } = {}
+): boolean {
+  // Single-target calls pass a 1-row subset; avoid marking the whole repo checked for Windows separators.
+  const separators = options.oneTarget
+    ? false
+    : adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
+  return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
+}
+
+/** Pre-#51828 NFD keys (#51798). Adopts a time-bounded batch per turn across all repos listed in
+ *  it; later turns finish the rest. */
+function adoptUnicodeSpellings(
   store: AdoptStore,
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
