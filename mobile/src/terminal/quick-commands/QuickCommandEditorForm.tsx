@@ -131,6 +131,7 @@ export function QuickCommandEditorForm({
 
         <View className="gap-2">
           <TextArea
+            mono={!isAgent}
             label={
               isAgent
                 ? t('session.quickCommandEditorForm.prompt', 'Prompt')

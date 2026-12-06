@@ -296,6 +296,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             <>
               <SheetForm>
                 <TextField
+                  mono
                   label={t('components.customKeyModal.text', 'Text')}
                   value={macroText}
                   onChangeText={setMacroText}
