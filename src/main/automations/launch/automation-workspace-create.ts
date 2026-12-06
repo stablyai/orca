@@ -1,3 +1,4 @@
+import { isKnownTimeZone } from '../../../shared/automations/scheduling/automation-schedule-calendar'
 import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
 import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -12,16 +13,32 @@ type RuntimeCreateManagedWorktreeArgs = Parameters<OrcaRuntimeService['createMan
 
 export function buildHeadlessAutomationWorkspaceName(
   runTitle: string,
-  scheduledFor: number
+  scheduledFor: number,
+  timezone?: string | null
 ): string {
-  // Bound names for branch/path displays while retaining a deterministic run timestamp.
   const slug = runTitle
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40)
-  const stamp = new Date(scheduledFor).toISOString().replace(/[-:]/g, '').slice(0, 13)
-  return `auto-${slug || 'run'}-${stamp}`
+  const zone = timezone?.trim()
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone && isKnownTimeZone(zone) ? zone : undefined,
+    timeZoneName: 'longOffset',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(scheduledFor)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? ''
+  const stamp = `${part('year')}${part('month')}${part('day')}T${part('hour')}${part('minute')}`
+  const offset = part('timeZoneName').replace('GMT', '').replaceAll(':', '') || 'Z'
+  return `auto-${slug || 'run'}-${stamp}${offset}`
 }
 
 export function buildAutomationWorktreeCreateArgs({
@@ -38,7 +55,7 @@ export function buildAutomationWorktreeCreateArgs({
   const setup = automationTerminalLaunchInputs(automation)
   return {
     repoSelector: hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo)),
-    name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+    name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor, automation.timezone),
     baseBranch: automation.baseBranch ?? undefined,
     setupDecision: automation.setupDecision ?? 'skip',
     // Only the approved content runs; a branch that changed it skips setup.
