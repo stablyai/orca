@@ -9,6 +9,7 @@ import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import {
   createMarketplaceReviewFixture,
   disposeMarketplaceReviewFixtures,
+  REVIEW_CATALOG,
   REVIEW_ENTRY,
   REVIEW_KEY
 } from './plugin-marketplace-review.test-fixture'
@@ -138,4 +139,37 @@ it('approves a same-byte repository migration only after the new offer passed pu
   await f.refresh([])
   await expect(approve()).rejects.toThrow('review the plugin again')
   expect(f.store.getSettings().pluginConsents).toEqual({})
+})
+
+it('approves a revalidated offer after its catalog is re-added with another URL spelling', async () => {
+  const f = await createMarketplaceReviewFixture()
+  const tree = await f.tree('1.0.0')
+  const installed = await f.install(tree)
+  await f.service.refresh()
+  await f.marketplace.removeSource(f.source.id)
+  await f.marketplace.addSource({ ...REVIEW_CATALOG, url: 'https://github.com/samples/catalog' })
+  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(async ({ destination }) => {
+    await cp(tree, destination, { recursive: true })
+    return 'b'.repeat(40)
+  })
+  const installer = new PluginMarketplaceInstaller({
+    marketplace: f.marketplace,
+    userDataPath: f.root,
+    hostVersion: '1.4.0',
+    revokeConsent: () => undefined
+  })
+  expect(await installer.install(await installer.previewInstalledUpdate(REVIEW_KEY))).toMatchObject(
+    {
+      ok: true
+    }
+  )
+  await f.service.refresh()
+  await applyPluginConsent({
+    store: f.store,
+    pluginService: f.service,
+    pluginKey: REVIEW_KEY,
+    reviewedFingerprint: installed.consentFingerprint,
+    decision: 'approve'
+  })
+  expect(f.store.getSettings().pluginConsents?.[REVIEW_KEY]).toBe(installed.consentFingerprint)
 })
