@@ -124,19 +124,20 @@ export default function EditHostScreen() {
     (nameChanged || endpointChanged) &&
     !saving
 
-  const fieldsNote = saveError ? (
-    <SettingsNote error>{saveError}</SettingsNote>
-  ) : endpointEdit?.kind === 'invalid' && address.trim().length > 0 ? (
-    <SettingsNote error>{endpointEdit.error}</SettingsNote>
-  ) : endpointEdit?.kind === 'changed' &&
+  // Paper puts a field's error and helper under the field; a save failure says so under both fields.
+  const addressError =
+    !saveError && endpointEdit?.kind === 'invalid' && address.trim().length > 0
+      ? endpointEdit.error
+      : undefined
+  const addressHelper =
+    !saveError &&
+    endpointEdit?.kind === 'changed' &&
     // Only when it adds something to what was typed, e.g. the kept port or the scheme.
-    endpointEdit.endpoint.toLowerCase() !== address.trim().toLowerCase() ? (
-    <SettingsNote>
-      {t('host.edit.connectionPreview', 'Connects to {{endpoint}}', {
-        endpoint: endpointEdit.endpoint
-      })}
-    </SettingsNote>
-  ) : undefined
+    endpointEdit.endpoint.toLowerCase() !== address.trim().toLowerCase()
+      ? t('host.edit.connectionPreview', 'Connects to {{endpoint}}', {
+          endpoint: endpointEdit.endpoint
+        })
+      : undefined
 
   async function handleSave() {
     if (!host || !hostId || !endpointEdit || savingRef.current) {
@@ -268,6 +269,8 @@ export default function EditHostScreen() {
                 key="address"
                 label={t('host.edit.address', 'Address')}
                 value={address}
+                helper={addressHelper}
+                error={addressError}
                 onChangeText={(value) => {
                   setAddress(value)
                   setSaveError(null)
@@ -285,7 +288,7 @@ export default function EditHostScreen() {
                 }}
               />
             </View>
-            {fieldsNote}
+            {saveError ? <SettingsNote error>{saveError}</SettingsNote> : null}
 
             <HostUpdatesSection
               hostId={host.id}

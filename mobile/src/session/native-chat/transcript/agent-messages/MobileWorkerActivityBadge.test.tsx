@@ -11,6 +11,10 @@ import {
 } from './mobile-agent-message-context'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+// The page's motion, as react-native-web runs it.
+vi.mock('../../../../components/motion/css-transition', () =>
+  vi.importActual('../../../../components/motion/css-transition.web')
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null }
 }))
