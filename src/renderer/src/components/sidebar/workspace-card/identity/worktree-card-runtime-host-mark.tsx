@@ -10,6 +10,7 @@ import {
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
 import { useAppStore } from '@/store/index'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
@@ -19,7 +20,7 @@ import {
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 /** The mark's state: `disconnected` is the card's own verdict; #54432 splits off a never-dialed host. */
-function useRuntimeHostMarkState(
+export function useRuntimeHostMarkState(
   environmentId: string | null,
   disconnected: boolean
 ): RuntimeHostMarkState {
@@ -29,16 +30,13 @@ function useRuntimeHostMarkState(
   )
   // WSL hosts only: SSH and paired servers keep their marks. Undefined: not on a WSL host.
   const wslState = useAppStore((s): WslHostConnectionState | 'none' | undefined => {
-    if (!environmentId) {
-      return undefined
-    }
-    // Only WSL hosts have statuses; a stopped distro must show even when the card is not disconnected.
-    const status = s.wslHostStatuses[environmentId]?.state
-    if (status || !disconnected) {
-      return status
-    }
-    const environment = s.runtimeEnvironments.find((entry) => entry.id === environmentId)
-    return environment && isWslHostRuntimeEnvironment(environment) ? 'none' : undefined
+    // Keyed lookup; the WSL gate keeps a host whose WSL link is hidden by a conflict on its own mark.
+    const environment = environmentId
+      ? runtimeEnvironmentById(s.runtimeEnvironments, environmentId)
+      : undefined
+    return environment && isWslHostRuntimeEnvironment(environment)
+      ? (s.wslHostStatuses[environment.id]?.state ?? 'none')
+      : undefined
   })
   return runtimeHostMarkState(
     disconnected ? 'disconnected' : 'connected',
