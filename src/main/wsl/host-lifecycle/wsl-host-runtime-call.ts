@@ -4,7 +4,7 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { rethrowRetryable, settlingConnectFailure } from './wsl-host-connect-failure'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage } from './wsl-host-add-admission'
+import { wslHostConnectByHandMessage, wslHostNotConnectedMessage } from './wsl-host-add-admission'
 import { wslHostStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -70,15 +70,14 @@ export async function ensureWslHostForRuntimeCall(
   if (parked.has(environmentId)) {
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
+  // Switch off: Orca never makes the first connect itself (a launch's catalog read); the user's
+  // call (`wake`) or Connect does. A host connected this session reconnects after a drop, as before.
+  const byHand = !deps.isEnabled() && !port.wake && port.readyGeneration() === 0
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
-  if (reachability !== 'unreachable' || !port.isVisible()) {
-    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
-  }
-  // Switch off: Orca never connects a saved host itself (a launch's catalog read, a poll); a call
-  // the user made (`wake`) still does, as Connect would.
-  if (!deps.isEnabled() && !port.wake) {
-    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+  if (byHand || reachability !== 'unreachable' || !port.isVisible()) {
+    const message = byHand ? wslHostConnectByHandMessage : wslHostNotConnectedMessage
+    throw wslHostRuntimeCallGuard(message(record.distro), 'unavailable')
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)

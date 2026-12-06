@@ -231,16 +231,16 @@ export class WslHostService {
    */
   async focusHost(environmentId: string | null): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
-    // Switch off: a restored or switched-to workspace never connects its host; Connect does.
-    if (!record || !this.deps.isEnabled() || !this.mayWake(record)) {
+    // Switch off: only a host connected this session reconnects on focus; Connect makes the first.
+    const wasReady = record && this.readyGenerations.has(wslDistroHolderKey(record.distro))
+    if (!record || !this.mayWake(record) || !(this.deps.isEnabled() || wasReady)) {
       return
     }
     this.parked.delete(record.environmentId)
     // The focused workspace's work is visible even before the window re-reports it.
     // Switching to it is the user's intent, so it wakes a host Orca stopped idle (#46567).
-    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {
-      // Refused (stopped, settling, unconfirmed): the published status tells the panes.
-    })
+    // Refused (stopped, settling, unconfirmed): the published status tells the panes.
+    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {})
   }
 
   /** E9: an enabled automation came due with the host off; boots the distro once, lifting a park. */

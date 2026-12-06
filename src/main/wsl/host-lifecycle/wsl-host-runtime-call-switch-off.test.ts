@@ -27,7 +27,9 @@ function port(
 
 it('never connects a saved host for a call Orca makes on its own while the switch is off', async () => {
   const { value, connect } = port(false)
-  await expect(ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)).rejects.toThrow()
+  await expect(ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)).rejects.toThrow(
+    'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Orca Servers.'
+  )
   expect(connect).not.toHaveBeenCalled()
 })
 

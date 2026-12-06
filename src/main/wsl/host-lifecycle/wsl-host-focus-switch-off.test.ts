@@ -1,13 +1,16 @@
-// @orca-isolated-worker -- vi.mock replaces the host records the service reads.
-// With "WSL distros as hosts" off, a launch restore (or a switch) onto a saved host never connects it.
+// @orca-isolated-worker -- vi.mock replaces the host records the service reads and writes.
+// With "WSL distros as hosts" off, Orca never makes a saved host's first connect (a launch restore,
+// a switch); a host connected this session reconnects after a drop or a stop, as before.
 import { expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
+import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostService } from './wsl-host-service'
 import type * as ConnectionRecord from './wsl-host-connection-record'
 
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
   ...(await importOriginal<typeof ConnectionRecord>()),
+  saveWslHostConnection: async () => {},
   readWslHostRecordsQuietly: async (): Promise<WslHostDeploymentRecord[]> => [
     {
       kind: 'wsl',
@@ -20,8 +23,12 @@ vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
   ]
 }))
 
-function service(enabled: boolean) {
-  const connect = vi.fn(async () => ({}))
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service only stores it
+const connection = {} as WslOrcadConnection
+
+function service(enabled: boolean, reachability: () => string = () => 'unreachable') {
+  const connect = vi.fn(async () => connection)
+  const resumes: (() => unknown)[] = []
   const created = new WslHostService({
     userDataPath: () => '/profile',
     isEnabled: () => enabled,
@@ -30,30 +37,58 @@ function service(enabled: boolean) {
     pairingChanged: () => {},
     ready: () => {},
     removed: () => {},
-    deferUntilRunning: () => {},
+    deferUntilRunning: (_distro, _key, task) => void resumes.push(task),
     readRunningDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] }),
     readDistroId: async () => null
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a focus reconnect reads
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a reconnect reads
   created.attach({
     get: () => null,
     isSettling: () => false,
-    reachability: async () => 'unreachable',
+    reachability: async () => reachability(),
     connect
   } as unknown as WslHostConnector)
-  return { created, connect }
+  return { created, connect, resumes }
 }
+
+/** The user's Connect earlier this session: its server reported Ready. */
+const connectedThisSession = (created: WslHostService) =>
+  created.handleConnectionChange('Ubuntu', connection, { state: 'ready', census: null })
 
 it('never connects the restored workspace host while the switch is off', async () => {
   const { created, connect } = service(false)
+  const ensure = vi.spyOn(created, 'ensureForRuntimeCall')
+  // A refused focus returns before it starts any connect.
   await created.focusHost('wsl:ubuntu')
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(ensure).not.toHaveBeenCalled()
   expect(connect).not.toHaveBeenCalled()
 })
 
 it('connects a running restored host without booting it while the switch is on', async () => {
   const { created, connect } = service(true)
   await created.focusHost('wsl:ubuntu')
+  await vi.waitFor(() =>
+    expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+  )
+})
+
+it('reconnects a host the user connected this session after it drops, with the switch off', async () => {
+  const { created, connect } = service(false)
+  await connectedThisSession(created)
+  created.setVisibleWork(['wsl:ubuntu'])
+  // An editor read after the connection dropped: not the user's gesture.
+  await created.ensureForRuntimeCall('wsl:ubuntu')
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+})
+
+it('resumes a parked host the user connected this session once its distro runs again', async () => {
+  let state = 'stopped'
+  const { created, connect, resumes } = service(false, () => state)
+  await connectedThisSession(created)
+  created.setVisibleWork(['wsl:ubuntu'])
+  await expect(created.ensureForRuntimeCall('wsl:ubuntu')).rejects.toThrow('stopped')
+  state = 'unreachable'
+  await resumes[0]?.()
   await vi.waitFor(() =>
     expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
   )
