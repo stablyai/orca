@@ -25845,6 +25845,9 @@
         "none": "No review"
       },
       "reviewChip": "Review: {{state}}",
+      "botActivity": "Bot activity",
+      "allActivity": "All activity",
+      "allBots": "All bots",
       "label": "Filter",
       "project": "Project",
       "workspaceStatus": "Workspace status",

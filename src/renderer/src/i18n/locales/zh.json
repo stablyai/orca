@@ -23843,6 +23843,9 @@
         "none": "无评审"
       },
       "reviewChip": "评审：{{state}}",
+      "botActivity": "Bot 活动",
+      "allActivity": "全部活动",
+      "allBots": "所有 Bot",
       "label": "筛选",
       "project": "项目",
       "workspaceStatus": "工作区状态",

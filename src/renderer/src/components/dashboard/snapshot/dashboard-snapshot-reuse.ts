@@ -15,6 +15,7 @@ import type { DashboardCardContext } from './dashboard-card-context'
 import { getTranslationScope } from '@/i18n/i18n'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { ActiveDashboardWorkspace } from './dashboard-snapshot-workspaces'
+import { replaceDashboardCards } from './dashboard-card-changes'
 
 export type DashboardWorkspaceBuild = {
   start: number
@@ -29,6 +30,7 @@ export type DashboardWorkspaceBuild = {
   >
   cards: DashboardCard[]
   context: DashboardCardContext | undefined
+  bot?: DashboardCard['bot']
 }
 
 export type DashboardSnapshotReuse = {
@@ -55,11 +57,94 @@ export function createDashboardSnapshotReuse(): DashboardSnapshotReuse {
   }
 }
 
+export function updateDashboardSnapshotReuse(
+  reuse: DashboardSnapshotReuse,
+  snapshot: DashboardSnapshot,
+  activeWorktrees: ActiveDashboardWorkspace[],
+  nextWorkspaces: Map<ActiveDashboardWorkspace, DashboardWorkspaceBuild>,
+  dirtyWorktrees: ReadonlySet<string> | null
+): void {
+  if (!dirtyWorktrees) {
+    reuse.owners.clear()
+  } else {
+    for (const worktreeId of dirtyWorktrees) {
+      for (const workspace of reuse.workspacesById.get(worktreeId) ?? []) {
+        for (const [key, row] of reuse.workspaces.get(workspace)?.rows ?? []) {
+          for (const source of row.row.activationPaneKey
+            ? [key, row.row.activationPaneKey]
+            : [key]) {
+            const owners = reuse.owners.get(source)
+            owners?.delete(worktreeId)
+            if (!owners?.size) {
+              reuse.owners.delete(source)
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const [workspace, built] of nextWorkspaces) {
+    const worktreeId = workspace.worktree.id
+    for (const [key, row] of built.rows) {
+      for (const source of row.row.activationPaneKey ? [key, row.row.activationPaneKey] : [key]) {
+        const owners = reuse.owners.get(source) ?? new Set<string>()
+        owners.add(worktreeId)
+        reuse.owners.set(source, owners)
+      }
+    }
+  }
+  if (dirtyWorktrees && reuse.snapshot) {
+    const replacements = new Map<number, DashboardCard>()
+    let stablePositions = true
+    for (const [workspace, next] of nextWorkspaces) {
+      const prior = reuse.workspaces.get(workspace)!
+      if (
+        next.cards.length !== prior.cards.length ||
+        next.cards.some((card, index) => card.paneKey !== prior.cards[index].paneKey)
+      ) {
+        stablePositions = false
+      } else {
+        next.cards.forEach((card, index) => {
+          if (card !== prior.cards[index]) {
+            replacements.set(next.start + index, card)
+          }
+        })
+      }
+      reuse.workspaces.set(workspace, next)
+    }
+    if (stablePositions) {
+      snapshot.cards = replaceDashboardCards(reuse.snapshot.cards, replacements)
+      snapshot.repoIconsByRepoId = reuse.snapshot.repoIconsByRepoId ?? {}
+    } else {
+      const cards: DashboardCard[] = []
+      const repoIconsByRepoId: NonNullable<DashboardSnapshot['repoIconsByRepoId']> = {}
+      for (const workspace of activeWorktrees) {
+        const built = reuse.workspaces.get(workspace)!
+        built.start = cards.length
+        cards.push(...built.cards)
+        if (built.cards.length) {
+          repoIconsByRepoId[workspace.projectId] = workspace.repoIcon
+        }
+      }
+      snapshot.cards = cards
+      snapshot.repoIconsByRepoId = repoIconsByRepoId
+    }
+  } else {
+    reuse.workspaces = nextWorkspaces
+  }
+  reuse.activeWorktrees = activeWorktrees
+  reuse.filterOptions = snapshot.filterOptions
+  reuse.snapshot = snapshot
+}
+
 /** Every non-status input invalidates host, review, title and workspace context together. */
 export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unknown[] {
   return [
     getTranslationScope(),
     state.chatNames,
+    state.botCatalog,
+    state.botFolderAncestors,
+    state.botLineage,
     state.repos,
     selectWorktreesByRepo(state),
     state.tabsByWorktree,

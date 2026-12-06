@@ -1,6 +1,8 @@
-import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  DASHBOARD_MAX_FILTER_OPTIONS,
+  DASHBOARD_MAX_LABEL_LENGTH
+} from '../../../shared/agent-status/presentation/dashboard-snapshot'
 
-const MAX_DASHBOARD_FILTER_OPTIONS = 500
 const MAX_ID_LENGTH = 4_096
 
 function isBoundedString(value: unknown, maxLength: number, allowEmpty = false): value is string {
@@ -14,7 +16,7 @@ function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
 function isDashboardFilterOptionList(value: unknown): boolean {
   return (
     Array.isArray(value) &&
-    value.length <= MAX_DASHBOARD_FILTER_OPTIONS &&
+    value.length <= DASHBOARD_MAX_FILTER_OPTIONS &&
     value.every((entry) => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
         return false
@@ -29,6 +31,20 @@ function isDashboardFilterOptionList(value: unknown): boolean {
   )
 }
 
+export function isDashboardCardBot(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    'key' in value &&
+    isBoundedString(value.key, MAX_ID_LENGTH) &&
+    'name' in value &&
+    isBoundedString(value.name, DASHBOARD_MAX_LABEL_LENGTH, true) &&
+    'hostLabel' in value &&
+    isBoundedString(value.hostLabel, DASHBOARD_MAX_LABEL_LENGTH, true)
+  )
+}
+
 export function isDashboardFilterOptions(value: unknown): boolean {
   if (value === undefined) {
     return true
@@ -39,6 +55,10 @@ export function isDashboardFilterOptions(value: unknown): boolean {
   const options = value as Record<string, unknown>
   return (
     isDashboardFilterOptionList(options.projects) &&
-    isDashboardFilterOptionList(options.workspaceStatuses)
+    isDashboardFilterOptionList(options.workspaceStatuses) &&
+    (options.bots === undefined ||
+      (Array.isArray(options.bots) &&
+        options.bots.length <= DASHBOARD_MAX_FILTER_OPTIONS &&
+        options.bots.every(isDashboardCardBot)))
   )
 }

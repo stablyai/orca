@@ -83,7 +83,14 @@ export type DashboardWorkspace = {
   review?: DashboardCardReview
 }
 
+export type DashboardCardBot = {
+  key: string
+  name: string
+  hostLabel: string
+}
+
 export type DashboardCard = {
+  bot?: DashboardCardBot
   /** Stable identity for React keys. */
   paneKey: string
   /** Live preview PTY; null does not imply that the agent's destination is closed. */
@@ -165,9 +172,12 @@ export type DashboardFilterOption = {
   color?: string
 }
 
+export const DASHBOARD_MAX_FILTER_OPTIONS = 500
+
 export type DashboardFilterOptions = {
   projects: DashboardFilterOption[]
   workspaceStatuses: DashboardFilterOption[]
+  bots?: DashboardCardBot[]
 }
 
 export type DashboardSnapshot = {
