@@ -7,6 +7,7 @@ import { RelayedPhoneReplies } from './relayed-phone-replies'
 it('drops premature and duplicate replies and strips executor delivery evidence', async () => {
   const replies = new RelayedPhoneReplies(() => 1)
   const executorId = 'relay:jira:fake-executor'
+  const premature = JSON.stringify({ id: executorId, ok: true, result: { ok: true } })
   const frame = JSON.stringify({
     id: executorId,
     ok: false,
@@ -16,7 +17,7 @@ it('drops premature and duplicate replies and strips executor delivery evidence'
   const answer = replies.request(
     executorId,
     () => {
-      expect(replies.text(frame)).toBeNull()
+      expect(replies.text(premature)).toBeNull()
       accepted = true
       return true
     },

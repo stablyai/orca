@@ -26,7 +26,7 @@ it('refuses before the verdict hold, then issues fresh authority after replaceme
       }
     )
     await first.flush()
-    await expect(refused).resolves.toMatchObject({
+    await expect(Promise.race([refused, Promise.resolve('pending')])).resolves.toMatchObject({
       ok: false,
       error: { data: { jiraSetup: 'not-dispatched' } }
     })
