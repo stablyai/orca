@@ -95,6 +95,11 @@ function renumberFollowing(
     const from = below.start + sibling.indent.length
     // Only a number written with a leading zero keeps its width; 10 moving to 9 is not 09.
     const number = String(next++).padStart(text[from] === '0' ? digits : 0, '0')
+    // A tenth digit would make the marker text; the parser counts a list from its first number
+    // anyway, so the rest keep theirs.
+    if (number.length > 9) {
+      break
+    }
     if (number !== text.slice(from, from + digits)) {
       changes.push({ from, to: from + digits, text: number })
       // 9 to 10 moves the item's text a column, and what is nested under it with it.

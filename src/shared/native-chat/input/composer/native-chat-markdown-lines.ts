@@ -102,14 +102,15 @@ export function openingFence(line: string): Fence | null {
   return { marker: match[2], column: columns(match[1]) }
 }
 
-/** Indented more than three columns past its opening fence, a fence line is code, not a close. */
-export function closesFence(line: string, open: Fence): boolean {
+/** Indented more than three columns past the text of the item holding the block, a fence line is
+ *  code, not a close. */
+export function closesFence(line: string, open: Fence, container = 0): boolean {
   const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
   return (
     match !== null &&
     match[2][0] === open.marker[0] &&
     match[2].length >= open.marker.length &&
-    columns(match[1]) <= open.column + 3
+    columns(match[1]) - container <= 3
   )
 }
 
@@ -190,13 +191,14 @@ export function* fencedLines(
   for (let start = from, index = 0; start <= text.length; index++) {
     const line = lineAt(text, start)
     start = line.end + 1
-    const blank = line.text.trim() === ''
+    // Only spaces and tabs are blank; a no-break space is text.
+    const blank = /^[ \t]*$/.test(line.text)
     const indent = columns(leadingSpace(line.text))
     if (block && !blank && indent < block.container) {
       block = null
     }
     if (block) {
-      const closes = closesFence(line.text, block.fence)
+      const closes = closesFence(line.text, block.fence, block.container)
       yield { line, index, block, closes, item: null }
       block = closes ? null : block
       paragraph = false

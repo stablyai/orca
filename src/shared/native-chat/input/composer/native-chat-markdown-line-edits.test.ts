@@ -134,6 +134,28 @@ describe('markdown line edits', () => {
     expect(lineBreak('    - a|')).toBeNull()
   })
 
+  it('nests an item only where it stays one', () => {
+    expect(tab('- a\n- <div>x</div>|')).toBe('- a\n  - <div>x</div>|')
+    // An empty item cannot break into the text above, and `- a\n  -` would underline it.
+    expect(tab('- a\n- |')).toBeNull()
+    expect(tab('1. a\n2. |')).toBeNull()
+    // The fence above is open to the end of its item; nested, the item would be its code.
+    expect(tab('- a\n  ```\n  code\n- b|')).toBeNull()
+  })
+
+  it('stops renumbering before a tenth digit', () => {
+    expect(lineBreak('999999998. a|\n999999999. b')).toBe(
+      '999999998. a\n999999999. |\n999999999. b'
+    )
+  })
+
+  it('reads a fence line four columns in as code and a no-break space line as text', () => {
+    expect(enter('  ```\nx\n    ```\nfoo|')).toBe('  ```\nx\n    ```\nfoo\n|')
+    expect(enter('```\nx\n \n|')).toBe('```\nx\n \n\n|')
+    // Not blank, the line ends the item and the code in it.
+    expect(enter('- a\n  ```\n  x\n \n  y|')).toBeNull()
+  })
+
   it('reads a fence four columns in as indented code, not a code block', () => {
     expect(enter('    ```js\nx|')).toBeNull()
     expect(enter('Run:\n    ```\nx|')).toBeNull()

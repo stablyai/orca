@@ -56,8 +56,8 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
   // Code in a list item lines up under the fence, past the item's marker.
   const fenceIndent = ' '.repeat(block.fence.column)
-  if (start === end && above && above.start > block.open.start && above.text.trim() === '') {
-    if (text.slice(line.start).trim() === '') {
+  if (start === end && above && above.start > block.open.start && /^[ \t]*$/.test(above.text)) {
+    if (/^[ \t]*$/.test(text.slice(line.start))) {
       const close = `\n${fenceIndent}${block.fence.marker}\n`
       return [{ from: above.start - 1, to: text.length, text: close }]
     }
@@ -192,6 +192,23 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
   return [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
 }
 
+/** Tab or Shift+Tab on a list item, kept only when the item stays one: an empty item cannot break
+ *  into the text of the item it would nest under, nor can one go into that item's open code. */
+function movedItem(
+  text: string,
+  caret: number,
+  outdent: boolean,
+  structure: MarkdownStructure
+): MarkdownTextChange[] | null {
+  const changes = indentListItem(text, caret, outdent)?.sort((a, b) => a.from - b.from)
+  if (!changes) {
+    return null
+  }
+  const next = applyMarkdownTextEdit(text, { changes, selection: { start: caret, end: caret } })
+  const moved = lineAt(next, mapOffset(changes, caret)).start
+  return structure.listItemLineStarts(next).has(moved) ? changes : null
+}
+
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
  *  continues a list, a quote or a table. Tab and Shift+Tab indent a code block's selected lines or
  *  nest the list item at the caret. Null leaves the key's default: send, a plain newline, or focus
@@ -208,8 +225,7 @@ export function markdownKeyEdit(
   const lineStart = lineAt(text, start).start
   // Only a marker the parser reads opens an item: `2.` under a paragraph, a marker in indented
   // code, HTML or a code span is text.
-  const listed = (): boolean =>
-    structure.listItemLineStarts(text).has(lineStart) && !structure.inHtmlBlock(text, lineStart)
+  const listed = (): boolean => structure.listItemLineStarts(text).has(lineStart)
   let changes: MarkdownTextChange[] | null = null
   if (block) {
     changes =
@@ -217,7 +233,7 @@ export function markdownKeyEdit(
         ? indentCode(text, start, end, block, shift, structure)
         : codeLineBreak(text, start, end, block)
   } else if (start === end && key === 'Tab') {
-    changes = listed() ? indentListItem(text, start, shift) : null
+    changes = listed() ? movedItem(text, start, shift, structure) : null
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
     if (structure.inHtmlBlock(text, lineStart)) {
