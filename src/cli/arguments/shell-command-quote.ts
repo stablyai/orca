@@ -4,7 +4,15 @@ import { quotePowerShellLiteral } from '../../shared/shell/launch/powershell-nat
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { resolveWindowsShellStartupFamily } from '../../shared/shell/launch/windows-terminal-shell'
 
-function resolveWindowsCliShell(env: NodeJS.ProcessEnv): AgentStartupShell {
+/** ComSpec is no signal: every Windows shell inherits it. */
+export function resolveWindowsCliShell(
+  env: NodeJS.ProcessEnv,
+  { promptMeansCmd = false }: { promptMeansCmd?: boolean } = {}
+): AgentStartupShell {
+  // The WSL CLI bridge sets this per call, so the caller is a Linux shell whatever the Windows shell setting.
+  if (env.ORCA_CLI_WSL_DISTRO?.trim()) {
+    return 'posix'
+  }
   const configured = env.ORCA_TERMINAL_WINDOWS_SHELL ?? env.ORCA_WINDOWS_SHELL
   if (configured?.trim()) {
     return resolveWindowsShellStartupFamily(configured)
@@ -12,8 +20,8 @@ function resolveWindowsCliShell(env: NodeJS.ProcessEnv): AgentStartupShell {
   if (env.MSYSTEM) {
     return 'posix'
   }
-  // cmd.exe sets PROMPT without a POSIX SHELL; PowerShell launched directly leaves PROMPT unset.
-  if (env.PROMPT && !env.SHELL) {
+  // cmd.exe sets PROMPT; PowerShell launched directly leaves it unset.
+  if (env.PROMPT && (promptMeansCmd || !env.SHELL)) {
     return 'cmd'
   }
   return 'powershell'

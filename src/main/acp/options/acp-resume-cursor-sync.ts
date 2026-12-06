@@ -82,7 +82,10 @@ export async function completeAcpHandshakeLink(
 export function buildAcpHandshakeLink(input: {
   backend: AcpConversationBackend | undefined
   kept: boolean
-  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'resume' | 'spec'>
+  launch: Pick<
+    AcpStructuredLaunch,
+    'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp' | 'resume' | 'spec'
+  >
   started: AcpSessionStarted
   options: Pick<AcpStructuredOptions, 'concreteModelId'>
   restoredModel?: string

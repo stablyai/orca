@@ -1,4 +1,4 @@
-import * as sharedPool from '../shared-server/acp-shared-server-pool'
+import * as sharedPool from '../shared-server/acp-shared-server-pool-resolve'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -42,6 +42,7 @@ import { orchestrationMailNotice } from '../../../shared/agent-session/journal/a
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
+  readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -50,6 +51,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    if (deps.spec.reconcileAtRestHistory) {
+      this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
+    }
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)

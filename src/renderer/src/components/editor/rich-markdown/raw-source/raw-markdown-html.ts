@@ -28,7 +28,7 @@ function findLineEnd(content: string, start: number): number {
   return newlineIndex === -1 ? content.length : newlineIndex
 }
 
-// CRLF leaves a trailing \r that the shared fence scanner never sees.
+// The line's content without a CRLF's trailing \r.
 function findLineContentEnd(content: string, start: number): number {
   const lineEnd = findLineEnd(content, start)
   return content[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
@@ -48,19 +48,43 @@ function isLineOnlyHtml(line: string): boolean {
 }
 
 function matchBlockHtml(content: string, start: number): string | null {
-  const lineEnd = findLineEnd(content, start)
+  // Keep a CRLF's CR outside the envelope so CRLF and LF sources parse to the same node.
+  const lineEnd = findLineContentEnd(content, start)
   const line = content.slice(start, lineEnd)
   return isLineOnlyHtml(line) ? line : null
 }
 
+type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
+
+/** Offsets just past one transport envelope; text between envelopes is copied verbatim. */
+type RawMarkdownHtmlEnvelopeEnd = { encoded: number; source: number }
+
 export function encodeRawMarkdownHtmlForRichEditor(
   content: string,
   codec: RichMarkdownEditorCodec,
-  { htmlSuperscriptLinks = false }: { htmlSuperscriptLinks?: boolean } = {}
+  options: RawMarkdownHtmlEncodeOptions = {}
 ): string {
-  const normalizedContent = normalizeMarkdownReferenceLinks(content)
-  const matchDetails = createDetailsMatcher(normalizedContent)
-  const lastCommentClose = normalizedContent.lastIndexOf('-->')
+  return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
+}
+
+/** Encode without reference inlining, recording where each envelope ends in both strings. */
+export function encodeRawMarkdownHtmlWithEnvelopeEnds(
+  content: string,
+  codec: RichMarkdownEditorCodec,
+  options: RawMarkdownHtmlEncodeOptions
+): { encoded: string; envelopeEnds: RawMarkdownHtmlEnvelopeEnd[] } {
+  const envelopeEnds: RawMarkdownHtmlEnvelopeEnd[] = []
+  return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
+}
+
+function encodeMarkdownSource(
+  source: string,
+  codec: RichMarkdownEditorCodec,
+  { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions,
+  envelopeEnds?: RawMarkdownHtmlEnvelopeEnd[]
+): string {
+  const matchDetails = createDetailsMatcher(source)
+  const lastCommentClose = source.lastIndexOf('-->')
   const { transport } = codec
   let index = 0
   let nextDocLinkClose = 0
@@ -78,26 +102,26 @@ export function encodeRawMarkdownHtmlForRichEditor(
   let paragraphEnd = -1
   let lineEnd = -1
 
-  while (index < normalizedContent.length) {
-    const isLineStart = index === 0 || normalizedContent[index - 1] === '\n'
+  while (index < source.length) {
+    const isLineStart = index === 0 || source[index - 1] === '\n'
     let isFenceLine = false
     if (isLineStart) {
       // Reuse the lookahead across blank lines; only the line holding the fence toggles state.
       if (index > fenceProbe) {
         nonWhitespace.lastIndex = index
-        fenceProbe = nonWhitespace.exec(normalizedContent)?.index ?? normalizedContent.length
+        fenceProbe = nonWhitespace.exec(source)?.index ?? source.length
         fencePrefix.lastIndex = fenceProbe
-        fenceMatch = fencePrefix.exec(normalizedContent)
-        fenceLineStart = fenceMatch ? normalizedContent.lastIndexOf('\n', fenceProbe - 1) + 1 : -1
+        fenceMatch = fencePrefix.exec(source)
+        fenceLineStart = fenceMatch ? source.lastIndexOf('\n', fenceProbe - 1) + 1 : -1
       }
       if (fenceMatch && fenceLineStart === index) {
         const fenceChar = fenceMatch[1][0] as '`' | '~'
         const fenceLength = fenceMatch[1].length
         const infoStart = fenceProbe + fenceMatch[0].length
-        const lineContentEnd = findLineContentEnd(normalizedContent, fenceProbe)
+        const lineContentEnd = findLineContentEnd(source, fenceProbe)
         if (activeFence === null) {
           // A backtick in a backtick fence's info string makes the line a paragraph.
-          if (fenceChar === '~' || !hasBacktick(normalizedContent, infoStart, lineContentEnd)) {
+          if (fenceChar === '~' || !hasBacktick(source, infoStart, lineContentEnd)) {
             activeFence = fenceChar
             activeFenceLength = fenceLength
             isFenceLine = true
@@ -107,7 +131,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
           fenceMatch[0].length === fenceLength &&
           activeFence === fenceChar &&
           fenceLength >= activeFenceLength &&
-          hasClosingFenceSuffix(normalizedContent, infoStart, lineContentEnd)
+          hasClosingFenceSuffix(source, infoStart, lineContentEnd)
         ) {
           activeFence = null
           activeFenceLength = 0
@@ -118,62 +142,59 @@ export function encodeRawMarkdownHtmlForRichEditor(
 
     if (activeFence || isFenceLine) {
       // Copy fenced and fence lines whole so a closing fence's backticks cannot open a code span.
-      const nextLineStart = skipMarkdownLineBreak(
-        normalizedContent,
-        findLineEnd(normalizedContent, index)
-      )
-      result += normalizedContent.slice(index, nextLineStart)
+      const nextLineStart = skipMarkdownLineBreak(source, findLineEnd(source, index))
+      result += source.slice(index, nextLineStart)
       index = nextLineStart
       continue
     }
 
-    if (normalizedContent[index] === '`') {
+    if (source[index] === '`') {
       let tickCount = 0
-      while (normalizedContent[index + tickCount] === '`') {
+      while (source[index + tickCount] === '`') {
         tickCount += 1
       }
 
       if (index > lineEnd) {
-        lineEnd = findLineEnd(normalizedContent, index)
+        lineEnd = findLineEnd(source, index)
       }
       // CommonMark closes inline code only on an exact-length backtick run in the same paragraph.
       let searchFrom = index + tickCount
       let closingIndex = -1
-      while (searchFrom < normalizedContent.length) {
-        const candidate = normalizedContent.indexOf('`'.repeat(tickCount), searchFrom)
+      while (searchFrom < source.length) {
+        const candidate = source.indexOf('`'.repeat(tickCount), searchFrom)
         if (candidate === -1) {
           break
         }
         if (candidate > lineEnd) {
           if (index > paragraphEnd) {
             paragraphBreak.lastIndex = index
-            paragraphEnd = paragraphBreak.exec(normalizedContent)?.index ?? normalizedContent.length
+            paragraphEnd = paragraphBreak.exec(source)?.index ?? source.length
           }
           if (candidate >= paragraphEnd) {
             break
           }
         }
         if (
-          (candidate === 0 || normalizedContent[candidate - 1] !== '`') &&
-          normalizedContent[candidate + tickCount] !== '`'
+          (candidate === 0 || source[candidate - 1] !== '`') &&
+          source[candidate + tickCount] !== '`'
         ) {
           closingIndex = candidate
           break
         }
         searchFrom = candidate + tickCount
-        while (normalizedContent[searchFrom] === '`') {
+        while (source[searchFrom] === '`') {
           searchFrom += 1
         }
       }
 
       if (closingIndex !== -1) {
-        const rawSpan = normalizedContent.slice(index, closingIndex + tickCount)
+        const rawSpan = source.slice(index, closingIndex + tickCount)
         result += rawSpan
         index = closingIndex + tickCount
         continue
       }
       // An unmatched run is literal text; rescanning its tail would pair the wrong backticks.
-      result += normalizedContent.slice(index, index + tickCount)
+      result += source.slice(index, index + tickCount)
       index += tickCount
       continue
     }
@@ -190,62 +211,61 @@ export function encodeRawMarkdownHtmlForRichEditor(
       if (detailsHtml) {
         result += transport.create('block-html', detailsHtml.raw)
         index += detailsHtml.raw.length
+        envelopeEnds?.push({ encoded: result.length, source: index })
         continue
       }
 
-      const blockHtml = matchBlockHtml(normalizedContent, index)
+      const blockHtml = matchBlockHtml(source, index)
       if (blockHtml) {
         result += transport.create('block-html', blockHtml)
         index += blockHtml.length
+        envelopeEnds?.push({ encoded: result.length, source: index })
         continue
       }
     }
 
     // Keep authored random-envelope prefixes literal, including after edits and in HTML-free documents.
-    if (normalizedContent.startsWith(transport.authoredPrefix, index)) {
-      const authoredEnd = normalizedContent.indexOf(']]', index + transport.authoredPrefix.length)
+    if (source.startsWith(transport.authoredPrefix, index)) {
+      const authoredEnd = source.indexOf(']]', index + transport.authoredPrefix.length)
       const authoredOccurrence =
-        authoredEnd === -1
-          ? transport.authoredPrefix
-          : normalizedContent.slice(index, authoredEnd + 2)
+        authoredEnd === -1 ? transport.authoredPrefix : source.slice(index, authoredEnd + 2)
       result += transport.create('literal', authoredOccurrence)
       index += authoredOccurrence.length
+      envelopeEnds?.push({ encoded: result.length, source: index })
       continue
     }
 
-    if (normalizedContent[index] === '<' && !isEscaped(normalizedContent, index)) {
+    if (source[index] === '<' && !isEscaped(source, index)) {
       if (htmlSuperscriptLinks) {
-        const superscriptLink = matchHtmlSuperscriptLinkSource(normalizedContent, index)
+        const superscriptLink = matchHtmlSuperscriptLinkSource(source, index)
         if (superscriptLink) {
           result += transport.create('html-superscript-link', JSON.stringify(superscriptLink.value))
           index = superscriptLink.end
+          envelopeEnds?.push({ encoded: result.length, source: index })
           continue
         }
       }
       // An unterminated comment cannot match; later tags must still be encoded.
       const inlineHtml =
-        normalizedContent.startsWith('<!--', index) && index + 4 > lastCommentClose
+        source.startsWith('<!--', index) && index + 4 > lastCommentClose
           ? null
-          : (normalizedContent.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
+          : (source.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
       if (inlineHtml) {
         result += transport.create('inline-html', inlineHtml)
         index += inlineHtml.length
+        envelopeEnds?.push({ encoded: result.length, source: index })
         continue
       }
     }
 
     // Encode document links only after excluding fenced and inline code from semantic preprocessing.
-    if (
-      normalizedContent[index] === '[' &&
-      normalizedContent[index + 1] === '[' &&
-      !isEscaped(normalizedContent, index)
-    ) {
+    if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {
       if (nextDocLinkClose !== -1 && nextDocLinkClose < index + 2) {
-        nextDocLinkClose = normalizedContent.indexOf(']]', index + 2)
+        nextDocLinkClose = source.indexOf(']]', index + 2)
       }
       const closingIndex = nextDocLinkClose
       if (closingIndex !== -1) {
-        const rawTarget = normalizedContent.slice(index + 2, closingIndex)
+        const rawTarget = source.slice(index + 2, closingIndex)
         const link = parseMarkdownDocLink(rawTarget)
         if (link && !isReservedRichMarkdownTransportBody(rawTarget)) {
           result += transport.create(
@@ -253,13 +273,13 @@ export function encodeRawMarkdownHtmlForRichEditor(
             formatMarkdownDocLinkBody(link.target, link.alias)
           )
           index = closingIndex + 2
+          envelopeEnds?.push({ encoded: result.length, source: index })
           continue
         }
       }
     }
 
-    const nextChar = normalizedContent[index]
-    result += nextChar
+    result += source[index]
     index += 1
   }
 
