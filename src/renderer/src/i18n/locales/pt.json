@@ -23471,7 +23471,8 @@
         "showLessRows": "Mostrar menos",
         "moreRows": "+{{value0}} mais",
         "tooLongToSave": "Longo demais para salvar. Encurte o texto.",
-        "tooLongToSaveQuoted": "Longo demais para salvar. Encurte o texto ou remova a citação."
+        "tooLongToSaveQuoted": "Longo demais para salvar. Encurte o texto ou remova a citação.",
+        "sendAll": "Enviar tudo"
       },
       "thought": "Raciocínio",
       "thoughtForDuration": "Pensou por {{duration}}",
@@ -26532,6 +26533,12 @@
       "matchCount": "{{value0}} de {{value1}}",
       "clear": "Limpar busca",
       "clearButton": "Limpar"
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Mover para baixo",
+      "moveUp": "Mover para cima",
+      "saveFailed": "Não foi possível salvar a ordem das contas"
     }
   },
   "fileSearch": {
@@ -32320,5 +32327,19 @@
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} itens",
     "rowCount_many": "{{count}} itens"
+  },
+  "queueBatch": {
+    "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",
+    "command": "Comandos de barra na fila precisam ser enviados separadamente.",
+    "editing": "Termine de editar a mensagem antes de enviar as mensagens da fila.",
+    "held": "Há uma mensagem retida na fila que precisa ser enviada separadamente.",
+    "incomplete": "É preciso carregar a fila inteira para enviar todas as mensagens.",
+    "limits": "As mensagens da fila excedem os limites de uma única mensagem.",
+    "prompt": "Responda à solicitação pendente antes de enviar as mensagens da fila.",
+    "separate": "Uma mensagem da fila precisa ser entregue separadamente.",
+    "settings": "As mensagens da fila usam configurações diferentes.",
+    "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
+    "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
+    "working": "Aguarde o agente terminar para enviar as mensagens da fila."
   }
 }

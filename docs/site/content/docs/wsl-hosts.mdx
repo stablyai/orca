@@ -19,8 +19,8 @@ When you turn it off:
 
 - You can't add new WSL hosts.
 - Projects can't be moved onto a WSL host.
-- Orca doesn't connect WSL hosts when it launches.
-- Hosts you already saved keep serving their projects. You can still connect one by hand with **Connect**.
+- Orca doesn't connect a saved WSL host by itself. Until you connect it, its projects, terminals and file previews don't load, and opening a terminal doesn't connect it.
+- Hosts you already saved keep serving their projects once you connect one by hand with **Connect** or **Start**, or by clicking the mark next to its project in the sidebar. Connecting starts the distro if it's stopped. After that, the host reconnects on its own for the rest of the session.
 
 ## Adding a distro
 
@@ -32,7 +32,7 @@ A stopped distro can be added too: the button reads **Start and add**, and Orca 
 
 ## Connect on launch
 
-Each saved host has a **Connect on launch** switch, on by default. When it's on, Orca connects the host at launch if its distro is already running. Orca never starts a stopped distro just to connect it at launch. To start a stopped distro, click **Start**, open a terminal on the host, or click **Connect**.
+Each saved host has a **Connect on launch** switch, on by default. When it's on, Orca connects the host at launch if its distro is already running. Orca never starts a stopped distro just to connect it at launch. To start a stopped distro, click **Start**, open a terminal on the host, or click **Connect**. With WSL hosts turned off, connect the host first: opening a terminal doesn't connect or start it.
 
 ## Moving `\\wsl.localhost` projects onto a host
 

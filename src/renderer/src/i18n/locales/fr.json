@@ -22183,7 +22183,8 @@
         "showLessRows": "Afficher moins",
         "moreRows": "+{{value0}} de plus",
         "tooLongToSave": "Trop long pour être enregistré. Raccourcissez-le.",
-        "tooLongToSaveQuoted": "Trop long pour être enregistré. Raccourcissez-le ou retirez la citation."
+        "tooLongToSaveQuoted": "Trop long pour être enregistré. Raccourcissez-le ou retirez la citation.",
+        "sendAll": "Tout envoyer"
       },
       "thought": "A réfléchi",
       "thoughtForDuration": "A réfléchi pendant {{duration}}",
@@ -26326,6 +26327,12 @@
       "matchCount": "{{value0}} sur {{value1}}",
       "clear": "Effacer la recherche",
       "clearButton": "Effacer"
+    },
+    "order": {
+      "handle": "Réorganiser {{account}}",
+      "moveDown": "Descendre",
+      "moveUp": "Monter",
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
     }
   },
   "osDocumentOpen": {
@@ -31889,5 +31896,19 @@
     "rowCount_one": "{{count}} élément",
     "rowCount_other": "{{count}} éléments",
     "rowCount_many": "{{count}} éléments"
+  },
+  "queueBatch": {
+    "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",
+    "command": "Les commandes commençant par une barre oblique doivent être envoyées séparément.",
+    "editing": "Terminez la modification du message avant d’envoyer les messages en attente.",
+    "held": "L’envoi d’un message de la file d’attente est suspendu. Ce message doit être envoyé seul.",
+    "incomplete": "La file d’attente doit être chargée intégralement pour envoyer tous les messages.",
+    "limits": "Les messages en attente dépassent les limites d’un message unique.",
+    "prompt": "Répondez à la demande en cours avant d’envoyer les messages en attente.",
+    "separate": "Un message de la file d’attente doit être remis séparément.",
+    "settings": "Les messages en attente utilisent des paramètres différents.",
+    "stopping": "Attendez que l’agent soit arrêté avant d’envoyer les messages en attente.",
+    "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
+    "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente."
   }
 }

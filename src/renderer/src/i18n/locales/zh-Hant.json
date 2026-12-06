@@ -22043,7 +22043,8 @@
         "showLessRows": "收合",
         "moreRows": "還有 {{value0}} 則",
         "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
-        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。",
+        "sendAll": "全部傳送"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -25722,6 +25723,12 @@
       "matchCount": "{{value0}} / {{value1}}",
       "clear": "清除搜尋",
       "clearButton": "清除"
+    },
+    "order": {
+      "handle": "調整 {{account}} 的順序",
+      "moveDown": "向下移動",
+      "moveUp": "向上移動",
+      "saveFailed": "無法儲存帳戶順序"
     }
   },
   "fileSearch": {
@@ -30973,5 +30980,19 @@
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦",
     "rowCount_other": "{{count}} 項"
+  },
+  "queueBatch": {
+    "changed": "佇列已變更。請查看最新訊息後再試一次。",
+    "command": "佇列中的斜線指令必須單獨傳送。",
+    "editing": "請先完成佇列中訊息的編輯，再傳送訊息。",
+    "held": "佇列中有一則暫停傳送的訊息，必須單獨傳送。",
+    "incomplete": "必須載入整個佇列，才能傳送所有訊息。",
+    "limits": "佇列中的訊息超出單則訊息的限制。",
+    "prompt": "請先回覆待處理的請求，再傳送佇列中的訊息。",
+    "separate": "佇列中有一則訊息必須分開傳送。",
+    "settings": "佇列中的訊息使用不同的設定。",
+    "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
+    "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
+    "working": "請等代理程式完成後，再傳送佇列中的訊息。"
   }
 }
