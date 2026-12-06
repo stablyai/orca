@@ -2083,7 +2083,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "автор",
-      "inlineBlameKeywordAnnotation": "аннотация"
+      "inlineBlameKeywordAnnotation": "аннотация",
+      "htmlDefaultViewTitle": "Вид HTML по умолчанию",
+      "htmlDefaultViewDesc": "Как HTML-файлы открываются из проводника файлов. Предпросмотр показывает отрисованную страницу в браузере Orca.",
+      "htmlDefaultViewPreview": "Предпросмотр",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "предпросмотр",
+      "htmlDefaultViewKeywordBrowser": "браузер"
     },
     "openInApp": {
       "preset": {

@@ -793,7 +793,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作成者",
-      "inlineBlameKeywordAnnotation": "注釈"
+      "inlineBlameKeywordAnnotation": "注釈",
+      "htmlDefaultViewTitle": "HTML の既定の表示",
+      "htmlDefaultViewDesc": "ファイルエクスプローラーから HTML ファイルを開く方法です。プレビューでは Orca ブラウザーにレンダリングされたページを表示します。",
+      "htmlDefaultViewPreview": "プレビュー",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "プレビュー",
+      "htmlDefaultViewKeywordBrowser": "ブラウザー"
     },
     "openInApp": {
       "preset": {

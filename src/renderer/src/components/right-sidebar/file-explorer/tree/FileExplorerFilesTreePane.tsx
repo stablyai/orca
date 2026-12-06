@@ -76,7 +76,7 @@ export function FileExplorerFilesTreePane({
   const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
     inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleViewFile, handleDoubleClick, handleWheelCapture } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -202,7 +202,7 @@ export function FileExplorerFilesTreePane({
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
-          onViewFile={handleClick}
+          onViewFile={handleViewFile}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onCopyPaths={copyPathsForNode}
           onStartNew={startNew}

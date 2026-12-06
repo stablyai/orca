@@ -1721,7 +1721,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "htmlDefaultViewTitle": "Default HTML view",
+      "htmlDefaultViewDesc": "How HTML files open from the File Explorer. Preview shows the rendered page in the Orca Browser.",
+      "htmlDefaultViewPreview": "Preview",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "preview",
+      "htmlDefaultViewKeywordBrowser": "browser"
     },
     "openInApp": {
       "preset": {

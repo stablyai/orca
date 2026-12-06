@@ -1025,7 +1025,13 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "批注"
+      "inlineBlameKeywordAnnotation": "批注",
+      "htmlDefaultViewTitle": "默认 HTML 视图",
+      "htmlDefaultViewDesc": "从文件资源管理器打开 HTML 文件的方式。预览会在 Orca 浏览器中显示渲染后的页面。",
+      "htmlDefaultViewPreview": "预览",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "预览",
+      "htmlDefaultViewKeywordBrowser": "浏览器"
     },
     "openInApp": {
       "preset": {
