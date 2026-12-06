@@ -41,7 +41,14 @@ export type AcpSessionStarted =
   | { kind: 'new'; sessionId: string; response: z.infer<typeof newSessionSchema> }
   | { kind: 'load'; sessionId: string; response: z.infer<typeof loadSessionSchema> }
   | { kind: 'resume'; sessionId: string; response: z.infer<typeof resumeSessionSchema> }
+/** Session prompt extension advertised by an agent in initialize. */
+export type AcpSessionSystemPrompt = {
+  mode: 'append'
+  content: { type: 'text'; text: string }[]
+}
+
 export type AcpSessionStartOptions = NewSessionRequest & {
+  systemPrompt?: AcpSessionSystemPrompt
   sessionId?: string
   resumePreference?: 'load' | 'resume'
   authMethodId?: string

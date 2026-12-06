@@ -29,6 +29,7 @@ import type { NativeChatSubagentState } from '../../../shared/native-chat/native
 export type AcpTimelineTranslatorOptions = {
   sessionId: string
   dialect?: AcpDialect
+  messageIdNamespace?: string
   agentName?: string
   onTextDropped?: (drop: AcpTextDrop) => void
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
@@ -181,27 +182,26 @@ export class AcpTimelineTranslator {
     if (child) {
       return child
     }
-    if (extension?.disposition === 'ignore') {
+    if (extension?.disposition === 'ignore' || (method !== 'session/update' && !extension)) {
       return []
     }
-    if (method !== 'session/update' && !extension) {
-      return []
-    }
-    const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const read = method === 'session/update' ? readAcpSessionEvent(params) : null
+    const messageNamespace = this.dialect.processScopedMessageIds
+      ? this.options.messageIdNamespace
+      : undefined
+    const read = method === 'session/update' ? readAcpSessionEvent(params, messageNamespace) : null
     const standard = read?.kind === 'known' ? read.notification : undefined
     const update = standard?.update
     const markedReplay =
-      (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
+      extension?.replay === true ||
+      acpNotificationEnvelopeSchema.safeParse(params).data?._meta?.isReplay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
     }
-    const providerTurn = extension?.turn
     const opens =
       (update !== undefined && ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) ||
       extension?.end !== undefined ||
       extension?.started === true
-    const offeredTurn = providerTurn ?? open ?? this.agentTurns.mint(opens, at, update)
+    const offeredTurn = extension?.turn ?? open ?? this.agentTurns.mint(opens, at, update)
     const operation = this.ownership.operation()
     const owner = update
       ? this.ownership.messages.owner(offeredTurn, update, operation.settled)

@@ -5,6 +5,7 @@ import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-la
 import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../../kimi/kimi-acp-launch-spec'
+import { TRAE_LAUNCH_SPEC } from '../../../trae/trae-acp-launch-spec'
 import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
@@ -173,6 +174,30 @@ async function openChat(
 }
 
 describe('a chat open while the agent runs a turn', () => {
+  it.each<[AgentChatPermissionChoice, string, string]>([
+    ['ask', 'bypass_permissions', 'default'],
+    ['auto', 'default', 'auto'],
+    ['full-access', 'default', 'bypass_permissions']
+  ])('confirms the TRAE %s permission mode before opening', async (wanted, running, value) => {
+    const modeOptions = [
+      { value: 'default', name: 'Workspace Edit' },
+      { value: 'auto', name: 'Auto' },
+      { value: 'bypass_permissions', name: 'Full Access' }
+    ]
+    const result = await openChat(false, running, {
+      spec: TRAE_LAUNCH_SPEC,
+      wanted,
+      failure: null,
+      modeOptions
+    })
+    expect(result).toMatchObject({
+      writes: [value],
+      error: OPENED,
+      reported: wanted,
+      childPermission: wanted
+    })
+  })
+
   it('reopens a session already in the wanted mode without writing it', async () => {
     expect(await openChat(true, 'ask')).toMatchObject({
       writes: [],

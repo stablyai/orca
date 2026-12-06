@@ -15,10 +15,11 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
 
 export type AcpInstructionsLaunchFields = Pick<
   AcpInstructionsLaunch,
+  | 'systemPrompt'
   | 'sessionMeta'
   | 'resumeSessionMeta'
   | 'takesSessionMeta'
-  | 'sessionMetaOptional'
+  | 'sessionInstructionsOptional'
   | 'aroundSessionOpen'
   | 'release'
 >
@@ -31,14 +32,17 @@ export function acpInstructionsLaunchFields(
     return {}
   }
   return {
+    ...(instructions.systemPrompt ? { systemPrompt: instructions.systemPrompt } : {}),
+    ...(instructions.sessionInstructionsOptional
+      ? { sessionInstructionsOptional: true as const }
+      : {}),
     ...(instructions.sessionMeta
       ? {
           sessionMeta: instructions.sessionMeta,
           takesSessionMeta: instructions.takesSessionMeta,
           ...(instructions.resumeSessionMeta
             ? { resumeSessionMeta: instructions.resumeSessionMeta }
-            : {}),
-          ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
+            : {})
         }
       : {}),
     ...(instructions.aroundSessionOpen
@@ -71,7 +75,7 @@ export async function acpInstructionsWithVisuals(
       const withMeta = launch
         ? {
             ...launch,
-            ...(!input.text ? { sessionMetaOptional: true as const } : {}),
+            ...(!input.text ? { sessionInstructionsOptional: true as const } : {}),
             ...(resumeSessionMeta ? { resumeSessionMeta } : {})
           }
         : null
