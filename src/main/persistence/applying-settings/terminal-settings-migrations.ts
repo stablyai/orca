@@ -192,19 +192,19 @@ export function stripRetiredGlobalSettings(
   void _retiredAntigravityUsageOptIn
   void _retiredBotsOnboardingCardHidden
   void _retiredTerminalAttentionExperiment
-  // Keep auto-switching off for profiles where the retired experiment had been turned back off,
-  // and migrate legacy { acceptedAt } / null records to booleans.
-  if (
-    settings &&
-    'experimentalAccountSwitching' in settings &&
-    retiredAccountSwitchingExperiment !== true
-  ) {
-    delete rest.automaticAccountSwitching
-  } else if ('automaticAccountSwitching' in rest) {
+  // Older builds never wrote a boolean automaticAccountSwitching and re-save their default
+  // experimentalAccountSwitching: false, so only gate legacy { acceptedAt } records on it.
+  if ('automaticAccountSwitching' in rest) {
     const raw: unknown = rest.automaticAccountSwitching
+    const retiredExperimentOff = Boolean(
+      settings &&
+      'experimentalAccountSwitching' in settings &&
+      retiredAccountSwitchingExperiment !== true
+    )
     if (typeof raw === 'boolean') {
       rest.automaticAccountSwitching = raw
     } else if (
+      !retiredExperimentOff &&
       raw &&
       typeof raw === 'object' &&
       'acceptedAt' in raw &&

@@ -17,7 +17,13 @@ import {
   automaticAccountSwitchAfter,
   projectHostOwnedSettings
 } from '../../shared/settings/host-owned-settings'
-import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'
+import {
+  closeTestStores,
+  createStore,
+  readPersistedState,
+  testState,
+  writeDataFile
+} from './persistence-test-harness'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -198,6 +204,57 @@ describe('provider account order', () => {
     const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
     expect(afterOptOut.experimentalAccountSwitching).toBe(false)
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
+  })
+
+  it('keeps boolean automaticAccountSwitching across an older-build round-trip while stripping the retired flag', async () => {
+    for (const saved of [true, false]) {
+      writeDataFile({ schemaVersion: 1, settings: {} })
+      const current = createStore()
+      current.updateSettings({ automaticAccountSwitching: saved })
+      await current.flushAsync()
+      await closeTestStores()
+
+      // Simulate an older build without the boolean setting re-saving its default retired experiment flag.
+      const onDisk = readPersistedState()
+      expect('experimentalAccountSwitching' in onDisk.settings).toBe(false)
+      expect(onDisk.settings.automaticAccountSwitching).toBe(saved)
+      writeDataFile({
+        ...onDisk,
+        settings: { ...onDisk.settings, experimentalAccountSwitching: false }
+      })
+
+      const returned = createStore()
+      expect('experimentalAccountSwitching' in returned.getSettings()).toBe(false)
+      expect(returned.getSettings().automaticAccountSwitching).toBe(saved)
+      expect(projectHostOwnedSettings(returned.getSettings()).automaticAccountSwitching).toBe(saved)
+      expect(automaticAccountSwitchAfter(returned.getSettings(), 'claude')).toBe(
+        saved ? 0 : Infinity
+      )
+      returned.updateSettings({ theme: 'dark' })
+      await returned.flushAsync()
+      await closeTestStores()
+      const resaved = readPersistedState()
+      expect('experimentalAccountSwitching' in resaved.settings).toBe(false)
+      expect(resaved.settings.automaticAccountSwitching).toBe(saved)
+    }
+
+    // First-upgrade profiles without a valid acceptance stay off, even when the retired experiment was on.
+    for (const legacySettings of [
+      { experimentalAccountSwitching: false },
+      { experimentalAccountSwitching: false, automaticAccountSwitching: null },
+      { experimentalAccountSwitching: true },
+      { experimentalAccountSwitching: true, automaticAccountSwitching: null },
+      { experimentalAccountSwitching: true, automaticAccountSwitching: { acceptedAt: 0 } },
+      { experimentalAccountSwitching: false, automaticAccountSwitching: 'true' }
+    ]) {
+      writeDataFile({ schemaVersion: 1, settings: legacySettings })
+      const upgraded = createStore()
+      expect('experimentalAccountSwitching' in upgraded.getSettings()).toBe(false)
+      expect(upgraded.getSettings().automaticAccountSwitching).toBeUndefined()
+      expect(projectHostOwnedSettings(upgraded.getSettings()).automaticAccountSwitching).toBe(false)
+      expect(automaticAccountSwitchAfter(upgraded.getSettings(), 'claude')).toBe(Infinity)
+      await closeTestStores()
+    }
   })
 
   it('turning automatic switching off dismisses the quota stops up to then, also once it is back on', () => {
