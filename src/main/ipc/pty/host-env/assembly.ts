@@ -13,7 +13,10 @@ import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-heal
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
-import { resolveTerminalBrowserCommand } from './terminal-browser-command'
+import {
+  applyTerminalBrowserOpenEnv,
+  resolveTerminalBrowserCommand
+} from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../../cli/wsl/wsl-managed-cli'
 import { stripLegacyTerminalShimEnv } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../../../pty/environment/windows-environment-path'
@@ -310,15 +313,15 @@ export function buildPtyHostEnv(
   })
   appendManagedAgentDirsToChildPath(baseEnv)
 
-  if (
-    opts.routeBrowserOpensToClient === true &&
-    baseEnv.BROWSER === undefined &&
-    process.env.BROWSER === undefined
-  ) {
-    baseEnv.BROWSER = opts.isWsl
+  applyTerminalBrowserOpenEnv(baseEnv, {
+    routeBrowserOpensToClient: opts.routeBrowserOpensToClient,
+    openSignInLinksInApp: opts.openSignInLinksInApp,
+    isWsl: opts.isWsl,
+    terminalBrowserOpenShimDir: opts.terminalBrowserOpenShimDir,
+    terminalBrowserCommand: opts.isWsl
       ? getWslCliCommandName(opts.isPackaged)
       : resolveTerminalBrowserCommand(cliLauncher)
-  }
+  })
   // Browser-relayed and SSH-managed headless hosts both have viewers on another machine.
   applyRemoteViewerClipboardEnv(baseEnv, {
     launchAgent: opts.launchAgent,

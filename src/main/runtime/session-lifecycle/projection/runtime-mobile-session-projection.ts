@@ -19,7 +19,10 @@ import {
   renewRuntimeMobileAgentStatusFromPtyTitle,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
-import { finalizeRuntimeMobileSessionTabsResult } from './runtime-mobile-session-result-finalization'
+import {
+  appendLiveBrowserPopupTabs,
+  finalizeRuntimeMobileSessionTabsResult
+} from './runtime-mobile-session-result-finalization'
 import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 import {
@@ -317,5 +320,6 @@ export function projectRuntimeMobileSessionTabs(
         : { status: 'pending-handle' as const, terminal: null })
     })
   }
+  appendLiveBrowserPopupTabs(tabs, liveBrowserTabsByPageId)
   return finalizeRuntimeMobileSessionTabsResult({ snapshot, tabs }, host)
 }

@@ -1,3 +1,4 @@
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type {
   AntigravityChatAuth,
   AntigravityChatSignInIntent,
@@ -166,11 +167,9 @@ function openStartedLinks(): void {
       if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
         continue
       }
-      void window.api.shell.openUrl(flow.url).catch(() => {
-        if (flowOf(local.owner)?.flowId === flowId) {
-          note(local, { openFailed: true })
-        }
-      })
+      if (openSignInHttpLink(flow.url) === 'none' && flowOf(local.owner)?.flowId === flowId) {
+        note(local, { openFailed: true })
+      }
     }
   }
 }

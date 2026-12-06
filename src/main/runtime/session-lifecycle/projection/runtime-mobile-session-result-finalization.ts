@@ -1,4 +1,6 @@
 import { normalizeMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
+import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { dropRetirementProofsForLiveSurfaces } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
 import { orderMobileSessionTabsByGroups } from './mobile-session-tab-merge'
@@ -7,6 +9,34 @@ import type {
   RuntimeMobileSessionProjectionHost,
   RuntimeMobileSessionProjectionInput
 } from './runtime-mobile-session-projection-contract'
+
+/** Surfaces live desktop browser popups (e.g. OAuth/SSO) as streamable tabs for paired mobile clients. */
+export function appendLiveBrowserPopupTabs(
+  tabs: RuntimeMobileSessionClientTab[],
+  liveBrowserTabsByPageId: ReadonlyMap<string, BrowserTabInfo>
+): void {
+  const projectedIds = new Set(
+    tabs.flatMap((tab) => (tab.type === 'browser' && tab.browserPageId ? [tab.browserPageId] : []))
+  )
+  for (const liveTab of liveBrowserTabsByPageId.values()) {
+    if (!liveTab.openerBrowserPageId || projectedIds.has(liveTab.browserPageId)) {
+      continue
+    }
+    tabs.push({
+      type: 'browser',
+      id: liveTab.browserPageId,
+      title: liveTab.title || liveTab.url || 'Browser',
+      browserWorkspaceId: liveTab.browserPageId,
+      browserPageId: liveTab.browserPageId,
+      browserProfileId: liveTab.profileId ?? undefined,
+      url: liveTab.url || 'about:blank',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isActive: false
+    })
+  }
+}
 
 export function finalizeRuntimeMobileSessionTabsResult(
   { snapshot, tabs }: RuntimeMobileSessionProjectionInput,

@@ -19,6 +19,7 @@ import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registr
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import {
+  assertClientOpenableUrl,
   createBrowserClientPage,
   createBrowserPageOnPairedHost
 } from '../client-pages/browser-client-page-opening'
@@ -301,6 +302,14 @@ export class RuntimeBrowserTabCreation {
     options?: { signal?: AbortSignal }
   ): Promise<{ browserPageId: string }> {
     const { url, worktree, fromTabId } = params
+    // Local desktop terminals route CLI browser opens directly into an in-app tab.
+    if (this.host.getAvailableAuthoritativeWindowId() !== null) {
+      assertClientOpenableUrl(url)
+      return this.browserTabCreate(
+        { url, worktree, activate: true, waitForRegistration: true },
+        { signal: options?.signal }
+      )
+    }
     // Phone-only servers have no desktop for BROWSER opens such as login links (#48645).
     // Only screens on the terminal that opened it follow, so a dev server's --open pulls nobody off another tab.
     const serverPage =

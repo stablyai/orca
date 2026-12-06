@@ -2,6 +2,7 @@
 // sign-ins, read once per bot however many show them, and again on the host's bots-changed notice.
 import { useEffect, useSyncExternalStore } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { openBotSettings } from '../bot-settings-open'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
@@ -172,9 +173,9 @@ export async function connectComposioApp(
   openComposioPage(url)
 }
 
-/** Composio's sign-in and API key pages open in the default browser, where the owner's accounts are. */
+/** Composio's sign-in and API key pages route per `openSignInLinksInApp`. */
 export function openComposioPage(url: string): void {
-  void window.api.shell.openUrl(url)
+  openSignInHttpLink(url)
 }
 
 /** One app as the host sees it now, for a card's Check again. */

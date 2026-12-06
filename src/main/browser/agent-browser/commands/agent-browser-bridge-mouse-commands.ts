@@ -89,6 +89,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             x: point.x,
             y: point.y
           })
+          // Cross-origin iframe CDP clicks bypass the top guest's before-input-event, so credit the paired caller here.
+          this.browserManager.creditPageInput(wc.id)
           if (!point.handled) {
             // Pointer display awaits a viewport read; recheck the URL before sending the initial move.
             assertExpectedPageUrlForStep()
