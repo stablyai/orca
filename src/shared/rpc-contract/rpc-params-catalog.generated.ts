@@ -545,6 +545,7 @@ import {
   UpdatePrState,
   UpdatePrTitle
 } from './github/github-pull-request-update-params'
+import { GithubListReposParams } from './github/github-repo-list-params'
 import {
   GitHubRepoIssueSource,
   RepoIssueCommandRead,
@@ -1847,6 +1848,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listBindableAccounts': BindableAccounts,
   'github.listIssues': IssuesList,
   'github.listLabels': RepoWithGitHubAccountExpectation,
+  'github.listRepos': GithubListReposParams,
   'github.listWorkItems': WorkItemsList,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,
