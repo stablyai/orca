@@ -247,6 +247,9 @@ importers:
       '@parcel/watcher':
         specifier: ^2.5.6
         version: 2.5.6
+      '@stablyai/electron-native-loaders':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/react@19.2.18)(react@19.2.9)
       heic-to:
         specifier: ^1.6.7
         version: 1.6.7
@@ -3600,6 +3603,17 @@ packages:
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
+
+  '@stablyai/electron-native-loaders@0.1.0':
+    resolution: {integrity: sha512-j3y55mkHdiWzvjJcdG2POVcBDPsK+nhOXTZ67ncP7c9Lknl1UzEOeuBwu8BhklWIZXwTZwUkBKQkRWJIUUNw9Q==}
+    peerDependencies:
+      '@types/react': '*'
+      react: '>=18.0.0'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      react:
+        optional: true
 
   '@stablyai/playwright-base@2.1.16':
     resolution: {integrity: sha512-mdZ+WO5VA6hhHcWLQFcDwOolosvrA60dY0Uua8L45iWsqa4RdzEpmoDmdf7m3nGdlHDk9uY8XSJFSXK9qr64Ig==}
@@ -10427,6 +10441,11 @@ snapshots:
   '@sindresorhus/merge-streams@4.0.0': {}
 
   '@stablelib/base64@1.0.1': {}
+
+  '@stablyai/electron-native-loaders@0.1.0(@types/react@19.2.18)(react@19.2.9)':
+    optionalDependencies:
+      '@types/react': 19.2.18
+      react: 19.2.9
 
   '@stablyai/playwright-base@2.1.16(@playwright/test@1.64.1(electron@45.6.1(supports-color@7.2.0)))(zod@4.6.7)':
     dependencies:
