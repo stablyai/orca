@@ -351,6 +351,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-code-mode-opt-in'
   | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {

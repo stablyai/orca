@@ -14,6 +14,9 @@ const CLAUDE_STARTUP_MENU_HEADING_RE =
 const CLAUDE_STARTUP_MENU_KEY_ROW_RE =
   /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*cancel|space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all/
 
+const CLAUDE_CODE_MODE_CHOICE_ROWS_RE =
+  /^[ \t]*(❯[ \t]+)?(yes, turn on code mode|no, start without it)[ \t]*\r?\n[ \t]*(❯[ \t]+)?(yes, turn on code mode|no, start without it)[ \t]*\r?$/gm
+
 function lastMatchIndex(text: string, row: RegExp): number {
   let index = -1
   for (const match of text.matchAll(row)) {
@@ -79,6 +82,12 @@ export function findStartupDialogBlockedSignals(
     CLAUDE_STARTUP_MENU_KEY_ROW_RE.test(normalized.slice(claudeMenuIndex))
   ) {
     candidates.push({ reason: 'agent-startup-menu-prompt', index: claudeMenuIndex })
+  }
+  for (const match of normalized.matchAll(CLAUDE_CODE_MODE_CHOICE_ROWS_RE)) {
+    const [, firstCursor, firstChoice, secondCursor, secondChoice] = match
+    if (firstChoice !== secondChoice && Boolean(firstCursor) !== Boolean(secondCursor)) {
+      candidates.push({ reason: 'agent-code-mode-opt-in', index: match.index })
+    }
   }
   return candidates
 }
