@@ -1,13 +1,11 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
-import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
+import * as workspaceSwitch from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
-import * as agentActivationGate from './worktree-agent-activation-gate'
-import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -29,7 +27,10 @@ import {
   activationSeedsUserDefaultSurface,
   type WorktreeActivationOptions
 } from './worktree-activation-surface-selection'
-import { resumeOrGateWorkspaceAgents } from './worktree-activation-gated-empty-reseed'
+import {
+  resumeOrGateWorkspaceAgents,
+  shouldGateWorkspaceAgents
+} from './worktree-activation-gated-empty-reseed'
 import {
   isWorktreeInHiddenProject,
   liftSidebarFiltersHidingWorktree
@@ -39,6 +40,7 @@ import { revealFloatingWorkspacePanel } from '../../../components/floating-termi
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import {
   buildActivationStateTransition,
+  isPlainAlreadyActiveTerminal,
   markVisited,
   readPreviousActive,
   recordShownTabFocus
@@ -90,9 +92,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
+  const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
+  workspaceSwitch.recordFocusOnlyWorkspaceSelection(
+    workspaceKey,
+    opts?.focusExistingTabOnly === true
+  )
   state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId)
 
-  const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
@@ -100,15 +106,11 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     state.recordWorktreeVisit(workspaceKey)
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
-  const shouldGateAgentActivation =
-    !opts?.startup &&
-    !opts?.setup &&
-    !opts?.backendStartupTerminalSpawned &&
-    (agentActivationGate.workspaceHasSleepingAgentSessions(state, workspaceKey) ||
-      (agentActivationGate.canInspectAgentActivationInventory() &&
-        shouldAutoCreateInitialTerminal(
-          state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
-        )))
+  const shouldGateAgentActivation = shouldGateWorkspaceAgents(
+    state,
+    workspaceKey,
+    Boolean(opts?.startup || opts?.setup || opts?.backendStartupTerminalSpawned)
+  )
   resumeOrGateWorkspaceAgents(workspaceKey, shouldGateAgentActivation, opts?.focusExistingTabOnly, {
     callerProvidesSurface: opts?.providesInitialSurface === true,
     seedUserDefaultSurface,
@@ -184,25 +186,24 @@ export function activateAndRevealWorktreeWithOutcome(
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   // Why: a plain reselect should still reveal the sidebar row but must not restamp focus recency or wake persistence.
-  const isPlainAlreadyActiveTerminal =
-    !hasActivationWork &&
-    state.activeRepoId === wt.repoId &&
-    state.activeWorktreeId === worktreeId &&
-    state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
-
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
-  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
+  workspaceSwitch.noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
 
+  workspaceSwitch.recordFocusOnlyWorkspaceSelection(worktreeId, opts?.focusExistingTabOnly === true)
   state.setActiveWorktree(
     worktreeId,
     opts?.executionHostId,
     buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
       // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
-      stampsVisit: !isPlainAlreadyActiveTerminal,
+      stampsVisit: !isPlainAlreadyActiveTerminal(
+        state,
+        wt,
+        opts?.executionHostId,
+        hasActivationWork
+      ),
       nextHostId: opts?.executionHostId ?? null
     })
   )
@@ -220,13 +221,11 @@ export function activateAndRevealWorktreeWithOutcome(
   }
 
   // Decide gate before resuming: resume consumes sleeping evidence, and late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111).
-  const shouldGateAgentActivation =
-    !hasActivationWork &&
-    (agentActivationGate.workspaceHasSleepingAgentSessions(postActivationState, worktreeId) ||
-      (agentActivationGate.canInspectAgentActivationInventory() &&
-        shouldAutoCreateInitialTerminal(
-          postActivationState.reconcileWorktreeTabModel(worktreeId).renderableTabCount
-        )))
+  const shouldGateAgentActivation = shouldGateWorkspaceAgents(
+    postActivationState,
+    worktreeId,
+    hasActivationWork
+  )
   resumeOrGateWorkspaceAgents(worktreeId, shouldGateAgentActivation, opts?.focusExistingTabOnly, {
     callerProvidesSurface: opts?.providesInitialSurface === true,
     seedUserDefaultSurface,

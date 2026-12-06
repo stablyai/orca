@@ -11,6 +11,7 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { dismissStaleAgentRowByKey } from '../../../terminal-pane/agent-status/stale-agent-row'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
@@ -65,7 +66,8 @@ export function activateWorktreeAgentPane(
       worktreeId,
       tabId: nativeTab.id,
       target,
-      flashPane: true
+      flashPane: true,
+      notifyOwner: !options?.focusExistingTabOnly
     })
   }
   const parsed = parsePaneKey(paneKey)
@@ -84,6 +86,12 @@ export function activateWorktreeAgentPane(
     return false
   }
   const layout = state.terminalLayoutsByTabId[tabId]
+  if (
+    options?.focusExistingTabOnly &&
+    !collectLayoutLeafIdsInOrder(layout?.root).includes(parsed.leafId)
+  ) {
+    return false
+  }
   const terminalHost = getPtyExecutionHost(
     layout?.ptyIdsByLeafId?.[parsed.leafId] ?? state.ptyIdsByTabId[tabId]?.[0]
   )
@@ -111,10 +119,19 @@ export function activateWorktreeAgentPane(
       flashFocusedPane: true,
       scrollToBottomIfOutputSinceLastView: true
     })
-    activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
+    if (!options?.focusExistingTabOnly) {
+      activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
+    }
     return true
   }
-  if (activateStructuredAgentSessionTab({ worktreeId, tabId, flashPane: true })) {
+  if (
+    activateStructuredAgentSessionTab({
+      worktreeId,
+      tabId,
+      flashPane: true,
+      notifyOwner: !options?.focusExistingTabOnly
+    })
+  ) {
     return true
   }
   if (options?.focusExistingTabOnly) {

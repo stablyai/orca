@@ -13,6 +13,7 @@ import {
   structuredAgentSessionTargetForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   selectFolderWorkspaces,
@@ -128,7 +129,15 @@ export function focusOpenAgentSession(
   const target = selectOpenSessionTarget(
     {
       tabs: state.unifiedTabsByWorktree[workspace.id] ?? [],
-      statuses: [...state.agentStatusByPaneKey.values()]
+      statuses: [...state.agentStatusByPaneKey.values()],
+      leafIdsByTabId: Object.fromEntries(
+        (state.unifiedTabsByWorktree[workspace.id] ?? [])
+          .filter((tab) => tab.contentType === 'terminal')
+          .map((tab) => [
+            tab.id,
+            collectLayoutLeafIdsInOrder(state.terminalLayoutsByTabId[tab.id]?.root)
+          ])
+      )
     },
     workspace.id,
     orcaSessionId,
@@ -159,7 +168,8 @@ export function focusOpenAgentSession(
       !activateStructuredAgentSessionById({
         worktreeId: workspace.id,
         sessionId: orcaSessionId,
-        target: chatTarget
+        target: chatTarget,
+        notifyOwner: false
       })
     ) {
       return fail(requestId, 'action_unavailable', 'That chat tab is no longer open.')

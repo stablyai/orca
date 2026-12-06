@@ -13,7 +13,11 @@ type AgentRow = {
 }
 
 export function selectOpenSessionTarget(
-  state: { tabs: readonly OpenTab[]; statuses: readonly AgentRow[] },
+  state: {
+    tabs: readonly OpenTab[]
+    statuses: readonly AgentRow[]
+    leafIdsByTabId?: Readonly<Record<string, readonly string[]>>
+  },
   workspaceId: string,
   sessionId: string,
   allowedHostIds?: readonly string[]
@@ -49,6 +53,12 @@ export function selectOpenSessionTarget(
       return []
     }
     const tabId = row.paneKey.slice(0, colon)
+    if (
+      state.leafIdsByTabId &&
+      !state.leafIdsByTabId[tabId]?.includes(row.paneKey.slice(colon + 1))
+    ) {
+      return []
+    }
     return tabs.some((tab) => tab.contentType === 'terminal' && tab.id === tabId)
       ? [{ kind: 'terminal' as const, tabId, paneKey: row.paneKey }]
       : []

@@ -61,3 +61,17 @@ it('selects only the session tab on the requested execution host', () => {
     ])
   ).toEqual({ kind: 'terminal', tabId: 'terminal-remote', paneKey: statuses[1].paneKey })
 })
+
+it('rejects a terminal status whose pane leaf is no longer in the open tab', () => {
+  expect(
+    selectOpenSessionTarget(
+      {
+        tabs: [terminal],
+        statuses: [status],
+        leafIdsByTabId: { 'terminal-tab': [] }
+      },
+      workspaceId,
+      'terminal-session'
+    )
+  ).toBeNull()
+})

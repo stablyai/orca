@@ -7,6 +7,12 @@ import {
   type GatedEmptyWorkspaceReseedIntent
 } from './initial-surface/worktree-initial-terminal-seeding'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
+import { shouldAutoCreateInitialTerminal } from './initial-surface/initial-terminal'
+import {
+  canInspectAgentActivationInventory,
+  workspaceHasSleepingAgentSessions
+} from './worktree-agent-activation-gate'
+import type { AppState } from '@/store/types'
 import {
   emptyWorkspaceDefaultChatAwaitsDetection,
   loadEmptyWorkspaceDefaultChatDetection
@@ -21,6 +27,21 @@ const latestReseedIntentByGate = new WeakMap<
   Promise<WorktreeAgentActivationOutcome>,
   GatedEmptyWorkspaceReseedIntent
 >()
+
+export function shouldGateWorkspaceAgents(
+  state: Pick<AppState, 'sleepingAgentSessionsByPaneKey' | 'reconcileWorktreeTabModel'>,
+  workspaceKey: string,
+  hasActivationWork: boolean
+): boolean {
+  return (
+    !hasActivationWork &&
+    (workspaceHasSleepingAgentSessions(state, workspaceKey) ||
+      (canInspectAgentActivationInventory() &&
+        shouldAutoCreateInitialTerminal(
+          state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
+        )))
+  )
+}
 
 export function resumeOrGateWorkspaceAgents(
   workspaceKey: string,
