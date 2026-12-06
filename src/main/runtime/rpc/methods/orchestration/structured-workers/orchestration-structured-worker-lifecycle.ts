@@ -18,7 +18,7 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/transcripts/worker-transcript-page'
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat

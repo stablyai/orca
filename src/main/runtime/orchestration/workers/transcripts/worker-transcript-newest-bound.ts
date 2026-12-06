@@ -18,7 +18,7 @@ export function boundWorkerTranscriptTail(
 /** A first page is the transcript's newest messages, so the byte budget drops its oldest, never the latest work. */
 export function boundWorkerTranscriptNewest(
   messages: readonly NativeChatMessage[],
-  transcriptPath: string
+  transcriptPath?: string
 ): {
   messages: NativeChatMessage[]
   limited: boolean
