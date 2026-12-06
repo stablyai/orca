@@ -5,6 +5,7 @@ import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manife
 import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { PLUGIN_DECLARATIVE_TONES } from '../declarative/plugin-declarative-prop-schemas'
 import { PLUGIN_PANEL_ICONS } from './plugin-panel-contribution'
+import { pluginStatusBarItemPanelField } from './plugin-panel-placement'
 
 /** First release that reads `contributes.statusBarItems` and `statusBar.update`. */
 export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
@@ -51,7 +52,8 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
             SINCE,
             ['guard.showLog']
           )
-        )
+        ),
+      ...pluginStatusBarItemPanelField()
     })
     .strict()
     .meta({

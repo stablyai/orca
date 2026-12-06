@@ -126,6 +126,53 @@ animation on `visibilitychange` to `hidden`. This has not yet been confirmed ins
 so do not rely on it alone. With isolated frames turned off, or in a browser client, the page gets no
 such signal, so save as you go. A kept page holds its memory the whole time it is hidden.
 
+#### A panel in a tab
+
+A panel lives in the right sidebar unless its manifest says `"placement": "tab"` (needs
+`engines.orca` `>=1.4.292`). A tab panel has the width of the central area: it is offered as an icon
+in the tab strip's `+` menu and in that menu's search, and it opens as a tab that can be dragged,
+split beside a terminal, closed, and that comes back after a restart. A workspace shows at most one
+tab of a panel; opening it again brings that tab to the front. `whenHidden` reads the same in a tab:
+the panel is hidden while another tab of its group is in front.
+
+```json
+{
+  "capabilities": [{ "kind": "workspace:read" }],
+  "contributes": {
+    "panels": [
+      {
+        "id": "board",
+        "title": "Board",
+        "icon": "layers",
+        "entry": "panel.html",
+        "placement": "tab",
+        "scope": "workspace"
+      }
+    ],
+    "statusBarItems": [{ "id": "open-board", "icon": "layers", "text": "Board", "panel": "board" }]
+  }
+}
+```
+
+`"scope": "workspace"` (needs `workspace:read`) makes Orca tell the panel which workspace its tab was
+opened in. That id never changes while the tab lives, even when another workspace is brought to the
+front, and every workspace method of the host API takes it. An html panel reads it from
+`orca.panel.ready`, a components panel from `ctx.panel.workspaceId`:
+
+```js
+const { workspaceId } = await orca.panel.ready // null for a panel that is told no workspace
+```
+
+A workspace Orca cannot name without its path gives no id: `null` in an html panel, and no
+`workspaceId` property at all (`undefined`) in a components panel, as for a global panel. If its id
+becomes known while the tab is open, the panel's page loads again with it, so a page never sees the
+id change.
+
+A panel with the default `"scope": "global"` is told nothing about the workspace. A status bar item
+with `"panel"` shows that panel when pressed, with no command and no worker: a tab panel opens in
+the active workspace, a sidebar panel opens the sidebar on it. With no workspace open the item is
+disabled and says why. See `examples/plugins/hello-tab-panel`.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,

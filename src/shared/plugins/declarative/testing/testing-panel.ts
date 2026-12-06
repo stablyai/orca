@@ -42,6 +42,8 @@ export type MountOptions = {
   locale?: string
   visible?: boolean
   panelId?: string
+  /** The workspace a panel with `scope: "workspace"` is told (`ctx.panel.workspaceId`); none when absent. */
+  workspaceId?: string
   /** Values persisted by an earlier run: plain values are stored at version 1; see `stored()`. */
   persisted?: { plugin?: Record<string, unknown>; workspace?: Record<string, unknown> }
 }
@@ -92,7 +94,10 @@ export async function mountPanel(
   function post(event: string, payload: unknown): void {
     if (event === PLUGIN_DECLARATIVE_MESSAGES.ready) {
       emit(PLUGIN_DECLARATIVE_MESSAGES.hydrate, {
-        panel: { id: options.panelId ?? 'panel' },
+        panel: {
+          id: options.panelId ?? 'panel',
+          ...(options.workspaceId ? { workspaceId: options.workspaceId } : {})
+        },
         visible,
         plugin: Object.fromEntries(storage.plugin),
         workspace: Object.fromEntries(storage.workspace)

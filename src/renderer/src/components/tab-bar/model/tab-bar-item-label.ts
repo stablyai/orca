@@ -41,6 +41,9 @@ export function tabItemLabel(
   if (item.type === 'simulator') {
     return formatSimulatorTabLabel(item.data.label, t)
   }
+  if (item.type === 'plugin-panel') {
+    return item.data.customLabel ?? item.data.label
+  }
   return getEditorDisplayLabel(item.data, undefined, t)
 }
 
