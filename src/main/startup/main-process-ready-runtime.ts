@@ -25,6 +25,7 @@ import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { scheduleMainCompileCacheMaintenance } from './main-compile-cache'
 import {
   composeDesktopCore,
   type DesktopCoreNative
@@ -209,6 +210,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     app.getVersion(),
     store.getSettings().telemetry?.installId ?? null
   )
+  scheduleMainCompileCacheMaintenance({
+    isPackaged: app.isPackaged,
+    version: app.getVersion(),
+    afterFirstWindowShown: runAfterFirstWindowShown
+  })
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux') {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =

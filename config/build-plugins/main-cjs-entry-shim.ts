@@ -1,8 +1,64 @@
 import type { Plugin } from 'vite'
+import { MAIN_COMPILE_CACHE_DIRNAME } from '../../src/main/startup/main-compile-cache'
 import { createInheritedOrcaIdentityDropBanner } from './inherited-orca-identity-banner'
 
 const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
 const MAIN_RUNTIME_MAP_FILE_NAME = `${MAIN_RUNTIME_FILE_NAME}.map`
+
+/** Enable Node's portable compile cache in packaged main before requiring the runtime bundle. */
+export function createMainCompileCacheEnableBanner(): string {
+  return `;(() => {
+  try {
+    const { app } = require('electron')
+    if (!app || !app.isPackaged) return
+    const mod = require('node:module')
+    if (typeof mod.enableCompileCache !== 'function') return
+    const version = typeof app.getVersion === 'function' ? String(app.getVersion()).trim() : ''
+    if (!version || version === '.' || version === '..' || /[/\\\\\\0]/.test(version)) return
+    const os = require('node:os')
+    const path = require('node:path')
+    const env = process.env
+    const abs = (value) => {
+      const trimmed = typeof value === 'string' ? value.trim() : ''
+      return trimmed && path.isAbsolute(trimmed) ? trimmed : ''
+    }
+    const homeDir = () => {
+      try {
+        return abs(os.homedir())
+      } catch {
+        return ''
+      }
+    }
+    let root = ''
+    if (process.platform === 'darwin') {
+      const home = abs(env.HOME) || homeDir()
+      if (home) root = path.join(home, 'Library', 'Caches', 'Orca')
+    } else if (process.platform === 'win32') {
+      const local = abs(env.LOCALAPPDATA)
+      if (local) {
+        root = path.join(local, 'Orca')
+      } else {
+        const profile = abs(env.USERPROFILE) || homeDir()
+        if (profile) root = path.join(profile, 'AppData', 'Local', 'Orca')
+      }
+    } else {
+      const xdg = abs(env.XDG_CACHE_HOME)
+      if (xdg) {
+        root = path.join(xdg, 'orca')
+      } else {
+        const home = abs(env.HOME) || homeDir()
+        if (home) root = path.join(home, '.cache', 'orca')
+      }
+    }
+    if (!root) return
+    mod.enableCompileCache({
+      directory: path.join(root, ${JSON.stringify(MAIN_COMPILE_CACHE_DIRNAME)}, version),
+      portable: true
+    })
+  } catch {}
+})();
+`
+}
 
 /**
  * Moves the large CommonJS `index.js` bundle to `main-runtime.js` in the same `out/main/`
@@ -34,7 +90,7 @@ export function createMainCjsEntryShimPlugin(): Plugin {
         })
         delete bundle['index.js.map']
       }
-      entry.code = `${createInheritedOrcaIdentityDropBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\n`
+      entry.code = `${createInheritedOrcaIdentityDropBanner()}${createMainCompileCacheEnableBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\n`
     }
   }
 }
