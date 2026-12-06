@@ -70,6 +70,8 @@ export async function saveNativeChatClipboardImage(
     ready?: () => void
     /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
+    /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
+    png?: Uint8Array
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
@@ -85,11 +87,15 @@ export async function saveNativeChatClipboardImage(
     report.ready?.()
     const web = isWebClientLocation()
     const eventImage = report.eventImage
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first.
+    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first (notes images send their own PNG bytes).
     let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      web && eventImage ? { ...target.args, eventImage } : target.args
+      report.png
+        ? { ...target.args, png: report.png }
+        : web && eventImage
+          ? { ...target.args, eventImage }
+          : target.args
     )
-    if (!tempPath && !web && eventImage) {
+    if (!tempPath && !report.png && !web && eventImage) {
       // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
       assertClipboardImageByteLengthWithinLimit(eventImage.size)
       tempPath = await window.api.ui.saveClipboardImageAsTempFile({
@@ -127,11 +133,13 @@ export function saveNativeChatPastedClipboardImage(
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
+    png?: Uint8Array
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    ...(paste.png ? { png: paste.png } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

@@ -54,6 +54,9 @@ function readDefaultPaneFit(
       const style = getComputedStyle(terminal.element)
       const root = container.closest<HTMLElement>('.terminal-pane-root')
       const rootStyle = root ? getComputedStyle(root) : null
+      // The card border sits on the root, and flush groups overhang it with negative margins; both shape the host.
+      const rootFrame = (side: 'Top' | 'Right' | 'Bottom' | 'Left'): number =>
+        cssPixels(rootStyle?.[`border${side}Width`]) + cssPixels(rootStyle?.[`margin${side}`])
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -72,13 +75,17 @@ function readDefaultPaneFit(
             paneRect.width -
             hostRect.width +
             cssPixels(rootStyle?.paddingLeft) +
-            cssPixels(rootStyle?.paddingRight),
+            cssPixels(rootStyle?.paddingRight) +
+            rootFrame('Left') +
+            rootFrame('Right'),
           height:
             paneRect.height -
             hostRect.height -
             paneHeaderExtraHeight(host) +
             cssPixels(rootStyle?.paddingTop) +
-            cssPixels(rootStyle?.paddingBottom)
+            cssPixels(rootStyle?.paddingBottom) +
+            rootFrame('Top') +
+            rootFrame('Bottom')
         }
       }
     }

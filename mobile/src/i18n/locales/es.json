@@ -587,7 +587,8 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola"
+      "resumeSending": "Reanudar el envío de los mensajes en cola",
+      "sendAll": "Enviar todo"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -637,6 +638,7 @@
       "speed": "Velocidad",
       "standard": "Estándar",
       "thinking": "Razonamiento",
+      "noEffortLevels": "No hay niveles de esfuerzo disponibles",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Supremo",
       "xhigh": "Muy alto",
@@ -820,6 +822,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Interrumpido tras {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "Esperando a {{agent}}…",
       "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
       "responding": "El agente está respondiendo",
       "seconds_many": "{{count}} s",
@@ -863,6 +866,7 @@
     },
     "useImageUpload": {
       "attachFailed": "No se pudo adjuntar",
+      "imageCountLimit": "Puedes adjuntar hasta {{max}} imágenes por mensaje. Quita otras imágenes o divide la captura de pantalla.",
       "disconnected": "No se pudo adjuntar (sin conexión)",
       "imageTooLarge": "Imagen demasiado grande para adjuntarla",
       "permissionDenied": "Permiso de acceso a las fotos denegado"
@@ -8738,5 +8742,19 @@
     "hostUnavailable": "Ese equipo no está disponible",
     "cloneAccessFailed": "No se encontró este repositorio o es privado. Inicia sesión en {{service}} en {{host}} y vuelve a intentarlo.",
     "cloneFailedLine": "No se pudo clonar {{name}}."
+  },
+  "queueBatch": {
+    "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",
+    "command": "Los comandos de barra en cola deben enviarse por separado.",
+    "editing": "Termina de editar el mensaje en cola antes de enviar los mensajes en cola.",
+    "held": "Hay un mensaje retenido en la cola. Envíalo por separado.",
+    "incomplete": "Carga toda la cola para poder enviar todos los mensajes.",
+    "limits": "Los mensajes en cola superan los límites de un solo mensaje.",
+    "prompt": "Responde a la solicitud pendiente antes de enviar los mensajes en cola.",
+    "separate": "Hay un mensaje en cola que debe entregarse por separado.",
+    "settings": "Los mensajes en cola tienen configuraciones diferentes.",
+    "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
+    "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
+    "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
   }
 }

@@ -7,6 +7,7 @@ import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
+import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 import { runProcess } from '@orca/process-host'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../ipc/filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -51,7 +52,6 @@ import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
-import { pasteEventImagePng, readClipboardImagePng } from './clipboard-image-save-source'
 import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
@@ -187,13 +187,10 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const { eventImageBytes, ...target } = args ?? {}
-      // The renderer sends the paste event's own picture only after a native read found none.
-      const png =
-        eventImageBytes === undefined
-          ? await readClipboardImagePng()
-          : await pasteEventImagePng(eventImageBytes)
-      return png ? saveClipboardImageBufferForTarget(png, target, handlerOptions) : null
+      const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
+      return saveRequestedClipboardImage(args, (png) =>
+        saveClipboardImageBufferForTarget(png, target, handlerOptions)
+      )
     }
   )
   ipc.handle('clipboard:savePastedTextAsFile', (event, args: SavePastedTextAsFileArgs) => {

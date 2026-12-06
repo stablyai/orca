@@ -94,7 +94,8 @@ export async function startAcpSharedServer(
           spec.launch,
           input.dataDirectory,
           input.agent,
-          input.logger
+          input.logger,
+          input.isolatedCwd
         )
       : undefined
   let server: AcpSharedServer | undefined
@@ -111,10 +112,13 @@ export async function startAcpSharedServer(
     }
     server = new AcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
-      buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
-        ...serverHooks,
-        ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
-      })
+      {
+        ...buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
+          ...serverHooks,
+          ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
+        }),
+        ...(relayed ? { relay: relayed } : {})
+      }
     )
     if (!relayed) {
       register(server)
