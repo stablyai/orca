@@ -184,12 +184,12 @@ export function isStoredLinkForReview(
   const loaded = storedItem.url ? undefined : details?.[getWorkspaceAttachmentKey(storedItem)]
   const loadedUrl = loaded?.review?.url || loaded?.url
   const item = loadedUrl ? { ...storedItem, url: loadedUrl } : storedItem
-  if (matchWorkspaceReferenceReview(item, review)) {
-    return true
-  }
   const live = liveReviewItem(review)
   const identity = live ? getProvenWorkspaceReferenceIdentity(live) : undefined
-  return identity !== undefined && getProvenWorkspaceReferenceIdentity(item) === identity
+  const storedIdentity = getProvenWorkspaceReferenceIdentity(item)
+  return storedIdentity !== undefined
+    ? storedIdentity === identity
+    : matchWorkspaceReferenceReview(item, review)
 }
 
 /** The card's live review as a hover row when no stored link names it, so both stay reachable. */
