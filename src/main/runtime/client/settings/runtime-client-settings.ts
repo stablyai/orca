@@ -25,6 +25,7 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { hermesArgumentsProfileNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -235,7 +236,8 @@ export class RuntimeClientSettingsController {
           settings: projectAgentLaunchSettings(applied, process.platform),
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents)
+            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
+          reconcileHermesHooks: hermesArgumentsProfileNeedsPlugin(before, applied)
         },
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
@@ -250,13 +252,15 @@ export class RuntimeClientSettingsController {
         }
       }
     })
-    if (committed.reconcileHooks) {
-      void this.reconcileManagedAgentHooks().catch((error) => {
-        console.error(
-          '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-          error
-        )
-      })
+    if (committed.reconcileHooks || committed.reconcileHermesHooks) {
+      void this.reconcileManagedAgentHooks({ hermesOnly: !committed.reconcileHooks }).catch(
+        (error) => {
+          console.error(
+            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+            error
+          )
+        }
+      )
     }
     return committed.settings
   }
@@ -296,8 +300,9 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  private reconcileManagedAgentHooks(): Promise<void> {
-    const generation = ++this.reconciliationGeneration
+  /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
+  private reconcileManagedAgentHooks({ hermesOnly = false } = {}): Promise<void> {
+    const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
       const settings = this.store?.getSettings()
       if (generation !== this.reconciliationGeneration || !settings) {
@@ -306,6 +311,7 @@ export class RuntimeClientSettingsController {
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+        agents: hermesOnly ? ['hermes'] : undefined,
         // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
         keepSharedEntries: isWslHostOrcadProcess(),
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
