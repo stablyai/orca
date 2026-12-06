@@ -57,7 +57,7 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
           const nextAccess = ownerEnvironmentId ? usageCredentialAccessAfterError(error) : 'ready'
           setState(null)
           setAccess(nextAccess)
-          setLoadFailed(nextAccess === 'ready')
+          setLoadFailed(true)
         }
       }
     )

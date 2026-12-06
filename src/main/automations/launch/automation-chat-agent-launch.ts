@@ -63,7 +63,7 @@ async function launchChat(
   const { automation, run, target, gate } = request
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
-    const reused = await reuseAutomationChat(runtime, request)
+    const reused = await runUnattendedLaunch(() => reuseAutomationChat(runtime, request))
     if (reused) {
       return reused
     }

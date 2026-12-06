@@ -70,7 +70,7 @@ export function EndpointProfileUseControls({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NO_MODEL}>
-                {t('accounts.endpointProfiles.agentDefaultModel', 'Agent default')}
+                {t('accounts.endpointProfiles.agentDefaultModel', 'First tested model')}
               </SelectItem>
               {models.map((model) => (
                 <SelectItem key={model} value={model}>

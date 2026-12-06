@@ -149,15 +149,16 @@ function formatProfiles(state: EndpointProfilesState): string {
 
 async function resolveProfileId(ctx: HandlerContext, reference: string): Promise<string> {
   const { result } = await callProfileMethod(ctx, 'accounts.endpointProfilesState')
-  const matches = result.profiles.filter(
-    (profile) => profile.id === reference || profile.label === reference
-  )
+  // An exact id always names its own profile, even when another profile's label equals it.
+  const byId = result.profiles.filter((profile) => profile.id === reference)
+  const matches =
+    byId.length === 1 ? byId : result.profiles.filter((profile) => profile.label === reference)
   if (matches.length !== 1) {
     throw new RuntimeClientError(
       'invalid_argument',
       matches.length === 0
         ? `No endpoint profile "${reference}". See \`orca account profile list\`.`
-        : `Several profiles are named "${reference}"; pass the id.`
+        : `Several profiles are named "${reference}"; pass an id from \`orca account profile list\`.`
     )
   }
   return matches[0].id
@@ -207,7 +208,8 @@ export const ENDPOINT_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'account profile select': async (ctx) => {
-    const agent = oneOf('agent', stringFlag(ctx, 'agent') ?? '', ENDPOINT_PROFILE_AGENTS)
+    // Claude launches do not read endpoint profiles yet, so only Qwen Code can be selected.
+    const agent = oneOf('agent', stringFlag(ctx, 'agent') ?? '', ['qwen-code'] as const)
     const reference = stringFlag(ctx, 'profile')
     if (!reference) {
       throw new RuntimeClientError(

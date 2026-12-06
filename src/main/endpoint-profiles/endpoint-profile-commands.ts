@@ -15,7 +15,10 @@ import {
   normalizeEndpointBaseUrl
 } from '../../shared/endpoint-profiles/endpoint-profile-url'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { ENDPOINT_PROFILE_AGENTS } from '../../shared/endpoint-profiles/endpoint-profile-types'
+import {
+  ENDPOINT_PROFILE_AGENTS,
+  endpointProfileSupportsAgent
+} from '../../shared/endpoint-profiles/endpoint-profile-types'
 import type {
   EndpointProfile,
   EndpointProfileActiveIds,
@@ -45,7 +48,10 @@ function selectionStillValid(
   const kept: EndpointProfileActiveIds = {}
   for (const agent of ENDPOINT_PROFILE_AGENTS) {
     const id = active?.[agent]
-    if (id && profiles.some((profile) => profile.id === id && profile.agents.includes(agent))) {
+    if (
+      id &&
+      profiles.some((profile) => profile.id === id && endpointProfileSupportsAgent(profile, agent))
+    ) {
       kept[agent] = id
     }
   }
@@ -106,6 +112,18 @@ export async function assertEndpointProfilesOpenHere(): Promise<void> {
   }
 }
 
+/** An agent speaks one wire protocol; a profile cannot list an agent its protocol does not serve. */
+function assertAgentsMatchProtocol(
+  protocol: EndpointProfile['protocol'],
+  agents: readonly EndpointProfile['agents'][number][]
+): void {
+  for (const agent of agents) {
+    if (!endpointProfileSupportsAgent({ agents: [agent], protocol }, agent)) {
+      throw new Error(`A ${protocol} profile cannot be used with ${agent}`)
+    }
+  }
+}
+
 export async function addEndpointProfile(
   input: unknown,
   store?: EndpointProfileSelectionStore
@@ -114,6 +132,7 @@ export async function addEndpointProfile(
   if (!isEndpointApiKeyShape(params.apiKey)) {
     throw new Error('The API key cannot contain spaces or line breaks')
   }
+  assertAgentsMatchProtocol(params.protocol, params.agents)
   const profile: EndpointProfile = {
     id: randomUUID(),
     label: params.label,
@@ -140,6 +159,9 @@ export async function updateEndpointProfile(
         return profile
       }
       const { defaultModel: previousModel, ...rest } = profile
+      if (params.agents) {
+        assertAgentsMatchProtocol(profile.protocol, params.agents)
+      }
       const defaultModel = params.defaultModel === undefined ? previousModel : params.defaultModel
       if (defaultModel && !profile.models?.includes(defaultModel)) {
         throw new Error('Choose a model from the list the profile returned when tested')
@@ -181,13 +203,12 @@ export async function selectEndpointProfile(
   if (!store.updateSettings) {
     throw new Error('Settings cannot be changed on this host')
   }
-  const profiles = await readEndpointProfiles()
   if (id !== null) {
-    const profile = profiles.find((candidate) => candidate.id === id)
+    const profile = (await readEndpointProfiles()).find((candidate) => candidate.id === id)
     if (!profile) {
       throw new Error('That profile no longer exists')
     }
-    if (!profile.agents.includes(agent)) {
+    if (!endpointProfileSupportsAgent(profile, agent)) {
       throw new Error('That profile is not allowed for this agent')
     }
   }
@@ -199,6 +220,15 @@ export async function selectEndpointProfile(
     await releaseQwenHome(store, previous)
   }
   return getEndpointProfilesState(store)
+}
+
+function withRefreshedModels(profile: EndpointProfile, models: string[]): EndpointProfile {
+  const { defaultModel, ...rest } = profile
+  return {
+    ...rest,
+    models,
+    ...(defaultModel && models.includes(defaultModel) ? { defaultModel } : {})
+  }
 }
 
 /** Remembers the model list a successful test returns, so later features can offer it without a request. */
@@ -213,7 +243,7 @@ export async function testEndpointProfile(input: unknown): Promise<EndpointProfi
     await assertEndpointProfilesOpenHere()
     await changeEndpointProfiles((profiles) =>
       profiles.map((candidate) =>
-        candidate.id === id ? { ...candidate, models: result.models } : candidate
+        candidate.id === id ? withRefreshedModels(candidate, result.models) : candidate
       )
     )
   }

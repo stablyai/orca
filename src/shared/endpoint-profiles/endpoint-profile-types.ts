@@ -6,6 +6,25 @@ export type EndpointProfileProtocol = (typeof ENDPOINT_PROFILE_PROTOCOLS)[number
 export const ENDPOINT_PROFILE_AGENTS = ['claude', 'qwen-code'] as const
 export type EndpointProfileAgent = (typeof ENDPOINT_PROFILE_AGENTS)[number]
 
+/** Orca generates every profile id with randomUUID; nothing else may name a profile or a folder under the managed homes root. */
+export const ENDPOINT_PROFILE_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Which agents can run on which wire protocol; Claude launch support arrives separately, Qwen Code speaks OpenAI only. */
+export const ENDPOINT_PROFILE_AGENT_PROTOCOLS: Record<
+  EndpointProfileAgent,
+  EndpointProfileProtocol
+> = { claude: 'anthropic', 'qwen-code': 'openai' }
+
+export function endpointProfileSupportsAgent(
+  profile: Pick<EndpointProfile, 'agents' | 'protocol'>,
+  agent: EndpointProfileAgent
+): boolean {
+  return (
+    profile.agents.includes(agent) && ENDPOINT_PROFILE_AGENT_PROTOCOLS[agent] === profile.protocol
+  )
+}
+
 export const ENDPOINT_PROFILE_API_KEY_MAX_LENGTH = 4_096
 
 /** What the host seals. Only main and RPC handlers on the host see `apiKey`. */

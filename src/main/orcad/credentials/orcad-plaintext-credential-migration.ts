@@ -8,6 +8,7 @@ import {
   hardenExistingSecureFile,
   writeSecureFile
 } from '../../../shared/secure-storage/secure-file'
+import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
   getWorkspaceTokenDir,
@@ -34,6 +35,8 @@ type PlaintextCredentialTarget = {
   envelopePrefix?: string
   /** Legacy files can contain bare credentials without an envelope. */
   raw?: boolean
+  /** Another Orca process rewrites this file under `withFileTransactionLock`; sealing takes the same lock. */
+  transactionLocked?: boolean
 }
 
 type PlaintextCredentialMigrationResult = { sealed: number; failed: number }
@@ -67,7 +70,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
     openAiCompatibleSpeechProviderEnvelopeFile(),
-    endpointProfilesEnvelopeFile()
+    { ...endpointProfilesEnvelopeFile(), transactionLocked: true }
   ]
 }
 
@@ -126,7 +129,11 @@ export async function migratePlaintextCredentials(
       continue
     }
     try {
-      if (await sealTarget(store, target)) {
+      const seal = (): Promise<boolean> => sealTarget(store, target)
+      const sealed = target.transactionLocked
+        ? await withFileTransactionLock(target.path, seal)
+        : await seal()
+      if (sealed) {
         result.sealed += 1
       }
     } catch (error) {

@@ -48,6 +48,7 @@ export function EndpointProfileRow({
   useEffect(() => {
     savedLabelRef.current = profile.label
   }, [profile.label])
+  const requestedLabel = useRef(profile.label)
   const models = testResult?.ok ? testResult.models : (profile.models ?? [])
 
   const changeDraft = (value: string): void => {
@@ -60,10 +61,15 @@ export function EndpointProfileRow({
     const seq = ++commitSeq.current
     if (next === '') {
       changeDraft(profile.label)
-    } else if (next !== profile.label && !(await onUpdate({ id: profile.id, label: next }))) {
-      // Roll back only if this submission still owns the draft, and to the latest saved label.
-      if (commitSeq.current === seq && draftRef.current === labelDraft) {
-        changeDraft(savedLabelRef.current)
+    } else if (next !== requestedLabel.current) {
+      // Compared with the last label asked for, so changing it back while a rename is in flight still sends.
+      requestedLabel.current = next
+      if (!(await onUpdate({ id: profile.id, label: next }))) {
+        requestedLabel.current = savedLabelRef.current
+        // Roll back only if this submission still owns the draft, and to the latest saved label.
+        if (commitSeq.current === seq && draftRef.current === labelDraft) {
+          changeDraft(savedLabelRef.current)
+        }
       }
     }
   }

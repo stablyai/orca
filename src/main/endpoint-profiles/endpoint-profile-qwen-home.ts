@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import {
   chmod,
   lstat,
@@ -8,13 +8,17 @@ import {
   readFile,
   rename,
   rm,
+  stat,
   symlink,
   unlink,
   writeFile
 } from 'node:fs/promises'
 import { parse, type ParseError } from 'jsonc-parser'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { EndpointProfile } from '../../shared/endpoint-profiles/endpoint-profile-types'
+import {
+  ENDPOINT_PROFILE_ID_PATTERN,
+  type EndpointProfile
+} from '../../shared/endpoint-profiles/endpoint-profile-types'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { qwenTrustConfigDir } from '../qwen-code/qwen-config-dir'
 
@@ -23,6 +27,37 @@ const SHARED_FOLDERS = ['memory', 'skills', 'agents', 'commands'] as const
 
 export function endpointProfileQwenHomesRoot(): string {
   return join(getAppEnvironment().getPath('userData'), 'endpoint-profile-qwen-homes')
+}
+
+/** The profile's own folder, strictly inside the managed root; an id that is not an Orca-generated one never names a path. */
+function managedHomeDir(profileId: string): string {
+  const root = resolve(endpointProfileQwenHomesRoot())
+  const dir = resolve(root, profileId)
+  if (!ENDPOINT_PROFILE_ID_PATTERN.test(profileId) || !dir.startsWith(`${root}${sep}`)) {
+    throw new Error('Not a managed endpoint profile folder')
+  }
+  return dir
+}
+
+/** Serializes preparation and cleanup of one profile's folder, so a stale preparation cannot restore a key a deselection just removed. */
+const homeLocks = new Map<string, Promise<unknown>>()
+const homeGenerations = new Map<string, number>()
+
+function withHomeLock<T>(profileId: string, work: () => Promise<T>): Promise<T> {
+  const run = (homeLocks.get(profileId) ?? Promise.resolve()).then(work, work)
+  const tail = run.catch(() => undefined)
+  homeLocks.set(profileId, tail)
+  void tail.then(() => {
+    if (homeLocks.get(profileId) === tail) {
+      homeLocks.delete(profileId)
+    }
+  })
+  return run
+}
+
+/** Read before deciding to prepare; `prepareQwenEndpointProfileHome` then refuses to write if a clear happened since. */
+export function qwenEndpointProfileHomeGeneration(profileId: string): number {
+  return homeGenerations.get(profileId) ?? 0
 }
 
 function objectOf(value: unknown): Record<string, unknown> {
@@ -73,8 +108,12 @@ async function readJsonc(path: string): Promise<Record<string, unknown>> {
 
 /** Qwen's usual config folder, never the managed folder an Orca terminal passed down to its children. */
 function ownConfigDir(root: string, env: Record<string, string | undefined>): string {
-  const inherited = env.QWEN_CONFIG_DIR
-  const own = inherited?.startsWith(`${root}${sep}`) ? { ...env, QWEN_CONFIG_DIR: undefined } : env
+  const own = { ...env }
+  for (const name of ['QWEN_CONFIG_DIR', 'QWEN_HOME'] as const) {
+    if (own[name]?.startsWith(`${root}${sep}`)) {
+      own[name] = undefined
+    }
+  }
   return qwenTrustConfigDir(own, homedir())
 }
 
@@ -83,7 +122,7 @@ async function linkSharedFolders(managedDir: string, ownDir: string): Promise<vo
     const target = join(ownDir, name)
     const link = join(managedDir, name)
     try {
-      if (!(await lstat(target)).isDirectory() || (await lstat(link).catch(() => null))) {
+      if (!(await stat(target)).isDirectory() || (await lstat(link).catch(() => null))) {
         continue
       }
       await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir')
@@ -96,7 +135,8 @@ async function linkSharedFolders(managedDir: string, ownDir: string): Promise<vo
 /** Writes the profile's Qwen config folder and returns it for QWEN_CONFIG_DIR. The key sits in its 0600 settings.json, as Codex's auth.json does in a managed CODEX_HOME. */
 export async function prepareQwenEndpointProfileHome(
   profile: EndpointProfile,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  generation: number = qwenEndpointProfileHomeGeneration(profile.id)
 ): Promise<string | { notice: string }> {
   const models = profile.models ?? []
   const modelName = profile.defaultModel ?? models[0]
@@ -104,7 +144,23 @@ export async function prepareQwenEndpointProfileHome(
     return { notice: `Test "${profile.label}" first so Orca knows its models.` }
   }
   const root = endpointProfileQwenHomesRoot()
-  const dir = join(root, profile.id)
+  const dir = managedHomeDir(profile.id)
+  return withHomeLock(profile.id, () =>
+    writeHome(profile, env, generation, { root, dir, models, modelName })
+  )
+}
+
+async function writeHome(
+  profile: EndpointProfile,
+  env: Record<string, string | undefined>,
+  generation: number,
+  {
+    root,
+    dir,
+    models,
+    modelName
+  }: { root: string; dir: string; models: string[]; modelName: string }
+): Promise<string | { notice: string }> {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   await chmod(dir, 0o700).catch(() => undefined)
   const ownDir = ownConfigDir(root, env)
@@ -124,6 +180,9 @@ export async function prepareQwenEndpointProfileHome(
   try {
     await writeFile(temporary, `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
     await chmod(temporary, 0o600).catch(() => undefined)
+    if (qwenEndpointProfileHomeGeneration(profile.id) !== generation) {
+      return { notice: 'The endpoint profile was deselected while its folder was prepared.' }
+    }
     await rename(temporary, target)
   } finally {
     await rm(temporary, { force: true })
@@ -137,7 +196,12 @@ export async function clearQwenEndpointProfileHome(
   profileId: string,
   options: { profileGone: boolean }
 ): Promise<void> {
-  const dir = join(endpointProfileQwenHomesRoot(), profileId)
+  const dir = managedHomeDir(profileId)
+  homeGenerations.set(profileId, qwenEndpointProfileHomeGeneration(profileId) + 1)
+  await withHomeLock(profileId, () => clearHome(dir, options))
+}
+
+async function clearHome(dir: string, options: { profileGone: boolean }): Promise<void> {
   await rm(join(dir, 'settings.json'), { force: true }).catch(() => undefined)
   if (!options.profileGone) {
     return

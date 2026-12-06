@@ -33,7 +33,8 @@ import {
   updateEndpointProfile,
   type EndpointProfileSelectionStore
 } from './endpoint-profile-commands'
-import { endpointProfileLaunchEnv } from './endpoint-profile-launch-env'
+import { chatEndpointProfileEnv, endpointProfileLaunchEnv } from './endpoint-profile-launch-env'
+import { resetEndpointProfileSessionBindingsForTests } from './endpoint-profile-session-binding'
 import { runUnattendedLaunch } from './unattended-launch-scope'
 
 const KEY = 'sk-sp-0123456789abcdef0123456789abcdef'
@@ -88,6 +89,7 @@ describe('endpoint profile launch env', () => {
       getAppMetrics: () => []
     })
     sealable = true
+    resetEndpointProfileSessionBindingsForTests()
     settings = {}
     selection = {
       getSettings: () => settings,
@@ -134,7 +136,7 @@ describe('endpoint profile launch env', () => {
     await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
 
     const { env } = await endpointProfileLaunchEnv('qwen-code', settings)
-    expect(env).toEqual({ QWEN_CONFIG_DIR: managedDir(id) })
+    expect(env).toEqual({ QWEN_CONFIG_DIR: managedDir(id), QWEN_HOME: managedDir(id) })
     expect(readManaged(id)).toEqual({
       theme: 'dark',
       providers: {
@@ -176,7 +178,11 @@ describe('endpoint profile launch env', () => {
       QWEN_CONFIG_DIR: '/x'
     }
     await applyEndpointProfileEnvironment(terminalEnv, { launchAgent: 'qwen-code', settings })
-    expect(terminalEnv).toEqual({ OPENAI_API_KEY: 'inherited', QWEN_CONFIG_DIR: managedDir(id) })
+    expect(terminalEnv).toEqual({
+      OPENAI_API_KEY: 'inherited',
+      QWEN_CONFIG_DIR: managedDir(id),
+      QWEN_HOME: managedDir(id)
+    })
   })
 
   it('falls back to the first tested model and ignores unreadable own settings', async () => {
@@ -229,17 +235,29 @@ describe('endpoint profile launch env', () => {
   })
 
   it('selects only a profile that lists the agent and speaks its protocol', async () => {
-    const claudeOnly = await addProfile({ agents: ['claude'] })
+    const claudeOnly = await addProfile({
+      protocol: 'anthropic',
+      baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic',
+      agents: ['claude']
+    })
     await expect(
       selectEndpointProfile({ agent: 'qwen-code', id: claudeOnly }, selection)
     ).rejects.toThrow(/not allowed/)
 
-    const anthropic = await addProfile({
+    await expect(
+      addProfile({
+        protocol: 'anthropic',
+        baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic'
+      })
+    ).rejects.toThrow(/cannot be used with qwen-code/)
+    const anthropicClaude = await addProfile({
       protocol: 'anthropic',
-      baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic'
+      baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic',
+      agents: ['claude']
     })
-    await selectEndpointProfile({ agent: 'qwen-code', id: anthropic }, selection)
-    expect((await endpointProfileLaunchEnv('qwen-code', settings)).env).toEqual({})
+    await expect(
+      updateEndpointProfile({ id: anthropicClaude, agents: ['qwen-code'] }, selection)
+    ).rejects.toThrow(/cannot be used with qwen-code/)
   })
 
   it('skips automations and bots unless the profile allows them', async () => {
@@ -275,5 +293,69 @@ describe('endpoint profile launch env', () => {
     expect(await stampFor(first)).toBe(before)
     await updateEndpointProfile({ id: first, defaultModel: 'qwen3-max' }, selection)
     expect(await stampFor(first)).not.toBe(before)
+  })
+  it('never lets a profile id leave the managed homes root', async () => {
+    mkdirSync(join(userData, 'keep'), { recursive: true })
+    await expect(removeEndpointProfile({ id: '..' }, selection)).rejects.toThrow()
+    await expect(
+      selectEndpointProfile({ agent: 'qwen-code', id: '../keep' }, selection)
+    ).rejects.toThrow()
+    await expect(updateEndpointProfile({ id: '..' }, selection)).rejects.toThrow()
+    expect(existsSync(join(userData, 'keep'))).toBe(true)
+    const { clearQwenEndpointProfileHome } = await import('./endpoint-profile-qwen-home')
+    await expect(clearQwenEndpointProfileHome('..', { profileGone: true })).rejects.toThrow()
+    expect(existsSync(userData)).toBe(true)
+  })
+
+  it('keeps a chat on the profile it started with after the selection changes', async () => {
+    const first = await addProfile()
+    const second = await addProfile({ label: 'Other' })
+    await selectEndpointProfile({ agent: 'qwen-code', id: first }, selection)
+    const started = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-1'
+    })
+    expect(started.QWEN_CONFIG_DIR).toBe(managedDir(first))
+    await selectEndpointProfile({ agent: 'qwen-code', id: second }, selection)
+    const resumed = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-1'
+    })
+    expect(resumed.QWEN_CONFIG_DIR).toBe(managedDir(first))
+    const fresh = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-2'
+    })
+    expect(fresh.QWEN_CONFIG_DIR).toBe(managedDir(second))
+  })
+
+  it('keeps the automation gate for later launches of an automation chat', async () => {
+    const id = await addProfile()
+    await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
+    const first = await runUnattendedLaunch(() =>
+      chatEndpointProfileEnv('qwen-code', settings, { bot: false, sessionId: 'auto-1' })
+    )
+    expect(first).toEqual({})
+    const later = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'auto-1'
+    })
+    expect(later).toEqual({})
+  })
+
+  it('clears a default model that a refreshed model list no longer holds', async () => {
+    const id = await addProfile()
+    await updateEndpointProfile({ id, defaultModel: 'qwen3-max' }, selection)
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: () => Promise.resolve(Response.json({ data: [{ id: 'other-model' }] }))
+    })
+    await testEndpointProfile({ id })
+    const state = await updateEndpointProfile({ id, label: 'Renamed' }, selection)
+    expect(state.profiles.find((profile) => profile.id === id)).toMatchObject({
+      label: 'Renamed',
+      models: ['other-model']
+    })
+    expect(state.profiles[0].defaultModel).toBeUndefined()
   })
 })
