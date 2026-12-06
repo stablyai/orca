@@ -28,6 +28,7 @@ import {
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import { WorktreeAgentTabPinMenuItem } from './WorktreeAgentTabPinMenuItem'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
@@ -35,10 +36,10 @@ import {
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  agentRowTabId
 }: {
   model: WorktreeContextMenuModel
-  openedFromAgentRow: boolean
+  agentRowTabId: string | null
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -77,6 +78,7 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  const openedFromAgentRow = agentRowTabId !== null
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -171,19 +173,26 @@ export function WorktreeContextMenuPopup({
             </>
           )}
           {!isMultiContext && (
-            <>
-              <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
-                <Pencil className="size-3.5" />
-                {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
-                {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-                {worktree.isPinned
-                  ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
-                  : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
+              <Pencil className="size-3.5" />
+              {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
+            </DropdownMenuItem>
           )}
+          {!isMultiContext && !openedFromAgentRow && (
+            <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
+              {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+              {worktree.isPinned
+                ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
+                : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
+            </DropdownMenuItem>
+          )}
+          {agentRowTabId && menuOpen ? (
+            <WorktreeAgentTabPinMenuItem
+              worktreeId={worktree.id}
+              rowTabId={agentRowTabId}
+              disabled={isDeleting}
+            />
+          ) : null}
           <WorktreeStatusMenuItems
             contextWorkspaceStatus={contextWorkspaceStatus}
             deletingContext={deletingContext}

@@ -20,6 +20,7 @@ export function tabFromWorktreeAttributedStatusEntry(
     title: entry.terminalTitle ?? 'Agent',
     customTitle: null,
     color: null,
+    isPinned: representedTab?.isPinned,
     sortOrder: Number.MAX_SAFE_INTEGER,
     // Missing-tab rows retain their original ordering clock; stateStartedAt changes with status.
     createdAt: effectiveStartedAt

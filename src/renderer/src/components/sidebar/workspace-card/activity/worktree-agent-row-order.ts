@@ -16,6 +16,7 @@ export function comparePaneKeysOrdinal(a: string, b: string): number {
 
 export function compareWorktreeAgentRows(a: DashboardAgentRow, b: DashboardAgentRow): number {
   return (
+    Number(b.tab.isPinned === true) - Number(a.tab.isPinned === true) ||
     comparableNumber(a.startedAt) - comparableNumber(b.startedAt) ||
     comparableNumber(a.tab.sortOrder) - comparableNumber(b.tab.sortOrder) ||
     comparableNumber(a.tab.createdAt) - comparableNumber(b.tab.createdAt) ||

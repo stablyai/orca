@@ -6,8 +6,8 @@ import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   WorktreeContextMenuPortalScope,
-  isFromWorkspaceAgentRow,
-  isOwnedWorktreeContextMenuPortal,
+  getPortaledWorkspaceAgentRowTabId,
+  getWorkspaceAgentRowTabId,
   shouldIgnoreNestedWorktreeContextMenuScope,
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
@@ -37,17 +37,21 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     worktree
   } = model
   const portalScope = useId()
-  const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [agentRowTabId, setAgentRowTabId] = useState<string | null>(null)
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
 
-  function openContextMenu(event: React.MouseEvent<HTMLDivElement>, fromPortal = false): void {
+  function openContextMenu(
+    event: React.MouseEvent<HTMLDivElement>,
+    tabId: string | null,
+    fromPortal = false
+  ): void {
     event.preventDefault()
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    setAgentRowTabId(tabId)
     setContextWorktrees(
       fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     )
@@ -69,16 +73,14 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
         ) {
           return
         }
-        openContextMenu(event)
+        openContextMenu(event, getWorkspaceAgentRowTabId(event.currentTarget, event.target))
       }}
       onContextMenu={(event) => {
         // Portaled rows let the hover's selected-text Copy handler capture first.
-        if (
-          !event.defaultPrevented &&
-          isOwnedWorktreeContextMenuPortal(event.target, portalScope)
-        ) {
+        const tabId = getPortaledWorkspaceAgentRowTabId(event.target, portalScope)
+        if (!event.defaultPrevented && tabId !== null) {
           event.stopPropagation()
-          openContextMenu(event, true)
+          openContextMenu(event, tabId, true)
         }
       }}
       onClickCapture={(event) => {
@@ -90,7 +92,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup model={model} agentRowTabId={agentRowTabId} />
         </React.Suspense>
       ) : null}
     </div>
