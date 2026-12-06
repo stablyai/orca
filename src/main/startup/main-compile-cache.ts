@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { readdir, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { isAbsolute, join, relative, resolve } from 'node:path'
+import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 
 export const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 export const MAIN_COMPILE_CACHE_GENERATE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
@@ -36,6 +37,7 @@ export async function generateMainCompileCache(options: {
   mainDir: string
   api?: CompileCacheGenerateApi
   readDir?: (dir: string) => Promise<string[]>
+  prepareLazyLoad?: () => void
   loadChunk?: (filePath: string) => unknown
   writeReadyMarker?: (filePath: string) => Promise<void>
 }): Promise<number> {
@@ -55,6 +57,9 @@ export async function generateMainCompileCache(options: {
   if (lazyChunks.length === 0) {
     throw new Error(`No ${MAIN_COMPILE_CACHE_LAZY_PREFIX}*.js chunks found in ${chunksDir}`)
   }
+  // Normal startup flips V8's regexp flag after main-runtime/main-startup and before lazy chunks.
+  const prepareLazyLoad = options.prepareLazyLoad ?? enableLinearRegexpFallback
+  prepareLazyLoad()
   const loadChunk = options.loadChunk ?? createRequire(join(options.mainDir, 'index.js'))
   for (const name of lazyChunks) {
     loadChunk(join(chunksDir, name))

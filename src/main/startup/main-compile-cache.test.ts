@@ -153,11 +153,13 @@ describe('generateMainCompileCache', () => {
         getCompileCacheDir: () => activeDir,
         flushCompileCache: () => events.push('flush')
       },
+      prepareLazyLoad: () => events.push('v8-flags'),
       loadChunk: (filePath) => events.push(`load:${filePath}`)
     })
 
     expect(count).toBe(2)
     expect(events).toEqual([
+      'v8-flags',
       `load:${join(chunksDir, 'main-lazy-alpha.js')}`,
       `load:${join(chunksDir, 'main-lazy-zeta.js')}`,
       'flush'
