@@ -1,9 +1,6 @@
 import type Database from '../../sqlite/sync-database'
-import {
-  readPRWatchStorage,
-  type PRWatchRead,
-  type PRWatchReadValues
-} from '../../github/pr-watch/pr-watch-storage'
+import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage-sql'
+import type { PRWatchRead, PRWatchReadValues } from '../../github/pr-watch/pr-watch-storage'
 import {
   readRewindCheckpointStorage,
   type RewindCheckpointRead,

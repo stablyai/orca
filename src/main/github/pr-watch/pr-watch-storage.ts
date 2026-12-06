@@ -1,36 +1,8 @@
-import type Database from '../../sqlite/sync-database'
 import type { JournalSqlDatabase } from '../../native-chat/agent-session-journal/database/journal-sql-database'
-import {
-  readDuePRPendingActions,
-  nextPRPendingActionAt,
-  deferPRPendingAction,
-  type PRPendingActionRow
-} from './pr-pending-actions'
-import {
-  activeSavedPRWatches,
-  retireInactiveCurrentPRHeads,
-  settlePRPendingObligations,
-  recordPRHeadObservation
-} from './pr-head-evaluation'
-import {
-  readPRPendingHeads,
-  readOldestPRPendingDelivery,
-  hasPRPendingDelivery,
-  readPRPendingDeliveryChatIds,
-  markPRDeliveryDelivered,
-  endPRWatchState,
-  deletePRMovedHeads,
-  deletePRPendingHead
-} from './pr-check-event-tables'
-import { deletePRWatchChats, readPRWatchChatIds, readPRChatActions } from './pr-watch-tables'
-import {
-  hasPRPendingReviewDelivery,
-  markPRReviewDelivered,
-  readOldestPRPendingReviewDelivery,
-  readPRPendingReviewDeliveryChatIds,
-  recordPRReviews
-} from './pr-review-event-tables'
-import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import type { PRPendingActionRow } from './pr-pending-actions'
+import type { recordPRHeadObservation, activeSavedPRWatches } from './pr-head-evaluation'
+import type { readPRPendingHeads, readOldestPRPendingDelivery } from './pr-check-event-tables'
+import type { readOldestPRPendingReviewDelivery, recordPRReviews } from './pr-review-event-tables'
 import type { PRVerifiedAction } from './pr-pending-action-types'
 
 export type PRWatchRead =
@@ -83,7 +55,8 @@ export type PRWatchEffectValues = {
   'delete-chats': string[]
 }
 
-/** The host can name watch operations; SQL and transaction ownership stay on their workers. */
+/** The host can name watch operations; SQL and transaction ownership stay on their workers
+ *  (`pr-watch-storage-sql.ts`, imported only by the journal SQL workers). */
 export type PRWatchStorage = {
   readonly readOnly: boolean
   readonly isClosed: boolean
@@ -115,71 +88,5 @@ export function prWatchStorage(database: JournalSqlDatabase): PRWatchStorage {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the acknowledged effect evaluates exactly this named operation.
       return result.prWatch as PRWatchEffectValues[O['kind']]
     }
-  }
-}
-
-export function readPRWatchStorage(
-  db: Database.Database,
-  operation: PRWatchRead
-): PRWatchReadValues[PRWatchRead['kind']] {
-  switch (operation.kind) {
-    case 'due':
-      return readDuePRPendingActions(db, operation.now, operation.limit, operation.running)
-    case 'next':
-      return nextPRPendingActionAt(db, operation.after)
-    case 'heads':
-      return readPRPendingHeads(db, operation.prKey)
-    case 'oldest-delivery':
-      return readOldestPRPendingDelivery(db, operation.chatId)
-    case 'oldest-review-delivery':
-      return readOldestPRPendingReviewDelivery(db, operation.chatId)
-    case 'has-delivery':
-      return (
-        hasPRPendingDelivery(db, operation.chatId) ||
-        hasPRPendingReviewDelivery(db, operation.chatId)
-      )
-    case 'owed-chats':
-      return [
-        ...new Set([...readPRPendingDeliveryChatIds(db), ...readPRPendingReviewDeliveryChatIds(db)])
-      ]
-    case 'watch-chats':
-      return readPRWatchChatIds(db)
-  }
-}
-
-/** Called inside the existing writer transaction; the wrappers join it without another BEGIN. */
-export function applyPRWatchStorage(
-  db: Database.Database,
-  operation: PRWatchEffect
-): PRWatchEffectValues[PRWatchEffect['kind']] {
-  if (!db.isTransaction) {
-    throw new Error('PR-watch effect requires its writer transaction')
-  }
-  switch (operation.kind) {
-    case 'active':
-      return activeSavedPRWatches(db, operation.now, operation.windowMs)
-    case 'retire':
-      return retireInactiveCurrentPRHeads(db, operation.now, operation.windowMs, operation.held)
-    case 'settle':
-      return settlePRPendingObligations(db, operation.row, operation.indices, operation.verified)
-    case 'head':
-      return recordPRHeadObservation(db, operation.read)
-    case 'defer':
-      return deferPRPendingAction(db, operation.row, operation.nextAt)
-    case 'delivered':
-      return markPRDeliveryDelivered(db, operation.chatId, operation.eventId, operation.itemId)
-    case 'reviews':
-      return recordPRReviews(db, operation.read)
-    case 'review-delivered':
-      return markPRReviewDelivered(db, operation.chatId, operation.eventId, operation.itemId)
-    case 'end':
-      return endPRWatchState(db, operation.prKey)
-    case 'delete-moved':
-      return deletePRMovedHeads(db, operation.prKey)
-    case 'delete-head':
-      return deletePRPendingHead(db, operation.prKey, operation.headSha)
-    case 'delete-chats':
-      deletePRWatchChats(db, operation.chatIds)
-      return [...new Set(readPRChatActions(db).map((action) => pullRequestKey(action)))]
   }
 }

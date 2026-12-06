@@ -12,7 +12,6 @@
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 25 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 5 src/main/codex/history/index/codex-state-db.ts
-44 src/main/github/pr-watch/pr-check-event-tables.ts
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts
 7 src/main/managed-data-accounts/credential-capture.ts
