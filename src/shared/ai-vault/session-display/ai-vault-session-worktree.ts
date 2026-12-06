@@ -38,6 +38,8 @@ export type AiVaultSessionWorktreeInfo = {
   label: string
   path: string
   worktreeId?: string
+  /** A cwd-based resume target need not be a unique owner. */
+  uncertainOwner?: boolean
 }
 
 type WorktreeCandidate = {
@@ -102,11 +104,13 @@ function resolveWorktreeInfoFromCandidates(
     return null
   }
 
+  const remainders = new Map<WorktreeCandidate, number>()
   const matched = matchAiVaultSessionCwdCandidates(
     session,
     session.cwd,
     hostCandidates,
-    compareWorktreeCandidates
+    compareWorktreeCandidates,
+    remainders
   )
 
   const best = matched[0]
@@ -118,7 +122,18 @@ function resolveWorktreeInfoFromCandidates(
     }
   }
 
-  return worktreeInfoFromCandidate(best)
+  const info = worktreeInfoFromCandidate(best)
+  if (
+    session.structuredSession ||
+    matched.some(
+      (candidate) =>
+        candidate.worktree.id !== best.worktree.id &&
+        remainders.get(candidate) === remainders.get(best)
+    )
+  ) {
+    info.uncertainOwner = true
+  }
+  return info
 }
 
 function worktreeInfoFromCandidate(candidate: WorktreeCandidate): AiVaultSessionWorktreeInfo {
