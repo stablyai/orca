@@ -13,8 +13,6 @@ import { ALL_GROUP_KEY, PINNED_GROUP_KEY, getWorktreeLineageGroupKey } from '../
 import { appendWorktreeRows } from '../sections/row-builders'
 import type { RepoOfWorktree, Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
-import { countWorkspaceRows } from './host-section-workspace-count'
-import type { HostSectionOption, HostSectionRow } from './host-section-rows'
 
 /** The flat plan's sections that Group by Host lists, pins first. */
 const HOST_SECTION_KEYS = [PINNED_GROUP_KEY, ALL_GROUP_KEY] as const
@@ -155,91 +153,4 @@ export function planHostSections(
     countWorkspaces: (collapsedGroups: ReadonlySet<string>) =>
       countHostSectionWorkspaces(plan, collapsedGroups, hosts)
   }
-}
-
-/** Seam helper for Group by Host while the Hosts filter still draws implicit host sections in host-section-rows.ts. */
-export function buildGroupByHostSectionRows(
-  args: {
-    rows: readonly Row[]
-    hostOptions: readonly HostSectionOption[]
-    defaultHostId: ExecutionHostId
-    localHostLabel: string
-    collapsedHostKeys?: ReadonlySet<string>
-    forceCollapseHosts?: boolean
-    hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
-  },
-  getRowHostId: (row: Row, defaultHostId: ExecutionHostId) => ExecutionHostId | null,
-  getFallbackHost: (hostId: ExecutionHostId, localHostLabel: string) => HostSectionOption
-): HostSectionRow[] {
-  const hostOptionsById = new Map(args.hostOptions.map((host) => [host.id, host]))
-  const rowsByHostId = new Map<ExecutionHostId, Row[]>()
-  const globalRows: Row[] = []
-  let lineageRootHostId: ExecutionHostId | null = null
-  for (const row of args.rows) {
-    if (row.type === 'header') {
-      continue
-    }
-    const ownHostId = getRowHostId(row, args.defaultHostId)
-    if ((row.type === 'item' || row.type === 'folder-workspace') && row.depth === 0) {
-      lineageRootHostId = ownHostId
-    }
-    const rowHostId =
-      row.type === 'item' && row.depth > 0 && lineageRootHostId ? lineageRootHostId : ownHostId
-    if (!rowHostId) {
-      globalRows.push(row)
-      continue
-    }
-    const hostRows = rowsByHostId.get(rowHostId) ?? []
-    hostRows.push(row)
-    rowsByHostId.set(rowHostId, hostRows)
-  }
-  const counts = args.hostWorkspaceCounts
-  const hasSection = (hostId: ExecutionHostId) =>
-    rowsByHostId.has(hostId) || (counts?.get(hostId) ?? 0) > 0
-  const hostOrder: ExecutionHostId[] = []
-  for (const host of args.hostOptions) {
-    if (hasSection(host.id)) {
-      hostOrder.push(host.id)
-    }
-  }
-  for (const hostId of new Set([...rowsByHostId.keys(), ...(counts?.keys() ?? [])])) {
-    if (!hostOptionsById.has(hostId) && hasSection(hostId)) {
-      hostOrder.push(hostId)
-    }
-  }
-  const result: HostSectionRow[] = [...globalRows]
-  for (const hostId of hostOrder) {
-    const hostRows = rowsByHostId.get(hostId) ?? []
-    const host = hostOptionsById.get(hostId) ?? getFallbackHost(hostId, args.localHostLabel)
-    const collapsed =
-      args.forceCollapseHosts || (args.collapsedHostKeys?.has(`host:${host.id}`) ?? false)
-    result.push({
-      type: 'host-header',
-      key: `host:${host.id}`,
-      hostId: host.id,
-      kind: host.kind,
-      label: host.label,
-      isDefaultLocalLabel: host.isDefaultLocalLabel,
-      detail: host.detail,
-      health: host.health,
-      ...(host.compatibility ? { compatibility: host.compatibility } : {}),
-      ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
-      ...(host.vmState ? { vmState: host.vmState } : {}),
-      connectionStatus: host.connectionStatus,
-      collapsed,
-      count: counts?.get(hostId) ?? countWorkspaceRows(hostRows)
-    })
-    if (!collapsed) {
-      result.push(
-        ...hostRows.map((row): Row =>
-          'hostContextLabel' in row &&
-          row.hostContextLabel &&
-          getRowHostId(row, args.defaultHostId) === hostId
-            ? { ...row, hostContextLabel: undefined }
-            : row
-        )
-      )
-    }
-  }
-  return result
 }

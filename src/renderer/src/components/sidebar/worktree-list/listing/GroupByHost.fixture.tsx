@@ -100,3 +100,10 @@ const makeFixture = (view: Partial<AppState>) =>
   })
 
 export const groupByHost = makeFixture({ groupBy: 'repo', groupByHost: true })
+
+export const hostsFilterByProject = makeFixture({
+  groupBy: 'repo',
+  groupByHost: false,
+  visibleWorkspaceHostIds: ['local', 'ssh:devbox'],
+  workspaceHostScope: 'all'
+})

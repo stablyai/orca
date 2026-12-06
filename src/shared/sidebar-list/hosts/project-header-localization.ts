@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
 
 /** A project header's copy for one host: that host's registration, count and workspaces. */
@@ -31,4 +34,26 @@ export function localizeRowsToHost(
         row.type === 'header' && row.hostRepos ? localizeProjectHeader(row, hostId) : row
       )
     : [...rows]
+}
+
+/** A project header under a several-host filter acts on a shown host's registration, never a filtered-out one. */
+export function localizeProjectHeaderToShownHosts(
+  row: Extract<Row, { type: 'header' }>,
+  defaultHostId: ExecutionHostId
+): Extract<Row, { type: 'header' }> {
+  const hostIds = [...(row.hostRepos?.keys() ?? [])]
+  if (hostIds.length === 0) {
+    return row
+  }
+  if (hostIds.length === 1) {
+    return localizeProjectHeader(row, hostIds[0])
+  }
+  // Several shown hosts: keep them all (Hide acts on each), anchored on a shown one.
+  if (hostIds.includes(getRepoExecutionHostIdOrDefault(row.repo, defaultHostId))) {
+    return row
+  }
+  const anchorHostId =
+    hostIds.find((hostId) => (row.hostWorktreeCounts?.get(hostId) ?? 0) > 0) ?? hostIds[0]
+  const repo = row.hostRepos?.get(anchorHostId)
+  return repo ? { ...row, repo, anchorRepo: row.repo } : row
 }
