@@ -385,6 +385,15 @@ describe('markdown formatting round trips', () => {
     )
   })
 
+  it('quotes or lists a table whole or not at all', () => {
+    const table = '| a | b |\n|---|---|\n  b'
+    // Quoted without it, the pipeless row under the table would fall out of it.
+    expect(applyEdit(table, markdownFormatEdit(table, 0, 19, 'quote'))).toBe(table)
+    expect(applyEdit(table, markdownFormatEdit(table, 0, table.length, 'quote'))).toBe(
+      '> | a | b |\n> |---|---|\n  > b'
+    )
+  })
+
   it('keeps a bare caret in a heading’s text when its hashes change', () => {
     const heading = '# hello ###'
     expect(markdownFormatEdit(heading, 7, 7, 'heading2').selectionStart).toBe(8)
