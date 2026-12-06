@@ -39,6 +39,8 @@ export type TextFieldProps = InputPassthrough & {
   disabled?: boolean
   // Shows a trailing clear ✕ while there's a value.
   clearAccessibilityLabel?: string
+  // Code-like values (commands, URLs, keys) in the mono face; the size stays 17 so iOS never zooms the page.
+  mono?: boolean
   onFocus?: TextInputProps['onFocus']
   onBlur?: TextInputProps['onBlur']
   inputRef?: Ref<TextInputInstance>
@@ -86,6 +88,7 @@ function Field({
   error,
   disabled = false,
   clearAccessibilityLabel,
+  mono = false,
   onFocus,
   onBlur,
   inputRef,
@@ -158,6 +161,7 @@ function Field({
           style={multiline && webHeight !== undefined ? { height: webHeight } : undefined}
           className={cn(
             'min-w-0 p-0 text-body outline-0',
+            mono && 'font-mono',
             !multiline && 'flex-1 basis-0 text-ellipsis',
             disabled ? 'text-faint-foreground' : 'text-foreground'
           )}
