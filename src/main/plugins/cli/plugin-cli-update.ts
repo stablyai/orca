@@ -7,7 +7,8 @@ import {
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
   PluginCliError,
-  type PluginApprovalRequest
+  type PluginApprovalRequest,
+  updateLines
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import {
   PLUGIN_COMMIT_PATTERN,
@@ -39,6 +40,8 @@ export type PluginCliUpdateOutcome =
       /** Set when `--approve` enabled the current version. */
       approval?: string
     }
+
+type PluginCliInstalledCopy = Pick<PluginLockEntry, 'pluginKey' | 'version' | 'contentHash'>
 
 async function updateCandidate(
   deps: PluginCliInstallDeps,
@@ -94,7 +97,10 @@ export async function updatePluginFromCli(
   deps: PluginCliInstallDeps,
   pluginKey: string,
   approvalFingerprint: string | undefined,
-  options: { settleDroppedCatalog?: boolean } = {}
+  options: {
+    settleDroppedCatalog?: boolean
+    onInstalled?: (copy: PluginCliInstalledCopy) => void
+  } = {}
 ): Promise<PluginCliUpdateOutcome> {
   assertPluginSystemEnabled(deps.service)
   const entry = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey]
@@ -115,7 +121,25 @@ export async function updatePluginFromCli(
     try {
       return {
         status: 'updated',
-        ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+        ...(await settlePluginCliCandidate(
+          deps,
+          {
+            ...next,
+            install: async () => {
+              const installed = await next.install()
+              if (installed.ok) {
+                options.onInstalled?.({
+                  pluginKey: installed.pluginKey,
+                  version: installed.version,
+                  contentHash: installed.contentHash
+                })
+              }
+              return installed
+            }
+          },
+          'update',
+          approvalFingerprint
+        ))
       }
     } finally {
       await next.dispose()
@@ -145,6 +169,7 @@ export async function updatePluginFromCli(
 export type PluginCliUpdateAllResult = {
   updates: PluginCliUpdateOutcome[]
   approvals: PluginApprovalRequest[]
+  installedCopies?: PluginCliInstalledCopy[]
   failed: { pluginKey: string; code: string; message: string }[]
 }
 
@@ -155,13 +180,19 @@ export async function updateAllPluginsFromCli(
   assertPluginSystemEnabled(deps.service)
   const lock = await deps.catalogs.installer.readInstallLockfile()
   const result: PluginCliUpdateAllResult = { updates: [], approvals: [], failed: [] }
+  const publishedCopies = new Map<string, PluginCliInstalledCopy>()
   for (const entry of Object.values(lock.plugins)) {
     if (entry.source.kind === 'bundled') {
       continue
     }
     try {
       result.updates.push(
-        await updatePluginFromCli(deps, entry.pluginKey, undefined, { settleDroppedCatalog: true })
+        await updatePluginFromCli(deps, entry.pluginKey, undefined, {
+          settleDroppedCatalog: true,
+          onInstalled: (copy) => {
+            publishedCopies.set(copy.pluginKey, copy)
+          }
+        })
       )
     } catch (error) {
       if (error instanceof PluginApprovalRequiredError) {
@@ -178,7 +209,20 @@ export async function updateAllPluginsFromCli(
       }
     }
   }
+  const installedCopies = result.approvals.flatMap((request) => {
+    const copy = publishedCopies.get(request.pluginKey)
+    return !request.installed && copy ? [copy] : []
+  })
+  if (installedCopies.length > 0) {
+    result.installedCopies = installedCopies
+  }
   return result
+}
+
+/** Why an approval is still owed: the update's own change when it has one, else the request's reason. */
+function approvalReasonOf(request: PluginApprovalRequest): string {
+  const changes = request.update ? updateLines(request.update, request.version) : []
+  return changes.length > 0 ? changes.join(' ') : request.why
 }
 
 /** `--all` exits like a single update: approval_required when any plugin waits on approval. */
@@ -186,13 +230,46 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   if (result.approvals.length === 0) {
     return null
   }
+  // Why split: an install that landed but still owes approval is not "waiting before it installs".
+  const installedCopies = new Map(
+    (result.installedCopies ?? []).map((copy) => [copy.pluginKey, copy])
+  )
+  const landed = result.approvals.filter((request) => request.installed)
+  const separateSubjects = result.approvals.filter(
+    (request) => !request.installed && installedCopies.has(request.pluginKey)
+  )
+  const waiting = result.approvals.filter(
+    (request) => !request.installed && !installedCopies.has(request.pluginKey)
+  )
   const updated = result.updates.filter((outcome) => outcome.status === 'updated')
   const lines = [
-    `${result.approvals.length} plugin update(s) need approval before they install:`,
-    ...result.approvals.map(
-      (request) =>
-        `- ${request.pluginKey} ${request.version}: ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
-    ),
+    ...(waiting.length > 0
+      ? [
+          `${waiting.length} plugin update(s) need approval before they install:`,
+          ...waiting.map(
+            (request) =>
+              `- ${request.pluginKey} ${request.version}: ${approvalReasonOf(request)} ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
+          )
+        ]
+      : []),
+    ...(landed.length > 0
+      ? [
+          `${landed.length} plugin update(s) installed, but their approval is still pending:`,
+          ...landed.map(
+            (request) =>
+              `- ${request.pluginKey} ${request.installed?.version ?? request.version} is installed. ${approvalReasonOf(request)} Fingerprint: ${request.approvalFingerprint}`
+          )
+        ]
+      : []),
+    ...(separateSubjects.length > 0
+      ? [
+          `${separateSubjects.length} plugin update(s) installed, with a separate approval request:`,
+          ...separateSubjects.map((request) => {
+            const copy = installedCopies.get(request.pluginKey)!
+            return `- ${copy.pluginKey} ${copy.version} is installed. Approval is required for ${request.isDev ? 'the development copy ' : ''}${request.pluginKey} ${request.version}. ${approvalReasonOf(request)} Fingerprint: ${request.approvalFingerprint}`
+          })
+        ]
+      : []),
     ...(updated.length > 0
       ? [
           `Updated: ${updated.map((outcome) => `${outcome.pluginKey} ${outcome.version}`).join(', ')}.`
@@ -202,7 +279,7 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   return new PluginCliError(PLUGIN_APPROVAL_REQUIRED_CODE, lines.join('\n'), {
     ...result,
     nextSteps: [
-      'Each update below grows access or comes from a different repository. Confirm with your user first.',
+      'Confirm with your user before approving any plugin listed above, and use the reason given for each.',
       ...result.approvals.map(
         (request) =>
           `To approve ${request.pluginKey}, run: orca plugin update ${request.pluginKey} ${request.approveFlag}`

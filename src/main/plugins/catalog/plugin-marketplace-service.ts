@@ -3,7 +3,6 @@ import {
   isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
   pluginMarketplaceGitSourceSchema,
-  type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
@@ -30,12 +29,17 @@ import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-c
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
 import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
+import { waitForMarketplaceSourceRefresh } from './plugin-marketplace-install-eligibility'
 import {
-  pluginMarketplaceListing,
   pluginMarketplaceSourceState,
   type PluginMarketplaceListing,
   type PluginMarketplaceSourceState
 } from './plugin-marketplace-projection'
+import {
+  marketplaceListingFromEntry,
+  marketplaceListingsFromSnapshots,
+  type MarketplaceListingContext
+} from './plugin-marketplace-listing'
 export type {
   PluginMarketplaceListing,
   PluginMarketplaceSourceState
@@ -60,6 +64,7 @@ export class PluginMarketplaceService {
   private officialSeedRequested = false
   private readonly communitySeed: CommunityMarketplaceSeed
   private readonly teamPolicy: PluginMarketplaceTeamPolicy
+  private readonly listingContext: MarketplaceListingContext
 
   constructor(options: {
     pluginsDataDir: string
@@ -83,6 +88,11 @@ export class PluginMarketplaceService {
         }))
     this.getKillListEntry = options.getKillListEntry ?? (() => null)
     this.teamPolicy = new PluginMarketplaceTeamPolicy(options.getTeamCapabilities)
+    this.listingContext = {
+      hostVersion: this.hostVersion,
+      getKillListEntry: this.getKillListEntry,
+      teamPolicy: this.teamPolicy
+    }
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
       this.addSource(source)
     )
@@ -90,7 +100,7 @@ export class PluginMarketplaceService {
 
   async listSources(): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
-    const sources = await this.teamPolicy.list(this.store)
+    const sources = await this.listConfiguredSources()
     return Promise.all(
       sources.map(async (source) => {
         let error = this.sourceErrors.get(source.id)
@@ -101,6 +111,10 @@ export class PluginMarketplaceService {
         return pluginMarketplaceSourceState(source, snapshot, error, this.teamPolicy)
       })
     )
+  }
+
+  listConfiguredSources(): Promise<PluginMarketplaceRegisteredSource[]> {
+    return this.teamPolicy.list(this.store)
   }
 
   async addSource(source: PluginMarketplaceGitSource): Promise<PluginMarketplaceSourceState> {
@@ -201,6 +215,14 @@ export class PluginMarketplaceService {
     return refresh
   }
 
+  /** Installation must settle the refresh a cached preview skipped, without fetching again. */
+  readonly waitForSourceRefresh = (sourceId: string): Promise<void> =>
+    waitForMarketplaceSourceRefresh(this.inFlightRefreshes.get(sourceId))
+
+  withSourceSnapshot<T>(sourceId: string, write: () => T | Promise<T>): Promise<T> {
+    return this.store.withSnapshot(sourceId, write)
+  }
+
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
   readonly refreshSourceShared = sharedSourceRefresh((sourceId) => this.refreshSource(sourceId))
 
@@ -225,17 +247,7 @@ export class PluginMarketplaceService {
       await this.teamPolicy.list(this.store),
       this.store
     )
-    return states.flatMap(({ source, snapshot }) =>
-      snapshot.marketplace.plugins
-        // Why: hide packs whose contribution kind this build no longer
-        // supports (themes/icons/skills) so users never reach a dead install.
-        .filter(
-          (entry) =>
-            (!pluginKeys || pluginKeys.has(entry.id)) &&
-            isMarketplaceListingSupported(entry.categories)
-        )
-        .flatMap((entry) => this.listingFromEntry(source, snapshot, entry) ?? [])
-    )
+    return marketplaceListingsFromSnapshots(this.listingContext, states, pluginKeys)
   }
 
   async findPlugin(
@@ -253,7 +265,9 @@ export class PluginMarketplaceService {
     const entry = snapshot?.marketplace.plugins.find(
       (plugin) => plugin.id === pluginKey && isMarketplaceListingSupported(plugin.categories)
     )
-    return snapshot && entry ? this.listingFromEntry(source, snapshot, entry) : null
+    return snapshot && entry
+      ? marketplaceListingFromEntry(this.listingContext, source, snapshot, entry)
+      : null
   }
 
   private async performRefresh(sourceId: string): Promise<PluginMarketplaceSourceState> {
@@ -309,21 +323,5 @@ export class PluginMarketplaceService {
   ): Promise<PluginMarketplaceFetchResult> {
     const fetched = await this.fetcher(source, cachedSnapshot)
     return cacheValidatedMarketplace(source, fetched, this.imageCache)
-  }
-
-  private listingFromEntry(
-    source: PluginMarketplaceRegisteredSource,
-    snapshot: PluginMarketplaceCachedSnapshot,
-    entry: PluginMarketplaceEntry
-  ): PluginMarketplaceListing | null {
-    return pluginMarketplaceListing({
-      source,
-      snapshot,
-      entry,
-      hostVersion: this.hostVersion,
-      blocked: this.getKillListEntry(entry.id),
-      requiredRules: this.teamPolicy.requiredPluginRules(),
-      managedByTeams: this.teamPolicy.managedByTeams(source.source)
-    })
   }
 }

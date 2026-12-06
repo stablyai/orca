@@ -6,7 +6,7 @@ import type {
 } from '../../../../../preload/api/plugins/plugin-host-api'
 import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
 import { translate } from '@/i18n/i18n'
-import { pluginInstallErrorMessage } from '../presentation/plugin-error-presentation'
+import { catalogInstallErrorMessage } from '../presentation/plugin-error-presentation'
 import { catalogInstallTrustPrompt } from '../presentation/plugin-install-trust'
 import { usePluginInstallTrust } from './use-plugin-install-trust'
 import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
@@ -16,30 +16,6 @@ import type { PluginPagePreview } from './use-plugin-catalog'
 import { previewMatchesListing } from './use-plugin-page-model'
 
 export type PluginInstallPhase = { kind: 'installing' } | { kind: 'error'; message: string }
-
-// Why the `plugin` key prefix: install errors are security copy language packs may not rewrite.
-function catalogInstallErrorMessage(cause: unknown): string {
-  const detail = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
-  if (/(do not match|does not match|no longer matches)/.test(detail)) {
-    return translate(
-      'auto.components.settings.pluginInstallAction.mismatch',
-      'Download didn’t match the catalog. Nothing installed.'
-    )
-  }
-  if (detail.includes('marketplace changed')) {
-    return translate(
-      'auto.components.settings.pluginInstallAction.catalogChanged',
-      'The catalog changed. Refresh and try again.'
-    )
-  }
-  if (detail.includes('safety list')) {
-    return translate(
-      'auto.components.settings.pluginInstallAction.blocked',
-      'Orca’s safety list blocks this plugin.'
-    )
-  }
-  return pluginInstallErrorMessage(cause)
-}
 
 const downloadFailed = (): string =>
   translate(
@@ -159,6 +135,8 @@ export function usePluginInstallAction({
         }
         // Why recipes wait: their command lines are read from the installed files, so they are
         // reviewed on the page after install rather than approved unseen.
+        // Why tracked: a refused approval leaves the plugin off, so nothing it adds is there to try.
+        let approvalApplied = false
         if (
           approve &&
           !moved &&
@@ -170,6 +148,9 @@ export function usePluginInstallAction({
               pluginKey,
               reviewedFingerprint: approve.preview.consentFingerprint,
               decision: 'approve'
+            })
+            .then(() => {
+              approvalApplied = true
             })
             .catch((cause: unknown) => {
               // Why: a mismatch leaves it pending, and the page then shows what it now asks for.
@@ -204,9 +185,9 @@ export function usePluginInstallAction({
         if (themed && (await applyThemes(pluginKey).catch(() => false))) {
           return
         }
-        // Why: only a plugin that is on by now has anything to try; recipes still wait for review.
-        const on =
-          execution === 'data' || (approve && preview.manifest.contributes.vmRecipes.length === 0)
+        // A successful explicit approval supersedes the install's earlier review requirement.
+        const pendingReview = result.needsReview === true
+        const on = execution === 'data' ? !pendingReview : approvalApplied
         const tryIt = on ? pluginTryAction(pluginKey, preview.manifest) : null
         toast.success(
           translate(

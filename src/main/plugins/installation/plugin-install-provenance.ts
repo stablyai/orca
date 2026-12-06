@@ -12,6 +12,7 @@ import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 
 const PROVENANCE_DIRECTORY = '.install-provenance'
+const INSTALLED_OFFER_FILE = '.installed-catalog-offer.json'
 const PROVENANCE_MAX_BYTES = 64 * 1024
 
 function provenancePath(pluginDir: string, contentHash: string): string {
@@ -41,9 +42,34 @@ export async function readPluginInstallProvenance(
   contentHash: string
 ): Promise<PluginLockEntry | null> {
   try {
+    return await readPluginInstallEntry(provenancePath(pluginDir, contentHash))
+  } catch {
+    return null
+  }
+}
+
+/** The last catalog offer validated during publication, separate from immutable origin. */
+export async function writeInstalledCatalogOffer(
+  pluginDir: string,
+  entry: PluginLockEntry
+): Promise<void> {
+  await writePluginFileAtomically(
+    join(pluginDir, INSTALLED_OFFER_FILE),
+    JSON.stringify({ version: 1, entry: pluginLockEntrySchema.parse(entry) }),
+    { mode: 0o600 }
+  )
+}
+
+// One receipt is deliberate; callers fail closed to review when a rollback identity mismatches.
+export function readInstalledCatalogOffer(pluginDir: string): Promise<PluginLockEntry | null> {
+  return readPluginInstallEntry(join(pluginDir, INSTALLED_OFFER_FILE))
+}
+
+async function readPluginInstallEntry(path: string): Promise<PluginLockEntry | null> {
+  try {
     const chunks: Buffer[] = []
     let totalBytes = 0
-    for await (const chunk of createReadStream(provenancePath(pluginDir, contentHash))) {
+    for await (const chunk of createReadStream(path)) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       totalBytes += bytes.byteLength
       if (totalBytes > PROVENANCE_MAX_BYTES) {
