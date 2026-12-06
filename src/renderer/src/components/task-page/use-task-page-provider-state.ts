@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store'
 import type { TaskPageSourceAvailabilityModel } from './use-task-page-source-availability'
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
@@ -60,6 +61,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   }, [settings?.defaultTaskSource, taskSource, visibleTaskProviders, setTaskSource])
 
   const projectModeVisible = taskSource === 'github'
+  const forgeSource = useAppStore((s) => s.taskForgeSource)
+  const setForgeSource = useAppStore((s) => s.setTaskForgeSource)
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
 
   // Like Linear, fetch GitLab directly for the primary repo without GitHub’s workItemsCache/aggregation path.
@@ -104,83 +107,47 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     }
     return gitlabItems
   }, [gitlabItems, gitlabView])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every added field is assigned below before the model is returned.
-  const nextModel = model as typeof model & {
-    taskSourceManuallyChangedRef: typeof taskSourceManuallyChangedRef
-    lastPageTaskSourceRef: typeof lastPageTaskSourceRef
-    taskResumeAppliedRef: typeof taskResumeAppliedRef
-    githubSearchPersistReadyRef: typeof githubSearchPersistReadyRef
-    linearSearchPersistReadyRef: typeof linearSearchPersistReadyRef
-    linearViewPersistReadyRef: typeof linearViewPersistReadyRef
-    jiraSearchPersistReadyRef: typeof jiraSearchPersistReadyRef
-    taskResumeApplied: typeof taskResumeApplied
-    setTaskResumeApplied: typeof setTaskResumeApplied
-    projectModeVisible: typeof projectModeVisible
-    githubMode: typeof githubMode
-    setGithubMode: typeof setGithubMode
-    gitlabFilter: typeof gitlabFilter
-    setGitlabFilter: typeof setGitlabFilter
-    gitlabMRInvolvement: typeof gitlabMRInvolvement
-    setGitlabMRInvolvement: typeof setGitlabMRInvolvement
-    gitlabItems: typeof gitlabItems
-    setGitlabItems: typeof setGitlabItems
-    gitlabListQueryKey: typeof gitlabListQueryKey
-    setGitlabListQueryKey: typeof setGitlabListQueryKey
-    gitlabLoading: typeof gitlabLoading
-    setGitlabLoading: typeof setGitlabLoading
-    gitlabError: typeof gitlabError
-    setGitlabError: typeof setGitlabError
-    gitlabRefreshNonce: typeof gitlabRefreshNonce
-    setGitlabRefreshNonce: typeof setGitlabRefreshNonce
-    gitlabDialogItem: typeof gitlabDialogItem
-    gitlabView: typeof gitlabView
-    setGitlabView: typeof setGitlabView
-    gitlabTodos: typeof gitlabTodos
-    setGitlabTodos: typeof setGitlabTodos
-    gitlabTodosLoading: typeof gitlabTodosLoading
-    setGitlabTodosLoading: typeof setGitlabTodosLoading
-    gitlabEmptyState: typeof gitlabEmptyState
-    gitlabFilterIsValid: typeof gitlabFilterIsValid
-    activeGitlabFilter: typeof activeGitlabFilter
-    displayedGitLabItems: typeof displayedGitLabItems
+  return {
+    ...model,
+    taskSourceManuallyChangedRef,
+    lastPageTaskSourceRef,
+    taskResumeAppliedRef,
+    githubSearchPersistReadyRef,
+    linearSearchPersistReadyRef,
+    linearViewPersistReadyRef,
+    jiraSearchPersistReadyRef,
+    taskResumeApplied,
+    setTaskResumeApplied,
+    projectModeVisible,
+    forgeSource,
+    setForgeSource,
+    githubMode,
+    setGithubMode,
+    gitlabFilter,
+    setGitlabFilter,
+    gitlabMRInvolvement,
+    setGitlabMRInvolvement,
+    gitlabItems,
+    setGitlabItems,
+    gitlabListQueryKey,
+    setGitlabListQueryKey,
+    gitlabLoading,
+    setGitlabLoading,
+    gitlabError,
+    setGitlabError,
+    gitlabRefreshNonce,
+    setGitlabRefreshNonce,
+    gitlabDialogItem,
+    gitlabView,
+    setGitlabView,
+    gitlabTodos,
+    setGitlabTodos,
+    gitlabTodosLoading,
+    setGitlabTodosLoading,
+    gitlabEmptyState,
+    gitlabFilterIsValid,
+    activeGitlabFilter,
+    displayedGitLabItems
   }
-  nextModel.taskSourceManuallyChangedRef = taskSourceManuallyChangedRef
-  nextModel.lastPageTaskSourceRef = lastPageTaskSourceRef
-  nextModel.taskResumeAppliedRef = taskResumeAppliedRef
-  nextModel.githubSearchPersistReadyRef = githubSearchPersistReadyRef
-  nextModel.linearSearchPersistReadyRef = linearSearchPersistReadyRef
-  nextModel.linearViewPersistReadyRef = linearViewPersistReadyRef
-  nextModel.jiraSearchPersistReadyRef = jiraSearchPersistReadyRef
-  nextModel.taskResumeApplied = taskResumeApplied
-  nextModel.setTaskResumeApplied = setTaskResumeApplied
-  nextModel.projectModeVisible = projectModeVisible
-  nextModel.githubMode = githubMode
-  nextModel.setGithubMode = setGithubMode
-  nextModel.gitlabFilter = gitlabFilter
-  nextModel.setGitlabFilter = setGitlabFilter
-  nextModel.gitlabMRInvolvement = gitlabMRInvolvement
-  nextModel.setGitlabMRInvolvement = setGitlabMRInvolvement
-  nextModel.gitlabItems = gitlabItems
-  nextModel.setGitlabItems = setGitlabItems
-  nextModel.gitlabListQueryKey = gitlabListQueryKey
-  nextModel.setGitlabListQueryKey = setGitlabListQueryKey
-  nextModel.gitlabLoading = gitlabLoading
-  nextModel.setGitlabLoading = setGitlabLoading
-  nextModel.gitlabError = gitlabError
-  nextModel.setGitlabError = setGitlabError
-  nextModel.gitlabRefreshNonce = gitlabRefreshNonce
-  nextModel.setGitlabRefreshNonce = setGitlabRefreshNonce
-  nextModel.gitlabDialogItem = gitlabDialogItem
-  nextModel.gitlabView = gitlabView
-  nextModel.setGitlabView = setGitlabView
-  nextModel.gitlabTodos = gitlabTodos
-  nextModel.setGitlabTodos = setGitlabTodos
-  nextModel.gitlabTodosLoading = gitlabTodosLoading
-  nextModel.setGitlabTodosLoading = setGitlabTodosLoading
-  nextModel.gitlabEmptyState = gitlabEmptyState
-  nextModel.gitlabFilterIsValid = gitlabFilterIsValid
-  nextModel.activeGitlabFilter = activeGitlabFilter
-  nextModel.displayedGitLabItems = displayedGitLabItems
-  return nextModel
 }
 export type TaskPageProviderStateModel = ReturnType<typeof useTaskPageProviderState>
