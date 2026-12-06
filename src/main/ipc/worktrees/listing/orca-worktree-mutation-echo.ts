@@ -39,13 +39,17 @@ export async function runOrcaWorktreeMutation<T>(
 ): Promise<T> {
   const now = Date.now()
   const requestedMaxHoldMs = options?.maxHoldMs ?? ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
-  const hold = liveHold(repoId, now) ?? {
+  const existing = liveHold(repoId, now)
+  const hold = existing ?? {
     since: now,
     settleUntil: 0,
     maxHoldMs: requestedMaxHoldMs
   }
   hold.settleUntil = 0
-  hold.maxHoldMs = Math.max(hold.maxHoldMs, requestedMaxHoldMs)
+  // Keep an already-expired hold released until the repo settles instead of re-arming it with a larger cap.
+  if (!existing || now - existing.since < existing.maxHoldMs) {
+    hold.maxHoldMs = Math.max(hold.maxHoldMs, requestedMaxHoldMs)
+  }
   holds.set(repoId, hold)
   activeMutations.set(repoId, (activeMutations.get(repoId) ?? 0) + 1)
   try {

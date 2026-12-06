@@ -82,4 +82,25 @@ it('holds slow removals past the default create cap and resets the cap for follo
   finishStuck()
   await stuck
   expect(holdsWatchedWorktreeStructure('stuck-remove-repo')).toBe(false)
+
+  // A removal joining an already-expired create-burst hold must not re-arm it before settle.
+  vi.setSystemTime(200_000)
+  for (let create = 0; create < 7; create += 1) {
+    await createTakingOneSecond('expired-burst-repo')
+    vi.setSystemTime(Date.now() + 1_000)
+  }
+  expect(holdsWatchedWorktreeStructure('expired-burst-repo')).toBe(false)
+  let finishJoined!: () => void
+  const joined = runOrcaWorktreeMutation(
+    'expired-burst-repo',
+    () =>
+      new Promise<void>((resolve) => {
+        finishJoined = resolve
+      }),
+    { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
+  )
+  expect(holdsWatchedWorktreeStructure('expired-burst-repo')).toBe(false)
+  finishJoined()
+  await joined
+  expect(holdsWatchedWorktreeStructure('expired-burst-repo')).toBe(false)
 })

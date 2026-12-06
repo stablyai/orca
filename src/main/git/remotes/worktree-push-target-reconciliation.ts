@@ -51,12 +51,17 @@ async function shouldReclaimPrRemote(
     remoteName: remote.name,
     remoteUrl: remote.url
   }
-  const referencingEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
+  const initialEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
   // Require persisted creation provenance; names and URLs cannot prove ownership.
-  if (!referencingEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
+  if (!initialEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
     return false
   }
   const liveWorktreeKeys = await getLiveWorktreeKeys()
+  // Re-read metadata after listing so a worktree created during the scan is protected.
+  const referencingEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
+  if (!referencingEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
+    return false
+  }
   const stillClaimedByLiveWorktree = referencingEntries.some(({ worktreeId }) =>
     liveWorktreeKeys.has(worktreeIdentityKey(worktreeId))
   )
@@ -104,8 +109,8 @@ export async function reconcileOrphanedPrRemotesWithExec(
 }
 
 function hasRepoRemoteCreatedPushTarget(store: WorktreePushTargetStore, repoId: string): boolean {
-  // Partial test stores may omit getAllWorktreeMeta; treat them as having no fork remote provenance.
-  if (typeof store.getAllWorktreeMeta !== 'function') {
+  // Partial or null test stores may omit getAllWorktreeMeta; treat them as having no fork remote provenance.
+  if (typeof store?.getAllWorktreeMeta !== 'function') {
     return false
   }
   for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {

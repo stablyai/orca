@@ -51,6 +51,8 @@ import {
 } from '../../../workspaces/removal/worktree-removal-listing'
 import { removeRegisteredLocalWorktree } from '../removal/remove-registered-local-worktree'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import { RuntimeWorkspaceCatalogEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-catalog-events'
+import { RuntimeWorkspaceChangeEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-change-events'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
@@ -176,8 +178,7 @@ function rendererHarness() {
     runWorktreeChangeInvalidators(repo.id)
     rendererWindow.webContents.send('worktrees:changed')
   }
-  // Matches RuntimeWorkspaceCatalogEvents.publishWorktreeRemovalChange (notify-only, no Git invalidation).
-  const notifyRemovalChange = (): void => {
+  const sendWorktreesChanged = (): void => {
     rendererWindow.webContents.send('worktrees:changed')
   }
   // Desktop and runtime creates send their full notice at once and keep the repo settling for the rearm.
@@ -189,7 +190,7 @@ function rendererHarness() {
     gitCommon: join(repo.path, '.git'),
     notice,
     notifyChangedNow,
-    notifyRemovalChange,
+    sendWorktreesChanged,
     notifyCreated,
     settle,
     rendererLists
@@ -403,19 +404,22 @@ it('serves workspace-cleanup listings from the sidebar owner', async () => {
 })
 
 it('projects accepted background removal without rescanning Git and holds mid-remove watcher echoes', async () => {
-  const worktreePath = join(scratchDir, 'removable')
-  await git(['worktree', 'add', '-q', '-b', 'removable', worktreePath], repo.path)
-  const head = (
-    await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
-  ).stdout.trim()
+  await git(['worktree', 'add', '-q', '-b', 'removable', join(scratchDir, 'removable')], repo.path)
   const recordsDir = join(scratchDir, 'removal-records')
   await mkdir(recordsDir, { recursive: true })
   await loadWorktreeRemovalRecords(recordsDir)
 
-  const { gitCommon, notice, notifyRemovalChange, settle, rendererLists } = rendererHarness()
-  await listDetectedGitWorktrees(store, repo)
+  const { gitCommon, notice, sendWorktreesChanged, settle, rendererLists } = rendererHarness()
+  const initialScan = await listDetectedGitWorktrees(store, repo)
   markLocalWorktreeMetadataPruneStarted(repo.id)
-
+  // Use Git's listed worktree path so worktreeId matches across POSIX and Windows slash spellings.
+  const listedWorktree = initialScan.gitWorktrees.find(
+    (row) => row.branch === 'refs/heads/removable'
+  )
+  if (!listedWorktree) {
+    throw new Error('Expected removable worktree in initial listing')
+  }
+  const worktreePath = listedWorktree.path
   const worktreeId = `${repo.id}::${worktreePath}`
   let enteredGateFinish!: () => void
   const gateFinishEntered = new Promise<void>((resolve) => {
@@ -425,6 +429,27 @@ it('projects accepted background removal without rescanning Git and holds mid-re
   const gateFinishRelease = new Promise<void>((resolve) => {
     releaseGateFinish = resolve
   })
+
+  // Exercise real production publishWorktreeRemovalChange + notifyWorktreesChanged with a minimal window notifier adapter.
+  const removalPublisher = {
+    invalidateResolvedWorktreeCache: () => {},
+    emitClientEvent: () => {},
+    notifier: {
+      worktreesChanged: (
+        changedRepoId: string,
+        _renamed?: { oldWorktreeId: string; newWorktreeId: string },
+        options?: { invalidateGitScans?: boolean }
+      ) => {
+        if (options?.invalidateGitScans !== false) {
+          runWorktreeChangeInvalidators(changedRepoId)
+        }
+        sendWorktreesChanged()
+      }
+    },
+    notifyWorktreesChanged: RuntimeWorkspaceChangeEvents.prototype.notifyWorktreesChanged,
+    publishWorktreeRemovalChange:
+      RuntimeWorkspaceCatalogEvents.prototype.publishWorktreeRemovalChange
+  }
 
   let acceptanceCheck: Promise<void> | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context supplies only members read by removeRegisteredLocalWorktree.
@@ -447,11 +472,12 @@ it('projects accepted background removal without rescanning Git and holds mid-re
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
       releaseRemovedWorktreeHostSessions: () => {},
-      publishWorktreeRemovalChange: () => {
+      publishWorktreeRemovalChange: (changedRepoId: string) => {
+        const scansBeforePublish = worktreeListRuns.count
+        removalPublisher.publishWorktreeRemovalChange(changedRepoId)
         if (!acceptanceCheck) {
           // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
           const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
-          const scansAtAcceptance = worktreeListRuns.count
           acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
             const projected = projectPendingWorktreeRemovals(
               gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
@@ -463,10 +489,9 @@ it('projects accepted background removal without rescanning Git and holds mid-re
               removing: true,
               removalRecorded: true
             })
-            expect(worktreeListRuns.count).toBe(scansAtAcceptance)
+            expect(worktreeListRuns.count).toBe(scansBeforePublish)
           })
         }
-        notifyRemovalChange()
       }
     },
     options: {}
@@ -477,13 +502,7 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     { worktreeId, force: true },
     repo,
     repo.id,
-    {
-      path: worktreePath,
-      head,
-      branch: 'refs/heads/removable',
-      isBare: false,
-      isMainWorktree: false
-    },
+    listedWorktree,
     'local',
     undefined,
     {},
