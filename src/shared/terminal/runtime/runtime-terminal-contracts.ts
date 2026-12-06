@@ -201,13 +201,7 @@ export type RuntimeTerminalInteractiveWait = {
   since?: number
 }
 
-export type RuntimeTerminalShow = RuntimeTerminalSummary & {
-  paneRuntimeId: number
-  ptyId: string | null
-  rendererGraphEpoch: number
-  /** Null means evaluated with no wait; absent means not evaluated. */
-  agentWait?: RuntimeTerminalInteractiveWait | null
-}
+export type { RuntimeTerminalShow } from './terminal-show-contract'
 
 export type RuntimeTerminalState = 'running' | 'exited' | 'unknown'
 

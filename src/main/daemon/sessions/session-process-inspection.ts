@@ -1,3 +1,4 @@
+import { ManagedShellLifecycle } from '../../managed-shell-lifecycle'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ChildProcessVerdictRead,
@@ -11,6 +12,7 @@ import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-s
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 
 export abstract class SessionProcessInspection {
+  readonly shellLifecycle: ManagedShellLifecycle
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
   readonly launchNote = new SessionLaunchNote()
 
@@ -31,6 +33,10 @@ export abstract class SessionProcessInspection {
   abstract getAppliedSize(): { cols: number; rows: number } | null
 
   constructor(protected readonly subprocess: SubprocessHandle) {
+    this.shellLifecycle = new ManagedShellLifecycle(
+      subprocess.shellLifecycleBinding,
+      subprocess.shellLifecycleStatePath
+    )
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
@@ -118,6 +124,7 @@ export abstract class SessionProcessInspection {
 
   /** Every PTY write, queued startup commands included, ends the recorded idle prompt. */
   noteInputWritten(): void {
+    this.shellLifecycle.invalidateInput()
     this.recoveryBarrier.forgetIdlePromptOnInput()
     this._inputWrites += 1
     this.lastInputAt = this._lastActivityAt = Date.now()

@@ -1,5 +1,6 @@
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import type * as pty from 'node-pty'
+import type { ManagedShellLifecycle } from '../../managed-shell-lifecycle'
 import type { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 import type { IPtyProvider } from '../pty/provider-contract'
@@ -46,6 +47,7 @@ export const ptyLastRecognizedForeground = new Map<
 export const ptyTerminalHandle = new Map<string, string>()
 export const ptyWorktreeId = new Map<string, string>()
 export const ptyInitialCwd = new Map<string, string>()
+export const ptyShellLifecycles = new Map<string, ManagedShellLifecycle>()
 // Why: reattach carries current settings, not the live process's launch context; keep the first creator's WSL/native identity.
 export const ptyWslDistroById = new Map<string, string | null>()
 /** A WSL PTY's guest root shell, from its launch output; dies with this PTY. */
@@ -111,6 +113,7 @@ export function clearPtyState(id: string): void {
   disposePtyExitListener(id)
   ptyProcesses.delete(id)
   ptyIncarnations.delete(id)
+  ptyShellLifecycles.delete(id)
   ptyAgentSessionIds.delete(id)
   ptyShellPath.delete(id)
   ptyAgentForegroundContextPaths.delete(id)

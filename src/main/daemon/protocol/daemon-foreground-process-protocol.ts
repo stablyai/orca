@@ -20,6 +20,7 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
   payload: GetForegroundProcessRequest['payload'] & {
     foregroundOnly?: boolean
     expectedIncarnationId?: string
+    includeShellLifecycle?: boolean
     runningWorkSinceMs?: number
     /** Older daemons ignore this and return a full capture. */
     steadyState?: boolean
@@ -40,6 +41,7 @@ export function inspectProcessOptions(
   payload: InspectProcessRequest['payload']
 ): PtyProcessInspectionOptions {
   return {
+    ...(payload.includeShellLifecycle === true ? { includeShellLifecycle: true } : {}),
     ...(payload.foregroundOnly === true ? { foregroundOnly: true } : {}),
     ...(typeof payload.runningWorkSinceMs === 'number' &&
     Number.isSafeInteger(payload.runningWorkSinceMs)

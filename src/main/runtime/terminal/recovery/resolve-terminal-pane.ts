@@ -1,5 +1,5 @@
 import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
-import { OrcaRuntimeWithRestoredHandlePaneStart } from '../surface/restored-handle-pane-start'
+import { OrcaRuntimeWithShellLifecycleObservation } from '../../runtime-shell-lifecycle-observation'
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalResolvePane,
@@ -27,8 +27,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
-  protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
+export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithShellLifecycleObservation {
   abstract createTerminal(
     ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
   ): ReturnType<OrcaRuntimeWithCreateTerminal['createTerminal']>
@@ -107,7 +106,10 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     }
   }
 
-  async showTerminal(handle: string): Promise<RuntimeTerminalShow> {
+  async showTerminal(
+    handle: string,
+    opts: { includeShellLifecycle?: boolean } = {}
+  ): Promise<RuntimeTerminalShow> {
     // A slept agent shows as the idle agent in its pane, not as its stopped process.
     const pty = this.sleptAgentHandle(handle) ? null : this.getLivePtyForHandle(handle)
     if (pty) {
@@ -125,6 +127,9 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         paneRuntimeId: -1,
         ptyId: pty.pty.ptyId,
         rendererGraphEpoch: this.rendererGraphEpoch,
+        ...(opts.includeShellLifecycle
+          ? { shellLifecycle: await this.shellLifecycleForTerminal(handle, summary) }
+          : {}),
         ...(agentWait !== undefined ? { agentWait } : {})
       }
     }
@@ -147,6 +152,9 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       paneRuntimeId: leaf.paneRuntimeId,
       ptyId: leaf.ptyId,
       rendererGraphEpoch: this.rendererGraphEpoch,
+      ...(opts.includeShellLifecycle
+        ? { shellLifecycle: await this.shellLifecycleForTerminal(handle, summary) }
+        : {}),
       ...(agentWait !== undefined ? { agentWait } : {})
     }
   }

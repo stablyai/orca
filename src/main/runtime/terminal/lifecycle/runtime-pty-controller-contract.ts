@@ -174,6 +174,7 @@ export type RuntimePtyController = {
     options?: {
       expectedIncarnationId?: PtyIncarnationId
       scanChildProcesses?: boolean
+      includeShellLifecycle?: boolean
       foregroundOnly?: boolean
     }
   ): Promise<PtyProcessInspection>

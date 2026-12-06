@@ -15,6 +15,7 @@ import {
 import {
   TerminalAgentId,
   TerminalHandle,
+  TerminalShow,
   TerminalInspectProcess,
   TerminalListParams,
   TerminalRead,
@@ -123,9 +124,11 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.show',
     permission: 'workspace',
     share: 'not-shared',
-    params: TerminalHandle,
+    params: TerminalShow,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.showTerminal(params.terminal)
+      terminal: params.includeShellLifecycle
+        ? await runtime.showTerminal(params.terminal, { includeShellLifecycle: true })
+        : await runtime.showTerminal(params.terminal)
     })
   }),
   defineMethod({

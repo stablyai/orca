@@ -84,7 +84,7 @@ export class Session extends SessionProcessInspection {
       this.subprocess.onData((data) => {
         this.noteOutput()
         if (!this._disposed) {
-          this.shellReady.ingestSubprocessData(data)
+          this.shellReady.ingestSubprocessData(this.shellLifecycle.accept(data))
         }
       })
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
@@ -154,6 +154,7 @@ export class Session extends SessionProcessInspection {
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
+    this.shellLifecycle.invalidateInput()
     if (this._state !== 'exited' && !this._disposed && !this.shellReady.tryEnqueue(data)) {
       this.writeInput(data)
     }

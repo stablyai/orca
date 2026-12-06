@@ -106,18 +106,24 @@ export function resolvePtyForegroundMembers(
   }
 }
 
+export function hasAsyncPtyForegroundGroupReader(
+  proc: unknown
+): proc is { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    !!proc &&
+    typeof proc === 'object' &&
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
+
 export async function readPtyForegroundGroupLive(
   proc: unknown
 ): Promise<number | null | undefined> {
   if (isRetiredPtyMaster(proc)) {
     return null
   }
-  if (
-    proc &&
-    typeof proc === 'object' &&
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  ) {
+  if (hasAsyncPtyForegroundGroupReader(proc)) {
     try {
       const group: unknown = await proc.getForegroundProcessGroupAsync()
       return typeof group === 'number' && Number.isSafeInteger(group) && group > 0 ? group : null

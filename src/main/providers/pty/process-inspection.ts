@@ -16,6 +16,7 @@ type CompletionSensitivePtyProvider = IPtyProvider & {
 
 /** scanChildProcesses requests decision-time evidence; steady polls may rely on the next tick to correct stale reads. */
 export type PtyProcessInspectionOptions = {
+  includeShellLifecycle?: boolean
   foregroundOnly?: boolean
   expectedIncarnationId?: PtyIncarnationId
   scanChildProcesses?: boolean

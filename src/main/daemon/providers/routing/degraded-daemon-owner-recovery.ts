@@ -3,6 +3,10 @@ import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
+import {
+  inspectPtyProviderProcess,
+  type PtyProcessInspectionOptions
+} from '../../../providers/pty/process-inspection'
 
 export class DegradedDaemonOwnerRecovery {
   private readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
@@ -38,6 +42,22 @@ export class DegradedDaemonOwnerRecovery {
 
   getVerifiedRoute = (id: string): IPtyProvider | undefined =>
     this.attachResolver.getVerifiedRoute(id)
+
+  async inspectShellLifecycle(id: string, options: PtyProcessInspectionOptions) {
+    const owner = this.getVerifiedRoute(id)
+    if (!owner) {
+      throw new Error('terminal_gone')
+    }
+    const incarnation = this.attachResolver.getRouteIncarnation(id)
+    const result = await inspectPtyProviderProcess(owner, id, options)
+    if (
+      this.getVerifiedRoute(id) !== owner ||
+      this.attachResolver.getRouteIncarnation(id) !== incarnation
+    ) {
+      throw new Error('terminal_handle_stale')
+    }
+    return result
+  }
 
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)

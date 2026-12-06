@@ -1,3 +1,4 @@
+import { trackShellLifecycleStateLease } from '../../managed-shell-lifecycle-state-file'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -5,6 +6,7 @@ import type { RecognizedAgentProcess } from '../../../shared/agent-status/proces
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import {
+  hasAsyncPtyForegroundGroupReader,
   observePtyForeground,
   readPtyForegroundGroup,
   ptyForegroundGroupReader
@@ -24,15 +26,6 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
-
-function hasAsyncForegroundGroupReader(
-  proc: pty.IPty
-): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
-  return (
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  )
-}
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -55,6 +48,7 @@ export function createDaemonPtySubprocessHandle(args: {
   const nativeProc: DisposableNativePty = proc
   const physical = args.physicalOwner ?? createDaemonPtyPhysicalOwner(proc, args.shellPath)
   physical.observeExit()
+  const lifecycle = trackShellLifecycleStateLease(args.env, physical.completion)
   const events = new PtyPreListenerEvents()
   let dead = false
   // I/O failure is not exit evidence; keep termination and producer flow control available.
@@ -123,6 +117,7 @@ export function createDaemonPtySubprocessHandle(args: {
   const acceptExit = ({ exitCode, signal }: { exitCode: number; signal?: number }): void => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
+    void lifecycle.release()
     clearMasterRetiredTimer()
     foreground.markDead()
     // Neutralize kill before an async socket-close SIGHUP can target a recycled PID.
@@ -141,9 +136,10 @@ export function createDaemonPtySubprocessHandle(args: {
   const exitSubscription = physical.onExit(acceptExit)
 
   const slavePath = readPtySlavePath(proc)
+  lifecycle.claim()
   const readForegroundGroup = ptyForegroundGroupReader(proc)
   const readForegroundGroupAsync =
-    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+    process.platform !== 'win32' && hasAsyncPtyForegroundGroupReader(proc)
       ? () => proc.getForegroundProcessGroupAsync()
       : undefined
   const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
@@ -175,6 +171,8 @@ export function createDaemonPtySubprocessHandle(args: {
         }
       : {}),
     shellPath: args.shellPath,
+    shellLifecycleBinding: lifecycle.binding,
+    shellLifecycleStatePath: lifecycle.path,
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
