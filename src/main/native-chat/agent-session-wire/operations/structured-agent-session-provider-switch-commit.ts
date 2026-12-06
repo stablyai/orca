@@ -21,7 +21,6 @@ import { pickedSendTakenBack } from '../delivery/structured-agent-session-queued
 import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
-  ensureCommittedProviderSwitchDivider,
   hasConversationHistorySinceClear,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
@@ -189,9 +188,6 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
 ): Promise<boolean> {
   let record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
-  if (record && session && (await ensureCommittedProviderSwitchDivider(session.journal, record))) {
-    context.publish(sessionId, session.journal)
-  }
   if (!record?.pendingProviderSwitch || !session) {
     return false
   }
