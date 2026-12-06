@@ -73,28 +73,38 @@ export async function readWorkspaceRegistryFile(
   }
 }
 
+export type WorkspacesMigrationStateReadResult =
+  | { status: 'ok'; state: WorkspacesMigrationState }
+  | { status: 'transient-error' }
+
 export async function readWorkspacesMigrationState(
   path: string
-): Promise<WorkspacesMigrationState> {
+): Promise<WorkspacesMigrationStateReadResult> {
   if (!(await credentialFileExists(path))) {
-    return { complete: false, migratedIds: [] }
+    return { status: 'ok', state: { complete: false, migratedIds: [] } }
+  }
+  let raw: string
+  try {
+    raw = (await readFile(path, 'utf-8')).trim()
+  } catch (error) {
+    console.warn('[linear] unable to read workspaces migration marker:', error)
+    return { status: 'transient-error' }
   }
   try {
-    const raw = (await readFile(path, 'utf-8')).trim()
     if (raw === '1') {
-      return { complete: true, migratedIds: [] }
+      return { status: 'ok', state: { complete: true, migratedIds: [] } }
     }
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { complete: false, migratedIds: [] }
+      return { status: 'ok', state: { complete: false, migratedIds: [] } }
     }
     const obj = Object.fromEntries(Object.entries(parsed))
     const migratedIds = Array.isArray(obj.migratedIds)
       ? obj.migratedIds.filter((id): id is string => typeof id === 'string')
       : []
-    return { complete: obj.complete === true, migratedIds }
+    return { status: 'ok', state: { complete: obj.complete === true, migratedIds } }
   } catch {
-    return { complete: false, migratedIds: [] }
+    return { status: 'ok', state: { complete: false, migratedIds: [] } }
   }
 }
 

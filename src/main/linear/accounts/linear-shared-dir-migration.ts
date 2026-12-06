@@ -122,16 +122,18 @@ async function migrateFromLegacySharedDir(): Promise<boolean> {
     return true
   }
 
-  const workspacesState = await readWorkspacesMigrationState(workspacesMarkerPath)
-  let workspacesComplete = workspacesState.complete
-  if (!workspacesComplete) {
-    workspacesComplete = await migrateWorkspacesRegistry(
-      legacyWorkspacesPath,
-      legacyTokensDir,
-      targetWorkspaceFilePath,
-      workspacesMarkerPath,
-      workspacesState
-    )
+  const workspacesStateRead = await readWorkspacesMigrationState(workspacesMarkerPath)
+  let workspacesComplete = false
+  if (workspacesStateRead.status === 'ok') {
+    workspacesComplete = workspacesStateRead.state.complete
+      ? true
+      : await migrateWorkspacesRegistry(
+          legacyWorkspacesPath,
+          legacyTokensDir,
+          targetWorkspaceFilePath,
+          workspacesMarkerPath,
+          workspacesStateRead.state
+        )
   }
 
   let singleTokenComplete = await credentialFileExists(singleTokenMarkerPath)
