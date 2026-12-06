@@ -1,6 +1,7 @@
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getActiveWorkspaceReviewKey } from '../metadata/worktree-attachment-editing'
 import type {
@@ -154,29 +155,45 @@ export function getWorkspaceLinkedItemRows(
     .toReversed()
 }
 
-/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
-export function getUnstoredLiveReviewRow(
-  items: readonly WorkspaceAttachment[],
-  review: WorktreeCardPrDisplay | null | undefined
-): WorkspaceLinkedItemRow | null {
-  if (
-    !review?.url ||
-    review.provider === 'unsupported' ||
-    items.some((item) => matchWorkspaceReferenceReview(item, review))
-  ) {
+function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
+  if (!review.url || review.provider === 'unsupported') {
     return null
   }
-  const item: WorkspaceAttachment = {
+  return {
     provider: review.provider,
     type: review.provider === 'gitlab' ? 'mr' : 'pr',
     number: review.number,
     title: review.title,
     url: review.url
   }
+}
+
+/** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
+export function isStoredLinkForReview(
+  item: WorkspaceAttachment,
+  review: WorktreeCardPrDisplay
+): boolean {
+  if (matchWorkspaceReferenceReview(item, review)) {
+    return true
+  }
+  const live = liveReviewItem(review)
+  const identity = live ? getProvenWorkspaceReferenceIdentity(live) : undefined
+  return identity !== undefined && getProvenWorkspaceReferenceIdentity(item) === identity
+}
+
+/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
+export function getUnstoredLiveReviewRow(
+  items: readonly WorkspaceAttachment[],
+  review: WorktreeCardPrDisplay | null | undefined
+): WorkspaceLinkedItemRow | null {
+  const item = review ? liveReviewItem(review) : null
+  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review))) {
+    return null
+  }
   return {
     item,
     key: getWorkspaceAttachmentKey(item),
-    url: review.url,
+    url: item.url,
     detail: undefined,
     live: review,
     liveTask: null

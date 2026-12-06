@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -11,6 +12,11 @@ import type { HostedReviewInfo } from '../../../../../../shared/source-control/h
 import { getWorkspaceReferenceRequest } from '../review/workspace-reference-details'
 import { getWorktreeReviewCacheKeys } from '../review/worktree-card-pr-derivation'
 import WorktreeCard from './WorktreeCard'
+
+// The hover content loads lazily; a cold import must not count against the hover wait.
+beforeAll(async () => {
+  await import('../details/WorktreeCardHoverContent')
+})
 
 afterEach(() => {
   cleanup()
@@ -47,8 +53,10 @@ function review(number: number, url: string, state: HostedReviewInfo['state']): 
   }
 }
 
-it('keeps the live review in the title and the other stored review in the hover', async () => {
-  // The workspace kept its merged PR as a stored link; the branch now has a newer open PR.
+type CacheEntry = AppState['hostedReviewCache'][string]
+
+// The workspace kept its merged PR as a stored link; the branch's own lookup found another review.
+function renderCard(liveEntry: CacheEntry): HTMLElement {
   const stored = { provider: 'github' as const, type: 'pr' as const, number: 801, url: OLD_URL }
   const worktree = makeWorktree({
     id: `${REPO.id}::/repo/feature`,
@@ -72,37 +80,79 @@ it('keeps the live review in the title and the other stored review in the hover'
         fetchedAt: NOW,
         data: review(801, OLD_URL, 'merged')
       },
-      [hostedReviewCacheKey]: {
-        fetchedAt: NOW,
-        branchLookupGitHubPRNumber: 802,
-        data: review(802, LIVE_URL, 'open')
-      }
+      [hostedReviewCacheKey]: liveEntry
     }
   })
-
-  const { container } = render(
+  return render(
     <TooltipProvider>
       <WorktreeCard worktree={worktree} repo={REPO} isActive={false} nativeDragEnabled={false} />
     </TooltipProvider>
+  ).container
+}
+
+// The details hover opens after the pointer rests on the card's identity.
+// The hover intent ignores a move to the last seen position, so each open uses a new one.
+let pointerX = 0
+
+async function openHoverRows(container: HTMLElement, count: number): Promise<HTMLElement[]> {
+  pointerX += 7
+  const trigger = container.querySelector('[data-slot="hover-card-trigger"]')
+  expect(trigger).not.toBeNull()
+  fireEvent.pointerEnter(trigger!)
+  fireEvent.pointerMove(trigger!, {
+    clientX: pointerX,
+    clientY: 5,
+    pointerType: 'mouse',
+    buttons: 0
+  })
+  let rows: HTMLElement[] = []
+  await waitFor(
+    () => {
+      rows = [...document.body.querySelectorAll<HTMLElement>('[data-workspace-hover-reference]')]
+      expect(rows).toHaveLength(count)
+    },
+    // The hover opens after its rest delay; leave room for a busy test host.
+    { timeout: 15000 }
   )
+  return rows
+}
+
+async function findUnlinkItem(row: HTMLElement): Promise<HTMLElement> {
+  fireEvent.keyDown(within(row).getByRole('button', { name: 'More PR actions' }), { key: 'Enter' })
+  return screen.findByRole('menuitem', { name: /^Unlink PR from workspace/ })
+}
+
+const hrefsIn = (row: HTMLElement): (string | null)[] =>
+  [...row.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+
+it('keeps the live review in the title and the other stored review in the hover', async () => {
+  const container = renderCard({
+    fetchedAt: NOW,
+    branchLookupGitHubPRNumber: 802,
+    data: review(802, LIVE_URL, 'open')
+  })
 
   const titleLink = container.querySelector<HTMLAnchorElement>('[data-worktree-title-pr-slot] a')
   expect(titleLink?.getAttribute('href')).toBe(LIVE_URL)
 
-  // The details hover opens after the pointer rests on the card's identity.
-  const trigger = container.querySelector('[data-slot="hover-card-trigger"]')
-  expect(trigger).not.toBeNull()
-  fireEvent.pointerEnter(trigger!)
-  fireEvent.pointerMove(trigger!, { clientX: 5, clientY: 5, pointerType: 'mouse', buttons: 0 })
-  await waitFor(
-    () => {
-      const hover = document.body.querySelector('[data-workspace-hover-linked-items]')
-      const hrefs = [...(hover?.querySelectorAll('a[href]') ?? [])].map((a) =>
-        a.getAttribute('href')
-      )
-      expect(hrefs).toContain(OLD_URL)
-      expect(hrefs).toContain(LIVE_URL)
-    },
-    { timeout: 15000 }
-  )
+  const [liveRow, storedRow] = await openHoverRows(container, 2)
+  expect(hrefsIn(liveRow)).toContain(LIVE_URL)
+  expect(hrefsIn(storedRow)).toContain(OLD_URL)
+  // A GitHub live review can still be hidden from the card by unlinking it.
+  expect(await findUnlinkItem(liveRow)).toBeTruthy()
+})
+
+it('offers no unlink on a live review row that has no stored link to drop', async () => {
+  const bitbucketUrl = 'https://bitbucket.org/example/sample/pull-requests/55'
+  const container = renderCard({
+    fetchedAt: NOW,
+    data: { ...review(55, bitbucketUrl, 'open'), provider: 'bitbucket' }
+  })
+
+  const [liveRow, storedRow] = await openHoverRows(container, 2)
+  expect(hrefsIn(liveRow)).toContain(bitbucketUrl)
+  // Bitbucket rows have no Open in Orca, so without Unlink the live row has no menu at all.
+  expect(within(liveRow).queryByRole('button', { name: 'More PR actions' })).toBeNull()
+  // The stored link keeps its own removal.
+  expect(await findUnlinkItem(storedRow)).toBeTruthy()
 })

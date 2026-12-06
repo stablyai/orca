@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { referenceAttachment, referenceReview } from './workspace-reference-fixtures.test-support'
 import { getWorktreeCardTitleReview } from './worktree-card-title-review'
+import { getUnstoredLiveReviewRow } from './workspace-hover-attachments'
 
 const oldLink = referenceAttachment(7)
 const oldMerged = referenceReview(7, { state: 'merged' })
@@ -36,6 +37,16 @@ describe('getWorktreeCardTitleReview', () => {
   it('treats a same-number review from another repository as a different review', () => {
     const elsewhere = referenceReview(7, { url: 'https://github.com/acme/other/pull/7' })
     expect(getWorktreeCardTitleReview([oldLink], details, elsewhere)).toBe(elsewhere)
+    expect(getUnstoredLiveReviewRow([oldLink], elsewhere)?.live).toBe(elsewhere)
+  })
+
+  it('treats a stored link that differs only in URL casing as the same review', () => {
+    const recased = referenceReview(7, {
+      state: 'merged',
+      url: 'https://github.com/Acme/Orca/pull/7'
+    })
+    expect(getWorktreeCardTitleReview([oldLink], details, recased)).toBe(oldMerged)
+    expect(getUnstoredLiveReviewRow([oldLink], recased)).toBeNull()
   })
 
   it('leaves several stored links to the stack', () => {
