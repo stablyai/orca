@@ -1,8 +1,4 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import type { WslHostDistro } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -27,10 +23,8 @@ vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => ({
 
 const { registerWslHost } = await import('./wsl-host-registration')
 
-const dirs: string[] = []
 afterEach(() => {
   sharing.refuse = false
-  return removeTempDirs(dirs)
 })
 
 type Harness = {
@@ -40,8 +34,6 @@ type Harness = {
 }
 
 function harness(state: WslHostDistro['state'], options: { startFails?: boolean } = {}): Harness {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-host-registration-'))
-  dirs.push(dir)
   const calls: string[] = []
   const progress: WslOrcadConnectionStatus[] = []
   const unused = async (): Promise<never> => {
@@ -76,7 +68,8 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
     dispose: async () => {}
   }
   const deps: WslHostServiceDependencies = {
-    userDataPath: () => dir,
+    // Never read: the lookup is faked and the connect ends the Add before anything is saved.
+    userDataPath: () => '/nonexistent/orca-user-data',
     isEnabled: () => true,
     hasServerFiles: () => true,
     publish: () => {},
