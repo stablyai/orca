@@ -6,7 +6,7 @@
   "name": "Left Navigation Example",
   "version": "1.0.0",
   "description": "A minimal panel that opens a main page from Orca's left navigation.",
-  "engines": { "orca": ">=1.4.246" },
+  "engines": { "orca": ">=1.4.292" },
   "pluginApi": 1,
   "contributes": {
     "panels": [

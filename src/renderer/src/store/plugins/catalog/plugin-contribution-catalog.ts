@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
+import { registerPluginPageRouteLiveness } from './plugin-page-route-liveness'
 import type {
   PluginHostListEntry,
   PluginHostPanel
@@ -254,6 +255,13 @@ export function collectLeftNavigationPluginPanels(
 ): ActivePluginPanel[] {
   return collectActivePluginPanels(plugins).filter((panel) => panel.placement === 'left-navigation')
 }
+
+// The navigation history asks this for Back/Forward; see plugin-page-route-liveness.
+registerPluginPageRouteLiveness((tabKey) =>
+  collectLeftNavigationPluginPanels(usePluginPanelsStore.getState().plugins).some(
+    (panel) => panel.tabKey === tabKey
+  )
+)
 
 /** Installed keys normalize persisted routes: remove uninstalled panels, retain merely disabled ones. */
 export function collectInstalledPluginTabKeys(

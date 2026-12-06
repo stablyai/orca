@@ -10,10 +10,7 @@ import {
   selectWorktreesByRepo
 } from '../../workspaces/catalog/workspace-record-fields'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
-import {
-  collectLeftNavigationPluginPanels,
-  usePluginPanelsStore
-} from '../../plugins/catalog/plugin-contribution-catalog'
+import { isPluginPageRouteLive } from '../../plugins/catalog/plugin-page-route-liveness'
 
 import type {
   WorktreeNavHistoryEntry,
@@ -118,12 +115,7 @@ export function isLiveEntry(
   state: WorkspaceCatalog & Partial<Pick<AppState, 'settings'>>
 ): boolean {
   if (typeof entry === 'string' && isPluginPanelTabKey(entry)) {
-    return (
-      state.settings?.pluginSystemEnabled === true &&
-      collectLeftNavigationPluginPanels(usePluginPanelsStore.getState().plugins).some(
-        (panel) => panel.tabKey === entry
-      )
-    )
+    return state.settings?.pluginSystemEnabled === true && isPluginPageRouteLive(entry)
   }
   if (isViewEntry(entry)) {
     return true

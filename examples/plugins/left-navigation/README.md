@@ -4,7 +4,7 @@ This plugin adds **MRs** beside Orca's built-in page navigation and opens a main
 
 ## Run it
 
-1. Use a build containing the left-navigation panel change. Released Orca 1.4.245 does not support it. The manifest declares `>=1.4.246`; maintainers should align that floor with the release containing this API.
+1. Use a build containing the left-navigation panel change. Released Orca 1.4.291 does not support it. The manifest declares `>=1.4.292`, the first release planned to read the field; maintainers should align that floor with the release containing this API.
 2. In Orca's plugin settings, enable the plugin system and add this directory as a development plugin. Review and approve the plugin. It requests no capabilities and has no worker.
 3. Click **MRs** in the left navigation. It opens in the main content area and is absent from the right-sidebar activity bar. Click **Check interaction** to verify the frame is interactive.
 4. Switch to another page or workspace, then return to **MRs**. Disable the plugin while its page is selected and verify the contributed entry and iframe disappear.
