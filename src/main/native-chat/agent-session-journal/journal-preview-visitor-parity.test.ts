@@ -18,8 +18,11 @@ import {
 } from '../../claude/transcripts/claude-transcript-journal-rows'
 import { structuredAgentSessionCommandWasStopped } from '../agent-session-wire/operations/structured-agent-session-command-turn'
 import { savedRunningCodexRows } from '../../codex/structured/threads/codex-kept-turn-ordinals'
+import { readAntigravityJournalView } from '../../antigravity/antigravity-transcript-journal-view'
+import { planAntigravityReconcileBatches } from '../../antigravity/antigravity-transcript-reconcile-plan'
 import type { JournalSqlReads } from './journal-sql-reads'
 import {
+  PREVIEW_PREFIX,
   insertPreviewRow,
   previewHistoryJournal,
   previewJournalDatabase,
@@ -294,4 +297,118 @@ it('keeps a kept chat finding a running command by its whole input', async () =>
   const db = adversarialJournal()
   const saved = await savedRunningCodexRows(previewJournalReads(db), THREAD)
   expect(saved.commands).toEqual([[THREAD, 'item-1', orcaKey('codex-item:thread-1:item-1')]])
+})
+
+const legacy = (recordId: string) =>
+  key({ provider: 'legacy', agent: 'antigravity', sessionId: 'chat', recordId })
+
+/** An Antigravity chat of two turns whose rewound one ends in a tailed stream and large status rows. */
+function antigravityRewindJournal(): Database.Database {
+  const db = previewJournalDatabase()
+  databases.push(db)
+  sequence = 0
+  const provider = 'agy-conv-1'
+  for (const [index, send] of ['send-1', 'send-2'].entries()) {
+    const turnId = legacy(`turn-lifecycle:p:${provider}:prompt:${send}`)
+    row(db, orcaKey(send), {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: `prompt ${index}` }]
+    })
+    row(db, turnId, {
+      kind: 'turn',
+      turnId: `p:${provider}:prompt:${send}`,
+      state: 'completed',
+      outcome: 'success',
+      userItemId: orcaKey(send)
+    })
+    row(
+      db,
+      legacy(`item:p:${provider}:reply:${send}`),
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: BIG }] },
+      { turnScope: { kind: 'turn', turnItemId: turnId } }
+    )
+  }
+  row(db, legacy(`item:p:${provider}:stream:notes`), {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'Streaming notes.' }]
+  })
+  // An appended tail outlives the stored payload's revision until the stream folds it.
+  db.prepare(`INSERT INTO journal_text_tail(session_id,epoch,item_id,seq,text,saved_chars,
+      folded_chars,saved_hash,skeleton) VALUES(?,?,?,2,' More.',0,0,'','')`).run(
+    ...PREVIEW_PREFIX,
+    legacy(`item:p:${provider}:stream:notes`)
+  )
+  row(db, legacy('status:catch-up'), {
+    kind: 'status',
+    text: BIG,
+    presentation: 'history-catch-up'
+  })
+  row(db, legacy('status:clear'), {
+    kind: 'status',
+    text: BIG,
+    contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 1 }
+  })
+  return db
+}
+
+async function antigravityRewindPlan(reads: JournalSqlReads, baselineReads: JournalSqlReads) {
+  const signal = new AbortController().signal
+  const baseline = await readAntigravityJournalView({
+    sessionId: 'chat',
+    providerSessionId: 'agy-conv-1',
+    hasPriorConversation: false,
+    history: previewHistoryJournal(baselineReads),
+    signal
+  })
+  expect(baseline.journalTurns).toHaveLength(2)
+  const planned = await planAntigravityReconcileBatches({
+    sessionId: 'chat',
+    providerSessionId: 'agy-conv-1',
+    isFullTranscript: true,
+    baseline,
+    transcriptTurns: [],
+    matchedPrefix: 1,
+    history: previewHistoryJournal(reads),
+    signal,
+    check: () => {}
+  })
+  if (planned.kind !== 'plans') {
+    throw new Error(`reconcile planned a ${planned.reason} cooldown`)
+  }
+  return planned.plans
+}
+
+it('plans an Antigravity rewind from previews exactly as from whole items', async () => {
+  const db = antigravityRewindJournal()
+  const shortened = new Set<string>()
+  const reads = previewJournalReads(db, (reply) => {
+    if (reply.kind === 'items-by-kind') {
+      for (const item of reply.items) {
+        if (item.shortened) {
+          shortened.add(item.itemId)
+        }
+      }
+    }
+  })
+  const whole = wholeItemReads(reads)
+  const previews = await antigravityRewindPlan(reads, whole)
+  expect([...shortened]).toEqual(
+    expect.arrayContaining([
+      legacy('status:catch-up'),
+      legacy('status:clear'),
+      legacy('item:p:agy-conv-1:reply:send-2')
+    ])
+  )
+  expect(await antigravityRewindPlan(whole, whole)).toEqual(previews)
+
+  // The rewound turn and its stream go at the stream's whole revision; protected rows stay.
+  const expected = previews.flatMap((plan) => plan.expectedItems ?? [])
+  expect(expected.map(({ canonicalItemId, revision }) => [canonicalItemId, revision])).toEqual([
+    [legacy('item:p:agy-conv-1:stream:notes'), 2],
+    [legacy('item:p:agy-conv-1:reply:send-2'), 1],
+    [legacy('turn-lifecycle:p:agy-conv-1:prompt:send-2'), 1],
+    [orcaKey('send-2'), 1]
+  ])
 })

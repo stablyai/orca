@@ -543,3 +543,55 @@ it('ignores replayed tools from a completed turn and stops watching on task rese
   await vi.advanceTimersByTimeAsync(20 * MINUTE)
   expect(lookup).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['a small', 1024],
+  ['an oversized', 100 * 1024]
+])('keeps %s seeded Codex wait quiet while its helper makes progress', async (_size, bytes) => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  })
+  const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
+  const context = { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  const turn = await journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 0 },
+    { kind: 'turn', turnId: 'turn-1', state: 'running' },
+    context
+  )
+  const wait = codexCollabAgentToolCallBody({
+    type: 'collabAgentToolCall',
+    id: 'wait',
+    tool: 'wait',
+    status: 'inProgress',
+    prompt: 'p'.repeat(bytes),
+    receiverThreadIds: ['helper']
+  })
+  expect(wait).toMatchObject({ name: 'wait_agent', state: 'running' })
+  expect(Buffer.byteLength(JSON.stringify(wait)) > 98_304).toBe(bytes > 98_304)
+  await journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 1 },
+    wait!,
+    { ...context, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
+  )
+  setStructuredAgentSessionHost(rig.host)
+  const visit = vi.spyOn(journal.reads, 'visitItems')
+  const read = vi.spyOn(journal.reads, 'item')
+  const worker = chatWorker(true)
+  await vi.waitFor(() => expect(visit).toHaveBeenCalled())
+  await visit.mock.results[0]?.value
+  await Promise.all(read.mock.results.map((result) => result.value))
+
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  await journal.appendItem(
+    { provider: 'codex', threadId: 'helper', turnId: 'helper-turn', ordinal: 1 },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'progress' }] },
+    { ...context, agentId: 'helper' }
+  )
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
+})

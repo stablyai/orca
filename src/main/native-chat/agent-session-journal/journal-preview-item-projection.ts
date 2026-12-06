@@ -171,7 +171,15 @@ function skeletonBody(body: JournalPreviewBody): JournalPreviewBody {
         ...(body.presentation === undefined
           ? {}
           : { presentation: clampUtf8TextPrefix(body.presentation, 64) }),
-        ...(body.contextClear === undefined ? {} : { contextClear: body.contextClear }),
+        ...(body.contextClear === undefined
+          ? {}
+          : {
+              contextClear: {
+                operationId: body.contextClear.operationId,
+                afterFence: body.contextClear.afterFence,
+                clearedAt: body.contextClear.clearedAt
+              }
+            }),
         ...(body.turnLifecycle ? { turnLifecycle: skeletonTurn(body.turnLifecycle) } : {})
       }
     case 'turn':

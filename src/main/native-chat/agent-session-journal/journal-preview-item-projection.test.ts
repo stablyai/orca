@@ -323,6 +323,26 @@ it('cuts a long tool name on whole characters, and a lone surrogate as U+FFFD by
   expect(Buffer.byteLength(lone.name, 'utf8')).toBe(63)
 })
 
+it('cuts a long status presentation to 64 bytes and keeps only the context clear fields', () => {
+  const presentation = '一'.repeat(40)
+  const contextClear = { operationId: 'clear-1', afterFence: 3, clearedAt: 4 }
+  const original = item({ kind: 'status', text: 't'.repeat(MiB), presentation, contextClear })
+  // A newer host's context clear can carry fields this build does not know.
+  const json = JSON.stringify(original).replace(
+    '"clearedAt":4}',
+    `"clearedAt":4,"future":"${'f'.repeat(MiB)}"}`
+  )
+  expect(json).toContain('"future"')
+  const { item: preview } = projectJournalPreviewRow(json)
+  if (preview.body.kind !== 'status') {
+    throw new Error('expected a status row')
+  }
+  expect(preview.shortened).toBe(true)
+  expect(preview.body.presentation).toBe('一'.repeat(21))
+  expect(Buffer.byteLength(preview.body.presentation!, 'utf8')).toBeLessThanOrEqual(64)
+  expect(preview.body.contextClear).toStrictEqual(contextClear)
+})
+
 it('refuses an Orca card row, which has no preview', () => {
   for (const kind of ['bot-item-note', 'automation-saved']) {
     const card = JSON.stringify({ ...smallTurn, body: { kind } })
