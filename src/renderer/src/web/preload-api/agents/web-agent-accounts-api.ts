@@ -70,6 +70,25 @@ export function createDeepSeekCredentialsApi(): PreloadApi['deepseekCredentials'
   }
 }
 
+export function createQwenTokenPlanCredentialsApi(): PreloadApi['qwenTokenPlanCredentials'] {
+  const status = {
+    detailsUnavailable: true,
+    cookieConfigured: false,
+    cookieProtection: null
+  }
+  const unsupported = () =>
+    Promise.reject(
+      new Error(
+        'QwenCloud Cookie headers can only be changed in the desktop app on the computer running Orca.'
+      )
+    )
+  return {
+    getStatus: () => Promise.resolve(status),
+    saveCookie: unsupported,
+    clearCookie: unsupported
+  }
+}
+
 export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['cursorAccounts']> {
   // Cursor auth is host-owned and unreadable here; claiming signed-out would contradict the host-provided usage meter.
   return {

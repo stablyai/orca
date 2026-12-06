@@ -34,7 +34,8 @@ function recordStatusBarToggleInteraction(
     id === 'cursor' ||
     id === 'zcode' ||
     id === 'muse' ||
-    id === 'deepseek'
+    id === 'deepseek' ||
+    id === 'qwen-token-plan'
   ) {
     recordFeatureInteraction('usage-tracking')
   }

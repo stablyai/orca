@@ -1,6 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
-import { RateLimitServiceProviderCycles } from './service-provider-cycles'
+import { RateLimitServiceQwenTokenPlanCycle } from './service-qwen-token-plan-cycle'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
 import { applyOpenCodeGoApiKeyErrorFallback } from './service-full-cycle-fetchers'
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
@@ -20,7 +20,7 @@ function hasKnownProvenanceChange(
 }
 
 /** Dedicated single-provider explicit refreshes (used by Settings > Accounts) that bypass hidden-surface gating when forced. */
-export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitServiceProviderCycles {
+export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitServiceQwenTokenPlanCycle {
   protected async runFetchCursorOnlyCycle(
     signal: AbortSignal,
     options?: { force?: boolean }

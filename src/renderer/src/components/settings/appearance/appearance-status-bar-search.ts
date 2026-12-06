@@ -10,6 +10,7 @@ import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-co
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
 import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
+import { getQwenTokenPlanStatusBarToggleSearchEntry } from './appearance-status-bar-qwen-token-plan-toggle-search'
 import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
 
 export const getStatusBarToggles = createLocalizedCatalog(
@@ -178,6 +179,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
     getDeepSeekStatusBarToggleSearchEntry(),
+    getQwenTokenPlanStatusBarToggleSearchEntry(),
     {
       id: 'ssh',
       title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),

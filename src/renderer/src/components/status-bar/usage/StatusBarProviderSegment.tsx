@@ -159,6 +159,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'S'
     case 'deepseek':
       return 'D'
+    case 'qwen-token-plan':
+      return 'Q'
     case 'codex':
       return 'X'
   }

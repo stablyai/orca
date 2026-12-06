@@ -20,6 +20,7 @@ import {
   type ClaudeOAuthUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type QwenTokenPlanRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
   DEFAULT_POLL_MS
 } from './service-types'
@@ -46,7 +47,8 @@ export abstract class RateLimitServiceState {
     copilot: null,
     zcode: null,
     muse: null,
-    deepseek: null
+    deepseek: null,
+    qwenTokenPlan: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -70,7 +72,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'qwen-token-plan': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -86,7 +89,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'qwen-token-plan': 0
   }
   protected mainWindow: BrowserWindow | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
@@ -102,6 +106,7 @@ export abstract class RateLimitServiceState {
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
+  protected qwenTokenPlanOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
@@ -135,6 +140,7 @@ export abstract class RateLimitServiceState {
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
   protected deepseekFetchGeneration = 0
+  protected qwenTokenPlanFetchGeneration = 0
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
@@ -142,6 +148,7 @@ export abstract class RateLimitServiceState {
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
   protected lastDeepSeekConfigHash = ''
+  protected lastQwenTokenPlanConfigHash = ''
   protected codexHomePathResolver: CodexHomePathResolver | null = null
   protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
     runtime: 'host',
@@ -165,6 +172,9 @@ export abstract class RateLimitServiceState {
   protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
   protected deepSeekConfigResolver:
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
+    | null = null
+  protected qwenTokenPlanConfigResolver:
+    | (() => QwenTokenPlanRateLimitConfig | Promise<QwenTokenPlanRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()

@@ -128,7 +128,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return true
   }
 
-  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
+  protected async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
     await fetch
     return this.getState()
   }

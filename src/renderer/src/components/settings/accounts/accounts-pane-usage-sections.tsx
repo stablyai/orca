@@ -7,11 +7,14 @@ import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
+  getAccountsQwenTokenPlanRowSearchEntries,
+  getAccountsQwenTokenPlanSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
+import { QwenTokenPlanAccountsSection } from './usage/QwenTokenPlanAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
@@ -72,6 +75,15 @@ export function renderAccountsUsageSections(options: {
         key={`deepseek:${accountOwnerKey}`}
         host={usageCredentialHost}
         deepseekRateLimits={deepSeekRateLimits}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsQwenTokenPlanSearchEntries(),
+      ...getAccountsQwenTokenPlanRowSearchEntries()
+    ]) ? (
+      <QwenTokenPlanAccountsSection
+        key={`qwen-token-plan:${accountOwnerKey}`}
+        host={usageCredentialHost}
       />
     ) : null
   ]

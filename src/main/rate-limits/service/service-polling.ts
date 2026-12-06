@@ -1,5 +1,4 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
@@ -84,7 +83,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       copilot: this.state.copilot,
       zcode: this.state.zcode,
       muse: this.state.muse,
-      deepseek: this.state.deepseek
+      deepseek: this.state.deepseek,
+      'qwen-token-plan': this.state.qwenTokenPlan
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
@@ -321,16 +321,5 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     const plan = this.getActiveWindowRefreshPlan(Date.now())
     await this.runActiveWindowRefreshPlan(plan)
-  }
-
-  invalidateDeepSeekCredentialState(): void {
-    this.providerUsageGate.clearSuspendedReading('deepseek')
-    this.deepseekFetchGeneration += 1
-    this.updateState({
-      ...this.state,
-      deepseek: this.isProviderUsageEnabled('deepseek')
-        ? this.withFetchingStatus(null, 'deepseek')
-        : providerDisabledUsageSnapshot('deepseek')
-    })
   }
 }

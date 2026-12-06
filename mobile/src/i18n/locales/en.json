@@ -8806,6 +8806,10 @@
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
+            },
+            "qwenTokenPlan": {
+              "expired": "QwenCloud session expired. Sign in at home.qwencloud.com and paste a fresh Cookie header.",
+              "requestFailed": "QwenCloud Token Plan request failed"
             }
           },
           "StatusBar": {

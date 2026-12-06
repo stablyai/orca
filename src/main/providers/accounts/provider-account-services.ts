@@ -220,6 +220,11 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
+  rateLimits.setQwenTokenPlanConfigResolver(async () => {
+    const { readQwenTokenPlanCookie } =
+      await import('../../qwen-token-plan/qwen-token-plan-cookie-store')
+    return { cookie: (await readQwenTokenPlanCookie()) ?? '', site: 'intl' }
+  })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.

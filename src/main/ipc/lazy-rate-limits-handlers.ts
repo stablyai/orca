@@ -18,6 +18,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshOpenCodeGo',
   'rateLimits:refreshZcode',
   'rateLimits:refreshDeepSeek',
+  'rateLimits:refreshQwenTokenPlan',
   'rateLimits:refreshAntigravity',
   'rateLimits:readUsageForRuntimeTarget',
   'rateLimits:readAntigravityUsageForTarget'

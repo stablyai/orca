@@ -3,6 +3,7 @@ import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
+import { hasQwenTokenPlanCookie } from '../../qwen-token-plan/qwen-token-plan-cookie-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
@@ -105,6 +106,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     await this.fetchDeepSeekOnly({ force: true })
     return this.getState()
   }
+
+  refreshQwenTokenPlan = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchQwenTokenPlanOnly({ force: true }))
 
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
@@ -287,12 +291,14 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,
       zcodePlanApiKeyConfigured,
-      deepseekApiKeyConfigured
+      deepseekApiKeyConfigured,
+      qwenTokenPlanCookieConfigured
     ] = await Promise.all([
       hasMiniMaxSessionCookie(),
       hasMiniMaxApiKey(),
       hasZcodePlanApiKey(),
-      hasDeepSeekApiKey()
+      hasDeepSeekApiKey(),
+      hasQwenTokenPlanCookie()
     ])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
@@ -305,6 +311,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         minimaxApiKeyConfigured,
         zcodePlanApiKeyConfigured,
         deepseekApiKeyConfigured,
+        qwenTokenPlanCookieConfigured,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,

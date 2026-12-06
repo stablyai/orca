@@ -20,6 +20,8 @@ export type UsageProviderSettings = Pick<
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
+  // Main reports Cookie presence because the renderer cannot read the sealed header.
+  qwenTokenPlanCookieConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -36,6 +38,7 @@ type UsageProviderSnapshots = {
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
+  qwenTokenPlan?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -73,7 +76,8 @@ export function hasUsageProviderSettings(
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
-    settings?.deepseekApiKeyConfigured === true
+    settings?.deepseekApiKeyConfigured === true ||
+    settings?.qwenTokenPlanCookieConfigured === true
   )
 }
 
@@ -116,6 +120,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
+  }
+  if (providerId === 'qwen-token-plan') {
+    return settings.qwenTokenPlanCookieConfigured === true
   }
   return false
 }
@@ -168,13 +175,24 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
-    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
+    (providers.copilot !== undefined &&
+      providers.copilot !== null &&
+      isProviderSnapshotPending(providers.copilot)) ||
     (providers.antigravity !== undefined &&
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
-    (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
+    (providers.zcode !== undefined &&
+      providers.zcode !== null &&
+      isProviderSnapshotPending(providers.zcode)) ||
+    (providers.muse !== undefined &&
+      providers.muse !== null &&
+      isProviderSnapshotPending(providers.muse)) ||
+    (providers.deepseek !== undefined &&
+      providers.deepseek !== null &&
+      isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.qwenTokenPlan !== undefined &&
+      providers.qwenTokenPlan !== null &&
+      isProviderSnapshotPending(providers.qwenTokenPlan))
   ) {
     return false
   }
@@ -192,7 +210,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
-    !isProviderConfigured(providers.deepseek)
+    !isProviderConfigured(providers.deepseek) &&
+    !isProviderConfigured(providers.qwenTokenPlan)
   )
 }
 
@@ -209,6 +228,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
-    providers.deepseek
+    providers.deepseek,
+    providers.qwenTokenPlan
   ].some((provider) => provider?.status === 'fetching')
 }

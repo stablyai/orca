@@ -16,6 +16,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'zcode',
     'muse',
     'deepseek',
+    'qwen-token-plan',
     'ssh',
     'resource-usage',
     'ports',
@@ -40,7 +41,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
-        deepseek: z.string().optional()
+        deepseek: z.string().optional(),
+        'qwen-token-plan': z.string().optional()
       })
       .optional()
   })
@@ -62,6 +64,7 @@ export const ClientUiStatusBarFields = {
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
+  _qwenTokenPlanStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
