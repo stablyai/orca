@@ -19,6 +19,7 @@ import type {
 } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
 import { getWorkspaceRowKindFacts } from '../../worktree/visibility/workspace-kinds'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import { openEnum } from '../../validation/zod-salvage'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../workspace/status/workspace-statuses'
 import { SMART_TIERS } from '../sorting/sort-stamps'
@@ -46,6 +47,7 @@ const PairedServerWorkspaceRowSchema = lazyZodSchema(() =>
     .extend(
       // Server-owned sorting/filter/lineage facts; older desktops omit them. Lineage is the checked edge, not the raw record.
       WorkspaceRowSchema.pick({
+        hiddenAt: true,
         isMainWorktree: true,
         removing: true,
         removalRecorded: true,
@@ -134,6 +136,7 @@ export function pairedServerRowOfWorktree(
     branch: worktree.branch,
     displayName: worktree.displayName,
     isArchived: worktree.isArchived,
+    ...(isWorktreeHidden(worktree) ? { hiddenAt: worktree.hiddenAt } : {}),
     ...(worktree.removing ? { removing: true } : {}),
     ...(worktree.removalRecorded ? { removalRecorded: true } : {}),
     ...(worktree.removalError ? { removalError: worktree.removalError } : {}),

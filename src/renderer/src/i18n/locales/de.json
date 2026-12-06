@@ -288,6 +288,20 @@
       "keywordShow": "Anzeigen",
       "keywordUnhide": "Wieder einblenden"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Aus der Seitenleiste ausblenden",
+      "hidden": "{{name}} ausgeblendet",
+      "hiddenDescription": "Die zugehörigen Terminals und Agenten laufen weiter. Unter „Ausgeblendete Arbeitsbereiche“ unterhalb der Liste lässt er sich wieder anzeigen.",
+      "undo": "Rückgängig machen",
+      "hideFailed": "{{name}} konnte nicht ausgeblendet werden.",
+      "showFailed": "{{name}} konnte nicht wieder angezeigt werden.",
+      "undoGone": "{{name}} wurde aus Orca entfernt.",
+      "sectionTitle": "Ausgeblendete Arbeitsbereiche ({{count}})",
+      "listLabel": "Ausgeblendete Arbeitsbereiche",
+      "show": "Anzeigen",
+      "showAriaLabel": "{{name}} in der Seitenleiste anzeigen",
+      "selectionName": "Ausgewählte Arbeitsbereiche ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "Wartet auf dich",
       "failedLabel": "Letzter Durchgang fehlgeschlagen",

@@ -18,6 +18,7 @@ import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
+import HiddenWorktreesSection from './hidden-worktrees/HiddenWorktreesSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -296,6 +297,7 @@ function Sidebar({
             />
           </SidebarProjectsListSlot>
           {projectsCollapsed ? null : <WslMovedProjectsSection />}
+          {projectsCollapsed ? null : <HiddenWorktreesSection />}
           {projectsCollapsed ? null : <HiddenProjectsSection />}
         </>
       )}

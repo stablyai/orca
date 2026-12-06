@@ -24703,6 +24703,20 @@
       "keywordShow": "표시",
       "keywordUnhide": "숨김 해제"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "사이드바에서 숨기기",
+      "hidden": "{{name}} 숨김",
+      "hiddenDescription": "터미널과 에이전트는 계속 실행됩니다. 목록 아래의 숨긴 워크스페이스에서 다시 표시할 수 있습니다.",
+      "undo": "실행 취소",
+      "hideFailed": "{{name}}을(를) 숨기지 못했습니다.",
+      "showFailed": "{{name}}을(를) 다시 표시하지 못했습니다.",
+      "undoGone": "{{name}}이(가) Orca에서 제거되었습니다.",
+      "sectionTitle": "숨긴 워크스페이스 ({{count}}개)",
+      "listLabel": "숨긴 워크스페이스",
+      "show": "표시",
+      "showAriaLabel": "사이드바에 {{name}} 표시",
+      "selectionName": "선택한 워크스페이스 ({{count}}개)"
+    },
     "cardSlot": {
       "needsYouLabel": "사용자 대기 중",
       "failedLabel": "마지막 턴 실패",

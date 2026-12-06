@@ -24552,6 +24552,20 @@
       "keywordShow": "显示",
       "keywordUnhide": "取消隐藏"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "从侧边栏隐藏",
+      "hidden": "已隐藏 {{name}}",
+      "hiddenDescription": "其终端和智能体会继续运行，可在列表下方的“已隐藏的工作区”中重新显示",
+      "undo": "撤销",
+      "hideFailed": "无法隐藏 {{name}}。",
+      "showFailed": "无法重新显示 {{name}}。",
+      "undoGone": "{{name}} 已从 Orca 中移除。",
+      "sectionTitle": "已隐藏的工作区（{{count}}）",
+      "listLabel": "已隐藏的工作区",
+      "show": "显示",
+      "showAriaLabel": "在侧边栏中显示 {{name}}",
+      "selectionName": "所选工作区（{{count}}）"
+    },
     "cardSlot": {
       "needsYouLabel": "等待你操作",
       "failedLabel": "上一轮失败",

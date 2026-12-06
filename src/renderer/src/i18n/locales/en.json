@@ -330,6 +330,20 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Hide from Sidebar",
+      "hidden": "{{name}} hidden",
+      "hiddenDescription": "Its terminals and agents keep running. Show it again from Hidden workspaces below the list.",
+      "undo": "Undo",
+      "hideFailed": "Couldn't hide {{name}}.",
+      "showFailed": "Couldn't show {{name}} again.",
+      "undoGone": "{{name}} was removed from Orca.",
+      "sectionTitle": "Hidden workspaces ({{count}})",
+      "listLabel": "Hidden workspaces",
+      "show": "Show",
+      "showAriaLabel": "Show {{name}} in the sidebar",
+      "selectionName": "Selected workspaces ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",
       "failedLabel": "Last turn failed",

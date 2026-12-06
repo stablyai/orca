@@ -32,7 +32,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import {
-  isWorktreeInHiddenProject,
+  isWorktreeHiddenFromSidebar,
   liftSidebarFiltersHidingWorktree
 } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -268,12 +268,12 @@ export function activateAndRevealWorktreeWithOutcome(
     state.setSidebarBody('workspaces')
   }
   // No sidebar card to reveal; lifting filters for it would only discard the user's.
-  const inHiddenProject = isWorktreeInHiddenProject(wt)
-  if (opts?.clearSidebarFilters !== false && !inHiddenProject) {
+  const hiddenFromSidebar = isWorktreeHiddenFromSidebar(wt)
+  if (opts?.clearSidebarFilters !== false && !hiddenFromSidebar) {
     liftSidebarFiltersHidingWorktree(wt)
   }
 
-  if (opts?.revealInSidebar !== false && !inHiddenProject) {
+  if (opts?.revealInSidebar !== false && !hiddenFromSidebar) {
     if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
       state.revealWorktreeInSidebar(worktreeId, {
         ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),

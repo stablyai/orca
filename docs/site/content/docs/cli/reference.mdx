@@ -127,6 +127,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
+`worktree set --hide` takes a worktree out of the sidebar while its checkout, branch and terminals stay. The jump palette (Cmd+J) leaves it out of the list it opens with, and typing its name still finds it there. `--unhide`, or **Show** under **Hidden workspaces** at the bottom of the sidebar, lists it again.
+
 Agent startup flags:
 
 ```bash

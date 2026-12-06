@@ -262,6 +262,20 @@
       "keywordShow": "顯示",
       "keywordUnhide": "取消隱藏"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "從側邊欄隱藏",
+      "hidden": "已隱藏 {{name}}",
+      "hiddenDescription": "其終端機和代理程式會繼續執行。可從清單下方的「已隱藏的工作區」中重新顯示。",
+      "undo": "復原",
+      "hideFailed": "無法隱藏 {{name}}。",
+      "showFailed": "無法重新顯示 {{name}}。",
+      "undoGone": "{{name}} 已從 Orca 中移除。",
+      "sectionTitle": "已隱藏的工作區（{{count}}）",
+      "listLabel": "已隱藏的工作區",
+      "show": "顯示",
+      "showAriaLabel": "在側邊欄中顯示 {{name}}",
+      "selectionName": "所選工作區（{{count}}）"
+    },
     "cardSlot": {
       "needsYouLabel": "等待你處理",
       "failedLabel": "上一輪失敗",

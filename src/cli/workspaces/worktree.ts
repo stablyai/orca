@@ -52,6 +52,7 @@ import {
 } from './worktree-create-parent-selector'
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { assertWorktreeHiddenApplied, getWorktreeHiddenFlags } from './worktree-hidden-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
@@ -218,6 +219,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     const parentSelector = getOptionalStringFlag(flags, 'parent-worktree')
     const readFlags = getWorktreeReadFlags(flags)
+    const hiddenFlags = getWorktreeHiddenFlags(flags)
     const reviewLinks = getReviewTargetLinkFlags(flags, { nullable: true })
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue', {
       allowNull: true
@@ -237,6 +239,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       ...readFlags,
+      ...hiddenFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true
     })
@@ -249,6 +252,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
           ]
         : []
     )
+    assertWorktreeHiddenApplied(hiddenFlags, result.result.worktree)
     if (!json) {
       for (const warning of result.result.warnings ?? []) {
         console.error(`warning: ${warning.message}`)
