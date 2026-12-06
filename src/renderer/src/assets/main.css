@@ -3197,6 +3197,46 @@ html.native-shell .app-layout {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* Native OS-compositor spinner (CoreAnimation / DirectComposition / Linux Viz) on Stably Electron. */
+.native-loader-spin {
+  contain: strict;
+  will-change: transform;
+  transform: scale(0.999, 0.997);
+  opacity: 0.9962;
+}
+
+.native-loader-spin[data-animation-offscreen] {
+  transform: none;
+  opacity: 1;
+}
+
+/* Translucent ancestors (disabled buttons at opacity-50, Radix disabled items, dimmed send-target rows)
+   multiply effective layer opacity away from the 0.9962 compositor sentinel; fall back to the stepped
+   CSS spin so those transient spinners never freeze. */
+:is(
+    button:disabled,
+    [aria-disabled='true'],
+    [data-disabled],
+    [data-agent-send-target='sending'],
+    [data-agent-send-target='disabled']
+  )
+  .native-loader-spin:not([data-animation-offscreen]) {
+  transform: none;
+  opacity: 1;
+  animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+}
+
+.native-loader-grid-cell {
+  contain: strict;
+  will-change: transform;
+  transform: scale(0.999, 0.997);
+}
+
+.native-loader-grid[data-animation-offscreen] .native-loader-grid-cell {
+  transform: none;
+  opacity: 1 !important;
+}
+
 /* The rings' cadence and clock: a smooth spin made the GPU present every refresh; these steps land on the rings' frames. */
 .loading-spinner {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
@@ -3251,6 +3291,12 @@ html.native-shell .app-layout {
   .animate-pulse,
   .worker-dock-dot-grid > * {
     animation: none;
+  }
+  .native-loader-spin,
+  .native-loader-grid .native-loader-grid-cell {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 }
 
@@ -3315,8 +3361,9 @@ html.native-shell .app-layout {
   }
 }
 
+/* Use backwards (not both): to { opacity: 1; transform: translateY(0) } is already the resting state, and forwards keeps a compositor RenderPass alive that flattens child native spinners. */
 .compact-agent-expansion-grid-expanded .compact-agent-expansion-content {
-  animation: compact-agent-expansion-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: compact-agent-expansion-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Keep the disclosure in the timestamp slot without moving adjacent content. */
@@ -4394,8 +4441,9 @@ details[open]::details-content {
   }
 }
 
+/* Use backwards (not both) so the finished opacity: 1 enter animation releases its compositor layer for child native spinners. */
 .animate-update-card-enter {
-  animation: update-card-enter 200ms ease-out both;
+  animation: update-card-enter 200ms ease-out backwards;
 }
 
 /* Why: `skills update` reports no parseable progress, so the skill-update bar is

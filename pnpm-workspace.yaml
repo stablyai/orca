@@ -11,6 +11,7 @@ minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   # Chromium 156.0.8078.129 and ANGLE/Chromium/Dawn/dxc/leveldb/Skia/V8 backports (electron#56144, #56151).
   - 'electron@45.6.1'
+  - '@stablyai/electron-native-loaders@0.1.0'
   - '@xterm/xterm@6.1.0-beta.340'
   - '@xterm/headless@6.1.0-beta.338'
   - '@xterm/addon-fit@0.12.0-beta.336'

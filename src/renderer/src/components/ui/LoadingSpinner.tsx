@@ -3,6 +3,7 @@ import { Hourglass, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleSpinnerAnimationStart } from '@/components/ui/shared-animation-clock'
+import { hasNativeLoaders } from '@/components/ui/native-loaders'
 
 function observeSpinner(el: HTMLSpanElement): () => void {
   return observeOffscreenAnimation(el)
@@ -16,12 +17,18 @@ export function SpinnerFrame({
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const native = hasNativeLoaders()
   return (
     <span
       ref={observeSpinner}
-      onAnimationStart={handleSpinnerAnimationStart}
+      onAnimationStart={native ? undefined : handleSpinnerAnimationStart}
       aria-hidden="true"
-      className={cn('loading-spinner inline-flex shrink-0', className)}
+      data-native-loader={native ? 'arc' : undefined}
+      className={cn(
+        native ? 'native-loader-spin' : 'loading-spinner',
+        'inline-flex shrink-0',
+        className
+      )}
     >
       {children}
     </span>
