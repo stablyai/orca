@@ -31,6 +31,8 @@ type PickerAutocomplete = {
   commandsEnabled: boolean
   skillsEnabled: boolean
   promptsEnabled?: boolean
+  /** The chat's remote host has not listed its saved prompts yet, or failed to. */
+  promptsHostRead?: 'pending' | 'failed'
   skillStatus: NativeChatSkillDiscoverySnapshot['status']
   skillErrorKind?: NativeChatSkillDiscoverySnapshot['errorKind']
   /** The host is checking for skills added since its last list, so an empty filter may fill in. */

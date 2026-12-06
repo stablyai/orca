@@ -75,6 +75,7 @@ export function useNativeChatPickerState(args: {
   sessionSkills?: readonly NativeChatSessionSkill[]
   /** Saved prompts the `/` menu lists after the commands. */
   prompts?: readonly NativeChatPromptSource[]
+  promptsHostRead?: 'pending' | 'failed'
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
   /** Refresh host catalogs on every / or $ menu opening, even in resting chats. */
@@ -99,6 +100,7 @@ export function useNativeChatPickerState(args: {
     isComposing,
     sessionSkills,
     prompts,
+    promptsHostRead,
     commandAvailable,
     mentionNameMatches,
     onPickerOpened,
@@ -171,13 +173,19 @@ export function useNativeChatPickerState(args: {
       sessionSkills
     ]
   )
-  const autocomplete = useMemo(
-    () =>
-      skillsChecking && derivedAutocomplete.mode === 'slash'
-        ? { ...derivedAutocomplete, skillsChecking }
-        : derivedAutocomplete,
-    [derivedAutocomplete, skillsChecking]
-  )
+  const autocomplete = useMemo((): ComposerAutocomplete => {
+    if (derivedAutocomplete.mode !== 'slash') {
+      return derivedAutocomplete
+    }
+    const hostRead = derivedAutocomplete.promptsEnabled ? promptsHostRead : undefined
+    return skillsChecking || hostRead
+      ? {
+          ...derivedAutocomplete,
+          ...(skillsChecking ? { skillsChecking } : {}),
+          ...(hostRead ? { promptsHostRead: hostRead } : {})
+        }
+      : derivedAutocomplete
+  }, [derivedAutocomplete, promptsHostRead, skillsChecking])
   const navigateSuggestion = useNativeChatPreferredSuggestion(
     autocomplete,
     draft,

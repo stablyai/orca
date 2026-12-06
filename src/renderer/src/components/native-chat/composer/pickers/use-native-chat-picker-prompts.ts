@@ -25,7 +25,11 @@ export function useNativeChatPickerPrompts(args: {
   caret: number
   disabled: boolean
   recalledFromHistory: boolean
-}): { prompts: readonly NativeChatPromptSource[]; refreshRemote: () => void } {
+}): {
+  prompts: readonly NativeChatPromptSource[]
+  refreshRemote: () => void
+  remoteRead: 'pending' | 'failed' | undefined
+} {
   const { terminalTabId, draft, caret, disabled, recalledFromHistory } = args
   const enabled =
     !disabled && !recalledFromHistory && isPromptPickerTriggered(draft.slice(0, caret))
@@ -38,10 +42,8 @@ export function useNativeChatPickerPrompts(args: {
     }
     return getIndexedReposById(state.repos, getRepoIdFromWorktreeId(worktreeId))[0]?.id ?? null
   })
-  const { hosts, executionHostId, refreshRemoteHost } = useTerminalQuickCommandHosts(
-    worktreeId ?? '',
-    enabled
-  )
+  const { hosts, executionHostId, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
+    useTerminalQuickCommandHosts(worktreeId ?? '', enabled)
   const visibleHosts = useVisibleTerminalQuickCommandHosts(hosts, executionHostId, repoId)
   const prompts = useMemo(() => {
     const listed = [
@@ -61,5 +63,9 @@ export function useNativeChatPickerPrompts(args: {
       ...(named ? { host: host.label } : {})
     }))
   }, [visibleHosts])
-  return { prompts, refreshRemote: refreshRemoteHost }
+  return {
+    prompts,
+    refreshRemote: refreshRemoteHost,
+    remoteRead: remoteHostLoadFailed ? 'failed' : remoteHostPending ? 'pending' : undefined
+  }
 }

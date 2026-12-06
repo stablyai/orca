@@ -26,6 +26,7 @@ export function useNativeChatComposerCommandPicker(
     | 'agentCommands'
     | 'sessionSkills'
     | 'prompts'
+    | 'promptsHostRead'
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
@@ -69,7 +70,11 @@ export function useNativeChatComposerCommandPicker(
     (name: string) => mode === undefined || acceptsText(`/${name}`),
     [mode, acceptsText]
   )
-  const { prompts, refreshRemote: refreshPrompts } = useNativeChatPickerPrompts({
+  const {
+    prompts,
+    refreshRemote: refreshPrompts,
+    remoteRead
+  } = useNativeChatPickerPrompts({
     ...pickerArgs,
     worktreeId: structuredTransport?.worktreeId
   })
@@ -81,6 +86,7 @@ export function useNativeChatComposerCommandPicker(
     commandAvailable,
     sessionSkills,
     prompts,
+    promptsHostRead: remoteRead,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand: structuredTransport?.setCommandsMenuOpen,
     skillsChecking: structuredTransport?.commandsChecking === true,

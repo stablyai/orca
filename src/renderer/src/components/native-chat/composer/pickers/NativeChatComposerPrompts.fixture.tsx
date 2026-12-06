@@ -113,37 +113,42 @@ const TEAMMATE_PROMPTS: TerminalQuickCommand[] = [
   }
 ]
 
+const TEAMMATE_HOST_READS = {
+  ready: { commands: TEAMMATE_PROMPTS, error: null, ready: true, supported: true },
+  failed: { commands: [], error: 'Connection refused', ready: false, supported: null }
+}
+
 function composerWith(
   draft: string,
   interact?: (frame: HTMLElement) => Promise<void>,
-  teammateViewWidth?: number
+  teammateView?: { width: number; read?: 'pending' | 'failed' }
 ) {
-  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}:${teammateViewWidth ?? ''}`
-  const structuredTransport = teammateViewWidth
-    ? { ...transport, worktreeId: TEAMMATE_VIEW }
-    : transport
+  const read = teammateView?.read
+  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}:${teammateView?.width ?? ''}:${read ?? ''}`
+  const structuredTransport = teammateView ? { ...transport, worktreeId: TEAMMATE_VIEW } : transport
   return defineFixture({
-    width: teammateViewWidth ?? 560,
+    width: teammateView?.width ?? 560,
     setup: () => {
       sent = 0
       useAppStore.setState((state) => ({
         settings: state.settings && { ...state.settings, terminalQuickCommands: QUICK_COMMANDS },
-        ...(teammateViewWidth
+        ...(teammateView
           ? {
               loadRuntimeTerminalQuickCommands: async () => {},
-              runtimeTerminalQuickCommands: new Map([
-                [
-                  teammateViewOwner(TEAMMATE_VIEW),
-                  {
-                    commands: TEAMMATE_PROMPTS,
-                    connectionGeneration: 0,
-                    error: null,
-                    loading: false,
-                    ready: true,
-                    supported: true
-                  }
-                ]
-              ])
+              runtimeTerminalQuickCommands: new Map(
+                read === 'pending'
+                  ? []
+                  : [
+                      [
+                        teammateViewOwner(TEAMMATE_VIEW),
+                        {
+                          ...TEAMMATE_HOST_READS[read ?? 'ready'],
+                          connectionGeneration: 0,
+                          loading: false
+                        }
+                      ]
+                    ]
+              )
             }
           : {})
       }))
@@ -180,6 +185,12 @@ export const midDraftFiltered = composerWith('Antes de abrir o PR: /revisar')
 
 /** `/revisar` in a teammate's view: prompts from this computer and the view's host, whose label is a
  *  long unbroken id, at 320px, 390px and 720px. */
-export const hostLabel320 = composerWith('/revisar', undefined, 320)
-export const hostLabel390 = composerWith('/revisar', undefined, 390)
-export const hostLabel720 = composerWith('/revisar', undefined, 720)
+export const hostLabel320 = composerWith('/revisar', undefined, { width: 320 })
+export const hostLabel390 = composerWith('/revisar', undefined, { width: 390 })
+export const hostLabel720 = composerWith('/revisar', undefined, { width: 720 })
+
+/** `/deploy` matches only the view host's prompt, while that host's first read is pending or
+ *  after it failed. */
+export const remotePending390 = composerWith('/deploy', undefined, { width: 390, read: 'pending' })
+export const remoteFailed390 = composerWith('/deploy', undefined, { width: 390, read: 'failed' })
+export const remoteReady390 = composerWith('/deploy', undefined, { width: 390 })
