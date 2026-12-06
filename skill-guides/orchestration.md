@@ -35,6 +35,10 @@ Write multiline text to a file with your file tool, then pass that file: --body-
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
+A session Orca did not launch has no coordinator identity. Before the generic
+start below, check `ORCA_TERMINAL_HANDLE` / `ORCA_AGENT_SESSION_ID`; when
+neither is set, load "Outside Orca" and create the Run first.
+
 ```text
 ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
 ```
@@ -55,11 +59,13 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load
   `references/parallel-start.md` for the POSIX and PowerShell forms.
-  Then **end your turn**. "Report back" and
-  "tell me when it's done" still mean end your turn; Orca wakes you and you
-  report then.
+  Then **end your turn** when Orca gave this session an identity
+  (`ORCA_TERMINAL_HANDLE` or `ORCA_AGENT_SESSION_ID`): Orca wakes you.
+  "Report back" and "tell me when it's done" still mean end your turn.
+  Outside an Orca-managed session Orca cannot wake you; load
+  `references/coordinator-loop.md` ("Outside Orca") and wait there instead.
 - If a receipt has `next`, follow it. When Orca has nothing for you, end your
-  turn.
+  turn, or keep waiting as "Outside Orca" describes.
 - `--worktree current` uses your workspace (folder projects stay in `current` or
   an existing workspace selector; `new-child` and `new-top-level` create Git
   worktrees only). For another existing workspace—when the user names or passes
@@ -111,6 +117,17 @@ Never:
   `ORCA orchestration worker-read --dispatch <dispatch_id>` to read its recent
   output; both work for every worker.
 - Make checkouts yourself; let `worker-start` create a worker's workspace.
+
+When neither `ORCA_TERMINAL_HANDLE` nor `ORCA_AGENT_SESSION_ID` is set, this
+session has no coordinator identity of its own. Orca may infer the one terminal
+in the working directory; when there is none or several, `run-create`,
+`worker-start` and `check` refuse with `no_active_sender_terminal`. Pass a live
+Orca terminal handle explicitly to avoid inference (`--from <handle>`, or
+`--terminal <handle>` for `check`). If the user can name one, use the tracked
+Run and one blocking `check --wait` that `references/coordinator-loop.md`
+("Outside Orca") describes; do not turn that into a polling loop. Without a
+handle or a single inferable terminal there is no wake path: use a one-way
+handoff and end your turn.
 
 ## When Orca wakes you
 
