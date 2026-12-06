@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   isCodexUsageSignInRequired,
@@ -36,7 +37,9 @@ const NON_RETRYABLE_CLAUDE_FAILURES: ReadonlySet<string> = new Set([
   'missing-credentials'
 ])
 
-export function canRefreshProviderUsage(provider: ProviderId): boolean {
+export function canRefreshProviderUsage(
+  provider: ProviderId
+): provider is ExplicitUsageRefreshProvider {
   return REFRESHABLE_PROVIDERS.has(provider)
 }
 

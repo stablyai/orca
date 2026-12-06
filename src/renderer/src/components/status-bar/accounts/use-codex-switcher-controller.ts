@@ -34,6 +34,7 @@ import {
 } from './status-bar-codex-accounts'
 import { signInCodexAccount } from './codex-sign-in-action'
 import { useCodexResetAction } from './use-codex-reset-action'
+import { canOfferReset } from '../usage/usage-row-actions'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
@@ -229,12 +230,18 @@ export function useCodexSwitcherController(
   const selectedGroup =
     switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0]
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
+  const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
+  const mayOfferRowReset =
+    checkHostSupport &&
+    canOfferReset(codex, {
+      canRedeemReset: isHostResetEligible && (codex.rateLimitResetCredits?.availableCount ?? 0) > 0
+    })
   const reset = useCodexResetAction(
     codex,
     activeRuntimeEnvironmentId,
     hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    open || checkHostSupport,
-    wslHostDistro === null && codexTarget.runtime !== 'wsl'
+    open || mayOfferRowReset,
+    isHostResetEligible
   )
 
   return {

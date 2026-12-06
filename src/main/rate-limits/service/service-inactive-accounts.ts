@@ -108,7 +108,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     if (this.inactiveCodexFetchInFlight) {
       return
     }
-    const accounts = this.inactiveCodexAccountsResolver?.() ?? []
+    const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
+      (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
+    )
     if (accounts.length === 0) {
       return
     }

@@ -140,6 +140,51 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     expect(fetchCursorRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+
+    const refreshClaudeSpy = vi
+      .spyOn(rateLimits, 'refreshClaudeForTarget')
+      .mockResolvedValue(await rateLimits.getState())
+    const fetchInactiveClaudeSpy = vi
+      .spyOn(rateLimits, 'fetchInactiveClaudeAccountsOnOpen')
+      .mockResolvedValue()
+    const refreshCodexSpy = vi
+      .spyOn(rateLimits, 'refreshCodexForTarget')
+      .mockResolvedValue(await rateLimits.getState())
+    const fetchInactiveCodexSpy = vi
+      .spyOn(rateLimits, 'fetchInactiveCodexAccountsOnOpen')
+      .mockResolvedValue()
+    const refreshAntigravitySpy = vi
+      .spyOn(rateLimits, 'refreshAntigravity')
+      .mockResolvedValue(await rateLimits.getState())
+
+    await listMethod.handler(
+      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'claude' }),
+      context
+    )
+    expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
+    expect(refreshClaudeSpy).toHaveBeenCalledTimes(1)
+    expect(fetchInactiveClaudeSpy).toHaveBeenCalledWith(false, true)
+    expect(refreshCodexSpy).not.toHaveBeenCalled()
+    expect(refreshAntigravitySpy).not.toHaveBeenCalled()
+
+    await listMethod.handler(
+      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'codex' }),
+      context
+    )
+    expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
+    expect(refreshCodexSpy).toHaveBeenCalledTimes(1)
+    expect(fetchInactiveCodexSpy).toHaveBeenCalledWith(true)
+    expect(refreshClaudeSpy).toHaveBeenCalledTimes(1)
+    expect(refreshAntigravitySpy).not.toHaveBeenCalled()
+
+    await listMethod.handler(
+      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'antigravity' }),
+      context
+    )
+    expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
+    expect(refreshAntigravitySpy).toHaveBeenCalledWith({ allowDisabled: false })
+    expect(refreshClaudeSpy).toHaveBeenCalledTimes(1)
+    expect(refreshCodexSpy).toHaveBeenCalledTimes(1)
   } finally {
     rateLimits.stop()
   }

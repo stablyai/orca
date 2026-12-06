@@ -60,25 +60,34 @@ async function refreshExplicitProviderUsage(
   if (!rateLimits) {
     return
   }
-  switch (provider) {
-    case 'grok':
-      await rateLimits.refreshGrok()
-      return
-    case 'cursor':
-      await rateLimits.refreshCursor()
-      return
-    case 'copilot':
-      await rateLimits.refreshCopilot()
-      return
-    case 'opencode-go':
-      await rateLimits.refreshOpenCodeGo()
-      return
-    case 'zcode':
-      await rateLimits.refreshZcode()
-      return
-    case 'deepseek':
-      await rateLimits.refreshDeepSeek()
+  if (provider === 'claude' || provider === 'codex') {
+    const state = await rateLimits.getState()
+    await Promise.all(
+      provider === 'claude'
+        ? [
+            rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
+            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+          ]
+        : [
+            rateLimits.refreshCodexForTarget(state.codexTarget, true),
+            rateLimits.fetchInactiveCodexAccountsOnOpen(true)
+          ]
+    )
+    return
   }
+  const byProvider: Record<
+    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
+    () => Promise<unknown>
+  > = {
+    antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+    grok: () => rateLimits.refreshGrok(),
+    cursor: () => rateLimits.refreshCursor(),
+    copilot: () => rateLimits.refreshCopilot(),
+    'opencode-go': () => rateLimits.refreshOpenCodeGo(),
+    zcode: () => rateLimits.refreshZcode(),
+    deepseek: () => rateLimits.refreshDeepSeek()
+  }
+  await byProvider[provider]()
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [

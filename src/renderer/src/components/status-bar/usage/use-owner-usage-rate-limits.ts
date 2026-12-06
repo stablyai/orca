@@ -20,6 +20,7 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
 import {
@@ -32,22 +33,47 @@ import {
   scopeCodexAuthFailure
 } from '../accounts/status-bar-codex-accounts'
 import { useWslOwnerUsage } from './use-wsl-owner-usage'
+import { canRefreshProviderUsage } from './usage-row-actions'
 
 // Why: accounts.list({refreshUsage}) waits for the host's provider fetches.
 const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 30_000
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
-function isExplicitRemoteProvider(
-  provider: ProviderRateLimits['provider']
-): provider is ExplicitUsageRefreshProvider {
-  return (
-    provider === 'grok' ||
-    provider === 'cursor' ||
-    provider === 'copilot' ||
-    provider === 'opencode-go' ||
-    provider === 'zcode' ||
-    provider === 'deepseek'
-  )
+const EXPANDED_REMOTE_PROVIDERS = new Set<ExplicitUsageRefreshProvider>([
+  'claude',
+  'codex',
+  'antigravity'
+])
+
+async function requestRemoteAccountsRefresh(
+  ownerId: string,
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  explicitProvider?: ExplicitUsageRefreshProvider
+): Promise<ProviderAccountsSnapshot> {
+  const send = (provider?: ExplicitUsageRefreshProvider) =>
+    callRuntimeRpc<ProviderAccountsSnapshot>(
+      { kind: 'environment', environmentId: ownerId },
+      'accounts.list',
+      {
+        refreshUsage: true,
+        ...(provider ? { refreshProvider: provider } : {}),
+        ...(displayedAccounts?.length ? { displayedAccounts } : {})
+      },
+      { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
+    )
+  try {
+    return await send(explicitProvider)
+  } catch (error) {
+    // Older remote hosts only accept the prior 6 refreshProvider enum values; fall back on invalid_argument.
+    if (
+      explicitProvider &&
+      EXPANDED_REMOTE_PROVIDERS.has(explicitProvider) &&
+      hasRuntimeRpcErrorCode(error, 'invalid_argument')
+    ) {
+      return await send(undefined)
+    }
+    throw error
+  }
 }
 
 /** A remote host (SSH-managed server or paired Orca) that owns the shown usage. */
@@ -150,17 +176,12 @@ export function useAccountOwnerUsage(
       }
       const startedOn = currentOwnerAccountsStream(ownerId)
       const explicitProvider =
-        refreshProvider && isExplicitRemoteProvider(refreshProvider) ? refreshProvider : undefined
+        refreshProvider && canRefreshProviderUsage(refreshProvider) ? refreshProvider : undefined
       try {
-        const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
-          { kind: 'environment', environmentId: ownerId },
-          'accounts.list',
-          {
-            refreshUsage: true,
-            ...(explicitProvider ? { refreshProvider: explicitProvider } : {}),
-            ...(displayedAccounts?.length ? { displayedAccounts } : {})
-          },
-          { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
+        const snapshot = await requestRemoteAccountsRefresh(
+          ownerId,
+          displayedAccounts,
+          explicitProvider
         )
         // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.
         applyOwnerAccountsSnapshot(ownerId, snapshot, startedOn)
