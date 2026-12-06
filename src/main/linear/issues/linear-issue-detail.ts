@@ -1,15 +1,23 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import { LINEAR_ATTACHMENTS_CAP } from '../../../shared/linear/agent-access'
+import type { LinearIssue, LinearIssueLinkedPullRequest } from '../../../shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { ISSUE_QUERY } from './context/issue-context-graphql'
+import { ATTACHMENTS_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
+import { readConnectionPages, type LinearConnection } from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
+import { mapLinearLinkedPullRequests } from './linear-issue-mapping'
 import { loadLinearSdk } from '../requests/linear-sdk'
 
+type LinearAttachmentNode = { id: string; title: string; url: string; subtitle?: string | null }
 type LinearIssueDetailNode = LinearIssueNode & {
   children?: { nodes?: NonNullable<LinearIssue['subIssues']> } | null
+  attachments?: LinearConnection<LinearAttachmentNode>
 }
 type LinearIssueDetailResponse = { issue?: LinearIssueDetailNode | null }
+type LinearAttachmentsResponse = {
+  issue?: { attachments?: LinearConnection<LinearAttachmentNode> } | null
+}
 
 const OPTIONAL_RELATIONS = {
   state: true,
@@ -17,7 +25,8 @@ const OPTIONAL_RELATIONS = {
   assignee: true,
   project: true,
   labels: true,
-  children: true
+  children: true,
+  attachments: true
 }
 
 function isOptionalRelation(field: string | undefined): field is keyof typeof OPTIONAL_RELATIONS {
@@ -65,6 +74,42 @@ export async function readLinearIssueDetail(
   return {
     ...mapRawIssueForWorkspace(entry, issue),
     updatedAt: new Date(issue.updatedAt).toISOString(),
-    subIssues: issue.children?.nodes
+    subIssues: issue.children?.nodes,
+    linkedPullRequests: issue.attachments?.nodes
+      ? await readLinkedPullRequests(entry, issue.id, issue.attachments)
+      : undefined
+  }
+}
+
+// PRs can sit behind a first page of Slack, Sentry or doc links, so read on up to the agent read's cap.
+async function readLinkedPullRequests(
+  entry: LinearClientForWorkspace,
+  issueId: string,
+  firstPage: NonNullable<LinearConnection<LinearAttachmentNode>>
+): Promise<LinearIssueLinkedPullRequest[]> {
+  const nodes = firstPage.nodes ?? []
+  const after = firstPage.pageInfo?.endCursor
+  if (!firstPage.pageInfo?.hasNextPage || !after) {
+    return mapLinearLinkedPullRequests(nodes)
+  }
+  try {
+    const rest = await readConnectionPages(
+      LINEAR_ATTACHMENTS_CAP - nodes.length,
+      async (page) => {
+        const result = await entry.client.client.rawRequest<
+          LinearAttachmentsResponse,
+          LinearRawVariables
+        >(ATTACHMENTS_QUERY, { id: issueId, ...page })
+        return result.data?.issue?.attachments ?? null
+      },
+      { after }
+    )
+    return mapLinearLinkedPullRequests([...nodes, ...rest.nodes])
+  } catch (error) {
+    if (isAuthError(error)) {
+      throw error
+    }
+    // Later pages are best effort; the PRs on the first page still show.
+    return mapLinearLinkedPullRequests(nodes)
   }
 }

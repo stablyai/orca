@@ -155,6 +155,10 @@ export const ISSUE_QUERY = `
       children(first: 25) @include(if: $includeDrawerFields) {
         nodes { id identifier title url state { name type color } }
       }
+      attachments(first: 50) @include(if: $includeDrawerFields) {
+        nodes { id title url subtitle }
+        pageInfo { hasNextPage endCursor }
+      }
     }
   }
 `
