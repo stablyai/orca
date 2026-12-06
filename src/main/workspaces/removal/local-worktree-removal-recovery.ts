@@ -18,6 +18,7 @@ import {
   deleteBranchOfUnregisteredWorktree,
   removeMissingWorktreeRegistration
 } from '../../git/worktrees/removal/worktree-removal'
+import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import {
@@ -176,32 +177,40 @@ export async function recoverPartialLocalWorktreeRemoval(
   const verifiedMarkerOptions = await assertRemainingMarkerBelongsToRepoWorktree(args, leftover)
   if (verifiedMarkerOptions) {
     try {
-      const canRenameToTrash =
-        !args.localWorktreeGitOptions.wslDistro &&
-        !parseWslPath(args.canonicalWorktreePath) &&
-        verifiedMarkerOptions.expectedMarker !== undefined
-      if (canRenameToTrash) {
-        const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath, {
-          expectedRoot: verifiedMarkerOptions.expectedRoot,
-          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker
+      // Markerless admissions never recursively delete files; remove an empty directory only and leave non-empty folders intact.
+      if (args.forbidAnyMarker && verifiedMarkerOptions.forbidAnyMarker) {
+        await tryRemoveEmptyHostDirectory(args.canonicalWorktreePath, {
+          ...args.localWorktreeGitOptions,
+          signal: args.signal
         })
-        if (trashPath) {
-          await args.onTrashed?.(trashPath)
-          await removeHostTree(trashPath, { signal: args.signal })
-        }
       } else {
-        await removeLocalWorktreePath(
-          args.canonicalWorktreePath,
-          args.localWorktreeGitOptions,
-          args.signal,
-          {
-            markerLast: true,
-            expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
-            forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
+        const canRenameToTrash =
+          !args.localWorktreeGitOptions.wslDistro &&
+          !parseWslPath(args.canonicalWorktreePath) &&
+          verifiedMarkerOptions.expectedMarker !== undefined
+        if (canRenameToTrash) {
+          const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath, {
             expectedRoot: verifiedMarkerOptions.expectedRoot,
-            requireMarker: verifiedMarkerOptions.requireMarker
+            expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker
+          })
+          if (trashPath) {
+            await args.onTrashed?.(trashPath)
+            await removeHostTree(trashPath, { signal: args.signal })
           }
-        )
+        } else {
+          await removeLocalWorktreePath(
+            args.canonicalWorktreePath,
+            args.localWorktreeGitOptions,
+            args.signal,
+            {
+              markerLast: true,
+              expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
+              forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
+              expectedRoot: verifiedMarkerOptions.expectedRoot,
+              requireMarker: verifiedMarkerOptions.requireMarker
+            }
+          )
+        }
       }
     } catch (error) {
       throwIfSignalAborted(args.signal)

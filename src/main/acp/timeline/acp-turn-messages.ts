@@ -4,6 +4,9 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineTextChannel } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 
+/** Unnumbered chunks without a messageId share one stream so a channel switch ends the open message. */
+export const ACP_ANONYMOUS_TEXT_STREAM = 'message'
+
 /** One provider message may contain both reasoning and visible text. */
 export function acpNamedTextKey(messageId: string, channel: ProviderTimelineTextChannel): string {
   return `message:${JSON.stringify([messageId, channel])}`
@@ -134,6 +137,26 @@ export class AcpTurnMessages {
     const ended = this.ended
     this.ended = undefined
     return ended
+  }
+
+  /** Close an open numbered assistant stream at an in-turn reply boundary so the next reply starts a new row. */
+  closeOpen(turn: string | undefined, running?: string): string | undefined {
+    const scope = turn ?? (running !== undefined && running === this.prompt ? running : undefined)
+    if (scope === undefined) {
+      return undefined
+    }
+    const state = this.turns.get(scope)
+    if (!state || state.channel !== 'agent_message_chunk') {
+      return undefined
+    }
+    state.channel = undefined
+    return this.position(scope, state.ordinal)
+  }
+
+  /** Deterministic replay-safe key for an in-turn reply boundary marker. */
+  boundaryKey(turn: string, ordinal: number): string {
+    const carried = this.carried.get(turn)
+    return `reply-boundary:${JSON.stringify(carried ? [turn, ordinal, carried] : [turn, ordinal])}`
   }
 
   private position(turn: string, ordinal: number): string {

@@ -88,14 +88,26 @@ export function journalDomainTimelineReads(
           .get(...prefix, key)
       )
     },
-    newestTurn: () =>
-      decode(
+    newestTurn: () => {
+      const hasTurn = db
+        .prepare(
+          `SELECT 1 FROM journal_items INDEXED BY journal_items_kind
+          WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn' LIMIT 1`
+        )
+        .get(...prefix)
+      if (!hasTurn) {
+        return null
+      }
+      return decode(
         db
           .prepare(
-            `SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn' ORDER BY sequence DESC,ordinal DESC LIMIT 1`
+            `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
+            WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1 AND kind='turn'
+            ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
           )
           .get(...prefix)
-      ),
+      )
+    },
     withKeyPrefix,
     newestWithKeyPrefix: (keyPrefix) => {
       return decode(

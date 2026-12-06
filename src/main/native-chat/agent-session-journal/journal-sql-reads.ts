@@ -7,6 +7,8 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import { withJournalSqlFindReads } from './journal-find-reads'
+import { collectJournalHistoryItems } from './journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -49,9 +51,9 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
-  const provenance = async (itemId: string) =>
-    (await read({ kind: 'item-provenance', itemId })).provenance
-  return {
+  const provenance = async (id: string) =>
+    (await read({ kind: 'item-provenance', itemId: id })).provenance
+  return withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -91,14 +93,8 @@ export function journalSqlReads(
     historySourceItems: async (clientMessageIds) => {
       const items: AgentJournalRenderItem[] = []
       for (let offset = 0; offset < clientMessageIds.length; offset += 128) {
-        items.push(
-          ...(
-            await read({
-              kind: 'history-source-items',
-              clientMessageIds: clientMessageIds.slice(offset, offset + 128)
-            })
-          ).items
-        )
+        const chunk = clientMessageIds.slice(offset, offset + 128)
+        items.push(...(await read({ kind: 'history-source-items', clientMessageIds: chunk })).items)
       }
       return items
     },
@@ -134,7 +130,9 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
-    usageLimitCut: async () => (await read({ kind: 'usage-limit-cut' })).cut,
+    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCutBounded: (maxRows, options) =>
+      read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
     pendingSubmissions: async () => (await input({ kind: 'pending-submissions' })).submissions,
     newestTurn: async () => (await input({ kind: 'newest-turn' })).turn,
@@ -143,6 +141,8 @@ export function journalSqlReads(
       (await read({ kind: 'message-options', clientMessageId })).options,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
+    continuationExcerpts: async (epoch, parts, signal) =>
+      (await read({ kind: 'continuation-excerpts', epoch, parts }, { signal })).excerpts,
     continuationSpill: async (spill) => (await read({ kind: 'continuation-spill', spill })).bytes,
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
@@ -168,12 +168,11 @@ export function journalSqlReads(
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
-    historyItems: async (itemIds, { signal, includeOpeners } = {}) => {
-      const options = includeOpeners === undefined ? undefined : { includeOpeners }
-      return (
-        await read({ kind: 'history-items', itemIds, ...(options ? { options } : {}) }, { signal })
-      ).items
-    },
+    historyItems: (itemIds, options = {}) =>
+      collectJournalHistoryItems(itemIds, options, async (request, signal) => {
+        const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
+        return { items, bytes }
+      }),
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>
@@ -189,7 +188,8 @@ export function journalSqlReads(
     receiptFor: async (clientMessageId) =>
       (await read({ kind: 'acceptance', clientMessageId })).receipt,
     lastProviderActivityAt: async (fence) => (await read({ kind: 'provider-activity', fence })).at,
-    runningTurn: async () => (await read({ kind: 'running-turn' })).running,
+    runningTurn: async (options) =>
+      (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
@@ -218,5 +218,5 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
-  }
+  })
 }

@@ -1,0 +1,213 @@
+// @vitest-environment happy-dom
+
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { NativeChatMessageList } from './NativeChatMessageList'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
+import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessageRow'
+import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+
+// The window is active: these checks cover Waiting, not the New divider's away state.
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (enabled: boolean) => enabled
+}))
+
+afterEach(cleanup)
+
+let clock = 0
+function row(id: string, role: NativeChatMessage['role'], text: string): NativeChatMessage {
+  clock += 1
+  return { id, role, source: 'transcript', timestamp: clock, blocks: [{ type: 'text', text }] }
+}
+
+function list(
+  agent: AgentType,
+  messages: NativeChatMessage[],
+  isWorking: boolean,
+  deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>,
+  activityText?: string
+): React.JSX.Element {
+  const session: NativeChatLiveSession = {
+    messages,
+    agent,
+    sessionId: 's1',
+    status: 'ready',
+    readPhase: 'ready',
+    hasMore: false,
+    loadingEarlier: false,
+    olderHistoryGeneration: 0,
+    loadEarlier: async () => 'applied'
+  }
+  return (
+    <TooltipProvider>
+      <NativeChatMessageList
+        session={session}
+        isWorking={isWorking}
+        expandSignal={false}
+        deliveryNotices={deliveryNotices}
+        turnActivity={activityText ? { kind: 'description', text: activityText } : null}
+      />
+    </TooltipProvider>
+  )
+}
+
+const sent = row('ask', 'user', 'Fix the parser.')
+const sending = new Map<string, NativeChatDeliveryNotice>([[sent.id, { sending: true }]])
+
+function activity(): string | null {
+  return document.querySelector('[data-native-chat-turn-activity]')?.textContent ?? null
+}
+
+it.each([
+  ['claude', 'Claude'],
+  ['codex', 'Codex']
+] as const)('waits on %s from Send until its first output', (agent, name) => {
+  // The first frame after Send: the host has not heard of the turn yet.
+  const view = render(list(agent, [sent], false, sending))
+  expect(activity()).toBe(`Waiting for ${name}…`)
+  expect(screen.queryByText('Sending…')).toBeNull()
+
+  view.rerender(list(agent, [sent], true))
+  expect(activity()).toBe(`Waiting for ${name}…`)
+
+  view.rerender(list(agent, [sent, row('reply', 'assistant', 'Looking.')], true))
+  expect(activity()).toBe('Working…')
+})
+
+function userRow(deliveryNotice: NativeChatDeliveryNotice): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <NativeChatUserMessageRow
+        message={sent}
+        markdown="Fix the parser."
+        prose={[]}
+        rowRef={{ current: null }}
+        onRefolded={() => {}}
+        deliveryNotice={deliveryNotice}
+      />
+    </TooltipProvider>
+  )
+}
+
+it('shows a failed send its error and no spinner, and a send in flight no Sending…', () => {
+  render(list('claude', [sent], false, new Map([[sent.id, { text: "Couldn't send" }]])))
+  expect(activity()).toBeNull()
+  cleanup()
+
+  render(userRow({ text: "Couldn't send" }))
+  expect(screen.getByText("Couldn't send")).toBeTruthy()
+  cleanup()
+
+  render(userRow({ sending: true }))
+  expect(screen.getByText('Fix the parser.')).toBeTruthy()
+  expect(screen.queryByText('Sending…')).toBeNull()
+})
+
+it('waits on the agent for a queued message only once it is dispatched', () => {
+  const working = [sent, row('reply', 'assistant', 'Looking.')]
+  // Queued messages are cards outside the transcript; the running turn keeps its Working.
+  const view = render(list('claude', working, true))
+  expect(activity()).toBe('Working…')
+
+  const queued = row('next', 'user', 'Then the docs.')
+  view.rerender(
+    list('claude', [...working, queued], false, new Map([[queued.id, { sending: true }]]))
+  )
+  expect(activity()).toBe('Waiting for Claude…')
+})
+
+it('keeps waiting through system notes, and yields to live activity', () => {
+  const note = row('note', 'system', 'Retrying after a rate limit.')
+  const view = render(list('claude', [sent, note], true))
+  expect(activity()).toBe('Waiting for Claude…')
+
+  view.rerender(list('claude', [sent], true, undefined, 'Reading parser.ts'))
+  expect(activity()).toBe('Reading parser.ts')
+})
+
+it('keeps a running turn Working when a later message failed or waits behind it', () => {
+  const working = [sent, row('reply', 'assistant', 'Looking.')]
+  const view = render(list('claude', working, true))
+  expect(activity()).toBe('Working…')
+
+  const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
+  view.rerender(list('claude', [...working, unsent], true))
+  expect(activity()).toBe('Working…')
+
+  const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
+  view.rerender(list('codex', [...working, echo], true))
+  expect(activity()).toBe('Working…')
+})
+
+it('waits on the agent for an opening send the host holds until dispatch', () => {
+  const held: NativeChatMessage = { ...row('opening', 'user', 'Fix the parser.'), queued: true }
+  render(list('codex', [row('old', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.'), held], true))
+  expect(activity()).toBe('Waiting for Codex…')
+})
+
+it('never waits on a terminal echo whose write went unconfirmed', () => {
+  const answered = [row('next', 'user', 'Next.'), row('reply2', 'assistant', 'On it.')]
+  const lost: NativeChatMessage = {
+    ...row('pending:1', 'user', 'First try.'),
+    pendingSend: 'active'
+  }
+  const view = render(list('claude', [...answered, lost], true))
+  expect(activity()).toBe('Working…')
+
+  // The same echo while its send is in flight is what the line waits on.
+  view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
+  expect(activity()).toBe('Waiting for Claude…')
+})
+
+function submission(state: AgentJournalSubmission['dispatchState'], reason: string | null) {
+  return {
+    clientMessageId: 'c1',
+    fence: 1,
+    payloadFingerprint: 'f',
+    dispatchState: state,
+    providerItemId: null,
+    reason,
+    submittedAt: 1,
+    resolvedAt: state === 'pending' ? null : 2
+  } satisfies AgentJournalSubmission
+}
+
+it('keeps waiting once the host has the write and before its first run or output', () => {
+  const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [submission('pending', null)],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  // The host recorded the send and has not reported a run yet.
+  render(list('claude', [recorded], false, notices))
+  expect(activity()).toBe('Waiting for Claude…')
+})
+
+it('drops Waiting and keeps the failure on the message when the send is refused', () => {
+  const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [submission('rejected', 'The agent did not answer in time.')],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  const notice = notices.get(recorded.id)
+  expect(notice?.text).toBeTruthy()
+  const view = render(list('claude', [recorded], false, notices))
+  expect(activity()).toBeNull()
+  // Still refused while another turn works: that turn keeps its own label.
+  const earlier = [row('first', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.')]
+  view.rerender(list('claude', [...earlier, recorded], true, notices))
+  expect(activity()).toBe('Working…')
+  cleanup()
+  render(userRow(notice!))
+  expect(screen.getByText(notice!.text!)).toBeTruthy()
+})

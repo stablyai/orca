@@ -22,6 +22,12 @@ export type ChatUiLaunchTipAudience = {
 /** Which tip a profile gets: none, the invitation for terminal users, or the note for chat users. */
 export type ChatUiLaunchTipVariant = 'none' | 'chat-ui-off' | 'chat-ui-on'
 
+export const NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE = {
+  version: 1,
+  membership: 'excluded',
+  basis: 'new-profile'
+} as const satisfies ChatUiLaunchTipAudience
+
 export function chatUiLaunchTipVariant(
   audience: ChatUiLaunchTipAudience | null
 ): ChatUiLaunchTipVariant {

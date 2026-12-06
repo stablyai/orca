@@ -119,6 +119,11 @@ export type SessionTabsResult = Pick<
   | 'activeTabType'
   | 'navigationIntent'
 > &
-  Partial<Pick<RuntimeMobileSessionTabsResult, 'publicationEpoch' | 'agentSenderAssociations'>> & {
+  Partial<
+    Pick<
+      RuntimeMobileSessionTabsResult,
+      'publicationEpoch' | 'agentSenderAssociations' | 'agentSenderAssociationsOmitted'
+    >
+  > & {
     tabs: MobileSessionTab[]
   }

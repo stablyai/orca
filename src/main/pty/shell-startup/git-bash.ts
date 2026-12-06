@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import {
-  resolveAvailableWindowsTerminalShell,
-  WINDOWS_GIT_BASH_SHELL
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
 } from '../../../shared/shell/launch/windows-terminal-shell'
 
 type GitBashPathOptions = {
@@ -12,7 +12,7 @@ type GitBashPathOptions = {
   platform?: NodeJS.Platform
 }
 
-type AsyncGitBashPathOptions = {
+export type AsyncGitBashPathOptions = {
   env?: NodeJS.ProcessEnv
   pathExists?: (path: string) => Promise<boolean>
   platform?: NodeJS.Platform
@@ -76,6 +76,11 @@ export function getGitBashCandidatePaths(env: NodeJS.ProcessEnv = process.env): 
       pathWin32.join(root, 'Programs', 'Git', 'usr', 'bin', 'bash.exe')
     )
   }
+  // Scoop puts only its shims dir on PATH and records the real root here.
+  const gitInstallRoot = readEnv(env, ['GIT_INSTALL_ROOT'])
+  if (gitInstallRoot) {
+    pushCandidate(candidates, seen, pathWin32.join(gitInstallRoot, 'bin', 'bash.exe'))
+  }
 
   const pathValue = readEnv(env, ['Path', 'PATH'])
   if (pathValue) {
@@ -95,6 +100,9 @@ export function getGitBashCandidatePaths(env: NodeJS.ProcessEnv = process.env): 
       if (basename === 'cmd' && (parentBasename === 'git' || parentBasename === 'portablegit')) {
         pushCandidate(candidates, seen, pathWin32.join(parent, 'bin', 'bash.exe'))
         pushCandidate(candidates, seen, pathWin32.join(parent, 'usr', 'bin', 'bash.exe'))
+      } else if (basename === 'shims' && parentBasename === 'scoop') {
+        const scoopGitRoot = pathWin32.join(parent, 'apps', 'git', 'current')
+        pushCandidate(candidates, seen, pathWin32.join(scoopGitRoot, 'bin', 'bash.exe'))
       } else if (basename === 'git' || basename === 'portablegit') {
         pushCandidate(candidates, seen, pathWin32.join(segment, 'bin', 'bash.exe'))
         pushCandidate(candidates, seen, pathWin32.join(segment, 'usr', 'bin', 'bash.exe'))
@@ -195,6 +203,23 @@ export function setGitBashAvailabilityCacheForTests(available: boolean | null): 
   gitBashProbeInFlight = null
 }
 
+/** resolveGitBashPath without blocking the event loop. */
+export async function resolveGitBashPathAsync(
+  options: AsyncGitBashPathOptions = {}
+): Promise<string | null> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') {
+    return null
+  }
+  const checkPathExists = options.pathExists ?? pathExists
+  for (const candidate of getGitBashCandidatePaths(options.env ?? process.env)) {
+    if (isGitForWindowsBashPath(candidate) && (await checkPathExists(candidate))) {
+      return candidate
+    }
+  }
+  return null
+}
+
 /** isGitBashAvailable without blocking the event loop, for reads a paired client makes. */
 export async function isGitBashAvailableAsync(
   options: AsyncGitBashPathOptions = {}
@@ -203,14 +228,7 @@ export async function isGitBashAvailableAsync(
   if (platform !== 'win32') {
     return false
   }
-  const checkPathExists = options.pathExists ?? pathExists
-  let available = false
-  for (const candidate of getGitBashCandidatePaths(options.env ?? process.env)) {
-    if (isGitForWindowsBashPath(candidate) && (await checkPathExists(candidate))) {
-      available = true
-      break
-    }
-  }
+  const available = (await resolveGitBashPathAsync(options)) !== null
   if (isDefaultAsyncProbeOptions(options)) {
     cachedGitBashAvailability = { available, checkedAt: Date.now() }
   }
@@ -222,7 +240,7 @@ export function resolveCachedWindowsTerminalShell(
   shell: string | undefined,
   platform: NodeJS.Platform = process.platform
 ): string | undefined {
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   return resolveAvailableWindowsTerminalShell(shell, readCachedGitBashAvailability()) ?? shell
@@ -234,7 +252,7 @@ export async function resolveEffectiveWindowsTerminalShellAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<string | undefined> {
   const platform = options.platform ?? process.platform
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   const available = await isGitBashAvailableAsync(options)
@@ -248,9 +266,17 @@ function pathExists(path: string): Promise<boolean> {
   )
 }
 
+// Scoop installs Git as `apps\git\<version>` under its root and links `apps\git\current` to it.
+const GIT_FOR_WINDOWS_ROOT = String.raw`(?:^|\\)(?:git|portablegit|apps\\git\\(?:current|\d[^\\]*))`
+const GIT_FOR_WINDOWS_BASH_PATTERN = new RegExp(
+  String.raw`${GIT_FOR_WINDOWS_ROOT}(?:\\usr)?\\bin\\bash\.exe$`
+)
+const GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN = new RegExp(
+  String.raw`${GIT_FOR_WINDOWS_ROOT}\\bin\\bash\.exe$`
+)
+
 export function isGitForWindowsBashPath(shellPath: string): boolean {
-  const normalized = pathWin32.normalize(shellPath).toLowerCase()
-  return /(?:^|\\)(?:git|portablegit)(?:\\usr)?\\bin\\bash\.exe$/.test(normalized)
+  return GIT_FOR_WINDOWS_BASH_PATTERN.test(pathWin32.normalize(shellPath).toLowerCase())
 }
 
 /** Distinguish Git for Windows install roots from Cygwin/MSYS2 using Git-specific launchers. */
@@ -266,7 +292,7 @@ export function isGitForWindowsBashLauncherPath(
   options: Pick<GitBashPathOptions, 'exists'> = {}
 ): boolean {
   const normalized = pathWin32.normalize(shellPath)
-  if (/(?:^|\\)(?:git|portablegit)\\bin\\bash\.exe$/.test(normalized.toLowerCase())) {
+  if (GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN.test(normalized.toLowerCase())) {
     return true
   }
   const binDirectory = pathWin32.dirname(normalized)
@@ -292,7 +318,7 @@ export function resolveWindowsGitBashShellPath(
   if (!trimmed) {
     return null
   }
-  if (trimmed === WINDOWS_GIT_BASH_SHELL) {
+  if (isWindowsGitBashShell(trimmed)) {
     return resolveGitBashPath(options)
   }
 

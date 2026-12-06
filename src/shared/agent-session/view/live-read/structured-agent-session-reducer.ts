@@ -295,7 +295,7 @@ export function reduceStructuredAgentSession(
     fence: event.fence ?? state.fence,
     items,
     subagentRoster,
-    hasOlder: hasOlderAfterMerge(state.items, items, items.length < merged.length, state.hasOlder),
+    hasOlder: hasOlderAfterMerge(items, liveItems, items.length < merged.length, state.hasOlder),
     submissions:
       event.batch.submissions.length === 0 && event.batch.removedItemIds.length === 0
         ? state.submissions

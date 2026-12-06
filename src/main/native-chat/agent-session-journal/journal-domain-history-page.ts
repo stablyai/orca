@@ -234,6 +234,7 @@ function historyPage(
   const prefix = [head.sessionId, head.epoch] as const
   const cursor = request.direction === 'before' ? request.cursor : undefined
   const end = cursor?.sequence ?? Number.MAX_SAFE_INTEGER
+  const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
   const limit =
     request.direction === 'hydrate'
@@ -245,7 +246,7 @@ function historyPage(
       queuedImageSourceIds(request) ?? [],
       { ...window, own: request.scope === 'own-agent' }
     )
-  let sources = sourceWindow({ before: end, limit: 2 * limit })
+  let sources = sourceWindow({ before: end, from, limit: 2 * limit })
   if (sources.length === 2 * limit) {
     const boundary = sources.at(-1)!.sequence
     sources = [
@@ -253,7 +254,7 @@ function historyPage(
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
-  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources)
+  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources, from)
   const tailBudget =
     request.direction === 'hydrate' ||
     (request.direction === 'tail' &&

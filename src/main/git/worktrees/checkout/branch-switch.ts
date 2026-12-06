@@ -9,12 +9,10 @@ import {
   readCurrentBranch,
   readBranchSwitchHead
 } from './branch-switch-target'
-import { access } from 'node:fs/promises'
-import * as path from 'node:path'
 import type { GitStatusResult } from '../../../../shared/git/status/git-status-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree-mutation-state'
-import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
@@ -97,15 +95,6 @@ export async function withCheckoutLock<T>(worktreePath: string, run: () => Promi
     if (checkoutLocks.get(key) === settled) {
       checkoutLocks.delete(key)
     }
-  }
-}
-
-async function exists(target: string): Promise<boolean> {
-  try {
-    await access(target)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -216,14 +205,12 @@ async function readRefusal(
       )
     }
   }
-  const revertInProgress = await exists(
-    path.join(await resolveGitDir(worktreePath, options), 'REVERT_HEAD')
-  )
-  const operation = status.conflictOperation !== 'unknown' ? status.conflictOperation : null
-  if (operation ?? revertInProgress) {
-    return refuse(
-      `Finish or abort the ${operation ?? 'revert'} in progress before switching branches.`
-    )
+  const operation =
+    status.conflictOperation !== 'unknown'
+      ? status.conflictOperation
+      : await readOperationInProgress(worktreePath, options)
+  if (operation) {
+    return refuse(`Finish or abort the ${operation} in progress before switching branches.`)
   }
   if (await isGitWorktreeMutationInFlight(worktreePath, options)) {
     return refuse(

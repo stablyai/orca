@@ -1,5 +1,8 @@
 import { decodeBrowserScreencastFrame } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { BrowserScreencastViewportUpdatedResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type {
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
+} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import {
   areRemoteViewportSizesNear,
   type RemoteBrowserStreamSubscription,
@@ -16,7 +19,7 @@ type ClampedDimensions = {
 
 type PendingViewportUpdate = {
   token: RemoteBrowserStreamToken
-  generation: number
+  requestId: number
   requestedSize: RemoteBrowserViewportSize
   deviceScaleFactor: number
   allowFrameConfirmation: boolean
@@ -95,7 +98,9 @@ export class RemoteBrowserViewportUpdateTracker {
         args.onFallback(current)
       }
     }
-    const sendResult = current.updateViewport?.(nextViewportSize, deviceScaleFactor) ?? null
+    const requestId = ++this.generation
+    const sendResult =
+      current.updateViewport?.(nextViewportSize, deviceScaleFactor, requestId) ?? null
     if (!sendResult) {
       triggerFallback()
       return true
@@ -112,9 +117,8 @@ export class RemoteBrowserViewportUpdateTracker {
       this.confirmedSize !== null &&
       !areDimensionsNear(clampViewportDimensions(this.confirmedSize), nextDimensions) &&
       !this.unconfirmedDimensions.some((entry) => areDimensionsNear(entry, nextDimensions))
-    const generation = ++this.generation
     const fallbackIfCurrent = (): void => {
-      if (this.pending?.generation !== generation) {
+      if (this.pending?.requestId !== requestId) {
         return
       }
       this.clearPending()
@@ -123,7 +127,7 @@ export class RemoteBrowserViewportUpdateTracker {
     const timer = setTimeout(fallbackIfCurrent, REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS)
     this.pending = {
       token: current.token,
-      generation,
+      requestId,
       requestedSize: nextViewportSize,
       deviceScaleFactor,
       allowFrameConfirmation,
@@ -149,6 +153,21 @@ export class RemoteBrowserViewportUpdateTracker {
     this.unconfirmedDimensions = []
     this.confirmedSize = pending.requestedSize
     this.onConfirmed?.(token)
+    return true
+  }
+
+  failFromEvent(
+    token: RemoteBrowserStreamToken,
+    event: BrowserScreencastViewportUpdateFailedResult
+  ): boolean {
+    const pending = this.pending
+    if (!pending || pending.token !== token) {
+      return false
+    }
+    if (event.requestId !== undefined && event.requestId !== pending.requestId) {
+      return false
+    }
+    this.clearPending()
     return true
   }
 
@@ -178,6 +197,9 @@ export class RemoteBrowserViewportUpdateTracker {
     pending: PendingViewportUpdate,
     event: BrowserScreencastViewportUpdatedResult
   ): boolean {
+    if (event.requestId !== undefined && event.requestId !== pending.requestId) {
+      return false
+    }
     const expectedWidth = clampViewportBound(pending.requestedSize.width, 320, 3840)
     const expectedHeight = clampViewportBound(pending.requestedSize.height, 240, 2160)
     const expectedDsf = Math.min(

@@ -1,3 +1,4 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
@@ -74,4 +75,18 @@ export async function fitReattachedPaneToGrid(
       session.pendingReattachFit = null
     }
   }
+}
+
+/** ConPTY blanking covers the visible destination even when history uses a shorter grid. */
+export function readColdRestoreDestinationRows(pane: ManagedPane): number {
+  const rows = pane.terminal.rows
+  try {
+    const proposedRows = pane.fitAddon.proposeDimensions()?.rows
+    if (proposedRows !== undefined && Number.isFinite(proposedRows)) {
+      return Math.max(rows, proposedRows)
+    }
+  } catch {
+    // Keep the current grid when the pane cannot be measured.
+  }
+  return rows
 }

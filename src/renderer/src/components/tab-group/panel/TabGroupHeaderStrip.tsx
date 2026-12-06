@@ -23,17 +23,24 @@ type TabGroupHeaderStripProps = {
   worktreeId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  isTopEdge?: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }
 
 /** Visible tab-group strip; unmounted while the workspace is hidden so background title batches do zero strip work. */
+
+const RIGHT_TITLEBAR_SPACER_STYLE: React.CSSProperties & { WebkitAppRegion: string } = {
+  width: 'calc(40px + var(--window-controls-width, 0px))',
+  WebkitAppRegion: 'no-drag'
+}
 export function TabGroupHeaderStrip({
   groupId,
   worktreeId,
   isFocused,
   hasSplitGroups,
+  isTopEdge = true,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   hoveredTabInsertion
@@ -76,27 +83,27 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className="h-(--workspace-tab-row-height) shrink-0 border-b border-border bg-tab-bar"
+      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
-      data-terminal-focus-release-surface="true"
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
-      <div className="flex h-full items-stretch pr-1">
-        {/* Why: this no-drag spacer keeps the collapsed sidebar toggle clickable. */}
-        {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-          <div
-            className="shrink-0"
-            style={
-              {
-                width: 'var(--collapsed-sidebar-header-width)',
-                WebkitAppRegion: 'no-drag'
-              } as React.CSSProperties
-            }
-          />
-        ) : null}
+      {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
+          buttons only survive when this strip's drag surface starts after the spacer. */}
+      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
+        <div
+          className="shrink-0"
+          style={{
+            width: 'var(--collapsed-sidebar-header-width)'
+          }}
+        />
+      ) : null}
+      <div
+        className="flex min-w-0 flex-1 items-stretch pr-1"
+        data-terminal-focus-release-surface="true"
+      >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
+        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center">
           <div className="min-w-10 flex-1 h-full">
             <TabBar
               tabs={terminalTabs}
@@ -218,15 +225,7 @@ export function TabGroupHeaderStrip({
         </div>
         {/* Why: this no-drag spacer keeps right-sidebar controls clickable. */}
         {reserveRightTitlebarSpace ? (
-          <div
-            className="shrink-0"
-            style={
-              {
-                width: 'calc(40px + var(--window-controls-width, 0px))',
-                WebkitAppRegion: 'no-drag'
-              } as React.CSSProperties
-            }
-          />
+          <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>
     </div>

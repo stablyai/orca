@@ -99,6 +99,7 @@ export function RepositoryWindowsRuntimeSection({
       {repo && isGitRepoKind(repo) && !wslCapabilitiesLoading ? (
         <WslDriveProjectGitRow
           projectId={project.id}
+          repoIds={project.sourceRepoIds}
           repoPath={repo.path}
           acceptsNewWork={d1cAvailable}
           resolution={resolveProjectExecutionRuntime({

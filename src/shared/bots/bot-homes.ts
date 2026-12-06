@@ -40,15 +40,20 @@ export function isHome(workspace: BotHomeWorkspace, candidates: readonly BotHome
   return false
 }
 
+/** When a row joined this list, if not when its bot was made: a shared agent's Accept here. */
+export type BotPlacedAt<B> = (bot: B) => number | undefined
+
 /** New bots on top, newest first, as Manual sort stamps a new workspace; then the bots a drag placed, in that order. */
 export function sortBotsBySidebarOrder<B extends Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'>>(
-  bots: readonly B[]
+  bots: readonly B[],
+  placedAt?: BotPlacedAt<B>
 ): B[] {
   // A drop saves an order for every row, so a row without one is newer than the last drag.
   const placedOrder = (bot: B): number =>
     typeof bot.sidebarOrder === 'number' ? bot.sidebarOrder : Number.NEGATIVE_INFINITY
   const createdAt = (bot: B): number =>
-    typeof bot.createdAt === 'number' ? bot.createdAt : Number.NEGATIVE_INFINITY
+    placedAt?.(bot) ??
+    (typeof bot.createdAt === 'number' ? bot.createdAt : Number.NEGATIVE_INFINITY)
   const byKey = (left: number, right: number): number =>
     left === right ? 0 : left < right ? -1 : 1
   return bots
@@ -65,9 +70,10 @@ export function sortBotsBySidebarOrder<B extends Pick<BotHomeOwner, 'sidebarOrde
 /** Each bot with its loaded home, in sidebar order; a bot whose home is not loaded yet has nothing to open. */
 export function getBotHomes<B extends BotHomeOwner, W extends BotHomeWorkspace>(
   bots: readonly B[],
-  folderWorkspaces: readonly W[]
+  folderWorkspaces: readonly W[],
+  placedAt?: BotPlacedAt<B>
 ): { bot: B; home: W }[] {
-  return sortBotsBySidebarOrder(bots).flatMap((bot) => {
+  return sortBotsBySidebarOrder(bots, placedAt).flatMap((bot) => {
     const home = folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
     return home ? [{ bot, home }] : []
   })

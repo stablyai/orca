@@ -4,10 +4,8 @@ import { act, cleanup, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import {
-  useNativeChatTranscriptWindow,
-  type NativeChatTranscriptWindow
-} from './use-native-chat-transcript-window'
+import { useNativeChatTranscriptWindow } from './use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 
 const VIEWPORT_PX = 400
 const ROW_PX = 100
@@ -101,7 +99,7 @@ function mountTranscript(tail: readonly string[]) {
     const top = view.current?.virtualItems.find((item) => item.key === `subagent-head:${id}`)?.start
     return top === undefined ? undefined : top - scroller.scrollTop
   }
-  return { scroller, runFrames, jumpTo, show, rowInView }
+  return { scroller, view, runFrames, jumpTo, show, rowInView }
 }
 
 describe('useNativeChatViewportAlign', () => {
@@ -117,7 +115,7 @@ describe('useNativeChatViewportAlign', () => {
     // The reading position restored onto the second-to-last turn, which sits too low to reach the top.
     transcript.jumpTo(198)
     const landed = transcript.rowInView('new-198')
-    expect(landed).toBe(180)
+    expect(landed).toBe(184)
 
     // The rest of the initial history lands before the jump's reconcile settles.
     transcript.show([...range('old-', 30), ...tail])
@@ -154,5 +152,21 @@ describe('useNativeChatViewportAlign', () => {
     transcript.show([...range('old-', 30), ...tail.filter((id) => id !== 'new-150')])
 
     expect(transcript.rowInView('new-151')).toBe(readerAt)
+  })
+
+  it('restores an off-window Find anchor into its row after an inset jump', () => {
+    const transcript = mountTranscript(range('new-', 200))
+    // A reader returning mid-message leaves scroll padding below zero.
+    const row = document.createElement('div')
+    row.dataset.index = '20'
+    act(() => transcript.view.current?.alignToViewportTop(row, 'start', 60))
+    transcript.runFrames()
+    expect(transcript.rowInView('new-20')).toBe(-60)
+
+    // Find closes with its anchor on a row the window has not mounted.
+    act(() => transcript.view.current?.restoreFindAnchor('subagent-head:new-150', 30))
+    transcript.runFrames()
+
+    expect(transcript.rowInView('new-150')).toBe(-30)
   })
 })

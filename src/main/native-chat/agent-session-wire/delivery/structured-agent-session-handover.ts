@@ -1,6 +1,10 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
-import { cancelledDispatch, dispatchSafely } from './structured-agent-session-handover-dispatch'
+import {
+  cancelledDispatch,
+  dispatchSafely,
+  runPreDispatchBaseline
+} from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -20,7 +24,15 @@ import {
   structuredAgentSessionHandoverOrigin
 } from '../operations/structured-agent-session-command-turn'
 import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  isPromptCommand,
+  withStoppedHistory
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  buildStructuredAgentSessionProviderHandoffText,
+  hasProviderHandoffBeenConsumed,
+  withProviderHandoffContext
+} from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -64,9 +76,40 @@ export async function beginSubmissionHandover(
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   let carried: StoppedHistoryDelivery | null = null
+  let providerHandoffText: string | null = null
+  let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+  const outgoing = (): AgentJournalMessageItem => {
+    const withRide = rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+    return providerHandoffText
+      ? withProviderHandoffContext(withRide, providerHandoffText)
+      : withRide
+  }
+  const loadProviderHandoff = async (): Promise<void> => {
+    const rec = ctx.record?.()
+    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+    if (
+      needsHandoff &&
+      rec?.providerSwitchedAt &&
+      (await hasProviderHandoffBeenConsumed(
+        ctx.journal,
+        rec.providerSwitchedAt.sequence,
+        clientMessageId,
+        ctx.fence
+      ))
+    ) {
+      await ctx.clearProviderHandoff?.()
+      needsHandoff = false
+    }
+    providerHandoffPending = needsHandoff
+    providerHandoffText = needsHandoff
+      ? await buildStructuredAgentSessionProviderHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence
+        )
+      : null
+  }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
@@ -91,12 +134,24 @@ export async function beginSubmissionHandover(
       turnScope,
       body
     })
+    await loadProviderHandoff()
     await rideAlong.claim(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
     release?.()
     released()
     throw error
+  }
+  let baselineCaptured = false
+  const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
+    if (isSignalAborted(attempt?.signal) || !ownsChild()) {
+      return
+    }
+    const shouldSnapshot = allowSnapshot && !baselineCaptured && body.origin !== 'automation-run'
+    await runPreDispatchBaseline(ctx, clientMessageId, attempt?.signal, !shouldSnapshot)
+    if (shouldSnapshot && !isSignalAborted(attempt?.signal)) {
+      baselineCaptured = true
+    }
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
@@ -106,7 +161,11 @@ export async function beginSubmissionHandover(
       turnScope: AGENT_JOURNAL_THREAD_SCOPE,
       body
     })
+    await loadProviderHandoff()
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    if (!baselineCaptured) {
+      await ensurePreDispatchBaseline(true)
+    }
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -134,6 +193,15 @@ export async function beginSubmissionHandover(
               )
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
+                await ensurePreDispatchBaseline(turnScope.kind === 'thread')
+                if (
+                  !isSignalAborted(attempt?.signal) &&
+                  ownsChild() &&
+                  ctx.continueInput &&
+                  (await ctx.accountRefreshDue?.(attempt?.signal))
+                ) {
+                  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
+                }
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
@@ -224,6 +292,10 @@ export async function beginSubmissionHandover(
             })
             await rideAlong.taken(ctx.fence)
           }
+          // Clear providerHandoff only once accepted (late rejections with neverReachedAgent retry with context).
+          if (outcome?.state === 'accepted' && providerHandoffPending) {
+            await ctx.clearProviderHandoff?.()
+          }
         })
       } finally {
         release?.()
@@ -231,4 +303,8 @@ export async function beginSubmissionHandover(
       }
     }
   }
+}
+
+function isSignalAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
 }

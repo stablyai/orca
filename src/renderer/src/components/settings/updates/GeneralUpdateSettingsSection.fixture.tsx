@@ -3,9 +3,12 @@ import { updaterCodedMessage } from '../../../../../shared/updater/updater-failu
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { useAppStore } from '@/store'
 import {
+  CARD_340_FRAME,
+  CARD_520_FRAME,
   DEV_VERSION,
   NEXT,
   about,
+  makeBuilds,
   narrow,
   server,
   stubApi
@@ -80,15 +83,102 @@ async function revealChannel(frame: HTMLElement): Promise<void> {
     .querySelector('[data-settings-group-heading]')
     ?.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true }))
   await nextFrame()
-  expand(frame, 'Channel')
-  await nextFrame()
 }
 
 export const channel = about(
   { state: 'not-available' },
-  { setup: () => stubApi(DEV_VERSION), interact: revealChannel }
+  { width: CARD_520_FRAME, setup: () => stubApi(DEV_VERSION), interact: revealChannel }
 )
-export const channelNarrow = narrow(channel)
+export const channelNarrow = defineFixture({ ...channel, width: CARD_340_FRAME })
+
+export const channelEmpty = about(
+  { state: 'not-available' },
+  {
+    width: CARD_520_FRAME,
+    setup: () => stubApi(DEV_VERSION, []),
+    interact: revealChannel
+  }
+)
+export const channelEmptyNarrow = defineFixture({ ...channelEmpty, width: CARD_340_FRAME })
+
+export const channelOneBuild = about(
+  { state: 'not-available' },
+  {
+    width: CARD_520_FRAME,
+    setup: () => stubApi(DEV_VERSION, makeBuilds(1)),
+    interact: revealChannel
+  }
+)
+
+export const channelFortyBuilds = about(
+  { state: 'not-available' },
+  {
+    width: CARD_520_FRAME,
+    setup: () => stubApi(DEV_VERSION, makeBuilds(40)),
+    interact: async (frame) => {
+      await revealChannel(frame)
+      frame.querySelector<HTMLButtonElement>('button[role="combobox"][aria-label="Build"]')?.click()
+      await nextFrame()
+    }
+  }
+)
+export const channelFortyBuildsNarrow = defineFixture({
+  ...channelFortyBuilds,
+  width: CARD_340_FRAME
+})
+
+export const channelError = about(
+  { state: 'not-available' },
+  {
+    width: CARD_520_FRAME,
+    setup: () =>
+      stubApi(DEV_VERSION, [], {
+        listError: 'Could not reach the release feed.'
+      }),
+    interact: revealChannel
+  }
+)
+
+export const serversOne = defineFixture({
+  ...about({ state: 'not-available' }, { width: CARD_520_FRAME }),
+  store: {
+    ...upToDate.store,
+    remoteServerUpdates: new Map([['env-1', server('env-1', 'studio-mac', 'available', '1.4.270')]])
+  }
+})
+
+export const serversMany = defineFixture({
+  ...about(
+    { state: 'not-available' },
+    { width: CARD_520_FRAME, interact: (frame) => expand(frame, 'Servers') }
+  ),
+  store: {
+    ...upToDate.store,
+    remoteServerUpdates: new Map(
+      [
+        server('env-1', 'studio-mac', 'failed', '1.4.270', {
+          targetVersion: NEXT,
+          error: 'Update failed'
+        }),
+        ...Array.from({ length: 20 }, (_, i) =>
+          server(
+            `env-r-${i + 1}`,
+            `worker-${String(i + 1).padStart(2, '0')}`,
+            'available',
+            '1.4.270'
+          )
+        ),
+        ...Array.from({ length: 4 }, (_, i) =>
+          server(`env-m-${i + 1}`, `manual-box-${i + 1}`, 'manual', '1.4.260')
+        ),
+        ...Array.from({ length: 2 }, (_, i) =>
+          server(`env-o-${i + 1}`, `offline-box-${i + 1}`, 'offline', '1.4.258')
+        )
+      ].map((entry) => [entry.environmentId, entry])
+    )
+  }
+})
+export const serversManyNarrow = defineFixture({ ...serversMany, width: CARD_340_FRAME })
 
 export const servers = about(
   { state: 'not-available' },
