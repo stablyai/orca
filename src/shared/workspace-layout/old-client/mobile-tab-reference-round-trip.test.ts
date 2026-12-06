@@ -1,3 +1,4 @@
+import { recoverChatTabReferences } from '../../../main/runtime/session-tabs/chat/structured-session-chat-tab-reference'
 import { describe, expect, it, vi } from 'vitest'
 import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
@@ -169,6 +170,23 @@ describe('production mobile tab reference round-trip', () => {
         formatTabReference(decoded.tabs.find((tab) => tab.type === 'browser')!.tabReference!)
       )
     ).toBe(idsBrowser(model))
+  })
+
+  it('recovers distinct reopened slots sharing one session without losing either reference', () => {
+    const { model } = modelWithTabs()
+    const workspace = model.workspaces[WS]!
+    const projected = projectSessionTabs(WS, workspace, view, facts, false)
+    const chats = projected.tabs.filter((tab) => tab.type === 'agent-session')
+    const recovered = recoverChatTabReferences(
+      chats,
+      workspace,
+      new Map(chats.map((tab) => [tab.id, tab]))
+    )
+    expect(recovered.changed).toBe(false)
+    expect(recovered.tabs.map((tab) => tab.tabReference?.unifiedTabId)).toEqual([
+      'agent-chat-tab-v1-one',
+      'agent-chat-tab-v1-two'
+    ])
   })
 
   it('formats Windows local paths but not Windows SSH POSIX paths or web clients', () => {

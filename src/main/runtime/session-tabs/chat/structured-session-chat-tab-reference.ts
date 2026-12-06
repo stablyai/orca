@@ -1,3 +1,4 @@
+import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { TabReference } from '../../../../shared/tab-reference/tab-reference'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type {
@@ -34,33 +35,6 @@ export function structuredChatTabReference(
   sessionId: string
 ): TabReference | undefined {
   return unifiedTabId ? { unifiedTabId, kind: 'chat', orcaSessionId: sessionId } : undefined
-}
-
-/** Recovery may name a slot only when this partition and workspace have exactly one for the session. */
-export function chatTabReferencesBySessionId(
-  layout: WorkspaceLayout | undefined,
-  sessions: Iterable<{ sessionId: string }>
-): Map<string, TabReference> {
-  const references = new Map<string, TabReference>()
-  const slotCounts = new Map<string, number>()
-  const slotIds = new Map<string, string>()
-  for (const tab of layout?.tabs ?? []) {
-    if (tab.kind !== 'agent-session') {
-      continue
-    }
-    slotCounts.set(tab.entityId, (slotCounts.get(tab.entityId) ?? 0) + 1)
-    slotIds.set(tab.entityId, tab.id)
-  }
-  for (const session of sessions) {
-    const reference =
-      slotCounts.get(session.sessionId) === 1
-        ? structuredChatTabReference(slotIds.get(session.sessionId), session.sessionId)
-        : undefined
-    if (reference) {
-      references.set(session.sessionId, reference)
-    }
-  }
-  return references
 }
 
 export function chatTabReferenceForPublication(
@@ -122,12 +96,28 @@ export function recoverChatTabReferences(
   references: Map<string, ResolvedChatTabReference>
   changed: boolean
 } {
-  const bySession = chatTabReferencesBySessionId(layout, sessionsByTabId.values())
+  // An alias needs a unique slot for its session. A reopened row already names its slot.
+  const uniqueSlot = new Map<string, string | null>()
+  const reopenedSessions = new Map<string, string>()
+  for (const slot of layout?.tabs ?? []) {
+    if (slot.kind !== 'agent-session') {
+      continue
+    }
+    uniqueSlot.set(slot.entityId, uniqueSlot.has(slot.entityId) ? null : slot.id)
+    if (isReopenedChatTabId(slot.id)) {
+      reopenedSessions.set(slot.id, slot.entityId)
+    }
+  }
   const references = new Map<string, ResolvedChatTabReference>()
-  for (const [tabId, session] of sessionsByTabId) {
-    const reference = bySession.get(session.sessionId)
+  for (const [rowId, { sessionId }] of sessionsByTabId) {
+    const slotId = isReopenedChatTabId(rowId)
+      ? reopenedSessions.get(rowId) === sessionId
+        ? rowId
+        : undefined
+      : (uniqueSlot.get(sessionId) ?? undefined)
+    const reference = structuredChatTabReference(slotId, sessionId)
     if (reference) {
-      references.set(tabId, { reference, source: 'layout' })
+      references.set(rowId, { reference, source: 'layout' })
     }
   }
   let changed = false

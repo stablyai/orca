@@ -194,10 +194,21 @@ describe('chat tab reference publication', () => {
 })
 
 describe('chat reference admission provenance', () => {
-  function installHost(current: string | null) {
+  function installHost(current: string | null, winner?: string) {
     const host = {
       getSessionTabId: () => current,
-      setSessionTabVisibility: vi.fn(async () => {}),
+      setSessionTabVisibility: vi.fn(
+        async (
+          _id: string,
+          _visible: boolean,
+          _requested: string | undefined,
+          options: { capture?: (id: string) => void }
+        ) => {
+          if (winner) {
+            options.capture?.(winner)
+          }
+        }
+      ),
       deps: { logger: { warn: vi.fn() } }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only the tab visibility and logger methods seeded here.
@@ -217,6 +228,19 @@ describe('chat reference admission provenance', () => {
     runtime.mainLayoutTabOfRow = () => undefined
     publish(runtime, { tabId: admitted.tabId, referenceTabId: admitted.referenceTabId })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toBeUndefined()
+  })
+
+  it.each([
+    { winner: 'agent-chat-tab-v1-stored', expected: 'agent-chat-tab-v1-stored' },
+    { winner: `agent-session:${SESSION}`, expected: undefined }
+  ])('attests only a reopened stored winner: $winner', async ({ winner, expected }) => {
+    installHost(winner, winner)
+    const admitted = await admitStructuredSessionTabPublication(
+      { sessionId: SESSION },
+      async () => {}
+    )
+    expect(admitted.eligible()).toBe(true)
+    expect(admitted.referenceTabId).toBe(expected)
   })
 
   it('carries a confirmed explicit create result through publication', async () => {

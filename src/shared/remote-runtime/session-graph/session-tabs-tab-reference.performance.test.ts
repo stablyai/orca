@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { projectSessionTabs } from '../../workspace-layout/old-client/old-client-session-tabs-projection'
+import type { LayoutTerminalTab } from '../../workspace-layout/workspace-layout-model'
 import { describe, expect, it } from 'vitest'
 import {
   createSessionTabsTabDeltaDecoder,
@@ -8,24 +11,28 @@ import type { RuntimeMobileSessionSnapshotTab } from './runtime-mobile-session-t
 
 const CAPABILITY = [SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY]
 
-function tabs(withReferences: boolean, count = 600): RuntimeMobileSessionSnapshotTab[] {
-  return Array.from({ length: count }, (_, index) => ({
-    type: 'terminal',
-    id: `tab-${index}::leaf-${index}`,
-    title: `Terminal ${index}`,
-    parentTabId: `tab-${index}`,
-    leafId: `leaf-${index}`,
-    isActive: index === 0,
-    ...(withReferences
-      ? {
-          tabReference: {
-            unifiedTabId: `tab-${index}`,
-            kind: 'terminal' as const,
-            terminalTabId: `tab-${index}`
-          }
-        }
-      : {})
+function projectedTerminals(count: number) {
+  const tabs: LayoutTerminalTab[] = Array.from({ length: count }, () => ({
+    kind: 'terminal',
+    id: randomUUID(),
+    entityId: randomUUID(),
+    createdAt: 0,
+    color: null,
+    customTitle: null,
+    terminal: { defaultTitle: 'Terminal' },
+    panes: { root: { type: 'leaf', leafId: randomUUID() } }
   }))
+  return projectSessionTabs(
+    'wt',
+    {
+      worktreeId: 'wt',
+      tabs,
+      groups: [{ id: 'group', tabOrder: tabs.map((tab) => tab.id) }]
+    },
+    { groups: {}, panes: {}, editorDrafts: {} },
+    { terminalRows: {}, tabLabels: {}, browserTabs: {} },
+    false
+  ).tabs
 }
 
 function frame(snapshotVersion: number, rows: RuntimeMobileSessionSnapshotTab[]) {
@@ -45,17 +52,21 @@ describe('tab reference incremental frame budget', () => {
   it('adds bounded snapshot bytes and keeps a reference-only update small', () => {
     const baselineEncoder = createSessionTabsTabDeltaEncoder(CAPABILITY)
     const referenceEncoder = createSessionTabsTabDeltaEncoder(CAPABILITY)
-    const baselineFull = baselineEncoder.full(frame(1, tabs(false)))
-    const referenceFull = referenceEncoder.full(frame(1, tabs(true)))
-    const baselineBytes = JSON.stringify(baselineFull).length
-    const referenceBytes = JSON.stringify(referenceFull).length
-    expect(referenceBytes - baselineBytes).toBeLessThan(80_000)
+    const rows = projectedTerminals(600)
+    expect(rows).toHaveLength(600)
+    const withoutReferences = rows.map(({ tabReference: _reference, ...row }) => row)
+    const baselineFull = baselineEncoder.full(frame(1, withoutReferences))
+    const referenceFull = referenceEncoder.full(frame(1, rows))
+    const baselineBytes = Buffer.byteLength(JSON.stringify(baselineFull))
+    const referenceBytes = Buffer.byteLength(JSON.stringify(referenceFull))
+    // Two distinct UUIDs cost 144 bytes per row; allow at most 150, including JSON keys.
+    expect(referenceBytes - baselineBytes).toBeLessThanOrEqual(600 * 150)
 
-    baselineEncoder.update(frame(2, tabs(false)))
-    const changed = tabs(true)
+    const changed = [...rows]
+    const replacementId = randomUUID()
     changed[300] = {
       ...changed[300]!,
-      tabReference: { unifiedTabId: 'tab-300', kind: 'terminal', terminalTabId: 'new-entity' }
+      tabReference: { ...rows[300]!.tabReference!, unifiedTabId: replacementId }
     }
     const decoder = createSessionTabsTabDeltaDecoder()
     expect(
@@ -68,7 +79,7 @@ describe('tab reference incremental frame budget', () => {
       throw new Error('decode failed')
     }
     expect('tabsDelta' in update).toBe(true)
-    expect(JSON.stringify(update).length).toBeLessThan(4_000)
+    expect(Buffer.byteLength(JSON.stringify(update))).toBeLessThan(4_000)
     const result = decoded.result
     if (
       typeof result !== 'object' ||
@@ -79,7 +90,7 @@ describe('tab reference incremental frame budget', () => {
       throw new Error('decoded frame has no tabs')
     }
     expect(result.tabs[300]?.tabReference).toMatchObject({
-      terminalTabId: 'new-entity'
+      unifiedTabId: replacementId
     })
   })
 })

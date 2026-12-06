@@ -15,7 +15,10 @@ import {
 } from './agent-session-tab-layout'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mobileChatTabId, newReopenedChatTabId } from './agent-session-tab-identity'
-import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  isReopenedChatTabId,
+  isStructuredAgentSessionHostTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import {
@@ -43,6 +46,14 @@ export async function admitStructuredSessionTabPublication(
   let tabId = input.tabId ?? chatTabId(input.sessionId)
   let referenceTabId: string | undefined
   let committed = false
+  const capture = (winner: string | null) => {
+    if (winner) {
+      tabId = winner
+      if (input.navigation === 'caller' || isReopenedChatTabId(winner)) {
+        referenceTabId = winner
+      }
+    }
+  }
   if (input.navigation === 'caller') {
     await restore()
     host = getStructuredAgentSessionHost()
@@ -52,12 +63,7 @@ export async function admitStructuredSessionTabPublication(
     await host.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
       writerFence: input.workspaceAuthority?.writerFence,
       check: () => input.workspaceAuthority?.check(),
-      capture: (winner) => {
-        if (winner) {
-          tabId = winner
-          referenceTabId = winner
-        }
-      }
+      capture
     })
     committed = true
     if (isReopenedChatTabId(tabId) || input.tabId) {
@@ -73,11 +79,7 @@ export async function admitStructuredSessionTabPublication(
     await openingHost
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
         check: () => input.workspaceAuthority?.check(),
-        capture: (winner) => {
-          if (winner) {
-            tabId = winner
-          }
-        }
+        capture
       })
       .then(() => {
         committed = true
@@ -113,6 +115,9 @@ export async function admitStructuredSessionTabPublication(
       : isReopenedChatTabId(tabId)
         ? winner === tabId
         : !winner || winner === tabId
+  }
+  if (referenceTabId && isStructuredAgentSessionHostTabId(referenceTabId)) {
+    referenceTabId = undefined
   }
   return { tabId, referenceTabId, current: current ?? null, eligible }
 }
