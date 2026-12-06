@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
   botGroupRoomMembers,
-  indexBotGroupJournal,
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
 } from '../../shared/bots/bot-group'
+import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost, startBotSession } from './bot-chat-session'
@@ -225,7 +225,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     return group
   }
   const host = await requireStructuredHost(groups.runtime)
-  const frozen = new Map<string, ReturnType<typeof indexBotGroupJournal>>()
+  const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
   const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
   for (const { sessionId } of leaving) {
     // Only the turns the member ran in this room, and the rows that place them.
@@ -235,7 +235,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     const { snapshot } = await (
       await host.journalReads(sessionId)
     ).operationWindow({ operationIds })
-    frozen.set(sessionId, indexBotGroupJournal(snapshot))
+    frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot))
   }
   groups.store.transaction(() => {
     groups.store.put(group)

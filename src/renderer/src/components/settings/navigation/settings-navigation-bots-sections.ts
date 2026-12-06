@@ -8,6 +8,7 @@ import {
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
@@ -32,7 +33,8 @@ export function buildBotsPageSettingsSections({
         {
           title: translate('settings.bots.title', 'Bots'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
-        }
+        },
+        getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
     }

@@ -9,7 +9,10 @@ import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
+import type {
+  SetupScriptDraftEdit,
+  SetupScriptPromptState
+} from './setup-script-prompt-render-state'
 
 /** Inspect the active repo's setup while the prompt can show; settings changes and retries inspect again. */
 export function useSetupScriptPromptInspection(input: {
@@ -19,7 +22,7 @@ export function useSetupScriptPromptInspection(input: {
   settings: GlobalSettings | null
   inspectionRetryKey: number
   setPromptState: (state: SetupScriptPromptState | null) => void
-  setDetectedSetupDraft: (draft: string) => void
+  setSetupDraftEdit: (edit: SetupScriptDraftEdit | null) => void
 }): void {
   const {
     activeRepo,
@@ -28,12 +31,12 @@ export function useSetupScriptPromptInspection(input: {
     settings,
     inspectionRetryKey,
     setPromptState,
-    setDetectedSetupDraft
+    setSetupDraftEdit
   } = input
   useEffect(() => {
     if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
       setPromptState(null)
-      setDetectedSetupDraft('')
+      setSetupDraftEdit(null)
       return
     }
 
@@ -49,16 +52,10 @@ export function useSetupScriptPromptInspection(input: {
         inspectImports: () => inspectRuntimeSetupScriptImports(hostId, repo.id)
       })
       if (!cancelled) {
-        const nextState = {
+        setPromptState({
           ...inspection,
           repoHostIdentity: getRepoHostIdentity(repo)
-        }
-        setPromptState(nextState)
-        setDetectedSetupDraft(
-          nextState.status === 'ok' && nextState.candidate?.provider === 'package-manager'
-            ? nextState.candidate.setup
-            : ''
-        )
+        })
       }
     }
 
@@ -73,7 +70,7 @@ export function useSetupScriptPromptInspection(input: {
     isDismissed,
     settings,
     sidebarOpen,
-    setDetectedSetupDraft,
-    setPromptState
+    setPromptState,
+    setSetupDraftEdit
   ])
 }

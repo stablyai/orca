@@ -58,6 +58,33 @@ export function dismissResetUndo(resetKey: string): void {
 }
 
 /** Counts `dismissResetUndo` calls, so a reset still saving can tell an edit landed meanwhile. */
-export function resetUndoRetirements(resetKey: string): number {
+function resetUndoRetirements(resetKey: string): number {
   return retiredResetUndos.get(resetKey) ?? 0
+}
+
+/**
+ * Applies a Reset; returns or resolves to what restores the previous value, or nothing if nothing
+ * was reset. Only its synchronous part may call `dismissResetUndo` for its key; a later call cancels its Undo.
+ */
+export type ResetOutcome = void | UndoReset | Promise<UndoReset | undefined>
+
+/** Runs a Reset from a button or menu item and offers Undo once the reset lands. */
+export function runResetWithUndo({
+  resetKey,
+  label,
+  reset
+}: {
+  resetKey: string
+  label: string
+  reset: () => ResetOutcome
+}): void {
+  const outcome = reset()
+  // Counted after the reset's own synchronous writes, which may retire an older Undo.
+  const retirements = resetUndoRetirements(resetKey)
+  void Promise.resolve(outcome).then((undo) => {
+    // An edit saved while this reset was saving would be discarded by its Undo.
+    if (undo && resetUndoRetirements(resetKey) === retirements) {
+      offerResetUndo({ resetKey, label, undo })
+    }
+  })
 }

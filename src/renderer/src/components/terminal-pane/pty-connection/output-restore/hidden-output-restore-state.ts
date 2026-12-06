@@ -23,8 +23,8 @@ export function initializeHiddenOutputRestoreState(session: ConnectPanePtySessio
   session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
   session.hiddenOutputRestoreLocalGateAttempts = 0
   session.hiddenOutputRestoreLegacyPtyId = null
-  // Bounded remote re-arms spent instead of the loss banner (per PTY stream).
-  session.hiddenOutputRestoreRemoteAbandonCycles = 0
+  // Bounded quiet re-arms spent instead of the loss banner (per PTY stream).
+  session.hiddenOutputRestoreAbandonCycles = 0
   // Track latest/disclosed drop episodes because main’s unserved-gap latch re-marks on every reveal.
   session.hiddenOutputRestoreLatestDropEpisode = null
   session.hiddenOutputRestoreUnhideSeq = null
@@ -128,7 +128,7 @@ export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): vo
     session.cancelSnapshotScrollRestore()
     session.clearPendingLiveChunksDuringRestore()
     // Re-arm budget is per PTY stream, like the rest of this state.
-    session.hiddenOutputRestoreRemoteAbandonCycles = 0
+    session.hiddenOutputRestoreAbandonCycles = 0
     session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
     session.hiddenOutputRestoreLocalGateAttempts = 0
     session.hiddenStartupRendererQueryPending = ''

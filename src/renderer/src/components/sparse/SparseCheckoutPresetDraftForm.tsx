@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -120,9 +120,13 @@ export function SparseCheckoutPresetDraftForm({
             ) : null}
           </p>
         </div>
-        <details className="space-y-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">
+        <details className="group space-y-2 text-xs text-muted-foreground">
+          <summary className="flex w-full cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
             {t('sparsePreset.details', 'What gets checked out?')}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+            />
           </summary>
           <p>
             {t(

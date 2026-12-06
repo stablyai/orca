@@ -14,6 +14,7 @@ import {
 } from '../../shared/orchestration/mailbox/paired-sender-name'
 import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-address-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
+import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
@@ -214,7 +215,7 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body "${body}"`
+  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
@@ -226,7 +227,7 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind,
-      answer: `orca slack post ${ref} "<your answer>", then ${reply('Posted in the thread.')}`,
+      answer: `orca slack post ${ref} '<your answer>', then ${reply('Posted in the thread.')}`,
       answerAppears: `the Slack thread where ${askers} asked, as you`,
       ifThePostIsRefused: `${reply('<your answer>')}; ${sender} passes it on`
     }
@@ -258,16 +259,18 @@ export function botRequestSentNext(record: BotRequestRecord): string {
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
   if (record.purpose === 'question') {
-    return answerStaysOnCard(record)
-      ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
-      : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    return `${
+      answerStaysOnCard(record)
+        ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
+        : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    } ${BOT_REQUEST_UNREAD_NOTE}`
   }
   if (botRequestAnswerRef(record)) {
-    return `${bot} has it now and answers in this thread itself. Tell the asker in one line that ${bot} has it.`
+    return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it now; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it.`
-    : `${bot} has it now; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it.`
+    ? `${bot} has it in its mail; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
 // The owner's own chat shows the answer on the request's card; the bot adds only what is new.

@@ -161,6 +161,7 @@ export function getDefaultUIState(): PersistedUIState {
     agentsHideCliCreatedWorkspaces: false,
     hideBotCreatedWorkspaces: true,
     botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+    botsVisibleHostIds: null,
     agentsShowChildAgents: false,
     agentsCompactMode: true,
     agentsShowSearch: true,
@@ -171,7 +172,7 @@ export function getDefaultUIState(): PersistedUIState {
     editorFontZoomLevel: 0,
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
-    showAgentModels: true,
+    showAgentModels: false,
     agentActivityDisplayMode: DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),
     workspaceBoardOpacity: 1,
@@ -203,7 +204,6 @@ export function getDefaultUIState(): PersistedUIState {
     osc52ClipboardDefaultOnNoticePending: false,
     mobileEmulatorTabIntroDismissed: false,
     mobileEmulatorAgentSetupDismissed: false,
-    pluginsAlphaNoticeDismissed: false,
     // Why: only upgraded profiles saw the old ordering, so only they get the one-time notice.
     projectOrderManualDefaultNoticeDismissed: true,
     // Why: only upgraded profiles saw the old default, so only they get the one-time change notice.

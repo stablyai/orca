@@ -2,7 +2,6 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
@@ -69,7 +68,11 @@ export function endAdoptedTurn(
 
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
-export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): void {
+export function endMirroredTurn(
+  end: ChatTurnEnd,
+  mirrored: SlackMirrorTurn,
+  link: ExternalConversationLink
+): void {
   void end.news.readTurn().then(async (read) => {
     if (!end.current()) {
       return
@@ -78,13 +81,13 @@ export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): vo
     if (!end.current()) {
       return
     }
-    const message = read.lastAssistantMessage
+    const message = turnReply(link, read)
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
       origin: 'local',
       mirror: true,
-      ...(message && !isQuietBotResult(message) ? { lastAssistantMessage: message } : {}),
+      ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
         ? { failure: connectorFailure(read.failure, end.agent) }
         : {})
@@ -152,6 +155,7 @@ export async function endRepliedTurn(
     stamps: turn.stamps,
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
     outcome: end.news.outcome,
+    ...(turn.steered ? { steered: true as const } : {}),
     prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
     ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
     toolsRan: turn.turnToolsRan === true,
@@ -265,8 +269,11 @@ function ownerDmAnswer(link: ExternalConversationLink, turn: EndedChatTurn): boo
 
 /** The words a turn's end carries: a bot's quiet marker carries none, however many turns it ended. */
 export function turnReply(link: ExternalConversationLink, turn: EndedChatTurn): string | undefined {
-  const message = turn.lastAssistantMessage
-  return link.bot && message && isQuietBotResult(message) ? undefined : message
+  if (!link.bot) {
+    return turn.lastAssistantMessage
+  }
+  const message = turn.turnBotProse || turn.lastAssistantMessage
+  return message ? (connectorReplyWords(message, { bot: true }) ?? undefined) : undefined
 }
 
 /** How a retry of the turn is asked, only when one request opened it (or a continuation of one cut

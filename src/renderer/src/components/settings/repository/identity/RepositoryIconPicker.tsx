@@ -89,7 +89,7 @@ export function RepositoryIconPicker({
         <RepoMarkTile appearance={appearance} />
         <div className="min-w-0 flex-1">
           <Label className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
+            {t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
           </Label>
           <div className="mt-1 truncate text-xs text-muted-foreground">{currentIconLabel}</div>
         </div>
@@ -98,7 +98,7 @@ export function RepositoryIconPicker({
           size="sm"
           className="gap-2"
           resetKey={resetKey}
-          undoLabel={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
+          undoLabel={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
           onReset={actions.resetToDefault}
         >
           <RotateCcw className="size-3.5" />

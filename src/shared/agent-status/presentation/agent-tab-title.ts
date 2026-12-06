@@ -78,7 +78,9 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/[`*_~#>[\]{}()]/g, ' ')
     .replace(/^(?:issue|task|bug|feature|pr)\s*(?:#?\d+)?\s*[:-]\s*/i, '')
-    .split(/[.!?;\n\r\u2028\u2029]/u)[0]
+    // A leading full-width mark would otherwise leave the first clause empty.
+    .replace(/^[\s\u3002\uFF61\uFF01\uFF1F\uFF1B]*[\u3002\uFF61\uFF01\uFF1F\uFF1B]/u, '')
+    .split(/[.!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u)[0]
     ?.trim()
 
   if (!firstClause) {
@@ -97,7 +99,9 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     }
   }
 
-  candidate = foldGeneratedTabTitleWhitespace(candidate.replace(/[^\p{L}\p{N}\s]/gu, ' '))
+  candidate = foldGeneratedTabTitleWhitespace(
+    candidate.replace(/[^\p{L}\p{M}\p{N}\s]\p{M}*|(?:^|\s)\p{M}+/gu, ' ')
+  )
 
   if (!candidate) {
     return null

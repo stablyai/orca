@@ -1,8 +1,5 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
-import { fetchAntigravityReadingForTarget } from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { hasKnownProvenanceChange } from './service-result-policy'
-import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -264,59 +261,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
   }
 
-  protected async runFetchAntigravityOnlyCycle(
+  protected runFetchAntigravityOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
-      return
-    }
-    if (!this.isAntigravityUsageEnabled()) {
-      if (this.state.antigravity !== null) {
-        this.updateState({ ...this.state, antigravity: null })
-      }
-      return
-    }
-    if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
-      return
-    }
-    const generation = this.antigravityFetchGeneration
-    const target = this.antigravityFetchTarget
-    const targetKey = localAccountRuntimeTargetKey(target)
-    const previousAntigravity = this.state.antigravity
-    this.antigravityFetchStartedAt = Date.now()
-    this.updateState({
-      ...this.state,
-      antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')
-    })
-
-    const antigravity = await fetchAntigravityReadingForTarget({
-      signal,
-      target,
-      targetKey,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      isStillValid: () =>
-        !signal.aborted &&
-        this.isAntigravityUsageEnabled() &&
-        generation === this.antigravityFetchGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
-    })
-
-    if (
-      !antigravity ||
-      signal.aborted ||
-      !this.isAntigravityUsageEnabled() ||
-      generation !== this.antigravityFetchGeneration ||
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-    ) {
-      return
-    }
-    this.trackActiveFailureStreak('antigravity', antigravity)
-    this.updateState({
-      ...this.state,
-      antigravity: hasKnownProvenanceChange(previousAntigravity, antigravity)
-        ? antigravity
-        : this.applyStalePolicy(antigravity, previousAntigravity)
-    })
+    return this.runAntigravityUsageFetchCycle(signal, options)
   }
 }

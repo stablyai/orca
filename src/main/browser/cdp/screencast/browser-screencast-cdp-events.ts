@@ -68,6 +68,10 @@ type BrowserScreencastFrameHandlerDeps = {
   isClosed: () => boolean
   isStopping: () => boolean
   queueFrame: (frame: PendingScreencastFrame) => void
+  isDuplicateRawLiveFrame?: (
+    rawBase64: string,
+    rawMetadata: BrowserScreencastFrameMetadata
+  ) => boolean
   ackScreencastFrame: (sessionId: number | undefined) => void
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
@@ -79,7 +83,8 @@ type BrowserScreencastFrameHandlerDeps = {
 export function createBrowserScreencastFrameHandler(
   deps: BrowserScreencastFrameHandlerDeps
 ): (params: unknown) => void {
-  const { options, isClosed, isStopping, queueFrame, ackScreencastFrame } = deps
+  const { options, isClosed, isStopping, queueFrame, isDuplicateRawLiveFrame, ackScreencastFrame } =
+    deps
   const { scheduleNavigationFrameCapture, clearNavigationCaptureTimer, bumpSnapshotGeneration } =
     deps
   const { observeGuestViewSize } = deps
@@ -108,6 +113,12 @@ export function createBrowserScreencastFrameHandler(
         ackScreencastFrame(sessionId)
         return
       }
+      if (isDuplicateRawLiveFrame?.(data, metadata)) {
+        bumpSnapshotGeneration()
+        clearNavigationCaptureTimer()
+        ackScreencastFrame(sessionId)
+        return
+      }
       const decoded = Buffer.from(data, 'base64')
       // Zero-copy Uint8Array view avoids copying the entire 100-400 KB JPEG per frame.
       const image = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength)
@@ -123,7 +134,9 @@ export function createBrowserScreencastFrameHandler(
       queueFrame({
         metadata: enrichFrameMetadata(metadata, imageSize, options),
         image,
-        sessionId
+        sessionId,
+        rawBase64: data,
+        rawMetadata: metadata
       })
     } catch {
       ackScreencastFrame(sessionId)

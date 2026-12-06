@@ -9,6 +9,7 @@ import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
 import { objectHealth } from './health'
+import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
 import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
@@ -135,6 +136,9 @@ export default {
     edgeConfig(env)
     const url = new URL(request.url)
     if (url.pathname === '/health') {
+      // The director's region probe hosts measure the distance to their region's objects.
+      const region = probeRegion(env, url.hostname)
+      if (region) { return regionProbeHealth(env, request, region) }
       return Response.json({ ok: true, connectionCapacityProtocol: 2 })
     }
     if (url.search) { return reject(400) }

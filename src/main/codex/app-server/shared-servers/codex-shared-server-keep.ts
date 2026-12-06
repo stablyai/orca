@@ -67,6 +67,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   private handedOff = false
   /** From a hand-off's first status read: no ack, so the daemon replays every later line's work. */
   private fenced = false
+  private wakeAck: (() => void) | null = null
   /** Handed to its daemon while the app runs: held requests wait there, never answered here. */
   toDaemon = false
   /** The server process's start time, for its chats' run exit proof; undefined when unread. */
@@ -143,6 +144,10 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   /** False while a hand-off is fenced, which holds the ack where it was. */
   durable = async (): Promise<boolean> => !this.fenced
 
+  wake = (ack: () => void): void => {
+    this.wakeAck = ack
+  }
+
   async detachForQuit(lease: CodexSharedServerLease): Promise<void> {
     if (lease.handedOff || !this.server.leases.has(lease)) {
       return
@@ -201,15 +206,18 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
       { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: FORGETTABLE_ON_HAND_BACK }
     )
     this.toDaemon = handed
-    this.fenced &&= handed || providerRelayQuitting()
+    if (!handed) {
+      this.unfence()
+    }
     return handed
   }
 
   /** The server stays with this app after all (stopped, or a chat opened on it): acks go on. */
   unfence(): void {
     // A quit's hand-off owns the fence from its first lease to the end; a quit is never undone.
-    if (!providerRelayQuitting()) {
+    if (this.fenced && !providerRelayQuitting()) {
       this.fenced = false
+      this.wakeAck?.()
     }
   }
 

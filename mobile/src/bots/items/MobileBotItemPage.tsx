@@ -5,13 +5,13 @@
 import { useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
 import {
-  formatBotItemNumber,
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
@@ -86,7 +86,8 @@ export function MobileBotItemPage({
   bot: Pick<
     PhoneBot,
     'id' | 'name' | 'folderWorkspaceId' | 'agent' | 'avatar' | 'avatarColor' | 'avatarOutfit'
-  >
+  > &
+    Pick<Bot, 'shareViewer'>
   uid: string
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
@@ -218,11 +219,8 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={styles.head}>
-                <Text style={styles.title}>
-                  <Text style={styles.number}>{formatBotItemNumber(item.number)} </Text>
-                  {item.title}
-                </Text>
+              <View style={[styles.head, !item.description && styles.titleOnly]}>
+                <Text style={styles.title}>{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
@@ -261,7 +259,7 @@ export function MobileBotItemPage({
                       <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
                     </View>
                   }
-                  navigates
+                  picker
                   disabled={!online || view.failed}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
@@ -275,7 +273,7 @@ export function MobileBotItemPage({
                         })}
                       </Text>
                     }
-                    navigates
+                    picker
                     disabled={!online || view.failed}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
@@ -312,8 +310,10 @@ export function MobileBotItemPage({
               ) : null}
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
+                  viewer={bot}
                   item={item}
                   events={view.events}
+                  botName={item.owner.name ?? bot.name}
                   attachments={{ client, onOpenFile }}
                   botAvatar={mobileBotAvatarSource(bot)}
                   pending={pending}
@@ -370,7 +370,6 @@ export function MobileBotItemPage({
     </MobileNativeChatOpenFileContext>
   )
 }
-
 const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   hidden: { display: 'none' },
@@ -381,15 +380,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { flex: 1 },
   content: { gap: spacing.sm, paddingBottom: spacing.lg },
   // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group.
-  head: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs
-  },
+  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
+  // more row, whose height is that space).
+  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
+  titleOnly: { paddingBottom: spacing.sm },
   title: { ...type.detailTitle, color: colors.textPrimary },
-  number: { fontWeight: '400', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   note: {
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,

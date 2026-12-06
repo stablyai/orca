@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/run-coordinator-handover'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import {
-  BOT_ITEMS_OPS,
-  callBotItemsOp,
-  type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
@@ -13,6 +8,7 @@ import type * as RecipientRouting from './recipient-routing'
 import {
   caller,
   DOCS_CHAT,
+  memoryBotItemsRemote,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
@@ -56,15 +52,11 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     mail = setupBotMail(harness)
     sessionsOf.ranger!.push(RANGER_THIRD_CHAT)
     mail.bots[0]!.chatSessionId = RANGER_THREAD
-    withChat.mockImplementation((botId, work) =>
+    withChat.mockImplementation((botId, _of, work) =>
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
-    const remote = Object.fromEntries(
-      BOT_ITEMS_OPS.map((op) => [op, async (...args: unknown[]) => callBotItemsOp(items, op, args)])
-    ) as unknown as BotItemsRemote
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(remote)
+    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
     vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {

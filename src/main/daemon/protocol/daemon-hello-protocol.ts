@@ -8,6 +8,8 @@ export type HelloMessage = {
   frontConnectionId?: string
   /** Stream framing the client can read. Daemons that predate it ignore it and stay on NDJSON. */
   streamFraming?: string
+  /** Sent on control hellos by apps that reattach Windows kept agents; an older one can't. */
+  windowsProviderRelay?: true
 }
 
 export type DaemonEndpointIdentity = {
@@ -27,6 +29,13 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
+  providerRelayFlowControl?: true
+  /** Honors `shellStartupArgs` and interactive startup-command readiness barrier on `createOrAttach`. */
+  shellStartupPlan?: true
+  /** Original launch socket/token paths when the daemon rebound from a staged endpoint. */
+  launchSocketPath?: string
+  launchTokenPath?: string
 }
 
 export type HelloResponse = {

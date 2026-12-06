@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
@@ -62,4 +63,21 @@ export function mergeWorktreeMetaForWrite(
     : null
   updated.instanceId ||= randomUUID()
   return updated
+}
+
+let identityStampDefaults: WorktreeMeta | undefined
+
+/** True for the empty row a scan stamps to give a checkout an identity: nothing saved beyond instance, host and sort order. */
+export function isIdentityStampWorktreeMeta(meta: WorktreeMeta): boolean {
+  // Built once: a fresh write also mints a UUID, and only its field defaults are compared.
+  identityStampDefaults ??= mergeWorktreeMetaForWrite(undefined, {})
+  const fresh: Readonly<Record<string, unknown>> = identityStampDefaults
+  return Object.entries(meta).every(
+    ([key, value]) =>
+      key === 'instanceId' ||
+      key === 'hostId' ||
+      key === 'sortOrder' ||
+      value === undefined ||
+      isDeepStrictEqual(value, fresh[key])
+  )
 }

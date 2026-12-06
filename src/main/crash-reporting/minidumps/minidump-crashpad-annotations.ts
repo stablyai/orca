@@ -41,7 +41,11 @@ const ANNOTATION_ALLOWLIST = new Set([
   'gpu-driver-version',
   'gpu-vendor-id',
   'gpu-device-id',
-  'gpu-generation-intel'
+  'gpu-generation-intel',
+  'DelayLoad-ModuleName',
+  'DelayLoad-LastError',
+  'DelayLoad-ProcName',
+  'DelayLoad-ProcOrdinal'
 ])
 
 /** MinidumpSimpleStringDictionary: u32 count, then {key rva, value rva} pairs. */
