@@ -285,14 +285,14 @@ _Або скористайтеся менеджером пакунків:_
 
 ```bash
 # macOS (Homebrew)
-# Always use the full name; bare `orca` is an unrelated Plotly cask.
+# Завжди вказуйте повну назву: `orca` без префікса — інший пакет від Plotly.
 brew install --cask stablyai/orca/orca
-# Upgrade an existing install
+# Оновлення встановленого пакета
 brew upgrade --cask stablyai/orca/orca
-# Release candidates (conflicts with the stable cask; uninstall it first)
+# Кандидат на випуск (RC): спочатку видаліть стабільний пакет, бо вони конфліктують.
 brew install --cask stablyai/orca/orca@rc
 
-# Arch Linux (AUR) — or stably-orca-git to build from source
+# Arch Linux (AUR) — для збирання з вихідного коду скористайтеся stably-orca-git
 yay -S stably-orca-bin
 ```
 
