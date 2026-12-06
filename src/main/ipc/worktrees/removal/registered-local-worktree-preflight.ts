@@ -36,6 +36,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   force: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /**
@@ -84,7 +85,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

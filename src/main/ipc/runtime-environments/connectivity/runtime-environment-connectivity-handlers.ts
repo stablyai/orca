@@ -54,6 +54,7 @@ import {
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
+import { notifyRuntimeEnvironmentCatalogChanged } from '../catalog/runtime-environment-catalog-broadcast'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -109,6 +110,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
         pairingCode: withTestRelayReach(args.pairingCode)
       })
       clearRuntimeEnvironmentManualDisconnect(environment.id)
+      notifyRuntimeEnvironmentCatalogChanged()
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
@@ -117,6 +119,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
       if (result.ok) {
+        notifyRuntimeEnvironmentCatalogChanged()
         await publishVerifiedPairing(
           getUserDataPath(),
           result,
