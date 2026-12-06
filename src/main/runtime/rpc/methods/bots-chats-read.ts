@@ -7,13 +7,13 @@ import { BotChatRead } from '../../../../shared/rpc-contract/bots-params'
 import { completedGroupReplies } from '../../../bots/bot-group-completed-replies'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { botOfSession } from '../../../bots/bot-session-tabs'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, InvalidArgumentError, notShared } from '../core'
 
 const DEFAULT_LINES = 20
 
 export const BOT_CHATS_READ_METHOD = defineMethod({
   name: 'bots.chats.read',
-  permission: 'workspace',
+  ...notShared('workspace'),
   params: BotChatRead,
   handler: async (params, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
