@@ -28254,6 +28254,8 @@
       "terminalEqualizePaneSizes": "Equalize pane sizes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatIncreaseReasoningEffort": "Increase reasoning effort",
+      "chatDecreaseReasoningEffort": "Decrease reasoning effort",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",

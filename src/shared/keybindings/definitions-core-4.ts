@@ -57,6 +57,24 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.increaseReasoningEffort',
+    title: 'Increase reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['codex', 'effort', 'reasoning', 'increase'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true
+  },
+  {
+    id: 'chat.decreaseReasoningEffort',
+    title: 'Decrease reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['codex', 'effort', 'reasoning', 'decrease'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
