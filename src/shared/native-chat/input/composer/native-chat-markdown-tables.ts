@@ -107,6 +107,14 @@ export function tableLineBreak(text: string, caret: number, structure: MarkdownS
     return null
   }
   const above = rowsAbove(text, line.start, structure)
+  // Right under a quote's or a list item's text, the lines go on with that paragraph lazily, and a
+  // table cannot start there.
+  const top = above.reduce((from) => lineAt(text, from - 1).start, line.start)
+  const holder = top > 0 ? lineAt(text, top - 1).text : ''
+  const item = parseListItem(holder)
+  if (/^ {0,3}>/.test(holder) || (item && trimSpace(holder.slice(item.contentStart)) !== '')) {
+    return null
+  }
   const block = [...above, line.text]
   const delimiter = block.findIndex((row, at) => at > 0 && isDelimiterFor(block[at - 1], row))
   const indent = leadingSpace(line.text)
@@ -133,7 +141,7 @@ export function tableLineBreak(text: string, caret: number, structure: MarkdownS
     // a delimiter row whose header has another cell count, are no table, and none is guessed.
     if (
       !OUTER_ROW.test(line.text) ||
-      isDelimiterFor(line.text, below) ||
+      isDelimiterRow(below) ||
       isDelimiterRow(line.text) ||
       OUTER_ROW.test(above.at(-1) ?? '')
     ) {

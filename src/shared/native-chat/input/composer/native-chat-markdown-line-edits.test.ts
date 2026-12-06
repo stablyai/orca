@@ -179,6 +179,21 @@ describe('markdown line edits', () => {
     expect(enter('1|. ```\n   code\n   ```')).toBeNull()
   })
 
+  it('makes or grows no table where its lines go on with a quote or item, or under a delimiter row', () => {
+    // The table's pipes would read as the caret, so the caret goes at the text's end here.
+    const atEnd = (text: string) => {
+      const edit = markdownKeyEdit(text, text.length, text.length, 'Enter', true, parsedStructure)
+      return edit && applyMarkdownTextEdit(text, edit)
+    }
+    expect(atEnd('> q\n| a | b |')).toBeNull()
+    expect(atEnd('- item\n| a | b |')).toBeNull()
+    expect(atEnd('> q\n| a | b |\n| --- | --- |\n| 1 | 2 |')).toBeNull()
+    expect(atEnd('para\n| a | b |')).toBe('para\n| a | b |\n| --- | --- |\n|  |  |')
+    const mismatched = '| a | b | c |\n|---|---|'
+    const edit = markdownKeyEdit(mismatched, 13, 13, 'Enter', true, parsedStructure)
+    expect(edit).toBeNull()
+  })
+
   it('moves no item that would lose the items nested under it', () => {
     expect(tab('1. a\n2.\tb|\n\t- c')).toBeNull()
   })
