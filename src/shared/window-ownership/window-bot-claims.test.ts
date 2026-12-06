@@ -481,9 +481,10 @@ describe('window-bot-claims pure model (B1)', () => {
       { fromWindowKey: 'win-bot-2', toWindowKey: 'win-bot-3', workspaces: [idHome, id1] }
     ])
 
-    // B4 / admitsClaim: one bot per window, no mixing with project/workspace/group, floating terminal allowed (W11).
+    // Multi-claim bot windows admit additional bot claims + floating terminal (W11), never project/workspace/group.
     const secondBotSameWin = assignWindowClaim(moved.windows, 'win-bot-3', botClaim('bot-home-2'))
-    expect(secondBotSameWin.windows).toBe(moved.windows)
+    expect(secondBotSameWin.windows[0].claims).toHaveLength(2)
+    expect(isBotWindowClaims(secondBotSameWin.windows[0].claims)).toBe(true)
     const projOnBotWin = assignWindowClaim(moved.windows, 'win-bot-3', projClaim('repoA'))
     expect(projOnBotWin.windows).toBe(moved.windows)
     const wsOnBotWin = assignWindowClaim(moved.windows, 'win-bot-3', wsClaim(w1.id, 'i1'))
@@ -584,10 +585,16 @@ describe('window-bot-claims pure model (B1)', () => {
     expect(
       parseWindowClaim({ kind: 'bot', hostId: HOST, homeWorkspaceKey: localHome, botId: '' })
     ).toBeNull()
+    const multiBotPayload = {
+      v: 1 as const,
+      claims: [localClaim, botClaim('bot-other', 'b2')],
+      view: EMPTY_VIEW
+    }
+    expect(decodeWindowOwnershipPayload(multiBotPayload)).toEqual(multiBotPayload)
     expect(
       decodeWindowOwnershipPayload({
         v: 1,
-        claims: [localClaim, botClaim('bot-other', 'b2')],
+        claims: [localClaim, projClaim('repoA')],
         view: EMPTY_VIEW
       })
     ).toBeNull()

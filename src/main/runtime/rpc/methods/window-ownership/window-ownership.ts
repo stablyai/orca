@@ -45,6 +45,15 @@ export const WINDOW_OWNERSHIP_METHODS = [
       assertLocalCaller(ctx)
       const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
       const opts = { cause, ...(params.select !== undefined ? { select: params.select } : {}) }
+      if ('items' in params) {
+        const parsedItems = params.items
+          .map((entry) => parseWindowClaim(entry))
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+        if (parsedItems.length === 0) {
+          return { ok: false as const, code: 'item_not_found' as const }
+        }
+        return ctx.runtime.windowOwnership.claimBatch(parsedItems, params.target, opts)
+      }
       if (params.item.kind === 'tab') {
         const hostId = parseRoutableExecutionHostId(params.item.hostId)?.id
         return hostId
@@ -86,6 +95,16 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
+      if ('items' in params) {
+        const parsedItems = params.items
+          .map((entry) => parseWindowClaim(entry))
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+        if (parsedItems.length !== params.items.length) {
+          throw new Error('Invalid window claim item')
+        }
+        await ctx.runtime.windowOwnership.releaseItems(parsedItems)
+        return { ok: true }
+      }
       const parsedItem = params.item ? parseWindowClaim(params.item) : undefined
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')

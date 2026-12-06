@@ -16,6 +16,11 @@ import type { HostSectionRow } from './hosts/host-section-rows'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
+export type ScopedRepoTarget = {
+  readonly hostId: ExecutionHostId
+  readonly repoId: string
+}
+
 export type ProjectWindowScope =
   | { readonly kind: 'pending' }
   | {
@@ -30,7 +35,9 @@ export type ProjectWindowScope =
       readonly windowKey: string
       readonly hostId: ExecutionHostId
       readonly workspaceKey: string
+      readonly workspaceKeys?: readonly string[]
       readonly repoId: string | null
+      readonly repoTargets?: readonly ScopedRepoTarget[]
       readonly snapshot: WindowOwnershipSnapshot
     }
 
@@ -104,6 +111,17 @@ export function filterCollapsedGroupsForProjectWindow(
   return next
 }
 
+function matchesScopedRepoTarget(
+  repoId: string,
+  hostId: ExecutionHostId,
+  scope: Exclude<ProjectWindowScope, { kind: 'pending' }>
+): boolean {
+  if (scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 0) {
+    return scope.repoTargets.some((t) => t.repoId === repoId && t.hostId === hostId)
+  }
+  return scope.repoId !== null && repoId === scope.repoId && hostId === scope.hostId
+}
+
 /** Omit host/all headers in a scoped window while keeping the compact main-sidebar repo header row. */
 export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   rows: readonly TRow[],
@@ -112,6 +130,10 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   if (scope.kind === 'pending') {
     return []
   }
+  const singleRepoId =
+    scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 1
+      ? null
+      : scope.repoId
   const filtered: TRow[] = []
   for (const row of rows) {
     if (row.type === 'host-header') {
@@ -122,8 +144,8 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     }
     if (
       row.type === 'item' &&
-      scope.repoId !== null &&
-      row.worktree.repoId !== scope.repoId &&
+      singleRepoId !== null &&
+      row.worktree.repoId !== singleRepoId &&
       !row.showProjectName
     ) {
       filtered.push({ ...row, showProjectName: true })
@@ -134,7 +156,7 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   return filtered
 }
 
-/** Scope repo-keyed notice maps to the single (hostId, repoId) claimed by a scoped window. */
+/** Scope repo-keyed notice maps to the (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo: Repo }>(
   map: ReadonlyMap<string, T> | undefined,
   scope: ProjectWindowScope | undefined
@@ -145,28 +167,28 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   if (!scope) {
     return map
   }
-  if (scope.kind === 'pending' || !scope.repoId) {
+  if (scope.kind === 'pending') {
     return new Map()
   }
   const next = new Map<string, T>()
   for (const [repoId, candidate] of map) {
-    if (repoId === scope.repoId && getRepoExecutionHostId(candidate.repo) === scope.hostId) {
+    if (matchesScopedRepoTarget(repoId, getRepoExecutionHostId(candidate.repo), scope)) {
       next.set(repoId, candidate)
     }
   }
   return next
 }
 
-/** Filter repos to the exact (hostId, repoId) claimed by a scoped window. */
+/** Filter repos to the exact (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterReposForProjectWindow(
   repos: readonly Repo[],
   scope: ProjectWindowScope
 ): Repo[] {
-  if (scope.kind === 'pending' || !scope.repoId) {
+  if (scope.kind === 'pending') {
     return []
   }
-  return repos.filter(
-    (repo) => repo.id === scope.repoId && getRepoExecutionHostId(repo) === scope.hostId
+  return repos.filter((repo) =>
+    matchesScopedRepoTarget(repo.id, getRepoExecutionHostId(repo), scope)
   )
 }
 

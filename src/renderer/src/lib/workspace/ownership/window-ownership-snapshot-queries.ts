@@ -6,10 +6,14 @@ import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-ses
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   MAIN_WINDOW_KEY,
+  isNonFloatingWindowClaim,
   workspaceIdentityOf,
+  type BotWindowClaim,
+  type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
-  type WorkspaceIdentity
+  type WorkspaceIdentity,
+  type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -114,4 +118,45 @@ export function ownerWindowKeyOfAgentSession(
     }
   }
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot)
+}
+
+export function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnapshot {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'claims' in value &&
+    'ownerByWorkspace' in value &&
+    Array.isArray(value.claims) &&
+    typeof value.ownerByWorkspace === 'object' &&
+    value.ownerByWorkspace !== null
+  )
+}
+
+export function claimsForWindowKey(
+  windowKey: string,
+  snapshot: WindowOwnershipSnapshot
+): readonly WindowClaim[] {
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return []
+  }
+  return snapshot.claims.find((entry) => entry.windowKey === windowKey)?.claims ?? []
+}
+
+export function botClaimsForWindowKey(
+  windowKey: string,
+  snapshot: WindowOwnershipSnapshot
+): readonly BotWindowClaim[] {
+  return claimsForWindowKey(windowKey, snapshot).filter(
+    (claim): claim is BotWindowClaim => claim.kind === 'bot'
+  )
+}
+
+export function workspaceClaimsForWindowKey(
+  windowKey: string,
+  snapshot: WindowOwnershipSnapshot
+): readonly WorkspaceWindowClaim[] {
+  return claimsForWindowKey(windowKey, snapshot).filter(
+    (claim): claim is WorkspaceWindowClaim =>
+      claim.kind === 'workspace' && isNonFloatingWindowClaim(claim)
+  )
 }

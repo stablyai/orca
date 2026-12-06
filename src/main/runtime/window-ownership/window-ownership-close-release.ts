@@ -1,4 +1,5 @@
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
+import { releaseWindowClaimItems } from '../../../shared/window-ownership/window-claim-batch-mutations'
 import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -65,6 +66,48 @@ export async function runReleaseWindowClaims(params: {
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
+    reason: 'release',
+    quiesceTimeoutMs
+  })
+}
+
+/** Atomically release matching claims across any secondary windows, reopening main if a closing window returns to it. */
+export async function runReleaseWindowClaimItems(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly items: readonly WindowClaim[]
+  readonly quiesceTimeoutMs: number
+  readonly targetReadyTimeoutMs: number
+}): Promise<void> {
+  const { state, ports, items, quiesceTimeoutMs, targetReadyTimeoutMs } = params
+  if (items.length === 0) {
+    return
+  }
+  const preview = releaseWindowClaimItems(state.currentWindowClaims(), items)
+  if (preview.affectedWindowKeys.length === 0) {
+    return
+  }
+  const needsMainWindow =
+    !state.frozenForQuit &&
+    !ports.windows.isLive(MAIN_WINDOW_KEY) &&
+    ports.windows.openMainWindow !== undefined &&
+    preview.windowsToClose.some(
+      (closingKey) => resolveParentWindowKeyOfWindow(state, ports, closingKey) === MAIN_WINDOW_KEY
+    )
+  if (needsMainWindow && ports.windows.openMainWindow) {
+    try {
+      const opened = await Promise.resolve(ports.windows.openMainWindow())
+      if (opened) {
+        await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
+      }
+    } catch (error) {
+      console.warn('[window-ownership] Failed to reopen main window before batch release:', error)
+    }
+  }
+  await executeClaimMutationReconcile({
+    state,
+    ports,
+    mutate: (current) => releaseWindowClaimItems(current, items),
     reason: 'release',
     quiesceTimeoutMs
   })

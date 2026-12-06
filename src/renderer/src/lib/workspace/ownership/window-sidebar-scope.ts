@@ -1,9 +1,13 @@
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import type {
-  WindowClaim,
-  WindowOwnershipSnapshot,
-  WindowWorkspaceRef
+  ProjectWindowScope,
+  ScopedRepoTarget
+} from '../../../../../shared/sidebar-list/project-window-scope'
+import {
+  isNonFloatingWindowClaim,
+  type WindowClaim,
+  type WindowOwnershipSnapshot,
+  type WindowWorkspaceRef
 } from '../../../../../shared/window-ownership/window-claims'
 import {
   currentWindowKey,
@@ -16,7 +20,8 @@ import {
 export function resolveWindowSidebarScope(
   snapshot: WindowOwnershipSnapshot,
   primaryClaim: WindowClaim | null,
-  workspaceRef: WindowWorkspaceRef | null
+  workspaceRef: WindowWorkspaceRef | null,
+  windowClaims: readonly WindowClaim[] = []
 ): ProjectWindowScope | undefined {
   if (isProjectWindow()) {
     return primaryClaim?.kind === 'project'
@@ -30,18 +35,50 @@ export function resolveWindowSidebarScope(
       : { kind: 'pending' }
   }
   if (isSingleWorkspaceWindow()) {
-    return workspaceRef
-      ? {
-          kind: isTabWindow() ? 'tab' : 'workspace',
-          windowKey: currentWindowKey(),
-          hostId: workspaceRef.hostId,
-          workspaceKey: workspaceRef.workspaceKey,
-          repoId: workspaceRef.workspaceKey.includes('::')
-            ? getRepoIdFromWorktreeId(workspaceRef.workspaceKey)
-            : null,
-          snapshot
+    if (!workspaceRef) {
+      return { kind: 'pending' }
+    }
+    const tab = isTabWindow()
+    const workspaceKeys: string[] = []
+    const repoTargets: ScopedRepoTarget[] = []
+    const seenRepoTarget = new Set<string>()
+    const addTarget = (hostId: WindowWorkspaceRef['hostId'], workspaceKey: string): void => {
+      if (!workspaceKeys.includes(workspaceKey)) {
+        workspaceKeys.push(workspaceKey)
+      }
+      if (!workspaceKey.includes('::')) {
+        return
+      }
+      const repoId = getRepoIdFromWorktreeId(workspaceKey)
+      if (!repoId) {
+        return
+      }
+      const key = `${hostId}|${repoId}`
+      if (!seenRepoTarget.has(key)) {
+        seenRepoTarget.add(key)
+        repoTargets.push({ hostId, repoId })
+      }
+    }
+    if (!tab && windowClaims.length > 0) {
+      for (const claim of windowClaims) {
+        if (claim.kind === 'workspace' && isNonFloatingWindowClaim(claim)) {
+          addTarget(claim.hostId, claim.workspaceKey)
         }
-      : { kind: 'pending' }
+      }
+    }
+    if (workspaceKeys.length === 0) {
+      addTarget(workspaceRef.hostId, workspaceRef.workspaceKey)
+    }
+    return {
+      kind: tab ? 'tab' : 'workspace',
+      windowKey: currentWindowKey(),
+      hostId: workspaceRef.hostId,
+      workspaceKey: workspaceRef.workspaceKey,
+      workspaceKeys,
+      repoId: repoTargets[0]?.repoId ?? null,
+      repoTargets,
+      snapshot
+    }
   }
   return undefined
 }

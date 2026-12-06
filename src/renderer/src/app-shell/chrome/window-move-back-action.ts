@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
+  claimsForCurrentWindow,
   currentWindowKey,
   currentWindowWorkspaceRef,
   isBotWindow,
@@ -24,7 +25,7 @@ import {
   hasMembershipClaim,
   MAIN_WINDOW_KEY
 } from '../../../../shared/window-ownership/window-claims'
-import { parentWindowKeyOfClaim } from '../../../../shared/window-ownership/window-owner-resolution'
+import { sharedParentWindowKeyOfClaims } from '../../../../shared/window-ownership/window-claim-batch-mutations'
 
 /** Release every claim of these windows in turn (one transfer per workspace at a time); each closes once main commits. */
 export function useMoveBackAction(windowKeys?: readonly string[]): {
@@ -95,7 +96,12 @@ export function useMoveBackDestinationLabel(): string {
       { rows, lineageById: worktreeLineageById },
       snapshot.claims
     )
-    const parentKey = parentWindowKeyOfClaim(claim, snapshot.claims, roots, currentWindowKey())
+    const parentKey = sharedParentWindowKeyOfClaims(
+      claimsForCurrentWindow(snapshot),
+      snapshot.claims,
+      roots,
+      currentWindowKey()
+    )
     if (!parentKey || parentKey === MAIN_WINDOW_KEY) {
       return t('window.workspaceHeader.moveBackToMain', 'Move back to main window')
     }

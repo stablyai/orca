@@ -6,8 +6,11 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  isBotWindowClaims,
   isFloatingTerminalWindowClaim,
+  isNonFloatingWindowClaim,
   isTabWindowClaims,
+  isWorkspaceWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -34,14 +37,39 @@ export type ClaimReconciliationRow = {
   readonly isArchived?: boolean
 }
 
-/** Whether a window left with `kept` closes: a tab window once no group claim is left (S4), any other
- * window once its primary claim drops. */
-function closesAfterDrop(
+/** Whether a window left with `kept` closes: tab windows once empty (S4), multi-claim workspace/bot
+ * windows once no non-floating claim remains, project windows once their primary claim drops. */
+export function closesAfterDrop(
   claims: readonly WindowClaim[],
   kept: readonly WindowClaim[],
   primaryDropped: boolean
 ): boolean {
-  return kept.length === 0 || (primaryDropped && !isTabWindowClaims(claims))
+  if (kept.length === 0) {
+    return true
+  }
+  if (isTabWindowClaims(claims)) {
+    return false
+  }
+  if (isWorkspaceWindowClaims(claims) || isBotWindowClaims(claims)) {
+    return !kept.some(isNonFloatingWindowClaim)
+  }
+  return primaryDropped
+}
+
+/** Ensure a surviving non-floating claim sits at index 0 whenever the previous primary dropped. */
+export function promoteNonFloatingPrimary(kept: readonly WindowClaim[]): readonly WindowClaim[] {
+  if (kept.length <= 1 || !isFloatingTerminalWindowClaim(kept[0])) {
+    return kept
+  }
+  const nextPrimaryIndex = kept.findIndex(isNonFloatingWindowClaim)
+  if (nextPrimaryIndex <= 0) {
+    return kept
+  }
+  return [
+    kept[nextPrimaryIndex],
+    ...kept.slice(0, nextPrimaryIndex),
+    ...kept.slice(nextPrimaryIndex + 1)
+  ]
 }
 
 /** Filter claims across all windows, marking each window that the drop closes. */
@@ -75,15 +103,15 @@ export function filterWindowClaims(
     if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
       windowsToClose.push(entry.windowKey)
     } else {
-      nextWindows.push({ windowKey: entry.windowKey, claims: kept })
+      nextWindows.push({ windowKey: entry.windowKey, claims: promoteNonFloatingPrimary(kept) })
     }
   }
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** A group claim goes only to a tab window of its workspace (S3); a bot window holds one bot claim as
- * claims[0], plus at most the floating terminal (B4, W11). */
-function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
+/** Group claims go only to tab windows of their workspace (S3); workspace and bot windows hold
+ * homogeneous multi-claim sets plus at most the floating terminal (W11); project windows hold one project. */
+export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
     return true
   }
@@ -93,18 +121,24 @@ function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolea
   if (isTabWindowClaims(claims)) {
     return false
   }
+  if (isFloatingTerminalWindowClaim(claim)) {
+    return true
+  }
   if (claim.kind === 'bot') {
-    return claims[0]?.kind === 'bot' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
+    return claims[0]?.kind === 'bot'
   }
   if (claims[0]?.kind === 'bot') {
-    return isFloatingTerminalWindowClaim(claim)
+    return false
   }
-  return true
+  if (claim.kind === 'workspace') {
+    return claims[0]?.kind === 'workspace' && !isFloatingTerminalWindowClaim(claims[0])
+  }
+  return claims[0]?.kind === 'project' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
 }
 
 /** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim
  * evicting a workspace claim on the bot's home so a bot can never split across two windows — K1). */
-function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boolean {
+export function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boolean {
   if (claimItemIdentity(existing) === claimItemIdentity(incoming)) {
     return true
   }
@@ -116,7 +150,7 @@ function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boole
   )
 }
 
-function hasBotClaimOnWorkspace(
+export function hasBotClaimOnWorkspace(
   windows: readonly WindowClaims[],
   hostId: ExecutionHostId,
   workspaceKey: string
@@ -181,7 +215,7 @@ export function assignWindowClaim(
     if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
       windowsToClose.push(entry.windowKey)
     } else {
-      nextWindows.push({ windowKey: entry.windowKey, claims: kept })
+      nextWindows.push({ windowKey: entry.windowKey, claims: promoteNonFloatingPrimary(kept) })
     }
   }
 
