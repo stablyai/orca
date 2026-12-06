@@ -5,9 +5,30 @@ import {
   getRemoteServerUpdaterSnapshot,
   installRemoteServerUpdater
 } from '../../../hosts/management/remote-server-updater'
-import { UpdaterCheckParams } from '../../../../../shared/rpc-contract/updater/updater-params'
+import {
+  UpdaterCheckParams,
+  UpdaterFenceOperationParams
+} from '../../../../../shared/rpc-contract/updater/updater-params'
 
 export const UPDATER_METHODS = [
+  defineMethod({
+    name: 'updater.acquireFence',
+    permission: 'host-admin',
+    params: UpdaterFenceOperationParams,
+    handler: (params, { runtime }) => runtime.acquireUpdateFence(params.operationId)
+  }),
+  defineMethod({
+    name: 'updater.fenceStatus',
+    permission: 'host-admin',
+    params: null,
+    handler: (_params, { runtime }) => runtime.updateAdmission.status()
+  }),
+  defineMethod({
+    name: 'updater.releaseFence',
+    permission: 'host-admin',
+    params: UpdaterFenceOperationParams,
+    handler: (params, { runtime }) => runtime.updateAdmission.release(params.operationId)
+  }),
   defineMethod({
     name: 'updater.getStatus',
     permission: 'workspace',

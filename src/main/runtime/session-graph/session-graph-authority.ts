@@ -1,3 +1,7 @@
+import { join } from 'node:path'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { RuntimeUpdateAdmission } from '../runtime-update-admission'
+import { installRuntimeUpdateAdmission } from '../runtime-update-admission-surface'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import {
   getRepoExecutionHostId,
@@ -36,6 +40,17 @@ import {
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
+  readonly updateAdmission = new RuntimeUpdateAdmission(() =>
+    join(getAppEnvironment().getPath('userData'), 'runtime-update-fence')
+  )
+
+  acquireUpdateFence(operationId: string) {
+    if (this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+      throw new Error('update_fence_headless_required')
+    }
+    return this.updateAdmission.acquire(operationId)
+  }
+
   getAuthoritativeWindowId(missingWindowMessage = 'No renderer window available'): number {
     const windowId = this.getAvailableAuthoritativeWindowId()
     if (windowId === null) {
@@ -86,6 +101,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected restoreHeadlessGraphAuthority(): void {
+    installRuntimeUpdateAdmission(this, this.updateAdmission)
     this.terminalIdentity.advanceRendererEpoch()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'

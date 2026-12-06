@@ -32,6 +32,7 @@ import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { routeRemoteOwnedCall } from '../orchestration/federation/remote-owned/remote-owned-route'
+import { withRuntimeUpdateAdmission } from '../runtime-update-admission-surface'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -90,7 +91,10 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      const result = await withRuntimeUpdateAdmission(this.runtime, request.method, () =>
+        this.invokeUnary(admission, options)
+      )
+      return successResponse(request.id, meta, result)
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -149,7 +153,9 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        const result = await withRuntimeUpdateAdmission(this.runtime, request.method, () =>
+          this.invokeUnary({ method, request, params, caller }, options)
+        )
         reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
@@ -206,6 +212,8 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, orchestrationMutations, legacyOrchestration, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    const record = (result: unknown) =>
+      recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
     // Runtime test fakes may omit client-hosted browser routing.
     const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
       request.method,
@@ -213,13 +221,7 @@ export class RpcDispatcher {
       context.caller
     ) ?? { handled: false as const })
     if (clientHostedBrowser.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        clientHostedBrowser.result,
-        undefined,
-        request.params
-      )
+      record(clientHostedBrowser.result)
       return clientHostedBrowser.result
     }
     const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
@@ -250,13 +252,7 @@ export class RpcDispatcher {
       orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
     })
     if (remote.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        remote.result,
-        undefined,
-        request.params
-      )
+      record(remote.result)
       return remote.result
     }
     // A legacy coordinator fingerprint outranks the transport identity; mint a fallback only when absent.
@@ -310,7 +306,7 @@ export class RpcDispatcher {
         }
       })
     }
-    recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
+    record(result)
     return result
   }
 

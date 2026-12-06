@@ -1,3 +1,4 @@
+import type { RuntimeUpdateAdmission } from '../../runtime-update-admission'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { BotLaunchTools } from '../../../bots/bot-launch-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -20,6 +21,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-s
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
+  updateAdmission?: RuntimeUpdateAdmission
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
   legacySessionTabIds?: readonly string[]

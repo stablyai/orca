@@ -7,6 +7,21 @@ import {
   orcadWsPortOptions
 } from '../serve-startup/orcad-ws-port-policy'
 
+export async function startConfiguredOrcadFencedMailbox(
+  runtime: OrcaRuntimeService,
+  configPath: string | undefined,
+  registerCleanup: (stop: () => Promise<void>) => void
+) {
+  if (configPath) {
+    try {
+      const { startOrcadFencedMailbox } = await import('./orcad-fenced-mailbox')
+      registerCleanup(await startOrcadFencedMailbox(runtime, configPath))
+    } catch {
+      console.error('[orcad] Protected mailbox did not start; sends disabled.')
+    }
+  }
+}
+
 export function createOrcadRuntimeRpcServer(
   runtime: OrcaRuntimeService,
   userDataPath: string,

@@ -18,7 +18,10 @@ export const ORCHESTRATION_LEGACY_RUN_ID = 'run_legacy_local'
  *  the legacy id read as a pre-Runs database and trigger adoption on the next open. */
 export const ORCHESTRATION_UNBOUND_RUN_ID = 'run_unbound'
 
+export const FENCED_MAILBOX_CHECK_METHOD = 'orchestration.fencedMailboxCheck'
+
 const ORCHESTRATION_MUTATION_METHODS = new Set([
+  FENCED_MAILBOX_CHECK_METHOD,
   'orchestration.runCreate',
   'orchestration.runUse',
   'orchestration.send',
@@ -86,6 +89,10 @@ export function isTerminalPromptMutation(method: string, params: unknown): boole
 }
 
 export function isDurableMutation(method: string, params: unknown): boolean {
+  // Protected results must be authorized again on every call, never replayed from a generic receipt.
+  if (method === FENCED_MAILBOX_CHECK_METHOD) {
+    return false
+  }
   return isOrchestrationMutation(method, params) || isTerminalPromptMutation(method, params)
 }
 

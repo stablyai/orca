@@ -687,6 +687,7 @@ import {
   CheckParams,
   DispatchParams,
   DispatchShowParams,
+  FencedMailboxCheckParams,
   InboxParams,
   PartyLocationParams,
   ReplyParams,
@@ -999,7 +1000,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { UpdaterCheckParams } from './updater/updater-params'
+import { UpdaterCheckParams, UpdaterFenceOperationParams } from './updater/updater-params'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -1925,6 +1926,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
   'orchestration.federationStop': FederationDispatchParams,
+  'orchestration.fencedMailboxCheck': FencedMailboxCheckParams,
   'orchestration.gateCreate': GateCreateParams,
   'orchestration.gateList': GateListParams,
   'orchestration.gateResolve': GateResolveParams,
@@ -2200,10 +2202,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'ui.set': UiUpdate,
   'ui.setCollapsed': SetCollapsedParams,
   'ui.setJiraQuickFilters': JiraQuickFilterStateParam,
+  'updater.acquireFence': UpdaterFenceOperationParams,
   'updater.check': UpdaterCheckParams,
   'updater.download': null,
+  'updater.fenceStatus': null,
   'updater.getStatus': null,
   'updater.install': null,
+  'updater.releaseFence': UpdaterFenceOperationParams,
   'usage.call': UsageCallParams,
   'webhooks.call': WebhookCallShow,
   'webhooks.calls': WebhookCalls,

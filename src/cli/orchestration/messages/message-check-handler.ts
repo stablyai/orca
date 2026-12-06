@@ -6,6 +6,7 @@ import { printOrchestrationResult } from '../agent-view'
 import { checkView } from './message-agent-views'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { FENCED_MAILBOX_CHECK_METHOD } from '../../../shared/orchestration/orchestration-rpc-contract'
 import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatOrchestrationCheckText,
@@ -39,6 +40,14 @@ type CheckResult = {
 }
 
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
+  'orchestration protected-check': async ({ client, flags }) => {
+    if (client.isRemote) {
+      throw new RuntimeClientError('invalid_argument', 'Protected mail requires a local worker.')
+    }
+    const ack = getOptionalStringFlag(flags, 'ack')
+    const response = await client.call(FENCED_MAILBOX_CHECK_METHOD, { ack })
+    printResult(response, true, () => '')
+  },
   'orchestration check': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await refuseAgentServerRoute('check', ctx)

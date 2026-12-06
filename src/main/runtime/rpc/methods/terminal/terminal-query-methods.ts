@@ -3,6 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { getFencedMailboxTargetPublisher } from '../../../orchestration/fenced-mailbox-runtime'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionAddress
@@ -26,7 +27,7 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.list',
     permission: 'workspace',
     params: TerminalListParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, caller, callerScope, pairedDeviceId, plugin }) => {
       // Switch point: main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
@@ -37,18 +38,26 @@ export const TERMINAL_QUERY_METHODS = [
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts
       })
-      if (params.includePreview !== false && !params.includeAttention) {
+      const publishTarget =
+        caller?.kind === 'local-cli' && callerScope?.kind === 'owner' && !pairedDeviceId && !plugin
+          ? getFencedMailboxTargetPublisher(runtime)
+          : undefined
+      if (params.includePreview !== false && !params.includeAttention && !publishTarget) {
         return result
       }
       return {
         ...result,
-        terminals: result.terminals.map(({ preview, ...terminal }) => ({
-          ...terminal,
-          ...(params.includePreview !== false ? { preview } : {}),
-          ...(params.includeAttention && terminal.ptyId
-            ? { attention: runtime.getTerminalAttention(terminal.ptyId) }
-            : {})
-        }))
+        terminals: result.terminals.map(({ preview, ...terminal }) => {
+          const mailboxRef = publishTarget?.({ ...terminal, preview })
+          return {
+            ...terminal,
+            ...(params.includePreview !== false ? { preview } : {}),
+            ...(params.includeAttention && terminal.ptyId
+              ? { attention: runtime.getTerminalAttention(terminal.ptyId) }
+              : {}),
+            ...(mailboxRef ? { mailboxRef } : {})
+          }
+        })
       }
     }
   }),

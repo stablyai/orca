@@ -62,6 +62,14 @@ export const CheckParams = z
     }
   })
 
+export const FencedMailboxCheckParams = z.strictObject({
+  ack: z
+    .string()
+    .max(80)
+    .regex(/^msg_[a-z0-9]+$/)
+    .optional()
+})
+
 export const ReplyParams = z.object({
   id: requiredString('Missing --id'),
   body: requiredString('Missing --body'),

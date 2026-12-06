@@ -39,7 +39,7 @@ export async function activateBackendRuntime(
   profileShutdown: BackendCoreProfileShutdown,
   setObservabilityCleanup: (close: () => Promise<void>) => void
 ): Promise<Pick<OrcadHandle, 'readiness'>> {
-  const { options } = host
+  const { options, fencedMailboxConfigPath } = host
   const { time: timed, report: reportStartupTiming } = createOrcadStartupTiming()
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
@@ -49,7 +49,8 @@ export async function activateBackendRuntime(
     registerCleanup
   )
   const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
-  const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
+  const { createOrcadRuntimeRpcServer, startConfiguredOrcadFencedMailbox } =
+    await import('../orcad/host-runtime/orcad-runtime-rpc')
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
   const { getLocalPtyProvider } = await import('../ipc/pty/provider/registry')
   const { installOrcadObservability } = await import('../orcad/diagnostics/orcad-observability')
@@ -310,6 +311,9 @@ export async function activateBackendRuntime(
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
+  await startConfiguredOrcadFencedMailbox(runtime, fencedMailboxConfigPath, registerCleanup)
+  const { startConfiguredHwRunRuntime } = await import('../runtime/orchestration/hw-run-startup')
+  await startConfiguredHwRunRuntime(runtime, registerCleanup)
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()

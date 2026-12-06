@@ -62,9 +62,13 @@ export async function installOnJournal(
     ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
   )
   const agents = new StructuredAgentRegistry(registrations)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
-  })
+  const adapter = new StructuredAgentSessionAdapterRouter(
+    agents,
+    async () => {
+      await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
+    },
+    deps.updateAdmission
+  )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
     logger: deps.logger

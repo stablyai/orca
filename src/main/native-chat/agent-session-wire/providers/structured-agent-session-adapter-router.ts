@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
+import type { RuntimeUpdateAdmission } from '../../../runtime/runtime-update-admission'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -23,7 +24,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   constructor(
     private readonly agents: StructuredAgentRegistry,
-    private readonly closeAdapters: () => Promise<void>
+    private readonly closeAdapters: () => Promise<void>,
+    private readonly updateAdmission?: RuntimeUpdateAdmission
   ) {}
 
   supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean => {
@@ -40,7 +42,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
       throw new Error('structured session adapter router is closed')
     }
     const registration = this.requireAgent(input.identity)
-    return acquireSessionRoute(input, registration, this.routes, () => this.allAdaptersClosed)
+    const isClosed = () => this.allAdaptersClosed
+    const acquire = () => acquireSessionRoute(input, registration, this.routes, isClosed)
+    return this.updateAdmission ? this.updateAdmission.run(acquire) : acquire()
   }
 
   async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {

@@ -10,6 +10,8 @@ import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-
 
 /** Resolve after transport readiness publishes the desktop-compatible serve payload. */
 export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandle> {
+  const fencedMailboxConfigPath = process.env.ORCA_FENCED_MAILBOX_CONFIG_FILE
+  delete process.env.ORCA_FENCED_MAILBOX_CONFIG_FILE
   installOrcadHostAdapters()
   // Inherited terminal identity must not fence orcad’s CLI children to the launching desktop.
   stampRuntimeSourceEnv(process.env, null)
@@ -19,6 +21,7 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
   return startBackendCore({
     userDataPath,
     supervised: process.env[ORCA_SERVE_SUPERVISED_ENV] === '1',
+    fencedMailboxConfigPath,
     options,
     prepareCliLauncher: prepareOrcadCliLauncher,
     prepareSecrets: prepareOrcadSecretStoreAndMigrate,

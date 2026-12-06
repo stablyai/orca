@@ -112,6 +112,16 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'protected-check'],
+    summary: 'Read or acknowledge protected mail for this exact local worker',
+    usage: 'orca orchestration protected-check [--ack <msg_id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ack'],
+    notes: [
+      'Only the live local worker can use this command. Reads do not acknowledge messages.',
+      'Output is JSON. Acknowledge each message only after processing it.'
+    ]
+  },
+  {
     path: ['orchestration', 'reply'],
     summary: 'Reply to a message',
     usage:
