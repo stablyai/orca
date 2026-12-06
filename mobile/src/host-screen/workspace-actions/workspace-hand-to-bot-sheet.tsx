@@ -147,6 +147,7 @@ export function WorkspaceHandToBotSheet({
                   }}
                   value={has ? t('bots.handToBot.hasIt', 'Has it now') : undefined}
                   selected={bot.id === pickedId}
+                  role="radio"
                   disabled={has || busy}
                   onPress={() => setPickedId(bot.id)}
                 />

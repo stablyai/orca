@@ -20,6 +20,7 @@ export function CheckRow(props: {
       subtitle={props.detail}
       leading={props.leading ? { kind: 'custom', node: props.leading, width: 24 } : undefined}
       selected={props.checked}
+      role={props.radio ? 'radio' : 'checkbox'}
       disabled={props.disabled}
       onPress={props.onPress}
     />

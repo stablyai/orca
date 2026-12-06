@@ -102,16 +102,19 @@ function AgentsFilterSheet({
   }
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
-      <SheetHeader
-        kind="form"
-        title={t('agents.filterSheet.title', 'Filter')}
-        cancel={{
-          label: t('agents.filterSheet.reset', 'Reset'),
-          onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
-          disabled: agentsFilterCount(view) === 0
-        }}
-        confirm={{ label: t('agents.filterSheet.done', 'Done'), onPress: onClose }}
-      />
+      {/* The drawer pads its content by 16; Paper's header keeps its own inset from the sheet's edge. */}
+      <View className="-mx-4">
+        <SheetHeader
+          kind="form"
+          title={t('agents.filterSheet.title', 'Filter')}
+          cancel={{
+            label: t('agents.filterSheet.reset', 'Reset'),
+            onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
+            disabled: agentsFilterCount(view) === 0
+          }}
+          confirm={{ label: t('agents.filterSheet.done', 'Done'), onPress: onClose }}
+        />
+      </View>
       <PaddedListSection header={t('agents.options.groupBy', 'Group by')} first>
         {AGENT_LIST_GROUP_BY_CHOICES.filter(
           // Grouping one computer's agents by computer is one group; keep it only while picked.
@@ -121,6 +124,7 @@ function AgentsFilterSheet({
             key={groupBy}
             title={groupByLabels[groupBy]}
             selected={view.groupBy === groupBy}
+            role="radio"
             onPress={() => onViewChange({ ...view, groupBy })}
           />
         ))}

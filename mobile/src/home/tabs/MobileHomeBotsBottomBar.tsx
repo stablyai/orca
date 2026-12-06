@@ -74,19 +74,22 @@ export function MobileHomeBotsBottomBar(props: {
         onCoveredHeightChange={props.onCoveredHeightChange}
       />
       <BottomDrawer visible={showFilters} onClose={() => setShowFilters(false)}>
-        <SheetHeader
-          kind="form"
-          title={t('agents.filterSheet.title', 'Filter')}
-          cancel={{
-            label: t('agents.filterSheet.reset', 'Reset'),
-            onPress: () => props.onFilterChange(DEFAULT_HOME_BOTS_FILTER),
-            disabled: count === 0
-          }}
-          confirm={{
-            label: t('agents.filterSheet.done', 'Done'),
-            onPress: () => setShowFilters(false)
-          }}
-        />
+        {/* The drawer pads its content by 16; Paper's header keeps its own inset from the sheet's edge. */}
+        <View className="-mx-4">
+          <SheetHeader
+            kind="form"
+            title={t('agents.filterSheet.title', 'Filter')}
+            cancel={{
+              label: t('agents.filterSheet.reset', 'Reset'),
+              onPress: () => props.onFilterChange(DEFAULT_HOME_BOTS_FILTER),
+              disabled: count === 0
+            }}
+            confirm={{
+              label: t('agents.filterSheet.done', 'Done'),
+              onPress: () => setShowFilters(false)
+            }}
+          />
+        </View>
         {/* Positive switches, on by default where nothing is hidden, as Workspace options. */}
         <PaddedListSection header={t('agents.filterSheet.show', 'Show')} first>
           <SwitchRow

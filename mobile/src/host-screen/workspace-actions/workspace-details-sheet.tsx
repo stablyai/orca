@@ -178,6 +178,7 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
         ) : undefined
       }
       onPress={url ? () => onOpen(url) : undefined}
+      role={url ? 'link' : undefined}
       accessibilityLabel={
         !url
           ? undefined
