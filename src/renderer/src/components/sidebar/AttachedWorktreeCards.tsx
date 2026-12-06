@@ -8,7 +8,15 @@ import {
 import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
 import { buildLineageRowProjection } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -57,6 +65,7 @@ export function AttachedWorktreeCards({
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const repos = useAppStore((s) => s.repos)
+  const ownershipIndex = useWindowOwnershipIndex()
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const stableRoots = useSameItems(roots)
@@ -112,6 +121,14 @@ export function AttachedWorktreeCards({
 
   const isActive = (worktree: Worktree) =>
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
+  const markerOf = (worktree: Worktree, repo: Repo | undefined) => {
+    const resolvedHostId = getWorktreeExecutionHostId(worktree, repo, lineOwnerHostId)
+    const ownerKey = getWorkspaceMarkerWindowKey(worktree.id, resolvedHostId, ownershipIndex)
+    return {
+      windowMarkerOwnerKey: ownerKey,
+      windowMarkerLabel: ownerKey ? formatWindowLabel(ownerKey, ownershipIndex.snapshot) : null
+    }
+  }
   const lineageToggle = (groupKey: string) => (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -126,11 +143,15 @@ export function AttachedWorktreeCards({
           <div key={rows[0].rowKey}>
             {rows.map((row, index) => {
               const frame = projection.frames[index]
+              const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
+              const isWindowMarker = windowMarkerOwnerKey !== null
+              const rowActive = !isWindowMarker && isActive(row.worktree)
               return (
                 <div
                   key={row.rowKey}
                   // A bot's lines carry their identity, so "Reveal current" can find the open one.
                   data-bot-sidebar-line={row.rowKey}
+                  data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
                   data-worktree-lineage-row={frame.guides ? '' : undefined}
                   data-worktree-lineage-compact={frame.guides ? '' : undefined}
                   className="relative"
@@ -143,8 +164,10 @@ export function AttachedWorktreeCards({
                   <WorktreeCard
                     worktree={row.worktree}
                     repo={row.repo}
-                    isActive={isActive(row.worktree)}
-                    isActiveSurface={isActive(row.worktree)}
+                    isActive={rowActive}
+                    isActiveSurface={rowActive}
+                    windowMarkerLabel={windowMarkerLabel}
+                    windowMarkerOwnerKey={windowMarkerOwnerKey}
                     onWorktreeCardClick={onOpen}
                     hideRepoBadge={false}
                     showProjectName={showProjectName}
@@ -190,13 +213,19 @@ export function AttachedWorktreeCards({
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const hasChildren = children.length > 0
+    const repo = repoById.get(worktree.repoId)
+    const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(worktree, repo)
+    const isWindowMarker = windowMarkerOwnerKey !== null
+    const rowActive = !isWindowMarker && isActive(worktree)
     const card = (
       <WorktreeCard
         key={worktree.id}
         worktree={worktree}
-        repo={repoById.get(worktree.repoId)}
-        isActive={isActive(worktree)}
-        isActiveSurface={!affiliateListMode && isActive(worktree)}
+        repo={repo}
+        isActive={rowActive}
+        isActiveSurface={!affiliateListMode && rowActive}
+        windowMarkerLabel={windowMarkerLabel}
+        windowMarkerOwnerKey={windowMarkerOwnerKey}
         onWorktreeCardClick={onOpen}
         hideRepoBadge={false}
         showProjectName={showProjectName}

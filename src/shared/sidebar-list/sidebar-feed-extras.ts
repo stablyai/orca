@@ -2,6 +2,7 @@ import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate
 } from './row-types'
+import type { WindowOwnershipLookup } from '../window-ownership/window-ownership-lookup'
 import type { ProjectWindowScope } from './project-window-scope'
 
 /** What a reader adds over the inputs: the desktop window's transient reveals and cards, and either side's Bots listing. */
@@ -13,4 +14,7 @@ export type SidebarFeedWindowExtras = {
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   /** Fixed project-window membership scope (U3); replaces repo/host filters using O1's lineage-root rule. */
   projectWindowScope?: ProjectWindowScope
+  /** Foreign-owned workspaces never read as asleep in this window. */
+  windowOwnership?: WindowOwnershipLookup
+  thisWindowKey?: string
 }
