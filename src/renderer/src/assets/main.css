@@ -3315,8 +3315,9 @@ html.native-shell .app-layout {
   }
 }
 
+/* Use backwards (not both): to { opacity: 1; transform: translateY(0) } is already the resting state, and forwards keeps a compositor RenderPass alive that flattens child native spinners. */
 .compact-agent-expansion-grid-expanded .compact-agent-expansion-content {
-  animation: compact-agent-expansion-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: compact-agent-expansion-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Keep the disclosure in the timestamp slot without moving adjacent content. */
@@ -4394,8 +4395,9 @@ details[open]::details-content {
   }
 }
 
+/* Use backwards (not both) so the finished opacity: 1 enter animation releases its compositor layer for child native spinners. */
 .animate-update-card-enter {
-  animation: update-card-enter 200ms ease-out both;
+  animation: update-card-enter 200ms ease-out backwards;
 }
 
 /* Why: `skills update` reports no parseable progress, so the skill-update bar is
