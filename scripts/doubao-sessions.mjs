@@ -12,7 +12,8 @@
 //
 //   node scripts/doubao-sessions.mjs [--limit N] [--concurrency N]
 import { execFile } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -20,13 +21,22 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 
 const DOUBAO = process.env.DOUBAO_BIN || 'doubao'
+// Session History's scanner reads the same variable, so an override here is still scanned there.
 const CLI_HOME =
   process.env.DOUBAO_CLI_HOME || join(homedir(), 'Library', 'Application Support', 'doubao_cli')
 const EXPORT_FILE = 'orca-export.jsonl'
 
-function argValue(flag, fallback) {
+// `--concurrency abc` and a missing value both read as NaN, which used to start no worker at all.
+function positiveIntArg(flag, fallback) {
   const index = process.argv.indexOf(flag)
-  return index === -1 ? fallback : Number(process.argv[index + 1])
+  if (index === -1) {
+    return fallback
+  }
+  const value = Number(process.argv[index + 1])
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${flag} needs a whole number of at least 1, got ${process.argv[index + 1]}`)
+  }
+  return value
 }
 
 async function listSessions(limit) {
@@ -75,15 +85,24 @@ async function exportSession(root, session) {
   await mkdir(dir, { recursive: true })
   const rows = [header(session), ...turns].map((row) => JSON.stringify(row))
   const body = `${rows.join('\n')}\n`
-  await writeFile(join(dir, EXPORT_FILE), body)
+  // A reader must never catch a half-written export: stage it beside the target, then rename over.
+  const target = join(dir, EXPORT_FILE)
+  const staged = `${target}.${randomUUID()}`
+  try {
+    await writeFile(staged, body, { mode: 0o600 })
+    await rename(staged, target)
+  } catch (error) {
+    await unlink(staged).catch(() => undefined)
+    throw error
+  }
   return Buffer.byteLength(body)
 }
 
 async function main() {
   const account = await accountId()
-  const sessions = await listSessions(argValue('--limit', undefined))
+  const sessions = await listSessions(positiveIntArg('--limit', undefined))
   const root = join(CLI_HOME, 'agent_mode', account, 'workspace', '.sessions')
-  const concurrency = Math.max(1, argValue('--concurrency', 3))
+  const concurrency = positiveIntArg('--concurrency', 3)
   const failures = []
   let written = 0
   let bytes = 0

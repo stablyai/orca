@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { withAcpSessionOpen } from '../acp/launch/acp-instructions'
+import { deliverDoubaoInstructions } from '../acp/launch/acp-instructions'
 import { parseDoubaoModelListing } from './doubao-acp-launch-spec'
 
 describe('Doubao ACP launch spec', () => {
@@ -49,5 +54,24 @@ describe('Doubao ACP launch spec', () => {
 
   it('returns no models when the listing never arrives', () => {
     expect(parseDoubaoModelListing('error: not signed in')).toEqual([])
+  })
+
+  it('writes the folder AGENTS.md when the session opens, not when the launch is prepared', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-open-'))
+    const launch = await deliverDoubaoInstructions.launch({
+      text: 'Always answer in one line.',
+      file: async () => join(cwd, 'instructions.md'),
+      folder: async () => cwd,
+      emptyFolder: async () => cwd,
+      env: {},
+      cwd,
+      version: null
+    })
+
+    expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
+
+    await withAcpSessionOpen(launch ?? {}, cwd, async () => undefined)
+
+    expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain('Always answer in one line.')
   })
 })
