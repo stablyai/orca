@@ -16,7 +16,7 @@ import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
-import { sendPointToPointMessage } from './send-point-to-point'
+import { sendPointToPointWithWorkerVerification } from './verify-worker-done'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -261,7 +261,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         )
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
-        const { receipt: sent, finishPublication } = sendPointToPointMessage({
+        const { receipt: sent, finishPublication } = await sendPointToPointWithWorkerVerification({
           params,
           runtime,
           db,

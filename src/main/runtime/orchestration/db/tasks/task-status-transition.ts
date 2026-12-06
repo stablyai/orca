@@ -1,3 +1,4 @@
+import { getWorkerVerification } from '../worker-verification-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
@@ -29,6 +30,12 @@ export function updateTaskStatus(
     if (!task) {
       commitLifecycleWriteTransaction(this.db, transaction)
       return undefined
+    }
+    if (status === 'completed' && task.status !== 'completed' && getWorkerVerification(this, id)) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'This Task requires worker verification. Complete it with a verified worker_done.'
+      )
     }
     const localActive = this.db
       .prepare(

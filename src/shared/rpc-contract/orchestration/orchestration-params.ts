@@ -118,9 +118,12 @@ export const InboxParams = lazyZodSchema(() =>
 
 export const ORCHESTRATION_PROGRESS_NOTE_MAX = 500
 
+export const WorkerVerificationCommand = lazyZodSchema(() => z.string().trim().min(1).max(160))
+
 export const TaskCreateParams = lazyZodSchema(() =>
   z.object({
     spec: requiredString('Missing --spec'),
+    verify: WorkerVerificationCommand.optional(),
     taskTitle: OptionalString,
     displayName: OptionalString,
     deps: OptionalString,

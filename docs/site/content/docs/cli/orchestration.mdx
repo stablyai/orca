@@ -174,6 +174,26 @@ orca orchestration ask \
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
 
+## Verify a supervised Task
+
+Set `ORCA_WORKER_VERIFICATION_COMMANDS` in the execution runtime's launch environment. It is a JSON object keyed by registered project path, with a map of command names to commands for each project. For example:
+
+```json
+{ "/srv/projects/my-app": { "test": "npm test" } }
+```
+
+Choose a command that the execution host owner authorizes to run against worker changes. For an SSH workspace, configure the Orca runtime that manages the SSH connection, using the registered SSH project path as the key. Opt in when creating the Task:
+
+```bash
+orca orchestration task-create --spec "Fix the failing test" --verify test
+orca orchestration worker-start --task <taskId> --worktree new-child --agent codex
+orca orchestration task-list --json
+```
+
+On a successful `worker_done`, Orca runs the approved command in the worker's workspace with a 60-second command timeout. The check's exit status and bounded output are recorded on its Dispatch. A passing check completes the Task and releases its dependents. After a failed check, the worker can fix the workspace and submit a new `worker_done`. Three failed checks on the same Dispatch trip its circuit breaker. Use the same mutation receipt when recovering a lost response.
+
+A task without `--verify` follows the ordinary completion path. Paired servers must advertise worker verification before Orca places a Task that requires it.
+
 ## Decision gates
 
 Use `ask` for worker-to-coordinator questions. Use explicit gates when the coordinator has created a task DAG and wants to block a task until a decision is recorded:

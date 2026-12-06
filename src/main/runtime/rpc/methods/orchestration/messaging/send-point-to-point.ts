@@ -1,3 +1,5 @@
+import type { WorkerVerification } from '../../../../orchestration/db/worker-verification-store'
+import { lifecycleRefusal } from './worker-lifecycle-send-refusal'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -5,10 +7,7 @@ import type {
 } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import {
-  isFederatedRelaySender,
-  reconcileLifecycleMessage
-} from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
+import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
@@ -20,10 +19,6 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { WORKER_DONE_RECORDED_NEXT } from '../receipt-next'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import type { SendRecipientWarning } from './recipient-routing'
-import {
-  workerReportRefusal,
-  type WorkerReportRefusal
-} from '../../../../orchestration/workers/reports/worker-report-admission'
 import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
   prepareSentSessionRequest,
@@ -36,7 +31,7 @@ import type { z } from 'zod'
 type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
-export function sendPointToPointMessage(args: {
+export type PointToPointArgs = {
   params: SendParamsInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -55,7 +50,17 @@ export function sendPointToPointMessage(args: {
   sentSessionRequest: CapturedSentSessionRequest | null
   mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
-}): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+}
+
+export type PointToPointReceipt = {
+  receipt: unknown
+  finishPublication?: (receipt: unknown) => Promise<unknown>
+}
+
+export function sendPointToPointMessage(
+  args: PointToPointArgs,
+  verification?: WorkerVerification
+): PointToPointReceipt {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
     legacyCoordinatorRunId,
@@ -167,7 +172,7 @@ export function sendPointToPointMessage(args: {
     }
 
     if (msg.type === 'worker_done' || msg.type === 'heartbeat') {
-      const reconciled = reconcileLifecycleMessage(db, msg)
+      const reconciled = reconcileLifecycleMessage(db, msg, undefined, verification)
       // Suppressed mail is already read; do not wake a waiter to an empty inbox.
       if (reconciled.action === 'suppressed') {
         return recordReceiptForPostCommitNudge(
@@ -180,7 +185,8 @@ export function sendPointToPointMessage(args: {
         const rejection = db.getMessageById(msg.id) ?? msg
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
-          lifecycle: reconciled
+          lifecycle: reconciled,
+          ...(verification ? { verification } : {})
         })
         return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
           runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
@@ -191,6 +197,7 @@ export function sendPointToPointMessage(args: {
           ? {
               message: exposeMessage(msg),
               lifecycle: reconciled,
+              ...(verification ? { verification } : {}),
               ...(reconciled.action === 'completed' || reconciled.action === 'failed'
                 ? { next: WORKER_DONE_RECORDED_NEXT }
                 : {})
@@ -214,7 +221,7 @@ export function sendPointToPointMessage(args: {
     }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
-  if (messageType === 'worker_done') {
+  if (messageType === 'worker_done' && !verification) {
     markWorkerDoneMutationEffectFree?.()
   }
   const committed =
@@ -238,74 +245,4 @@ export function sendPointToPointMessage(args: {
   }
   committed.nudge()
   return committed
-}
-
-type LifecycleRefusal = {
-  code: 'sender_not_assignee' | 'task_dispatch_mismatch' | WorkerReportRefusal['code']
-  reason: string
-}
-
-function lifecycleRefusal(args: {
-  db: OrchestrationDb
-  dispatch: ReturnType<OrchestrationDb['getDispatchContextById']>
-  from: string
-  paneKey: string | undefined
-  processIncarnation: string | undefined
-  taskId: string | undefined
-  coordinatorMutation: boolean
-  workerReport: boolean
-}): LifecycleRefusal | null {
-  const {
-    db,
-    dispatch,
-    from,
-    paneKey,
-    processIncarnation,
-    taskId,
-    coordinatorMutation,
-    workerReport
-  } = args
-  if (!dispatch) {
-    return coordinatorMutation
-      ? {
-          code: 'sender_not_assignee',
-          reason:
-            'No active Dispatch belongs to this message sender. Send --type status instead; `orca orchestration gate-create` only blocks a Task in a Run you coordinate.'
-        }
-      : null
-  }
-  if (workerReport && isFederatedRelaySender(db, dispatch.id, from, paneKey)) {
-    return {
-      code: 'sender_not_assignee',
-      reason: `Only the paired server's relay can report as ${from}.`
-    }
-  }
-  if (coordinatorMutation && taskId && taskId !== dispatch.task_id) {
-    return {
-      code: 'task_dispatch_mismatch',
-      reason: `Task ${taskId} does not belong to Dispatch ${dispatch.id}.`
-    }
-  }
-  const refusal = workerReportRefusal({
-    dispatchId: dispatch.id,
-    from,
-    workerState: db.getWorkerDispatch(dispatch.id)?.state,
-    processCurrent:
-      !dispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
-        dispatchId: dispatch.id,
-        paneKey: paneKey ?? null,
-        processIncarnation: processIncarnation ?? null
-      })
-  })
-  if (refusal || dispatch.process_incarnation) {
-    return refusal
-  }
-  return !coordinatorMutation ||
-    db.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
-    ? null
-    : {
-        code: 'sender_not_assignee',
-        reason: `Terminal ${from} does not own Dispatch ${dispatch.id}.`
-      }
 }

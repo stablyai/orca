@@ -70,7 +70,11 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
-export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
+export type OrchestrationSendResult = {
+  next?: string
+  interrupt?: SendInterruptStatus
+  verification?: { status: 'passed' | 'failed'; exitCode: number | null; outputTail: string }
+} & (
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult

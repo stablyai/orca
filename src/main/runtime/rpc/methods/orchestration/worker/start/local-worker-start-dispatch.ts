@@ -117,6 +117,7 @@ export function createLocalWorkerStartDispatch(
     taskId: existingTask?.id,
     taskSpec: params.spec,
     adoptTaskId: params.adoptTaskId,
+    taskVerification: params.adoptVerification,
     taskTitle: params.taskTitle,
     taskDeps,
     // A helper's Task sits under its creator's Task, so the Run's Task tree shows who started it.

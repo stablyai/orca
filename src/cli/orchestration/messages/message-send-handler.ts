@@ -164,7 +164,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         : response
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
-      throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
+      throw new RuntimeClientError(
+        result.result.lifecycle.code,
+        result.result.lifecycle.reason,
+        result.result.verification ? { verification: result.result.verification } : undefined
+      )
+    }
+    if (result.result.verification?.status === 'failed') {
+      process.exitCode = 1
     }
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
@@ -253,6 +260,7 @@ type SendFields = {
   dispatchId?: string
   queuedFor?: 'run_home' | 'worker'
   lifecycle?: string
+  verification?: string
   autoReleaseAt?: string
   questionNotLinked?: string
   warnings?: string[]
@@ -270,6 +278,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
   const common = {
     lifecycle: lifecycle?.action,
+    verification: value.verification?.status,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
     questionNotLinked: formatUnlinkedQuestion(value),
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,

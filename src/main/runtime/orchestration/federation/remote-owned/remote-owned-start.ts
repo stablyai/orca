@@ -1,3 +1,4 @@
+import { getWorkerVerification } from '../../db/worker-verification-store'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -6,7 +7,8 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
@@ -14,7 +16,6 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
@@ -38,7 +39,8 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { callRemoteOwnedServer } from './remote-owned-calls'
+import { callRemoteOwnedServer, serverStartOptions } from './remote-owned-calls'
+export { serverStartOptions } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
@@ -103,24 +105,6 @@ export async function forwardedChatLineage(
     : {}
 }
 
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    inheritedWorktree: _inheritedWorktree,
-    ...options
-  } = params
-  return options
-}
-
 /** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
 function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
@@ -159,6 +143,17 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (
+    existingTask &&
+    getWorkerVerification(db, existingTask.id) &&
+    !(await serverSupports(runtime, server, ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY))
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Update Orca on ${server.name} to run Tasks that require verification.`,
+      { effectsApplied: false }
+    )
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -212,6 +207,7 @@ export async function startRemoteOwnedWorker(
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
   const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
+  const taskVerification = getWorkerVerification(db, task.id)
   const baseParams = {
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
@@ -219,6 +215,7 @@ export async function startRemoteOwnedWorker(
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
     adoptTaskId: task.id,
+    ...(taskVerification ? { adoptVerification: taskVerification.command } : {}),
     ...(crossStoreParent ? { crossStoreParent } : {}),
     ...lineage
   }

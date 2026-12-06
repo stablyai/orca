@@ -3,6 +3,7 @@ import {
   type RemoteOwnedWorkerMail,
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
+import { getWorkerVerification, recordWorkerVerification } from '../worker-verification-store'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
 import type { MessageType, RunRow } from '../orchestration-records'
@@ -166,7 +167,11 @@ function importWorkerMail(
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
-    if (mail.message.type === 'worker_done') {
+    const verificationRejected =
+      mail.message.type === 'worker_done' &&
+      mail.message.subject.startsWith('Rejected worker_done:') &&
+      mail.message.body.startsWith('Orca rejected this worker_done: Verification failed for ')
+    if (mail.message.type === 'worker_done' && !verificationRejected) {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
     if (mail.message.type === 'question') {
@@ -253,6 +258,19 @@ function importWorkerState(
           agent: dispatch.agent
         }
   )
+  if (
+    task.verification &&
+    getWorkerVerification(db, dispatch.taskId) &&
+    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
+  ) {
+    recordWorkerVerification(
+      db,
+      dispatch.taskId,
+      dispatch.id,
+      task.verification,
+      task.verification.failedChecks
+    )
+  }
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
