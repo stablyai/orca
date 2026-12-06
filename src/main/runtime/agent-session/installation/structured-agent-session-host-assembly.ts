@@ -125,6 +125,8 @@ export async function installOnJournal(
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
+    ...(deps.autoFallsBackToAsk ? { autoFallsBackToAsk: deps.autoFallsBackToAsk } : {}),
+    ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
     ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
@@ -148,7 +150,9 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
+    markRestartByProof: (sessionId, relayId) =>
+      store.updateRecord(sessionId, { kind: 'restart-by-proof', relayId })
   })
   if (deps.attentionDelivery) {
     const installed = host

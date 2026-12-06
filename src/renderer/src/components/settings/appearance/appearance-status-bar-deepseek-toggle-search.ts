@@ -26,7 +26,12 @@ export function getDeepSeekStatusBarToggleSearchEntry(): {
       ),
       ...translateSearchKeyword('auto.components.settings.appearance.search.deepseek', 'deepseek'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.balance', 'balance')
+      ...translateSearchKeyword('auto.components.settings.appearance.search.balance', 'balance'),
+      // Keeps the English title phrase findable after the title is translated.
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.deepseekTitle',
+        'DeepSeek balance'
+      )
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.deepseekToggleDescription',

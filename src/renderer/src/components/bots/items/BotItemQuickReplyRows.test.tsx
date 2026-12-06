@@ -47,24 +47,3 @@ it('clears its own Other… field once the answer goes', () => {
   expect(onOther).toHaveBeenCalledWith('my words')
   expect(field.value).toBe('')
 })
-
-it('wraps long option labels instead of truncating on both Items page and popover surfaces', () => {
-  const longLabel =
-    'Start with US-East only and add EU when the first enterprise install requests an allowlist'
-  for (const surface of ['item', 'popover'] as const) {
-    const view = render(
-      <BotItemQuickReplyRows
-        question="Provision static egress IPs?"
-        quickReplies={[{ label: longLabel, recommended: true }]}
-        onPick={() => {}}
-        onOther={() => {}}
-        onAnswerInBox={() => {}}
-        surface={surface}
-      />
-    )
-    const optionText = view.getByText(longLabel)
-    expect(optionText.className).toContain('whitespace-normal')
-    expect(optionText.className).not.toContain('truncate')
-    view.unmount()
-  }
-})

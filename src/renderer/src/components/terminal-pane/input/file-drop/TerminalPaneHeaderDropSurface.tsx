@@ -1,8 +1,5 @@
 import type { ComponentProps } from 'react'
-import {
-  WORKSPACE_FILE_PATH_MIME,
-  WORKSPACE_FILE_PATHS_MIME
-} from '@/lib/files/drop/workspace-file-drag'
+import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
 import {
   useTerminalPaneFileDropOwner,
@@ -14,20 +11,18 @@ export function TerminalPaneHeaderDropSurface({
   ...props
 }: ComponentProps<'div'> & { destination: TerminalPaneFileDropOwnerArgs }): React.JSX.Element {
   const attach = useTerminalPaneFileDropOwner(destination)
-  const isInternal = (types: readonly string[]) =>
-    types.includes(WORKSPACE_FILE_PATH_MIME) || types.includes(WORKSPACE_FILE_PATHS_MIME)
   return (
     <div
       {...props}
       ref={attach}
       onDragOver={(event) => {
-        if (isInternal(event.dataTransfer.types)) {
+        if (hasWorkspaceFileDragType(event.dataTransfer)) {
           event.preventDefault()
           event.dataTransfer.dropEffect = 'copy'
         }
       }}
       onDrop={(event) => {
-        if (!isInternal(event.dataTransfer.types)) {
+        if (!hasWorkspaceFileDragType(event.dataTransfer)) {
           return
         }
         event.preventDefault()

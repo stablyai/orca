@@ -1,4 +1,5 @@
 import {
+  KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
   setProviderRelayRunPlacement,
   takeProviderRelayRunPlacement,
@@ -24,26 +25,32 @@ type PoolHost = {
 /** A pool's relayed servers by relay: where each runs, and the kept one a chat's run is on. */
 export class CodexKeptServers {
   private readonly byRelay = new Map<string, CodexSharedServer>()
+  private readonly relayIds = new WeakMap<CodexSharedServer, string>()
   private readonly placements = new WeakMap<CodexSharedServer, CodexPooledServerPlacement>()
   /** Hand-backs under way; an open of one of their chats waits, then reattaches. */
   private readonly handing = new Map<string, Promise<boolean>>()
 
   constructor(private readonly host: PoolHost) {}
 
+  private bindRelay(relayId: string, server: CodexSharedServer): void {
+    this.byRelay.set(relayId, server)
+    this.relayIds.set(server, relayId)
+  }
+
   /** A reattached server is found by its relay from the start. */
   noteAttached(server: CodexSharedServer): void {
     const relayId = server.relayed?.attach?.info.relayId
     if (relayId) {
-      this.byRelay.set(relayId, server)
+      this.bindRelay(relayId, server)
     }
   }
 
   forget(server: CodexSharedServer): void {
-    for (const [relayId, held] of this.byRelay) {
-      if (held === server) {
-        this.byRelay.delete(relayId)
-      }
+    const relayId = this.relayIds.get(server)
+    if (relayId !== undefined && this.byRelay.get(relayId) === server) {
+      this.byRelay.delete(relayId)
     }
+    this.relayIds.delete(server)
   }
 
   /** Whether the chat may still have a part on this relay's server: false only once a chat's close
@@ -75,7 +82,13 @@ export class CodexKeptServers {
     }
     try {
       await server.ready
-    } catch {
+    } catch (error) {
+      if (error instanceof KeptProviderRelayEndedError) {
+        const current = await codexPooledRunGate(sessionId)
+        if (!current) {
+          return null
+        }
+      }
       // Still kept by its daemon start, maybe: never a second writer beside it.
       throw new KeptProviderRelayUnreachableError(sessionId)
     }
@@ -119,7 +132,17 @@ export class CodexKeptServers {
     }
     try {
       await server.ready
-    } catch {
+    } catch (error) {
+      if (error instanceof KeptProviderRelayEndedError) {
+        try {
+          const current = await codexPooledRunGate(sessionId)
+          if (!current) {
+            return { kind: 'ended' }
+          }
+        } catch {
+          return { kind: 'unreachable' }
+        }
+      }
       return { kind: 'unreachable' }
     }
     return { kind: 'server', server }
@@ -167,7 +190,7 @@ export class CodexKeptServers {
       placement = taken.kind === 'relayed' ? taken : undefined
       if (placement) {
         this.placements.set(server, placement)
-        this.byRelay.set(placement.relayId, server)
+        this.bindRelay(placement.relayId, server)
       }
     }
     if (placement && server.relay && lease.keepable) {

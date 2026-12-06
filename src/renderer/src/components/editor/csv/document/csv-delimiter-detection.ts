@@ -3,7 +3,13 @@ export const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
 const LINE_FEED_CODE_UNIT = 10
 const CARRIAGE_RETURN_CODE_UNIT = 13
 
-export function detectCsvDelimiter(filePath: string, content: string): string {
+type CsvSniffRecord = { delimiters: number; semicolons: number }
+
+export function detectCsvDelimiter(
+  filePath: string,
+  content: string,
+  options: { truncated?: boolean } = {}
+): string {
   if (filePath.toLowerCase().endsWith('.tsv')) {
     return '\t'
   }
@@ -17,18 +23,41 @@ export function detectCsvDelimiter(filePath: string, content: string): string {
   const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
   const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
-  // Keep the existing comma/tab choice unless semicolon strictly wins.
   const existingDelimiter = tabs > commas ? '\t' : ','
-  if (semicolons > commas && semicolons > tabs) {
-    return hasConsistentExistingCsvColumns(text, existingDelimiter) ? existingDelimiter : ';'
+  const existingCount = Math.max(tabs, commas)
+  if (semicolons === 0 || semicolons < existingCount) {
+    return existingDelimiter
   }
-  return existingDelimiter
+
+  const truncated = options.truncated ?? false
+  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingConsistent = hasConsistentCsvColumns(existingRecords)
+  if (semicolons > existingCount) {
+    // Header punctuation should not replace an otherwise consistent comma/tab table.
+    const firstSemicolonCount = existingRecords[0]?.semicolons
+    return existingConsistent &&
+      existingRecords.some((record) => record.semicolons !== firstSemicolonCount)
+      ? existingDelimiter
+      : ';'
+  }
+
+  // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
+  if (
+    existingConsistent ||
+    !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ';', truncated))
+  ) {
+    return existingDelimiter
+  }
+  return ';'
 }
 
-// Header punctuation should not replace an otherwise consistent comma/tab table.
-function hasConsistentExistingCsvColumns(text: string, delimiter: string): boolean {
+function sampleCsvDelimiterCounts(
+  text: string,
+  delimiter: string,
+  truncated: boolean
+): CsvSniffRecord[] {
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
-  const records: { delimiters: number; semicolons: number }[] = []
+  const records: CsvSniffRecord[] = []
   let delimiters = 0
   let semicolons = 0
   let inQuotes = false
@@ -82,16 +111,20 @@ function hasConsistentExistingCsvColumns(text: string, delimiter: string): boole
     }
     hasContent ||= !isCsvSniffWhitespace(text.charCodeAt(index))
   }
-  if (scanLength === text.length && records.length < 8 && !inQuotes) {
+  // A truncated prefix ends mid-record, so its unterminated tail is not a complete row.
+  if (!truncated && scanLength === text.length && records.length < 8 && !inQuotes) {
     pushRecord()
   }
+  return records
+}
+
+function hasConsistentCsvColumns(records: CsvSniffRecord[]): boolean {
   const first = records[0]
   return Boolean(
     first &&
     first.delimiters > 0 &&
     records.length > 1 &&
-    records.every((record) => record.delimiters === first.delimiters) &&
-    records.some((record) => record.semicolons !== first.semicolons)
+    records.every((record) => record.delimiters === first.delimiters)
   )
 }
 
