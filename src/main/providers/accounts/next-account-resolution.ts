@@ -25,6 +25,10 @@ import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import {
+  pickAutomaticSwitchSkipReason,
+  type AutomaticAccountSwitchSkipReason
+} from './automatic-switch-reason'
 
 export type AccountCandidateSettings = Partial<
   Pick<
@@ -68,9 +72,13 @@ const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =
     ? 'fableWeekly'
     : undefined
 
+export type NextHostAccountResolution =
+  | { candidate: AccountCandidate }
+  | { reason: AutomaticAccountSwitchSkipReason }
+
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. */
-export async function selectNextHostAccount(input: {
+export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
@@ -80,14 +88,14 @@ export async function selectNextHostAccount(input: {
   affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
   now: number
   assertCurrent?: () => void
-}): Promise<AccountCandidate | undefined> {
+}): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
   const candidates = accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
-    return undefined
+    return { reason: 'no-other-account' }
   }
   const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
@@ -102,12 +110,10 @@ export async function selectNextHostAccount(input: {
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
+  const flags = { historyBlocked: false, coolingDown: false, notSignedIn: false, paused: false }
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    if (paused.has(account.id)) {
-      continue
-    }
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const canReadLogin =
@@ -115,6 +121,10 @@ export async function selectNextHostAccount(input: {
       (provider !== 'claude' || router !== undefined) &&
       !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
     if (!canReadLogin) {
+      continue
+    }
+    if (paused.has(account.id)) {
+      flags.paused = true
       continue
     }
     const login =
@@ -126,10 +136,11 @@ export async function selectNextHostAccount(input: {
           }
         : await readClaudeLogin?.(account)
     if (!login) {
+      flags.notSignedIn = true
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey || (cooldowns?.[candidateKey] ?? 0) > now) {
+    if (candidateKey === sourceKey) {
       continue
     }
     currentHome ??=
@@ -141,8 +152,13 @@ export async function selectNextHostAccount(input: {
     ) {
       continue
     }
+    if ((cooldowns?.[candidateKey] ?? 0) > now) {
+      flags.coolingDown = true
+      continue
+    }
     const reading = freshAccountReading(observations, login.covered ? null : account.id, now)
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+      flags.coolingDown = true
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
@@ -151,23 +167,34 @@ export async function selectNextHostAccount(input: {
       reading !== null &&
       account.lastAuthenticatedAt <= reading.updatedAt
     if (authRejected || (await login.checkLogin?.()) !== true) {
+      flags.notSignedIn = true
       continue
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
     if (history === 'blocked') {
-      return undefined
+      return { reason: 'history-cannot-move' }
     }
     const canOpen =
       history === 'reachable' ||
       (typeof history === 'object' &&
         history.projects === (await resolveHome(join(login.home, 'projects'))))
     if (!canOpen) {
+      flags.historyBlocked = true
       continue
     }
     return {
-      id: account.id,
-      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      candidate: {
+        id: account.id,
+        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      }
     }
   }
-  return undefined
+  return { reason: pickAutomaticSwitchSkipReason(flags) }
+}
+
+export async function selectNextHostAccount(
+  input: Parameters<typeof resolveNextHostAccount>[0]
+): Promise<AccountCandidate | undefined> {
+  const result = await resolveNextHostAccount(input)
+  return 'candidate' in result ? result.candidate : undefined
 }

@@ -4,8 +4,18 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
+import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
+import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticSwitchProvider
+} from '../../providers/accounts/automatic-switch-adapter'
+import { automaticAccountSwitchReasonText } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
+import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
 
 /** Writing the same id again revises the note in place. */
 export async function writeStructuredAgentSessionOrcaNote(
@@ -19,6 +29,82 @@ export async function writeStructuredAgentSessionOrcaNote(
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
+}
+
+export type UnsupportedSwitchCut = {
+  id: string
+  provider: AutomaticSwitchProvider
+  cut: HostUsageLimitCut & { turnEndedAt: number }
+}
+
+/** Writes one Orca switch notice per cut identity, revising in place only when text changes. */
+export function createAutomaticSwitchNoteWriter(
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
+  isOpen: (id: string) => boolean,
+  onError: (error: unknown) => void
+) {
+  const noted = new Map<string, { id: string; text: string }>()
+  const write = async (id: string, cut: HostUsageLimitCut, text: string): Promise<boolean> => {
+    const key = automaticSwitchCutIdentity(id, cut)
+    if (noted.get(key)?.text === text) {
+      return true
+    }
+    try {
+      await writeStructuredAgentSessionOrcaNote(host, id, `automatic-switch:${cut.turnItemId}`, {
+        kind: 'status',
+        text,
+        tone: 'notice',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      })
+      noted.set(key, { id, text })
+      return true
+    } catch (error) {
+      onError(error)
+      return false
+    }
+  }
+  return {
+    prune: () => {
+      for (const [key, entry] of noted) {
+        if (!isOpen(entry.id)) {
+          noted.delete(key)
+        }
+      }
+    },
+    writeResult: async (
+      result: AutomaticAccountSwitchResult,
+      label: string,
+      canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
+    ): Promise<boolean> => {
+      if (!('reasons' in result)) {
+        const text = result.movedTo
+          ? `Moved to ${result.movedTo}.`
+          : `Switched this host to the next ${label} account automatically.`
+        return isOpen(result.id) ? write(result.id, result.cut, text) : true
+      }
+      let ok = true
+      for (const { cut, reason } of result.reasons) {
+        if (canWriteReason(cut)) {
+          ok &&= await write(cut.id, cut.cut, automaticAccountSwitchReasonText(reason, label))
+        }
+      }
+      return ok
+    },
+    writeUnsupported: async (
+      entries: readonly UnsupportedSwitchCut[],
+      canWrite: (entry: UnsupportedSwitchCut) => boolean
+    ): Promise<void> => {
+      for (const { id, provider, cut } of entries) {
+        if (canWrite({ id, provider, cut })) {
+          const text = automaticAccountSwitchReasonText(
+            'no-saved-accounts',
+            formatAgentTypeLabel(provider)
+          )
+          await write(id, cut, text)
+        }
+      }
+    }
+  }
 }
 
 /** Removes a note written under `clientMessageId`. */

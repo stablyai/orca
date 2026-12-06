@@ -21,14 +21,17 @@ import {
   sameAccountHome,
   usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
+import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import {
+  createAutomaticSwitchNoteWriter,
+  type UnsupportedSwitchCut
+} from '../structured-agent-session-orca-note'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -46,6 +49,7 @@ function beginAccountSwitch(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
+  const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAdapters?.size || !active()) {
@@ -63,7 +67,20 @@ function beginAccountSwitch(
       return
     }
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
+    const unsupported: UnsupportedSwitchCut[] = []
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
+    const isUnsupportedCurrent = ({ id, provider, cut }: UnsupportedSwitchCut, floor: number) => {
+      const live = store.getRecord(id)
+      return (
+        active() &&
+        cut.turnEndedAt > floor &&
+        live?.provider === provider &&
+        isUsageLimitChatOpen(store, id) &&
+        !cancelling(id, cut) &&
+        !cancelsCut(live.usageLimitContinueCancel, cut) &&
+        !auto.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
+      )
+    }
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = store.getRecord(id)
       return (
@@ -98,17 +115,30 @@ function beginAccountSwitch(
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
-        const floor = record ? after.get(record.provider) : undefined
         if (
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||
           !record ||
-          floor === undefined ||
           record.location.executionHostId !== store.hostId ||
-          record.location.wslDistro !== null ||
-          turnEndedAt <= floor
+          record.location.wslDistro !== null
         ) {
+          return
+        }
+        if (!adapters.has(record.provider)) {
+          const now = context.now()
+          const entry = { id, provider: record.provider, cut: { ...cut, turnEndedAt } }
+          if (
+            turnEndedAt <= now &&
+            cutCooldownResetAt(entry.cut, now) > now &&
+            isUnsupportedCurrent(entry, Math.min(...after.values()))
+          ) {
+            unsupported.push(entry)
+          }
+          return
+        }
+        const floor = after.get(record.provider)
+        if (floor === undefined || turnEndedAt <= floor) {
           return
         }
         const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
@@ -131,6 +161,7 @@ function beginAccountSwitch(
         }
       },
       apply: async () => {
+        notes.prune()
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
           const candidates = (cuts.get(provider) ?? []).filter(
@@ -175,7 +206,7 @@ function beginAccountSwitch(
             continue
           }
           let failed = false
-          const moved = await adapter
+          const result = await adapter
             .switch({
               provider,
               hostId: store.hostId,
@@ -188,30 +219,34 @@ function beginAccountSwitch(
               warn(error)
               return undefined
             })
+          const moved = result && !('reasons' in result) ? result : undefined
+          const wroteReasons =
+            result && 'reasons' in result && active()
+              ? await notes.writeResult(
+                  result,
+                  adapter.label,
+                  (cut) => cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
+                )
+              : true
           if (moved) {
             skipped.delete(provider)
-          } else if (adapter.idle() && (failed || adapter.after() === currentAfter)) {
+            if (active()) {
+              await notes.writeResult(moved, adapter.label, () => true)
+            }
+          } else if (
+            wroteReasons &&
+            adapter.idle() &&
+            (failed || adapter.after() === currentAfter)
+          ) {
             skipped.set(provider, {
               stamp,
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
             })
           }
-          if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
-            const { id, cut } = moved
-            await writeStructuredAgentSessionOrcaNote(
-              host,
-              id,
-              `automatic-switch:${cut.turnItemId}`,
-              {
-                kind: 'status',
-                text: moved.movedTo
-                  ? `Moved to ${moved.movedTo}.`
-                  : `Switched this host to the next ${adapter.label} account automatically.`,
-                tone: 'notice',
-                presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-              }
-            ).catch(warn)
-          }
+        }
+        if (unsupported.length && active()) {
+          const liveFloor = Math.min(...[...adapters.values()].map((a) => a.after()))
+          await notes.writeUnsupported(unsupported, (e) => isUnsupportedCurrent(e, liveFloor))
         }
       }
     }

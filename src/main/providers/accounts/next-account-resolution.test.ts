@@ -9,7 +9,11 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import {
+  hostCooldownAccountKey,
+  resolveNextHostAccount,
+  selectNextHostAccount
+} from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -307,3 +311,66 @@ it('skips paused destinations, still switches away from a paused active account,
     ).resolves.toBeUndefined()
   })
 })
+
+const skipCases: {
+  label: string
+  ids: string[]
+  paused?: string[]
+  removeCreds?: string
+  cooldowns?: Record<string, number>
+  missingTranscript?: boolean
+  expected: string
+}[] = [
+  { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
+  { label: 'all-paused', ids: ['a', 'b'], paused: ['b'], expected: 'all-paused' },
+  { label: 'not-signed-in', ids: ['a', 'b'], removeCreds: 'b', expected: 'not-signed-in' },
+  {
+    label: 'all-cooling-down',
+    ids: ['a', 'b'],
+    cooldowns: { b: NOW + HOUR },
+    expected: 'all-cooling-down'
+  },
+  {
+    label: 'history-cannot-move',
+    ids: ['a', 'b'],
+    missingTranscript: true,
+    expected: 'history-cannot-move'
+  },
+  {
+    label: 'precedence cooling over paused',
+    ids: ['a', 'b', 'c'],
+    paused: ['b'],
+    cooldowns: { c: NOW + HOUR },
+    expected: 'all-cooling-down'
+  }
+]
+
+it.each(skipCases)(
+  'resolveNextHostAccount returns skip reason: $label',
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected }) => {
+    await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
+      if (removeCreds) {
+        await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
+      }
+      const result = await resolveNextHostAccount({
+        provider: 'claude',
+        settings: { ...settings, pausedAccounts: paused ? { claude: paused } : {} },
+        observations: undefined,
+        cooldowns,
+        launchEnv: {},
+        activeAccount: { id: 'a', home: homeOf('a') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'cut-reason',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') }
+            }),
+            transcriptPath: missingTranscript ? undefined : transcriptPath
+          }
+        ],
+        now: NOW
+      })
+      expect(result).toEqual({ reason: expected })
+    })
+  }
+)

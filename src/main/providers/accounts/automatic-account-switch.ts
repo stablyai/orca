@@ -32,9 +32,13 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
 import { hostSelectionId } from './host-account-mutation-queue'
-import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult
+} from './automatic-switch-adapter'
+import { otherHostAccountsSkipReason } from './automatic-switch-reason'
 
 export type { AutomaticAccountSwitchCut }
 export type AutomaticAccountSwitchRequest = {
@@ -131,7 +135,7 @@ export function sameAutomaticSwitchSettings(
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
-): Promise<(AutomaticAccountSwitchCut & { movedTo?: string }) | undefined> {
+): Promise<AutomaticAccountSwitchResult | undefined> {
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
@@ -142,9 +146,6 @@ export async function switchAccountAfterLimit(
   const id = deps.lane.hostId(settings)
   const accounts = deps.lane.accounts(settings) ?? []
   const paused = readPausedAccountIds(settings, provider)
-  if (!accounts.some((account) => account.id !== id && !paused.has(account.id))) {
-    return
-  }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const pending = cuts.filter(
     (candidate) =>
@@ -182,6 +183,10 @@ export async function switchAccountAfterLimit(
   if (claude && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim())) {
     return
   }
+  const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  if (otherReason) {
+    return { reasons: affected.map((cut) => ({ cut, reason: otherReason })) }
+  }
   const router = claude ? getClaudeProfileRouter() : undefined
   const covered =
     active && router && !('managedHomePath' in active)
@@ -206,10 +211,10 @@ export async function switchAccountAfterLimit(
       const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
       affectedChats.push({ record, transcriptPath })
       if (!transcriptPath) {
-        return
+        return { reasons: affected.map((cut) => ({ cut, reason: 'history-cannot-move' })) }
       }
     }
-    const candidate = await selectNextHostAccount({
+    const next = await resolveNextHostAccount({
       provider,
       settings: deps.settings(),
       observations: deps.rateLimits?.cachedAccountUsage(provider, true),
@@ -220,9 +225,13 @@ export async function switchAccountAfterLimit(
       now,
       assertCurrent
     })
-    if (!candidate || !preparing()) {
+    if (!preparing()) {
       return
     }
+    if ('reason' in next) {
+      return { reasons: affected.map((cut) => ({ cut, reason: next.reason })) }
+    }
+    const { candidate } = next
     const sourceKey = hostCooldownAccountKey(provider, id, covered)
     const resetAt = affected.reduce(
       (latest, entry) => Math.max(latest, cutCooldownResetAt(entry.cut, now)),

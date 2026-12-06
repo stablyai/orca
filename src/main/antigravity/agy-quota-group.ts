@@ -5,11 +5,14 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from './agy-conversation-backend'
-import type { StoredAntigravityAccount } from './native-account-store'
+import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
-import { storedAntigravityReading } from './native-account-usage-schema'
+import { antigravityOAuthGrant, storedAntigravityReading } from './native-account-usage-schema'
+import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-switch-reason'
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 
@@ -96,6 +99,54 @@ export function isAgyCredentialSignedIn(
     parsed.accessTokenExpiresAt === null ||
     parsed.accessTokenExpiresAt > now
   )
+}
+
+export function readAgySwitchBackups(
+  vault: AntigravityAccountVault,
+  parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
+  paused: ReadonlySet<string>,
+  now: number
+) {
+  const source = !vault.pendingAutomaticSelection
+    ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
+    : undefined
+  if (!source || !vault.selectedAccountId) {
+    return undefined
+  }
+  let sourceGrant: string | undefined
+  try {
+    sourceGrant = antigravityOAuthGrant(parse(source.credentials))
+  } catch {
+    return undefined
+  }
+  const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
+  const flags = { paused: false, notSignedIn: false }
+  const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
+  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+    if (source.subject && source.subject === account.subject) {
+      continue
+    }
+    if (paused.has(account.id)) {
+      flags.paused = true
+      continue
+    }
+    try {
+      const parsed = parse(account.credentials)
+      const grant = antigravityOAuthGrant(parsed)
+      if (sourceGrant && grant && sourceGrant === grant) {
+        continue
+      }
+      if (isAgyCredentialSignedIn(parsed, now)) {
+        backups.push({ account, parsed })
+      } else {
+        flags.notSignedIn = true
+      }
+    } catch {
+      flags.notSignedIn = true
+    }
+  }
+  const noBackupReason = pickAutomaticSwitchSkipReason(flags)
+  return { selectedAccountId: vault.selectedAccountId, backups, noBackupReason }
 }
 
 export function pickAgySwitchCandidate(

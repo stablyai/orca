@@ -494,3 +494,200 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
     await rig?.dispose()
   }
 })
+
+it('writes one in-place Orca reason notice per skip reason, revises in place when state changes or a switch succeeds, and explains agents without saved accounts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-reasons-'))
+  let settings = getDefaultSettings(root)
+  const makeAccount = (id: string) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth' as const,
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  })
+  settings = {
+    ...settings,
+    claudeManagedAccounts: [makeAccount('current')],
+    activeClaudeManagedAccountId: 'current',
+    activeClaudeManagedAccountIdsByRuntime: { host: 'current', wsl: {} },
+    automaticAccountSwitching: true
+  }
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome: root,
+    env: {}
+  })
+  const home = { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('current') }
+  const projects = join(home.path, 'projects')
+  const transcriptPath = join(projects, 'test.jsonl')
+  let transcript: string | undefined = transcriptPath
+  let stateVersion = 'v1'
+  let now = NOW + 1
+  const readNotices = async (
+    journal: Awaited<ReturnType<typeof rig.host.conversation>>['journal']
+  ) =>
+    (await readTestJournalSnapshot(journal)).items
+      .filter((item) => item.body.kind === 'status' && item.body.tone === 'notice')
+      .map((item) => (item.body.kind === 'status' ? item.body.text : ''))
+  let rig!: Awaited<ReturnType<typeof createQueuedMessageTestRig>>
+  let unsupportedRig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
+  try {
+    await mkdir(projects, { recursive: true })
+    await writeFile(transcriptPath, '{}\n')
+    const writeLogin = async (id: string, signedIn: boolean) => {
+      const folder = router.accountHome(id)
+      await mkdir(folder, { recursive: true })
+      await writeFile(
+        claudeStateFile(folder, root),
+        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
+      )
+      if (signedIn) {
+        await writeFile(
+          join(folder, '.credentials.json'),
+          JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+        )
+      }
+      if (id !== 'current') {
+        await symlink(projects, join(folder, 'projects'), 'junction').catch(() => {})
+      }
+    }
+    await writeLogin('current', true)
+    installClaudeProfileRouter(router)
+    const adapter: AutomaticSwitchAdapter = {
+      provider: 'claude',
+      label: 'Claude',
+      after: () => 0,
+      idle: () => true,
+      stateKey: () => stateVersion,
+      switch: (request) =>
+        switchAccountAfterLimit(
+          { ...request, provider: 'claude' },
+          {
+            lane: MANAGED_ACCOUNT_LANES.claude,
+            settings: () => settings,
+            saveState: (patch) => {
+              settings = { ...settings, ...patch }
+            },
+            rateLimits: null,
+            launchEnv: () => ({}),
+            launchHome: async () => home,
+            transcript: async () => transcript,
+            canPrepare: () => true,
+            select: async (id, beforeCommit) => {
+              beforeCommit(() => true)
+              settings = {
+                ...settings,
+                activeClaudeManagedAccountId: id,
+                activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+              }
+              return { activeAccountId: id }
+            },
+            now: () => now
+          }
+        )
+    }
+    const auto = {
+      isAccountSwitchingEnabled: () => true,
+      isEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+        ['claude', adapter]
+      ])
+    }
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      attach: { accountHome: home },
+      acquiredAccountHome: () => home,
+      now: () => now,
+      usageLimitAutoContinue: auto
+    })
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await rig.host.setSessionTabVisibility(SESSION, true)
+    const { journal } = await rig.host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, {
+      resetsAt: RESET,
+      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence
+    })
+
+    const steps: [() => Promise<void> | void, string][] = [
+      [() => {}, "Didn't switch Claude accounts: no other saved account."],
+      [
+        async () => {
+          settings = {
+            ...settings,
+            claudeManagedAccounts: [makeAccount('current'), makeAccount('next')],
+            pausedAccounts: { claude: ['next'] }
+          }
+          await writeLogin('next', false)
+        },
+        "Didn't switch Claude accounts: all other saved accounts are paused."
+      ],
+      [
+        () => {
+          settings = { ...settings, pausedAccounts: {} }
+        },
+        "Didn't switch Claude accounts: no other saved account is signed in."
+      ],
+      [
+        async () => {
+          await writeLogin('next', true)
+          settings = { ...settings, accountCooldowns: { claude: { next: RESET } } }
+        },
+        "Didn't switch Claude accounts: all other saved accounts are cooling down."
+      ],
+      [
+        () => {
+          settings = { ...settings, accountCooldowns: {} }
+          transcript = undefined
+        },
+        "Didn't switch Claude accounts: this chat's history can't move to the next account."
+      ],
+      [
+        () => {
+          transcript = transcriptPath
+        },
+        'Moved to next@example.test.'
+      ]
+    ]
+    for (const [i, [setup, expected]] of steps.entries()) {
+      await setup()
+      stateVersion = `v${i + 2}`
+      now += 1_000
+      await rig.host.usageLimitContinue.tick()
+      await rig.host.usageLimitContinue.tick()
+      expect(await readNotices(journal)).toEqual([expected])
+    }
+
+    unsupportedRig = await createQueuedMessageTestRig({
+      now: () => now,
+      usageLimitAutoContinue: auto
+    })
+    await eventually(() =>
+      expect(unsupportedRig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe(
+        'ready'
+      )
+    )
+    await unsupportedRig.host.setSessionTabVisibility(SESSION, true)
+    const otherJournal = (await unsupportedRig.host.conversation(SESSION)).journal
+    await appendUsageLimitedTurn(otherJournal, {
+      resetsAt: RESET,
+      fence: unsupportedRig.store.getRecord(SESSION)!.lease.runtimeFence
+    })
+    await unsupportedRig.host.usageLimitContinue.tick()
+    await unsupportedRig.host.usageLimitContinue.tick()
+    expect(await readNotices(otherJournal)).toEqual([
+      "Didn't switch accounts: Orca has no saved accounts for Codex."
+    ])
+  } finally {
+    await unsupportedRig?.dispose()
+    await rig?.dispose()
+    installClaudeProfileRouter(undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -26892,6 +26892,14 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "noOtherAccount": "Didn't switch {{agent}} accounts: no other saved account.",
+      "allCoolingDown": "Didn't switch {{agent}} accounts: all other saved accounts are cooling down.",
+      "allPaused": "Didn't switch {{agent}} accounts: all other saved accounts are paused.",
+      "notSignedIn": "Didn't switch {{agent}} accounts: no other saved account is signed in.",
+      "historyCannotMove": "Didn't switch {{agent}} accounts: this chat's history can't move to the next account.",
+      "noSavedAccounts": "Didn't switch accounts: Orca has no saved accounts for {{agent}}."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
