@@ -87,7 +87,7 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
     )
     const grips = () => screen.queryAllByRole('button', { name: /^Reorder / })
     const pauseButtons = () =>
-      screen.queryAllByRole('button', { name: /^(Pause|Resume) auto switching for this account$/ })
+      screen.queryAllByRole('button', { name: /^(Pause account from|Resume account for) auto switching$/ })
     const { rerender } = render(pane(settings))
     await screen.findByText('second@example.test')
     expect(grips()).toHaveLength(0)
@@ -240,7 +240,7 @@ it.each([
     expect(screen.queryAllByRole('button', { name: /^Reorder / })).toHaveLength(expectedGrips)
     // Older hosts omit pausedAccounts from hostSettingWrites so the pause control stays hidden.
     expect(
-      screen.queryAllByRole('button', { name: /^(Pause|Resume) auto switching for this account$/ })
+      screen.queryAllByRole('button', { name: /^(Pause account from|Resume account for) auto switching$/ })
     ).toHaveLength(0)
   }
 )
@@ -310,13 +310,13 @@ it('allows manually selecting a paused account without resuming it', async () =>
   )
   const cardButton = (await screen.findByText('first@example.test')).closest('button')!
   expect(
-    screen.getByRole('button', { name: 'Resume auto switching for this account' })
+    screen.getByRole('button', { name: 'Resume account for auto switching' })
   ).toBeTruthy()
   fireEvent.click(cardButton)
   await screen.findByText('Active')
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
   expect(
-    screen.getByRole('button', { name: 'Resume auto switching for this account' })
+    screen.getByRole('button', { name: 'Resume account for auto switching' })
   ).toBeTruthy()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
 })
@@ -437,7 +437,7 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
   )
   await screen.findByText('first@example.test')
   expect(
-    await screen.findAllByRole('button', { name: 'Pause auto switching for this account' })
+    await screen.findAllByRole('button', { name: 'Pause account from auto switching' })
   ).toHaveLength(2)
 
   // Another desktop pauses 'second' during a gap; stream ready or combined settingsChanged emits one event.
@@ -449,7 +449,7 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
     })
   )
   expect(
-    await screen.findByRole('button', { name: 'Resume auto switching for this account' })
+    await screen.findByRole('button', { name: 'Resume account for auto switching' })
   ).toBeTruthy()
   expect(settingsGetCalls - callsBeforeEvent).toBe(1)
 })
