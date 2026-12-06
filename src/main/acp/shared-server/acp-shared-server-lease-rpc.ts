@@ -16,6 +16,7 @@ import {
 } from '../generated/acp-protocol.generated'
 import type { AcpPromptRequest } from '../protocol/acp-prompt-request'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 
 export type AcpMeta = PromptRequest['_meta']
 const withAcpMeta = (meta: AcpMeta): { _meta?: AcpMeta } => (meta ? { _meta: meta } : {})
@@ -66,12 +67,41 @@ export function sendLeaseExtension(
   return requestRaw(method, params, timeoutMs)
 }
 
+export const requireLeaseSessionId = (sessionId: string | undefined): string => {
+  if (!sessionId) {
+    throw new Error('ACP session has not started')
+  }
+  return sessionId
+}
+
+export function bindKeptLeaseHold(
+  kept: { setOnRelease(fn: () => void): void } | null,
+  events: { pause(kept?: boolean): void; resume(isClosed: () => boolean, kept?: boolean): void },
+  sessions: { add(id: string): boolean },
+  isClosed: () => boolean,
+  claimedSid?: string
+): void {
+  if (kept) {
+    events.pause(true)
+    kept.setOnRelease(() => events.resume(isClosed, true))
+    if (claimedSid) {
+      sessions.add(claimedSid)
+    }
+  }
+}
+
 export function sendLeaseCancel(
   prompts: AcpPromptRequest,
   notify: (method: string, params: unknown) => Promise<void>,
-  sessionId: string,
+  sessionId: string | undefined,
+  closed: boolean,
   options: { meta?: CancelNotification['_meta'] }
 ): Promise<void> {
+  if (!sessionId || closed) {
+    return Promise.reject(
+      sessionId ? new AcpConnectionClosedError() : new Error('ACP session has not started')
+    )
+  }
   prompts.cancel()
   return notify('session/cancel', { sessionId, ...withAcpMeta(options.meta) })
 }
