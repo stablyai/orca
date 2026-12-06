@@ -32,6 +32,8 @@ export function isFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): bool
 }
 
 export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: WorktreeMeta): Worktree {
+  const taskFolderBranch =
+    meta.taskFolderMembers?.find((member) => member.kind === 'git' && member.branch)?.branch ?? ''
   return {
     id: worktreeId,
     ...(meta.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
@@ -41,9 +43,12 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.projectHostSetupId !== undefined
       ? { projectHostSetupId: meta.projectHostSetupId }
       : {}),
-    path: repo.path,
+    ...(meta.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
+    ...(meta.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
+    ...(meta.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
+    path: meta.taskFolderRoot || repo.path,
     head: '',
-    branch: '',
+    branch: taskFolderBranch,
     isBare: false,
     isMainWorktree: worktreeId === getFolderWorkspaceRootId(repo),
     displayName: meta.displayName || repo.displayName,

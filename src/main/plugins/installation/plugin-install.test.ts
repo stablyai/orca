@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   installPluginFromLocalPath,
@@ -16,6 +16,18 @@ import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { loadPluginDevFolder } from '../development/plugin-dev-folders'
+import type * as ParcelWatcherProcess from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+
+// Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
+// fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
+const watchedDevRoots = vi.hoisted((): string[] => [])
+vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
+  ...(await importOriginal<typeof ParcelWatcherProcess>()),
+  subscribeViaWatcherProcess: async (dir: string) => {
+    watchedDevRoots.push(dir)
+    return { unsubscribe: async () => {} }
+  }
+}))
 
 const roots: string[] = []
 
@@ -56,6 +68,7 @@ async function writePluginSource(
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
+  watchedDevRoots.length = 0
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -313,6 +326,7 @@ describe('removeInstalledPlugin', () => {
       }
       consents[pluginKey] = development.consentFingerprint
       expect(service.findApprovedPlugin(pluginKey)?.isDev).toBe(true)
+      expect(watchedDevRoots).toContain(resolve(source))
 
       applyTeamPolicy(false, [])
       expect(service.findApprovedPlugin(pluginKey)).toBeNull()
