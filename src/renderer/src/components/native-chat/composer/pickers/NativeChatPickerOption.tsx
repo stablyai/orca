@@ -65,7 +65,12 @@ export function NativeChatPickerOption({
         ) : null}
       </span>
       {trailing ? (
-        <span className="shrink-0 pt-0.5 text-2xs text-muted-foreground">{trailing}</span>
+        <span
+          className="max-w-[40%] shrink-0 truncate pt-0.5 text-2xs text-muted-foreground"
+          title={trailing}
+        >
+          {trailing}
+        </span>
       ) : null}
     </PickerOptionButton>
   )
