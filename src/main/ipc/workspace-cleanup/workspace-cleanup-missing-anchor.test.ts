@@ -11,6 +11,7 @@ import { REGISTRATION_ONLY_REMOVAL_REFUSAL } from '../../../shared/worktree/remo
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
+  removeMissingWorktreeRegistration,
   resolveLinkedWorktreeAdminDir,
   stageAndDisposeLinkedWorktreeAdminDir
 } from '../../git/worktrees/removal/missing-worktree-registration-removal'
@@ -31,7 +32,9 @@ import { loadWorktreeRemovalRecords } from '../../workspaces/removal/worktree-ba
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { executeWorktreeRemoval } from '../worktrees/removal/execute-worktree-removal'
+import * as worktreeRemote from '../worktrees/worktree-remote'
 import { registrationRemovalMetadata } from '../../workspaces/removal/worktree-removal-repo-owner'
+import { removeStaleLocalWorktreeRegistration } from '../../workspaces/removal/local-worktree-removal-recovery'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -55,6 +58,7 @@ class AnchorRuntime extends OrcaRuntimeService {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   pendingWorktreeRemovals.clear()
   failedWorktreeRemovals.clear()
   await closeWorktreeRemovalRecords()
@@ -64,7 +68,7 @@ afterEach(async () => {
   }
 })
 
-it('keeps missing Git task anchors and their persisted companion records on both receivers, including anchors added during teardown', async () => {
+it('keeps Git task-anchor metadata through the final registration and receiver boundaries', async () => {
   testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-missing-anchor-')))
   const repoPath = join(testState.dir, 'repo')
   const companion = join(testState.dir, 'companion')
@@ -106,8 +110,8 @@ it('keeps missing Git task anchors and their persisted companion records on both
   }
   const retained: { id: string; path: string }[] = []
   for (const route of ['ipc', 'runtime'] as const) {
-    for (const late of [false, true]) {
-      const name = `${route}-${late ? 'late' : 'initial'}`
+    for (const phase of ['initial', 'teardown', 'remote-cleanup'] as const) {
+      const name = `${route}-${phase}`
       const path = join(testState.dir, name)
       const id = `${repo.id}::${path}`
       const target = hostWorktreeTarget({ id, hostId: 'local' })
@@ -123,14 +127,31 @@ it('keeps missing Git task anchors and their persisted companion records on both
       store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'ssh:other' }), {
         comment: 'other host'
       })
-      if (!late) {
+      if (phase === 'remote-cleanup') {
+        const remoteUrl = `https://github.com/fixture/${name}.git`
+        await git(['remote', 'add', name, remoteUrl])
+        store.setWorktreeMeta(target, {
+          pushTarget: { remoteName: name, branchName: name, remoteUrl, remoteCreated: true }
+        })
+      }
+      if (phase === 'initial') {
         protect()
       }
       const onStop = () => {
-        if (late) {
+        if (phase === 'teardown') {
           protect()
         }
       }
+      const cleanupRemote = worktreeRemote.cleanupUnusedWorktreePushTargetRemote
+      const cleanupBoundary =
+        phase === 'remote-cleanup'
+          ? vi
+              .spyOn(worktreeRemote, 'cleanupUnusedWorktreePushTargetRemote')
+              .mockImplementation(async (...args) => {
+                await cleanupRemote(...args)
+                protect()
+              })
+          : null
       const runtime = new AnchorRuntime(store, onStop)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the IPC receiver uses the real store/Git and only these teardown/publication ports.
       const context = {
@@ -166,8 +187,17 @@ it('keeps missing Git task anchors and their persisted companion records on both
               hostId: 'local',
               waitForBackgroundRemoval: true
             })
-      await expect(removal).rejects.toThrow(REGISTRATION_ONLY_REMOVAL_REFUSAL)
-      expect((await listWorktreesStrict(repoPath)).some((row) => row.path === path)).toBe(true)
+      try {
+        await expect(removal).rejects.toThrow(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+      } finally {
+        cleanupBoundary?.mockRestore()
+      }
+      expect((await listWorktreesStrict(repoPath)).some((row) => row.path === path)).toBe(
+        phase !== 'remote-cleanup'
+      )
+      if (phase === 'remote-cleanup') {
+        expect((await git(['remote'])).split('\n')).not.toContain(name)
+      }
       expect(await git(['rev-parse', `refs/heads/${name}`])).not.toBe('')
       expect(store.getWorktreeMetaForHost(id, 'local')?.taskFolderMembers?.[0].checkoutPath).toBe(
         companion
@@ -213,6 +243,41 @@ it('keeps missing Git task anchors and their persisted companion records on both
   ).rejects.toThrow(REGISTRATION_ONLY_REMOVAL_REFUSAL)
   expect((await listWorktreesStrict(repoPath)).some((row) => row.path === stagedPath)).toBe(true)
   retained.push({ id: stagedId, path: stagedPath })
+  const noStagePath = join(testState.dir, 'no-stage-anchor')
+  const noStageId = `${repo.id}::${noStagePath}`
+  await git(['worktree', 'add', '-qb', 'no-stage-anchor', noStagePath])
+  await removeTree(noStagePath)
+  const row = (await listWorktreesStrict(repoPath)).find((item) => item.path === noStagePath)
+  if (!row) {
+    throw new Error('Fixture registration is missing')
+  }
+  await removeMissingWorktreeRegistration(repoPath, noStagePath)
+  store.setWorktreeMeta(hostWorktreeTarget({ id: noStageId, hostId: 'ssh:other' }), {
+    comment: 'other host'
+  })
+  const noStageGuard = registrationRemovalMetadata(
+    store,
+    { repoId: repo.id, id: noStageId },
+    'local',
+    true
+  ).assertCanRemoveRegistration
+  await expect(
+    removeStaleLocalWorktreeRegistration({
+      canonicalWorktreePath: noStagePath,
+      repoPath,
+      localWorktreeGitOptions: {},
+      registeredWorktree: row,
+      deleteBranch: false,
+      assertCanRemoveRegistration: () => {
+        noStageGuard?.()
+        store.setWorktreeMeta(hostWorktreeTarget({ id: noStageId, hostId: 'local' }), {
+          taskFolderRoot: noStagePath,
+          taskFolderMembers: [member]
+        })
+      }
+    })
+  ).rejects.toThrow(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+  retained.push({ id: noStageId, path: noStagePath })
   await store.flushAsync()
   await closeTestStores()
   const reopened = createStore()

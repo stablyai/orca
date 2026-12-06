@@ -193,6 +193,7 @@ export async function executeWorktreeRemoval(
         hostId: removalHostId
       })
     }
+    assertCanRemoveRegistration?.()
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,

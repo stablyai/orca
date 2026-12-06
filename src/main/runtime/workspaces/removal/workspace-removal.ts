@@ -203,10 +203,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         const canonicalWorktreePath = registeredWorktree.path
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
-        const stopPtys = (): Promise<void> =>
-          this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
-            allowUnverifiedStop: allowUnverifiedPtyStop
-          })
+        const ptyStopOptions = { allowUnverifiedStop: allowUnverifiedPtyStop }
+        const stopPtys = () =>
+          this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, ptyStopOptions)
         if (
           options.registrationOnly ||
           (await mods.isStaleLocalWorktreeRegistration(
@@ -241,6 +240,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removedPushTarget
           )
           mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
+          assertCanRemoveRegistration?.()
           await purgeRemovedWorktree()
           this.notifyWorktreesChanged(repo!.id)
           return removalResult ?? {}

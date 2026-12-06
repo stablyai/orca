@@ -191,6 +191,7 @@ export async function removeStaleLocalWorktreeRegistration(
       ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath)
       : verificationError
   }
+  args.assertCanRemoveRegistration?.()
   // Preserve the branch when Git may have detached the row before reporting a filesystem error.
   return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)
 }
