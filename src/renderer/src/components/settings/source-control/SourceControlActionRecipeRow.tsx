@@ -85,9 +85,13 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
 }
 
 function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
-  return actionId === 'conversationName'
-    ? t('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'conversationName') {
+    return t('settings.chat.names.recipe', 'Chat name')
+  }
+  if (actionId === 'promptSuggestion') {
+    return t('settings.chat.promptSuggestions.recipe', 'Prompt suggestion')
+  }
+  return SOURCE_CONTROL_ACTION_LABELS[actionId]
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({

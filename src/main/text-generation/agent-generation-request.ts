@@ -3,6 +3,7 @@ import {
   type GenerationArgument
 } from '../../shared/source-control/ai/generation/generation-argument'
 import { conversationNameTaskPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
+import { promptSuggestionTaskPrompt } from '../../shared/source-control/ai/generation/prompt-suggestion-generation'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
@@ -53,12 +54,14 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-suggestion'
   }
   const prompt =
     input.operation === 'conversation-name'
       ? conversationNameTaskPrompt(input.prompt)
-      : input.prompt
+      : input.operation === 'prompt-suggestion'
+        ? promptSuggestionTaskPrompt(input.prompt)
+        : input.prompt
   const planned = planCommitMessageGeneration(params, prompt)
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }

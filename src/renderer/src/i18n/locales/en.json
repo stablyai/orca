@@ -929,6 +929,17 @@
         "turnOn": "Turn on",
         "turnOff": "Turn off",
         "toggle": "Use Chat UI by default"
+      },
+      "promptSuggestions": {
+        "saveFailed": "Could not save prompt suggestion settings.",
+        "defaultAgent": "Chat agent",
+        "fallbackTitle": "Suggest follow-ups for Antigravity and other agents",
+        "fallbackDescription": "For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn. Each guess is an extra request that counts toward the selected provider’s usage and may incur charges.",
+        "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
+        "clearCliArguments": "Clear CLI arguments to use each chat’s agent.",
+        "cliArgumentsPlaceholder": "Optional arguments for a configured suggestion agent",
+        "recipe": "Prompt suggestion",
+        "recipeDescription": "Suggest a concise follow-up prompt after a turn settles for agents without native prediction."
       }
     },
     "terminal": {
@@ -1496,7 +1507,8 @@
         "extraArgs": "Extra CLI arguments",
         "launchOptions": "Model and permissions",
         "savedLaunchOptions": "Saved options: {{value0}}. Older servers use their own permission settings."
-      }
+      },
+      "customAgent": "Custom command"
     },
     "ssh": {
       "status": {
@@ -26088,7 +26100,9 @@
       "patch": "The branch diff against the base branch used for PR-details generation.",
       "firstPrompt": "The first user request for this workspace or chat.",
       "assistantMessage": "The initial agent response, when Orca has one available.",
-      "linkedIssue": "The GitHub issue number linked to this workspace. Empty when no GitHub issue is linked (including GitLab-linked workspaces). Prefer instructional templates: a bare \"Fixes #{linkedIssue}\" becomes \"Fixes #\" when unlinked."
+      "linkedIssue": "The GitHub issue number linked to this workspace. Empty when no GitHub issue is linked (including GitLab-linked workspaces). Prefer instructional templates: a bare \"Fixes #{linkedIssue}\" becomes \"Fixes #\" when unlinked.",
+      "lastUserPrompt": "The user message that started the latest turn.",
+      "lastAssistantMessage": "The agent reply from the latest completed turn."
     },
     "model": {
       "configDefault": "Config default",
@@ -26185,7 +26199,10 @@
         "kimiContinueSessionConflict": "Kimi received conflicting options: --continue, --session. Correct the generation recipe or CLI arguments before retrying.",
         "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
         "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+        "commandTemplateEmptyPromptSuggestion": "Command template is empty for prompt suggestions.",
+        "promptSuggestionAgentUnsupported": "Choose a supported agent for prompt suggestions in Settings -> Chat -> Suggested prompts. Supported agents: {{agents}}, or Custom command.",
+        "agentCannotGeneratePromptSuggestion": "Agent \"{{agent}}\" does not support prompt suggestions. Supported agents: {{agents}}, or Custom command."
       },
       "enableSourceControlAi": "Enable Source Control AI in Settings -> Git.",
       "chooseBaseBranch": "Choose a base branch before generating.",

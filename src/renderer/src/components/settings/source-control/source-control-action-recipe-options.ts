@@ -35,6 +35,10 @@ export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionI
     'settings.voice.cleanup.recipeDescription',
     'Clean up dictated text before it lands.'
   ),
+  promptSuggestion: translate(
+    'settings.chat.promptSuggestions.recipeDescription',
+    'Suggest a concise follow-up prompt after a turn settles for agents without native prediction.'
+  ),
   commitMessage: translate(
     'auto.components.settings.source.control.action.recipe.options.commitMessage',
     'Generate the commit message from staged changes.'
