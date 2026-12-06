@@ -97,6 +97,8 @@ export type PlatformApi = {
     displayServer: 'wayland' | 'x11' | null
     /** Material this window was created with; secondary windows and the web client are 'off'. */
     windowMaterial: WindowMaterial
+    /** True when running on the Stably patched Electron with OS-compositor native loaders. */
+    nativeLoaders?: boolean
   }
 }
 
