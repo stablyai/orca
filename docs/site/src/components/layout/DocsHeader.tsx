@@ -1,7 +1,12 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { MessageCircle, Star } from 'lucide-react'
-import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch'
+import { Blocks, Download } from 'lucide-react'
+import { DiscordIcon, GithubIcon, XIcon } from '@/components/icons/BrandIcons'
+import { DocsMobileSiteMenu } from '@/components/layout/DocsMobileSiteMenu'
+import { cn } from '@/lib/class-names'
+import pluginsLinkStyles from './plugins-link.module.css'
+
+const SITE_ORIGIN = 'https://orca.dev'
 
 async function getGithubStars(): Promise<number | undefined> {
   try {
@@ -20,7 +25,7 @@ async function getGithubStars(): Promise<number | undefined> {
 }
 
 function formatStars(stars: number): string {
-  return stars >= 1000 ? `${(stars / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(stars)
+  return stars >= 1000 ? `${parseFloat((stars / 1000).toFixed(1))}k` : String(stars)
 }
 
 export async function DocsHeader() {
@@ -28,80 +33,105 @@ export async function DocsHeader() {
   const formattedStars = stars === undefined ? undefined : formatStars(stars)
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85">
-      <div className="container mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4">
-        <div className="flex shrink-0 items-center gap-6">
-          <Link
-            href="/docs"
-            aria-label="Orca docs"
-            className="group flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    <header className="fixed inset-x-0 top-0 z-50">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 border-b border-white/[0.06] bg-background/80 backdrop-blur-xl transition-opacity duration-300 ease-out"
+      />
+      <div className="site-container flex h-16 items-center justify-between gap-4">
+        <div className="flex items-center gap-8">
+          <a
+            href={SITE_ORIGIN}
+            className="flex items-center gap-2.5 text-white transition-opacity hover:opacity-80"
           >
-            <Image src="/docs/logo.svg" alt="" width={40} height={25} />
-            <span
-              aria-hidden="true"
-              className="font-sans text-sm font-semibold tracking-tight text-foreground"
+            <Image src="/docs/logo.svg" alt="" width={32} height={20} priority />
+            <span className="text-[15px] font-semibold tracking-[-0.02em]">Orca</span>
+          </a>
+
+          <nav className="hidden items-center gap-1 sm:flex" aria-label="Primary">
+            <a
+              href={`${SITE_ORIGIN}/bots`}
+              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white md:inline-flex"
             >
-              ORCA
-            </span>
-          </Link>
-          <nav className="hidden items-center gap-5 sm:flex" aria-label="Primary navigation">
+              Bots
+            </a>
             <Link
               href="/docs"
-              className="rounded-md px-2 py-1 text-[13px] font-semibold text-foreground underline decoration-border underline-offset-[6px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              aria-current="page"
+              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white transition-colors sm:inline-flex"
             >
               Docs
             </Link>
             <a
-              href="https://orca.dev"
-              className="rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              href={`${SITE_ORIGIN}/changelog`}
+              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white sm:inline-flex"
             >
-              Home
+              Changelog
             </a>
             <a
-              href="https://orca.dev/download"
-              className="rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              href={`${SITE_ORIGIN}/enterprise`}
+              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white lg:inline-flex"
             >
-              Download
+              Enterprise
             </a>
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3 sm:gap-5">
-          <ThemeSwitch className="border-border bg-card" />
+        <div className="flex items-center gap-2.5">
+          <div className="hidden items-center gap-0.5 sm:flex">
+            <a
+              href="https://discord.gg/fzjDKHxv8Q"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Join the Orca Discord"
+              className="flex size-8 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              <DiscordIcon className="size-4" />
+            </a>
+            <a
+              href="https://x.com/orca_build"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Follow Orca on X"
+              className="flex size-8 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              <XIcon className="size-3.5" />
+            </a>
+            <a
+              href="https://github.com/stablyai/orca"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-white/90 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              <GithubIcon className="size-3.5" />
+              {formattedStars ? (
+                <span className="tabular-nums">{formattedStars}</span>
+              ) : (
+                <span>GitHub</span>
+              )}
+            </a>
+          </div>
+
           <a
-            href="https://discord.gg/fzjDKHxv8Q"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:flex"
-            aria-label="Join Orca on Discord"
-          >
-            <MessageCircle className="size-4" aria-hidden="true" />
-          </a>
-          <a
-            href="https://x.com/orca_build"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:flex"
-            aria-label="Follow Orca on X"
-          >
-            <span aria-hidden="true" className="text-[15px] font-semibold leading-none">
-              𝕏
-            </span>
-          </a>
-          <a
-            href="https://github.com/stablyai/orca"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <Star className="size-3.5 fill-current" aria-hidden="true" />
-            <span>Star</span>
-            {formattedStars && (
-              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
-                {formattedStars}
-              </span>
+            href={`${SITE_ORIGIN}/plugins`}
+            className={cn(
+              pluginsLinkStyles.link,
+              'hidden h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-white/[0.04] px-3 text-[13px] font-medium tracking-[-0.005em] text-white/85 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 sm:inline-flex'
             )}
+          >
+            <Blocks className="size-3.5 shrink-0" aria-hidden="true" />
+            Plugins
           </a>
+
+          <a
+            href={`${SITE_ORIGIN}/download`}
+            className="hidden h-8 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3.5 text-[13px] font-medium tracking-[-0.005em] text-primary-foreground transition-colors hover:bg-white/90 sm:inline-flex"
+          >
+            <Download className="size-4 shrink-0" aria-hidden="true" />
+            Download
+          </a>
+
+          <DocsMobileSiteMenu formattedStars={formattedStars} />
         </div>
       </div>
     </header>
