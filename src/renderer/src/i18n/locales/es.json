@@ -13372,6 +13372,9 @@
           "updateServer": "Actualiza este servidor para configurar los valores predeterminados de las fuentes.",
           "updateServerDefaults": "Actualiza este servidor para configurar los valores predeterminados de visibilidad."
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI"
+        },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",
           "expired": "Inicio de sesión caducado — ejecuta cursor-agent login en el equipo donde se ejecuta Orca y haz clic en Actualizar uso.",

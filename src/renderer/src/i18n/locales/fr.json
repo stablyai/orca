@@ -14039,6 +14039,9 @@
           "fffab5890b": "Affichez les images directement dans le terminal à l'aide des protocoles graphiques SIXEL, iTerm2 (IIP) et Kitty.",
           "08db7947d8": "Images en ligne"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI"
+        },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
           "expired": "Connexion expirée — exécutez cursor-agent login sur l'ordinateur qui exécute Orca, puis cliquez sur Actualiser l'utilisation.",

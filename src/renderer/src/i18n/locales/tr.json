@@ -14194,6 +14194,9 @@
           "fffab5890b": "SIXEL, iTerm2 (IIP) ve Kitty grafik protokollerini kullanarak görüntüleri doğrudan terminalde gösterin.",
           "08db7947d8": "Satır İçi Görüntüler"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Copilot CLI oturum açma bilgileri okunamadı"
+        },
         "CursorAccountsSection": {
           "source": {
             "keychain": "macOS Anahtar Zinciri (cursor-agent)",
