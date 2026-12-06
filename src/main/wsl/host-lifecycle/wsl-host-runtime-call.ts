@@ -4,8 +4,11 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { rethrowRetryable, settlingConnectFailure } from './wsl-host-connect-failure'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostConnectByHandMessage, wslHostNotConnectedMessage } from './wsl-host-add-admission'
-import { wslHostStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { wslHostNotConnectedMessage } from './wsl-host-add-admission'
+import {
+  wslHostConnectByHandMessage,
+  wslHostStoppedMessage
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
 import {
   takeWslHostSwitchOffStateRead,

@@ -33,11 +33,6 @@ export function wslHostNotConnectedMessage(distro: string): string {
   return `The WSL host ${distro} isn’t connected. If it’s stopped, click Start; otherwise open one of its projects or connect it in Settings → Remote Orca Servers.`
 }
 
-/** With "WSL distros as hosts" off, opening a project no longer connects a host; Connect does. */
-export function wslHostConnectByHandMessage(distro: string): string {
-  return `The WSL host ${distro} isn’t connected. Connect it in Settings → Remote Orca Servers.`
-}
-
 /** Shown on a paired phone once a stop is confirmed: only the desktop starts a distro. */
 export function wslHostStoppedForPhoneMessage(distro: string): string {
   return `The WSL host ${distro} is stopped. To start it, click Start or open a new terminal in one of its projects on your computer.`

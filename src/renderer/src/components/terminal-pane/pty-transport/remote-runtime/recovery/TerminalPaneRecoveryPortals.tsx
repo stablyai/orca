@@ -19,7 +19,7 @@ import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status
 import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { useAppStore } from '@/store/index'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
-import { withoutWslHostStoppedLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
@@ -105,21 +105,22 @@ export function TerminalPaneRecoveryPortals({
   )
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
   const ownerWslDistro = ownerWslHost?.distro ?? null
-  // Why scoped to this host's distro: a pane on another, still-stopped host keeps its line.
-  const clearStoppedHostErrors = useCallback(() => {
+  // Why scoped to this host's distro: a pane on another, still-refused host keeps its line.
+  const clearHostRefusalErrors = useCallback(() => {
     if (!ownerWslDistro) {
       return
     }
     const strip = (error: string): string | null =>
-      withoutWslHostStoppedLines(error, ownerWslDistro)
+      withoutWslHostRefusalLines(error, ownerWslDistro)
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
     ownerWslHost?.state,
+    awaitingConnect,
     paneTransportsRef,
-    clearStoppedHostErrors
+    clearHostRefusalErrors
   )
   const retryingOutageEnvironmentId = useRetryingOutageEnvironmentId(controller.worktreeId)
   const isolated = controller.isolatedPaneKey !== null
