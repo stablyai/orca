@@ -28366,6 +28366,7 @@
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",
+      "tabOpenNewTabMenu": "Open New Tab menu",
       "tabNewTerminal": "New terminal tab",
       "tabNewAgent": "New agent tab (default agent)",
       "tabNewBrowser": "New browser tab",

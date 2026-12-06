@@ -32,6 +32,8 @@ import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
+export const OPEN_WORKSPACE_NEW_TAB_MENU = 'orca:open-workspace-new-tab-menu'
+
 export type WorkspaceTabTarget =
   | { kind: 'tab'; worktreeId: string; tabId: string }
   | { kind: 'browser-source'; sourceId: string }
@@ -53,6 +55,7 @@ export type WorkspaceTabCommand =
       scope: 'same-type' | 'all-types' | 'terminal'
       floatingPanelOwned?: boolean
     }
+  | { type: 'open-new-tab-menu'; floatingPanelOwned: boolean }
   | { type: 'previous-recent'; floatingPanelOwned?: boolean }
   | { type: 'move'; direction: -1 | 1; floatingPanelOwned?: boolean }
 
@@ -170,6 +173,20 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
 /** Input adapters describe intent; targeting and tab operations live here. */
 export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boolean {
   const state = useAppStore.getState()
+  if (command.type === 'open-new-tab-menu') {
+    const worktreeId = command.floatingPanelOwned
+      ? FLOATING_TERMINAL_WORKTREE_ID
+      : state.activeWorktreeId
+    return (
+      worktreeId !== null &&
+      !window.dispatchEvent(
+        new CustomEvent<string>(OPEN_WORKSPACE_NEW_TAB_MENU, {
+          detail: worktreeId,
+          cancelable: true
+        })
+      )
+    )
+  }
   if (command.type === 'close') {
     if (!command.target) {
       if (selectEmptyFloatingWorkspacePanelVisible(state)) {
