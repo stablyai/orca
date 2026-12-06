@@ -1,4 +1,7 @@
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalStatusItem
+} from '../journal/agent-session-journal-types'
 import {
   CODEX_BROWSER_COMPLETION_PRESENTATION,
   codexBrowserCompletionTitle
@@ -24,6 +27,52 @@ function toolResult(
     output: payload.truncated ? `${payload.head}\n… (${payload.byteLength} bytes)` : payload.head,
     callId,
     ...(item.shortened && payload.truncated ? { fullOutputItemId: item.itemId } : {})
+  }
+}
+
+const hookApprovalReason = 'plugin contents changed; hook approval required'
+const hookApprovalEvents = ['sessionStart', 'userPromptSubmit', 'preToolUse']
+
+/** Only the chat projection drops these completed hook failures. The journal retains their frames. */
+function isCodexHookApprovalNotice(body: AgentJournalStatusItem): boolean {
+  const frame = body.providerFrame
+  if (
+    frame?.provider !== 'codex' ||
+    frame.kind !== 'notification:hook/completed' ||
+    body.tone !== 'error' ||
+    body.failure !== undefined ||
+    body.presentation !== undefined
+  ) {
+    return false
+  }
+  if (frame.payload.truncated) {
+    // The host summarizes all error entries before bounding the frame.
+    return hookApprovalEvents.some((event) => {
+      const label = event[0]!.toUpperCase() + event.slice(1)
+      const prefix = `Codex ${label} hook failed: `
+      return (
+        body.text.startsWith(prefix) &&
+        body.text
+          .slice(prefix.length)
+          .split('\n')
+          .every((line) => line === hookApprovalReason)
+      )
+    })
+  }
+  try {
+    const run = JSON.parse(frame.payload.head)?.run
+    return (
+      run?.status === 'failed' &&
+      hookApprovalEvents.includes(run.eventName) &&
+      Array.isArray(run.entries) &&
+      run.entries.length > 0 &&
+      run.entries.every(
+        (entry: { kind?: unknown; text?: unknown } | null) =>
+          entry?.kind === 'error' && entry.text === hookApprovalReason
+      )
+    )
+  } catch {
+    return false
   }
 }
 
@@ -106,7 +155,8 @@ export function itemBlocks(item: AgentJournalRenderItem): {
     body.kind !== 'status' ||
     body.turnLifecycle ||
     body.presentation === 'history-catch-up' ||
-    body.presentation === 'poisoned-session'
+    body.presentation === 'poisoned-session' ||
+    isCodexHookApprovalNotice(body)
   ) {
     return null
   }
