@@ -84,4 +84,24 @@ describe.skipIf(process.platform !== 'linux')('serve service unit discovery', ()
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it('does not select XDG_RUNTIME_DIR itself through a persistent-looking sibling .control', async () => {
+    const { root, home, fallback } = fixture()
+    try {
+      const runtimeDir = join(root, 'session', 'systemd', 'user')
+      mkdirSync(runtimeDir, { recursive: true })
+      mkdirSync(fallback, { recursive: true })
+      writeFileSync(join(runtimeDir, 'orca-serve.service'), '[Unit]\n')
+      writeFileSync(join(fallback, 'orca-serve.service'), '[Unit]\n')
+
+      const units = await listInstalledServeServiceUnits('linux', home, {
+        runtimeDir,
+        run: async () => ({ code: 0, out: managerReply(runtimeDir) })
+      })
+
+      expect(units.map((unit) => unit.unitPath)).toEqual([join(fallback, 'orca-serve.service')])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

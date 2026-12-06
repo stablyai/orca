@@ -1,4 +1,5 @@
 // The `orca serve` service and the terminal daemon: the processes Orca leaves running.
+import { access } from 'node:fs/promises'
 import {
   listInstalledServeServiceUnits,
   removeServeServiceUnit,
@@ -44,16 +45,35 @@ export async function runBackgroundService(
   }
   const run = host.runServiceManager ?? runServeServiceManager
   try {
-    for (const unit of await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })) {
+    // Discover once: a later busctl failure would resolve a fallback directory and hide these units.
+    const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })
+    if (units.length === 0) {
+      return {
+        ...entry,
+        state: 'error',
+        detail: 'Planned service units could not be found again; not reporting them removed'
+      }
+    }
+    for (const unit of units) {
       await removeServeServiceUnit(unit, run, host.uid)
     }
+    const left: string[] = []
+    for (const unit of units) {
+      if (
+        await access(unit.unitPath).then(
+          () => true,
+          () => false
+        )
+      ) {
+        left.push(unit.name)
+      }
+    }
+    return left.length === 0
+      ? { ...entry, state: 'removed', detail: null }
+      : { ...entry, state: 'error', detail: `Still installed: ${left.join(', ')}` }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
   }
-  const left = await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })
-  return left.length === 0
-    ? { ...entry, state: 'removed', detail: null }
-    : { ...entry, state: 'error', detail: `Still installed: ${left.map((u) => u.name).join(', ')}` }
 }
 
 export async function runTerminalDaemon(
