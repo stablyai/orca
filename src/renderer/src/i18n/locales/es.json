@@ -21137,7 +21137,10 @@
         "loadingBotChats": "Cargando los chats de {{name}}…",
         "noMatchingChats": "No hay chats coincidentes",
         "noOtherChats": "No hay otros chats",
-        "retryChats": "Reintentar"
+        "retryChats": "Reintentar",
+        "findInMessage": "Buscar en el mensaje",
+        "replaceInMessage": "Reemplazar en el mensaje",
+        "findChipReadOnly": "Una coincidencia dentro de un chip no se puede reemplazar."
       },
       "tool": {
         "result": "Resultado",

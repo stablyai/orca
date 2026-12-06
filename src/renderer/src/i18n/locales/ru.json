@@ -23010,7 +23010,10 @@
         "noOtherChats": "Других чатов нет",
         "retryChats": "Повторить",
         "noEffortLevels": "Нет уровней усилий",
-        "notSet": "Не задано"
+        "notSet": "Не задано",
+        "findInMessage": "Найти в сообщении",
+        "replaceInMessage": "Заменить в сообщении",
+        "findChipReadOnly": "Совпадение внутри метки нельзя заменить."
       },
       "tool": {
         "exitCode": "код {{value0}}",

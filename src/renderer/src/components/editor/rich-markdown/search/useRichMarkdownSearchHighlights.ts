@@ -5,6 +5,9 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { richMarkdownSearchPluginKey, type RichMarkdownSearchMatch } from './rich-markdown-search'
 
+/** Marks find controls other than `RichMarkdownSearchBar` whose typing should reveal the first match. */
+export const RICH_MARKDOWN_SEARCH_FOCUS_ATTRIBUTE = 'data-rich-markdown-search-focus'
+
 type SearchNavigation = {
   editor: Editor
   query: string
@@ -56,13 +59,17 @@ export function useRichMarkdownSearchHighlights({
     const navigationRequested =
       previous?.editor === editor && previous.navigationRequest !== navigationRequest
     lastNavigationRef.current = { editor, query, matchCase, wholeWord, navigationRequest }
+    // Closed with nothing painted: skip a no-op transaction on every host render.
+    if (!query && !richMarkdownSearchPluginKey.getState(editor.state)?.query) {
+      return
+    }
 
     // Refreshing matches after an edit must preserve the user's caret and viewport.
     const activeElement = rootRef.current?.ownerDocument.activeElement
     const searchOwnsFocus =
       activeElement &&
       rootRef.current?.contains(activeElement) &&
-      activeElement.closest('.rich-markdown-search')
+      activeElement.closest(`.rich-markdown-search, [${RICH_MARKDOWN_SEARCH_FOCUS_ATTRIBUTE}]`)
     const shouldNavigate = navigationRequested
       ? navigationRequest.selectMatch
       : searchChanged && searchOwnsFocus
