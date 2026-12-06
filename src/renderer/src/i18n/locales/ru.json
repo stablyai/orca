@@ -26460,7 +26460,8 @@
       "decline": "Нет, спасибо",
       "failed": "Не удалось включить синхронизацию темы Claude Code",
       "failedDescription": "Включите её в настройках."
-    }
+    },
+    "shellOverrideRequired": "Этот сервер Orca не может выполнить команду в указанной оболочке. Обновите сервер и повторите попытку."
   },
   "fileExplorer": {
     "root": {
@@ -26515,7 +26516,8 @@
       "fileOptionExpandedWithFolder_few": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
       "matchOption": "Строка {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Запустить в терминале"
   },
   "sparsePreset": {
     "name": "Название",

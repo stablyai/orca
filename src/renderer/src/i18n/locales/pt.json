@@ -26032,7 +26032,8 @@
       "decline": "Não, obrigado",
       "failed": "Não foi possível ativar a sincronização de tema do Claude Code",
       "failedDescription": "Ative-a nas Configurações."
-    }
+    },
+    "shellOverrideRequired": "Este servidor do Orca não pode executar um comando no shell solicitado. Atualize o servidor e tente novamente."
   },
   "fileExplorer": {
     "root": {
@@ -26082,7 +26083,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
       "matchOption": "Linha {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Executar no Terminal"
   },
   "sparsePreset": {
     "name": "Nome",

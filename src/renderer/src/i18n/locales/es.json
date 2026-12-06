@@ -25082,7 +25082,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "matchOption": "Línea {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Ejecutar en terminal"
   },
   "sparsePreset": {
     "nameRequired": "El nombre es obligatorio.",
@@ -25981,7 +25982,8 @@
       "decline": "No, gracias",
       "failed": "No se pudo activar la sincronización del tema de Claude Code",
       "failedDescription": "Actívala en Ajustes."
-    }
+    },
+    "shellOverrideRequired": "Este servidor de Orca no puede ejecutar un comando en la shell solicitada. Actualiza el servidor y vuelve a intentarlo."
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",
