@@ -49,6 +49,20 @@ describe('getWorktreeCardTitleReview', () => {
     expect(getUnstoredLiveReviewRow([oldLink], recased)).toBeNull()
   })
 
+  it('compares a link saved without a URL by the review it loaded', () => {
+    const bare = { provider: 'github' as const, type: 'pr' as const, number: 7 }
+    const loaded = {
+      [getWorkspaceAttachmentKey(bare)]: { ...details[getWorkspaceAttachmentKey(oldLink)] }
+    }
+    const elsewhere = referenceReview(7, { url: 'https://github.com/acme/other/pull/7' })
+    expect(getWorktreeCardTitleReview([bare], loaded, elsewhere)).toBe(elsewhere)
+    expect(getUnstoredLiveReviewRow([bare], elsewhere, loaded)?.live).toBe(elsewhere)
+    expect(getWorktreeCardTitleReview([bare], loaded, oldMerged)).toBe(oldMerged)
+    expect(getUnstoredLiveReviewRow([bare], oldMerged, loaded)).toBeNull()
+    // Before its review loads, the bare link still matches by number.
+    expect(getUnstoredLiveReviewRow([bare], elsewhere, {})).toBeNull()
+  })
+
   it('leaves several stored links to the stack', () => {
     expect(
       getWorktreeCardTitleReview([oldLink, referenceAttachment(8)], details, referenceReview(9))
