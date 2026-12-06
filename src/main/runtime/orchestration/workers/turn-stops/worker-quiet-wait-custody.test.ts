@@ -389,6 +389,80 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
     expect(host.quietNotices()).toHaveLength(1)
   })
 
+  const failStep = (): never => {
+    throw new Error('sweep step failed')
+  }
+
+  /** A restart 40 minutes in whose sweep fails at a step, the seeded row showing the wait. */
+  async function sweepStops(
+    offered: StructuredAgentSessionRestartCut | null,
+    failing: Partial<RestartWorkerStopReportDeps>
+  ): Promise<number> {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    silentChatTurn('claude')
+    host.timers.forEach((t) => (t.cancelled = true))
+    const restartedAt = TURN_END + 40 * MINUTE
+    vi.setSystemTime(restartedAt)
+    await expect(
+      host.restart(
+        { [CHAT_PANE]: chatHeld('claude') },
+        'incarnation_2',
+        chatHost(offered, false),
+        (seeded) => host.post(seeded, chatHeld('claude'), 'seeded'),
+        failing
+      )
+    ).rejects.toThrow('sweep step failed')
+    return restartedAt
+  }
+
+  it('leaves a notice to its bound when the sweep stops before it marks the offers', async () => {
+    const restartedAt = await sweepStops(null, { armUsageLimitStall: failStep })
+    host.advanceTo(restartedAt + 10 * MINUTE - 1)
+    expect(host.quietNotices()).toEqual([])
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(1)
+  })
+
+  it('frees only the waits whose offers it marked when the sweep stops after marking', async () => {
+    const cut: StructuredAgentSessionRestartCut = {
+      cause: 'quit',
+      turnId: 'turn_1',
+      leadDone: true
+    }
+    // Marked as a person's to decide before arming failed: silent, past the bound too.
+    await sweepStops(cut, { armBackgroundWait: failStep })
+    host.advanceTo(TURN_END + 120 * MINUTE)
+    expect(host.subjects()).toEqual([])
+
+    // Marked as nobody's to decide while its notice already waited on the sweep: free at once.
+    host.close()
+    vi.setSystemTime(TURN_START)
+    host = new QuietWaitHost()
+    chatDispatch = startChatDispatch(host)
+    silentChatTurn('claude')
+    host.timers.forEach((t) => (t.cancelled = true))
+    let readOffers: () => void = () => {}
+    const offersRead = new Promise<void>((resolve) => (readOffers = resolve))
+    const chats = chatHost(null, false)
+    const offered = chats.offeredCuts
+    chats.offeredCuts = () => offersRead.then(offered)
+    const restartedAt = TURN_END + 40 * MINUTE
+    vi.setSystemTime(restartedAt)
+    const restarting = host.restart(
+      { [CHAT_PANE]: chatHeld('claude') },
+      'incarnation_2',
+      chats,
+      (seeded) => host.post(seeded, chatHeld('claude'), 'seeded'),
+      { armBackgroundWait: failStep }
+    )
+    host.advanceTo(restartedAt + 2 * MINUTE)
+    expect(host.quietNotices()).toEqual([])
+    readOffers()
+    await expect(restarting).rejects.toThrow('sweep step failed')
+    host.advanceTo(restartedAt + 2 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(1)
+  })
+
   /** A chat wait whose turn said `said`, then a restart that finds the chat unseen. */
   async function restoredWords(said: string, legacy?: (db: QuietWaitHost['db']) => void) {
     const orca = host.startOrca()
@@ -428,7 +502,7 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
   const legacyRest = (words: string) => (db: QuietWaitHost['db']) =>
     db.db
       .prepare(
-        "UPDATE worker_presence SET report = json_remove(json_set(report, '$.lastOutput', ?), '$.lastOutputRedacted') WHERE dispatch_id = ?"
+        "UPDATE worker_presence SET report = json_remove(json_set(report, '$.lastOutput', ?), '$.quietWaitWords') WHERE dispatch_id = ?"
       )
       .run(words, chatDispatch)
 

@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { heldTurnFinished } from './chat-worker-background-wake'
 import type { RecordedBackgroundWait } from './chat-worker-background-fallback'
 import { rowsShowWait } from './worker-background-wait-rows'
+import { QuietWaitCustody } from './quiet-wait-custody'
 import {
   QUIET_WAIT_NOTICE_AFTER_MS,
   QUIET_WAIT_REPORT_COVERS_MS,
@@ -26,9 +27,6 @@ const RETRY_MS = 60_000
 const RECHECK_MS = 5 * 60_000
 // After a restart a chat's row, a kept agent's replay and the restart offers land within this.
 const RESTORED_SETTLE_MS = 30_000
-// The longest a notice waits for the restart sweep to classify the restart offers, should the sweep
-// never report back; it normally does within seconds of startup.
-const STARTUP_CUSTODY_MAX_MS = 10 * 60_000
 
 type WaitingWorker = { db: OrchestrationDb; target: WorkerTurnStopDispatch; from: string }
 type Notice = Omit<QuietWaitNotice, 'restartedWait'>
@@ -60,19 +58,28 @@ export type QuietWaitPanes = {
 
 /** A wait is noticed once, when `quietWaitDue` says: 15 minutes after its turn ended, or up to 30 when
  *  the worker reported shortly before. It is decided by 30 minutes after the turn end, or after a
- *  restart past that, once the startup sweep has read the restart offers (at most 10 minutes after
- *  startup); a hold that still stands then, or a failed send, keeps it on the 5-minute recheck. The notice is its own message: the wait's rest, its fallback wake and the
+ *  restart past that, once the startup sweep has armed the recorded waits (by 10 minutes after
+ *  startup at the latest); a hold that still stands then, or a failed send, keeps it on the
+ *  5-minute recheck. The notice is its own message: the wait's rest, its fallback wake and the
  *  turn's later stop keep their own paths. One unref'd timer per waiting pane. Its durable owner is
  *  the wait's stored rest, which every restart re-arms it from; this process holds the timer only. */
 export class QuietWaitReports {
   private readonly entries = new Map<string, Entry>()
   /** Chats a restart left to a person's decision on their offer, by the turn end they waited from. */
   private readonly personDecides = new Map<string, number>()
-  /** Until the restart sweep has classified the restart offers (`custodySettled`), no notice goes
-   *  out: one for a chat a person decides is left to them first. Should the sweep never report, the
-   *  wait ends 10 minutes after startup. */
-  private custodySettledAt: number | null = null
-  private readonly custodyDeadline = Date.now() + STARTUP_CUSTODY_MAX_MS
+  /** The restart sweep's hold on notices (`QuietWaitCustody`). */
+  readonly custody = new QuietWaitCustody({
+    leaveToPerson: (dispatchId, since) => this.leaveToPerson(dispatchId, since),
+    release: (free) => {
+      for (const [paneKey, entry] of this.entries) {
+        if (entry.awaitsCustody && free(entry.notices.keys())) {
+          delete entry.awaitsCustody
+          entry.cancel()
+          this.schedule(paneKey, entry, 0)
+        }
+      }
+    }
+  })
 
   constructor(
     private readonly deps: QuietWaitReportsDeps,
@@ -149,26 +156,11 @@ export class QuietWaitReports {
   }
 
   /** The restart left this chat's cut to a person: no notice speaks for its wait. */
-  leaveToPerson(dispatchId: string, since: number): void {
+  private leaveToPerson(dispatchId: string, since: number): void {
     this.personDecides.set(dispatchId, since)
     for (const entry of this.entries.values()) {
       if (entry.since === since) {
         entry.notices.delete(dispatchId)
-      }
-    }
-  }
-
-  /** The restart sweep armed every recorded wait and left the ones a person decides to them. */
-  custodySettled(): void {
-    if (this.custodySettledAt !== null) {
-      return
-    }
-    this.custodySettledAt = Date.now()
-    for (const [paneKey, entry] of this.entries) {
-      if (entry.awaitsCustody) {
-        delete entry.awaitsCustody
-        entry.cancel()
-        this.schedule(paneKey, entry, 0)
       }
     }
   }
@@ -228,8 +220,8 @@ export class QuietWaitReports {
       this.schedule(paneKey, entry, early)
       return
     }
-    const custodyWait = this.custodyDeadline - Date.now()
-    if (this.custodySettledAt === null && custodyWait > 0) {
+    const custodyWait = this.custody.waitFor(entry.notices.keys())
+    if (custodyWait > 0) {
       entry.awaitsCustody = true
       this.schedule(paneKey, entry, custodyWait)
       return

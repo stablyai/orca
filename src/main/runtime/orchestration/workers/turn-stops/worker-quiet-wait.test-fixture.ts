@@ -113,7 +113,7 @@ export class QuietWaitHost {
   startOrca(incarnation?: string, custodySettled = true): TerminalWorkerTurnStops {
     const orca = new TerminalWorkerTurnStops(this.deps(incarnation))
     if (custodySettled) {
-      orca.backgroundWaits.custodySettled()
+      orca.backgroundWaits.custody.settled()
     }
     return orca
   }
@@ -124,7 +124,9 @@ export class QuietWaitHost {
     incarnation = 'incarnation_after_restart',
     chats: RestartWorkerStopReportDeps['chats'] = null,
     /** Hook rows the new process seeds before its adopter runs. */
-    seed: (orca: TerminalWorkerTurnStops) => void = () => {}
+    seed: (orca: TerminalWorkerTurnStops) => void = () => {},
+    /** Sweep steps a test makes fail. */
+    overrides: Partial<RestartWorkerStopReportDeps> = {}
   ): Promise<TerminalWorkerTurnStops> {
     for (const timer of this.timers) {
       timer.cancelled = true
@@ -140,10 +142,10 @@ export class QuietWaitHost {
       reportDeps: this.deps(incarnation),
       reportRestingPane: (paneKey) => orca.reportRestingPane(paneKey),
       reportUnconfirmedStart: () => Promise.resolve(),
-      armBackgroundWait: (dispatchId, personDecides) =>
-        orca.backgroundWaits.arm(this.db, dispatchId, personDecides),
-      backgroundWaitsArmed: () => orca.backgroundWaits.custodySettled(),
-      chats
+      armBackgroundWait: (dispatchId) => orca.backgroundWaits.arm(this.db, dispatchId),
+      backgroundWaitCustody: orca.backgroundWaits.custody,
+      chats,
+      ...overrides
     })
     this.stampWrites()
     return orca

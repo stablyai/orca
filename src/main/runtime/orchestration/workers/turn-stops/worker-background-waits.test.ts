@@ -114,7 +114,7 @@ describe('a worker waiting on its own background task', () => {
         return { cancel: () => (timer.cancelled = true) }
       }
     })
-    waits.custodySettled()
+    waits.custody.settled()
     return waits
   }
 

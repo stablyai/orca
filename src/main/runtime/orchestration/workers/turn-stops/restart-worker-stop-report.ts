@@ -29,11 +29,10 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
-   *  `personDecides`: a chat whose restart offer waits on a person, who alone tells its coordinator. */
-  armBackgroundWait?: (dispatchId: string, personDecides: boolean) => void
-  /** Every recorded background wait is armed, the ones a person decides left to them. */
-  backgroundWaitsArmed?: () => void
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
+  armBackgroundWait?: (dispatchId: string) => void
+  /** Holds every quiet-wait notice until the sweep has decided whose restart offer is known. */
+  backgroundWaitCustody?: BackgroundWaitCustody
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -52,6 +51,16 @@ export type RestartWorkerStopReportDeps = {
     offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
     cutOf: StructuredAgentSessionRestartResume['cutOf']
   } | null
+}
+
+export type BackgroundWaitCustody = {
+  /** Before any wait is armed: each recorded wait's Dispatch, and whether its chat's restart offer
+   *  waits on a person, who alone then tells its coordinator. Their offer state is known from here. */
+  mark: (db: OrchestrationDb, personDecides: ReadonlyMap<string, boolean>) => void
+  /** Every recorded wait is armed: notices may go out. */
+  settled: () => void
+  /** The sweep stopped partway: only waits whose offer state was marked may go out before the bound. */
+  stopped: () => void
 }
 
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
@@ -176,9 +185,9 @@ export async function reportWorkerStopsAcrossRestart(
 ): Promise<void> {
   try {
     await reportStopsAcrossRestart(deps)
-  } finally {
-    // A sweep that failed classified no offers: no notice waits on it.
-    deps.backgroundWaitsArmed?.()
+  } catch (error) {
+    deps.backgroundWaitCustody?.stopped()
+    throw error
   }
 }
 
@@ -265,21 +274,30 @@ async function reportStopsAcrossRestart(deps: RestartWorkerStopReportDeps): Prom
   for (const { dispatchId, paneKey } of readyRemoteWorkers(db)) {
     visit(dispatchId, () => deps.reportRestingPane(paneKey))
   }
+  const sessionOf = (dispatchId: string) =>
+    db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+  const rests = listUndecidedWorkerRests(db).filter((dispatchId) => !deps.resuming?.(dispatchId))
+  // Marked before any wait is armed, so a sweep that stops partway never frees one a person decides.
+  // Only an offer read as waiting on a person silences a wait's notice; unread offers do not.
+  deps.backgroundWaitCustody?.mark(
+    db,
+    new Map(
+      rests.map((id) => {
+        const session = sessionOf(id)
+        return [id, Boolean(session && awaitingDecision?.has(session))] as const
+      })
+    )
+  )
   // No wait for mail outlives a restart, so none holds back a rest any more.
-  for (const dispatchId of listUndecidedWorkerRests(db)) {
-    if (deps.resuming?.(dispatchId)) {
-      continue
-    }
+  for (const dispatchId of rests) {
     const pending = readWorkerPresence(db, dispatchId)
     const pendingGone = pending?.presence === 'gone' && pending.report !== null
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
-    const decided = !session || (awaitingDecision && !awaitingDecision.has(session))
-    // Only an offer read as waiting on a person silences a wait's notice; unread offers do not.
-    deps.armBackgroundWait?.(dispatchId, Boolean(session && awaitingDecision?.has(session)))
-    if (decided) {
+    deps.armBackgroundWait?.(dispatchId)
+    const session = sessionOf(dispatchId)
+    if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
       visit(dispatchId, () => {
         // An escalation that goes out only now promises a continue too.
         if (!reconsiderWorkerRest(db, dispatchId, deps.reportDeps) && pendingGone) {
@@ -289,7 +307,7 @@ async function reportStopsAcrossRestart(deps: RestartWorkerStopReportDeps): Prom
       })
     }
   }
-  deps.backgroundWaitsArmed?.()
+  deps.backgroundWaitCustody?.settled()
   await Promise.all(visits.values())
 }
 

@@ -24,6 +24,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { QuietWaitReports } from './worker-quiet-wait-reports'
+import type { BackgroundWaitCustody } from './restart-worker-stop-report'
 
 export type WorkerBackgroundWaitsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
@@ -91,20 +92,16 @@ export class WorkerBackgroundWaits {
     }
   }
 
-  /** The restart sweep classified the restart offers: quiet-wait notices may go out. */
-  custodySettled(): void {
-    this.quiet.custodySettled()
+  /** The restart sweep's hold on quiet-wait notices (`BackgroundWaitCustody`). */
+  get custody(): BackgroundWaitCustody {
+    return this.quiet.custody
   }
 
-  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
-   *  `personDecides`: its chat's restart offer waits on a person, so no notice speaks for it. */
-  arm(db: OrchestrationDb, dispatchId: string, personDecides = false): void {
+  /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
+  arm(db: OrchestrationDb, dispatchId: string): void {
     const recorded = recordedBackgroundWait(db, dispatchId)
     if (!recorded) {
       return
-    }
-    if (personDecides) {
-      this.quiet.leaveToPerson(dispatchId, recorded.since)
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {

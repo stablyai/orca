@@ -192,7 +192,7 @@ const StoredRest = lazyZodSchema(() =>
   z.object({
     from: z.string(),
     lastOutput: z.unknown().optional(),
-    lastOutputRedacted: z.unknown().optional()
+    quietWaitWords: z.unknown().optional()
   })
 )
 
@@ -212,6 +212,6 @@ export function storedRest(
   if (!parsed.success) {
     return null
   }
-  const { from, lastOutput, lastOutputRedacted } = parsed.data
-  return { from, lastOutput: restoredWords(lastOutput, lastOutputRedacted) }
+  const { from, lastOutput, quietWaitWords } = parsed.data
+  return { from, lastOutput: restoredWords(lastOutput, quietWaitWords) }
 }
