@@ -19,6 +19,8 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** Set when the workspace lives on a paired server: where its terminals are. */
+  executionHostId?: ExecutionHostId
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
@@ -50,6 +52,15 @@ export function activeWorkspaceSelectorScopes(
     : [{ requiredHostId: hostId }]
 }
 
+/** The host to stamp on a context: only a paired server's, so local and unstamped stay as they are. */
+export function pairedExecutionHostField(
+  hostId: ExecutionHostId | undefined
+): { executionHostId: ExecutionHostId } | Record<string, never> {
+  return hostId && parseExecutionHostId(hostId)?.kind === 'runtime'
+    ? { executionHostId: hostId }
+    : {}
+}
+
 /** What `MobileRelayHostCatalog.workspaceContext` answers: a paired server's listed workspace. */
 export type PairedWorkspaceContextSource = {
   workspaceContext(
@@ -72,10 +83,11 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, executionHostId: hostId }
     }
   }
-  return resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  const stored = resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  return stored ? { ...stored, ...pairedExecutionHostField(hostId) } : null
 }
 
 /** The stored facts needed to describe a workspace the local catalog cannot resolve. */
