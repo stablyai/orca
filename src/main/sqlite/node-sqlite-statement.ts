@@ -28,7 +28,8 @@ export class NodeSqliteStatement implements SqliteStatement {
     private readonly prepare: () => SqliteStatement,
     /** Database and SQL named in main-thread stall reports. */
     private readonly database = '',
-    private readonly sql = ''
+    private readonly sql = '',
+    private readonly afterExecution?: () => void
   ) {
     this.statement = this.prepareStatement()
   }
@@ -51,6 +52,7 @@ export class NodeSqliteStatement implements SqliteStatement {
       rows = this.execution(parameters).all(...parameters)
     } finally {
       exitSyncCall(call, this.database, this.sql)
+      this.afterExecution?.()
     }
     if (!this.integers.readBigInts) {
       for (let i = 0; i < rows.length; i += 1) {
@@ -67,6 +69,7 @@ export class NodeSqliteStatement implements SqliteStatement {
       row = this.execution(parameters).get(...parameters)
     } finally {
       exitSyncCall(call, this.database, this.sql)
+      this.afterExecution?.()
     }
     return row === undefined ? undefined : this.integers.row(row)
   }
@@ -77,6 +80,7 @@ export class NodeSqliteStatement implements SqliteStatement {
       return this.integers.result(this.execution(parameters).run(...parameters))
     } finally {
       exitSyncCall(call, this.database, this.sql)
+      this.afterExecution?.()
     }
   }
 
@@ -108,6 +112,7 @@ export class NodeSqliteStatement implements SqliteStatement {
       }
       rows = undefined
       parameters.length = 0
+      this.afterExecution?.()
     }
   }
 

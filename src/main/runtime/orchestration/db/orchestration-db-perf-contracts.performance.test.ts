@@ -1,14 +1,17 @@
 // Performance contracts for OrchestrationDb page cache, partial/covering indexes, bounded
 // presentation-completion rebuilds, and maintenance shrink_memory gating.
 import { mkdtempSync, rmSync } from 'node:fs'
+import { serialize } from 'node:v8'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
-import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
-import { completionTable } from './dispatch-context/presentation-completion-schema'
+import {
+  hydrateLocalPresentationCompletions,
+  readPresentationCompletions
+} from './dispatch-context/presentation-completion-source'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import {
@@ -183,19 +186,51 @@ describe('orchestration db perf contracts', () => {
     insert.run('ctx_recent_offset', run.id, 'task_offset', recentOffset, recentOffset)
 
     const call = captureSelectPlans(db, () =>
-      withPresentationCompletionSource(db.db, now, () => {
-        const rows = db.db.prepare(`SELECT id FROM temp.${completionTable} ORDER BY id`).all()
-        return rows.map((row) => String(row.id))
-      })
+      readPresentationCompletions(db, now)
+        .rows.map((row) => row.id)
+        .sort()
     )
     expect(call.result).toEqual(['ctx_recent_iso', 'ctx_recent_offset', 'ctx_recent_sqlite'])
     const rebuildQuery = call.queries.find((q) => q.sql.includes('julianday(completed_at)'))
     expect(rebuildQuery).toBeDefined()
+    expect(rebuildQuery!.sql).not.toContain('brief_context')
     expect(
       rebuildQuery!.plan.some((line) => line.includes('USING INDEX idx_dispatch_crew_recent'))
     ).toBe(true)
     expect(rebuildQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
   })
+
+  it.each([100, 1_000])(
+    'keeps the completion reply independent of brief size for %i rows',
+    (count) => {
+      const db = new OrchestrationDb(':memory:')
+      dbs.push(db)
+      const now = Date.UTC(2026, 10, 29, 12, 0, 0)
+      const stamp = new Date(now).toISOString()
+      const run = db.createRun({
+        objective: 'Bound completion reply size',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      })
+      const insert = db.db.prepare(`INSERT INTO dispatch_contexts
+      (id, run_id, task_id, status, completed_at, brief_context) VALUES (?, ?, ?, 'completed', ?, 'short')`)
+      for (let index = 0; index < count; index++) {
+        insert.run(`ctx_${index}`, run.id, `task_${index}`, index % 2 ? stamp : stamp.slice(0, -1))
+      }
+      const capture = () => {
+        const batch = readPresentationCompletions(db, now, true)
+        const local = hydrateLocalPresentationCompletions(db, batch.localTimes)
+        expect(batch.rows).toHaveLength(count / 2)
+        expect(batch.localTimes).toHaveLength(count / 2)
+        return serialize([batch, local])
+      }
+      const short = capture()
+      db.db.prepare('UPDATE dispatch_contexts SET brief_context = ?').run('x'.repeat(64 * 1024))
+      const long = capture()
+      expect(long.byteLength).toBe(short.byteLength)
+      expect(long.equals(short)).toBe(true)
+    }
+  )
 
   it('does not call shrink_memory on non-prune 60s maintenance passes', async () => {
     vi.useFakeTimers()

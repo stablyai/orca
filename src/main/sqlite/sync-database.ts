@@ -26,6 +26,7 @@ const STATEMENT_CACHE_LIMIT = 256
 const AGGREGATE_STAR = /\(\s*\*\s*\)/g
 const PRAGMA_STATEMENT = /^\s*PRAGMA\b/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
+const TRANSACTION_END_SQL = /\b(?:COMMIT|END|ROLLBACK|RELEASE)\b/i
 
 // Reused wildcard rows can retain stale column names after DDL; PRAGMAs are one-shot settings.
 function isStatementCacheable(sql: string): boolean {
@@ -77,6 +78,7 @@ class SyncDatabase {
   private readonly statementCache = new Map<string, SqliteStatement>()
   private lastPreparedSql: string | undefined
   private lastPreparedStmt: SqliteStatement | undefined
+  private transactionEndListeners: Set<() => void> | undefined
   /** Names this database in main-thread stall reports. */
   private readonly label: string
 
@@ -142,6 +144,7 @@ class SyncDatabase {
       this.db.exec(sql)
     } finally {
       exitSyncCall(call, this.label, sql)
+      this.notifyTransactionEnd()
     }
   }
 
@@ -161,7 +164,12 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
+    const statement = new NodeSqliteStatement(
+      () => this.db.prepare(sql),
+      this.label,
+      sql,
+      TRANSACTION_END_SQL.test(sql) ? this.notifyTransactionEnd : undefined
+    )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value
@@ -196,6 +204,28 @@ class SyncDatabase {
     return this.db.isTransaction
   }
 
+  /** Runs after an explicit transaction ends, including rollback and the outermost savepoint. */
+  onTransactionEnd(listener: () => void): () => void {
+    const listeners = (this.transactionEndListeners ??= new Set())
+    listeners.add(listener)
+    this.notifyTransactionEnd()
+    return () => {
+      listeners.delete(listener)
+      if (this.transactionEndListeners === listeners && listeners.size === 0) {
+        this.transactionEndListeners = undefined
+      }
+    }
+  }
+
+  private readonly notifyTransactionEnd = (): void => {
+    const listeners = this.transactionEndListeners
+    if (!listeners || this.db.isTransaction) {
+      return
+    }
+    this.transactionEndListeners = undefined
+    queueMicrotask(() => listeners.forEach((listener) => listener()))
+  }
+
   /** Keep the source open until completion. */
   async backup(path: string, options?: BackupOptions): Promise<void> {
     if (this.db.isTransaction) {
@@ -212,6 +242,8 @@ class SyncDatabase {
   }
 
   close(): void {
+    this.transactionEndListeners?.clear()
+    this.transactionEndListeners = undefined
     this.statementCache.clear()
     this.lastPreparedSql = undefined
     this.lastPreparedStmt = undefined

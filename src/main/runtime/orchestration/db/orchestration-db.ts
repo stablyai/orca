@@ -63,6 +63,7 @@ class OrchestrationDbCore {
   /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
    *  by any writer; bots' chats trees and Activity re-read on it. */
   workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
+  presentationCompletionsChanged: (() => void) | undefined
   /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
   crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
   /** Told of the creating chat session whenever one of its Dispatches or workers is written. */

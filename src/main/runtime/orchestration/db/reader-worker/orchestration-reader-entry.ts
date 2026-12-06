@@ -5,6 +5,10 @@ import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
+import {
+  hydrateLocalPresentationCompletions,
+  readPresentationCompletions
+} from '../dispatch-context/presentation-completion-source'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -28,6 +32,7 @@ installWorkerSendLedger('orca-orchestration-reader')
 const BUSY_TIMEOUT_MS = 5000
 // Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
 const ACTIVE_READER_CACHE_SIZE_KIB = -16384
+const startupTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
@@ -71,6 +76,14 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
+    case 'presentationCompletions':
+      return readPresentationCompletions(
+        connection,
+        request.args.now,
+        request.args.timeZone !== startupTimeZone
+      )
+    case 'presentationLocalCompletions':
+      return hydrateLocalPresentationCompletions(connection, request.args.times)
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':

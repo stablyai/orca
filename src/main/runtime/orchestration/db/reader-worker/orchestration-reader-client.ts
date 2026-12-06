@@ -11,6 +11,10 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import {
+  hydrateLocalPresentationCompletions,
+  readPresentationCompletions
+} from '../dispatch-context/presentation-completion-source'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -50,6 +54,9 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  presentationCompletions: (connection, args) => readPresentationCompletions(connection, args.now),
+  presentationLocalCompletions: (connection, args) =>
+    hydrateLocalPresentationCompletions(connection, args.times),
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),

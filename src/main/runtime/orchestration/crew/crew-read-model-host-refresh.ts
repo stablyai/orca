@@ -7,6 +7,7 @@ import {
 } from './crew-changes'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import type { CrewStatusPanes } from './crew-status-panes'
+import { presentationCompletionRevision } from './orchestration-projection-facts'
 import {
   patchCrewAssignmentStages,
   refreshCrewStatuses,
@@ -130,6 +131,9 @@ export function applyCrewAssignmentPatches(
   patches: ReadonlySet<string>,
   dirty: Set<CrewFacet>
 ): CrewHostDerivation | undefined {
+  if (host?.deps.db && host.completionRevision !== presentationCompletionRevision(host.deps.db)) {
+    dirty.add('topology')
+  }
   if (host && patches.size > 0 && !dirty.has('topology') && !dirty.has('records')) {
     const patched = patchCrewAssignmentStages(host, patches)
     if (patched) {
@@ -164,7 +168,9 @@ export function recordCrewInvalidation(
   }
   for (const facet of facets) {
     dirty.add(
-      facet === 'identity' || (facet === 'assignments' && !facets.dispatchIds?.size)
+      facet === 'identity' ||
+        facet === 'presentation-completions' ||
+        (facet === 'assignments' && !facets.dispatchIds?.size)
         ? 'topology'
         : facet
     )
