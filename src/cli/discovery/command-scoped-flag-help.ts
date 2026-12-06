@@ -37,6 +37,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: AGENT_ID_FLAG_HELP,
     text: '--text <text>          The message to send',
     now: '--now                  Steer the running turn instead of queueing behind it',
+    'request-id':
+      '--request-id <id>      Caller-chosen UUID that prevents duplicate sends while the receipt is retained',
     'retry-request':
       '--retry-request <id>   Replay the send with this request ID; never sends twice'
   },

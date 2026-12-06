@@ -39,7 +39,8 @@ export function buildOrchestrationRecoveryCommand(
       ? executableOrParams
       : resolveOrchestrationCliExecutable()
   if (originalArgs && originalArgs.length > 0) {
-    const recoverableArgs = recoverableOrchestrationArgs(originalArgs)
+    const extraStripFlags = method === 'agent.send' ? ['--request-id'] : []
+    const recoverableArgs = recoverableOrchestrationArgs(originalArgs, extraStripFlags)
     return recoverableArgs ? [executable, ...recoverableArgs] : undefined
   }
   const command =
@@ -77,7 +78,10 @@ export function buildOrchestrationRecoveryCommand(
   return args
 }
 
-export function recoverableOrchestrationArgs(args: readonly string[]): string[] | undefined {
+export function recoverableOrchestrationArgs(
+  args: readonly string[],
+  extraStripFlags: readonly string[] = []
+): string[] | undefined {
   const containsCredential = args.some((arg) =>
     ['--pairing-code', '--dispatch-capability'].some(
       (flag) => arg === flag || arg.startsWith(`${flag}=`)
@@ -86,14 +90,15 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
   if (containsCredential) {
     return undefined
   }
+  const stripFlags = ['--retry-request', ...extraStripFlags]
   const result: string[] = []
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
-    if (arg === '--retry-request') {
+    if (stripFlags.includes(arg)) {
       index += 1
       continue
     }
-    if (arg.startsWith('--retry-request=')) {
+    if (stripFlags.some((flag) => arg.startsWith(`${flag}=`))) {
       continue
     }
     result.push(arg)
