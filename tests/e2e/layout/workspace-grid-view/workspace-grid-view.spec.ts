@@ -147,6 +147,9 @@ test('shows workspaces from different projects side by side', async ({
     .click()
   await expect.poll(() => getActiveWorktreeId(orcaPage), { timeout: 20_000 }).toBe(secondWorktreeId)
   await expect.poll(() => getStoreState<string>(orcaPage, 'activeRepoId')).toBe(secondRepoId)
+  await expect(
+    orcaPage.locator(`[role="option"][data-worktree-id="${secondWorktreeId}"]`)
+  ).toHaveAttribute('aria-current', 'page')
   await expect(orcaPage.locator('[data-workspace-grid-view-cell]')).toHaveCount(2)
 
   await gridViewCell(orcaPage, firstWorktreeId)
@@ -154,6 +157,9 @@ test('shows workspaces from different projects side by side', async ({
     .click()
   await expect.poll(() => getActiveWorktreeId(orcaPage)).toBe(firstWorktreeId)
   await expect.poll(() => getStoreState<string>(orcaPage, 'activeRepoId')).toBe(firstRepoId)
+  await expect(
+    orcaPage.locator(`[role="option"][data-worktree-id="${firstWorktreeId}"]`)
+  ).toHaveAttribute('aria-current', 'page')
   await expect(orcaPage.locator('[data-workspace-grid-view-cell]')).toHaveCount(2)
   await orcaPage.screenshot({ path: test.info().outputPath('cross-project-grid-view.png') })
 })
