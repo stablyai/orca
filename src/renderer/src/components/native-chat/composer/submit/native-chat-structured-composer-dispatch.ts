@@ -46,7 +46,7 @@ export async function dispatchNativeChatStructuredComposerText(
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
   const pickedModeSkill =
-    agentSessionInteractionCommand('codex', prompt) !== null &&
+    agentSessionInteractionCommand(transport.agent ?? 'codex', prompt) !== null &&
     skills.some((skill) => prompt.trimEnd() === `/${skill.name}`)
   // A sent command releases the draft now, as a pending message does; a refusal hands it back.
   const { handled, ...command } = pickedModeSkill

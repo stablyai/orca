@@ -53,6 +53,8 @@ export type ProviderTimelineEvent =
       type: 'input.accepted'
       clientMessageId: string
       requestedAt: number
+      /** The provider's own input message id for this turn — the rewind/fork anchor. */
+      providerMessageId?: string
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
@@ -102,6 +104,8 @@ export type ProviderTimelineEvent =
       request: string
       body: ProviderTimelineRequestBody
       outlivesTurn?: true
+      /** The journal item id the open row lands under, once the writer decides it. */
+      bound?: (itemId: string) => void
     } & Produced &
       Joined)
   /** Withdraw only unanswered requests. */
