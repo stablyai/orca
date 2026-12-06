@@ -182,7 +182,8 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
+    // Granted from this final launch before the connection can deliver a request.
+    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit, initProof }, launch)
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
