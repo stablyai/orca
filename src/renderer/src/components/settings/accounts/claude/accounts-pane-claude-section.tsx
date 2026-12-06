@@ -15,6 +15,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
+import { ClaudeLimitAutoSwitchSetting } from './claude-limit-auto-switch-setting'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import {
   canOfferClaudeSignInLink,
@@ -312,6 +313,9 @@ export function renderClaudeAccountsSection(
             value={settings.claudeAccountSwitchRunningSessions}
             onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
           />
+        )}
+        {isRemoteAccountScope ? null : (
+          <ClaudeLimitAutoSwitchSetting settings={settings} updateSettings={updateSettings} />
         )}
       </SettingsGroup>
     </div>
