@@ -16,6 +16,7 @@ import { formatGetAppState, formatListWindows } from './computer-format'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type ComputerWaitCondition =
   | { kind: 'text'; value: string }
@@ -214,7 +215,7 @@ function waitTimeoutError(
     `Timed out after ${timeoutMs} ms waiting for ${goal}; last check: ${lastSeen}.`,
     {
       nextSteps: [
-        'Run `orca computer get-app-state --app <app> --json` to see what the app shows now.',
+        `Run \`${cliCommand('computer get-app-state --app <app> --json')}\` to see what the app shows now.`,
         'If the app is still working, wait again with a longer --timeout; otherwise match text the tree actually shows.',
         ...(condition.kind === 'enabled'
           ? ['Every matching element must be enabled, so use text only the intended control shows.']

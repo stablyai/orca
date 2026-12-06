@@ -35,6 +35,7 @@ import {
   getOptionalMousePositionFlags,
   getRequiredElementTargetFlag
 } from './browser-interact-flags'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const mouseButtonHandler =
   (method: 'browser.mouseDown' | 'browser.mouseUp', verb: 'pressed' | 'released'): CommandHandler =>
@@ -228,7 +229,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     if (!runtimeCapabilities?.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca runtime is too old for atomic `orca mouse click`. Update Orca on it or use `orca mouse move`, `mouse down`, and `mouse up`.'
+        `This Orca runtime is too old for atomic \`${cliCommand('mouse click')}\`. Update Orca on it or use \`${cliCommand('mouse move')}\`, \`mouse down\`, and \`mouse up\`.`
       )
     }
     const result = await client.call<unknown>('browser.mouseClick', {

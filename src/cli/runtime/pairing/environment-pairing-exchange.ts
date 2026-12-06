@@ -6,6 +6,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from '../connection/types'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 // `environment add` works offline; a short probe keeps an unreachable host from stalling it.
 const STATUS_PROBE_TIMEOUT_MS = 5_000
@@ -13,7 +14,7 @@ const STATUS_PROBE_TIMEOUT_MS = 5_000
 function pairingCodeRefused(): RuntimeClientError {
   return new RuntimeClientError(
     'unauthorized',
-    'The host refused this pairing code. It may have expired or already been used by another device. Show a new pairing code on the host (`orca pair`, or Settings → Remote Orca Servers in Orca) and run `orca environment add` again.'
+    `The host refused this pairing code. It may have expired or already been used by another device. Show a new pairing code on the host (\`orca pair\`, or Settings → Remote Orca Servers in Orca) and run \`${cliCommand('environment add')}\` again.`
   )
 }
 

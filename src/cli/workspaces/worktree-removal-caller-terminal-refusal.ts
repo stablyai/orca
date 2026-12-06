@@ -13,6 +13,7 @@ import { worktreeIdsEqual } from '../../shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type CallerTerminal = {
   handle: string
@@ -91,7 +92,7 @@ export async function refuseRemovalFromOwnTerminal(
     }
     throw new RuntimeClientError(
       'caller_terminal_in_target_workspace',
-      `orca worktree rm would stop the terminal running it (${terminal.handle}): that terminal belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
+      `${cliCommand()} worktree rm would stop the terminal running it (${terminal.handle}): that terminal belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
       {
         callerTerminal: terminal.handle,
         worktreeId: target.id,
@@ -105,7 +106,7 @@ export async function refuseRemovalFromOwnTerminal(
   }
   throw new RuntimeClientError(
     'caller_session_in_target_workspace',
-    `orca worktree rm would stop the agent session running it (${session.address}): that session belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
+    `${cliCommand()} worktree rm would stop the agent session running it (${session.address}): that session belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
     {
       callerSession: session.address,
       worktreeId: target.id,

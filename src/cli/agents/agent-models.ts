@@ -28,6 +28,7 @@ import {
 } from '../workspace-selection/workspace-selector'
 import { parseCliAgent } from './agent-launch-request'
 import { readInstalledAgents } from './installed-agents'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const CatalogHostStatus = z.object({
   runtimeId: z.string(),
@@ -75,7 +76,7 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   ) {
     throw new RuntimeClientError(
       'worktree_execution_host_unresolved',
-      'Orca could not verify the execution host for this workspace. Check its address with orca worktree show.'
+      `Orca could not verify the execution host for this workspace. Check its address with ${cliCommand()} worktree show.`
     )
   }
   return response

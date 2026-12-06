@@ -1,6 +1,7 @@
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from './worktree-setup-decision-recovery'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 // The runtime omits the typed selector from not-found errors; add it and its grammar at the CLI boundary.
 
@@ -70,7 +71,7 @@ export function worktreeSelectorRecovery(
       `No Orca workspace matched the worktree selector "${selector}".`,
       ...(suggestions.length > 0 ? [`Did you mean: ${suggestions.join(', ')}`] : []),
       `Valid selector forms: ${WORKTREE_SELECTOR_FORMS.join(', ')}.`,
-      'List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id.'
+      `List the exact values, folder workspaces included, with \`${cliCommand('worktree ps --json')}\` (add \`--environment <id>\` for a workspace in another environment); a bare repository id is not a worktree id.`
     ]
   }
 }

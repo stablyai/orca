@@ -11,6 +11,7 @@ import {
   getRepeatedStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type SearchCommand =
   | { kind: 'index-status' }
@@ -104,7 +105,7 @@ function readQuery(flags: Map<string, string | boolean>): string {
   if (query === undefined) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Missing a search query. Pass it as `orca search "<query>"` or --query "<query>", or ask for the index report with --index-status.'
+      `Missing a search query. Pass it as \`${cliCommand('search "<query>"')}\` or --query "<query>", or ask for the index report with --index-status.`
     )
   }
   return query

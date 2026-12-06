@@ -15,6 +15,7 @@ import {
   normalizeWorktreeSelectorForCaller,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type PortsTarget = { selector: string; worktreePath: string | null }
 
@@ -119,7 +120,7 @@ async function resolvePortsTarget(
   if (isNativeFolderSelector(selector)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Orca does not tie ports to native folder workspaces yet. Run `orca ports --all` to list every listener on the host.'
+      `Orca does not tie ports to native folder workspaces yet. Run \`${cliCommand('ports --all')}\` to list every listener on the host.`
     )
   }
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {

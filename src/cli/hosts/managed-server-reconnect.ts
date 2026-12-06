@@ -4,6 +4,7 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const STATUS_ATTEMPTS = 15
 const STATUS_RETRY_MS = 2_000
@@ -25,7 +26,7 @@ export async function reportAfterClosedConnection(
     if (status.recovery) {
       throw new RuntimeClientError(
         'managed_server_interrupted',
-        `The ${status.recovery.operation} of ${status.recovery.version} was interrupted. Run \`orca environment recover\`.`,
+        `The ${status.recovery.operation} of ${status.recovery.version} was interrupted. Run \`${cliCommand('environment recover')}\`.`,
         status
       )
     }
@@ -42,6 +43,6 @@ export async function reportAfterClosedConnection(
   }
   throw new RuntimeClientError(
     'managed_server_in_progress',
-    'The connection closed while the server restarted, and it has not answered since. Check `orca environment status`.'
+    `The connection closed while the server restarted, and it has not answered since. Check \`${cliCommand('environment status')}\`.`
   )
 }

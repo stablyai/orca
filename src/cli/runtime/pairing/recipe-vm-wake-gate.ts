@@ -14,6 +14,7 @@ import { resolveEnvironment } from './environments'
 import { readMetadata } from '../profile/metadata'
 import { sendRequest } from '../connection/transport'
 import { RuntimeClientError } from '../connection/types'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 // A recipe's resume boots a VM; the CLI waits this long before telling the user to retry.
 const RECIPE_VM_WAKE_TIMEOUT_MS = 5 * 60_000
@@ -50,7 +51,7 @@ export async function prepareRecipeVmEnvironmentCall(
     }
     throw new RuntimeClientError(
       RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
-      `The VM behind environment "${environment.name}" is asleep. Run \`orca worktree activate --worktree <selector>\` for its workspace, or open it in Orca, to wake it.`
+      `The VM behind environment "${environment.name}" is asleep. Run \`${cliCommand('worktree activate --worktree <selector>')}\` for its workspace, or open it in Orca, to wake it.`
     )
   }
   const answer = await askDesktopToWake(environment.id)

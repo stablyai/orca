@@ -24,6 +24,7 @@ import {
   runServeServiceManager,
   type ServeServiceRun
 } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type ServeServiceDeps = {
   platform: NodeJS.Platform
@@ -47,7 +48,7 @@ function requireManager(platform: NodeJS.Platform): void {
   if (!resolveServeServiceManager(platform)) {
     throw new RuntimeClientError(
       'unsupported_platform',
-      '`orca serve service` is not available on Windows yet. Run `orca serve` under a service wrapper of your own.'
+      `\`${cliCommand('serve service')}\` is not available on Windows yet. Run \`${cliCommand('serve')}\` under a service wrapper of your own.`
     )
   }
 }

@@ -1,24 +1,26 @@
 // The runtime omits the typed selector from ambiguity errors; only the CLI can supply it.
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type SelectorAmbiguityRecovery = {
   ambiguousSelectors: { flag: string; selector: string }[]
   nextSteps: readonly string[]
 }
 
-const EXACT_FORMS = {
-  repo: {
-    forms:
-      'id:<repo-id> or path:<absolute-path>; if two hosts share that id or path, use --project <id> --host <host> where the command takes them',
-    list: 'orca repo list --json',
-    noun: 'project'
-  },
-  worktree: {
-    forms:
-      'identity:<identity.key> (host-qualified), id:<repo-id>::<absolute-path> when only one host has that checkout, or folder:<folder-id> for a folder workspace',
-    list: 'orca worktree ps --json',
-    noun: 'workspace'
-  }
-} as const
+const exactForms = () =>
+  ({
+    repo: {
+      forms:
+        'id:<repo-id> or path:<absolute-path>; if two hosts share that id or path, use --project <id> --host <host> where the command takes them',
+      list: cliCommand('repo list --json'),
+      noun: 'project'
+    },
+    worktree: {
+      forms:
+        'identity:<identity.key> (host-qualified), id:<repo-id>::<absolute-path> when only one host has that checkout, or folder:<folder-id> for a folder workspace',
+      list: cliCommand('worktree ps --json'),
+      noun: 'workspace'
+    }
+  }) as const
 
 export function selectorAmbiguityRecovery(selectors: {
   repo?: string
@@ -36,7 +38,7 @@ export function selectorAmbiguityRecovery(selectors: {
   return {
     ambiguousSelectors: entries.map(({ flag, selector }) => ({ flag: `--${flag}`, selector })),
     nextSteps: entries.flatMap(({ flag, selector }) => {
-      const exact = EXACT_FORMS[flag]
+      const exact = exactForms()[flag]
       // Both flags given: the runtime does not say which one matched several rows.
       const matched =
         entries.length > 1

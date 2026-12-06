@@ -1,6 +1,7 @@
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** One workspace the cwd rule can pick: a repo-backed row or a group-level folder keyed `folder:<id>`. */
 export type CatalogRow = Pick<RuntimeWorktreeRecord, 'id' | 'path' | 'hostId'> & {
@@ -30,7 +31,7 @@ export function refuseUnresolvedOwner(innermost: readonly CatalogRow[]): void {
         ...unresolved.map(
           (row) => `Pass --worktree ${row.id} to target the folder workspace itself.`
         ),
-        'Or pass an explicit worktree selector from `orca worktree ps --json`.'
+        `Or pass an explicit worktree selector from \`${cliCommand('worktree ps --json')}\`.`
       ]
     }
   )

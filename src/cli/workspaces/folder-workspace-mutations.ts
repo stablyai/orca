@@ -27,6 +27,7 @@ import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type Flags = Map<string, string | boolean>
 
@@ -67,7 +68,7 @@ async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<R
 function folderGone(folderId: string): RuntimeClientError {
   return new RuntimeClientError(
     'selector_not_found',
-    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json to list workspaces.`
+    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run ${cliCommand()} worktree ps --json to list workspaces.`
   )
 }
 
@@ -95,12 +96,12 @@ async function setFolderWorkspace(
   refuseFolderFlags(flags, [
     [
       'parent-worktree',
-      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
+      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run ${cliCommand()} worktree set --worktree <child> --parent-worktree ${key}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
     ...LINK_FLAGS.map((flag): [string, string] => [
       flag,
-      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
+      `does not apply to a folder workspace. Link it with ${cliCommand()} reference add <url> --worktree ${key}.`
     ])
   ])
   const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
@@ -212,6 +213,6 @@ async function removeFolderWorkspace(
 export function refuseFolderWorkspaceActivation(folderId: string): never {
   throw new RuntimeClientError(
     'invalid_argument',
-    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json.`
+    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with ${cliCommand()} worktree show --worktree ${folderWorkspaceKey(folderId)} --json.`
   )
 }

@@ -12,12 +12,14 @@ import { getManagedAccountLookupNames } from '../../shared/agent-accounts/manage
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
 const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
-const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
+const accountFlagHint = (): string =>
+  `Use --account <id|email|label|system> from \`${cliCommand('account list')}\`.`
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
 type AccountChoice = { id: string; names: readonly (string | null | undefined)[] }
@@ -170,7 +172,7 @@ function readAgentFlag(ctx: HandlerContext): AccountAgent {
 function readAccountFlag(ctx: HandlerContext): string {
   const account = ctx.flags.get('account')
   if (typeof account !== 'string' || !account.trim()) {
-    throw new RuntimeClientError('invalid_argument', ACCOUNT_FLAG_HINT)
+    throw new RuntimeClientError('invalid_argument', accountFlagHint())
   }
   return account.trim()
 }
@@ -222,7 +224,7 @@ function resolveSavedAccountId(
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    `No managed ${label} account matches "${query}". Run \`orca account list\` to see the saved accounts.`
+    `No managed ${label} account matches "${query}". Run \`${cliCommand('account list')}\` to see the saved accounts.`
   )
 }
 
@@ -252,7 +254,7 @@ export async function removeAgentAccount(ctx: HandlerContext): Promise<void> {
   if (query === 'system') {
     throw new RuntimeClientError(
       'invalid_argument',
-      'System credentials are never removed; pass a saved account from `orca account list`.'
+      `System credentials are never removed; pass a saved account from \`${cliCommand('account list')}\`.`
     )
   }
   const provider = providerAccounts(ctx, agent)

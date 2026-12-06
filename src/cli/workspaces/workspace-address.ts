@@ -8,6 +8,7 @@ import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** Which Orca answered: `local`, a saved environment, or a one-off pairing-code connection (id null). */
 export type WorkspaceEnvironment = { id: string | null; name: string | null }
@@ -211,19 +212,18 @@ export function annotateWorkspaces(
   })
 }
 
-const UNAVAILABLE_TEXT: Record<AddressUnavailableReason, string> = {
-  'one-off-connection':
-    'unavailable (one-off pairing-code connection; save it with `orca environment add --name <name> --pairing-code <code>`)',
+const unavailableText = (): Record<AddressUnavailableReason, string> => ({
+  'one-off-connection': `unavailable (one-off pairing-code connection; save it with \`${cliCommand('environment add --name <name> --pairing-code <code>')}\`)`,
   'unverifiable-row': "unavailable (this row's host or identity can't be verified)",
   'duplicate-folder-id':
     'unavailable (several folder workspaces share this id; remove one in the Orca app and add its folder again)'
-}
+})
 
 /** `environment:` and `address:` lines, each on its own line. */
 export function formatAddressLines(annotation: WorkspaceAnnotation): string {
   return `\nenvironment: ${environmentLabel(annotation.environment)}\naddress: ${
     annotation.address?.line ??
-    UNAVAILABLE_TEXT[annotation.addressUnavailable ?? 'unverifiable-row']
+    unavailableText()[annotation.addressUnavailable ?? 'unverifiable-row']
   }`
 }
 

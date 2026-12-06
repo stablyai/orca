@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import type { SupervisedAppImageUpdate } from '../supervision/serve-supervised-service'
 import { SERVE_SUPERVISOR_APP_ROOT_ENV } from '../supervision/serve-supervisor-relocation'
+import { cliCommand } from '../../../../shared/cli/invoked-cli-command'
 
 /** A file this recently written may still be mid-copy; executing half an AppImage fails. */
 export const APPIMAGE_SETTLE_MS = 2_000
@@ -197,7 +198,7 @@ export function createSupervisedAppImageUpdate(
       if (!reportedFailedAttempt) {
         reportedFailedAttempt = true
         deps.log(
-          `[serve] Keeping the running build: ${watch.appImagePath} was started once and did not come up. Replace it again, or run \`orca serve --supervise --force\` once to retry it.`
+          `[serve] Keeping the running build: ${watch.appImagePath} was started once and did not come up. Replace it again, or run \`${cliCommand('serve --supervise --force')}\` once to retry it.`
         )
       }
       return 'current'

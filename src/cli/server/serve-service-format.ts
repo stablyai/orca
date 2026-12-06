@@ -1,5 +1,6 @@
-import { SERVE_GAVE_UP_ADVICE } from '../runtime/serve/supervision/serve-supervisor-brake'
+import { serveGaveUpAdvice } from '../runtime/serve/supervision/serve-supervisor-brake'
 import type { ServeServiceStatus } from './serve-service'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export function formatServeServiceInstall(result: Record<string, unknown>): string {
   if (result.dryRun) {
@@ -17,21 +18,21 @@ export function formatServeServiceInstall(result: Record<string, unknown>): stri
     )
   }
   lines.push(
-    'Pairing is off in the service; pair clients with `orca serve` in a terminal or from the desktop app.'
+    `Pairing is off in the service; pair clients with \`${cliCommand('serve')}\` in a terminal or from the desktop app.`
   )
   return lines.join('\n')
 }
 
 export function formatServeServiceStatus(status: ServeServiceStatus): string {
   if (!status.installed && status.verdict !== 'live') {
-    return `${status.name} is not installed. Run \`orca serve service install\`.`
+    return `${status.name} is not installed. Run \`${cliCommand('serve service install')}\`.`
   }
   const lines = [
     `${status.name} (${status.manager}): ${status.verdict}${status.pid ? `, pid ${status.pid}` : ''} — ${status.detail}`,
     `Unit: ${status.unitPath}${status.installed ? '' : ' (missing)'}`
   ]
   if (status.gaveUp) {
-    lines.push(`Gave up: ${status.gaveUp} ${SERVE_GAVE_UP_ADVICE}`)
+    lines.push(`Gave up: ${status.gaveUp} ${serveGaveUpAdvice()}`)
   }
   return lines.join('\n')
 }

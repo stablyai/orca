@@ -11,6 +11,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from './workspace-selector'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type FolderWorkspaceRepoChoice = {
   repo: string
@@ -119,7 +120,7 @@ export async function getFolderWorkspaceMissingRepoError(
   if (choices.length === 0) {
     return new RuntimeClientError(
       'invalid_argument',
-      `This folder workspace is not a Git repository, and Orca has no Git repositories registered under ${read.folderWorkspace.folderPath}. Add one with orca repo add --path <repository path>, then pass --repo.`,
+      `This folder workspace is not a Git repository, and Orca has no Git repositories registered under ${read.folderWorkspace.folderPath}. Add one with ${cliCommand()} repo add --path <repository path>, then pass --repo.`,
       data
     )
   }

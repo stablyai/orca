@@ -9,6 +9,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type ProjectCreateTarget = {
   repoSelector: string
@@ -63,7 +64,7 @@ function selectSetupOnHost(
         ...candidates.map(
           (candidate) => `Use --host ${setupHostId(candidate)} for ${candidate.path}.`
         ),
-        'Run `orca host list` to see every machine you can target and the flag for each.'
+        `Run \`${cliCommand('host list')}\` to see every machine you can target and the flag for each.`
       ]
     }
   )
@@ -128,7 +129,7 @@ export async function resolveProjectCreateTarget(
         `No ready setup found for --project ${projectId} on any host.`,
         {
           nextSteps: [
-            'Run `orca project list` for project ids and names, and `orca project setups` for where each is set up.'
+            `Run \`${cliCommand('project list')}\` for project ids and names, and \`${cliCommand('project setups')}\` for where each is set up.`
           ]
         }
       )

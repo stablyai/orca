@@ -6,7 +6,7 @@ import {
   clearServeSupervisorBrake,
   readServeSupervisorBrake,
   recordSupervisedFailure,
-  SERVE_GAVE_UP_ADVICE,
+  serveGaveUpAdvice,
   standbyDelayMs,
   writeServeSupervisorBrake,
   type ServeSupervisorBrake
@@ -25,6 +25,7 @@ import {
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
+import { cliCommand } from '../../../../shared/cli/invoked-cli-command'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -75,7 +76,7 @@ export function getServeSuperviseValidationError(input: {
     return null
   }
   if ((input.platform ?? process.platform) === 'win32') {
-    return '--supervise is not supported on Windows yet. Run `orca serve` under your own service wrapper instead.'
+    return `--supervise is not supported on Windows yet. Run \`${cliCommand('serve')}\` under your own service wrapper instead.`
   }
   if (input.recipeJson) {
     return '--recipe-json starts a detached server and returns; it cannot be combined with --supervise.'
@@ -135,7 +136,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     record = null
   }
   const refuseGaveUp = (gaveUp: { reason: string }): number => {
-    log(`[serve] Not starting: ${gaveUp.reason} ${SERVE_GAVE_UP_ADVICE}`)
+    log(`[serve] Not starting: ${gaveUp.reason} ${serveGaveUpAdvice()}`)
     return 0
   }
   // A new AppImage deserves a retry even after the previous build hit the brake.

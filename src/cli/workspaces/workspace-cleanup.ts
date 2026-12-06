@@ -13,6 +13,7 @@ import {
   formatWorkspaceCleanupRun,
   NO_WORKSPACE_CLEANUP_RULE_ON
 } from './workspace-cleanup-format'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 // Preview reads Git for every workspace; a run also re-checks and removes each match before it answers.
 const WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS = 10 * 60_000
@@ -44,7 +45,7 @@ async function callWorkspaceCleanup<TResult>(
     ) {
       throw new RuntimeClientError(
         'runtime_timeout',
-        'Timed out waiting for the cleanup run. It may still be going on the host; check `orca workspace cleanup report`.'
+        `Timed out waiting for the cleanup run. It may still be going on the host; check \`${cliCommand('workspace cleanup report')}\`.`
       )
     }
     throw error

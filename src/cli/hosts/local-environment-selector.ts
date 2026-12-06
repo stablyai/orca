@@ -2,6 +2,7 @@ import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** `--environment local`: the caller's own Orca, even over an ambient ORCA_ENVIRONMENT or pairing code. */
 export const LOCAL_ENVIRONMENT = 'local'
@@ -32,13 +33,13 @@ export async function refuseLocalManagementSelector(
   const named = await savedEnvironmentNamedLocal()
   throw new RuntimeClientError(
     'invalid_argument',
-    `--environment local names this machine's own Orca, not a saved environment, so \`orca ${commandPath.join(' ')}\` cannot act on it.`,
+    `--environment local names this machine's own Orca, not a saved environment, so \`${cliCommand(commandPath.join(' '))}\` cannot act on it.`,
     {
       nextSteps: [
         ...(named
           ? [`A saved environment named local is reached by its id: --environment ${named.id}.`]
           : []),
-        'Run `orca environment list` to see saved environments.'
+        `Run \`${cliCommand('environment list')}\` to see saved environments.`
       ]
     }
   )
@@ -66,8 +67,8 @@ export function assertLocalCwdWorktreeSelector(selector: string, client: Runtime
     {
       nextSteps: [
         environment
-          ? `List that environment's workspaces: \`orca worktree ps --environment ${quoteCliCommandArgument(environment)} --json\`, then copy a row's address.`
-          : 'Save this connection with `orca environment add --name <name> --pairing-code <code>`, then list its workspaces with `orca worktree ps --environment <name> --json`.',
+          ? `List that environment's workspaces: \`${cliCommand()} worktree ps --environment ${quoteCliCommandArgument(environment)} --json\`, then copy a row's address.`
+          : `Save this connection with \`${cliCommand('environment add --name <name> --pairing-code <code>')}\`, then list its workspaces with \`${cliCommand('worktree ps --environment <name> --json')}\`.`,
         `For this machine's own workspace, rerun with --environment local.`
       ]
     }

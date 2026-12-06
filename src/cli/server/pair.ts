@@ -17,6 +17,7 @@ import {
   type PairingRevokeDeviceResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(
@@ -120,7 +121,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   'pair revoke': async ({ client, flags, json }) => {
     const deviceId = getOptionalStringFlag(flags, 'device-id')
     if (!deviceId) {
-      throw new RuntimeClientError('invalid_argument', 'Usage: orca pair revoke <id>')
+      throw new RuntimeClientError('invalid_argument', `Usage: ${cliCommand()} pair revoke <id>`)
     }
     requirePairingOwner(client)
     const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
@@ -129,7 +130,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (response.result.status === 'not_found') {
       throw new RuntimeClientError(
         'device_not_found',
-        'No device or access link has that ID. Run `orca pair devices` to list IDs.'
+        `No device or access link has that ID. Run \`${cliCommand('pair devices')}\` to list IDs.`
       )
     }
     if (response.result.status === 'cleanup_failed') {

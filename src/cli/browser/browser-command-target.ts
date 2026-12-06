@@ -13,6 +13,7 @@ import {
   normalizeWorktreeSelectorForCaller,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type BrowserCliTarget = {
   worktree?: string
@@ -76,7 +77,7 @@ export async function getScopedBrowserWorktreeSelector(
       'This browser command names no workspace or page, so it would act on the tab the user is looking at. Nothing was sent.',
       {
         nextSteps: [
-          'Run it from your workspace folder or pass --worktree <selector>; page commands also take --page <browserPageId> from `orca tab list --json`.'
+          `Run it from your workspace folder or pass --worktree <selector>; page commands also take --page <browserPageId> from \`${cliCommand('tab list --json')}\`.`
         ]
       }
     )
@@ -91,7 +92,7 @@ export async function getScopedBrowserWorktreeSelector(
       'Remote browser commands need --page <browserPageId> or a server-side --worktree <selector> (not `all`); without one they would act on the tab the user is looking at. Nothing was sent.',
       {
         nextSteps: [
-          `Find the page with \`orca tab list${remote} --json\` and pass its browserPageId as --page.`
+          `Find the page with \`${cliCommand()} tab list${remote} --json\` and pass its browserPageId as --page.`
         ]
       }
     )

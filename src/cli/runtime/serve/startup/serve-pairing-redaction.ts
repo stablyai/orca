@@ -1,9 +1,10 @@
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { superviseForegroundServe } from '../updates/serve-update-supervisor'
 import { createInterface } from 'node:readline'
+import { cliCommand } from '../../../../shared/cli/invoked-cli-command'
 
-export const PAIRING_HIDDEN_LINE =
-  'Pairing URL: hidden because this supervised server is not writing to a terminal. Pair from the desktop app, or run `orca serve` in a terminal.'
+export const pairingHiddenLine = (): string =>
+  `Pairing URL: hidden because this supervised server is not writing to a terminal. Pair from the desktop app, or run \`${cliCommand('serve')}\` in a terminal.`
 
 /** Remove readiness pairing secrets, retaining state for multiline QR output. */
 export function createPairingRedactor(): (line: string) => string | null {
@@ -18,7 +19,7 @@ export function createPairingRedactor(): (line: string) => string | null {
     }
     if (line.startsWith('Pairing URL: ')) {
       inQr = false
-      return PAIRING_HIDDEN_LINE
+      return pairingHiddenLine()
     }
     if (inQr || line.startsWith('Web client URL: ')) {
       return null
@@ -33,7 +34,7 @@ function redactReadyJson(line: string): string {
     if (typeof ready === 'object' && ready !== null && 'pairing' in ready) {
       return JSON.stringify({
         ...ready,
-        pairing: { available: false, reason: 'hidden', guidance: PAIRING_HIDDEN_LINE }
+        pairing: { available: false, reason: 'hidden', guidance: pairingHiddenLine() }
       })
     }
   } catch {}

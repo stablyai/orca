@@ -1,4 +1,5 @@
 import { RuntimeClientError } from './types'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 // Errno determines denial; CODEX_SANDBOX only selects wording.
 export function runtimeAccessDeniedError(
@@ -23,7 +24,7 @@ export function runtimeAccessDeniedError(
     systemCode,
     nextSteps: [
       retryStep,
-      "Do not restart Orca or run 'orca open'; a restart cannot grant this command access."
+      `Do not restart Orca or run '${cliCommand()} open'; a restart cannot grant this command access.`
     ]
   })
 }

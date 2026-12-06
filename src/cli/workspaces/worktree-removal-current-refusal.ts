@@ -4,6 +4,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** What current/active names right now: one selector, the ambiguous choices, or nothing. */
 async function describeCurrent(
@@ -54,13 +55,15 @@ export async function refuseCurrentForRemoval(
         : ''
   throw new RuntimeClientError(
     'invalid_argument',
-    `orca worktree rm needs an explicit workspace; --worktree ${value} is not accepted for removal.${named}`,
+    `${cliCommand()} worktree rm needs an explicit workspace; --worktree ${value} is not accepted for removal.${named}`,
     {
       current: { resolution, selectors },
       nextSteps: [
-        ...flagsFor.map((flag) => `orca worktree rm ${flag}`),
+        ...flagsFor.map((flag) => `${cliCommand()} worktree rm ${flag}`),
         ...(resolution === 'unresolved'
-          ? ['Find the workspace with `orca worktree ps --json` and pass its `address.worktree`.']
+          ? [
+              `Find the workspace with \`${cliCommand('worktree ps --json')}\` and pass its \`address.worktree\`.`
+            ]
           : [])
       ]
     }

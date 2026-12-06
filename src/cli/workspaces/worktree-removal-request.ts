@@ -5,6 +5,7 @@ import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/arc
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -60,7 +61,7 @@ export async function requestWorktreeRemoval(
     if (dispatched && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
       throw new RuntimeClientError(
         'worktree_removal_in_progress',
-        `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${request.worktree}\` before retrying.`
+        `Stopped waiting, but Orca may still be deleting the checkout. Check \`${cliCommand()} worktree show --worktree ${request.worktree}\` before retrying.`
       )
     }
     throw error

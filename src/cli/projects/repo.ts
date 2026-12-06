@@ -16,6 +16,7 @@ import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** `inherit` clears the pick; anything else must name a profile on the repo's Orca host. */
 async function resolveBrowserProfileFlag(
@@ -29,7 +30,7 @@ async function resolveBrowserProfileFlag(
   if (!profiles.some((profile) => profile.id === value)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Browser profile ${value} was not found. Run \`orca tab profile list\` to see profile ids.`
+      `Browser profile ${value} was not found. Run \`${cliCommand('tab profile list')}\` to see profile ids.`
     )
   }
   return value

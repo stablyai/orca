@@ -10,6 +10,7 @@ import type {
   ComputerSnapshotResult
 } from '../../shared/computer/computer-use-runtime-types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export function formatGetAppState(result: ComputerSnapshotResult): string {
   const app = result.snapshot.app
@@ -170,7 +171,7 @@ function formatComputerFollowUpCommand(
   target: ComputerActionFollowUpTarget
 ): string {
   const args = [
-    'orca',
+    cliCommand(),
     'computer',
     'get-app-state',
     '--app',
