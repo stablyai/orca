@@ -1,3 +1,8 @@
+import {
+  getWorkerVerification,
+  recordWorkerVerification,
+  readWorkerVerification
+} from '../worker-verification-store'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
@@ -138,6 +143,26 @@ function settleRemoteAttemptResultInTransaction(
       action: 'rejected',
       code: 'inactive_dispatch',
       reason: `Task ${params.taskId} still has active supervised Dispatch ${conflictingWorker.id}; stop or settle it before completing ${params.dispatchId}.`
+    }
+  }
+  const required = getWorkerVerification(db, task.id)
+  if (required) {
+    const verification = readWorkerVerification(params.result, params.dispatchId)
+    if (params.outcome === 'succeeded' && verification?.status !== 'passed') {
+      return {
+        action: 'rejected',
+        code: 'verification_required',
+        reason: 'The paired server did not report a passing verification for this Dispatch.'
+      }
+    }
+    if (verification) {
+      recordWorkerVerification(
+        db,
+        task.id,
+        params.dispatchId,
+        verification,
+        required.dispatchId === params.dispatchId ? required.failedChecks : undefined
+      )
     }
   }
   const settled = settleTaskForAttemptResult(db, {

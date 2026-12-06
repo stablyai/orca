@@ -190,15 +190,28 @@ export function runHook(
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
-  const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? getEffectiveHooks(repo, hooksPath)
   const script = hooks?.scripts[hookName]
 
-  if (!script) {
-    return Promise.resolve({ success: true, output: '' })
-  }
+  return script
+    ? runWorkspaceScript(hookName, script, cwd, repo, projectRuntime, options)
+    : Promise.resolve({ success: true, output: '' })
+}
 
+export function runWorkspaceScript(
+  hookName: string,
+  script: string,
+  cwd: string,
+  repo: WorkspaceHookOwner,
+  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
+  options: {
+    identity?: HookWorkspaceIdentity
+    timeoutMs?: number
+    extraEnv?: Record<string, string>
+  } = {}
+): Promise<HookProcessOutcome> {
+  const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 

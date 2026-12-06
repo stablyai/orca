@@ -50,10 +50,16 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,
-  json_object('status', t.status, 'result', t.result) AS task_json
+  json_object('status', t.status, 'result', t.result,
+    'verification', CASE WHEN v.status IS NOT NULL THEN json_object(
+      'status', v.status, 'exitCode', v.exit_code,
+      'outputTail', v.output_tail, 'failedChecks', v.failed_checks
+    ) ELSE NULL END
+  ) AS task_json
 FROM dispatch_contexts d
 JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id
+LEFT JOIN worker_task_verification v ON v.task_id = t.id AND v.dispatch_id = d.id
 LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
 `
 
@@ -115,7 +121,7 @@ export function peerRunDispatchStateStatements(
 }
 
 /** A message filed in a peer Run's mailbox, once, with its sender's Dispatch only when that Dispatch is this Run's. */
-function peerRunMailStatements(row: string): [string, string] {
+function peerRunMailStatements(row: string, replace = false): [string, string] {
   return queueItemStatements(
     `SELECT pr.conversation_id, ${row}.id AS message_id,
        json_object(
@@ -132,12 +138,17 @@ function peerRunMailStatements(row: string): [string, string] {
      LEFT JOIN message_dispatch_provenance p ON p.message_id = ${row}.id
        AND p.dispatch_id IN (SELECT id FROM dispatch_contexts WHERE run_id = pr.run_id)
      WHERE ${row}.to_handle = 'run:' || pr.run_id
-       AND NOT EXISTS (
+       ${
+         replace
+           ? ''
+           : `AND NOT EXISTS (
          SELECT 1 FROM federation_relay_items
          WHERE dispatch_id = pr.conversation_id AND direction = 'to_home'
            AND message_id = ${row}.id
-       )`,
-    'worker_mail'
+       )`
+       }`,
+    'worker_mail',
+    replace
   )
 }
 
@@ -167,6 +178,9 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
+      DROP TRIGGER IF EXISTS trg_peer_run_verification;
+      DROP TRIGGER IF EXISTS trg_peer_run_verification_insert;
+      DROP TRIGGER IF EXISTS trg_peer_run_verification_rejection;
       CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
       WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
       ${trigger(peerRunMailStatements('NEW'))}
@@ -194,6 +208,15 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
         WHERE d.task_id = NEW.id
       )
       ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_verification_insert AFTER INSERT ON worker_task_verification
+      ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_verification AFTER UPDATE ON worker_task_verification
+      WHEN NEW.dispatch_id IS NOT NULL AND NEW.status IS NOT NULL
+      ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_verification_rejection AFTER UPDATE OF payload ON messages
+      WHEN NEW.type = 'worker_done' AND NEW.to_handle LIKE 'run:%' AND json_valid(NEW.payload)
+        AND json_extract(NEW.payload, '$._orcaLifecycleRejection.code') = 'verification_failed'
+      ${trigger(peerRunMailStatements('NEW', true))}
       CREATE TRIGGER trg_peer_run_correction AFTER DELETE ON peer_run_corrections
       ${trigger(peerRunDispatchStateStatements('OLD.dispatch_id', true, 'NULL'))}
     `)
