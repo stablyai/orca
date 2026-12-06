@@ -290,7 +290,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         onApplied?.(record)
       }
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
-        work.run(record, false)
+        work.run(record, true)
       }
       return { name: record.conversationName ?? null, applied }
     }

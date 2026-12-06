@@ -95,6 +95,48 @@ async function autoName(
   return { name: record.conversationName, generatedFrom }
 }
 
+async function resetName(
+  submitted: string,
+  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {}
+) {
+  let record = agentSessionRecordFixture({
+    sessionId: SESSION,
+    conversationName: 'User title',
+    conversationNameSource: 'user'
+  })
+  const generatedFrom: string[] = []
+  const naming = createStructuredChatNamingHandler({
+    getStore: () => ({
+      getRecord: (id) => (id === SESSION ? record : null),
+      compareAndSetConversationName: async (id, name, expected) => {
+        if (id !== SESSION || (record.conversationName ?? null) !== expected) {
+          return null
+        }
+        record = { ...record, conversationName: name ?? undefined }
+        return record
+      },
+      setUserConversationName: async () => {
+        record = { ...record, conversationName: undefined, conversationNameSource: undefined }
+        return { record, applied: true }
+      }
+    }),
+    getSettings: () => settings,
+    readFirstPrompt: async () => submitted,
+    readJournalFirstPrompt: async () => submitted,
+    workerTaskTitle: () => null,
+    generate: async (_record, prompt) => {
+      generatedFrom.push(prompt)
+      return { name: 'Generated' }
+    },
+    onNamed: () => {},
+    logger: createStructuredAgentSessionLogger(),
+    wait: async () => {}
+  })
+  await naming.setUserName(SESSION, '', 'release')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  return { name: record.conversationName, generatedFrom }
+}
+
 function historyHandOff(title: string): string {
   return buildAgentSessionContinuationPrompt(
     prepareAiVaultSessionContinuation({
@@ -151,6 +193,13 @@ describe('automatic naming of a hand-off chat', () => {
     expect((await autoName('Plan the release')).name).toBe('Plan the release')
     const lookalike = handOff({ sourceTitle: 'Not a hand-off' }).replace('\n', '\nextra\n')
     expect((await autoName(lookalike)).name).toMatch(/^Continue work from the prior/)
+  })
+
+  it('seeds a reset name without calling the default recipe', async () => {
+    expect(await resetName('Plan the release')).toEqual({
+      name: 'Plan the release',
+      generatedFrom: []
+    })
   })
 
   it('keeps the seed when regeneration overtakes automatic preparation', async () => {
@@ -240,6 +289,42 @@ describe('automatic naming of a hand-off chat', () => {
           agentId: 'claude',
           selectedModelByAgent: {},
           selectedThinkingByModel: {},
+          customAgentCommand: '',
+          instructionsByOperation: {}
+        }
+      })
+    ).toMatchObject({ name: 'Generated', generatedFrom: ['Plan the release'] })
+  })
+
+  it('keeps the default recipe default when its agent or arguments are reset', async () => {
+    for (const recipe of [{ agentId: null }, { agentArgs: '' }]) {
+      expect(
+        await autoName('Plan the release', { name: 'Generated' }, false, {
+          sourceControlAi: {
+            enabled: true,
+            actions: { conversationName: recipe },
+            agentId: null,
+            selectedModelByAgent: {},
+            selectedThinkingByModel: {},
+            customAgentCommand: '',
+            instructionsByOperation: {}
+          }
+        })
+      ).toMatchObject({ name: 'Plan the release', generatedFrom: [] })
+    }
+  })
+
+  it('keeps automatic generation for a model-only naming recipe', async () => {
+    expect(
+      await autoName('Plan the release', { name: 'Generated' }, false, {
+        sourceControlAi: {
+          enabled: true,
+          agentId: null,
+          selectedModelByAgent: {},
+          selectedThinkingByModel: {},
+          modelOverridesByOperation: {
+            conversationName: { selectedModelByAgent: { claude: 'haiku' } }
+          },
           customAgentCommand: '',
           instructionsByOperation: {}
         }
