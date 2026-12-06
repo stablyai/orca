@@ -150,7 +150,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'dsh',
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
-  }
+  },
+  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
+  'qoder-cn': null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

@@ -41,6 +41,17 @@ describe('runtime host mark state', () => {
     expect(wslMark(snapshot(), 'distro-stopped')).toBe('distro-stopped')
   })
 
+  it('shows a distro that stopped after Orca connected as stopped, not red', () => {
+    // Asked before (it connected), now disconnected: main's confirmed stop is no failure.
+    expect(runtimeHostMarkState('disconnected', false, { state: 'distro-stopped' })).toBe(
+      'distro-stopped'
+    )
+    // Lost contact without a confirmed stop stays red.
+    for (const state of ['unverifiable', 'failed', 'closed', undefined] as const) {
+      expect(runtimeHostMarkState('disconnected', false, { state })).toBe('disconnected')
+    }
+  })
+
   it('shows a spinner while the launch connect runs', () => {
     expect(wslMark(snapshot(), 'connecting')).toBe('connecting')
   })

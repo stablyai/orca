@@ -8792,9 +8792,6 @@
           "515baa0f5c": "화면 녹화"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "해당 창과 상호 작용할 때까지 터미널 벨 또는 에이전트 완료 이벤트 후에 창 수준 강조 표시를 유지합니다. 신호를 조정하는 동안 실험적입니다.",
-          "ec897e8d89": "터미널 강조 표시",
-          "88b7613afb": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다.",
           "ca2219fe5e": "오른쪽 하단에 고정된 작은 애니메이션 애완동물을 표시합니다. 캐릭터(Claudino, OpenCode, Gremlin)를 선택하거나 상태 표시줄 애완동물 메뉴에서 자신만의 PNG, APNG, GIF, WebP, JPG 또는 SVG를 업로드하세요. 이 설정을 비활성화하지 않고 동일한 메뉴에서 언제든지 숨길 수 있습니다.",
           "dd6f0a1d45": "애완동물",
           "0e89a574ae": "오른쪽 하단에 떠 있는 애니메이션 애완동물.",
@@ -10026,7 +10023,9 @@
           "d9c0df9673": "줄 높이",
           "bb4ac88514": "글꼴 두께",
           "5ae74b7796": "터미널 타이포그래피",
-          "a157b95a08": "글꼴 패밀리"
+          "a157b95a08": "글꼴 패밀리",
+          "a14a427ae4": "창 구분선의 두께입니다.",
+          "835aad4f9d": "구분선 두께"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "px",
@@ -10157,7 +10156,12 @@
           "2318e07c68": "테마 모드",
           "3d91303d0d": "라이트 테마",
           "44a006ab99": "어두운 테마",
-          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다."
+          "5e0c24b5c8": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
+          "cbe56a0f79": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
+          "match_dark_mode_description": "라이트 모드에서 다크 터미널 테마와 구분선 색상을 공유합니다.",
+          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다.",
+          "43afde3df7": "라이트 디바이더 색상",
+          "3a05b51211": "다크 디바이더 색상"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 마젠타색",
@@ -10921,17 +10925,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "실험적인",
-            "7b79081695": "읽지 않음",
-            "f10d307468": "완료",
-            "5f067ba0f9": "에이전트",
-            "7695fd30e9": "알림",
-            "8facf10138": "벨",
-            "edc49480a1": "창",
-            "268e99d957": "강조 표시",
-            "01567f19ca": "주목",
-            "9bb3bd5098": "터미널",
-            "11877246fc": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다.",
-            "9e4ddf776d": "터미널 강조 표시",
             "9af7a518db": "캐릭터",
             "791fefc0b0": "모서리",
             "65df471ab2": "애니메이션",
@@ -12029,7 +12022,15 @@
             "e4d3288a81": "라이트 테마",
             "3fdccf0277": "수직 패딩",
             "651c993c32": "글꼴 패밀리",
-            "64f6b4fdf6": "마우스를 따라 포커스 이동"
+            "64f6b4fdf6": "마우스를 따라 포커스 이동",
+            "781f49d942": "분할기",
+            "77d9f9cd55": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
+            "9c32726f47": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
+            "f637a7dee9": "두께",
+            "e58d4040d0": "창 구분선의 두께입니다.",
+            "9ae234eae2": "구분선 두께",
+            "88f3d1cec0": "다크 모드 구분선 색상",
+            "18a9f63aff": "라이트 모드 구분선 색상"
           },
           "windows": {
             "search": {
@@ -14204,7 +14205,6 @@
           "noOtherAccess": "다른 접근 권한 없음",
           "replacesShortcut": "{{value0}}({{value1}})이(가) {{value2}} 단축키를 대체합니다.",
           "updatesKeepApproval": "업데이트는 새 접근 권한이 있을 때만 다시 묻습니다",
-          "fullAccessUpdates": "업데이트가 묻지 않고 코드를 바꿀 수 있습니다",
           "editsFileTypes": "Orca에서 {{value0}} 파일을 열고 편집합니다. 연 파일을 읽을 수도 있습니다.",
           "replacesAction": "Orca의 {{value1}} 대신 {{value0}}이(가) 실행됩니다. 플러그인 페이지에서 되돌릴 수 있습니다.",
           "install": "설치 및 활성화",
@@ -16217,7 +16217,8 @@
           "16a9f0446a": "가져올 Ghostty 설정이 없습니다.",
           "ad19e5c916": "가져오는 중…",
           "906c4373fe": "설정",
-          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요"
+          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요",
+          "8ca01945f2": "구분선"
         },
         "use": {
           "onboarding": {
@@ -21827,10 +21828,13 @@
       "settings": "채팅 설정",
       "textAttachmentPreview": {
         "copiedContents": "내용을 복사했습니다",
-        "textAttachment": "텍스트 첨부 파일",
-        "byteSize": "{{size}}바이트",
         "copyContents": "내용 복사",
         "saveFile": "파일 저장",
+        "tooLargeToCopy": "너무 커서 복사할 수 없음",
+        "moreActions": "추가 작업",
+        "openInOrcaBrowser": "Orca 브라우저에서 열기",
+        "openInSystemBrowser": "시스템 브라우저에서 열기",
+        "openInEditor": "편집기에서 열기",
         "copyTooLarge": "이 파일은 너무 커서 복사할 수 없습니다. 대신 저장하세요.",
         "exportError": "첨부 파일을 내보낼 수 없습니다. 다시 시도하세요.",
         "unreadableReply": "첨부 파일 응답을 읽을 수 없습니다. 다시 시도하세요.",
@@ -22224,7 +22228,10 @@
         "gcloudProject": "프로젝트 {{project}}",
         "otherWaysMenu": "다른 로그인 방법…",
         "useGcloudLogin": "gcloud 로그인 사용",
-        "otherWaysLabel": "다른 로그인 방법"
+        "otherWaysLabel": "다른 로그인 방법",
+        "useGateway": "구성된 게이트웨이 사용",
+        "gatewayFound": "이 호스트의 Antigravity에 구성됨",
+        "askGateway": "대신 구성된 Antigravity 게이트웨이를 사용할까요?"
       },
       "pairedServerAsk": {
         "always": "{{server}}에서 오는 메시지 항상 허용",
@@ -25671,7 +25678,9 @@
       "openSwitcherAria": "Antigravity 세부 정보 및 계정 전환기 열기",
       "lastReadAgo": "마지막 확인 {{time}}",
       "notReadYet": "아직 확인되지 않음",
-      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다"
+      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다",
+      "gateway": "구성된 게이트웨이",
+      "gatewayOption": "구성된 Antigravity 게이트웨이"
     },
     "claude": {
       "added": "계정이 추가되었습니다. 다음에 시작하는 Claude에 사용하려면 이 계정을 선택하세요.",

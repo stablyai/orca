@@ -8983,9 +8983,6 @@
           "515baa0f5c": "Grabación de pantalla"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantiene visible un resaltado a nivel de panel después de una campana del terminal o eventos de finalización de agente hasta que interactúes con ese panel. Experimental mientras ajustamos la señal.",
-          "ec897e8d89": "Atención del terminal",
-          "88b7613afb": "Resaltado persistente del panel para campanas del terminal y eventos de finalización de agentes.",
           "ca2219fe5e": "Muestra una pequeña mascota animada fijada en la esquina inferior derecha. Elige un personaje (Claudino, OpenCode, Gremlin) o carga tu propio PNG, APNG, GIF, WebP, JPG o SVG desde el menú de mascota de la barra de estado. Ocúltala cuando quieras desde el mismo menú sin desactivar este ajuste.",
           "dd6f0a1d45": "Mascota",
           "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha.",
@@ -10219,7 +10216,9 @@
           "bb4ac88514": "Peso de fuente",
           "5ae74b7796": "Tipografía del terminal",
           "a157b95a08": "Familia de fuentes",
-          "kitty_import": "Importar desde Kitty"
+          "kitty_import": "Importar desde Kitty",
+          "a14a427ae4": "Grosor de la línea divisoria del panel.",
+          "835aad4f9d": "Grosor del divisor"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "px",
@@ -10350,7 +10349,12 @@
           "44a006ab99": "Tema oscuro",
           "deleted_imported_theme": "Se eliminó «{{value0}}»",
           "undo": "Deshacer",
-          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro."
+          "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
+          "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
+          "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro.",
+          "43afde3df7": "Color del divisor claro",
+          "3a05b51211": "Color del divisor oscuro"
         },
         "TerminalWindowSection": {
           "1705318506": "Color magenta ANSI",
@@ -11114,17 +11118,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "no leído",
-            "f10d307468": "finalización",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notificación",
-            "8facf10138": "campana",
-            "edc49480a1": "panel",
-            "268e99d957": "resaltado",
-            "01567f19ca": "atención",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Resaltado persistente del panel para eventos de timbre de terminal y finalización de agentes.",
-            "9e4ddf776d": "Atención de terminal",
             "9af7a518db": "personaje",
             "791fefc0b0": "esquina",
             "65df471ab2": "animado",
@@ -12222,7 +12215,15 @@
             "651c993c32": "Familia de fuentes",
             "64f6b4fdf6": "El foco sigue al mouse",
             "kitty_import": "Importar desde Kitty",
-            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf."
+            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf.",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla la línea divisoria entre paneles en modo claro.",
+            "9c32726f47": "Controla la línea divisoria entre paneles en modo oscuro.",
+            "f637a7dee9": "grosor",
+            "e58d4040d0": "Grosor de la línea divisoria del panel.",
+            "9ae234eae2": "Grosor del divisor",
+            "88f3d1cec0": "Color del divisor oscuro",
+            "18a9f63aff": "Color del divisor claro"
           },
           "windows": {
             "search": {
@@ -14395,7 +14396,6 @@
           "noOtherAccess": "Ningún otro acceso",
           "replacesShortcut": "{{value0}} ({{value1}}) reemplaza tu atajo para {{value2}}.",
           "updatesKeepApproval": "Las actualizaciones solo vuelven a preguntar por accesos nuevos",
-          "fullAccessUpdates": "Las actualizaciones pueden cambiar su código sin preguntar",
           "editsFileTypes": "Abre y edita archivos {{value0}} en Orca. Puede leer los archivos que abre.",
           "install": "Instalar y activar",
           "keepOff": "Mantener desactivado",
@@ -16463,7 +16463,8 @@
           "16a9f0446a": "No se encontraron configuraciones de Ghostty para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "ajustes",
-          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>"
+          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -22054,10 +22055,13 @@
       "settings": "Configuración del chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenido copiado",
-        "textAttachment": "Archivo de texto adjunto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar contenido",
         "saveFile": "Guardar archivo",
+        "tooLargeToCopy": "Demasiado grande para copiar",
+        "moreActions": "Más acciones",
+        "openInOrcaBrowser": "Abrir en el navegador Orca",
+        "openInSystemBrowser": "Abrir en el navegador del sistema",
+        "openInEditor": "Abrir en el editor",
         "copyTooLarge": "Este archivo es demasiado grande para copiarlo. Guárdalo en su lugar.",
         "exportError": "No se pudo exportar el archivo adjunto. Inténtalo de nuevo.",
         "unreadableReply": "No se pudo leer la respuesta del archivo adjunto. Inténtalo de nuevo.",
@@ -22454,7 +22458,10 @@
         "gcloudProject": "Proyecto {{project}}",
         "otherWaysMenu": "Otras formas de iniciar sesión…",
         "useGcloudLogin": "Usar tu inicio de sesión de gcloud",
-        "otherWaysLabel": "Otras formas de iniciar sesión"
+        "otherWaysLabel": "Otras formas de iniciar sesión",
+        "useGateway": "Usar la puerta de enlace configurada",
+        "gatewayFound": "Configurada para Antigravity en este host",
+        "askGateway": "¿Usar la puerta de enlace de Antigravity configurada en su lugar?"
       },
       "pairedServerAsk": {
         "always": "Permitir siempre {{server}}",
@@ -25390,7 +25397,9 @@
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
       "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
+      "gateway": "Puerta de enlace configurada",
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",

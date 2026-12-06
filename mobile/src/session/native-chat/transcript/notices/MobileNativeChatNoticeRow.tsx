@@ -4,6 +4,7 @@ import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
@@ -254,6 +255,8 @@ export function MobileNativeChatNoticeRow({
               to: look.to
             })
       )
+    case 'permission-next-message':
+      return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-switch':
       return faintAside(notice.text)
     case 'model-fallback':

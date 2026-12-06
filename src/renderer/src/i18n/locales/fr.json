@@ -9389,9 +9389,6 @@
           "515baa0f5c": "Enregistrement de l'écran"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Maintient un surlignage au niveau du volet après une sonnerie de terminal ou la fin d'un agent, jusqu'à ce que vous interagissiez avec ce volet. Expérimental pendant que nous ajustons le signal.",
-          "ec897e8d89": "Attention du terminal",
-          "88b7613afb": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
           "agentHibernation": {
             "copy": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez. La mise en veille des agents conserve les options de lancement pour les agents démarrés par Orca. Les agents démarrés manuellement peuvent reprendre avec vos valeurs par défaut Orca actuelles. Expérimental pendant que nous ajustons le modèle de sécurité.",
             "description": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez.",
@@ -10669,7 +10666,9 @@
           "d9c0df9673": "Hauteur de ligne",
           "bb4ac88514": "Graisse de la police",
           "5ae74b7796": "Typographie du terminal",
-          "a157b95a08": "Famille de polices"
+          "a157b95a08": "Famille de polices",
+          "a14a427ae4": "Épaisseur de la ligne de séparation des volets.",
+          "835aad4f9d": "Épaisseur du séparateur"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "À ajuster indépendamment de Graisse de la police. Certaines polices associent plusieurs valeurs à un même dessin ; baissez la graisse ou choisissez une autre police si le gras semble inchangé.",
@@ -10804,7 +10803,12 @@
           "2318e07c68": "Mode de thème",
           "3d91303d0d": "Thème clair",
           "44a006ab99": "Thème sombre",
-          "match_dark_mode_theme_description": "Partage le thème de terminal sombre en mode clair."
+          "5e0c24b5c8": "Contrôle la ligne de séparation entre volets en mode clair.",
+          "cbe56a0f79": "Contrôle la ligne de séparation entre volets en mode sombre.",
+          "match_dark_mode_description": "Partage le thème de terminal sombre et la couleur de séparateur en mode clair.",
+          "match_dark_mode_theme_description": "Partage le thème de terminal sombre en mode clair.",
+          "43afde3df7": "Couleur du séparateur en mode clair",
+          "3a05b51211": "Couleur du séparateur en mode sombre"
         },
         "TerminalWindowSection": {
           "1705318506": "Couleur ANSI magenta",
@@ -11568,17 +11572,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "expérimental",
-            "7b79081695": "non lu",
-            "f10d307468": "achèvement",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "cloche",
-            "edc49480a1": "volet",
-            "268e99d957": "surlignage",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
-            "9e4ddf776d": "Attention du terminal",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",
@@ -12672,7 +12665,15 @@
             "e4d3288a81": "Thème clair",
             "3fdccf0277": "Marge verticale",
             "651c993c32": "Famille de polices",
-            "64f6b4fdf6": "Le focus suit la souris"
+            "64f6b4fdf6": "Le focus suit la souris",
+            "781f49d942": "diviseur",
+            "77d9f9cd55": "Contrôle la ligne de séparation entre volets en mode clair.",
+            "9c32726f47": "Contrôle la ligne de séparation entre volets en mode sombre.",
+            "f637a7dee9": "épaisseur",
+            "e58d4040d0": "Épaisseur de la ligne de séparation des volets.",
+            "9ae234eae2": "Épaisseur du séparateur",
+            "88f3d1cec0": "Couleur du séparateur en mode sombre",
+            "18a9f63aff": "Couleur du séparateur en mode clair"
           },
           "windows": {
             "search": {
@@ -14801,7 +14802,6 @@
           "noOtherAccess": "Aucun autre accès",
           "replacesShortcut": "{{value0}} ({{value1}}) remplace votre raccourci pour {{value2}}.",
           "updatesKeepApproval": "Les mises à jour ne redemandent que pour un nouvel accès",
-          "fullAccessUpdates": "Les mises à jour peuvent modifier son code sans demander",
           "editsFileTypes": "Ouvre et modifie des fichiers {{value0}} dans Orca. Il peut lire les fichiers qu’il ouvre.",
           "replacesAction": "{{value0}} s'exécute à la place de {{value1}} d'Orca. Vous pouvez revenir en arrière depuis sa page de plugin.",
           "install": "Installer et activer",
@@ -16869,7 +16869,8 @@
           "16a9f0446a": "Aucun réglage Ghostty à importer",
           "ad19e5c916": "Importation…",
           "906c4373fe": "paramètres",
-          "moreTerminalOptions": "Plus d'options du terminal, dont la police, le curseur et la palette, dans <settings>Paramètres → Terminal</settings>"
+          "moreTerminalOptions": "Plus d'options du terminal, dont la police, le curseur et la palette, dans <settings>Paramètres → Terminal</settings>",
+          "8ca01945f2": "Séparateurs"
         },
         "use": {
           "onboarding": {
@@ -22456,10 +22457,13 @@
       "settings": "Paramètres du chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenu copié",
-        "textAttachment": "Pièce jointe texte",
-        "byteSize": "{{size}} octets",
         "copyContents": "Copier le contenu",
         "saveFile": "Enregistrer le fichier",
+        "tooLargeToCopy": "Trop volumineux pour être copié",
+        "moreActions": "Plus d’actions",
+        "openInOrcaBrowser": "Ouvrir dans le navigateur Orca",
+        "openInSystemBrowser": "Ouvrir dans le navigateur système",
+        "openInEditor": "Ouvrir dans l’éditeur",
         "copyTooLarge": "Ce fichier est trop volumineux pour être copié. Enregistrez-le plutôt.",
         "exportError": "Impossible d’exporter la pièce jointe. Réessayez.",
         "unreadableReply": "Réponse de la pièce jointe illisible. Réessayez.",
@@ -22856,7 +22860,10 @@
         "gcloudProject": "Projet {{project}}",
         "otherWaysMenu": "Autres modes de connexion…",
         "useGcloudLogin": "Utiliser votre connexion gcloud",
-        "otherWaysLabel": "Autres modes de connexion"
+        "otherWaysLabel": "Autres modes de connexion",
+        "useGateway": "Utiliser la passerelle configurée",
+        "gatewayFound": "Configurée pour Antigravity sur cet hôte",
+        "askGateway": "Utiliser la passerelle Antigravity configurée à la place ?"
       },
       "pairedServerAsk": {
         "always": "Toujours autoriser {{server}}",
@@ -26125,7 +26132,9 @@
       "openSwitcherAria": "Ouvrir les détails Antigravity et le sélecteur de compte",
       "lastReadAgo": "Dernière lecture {{time}}",
       "notReadYet": "Pas encore lu",
-      "notReadYetHint": "Se met à jour lorsque ce compte est actif"
+      "notReadYetHint": "Se met à jour lorsque ce compte est actif",
+      "gateway": "Passerelle configurée",
+      "gatewayOption": "Votre passerelle Antigravity configurée"
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
