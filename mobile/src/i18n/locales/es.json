@@ -436,7 +436,9 @@
     "message": {
       "copyMessage": "Copiar mensaje",
       "forkFromResponse": "Crear una rama desde esta respuesta",
-      "moreActions": "Más acciones"
+      "moreActions": "Más acciones",
+      "readAloud": "Leer en voz alta",
+      "stopReadingAloud": "Dejar de leer en voz alta"
     },
     "messageActionsSheet": {
       "clipboardRejected": "El portapapeles rechazó el texto.",
