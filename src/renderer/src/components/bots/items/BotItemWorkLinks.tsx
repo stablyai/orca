@@ -8,6 +8,7 @@ import {
   botItemWorkLinks
 } from '../../../../../shared/bots/bot-item-work-links'
 import { BotItemGitHubChip } from './BotItemGitHubChip'
+import { useBotItemOpenPrsFirst } from './use-bot-item-live-pr'
 
 export function BotItemWorkLinks({
   links,
@@ -17,7 +18,7 @@ export function BotItemWorkLinks({
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const rows = botItemWorkLinks(links)
+  const rows = useBotItemOpenPrsFirst(botItemWorkLinks(links), BOT_ITEM_WORK_LINKS_SHOWN)
   if (rows.length === 0) {
     return null
   }

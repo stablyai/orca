@@ -3,12 +3,14 @@
 // item page shows, each PR's workspace counts as a visible sidebar row, so the shared PR refresh
 // queue keeps it fresh at the sidebar's cadence and stops when the page closes.
 import { useEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
   BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
+import { isOpenBotItemPrRow } from '../../../../../shared/bots/bot-item-link-order'
 
 type PrRead = {
   title: string | null
@@ -59,10 +61,11 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
   return reads
 }
 
-export function useBotItemLivePr(row: BotItemGitHubRow): BotItemGitHubRow {
-  const read = useAppStore((state) =>
-    row.type === 'pr' ? (prReads(state.prCache).get(row.url.toLowerCase()) ?? null) : null
-  )
+function readOf(cache: AppState['prCache'], row: BotItemGitHubRow): PrRead | null {
+  return row.type === 'pr' ? (prReads(cache).get(row.url.toLowerCase()) ?? null) : null
+}
+
+function liveRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubRow {
   const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
   return newer
     ? {
@@ -73,6 +76,36 @@ export function useBotItemLivePr(row: BotItemGitHubRow): BotItemGitHubRow {
         checkedAt: read.at
       }
     : row
+}
+
+export function useBotItemLivePr(row: BotItemGitHubRow): BotItemGitHubRow {
+  const read = useAppStore((state) => readOf(state.prCache, row))
+  return liveRow(row, read)
+}
+
+const NONE_READ: readonly boolean[] = []
+
+/** The rows with PRs open or draft by the state their chips show first, so a card that shows only
+ *  `shown` of them never hides an open one behind a merged one. */
+export function useBotItemOpenPrsFirst(
+  rows: readonly BotItemGitHubRow[],
+  shown: number
+): readonly BotItemGitHubRow[] {
+  // Only a card that hides some reads the cache.
+  const open = useAppStore(
+    useShallow((state) =>
+      rows.length <= shown
+        ? NONE_READ
+        : rows.map((row) => isOpenBotItemPrRow(liveRow(row, readOf(state.prCache, row))))
+    )
+  )
+  return useMemo(() => {
+    if (open === NONE_READ) {
+      return rows
+    }
+    const openKeys = new Set(rows.filter((_, index) => open[index]).map((row) => row.key))
+    return rows.toSorted((a, b) => Number(openKeys.has(b.key)) - Number(openKeys.has(a.key)))
+  }, [rows, open])
 }
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */

@@ -1,7 +1,15 @@
 // An item's PRs and issues as the phone shows them where its question is read: a line of links under its
 // Needs you row's question and on its question card, and the refs in Activity's linked lines. Underlined
 // text, never a pill, so none reads as an answer. A tap opens the browser.
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  Text,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import {
   BOT_ITEM_WORK_LINKS_SHOWN,
@@ -14,6 +22,20 @@ import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { gitHubStateLine, gitHubStateWord, MobileBotItemGitHubIcon } from './MobileBotItemLinkRow'
 import { styles as activityStyles } from './mobile-bot-item-activity-styles'
+
+/** react-native-web leaves Enter on a link role to the browser, which clicks only a real anchor. */
+function webLinkKeys(open: () => void): Pick<PressableProps, 'onKeyDown'> | null {
+  return Platform.OS === 'web'
+    ? {
+        onKeyDown: (event) => {
+          if (event.nativeEvent.key === 'Enter') {
+            event.preventDefault()
+            open()
+          }
+        }
+      }
+    : null
+}
 
 export function MobileBotItemWorkLinks({
   links,
@@ -37,6 +59,7 @@ export function MobileBotItemWorkLinks({
           accessibilityRole="link"
           accessibilityLabel={[row.title, gitHubStateLine(row, t)].filter(Boolean).join(', ')}
           onPress={() => openExternalLink(row.url)}
+          {...webLinkKeys(() => void openExternalLink(row.url))}
           style={({ pressed }) => [styles.link, pressed && pressedStyle]}
         >
           <View style={styles.icon}>
@@ -92,6 +115,7 @@ export function MobileBotItemLinkedLine({
                 style={styles.link}
                 accessibilityRole="link"
                 onPress={() => openExternalLink(url)}
+                {...webLinkKeys(() => void openExternalLink(url))}
               >
                 {text}
               </Text>

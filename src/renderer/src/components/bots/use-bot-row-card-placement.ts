@@ -114,6 +114,8 @@ export function useBotRowCardPlacement() {
 
   return {
     nodes: { trigger: triggerNode, card: cardNode },
+    /** Drops the tracking of a pointer on its way from the row to the card. */
+    settle,
     root: { open, onOpenChange },
     trigger: {
       ref: useCallback((node: HTMLElement | null) => {

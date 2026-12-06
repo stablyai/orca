@@ -9,6 +9,7 @@ const CONTROLS = 'button:not(:disabled), a[href]'
 
 export function useBotRowCardKeyboard({
   nodes,
+  settle,
   root,
   trigger,
   content
@@ -90,11 +91,20 @@ export function useBotRowCardKeyboard({
         }
         toRow()
       },
-      onFocus: (event: React.FocusEvent): void => event.stopPropagation(),
-      onBlur: (event: React.FocusEvent): void => {
+      onFocus: (event: React.FocusEvent): void => {
         event.stopPropagation()
+        // A pointer still tracked on its way here would close the card under focus at its next stray move.
+        settle()
+      },
+      onBlur: (event: React.FocusEvent): void => {
         const to = event.relatedTarget
-        if (to && !inCard(to) && to !== nodes.trigger.current) {
+        // Within the card, back to the row, or only the window losing focus: still on this row.
+        if (inCard(to) || to === nodes.trigger.current || document.activeElement === event.target) {
+          event.stopPropagation()
+          return
+        }
+        // Focus left for elsewhere: the row's list hears it, as for a blur of the row itself.
+        if (to) {
           root.onOpenChange(false)
         }
       }
