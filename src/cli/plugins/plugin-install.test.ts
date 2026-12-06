@@ -266,13 +266,12 @@ describe('orca plugin install of a retained catalog record', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
     await installRetained(retainedCatalogInstall(true), true)
-    const parsed = JSON.parse(String(write.mock.calls[0]?.[0])) as {
-      result: { source: { kind: string; official: boolean; catalog: { id: string } | null } }
-    }
-    expect(parsed.result.source).toMatchObject({
-      kind: 'catalog',
-      official: true,
-      catalog: { id: 'catalog-id' }
+    const parsed: unknown = JSON.parse(String(write.mock.calls[0]?.[0]))
+    expect(parsed).toMatchObject({
+      ok: true,
+      result: {
+        source: { kind: 'catalog', official: true, catalog: { id: 'catalog-id' } }
+      }
     })
   })
 })
