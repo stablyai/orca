@@ -4,7 +4,6 @@ import {
   BotAvatarRead,
   BotAvatarUpload,
   BotChatReset,
-  BotDelete,
   BotRoster,
   BotSessionStart,
   BotSkillProjectsScan,
@@ -15,8 +14,6 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
-import { composioSetupHomes } from '../../../composio/composio-setup-homes'
-import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
@@ -24,8 +21,8 @@ import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
-import { forgetDeletedBotTools } from './bots-tools'
-import { composioBotsOf } from './bots-composio'
+import { BOT_DELETE_OFFER_METHOD } from './bots-delete-offer'
+import { BOT_DELETE_METHOD } from './bots-delete'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
@@ -36,8 +33,6 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { releaseDeletedBotLinks } from './bots-home-release'
-import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
@@ -46,7 +41,6 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bo
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
-import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -250,30 +244,8 @@ export const BOT_METHODS = [
         (await readSharedBotActivity(context.runtime, params.botId))
     })
   }),
-  defineMethod({
-    name: 'bots.delete',
-    ...notShared('workspace'),
-    params: BotDelete,
-    handler: async (params, { runtime }) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-      if (bot) {
-        // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
-        refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-        // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
-        await composioBotsOf(runtime).willDelete(bot.id)
-        await forgetDeletedBotTools(runtime, bot)
-      }
-      const deleted = await runtime.bots.delete(params)
-      if (bot) {
-        releaseDeletedBotLinks(runtime, bot)
-        await composioBotsOf(runtime).forget(bot.id)
-      }
-      await dropUnreadBotRequests(runtime, params.botId, 'deleted')
-      googleSetupRuns().forget(params.botId)
-      await composioSetupHomes().forget(params.botId)
-      return deleted
-    }
-  }),
+  BOT_DELETE_OFFER_METHOD,
+  BOT_DELETE_METHOD,
   ...BOT_KICKOFF_METHODS,
   defineMethod({
     name: 'bots.chat.reset',

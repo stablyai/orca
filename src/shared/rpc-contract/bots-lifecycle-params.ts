@@ -221,6 +221,25 @@ export const BotDelete = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
-    deleteFolder: OptionalBoolean
+    deleteFolder: OptionalBoolean,
+    /** The bot chat making the request, when a bot calls it; the host refuses a bot deleting itself. */
+    callerSessionId: z.string().min(1).optional(),
+    /** The owner's approval card. `bots.delete` refuses without it. */
+    deleteOfferId: z.string().min(1).optional(),
+    /** The impact fingerprint shown on that card; the host recomputes it before deleting. */
+    fingerprint: z.string().min(1).optional(),
+    /** The bot record revision the host checked; its serialized delete refuses a newer one. */
+    expectedUpdatedAt: z.number().int().nonnegative().optional()
+  })
+)
+
+/** `orca bot delete --offer`: ask the host to put an owner-approved delete card in this chat. */
+export const BotDeleteOfferRequest = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    /** Whether the card asks the owner to remove the home folder too. */
+    deleteHome: OptionalBoolean,
+    /** The bot chat that shows the card. */
+    callerSessionId: z.string().min(1).optional()
   })
 )

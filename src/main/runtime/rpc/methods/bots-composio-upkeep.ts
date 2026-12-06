@@ -1,8 +1,11 @@
 // Composio's events on the desktop that hosts webhooks: the events hook's router, the Reconnect card
 // for an expired sign-in, and the upkeep pass.
+import { drainDeletedBotTools, type BotToolCatalog } from '../../../bots/deleted-bot-tool-cleanup'
+import { botHomeFolder } from '../../../bots/bot-home'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { composioCallRouter, ComposioUpkeep } from '../../../composio/composio-upkeep'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 export function installComposioUpkeep(
@@ -19,6 +22,20 @@ export function installComposioUpkeep(
     const { instanceOf } = await import('./bots-composio')
     const { bots, events } = instanceOf(runtime)
     await bots.drainCleanup()
+    // Deleted bots whose sign-in cleanup failed after the delete, or was cut short by a crash.
+    const liveBots = runtime.bots.list()
+    const catalog: BotToolCatalog = {
+      hasBot: (botId) => liveBots.some((bot) => bot.id === botId),
+      holdsFolder: (folder) =>
+        liveBots.some(
+          (bot) =>
+            normalizeRuntimePathForComparison(botHomeFolder(bot)) ===
+            normalizeRuntimePathForComparison(folder)
+        )
+    }
+    await drainDeletedBotTools(catalog).catch((error: unknown) =>
+      console.warn('[bots] a deleted bot tool cleanup pass failed; trying again later', error)
+    )
     await events.reconcile(runtime.bots.list().map((bot) => bot.id))
   })
   upkeep.start()
