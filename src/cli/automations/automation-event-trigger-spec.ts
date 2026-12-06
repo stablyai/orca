@@ -25,6 +25,12 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isItemTrigger } from '../../shared/automation-item-triggers'
+import {
+  describeItemTrigger,
+  formatItemTrigger,
+  parseItemTrigger
+} from './automation-item-trigger-spec'
 
 const FILTER_KEYS = [
   'in',
@@ -107,6 +113,9 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   if (isGoogleTrigger(trigger)) {
     return formatGoogleTrigger(trigger)
   }
+  if (isItemTrigger(trigger)) {
+    return formatItemTrigger(trigger)
+  }
   return [
     `${trigger.source}.${trigger.event}`,
     ...(trigger.in?.length ? [`in=${trigger.in.join(',')}`] : []),
@@ -130,6 +139,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   }
   if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
+  }
+  if (head[3].startsWith('item.')) {
+    return parseItemTrigger(spec, head[3], entriesOf(spec, rest))
   }
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
@@ -227,6 +239,9 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   }
   if (isGoogleTrigger(trigger)) {
     return describeGoogleTrigger(trigger)
+  }
+  if (isItemTrigger(trigger)) {
+    return describeItemTrigger(trigger)
   }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [
