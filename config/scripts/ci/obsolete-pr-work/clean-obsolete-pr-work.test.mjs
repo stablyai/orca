@@ -17,9 +17,9 @@ import {
   closedPr,
   fakeCore,
   fakeGithub,
+  idOf,
   openPr,
   prRun,
-  repoUrl,
   sweep
 } from './obsolete-pr-work-fakes.mjs'
 
@@ -37,7 +37,8 @@ describe('prNumberFromCacheRef', () => {
 })
 
 describe('runDisposition', () => {
-  const dispose = (run, pr) => runDisposition(run, pr, { fullName: 'o/r', path: run.path })
+  const dispose = (run, pr) =>
+    runDisposition(run, pr, { repoId: REPO_ID, fullName: 'o/r', path: run.path })
 
   it('cancels only pull_request runs, whatever the PR state', () => {
     for (const event of ['push', 'schedule', 'merge_group', 'release', 'workflow_dispatch']) {
@@ -148,7 +149,11 @@ describe('scheduled sweep: runs', () => {
             { number: 9, base: { repo: { id: REPO_ID } } }
           ]
         }),
-        prRun(104, 8, { pull_requests: [{ number: 8, base: { repo: { url: repoUrl('x/r') } } }] }),
+        prRun(104, 8, {
+          pull_requests: [
+            { number: 8, base: { repo: { id: idOf('x/r') } }, head: { repo: { id: REPO_ID } } }
+          ]
+        }),
         prRun(105, 8, { path: '.github/workflows/ci-closed-pr-caches.yml' }),
         prRun(106, 8, { event: 'push' })
       ]
@@ -268,7 +273,10 @@ describe('same-repo pull_request fast path', () => {
     const { summary } = await sweep(fake, { prNumber: 7, closed: true })
     expect(fake.named('concurrencyGroup')).toHaveLength(TARGETS.length)
     expect(fake.named('getActionsCacheList')[0].params.ref).toBe('refs/pull/7/merge')
-    expect(fake.named('getWorkflowRun').map((call) => call.params.run_id)).toEqual([100, 101])
+    // Discovery, then a decision-time re-check right before each cancellation.
+    expect(fake.named('getWorkflowRun').map((call) => call.params.run_id)).toEqual([
+      100, 101, 100, 101
+    ])
     expect(fake.named('listWorkflowRunsForRepo')).toEqual([])
     expect(fake.named('pulls.get')).toHaveLength(3)
     expect(summary.cancelled).toEqual([100, 101])
@@ -403,6 +411,9 @@ describe('workflow wiring', () => {
   })
 
   it('targets workflows that exist and run on pull_request with the mapped concurrency group', () => {
+    // Event-time cancellation assumes each group belongs to exactly one target workflow and back.
+    expect(new Set(TARGETS.map(([file]) => file)).size).toBe(TARGETS.length)
+    expect(new Set(TARGETS.map(([, group]) => group(1234))).size).toBe(TARGETS.length)
     for (const [file, group] of TARGETS) {
       const path = join(projectDir, '.github/workflows', file)
       expect(existsSync(path), file).toBe(true)

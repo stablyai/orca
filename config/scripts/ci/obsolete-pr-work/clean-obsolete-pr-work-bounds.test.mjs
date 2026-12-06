@@ -10,6 +10,7 @@ import {
   fakeGithub,
   openPr,
   prRun,
+  repoRef,
   sweep
 } from './obsolete-pr-work-fakes.mjs'
 
@@ -123,10 +124,11 @@ describe('CI-C1-03: attempted calls count against caps', () => {
     expect(summary).toMatchObject({ deleted: [], deleteAttempts: 2, deferred: 1 })
   })
 
+  // Runs of two PRs, so the per-PR stop after a failed cancel does not mask the cap.
   it.each([409, 500])('a %i cancel still uses up the cancellation cap', async (status) => {
     const fake = fakeGithub({
-      prs: { 7: openPr(7) },
-      runs: [prRun(100, 7), prRun(101, 7, { status: 'queued' })],
+      prs: { 7: openPr(7), 8: openPr(8) },
+      runs: [prRun(100, 7), prRun(101, 8, { status: 'queued' })],
       failures: { cancelWorkflowRun: () => status }
     })
     const { summary } = await sweep(fake, { limits })
@@ -178,12 +180,12 @@ describe('CI-C1-04: malformed concurrency-group responses', () => {
 })
 
 describe('CI-C1-05: fork and closed-PR runs mapped through owner:branch', () => {
-  const FORK = { full_name: 'fork/r', owner: { login: 'fork' } }
+  const FORK = repoRef('fork/r')
   const forkRun = (id, overrides = {}) =>
     prRun(id, 20, { pull_requests: [], head_repository: FORK, head_branch: 'feat', ...overrides })
   const forkPr = (pr) => ({
     ...pr,
-    head: { ...pr.head, ref: 'feat', repo: { full_name: 'fork/r' } }
+    head: { ...pr.head, ref: 'feat', repo: { id: FORK.id, full_name: 'fork/r' } }
   })
   const run = (pr, heads = { 'fork:feat': [pr] }, runs = [forkRun(100)]) =>
     sweep(fakeGithub({ prs: { 20: pr }, heads, runs }))

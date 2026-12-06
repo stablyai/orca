@@ -3,16 +3,17 @@
 import { describe, expect, it } from 'vitest'
 import { runDisposition, splitWindow } from '../../../../.github/scripts/clean-obsolete-pr-work.mjs'
 import {
+  REPO_ID,
   cache,
   closedPr,
   fakeGithub,
+  idOf,
   openPr,
   prRun,
-  repoUrl,
   sweep
 } from './obsolete-pr-work-fakes.mjs'
 
-const context = { fullName: 'o/r', path: '.github/workflows/pr.yml' }
+const context = { repoId: REPO_ID, fullName: 'o/r', path: '.github/workflows/pr.yml' }
 
 describe('CI-C1-05: run ownership and PR lifetime', () => {
   it('keeps a run created before the PR opened', () => {
@@ -39,7 +40,11 @@ describe('CI-C1-05: run ownership and PR lifetime', () => {
   it('keeps runs whose repository, base or workflow does not match', () => {
     const pr = openPr(7)
     expect(
-      runDisposition(prRun(1, 7, { repository: { full_name: 'x/r' } }), pr, context)
+      runDisposition(
+        prRun(1, 7, { repository: { id: idOf('x/r'), full_name: 'x/r' } }),
+        pr,
+        context
+      )
     ).toBeNull()
     expect(runDisposition(prRun(1, 7, { repository: undefined }), pr, context)).toBeNull()
     expect(runDisposition(prRun(1, 7), openPr(7, { base: 'x/r' }), context)).toBeNull()
@@ -57,13 +62,13 @@ describe('CI-C1-05: run ownership and PR lifetime', () => {
     expect(summary.cancelled).toEqual([])
   })
 
+  const ids = (base, head) => ({ base: { repo: { id: base } }, head: { repo: { id: head } } })
   it.each([
-    ['another base repo', { base: { repo: { url: repoUrl('x/r') } } }],
-    [
-      'another head repo',
-      { base: { repo: { url: repoUrl('o/r') } }, head: { repo: { url: repoUrl('x/r') } } }
-    ],
-    ['a different PR than owner:branch', { number: 8, base: { repo: { url: repoUrl('o/r') } } }]
+    ['another base repo id', ids(idOf('x/r'), REPO_ID)],
+    ['another head repo id', ids(REPO_ID, idOf('x/r'))],
+    ['no base repo id', ids(undefined, REPO_ID)],
+    ['no head repo id', ids(REPO_ID, undefined)],
+    ['a different PR than owner:branch', { number: 8, ...ids(REPO_ID, REPO_ID) }]
   ])('keeps a run whose pull_requests link names %s', async (_label, link) => {
     const fake = fakeGithub({
       prs: { 7: openPr(7) },
@@ -77,7 +82,7 @@ describe('CI-C1-05: run ownership and PR lifetime', () => {
   it('keeps a run whose repository is another repo', async () => {
     const fake = fakeGithub({
       prs: { 7: openPr(7) },
-      runs: [prRun(100, 7, { repository: { full_name: 'x/r' } })]
+      runs: [prRun(100, 7, { repository: { id: idOf('x/r'), full_name: 'x/r' } })]
     })
     const { summary } = await sweep(fake)
     expect(summary.cancelled).toEqual([])
