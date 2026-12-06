@@ -1972,6 +1972,9 @@
     "browserUse": {
       "teamDisabled": "你的團隊已關閉代理程式使用瀏覽器的功能。"
     },
+    "keepAwake": {
+      "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
+    },
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。"
     },
@@ -2856,6 +2859,9 @@
             "creation": {
               "f3785eddc2": "新瀏覽器分頁"
             }
+          },
+          "availability": {
+            "desktopOnly": "僅可在桌面應用程式中使用。"
           }
         }
       },
@@ -4330,8 +4336,26 @@
           "participant": "參與者",
           "teamMember": "團隊成員"
         },
+        "statusMergedInto": "已合併至 {{base}}",
+        "statusChecksFailing_other": "{{count}} 項檢查失敗",
+        "statusNeedsLocalRepo": "需要本機存放庫",
+        "readyForReview": "標記為可供審查",
+        "mergeOptions": "合併選項",
+        "moreActions": "更多操作",
+        "markedReady": "PR 已標記為可供審查",
+        "markReadyFailed": "無法標記為可供審查",
+        "filesTab": "檔案",
+        "hideWhitespace": "隱藏空白",
+        "diffUnified": "行內",
+        "diffSplit": "並排",
+        "filesViewedShort": "已檢視 {{viewed}}/{{count}}",
+        "diffOptions": "差異選項",
+        "wrapLines": "自動換行",
         "eb722a5a8c": "全部展開",
-        "dd94111c18": "全部收合"
+        "dd94111c18": "全部收合",
+        "openFileOnGitHub": "在 GitHub 上開啟檔案",
+        "review": "審查",
+        "reviewOnGitHub": "在 GitHub 上審查"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移動",
@@ -6432,6 +6456,10 @@
             "active": "生效中",
             "inactive": "未生效",
             "ariaLabel": "{{title}}，{{status}}",
+            "tooltipOn": "保持電腦處於喚醒狀態：開啟",
+            "tooltipAutoActive": "保持電腦處於喚醒狀態：生效中",
+            "tooltipAutoIdle": "保持電腦處於喚醒狀態：閒置",
+            "tooltipOff": "保持電腦處於喚醒狀態：關閉",
             "onDescription": "讓這台電腦持續處於喚醒狀態",
             "autoDescription": "代理程式工作時防止電腦進入睡眠狀態",
             "offDescription": "允許正常的系統睡眠行為"
@@ -9490,6 +9518,16 @@
             "description": "設定相同的 Codex 聊天會共用同一個背景行程，而不是每個聊天各啟動一個。",
             "copy": "可減少記憶體用量，並加快新聊天的啟動速度。如果共用行程當機，其所有聊天都會重新連線。僅適用於變更此設定後在這台電腦上啟動的聊天；遠端主機和 WSL 主機仍是每個聊天各使用一個行程。",
             "toggleLabel": "切換共用 Codex 伺服器"
+          },
+          "activityCenter": {
+            "title": "活動中心",
+            "description": "應用程式導覽列上的統一收件匣，彙整需要你注意的代理程式和機器人。",
+            "copy": "在應用程式導覽列中新增「活動」收件匣，彙整等待你回應的代理程式、未讀的完成通知，以及機器人的要求。需要啟用應用程式導覽列。",
+            "toggleLabel": "切換活動中心",
+            "confirmAppRailTitle": "要為活動中心開啟應用程式導覽列嗎？",
+            "confirmAppRailDescription": "活動中心位於應用程式導覽列上。開啟活動中心也會一併開啟「應用程式導覽列」實驗性功能。",
+            "confirmAppRailCancel": "取消",
+            "confirmAppRailConfirm": "兩者都開啟"
           }
         },
         "FloatingWorkspacePane": {
@@ -11675,6 +11713,16 @@
               "description": "設定相同的 Codex 聊天會共用同一個背景行程，而不是每個聊天各啟動一個。",
               "codex": "codex",
               "memory": "記憶體"
+            },
+            "activityCenter": {
+              "title": "活動中心",
+              "description": "應用程式導覽列上的統一收件匣，彙整需要你注意的代理程式和機器人。",
+              "activity": "活動",
+              "activityCenter": "活動中心",
+              "inbox": "收件匣",
+              "notifications": "通知",
+              "agents": "代理程式",
+              "bots": "機器人"
             }
           }
         },
@@ -20289,7 +20337,8 @@
           "openAccountSettings": "開啟帳戶設定",
           "deleteManyDescription_other": "{{count}} 個成品將無法再透過其公開連結存取。",
           "deleteNamedFailed": "無法刪除「{{name}}」。",
-          "deleteBatchStopped_other": "無法刪除「{{name}}」。另有 {{count}} 個未刪除。"
+          "deleteBatchStopped_other": "無法刪除「{{name}}」。另有 {{count}} 個未刪除。",
+          "deleted_other": "已刪除 {{count}} 個成品"
         },
         "copySuccess": "成品連結已複製",
         "copyFailed": "無法複製成品連結",
@@ -22242,7 +22291,8 @@
         "unavailable": "此頁面沒有預覽。"
       },
       "workers": {
-        "stopUnconfirmed": "Orca 無法確認工作者已停止。"
+        "stopUnconfirmed": "Orca 無法確認工作者已停止。",
+        "stopHelperUnconfirmed": "Orca 無法確認 {{agent}} 的一個助手已停止。"
       },
       "connectorAsker": {
         "anApp": "某個應用程式",
@@ -25675,6 +25725,16 @@
       "save": "儲存",
       "unsupportedHost": "請更新 {{host}} 上的 Orca，才能在那裡變更此設定。"
     },
+    "lastSignedInTooltip": "上次登入：{{value0}}",
+    "search": {
+      "placeholder": "搜尋帳戶…",
+      "ariaLabel": "搜尋帳戶",
+      "noMatches": "沒有符合「{{value0}}」的帳戶",
+      "resultsStatus": "{{value1}} 個帳戶中的 {{value0}} 個",
+      "matchCount": "{{value0}} / {{value1}}",
+      "clear": "清除搜尋",
+      "clearButton": "清除"
+    },
     "order": {
       "handle": "調整 {{account}} 的順序",
       "moveDown": "向下移動",
@@ -28702,7 +28762,15 @@
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張圖片。請先送出目前保留的回答，或移除一些。",
         "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。",
         "heldTextLimit": "你的回答會作為一則留言送出，一則留言最多 {{max}} 個字元。請縮短某則回答後再試一次。",
-        "suggested": "建議"
+        "suggested": "建議",
+        "other": "其他…",
+        "yourAnswer": "你的回答…",
+        "otherLabel": "其他回答",
+        "otherToBox": "按 Shift+Enter 可在留言方塊中回答，以便附加檔案",
+        "sendOther": "傳送回答",
+        "answered": "已回答",
+        "answeredCount": "已回答 {{count}}/{{total}}",
+        "change": "變更"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
