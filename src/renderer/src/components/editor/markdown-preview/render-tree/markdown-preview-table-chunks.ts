@@ -33,7 +33,12 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
   if (head.tagName !== 'thead' || body.tagName !== 'tbody') {
     return [node]
   }
-  if ([node, body].some((section) => Object.keys(section.properties).some((key) => key !== 'id'))) {
+  // Source+Preview sync markers are not content; they must not stop an oversized table from splitting.
+  const isSplittableProperty = (key: string): boolean =>
+    key === 'id' || key === 'dataSyncLine' || key === 'dataSyncEndLine'
+  const hasOtherProperties = (section: Element): boolean =>
+    Object.keys(section.properties).some((key) => !isSplittableProperty(key))
+  if ([node, body].some(hasOtherProperties)) {
     return [node]
   }
   const headers = elements(head)

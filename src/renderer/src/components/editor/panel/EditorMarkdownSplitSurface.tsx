@@ -8,8 +8,13 @@ import {
 } from '../markdown-preview/split/markdown-split-scroll-sync'
 
 const MIN_PANE_FRACTION = 0.2
+const KEYBOARD_RESIZE_STEP = 0.05
 // Why: programmatic scrolls echo back as scroll events on the other pane; ignore them briefly.
 const ECHO_QUIET_MS = 120
+
+function clampSourceFraction(fraction: number): number {
+  return Math.min(1 - MIN_PANE_FRACTION, Math.max(MIN_PANE_FRACTION, fraction))
+}
 
 /** Source on the left, live preview on the right, scrolling together. */
 export function EditorMarkdownSplitSurface({
@@ -32,9 +37,9 @@ export function EditorMarkdownSplitSurface({
     if (!sourcePane || !previewPane) {
       return
     }
-    const disposables: monaco.IDisposable[] = []
-    let scrollListener: monaco.IDisposable | null = null
     let boundEditor: monaco.editor.IStandaloneCodeEditor | null = null
+    let scrollListener: monaco.IDisposable | null = null
+    let createListener: monaco.IDisposable | null = null
     let scroller: HTMLElement | null = null
     let detachScroller: (() => void) | null = null
 
@@ -52,7 +57,12 @@ export function EditorMarkdownSplitSurface({
       target.scrollTop = block?.top ?? 0
     }
 
-    const syncEditorToPreview = (editor: monaco.editor.IStandaloneCodeEditor, el: HTMLElement) => {
+    // Reads the editor bound right now, so a remounted Monaco keeps driving from the preview.
+    const syncEditorToPreview = (el: HTMLElement): void => {
+      const editor = boundEditor
+      if (!editor) {
+        return
+      }
       const line = pickSourceLineForScrollTop(readMarkdownSyncBlocks(el), el.scrollTop)
       if (line === null) {
         return
@@ -61,7 +71,7 @@ export function EditorMarkdownSplitSurface({
       editor.setScrollTop(editor.getTopForLineNumber(line))
     }
 
-    const bindScroller = (editor: monaco.editor.IStandaloneCodeEditor): void => {
+    const bindScroller = (): void => {
       const el = previewScroller()
       if (!el || el === scroller) {
         return
@@ -72,7 +82,7 @@ export function EditorMarkdownSplitSurface({
         if (performance.now() < quietUntil.current.preview) {
           return
         }
-        syncEditorToPreview(editor, el)
+        syncEditorToPreview(el)
       }
       el.addEventListener('scroll', onScroll, { passive: true })
       detachScroller = () => el.removeEventListener('scroll', onScroll)
@@ -89,7 +99,6 @@ export function EditorMarkdownSplitSurface({
         if (!event.scrollTopChanged || performance.now() < quietUntil.current.editor) {
           return
         }
-        bindScroller(editor)
         syncPreviewToEditor(editor)
       })
     }
@@ -97,22 +106,17 @@ export function EditorMarkdownSplitSurface({
     for (const editor of monaco.editor.getEditors()) {
       bindEditor(editor)
     }
-    disposables.push(monaco.editor.onDidCreateEditor(bindEditor))
-    // The preview mounts lazily, so look for its scroller whenever the pane's subtree changes.
-    const observer = new MutationObserver(() => {
-      if (boundEditor) {
-        bindScroller(boundEditor)
-      }
-    })
+    createListener = monaco.editor.onDidCreateEditor(bindEditor)
+    // The preview mounts lazily and may remount, so attach its scroller as soon as it exists.
+    bindScroller()
+    const observer = new MutationObserver(bindScroller)
     observer.observe(previewPane, { childList: true, subtree: true })
 
     return () => {
       observer.disconnect()
       detachScroller?.()
       scrollListener?.dispose()
-      for (const disposable of disposables) {
-        disposable.dispose()
-      }
+      createListener?.dispose()
     }
   }, [])
 
@@ -129,8 +133,7 @@ export function EditorMarkdownSplitSurface({
       if (rect.width <= 0) {
         return
       }
-      const next = (move.clientX - rect.left) / rect.width
-      setSourceFraction(Math.min(1 - MIN_PANE_FRACTION, Math.max(MIN_PANE_FRACTION, next)))
+      setSourceFraction(clampSourceFraction((move.clientX - rect.left) / rect.width))
     }
     const onUp = (): void => {
       handle.removeEventListener('pointermove', onMove)
@@ -140,6 +143,20 @@ export function EditorMarkdownSplitSurface({
     handle.addEventListener('pointermove', onMove)
     handle.addEventListener('pointerup', onUp)
     handle.addEventListener('pointercancel', onUp)
+  }, [])
+
+  const resizeWithKeyboard = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    const delta =
+      event.key === 'ArrowLeft'
+        ? -KEYBOARD_RESIZE_STEP
+        : event.key === 'ArrowRight'
+          ? KEYBOARD_RESIZE_STEP
+          : 0
+    if (delta === 0) {
+      return
+    }
+    event.preventDefault()
+    setSourceFraction((current) => clampSourceFraction(current + delta))
   }, [])
 
   return (
@@ -155,8 +172,13 @@ export function EditorMarkdownSplitSurface({
         role="separator"
         aria-orientation="vertical"
         aria-label={t('editor.markdownSplit.resize', 'Resize source and preview panes')}
-        className="w-1 shrink-0 cursor-col-resize bg-border/60 hover:bg-border"
+        aria-valuemin={Math.round(MIN_PANE_FRACTION * 100)}
+        aria-valuemax={Math.round((1 - MIN_PANE_FRACTION) * 100)}
+        aria-valuenow={Math.round(sourceFraction * 100)}
+        tabIndex={0}
+        className="w-1 shrink-0 cursor-col-resize bg-border/60 hover:bg-border focus-visible:bg-border focus-visible:outline-none"
         onPointerDown={startResize}
+        onKeyDown={resizeWithKeyboard}
       />
       <div ref={previewPaneRef} className="h-full min-h-0 min-w-0 flex-1">
         {preview}
