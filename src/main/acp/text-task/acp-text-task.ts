@@ -1,4 +1,5 @@
 import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
+import { PROMPT_SUGGESTION_TASK_INSTRUCTION } from '../../../shared/source-control/ai/generation/prompt-suggestion-generation'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -70,8 +71,10 @@ export class AcpTextTasks {
     parent: AbortSignal,
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
-    const { spec } = this.deps
-    const namingPrompt = conversationNameTaskPrompt(input.prompt)
+    const spec = this.deps.spec
+    const taskPrompt = input.prompt.trimEnd().endsWith(PROMPT_SUGGESTION_TASK_INSTRUCTION)
+      ? input.prompt
+      : conversationNameTaskPrompt(input.prompt)
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(
@@ -229,7 +232,7 @@ export class AcpTextTasks {
             envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
           },
           cwd,
-          prompt: namingPrompt,
+          prompt: taskPrompt,
           sessionId,
           signal: taskSignal,
           timeoutMs: Math.max(1, deadlineAt - Date.now())
@@ -264,7 +267,7 @@ export class AcpTextTasks {
       checkCurrent()
       const response = await waitForPromiseWithSignal(
         Promise.race([
-          server.prompt([{ type: 'text', text: namingPrompt }], { promptId, requestId: promptId }),
+          server.prompt([{ type: 'text', text: taskPrompt }], { promptId, requestId: promptId }),
           terminal.promise
         ]),
         taskSignal

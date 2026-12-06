@@ -100,6 +100,13 @@ INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
+const TEXT_TASK_REPAIR_WHERE = `sessions.message_count <= ${MAX_TEXT_TASK_REQUEST_MESSAGES} AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH '${TEXT_TASK_OPENING_MATCH.replaceAll("'", "''")}' AND messages.id = (
+      SELECT min(id) FROM messages AS first
+      WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
+    )
+  )`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
@@ -131,16 +138,9 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql('orca_journal_context_clear_files_version', '1 = 1', '*#orca-journal:*') +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
-  sessionFilesRepairSql(
-    'text_task_files_version',
-    `sessions.message_count <= ${MAX_TEXT_TASK_REQUEST_MESSAGES} AND sessions.id IN (
-    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
-    WHERE messages_fts MATCH '${TEXT_TASK_OPENING_MATCH.replaceAll("'", "''")}' AND messages.id = (
-      SELECT min(id) FROM messages AS first
-      WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
-    )
-  )`
-  )
+  sessionFilesRepairSql('text_task_files_version', TEXT_TASK_REPAIR_WHERE) +
+  // Reread indexed runs after adding PROMPT_SUGGESTION_PROMPT_OPENING to TEXT_TASK_PROMPT_OPENINGS.
+  sessionFilesRepairSql('prompt_suggestion_text_task_files_version', TEXT_TASK_REPAIR_WHERE)
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {

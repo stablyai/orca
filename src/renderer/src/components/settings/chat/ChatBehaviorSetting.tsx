@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -32,15 +34,21 @@ const STRUCTURED_CHAT_HOST: RuntimeClientTarget = { kind: 'local' }
 type ChatBehaviorSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   /** The host picked in Settings; host-run switches read and write it. */
   hostScope: SettingsHostScope
+  onPromptSuggestionDirtyChange?: (dirty: boolean) => void
+  promptSuggestionDirty?: boolean
   forceVisible?: boolean
 }
 
 export function ChatBehaviorSetting({
   settings,
   updateSettings,
+  writeSourceControlAiSettings,
   hostScope,
+  onPromptSuggestionDirtyChange,
+  promptSuggestionDirty = false,
   forceVisible = false
 }: ChatBehaviorSettingProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -268,15 +276,18 @@ export function ChatBehaviorSetting({
       <SearchableSetting
         {...entries.promptSuggestions}
         id={entries.promptSuggestions.targetSectionId}
-        forceVisible={forceVisible}
+        forceVisible={forceVisible || promptSuggestionDirty}
         className="max-w-none"
       >
-        <SettingsSwitchRow
-          label={entries.promptSuggestions.title}
+        <ChatPromptSuggestionsSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          writeSourceControlAiSettings={writeSourceControlAiSettings}
+          title={entries.promptSuggestions.title}
           description={entries.promptSuggestions.description}
-          checked={promptSuggestions}
-          ariaLabel={entries.promptSuggestions.title}
-          onChange={() => updateSettings({ nativeChatPromptSuggestions: !promptSuggestions })}
+          promptSuggestionsEnabled={promptSuggestions}
+          onDirtyChange={onPromptSuggestionDirtyChange}
+          forceVisible={promptSuggestionDirty}
         />
       </SearchableSetting>
       <SearchableSetting
