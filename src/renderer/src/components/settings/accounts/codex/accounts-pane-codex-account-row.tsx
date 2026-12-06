@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react'
+import { Loader2, LogIn } from 'lucide-react'
 import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -17,10 +17,10 @@ import {
 } from '../scope/accounts-pane-runtime'
 import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { Button } from '../../../ui/button'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
-import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderCodexAccountRow(
@@ -98,6 +98,19 @@ export function renderCodexAccountRow(
       })
     : undefined
 
+  const signInAgainLabel = t('accounts.codex.signInAgain', 'Sign in again')
+  const reauthenticate = (): Promise<void> =>
+    runCodexAccountAction(
+      `reauth:${account.id}`,
+      () =>
+        accountOwner.kind === 'environment'
+          ? signInCodexAccountOnHost(accountOwner, account.id)
+          : window.api.codexAccounts.reauthenticate({
+              accountId: account.id
+            }),
+      getProviderAccountRuntime(account)
+    )
+
   return (
     <AccountCard
       key={account.id}
@@ -155,25 +168,21 @@ export function renderCodexAccountRow(
       actions={
         <>
           {/* Keep maintenance actions lighter so account selection remains primary in dense lists. */}
-          <AccountRowActionButton
-            icon={<RefreshCw className="size-3.5" />}
-            label={t('auto.components.settings.AccountsPane.8a0f870153', 'Re-authenticate')}
-            onClick={(event) => {
-              event.stopPropagation()
-              void runCodexAccountAction(
-                `reauth:${account.id}`,
-                () =>
-                  accountOwner.kind === 'environment'
-                    ? signInCodexAccountOnHost(accountOwner, account.id)
-                    : window.api.codexAccounts.reauthenticate({
-                        accountId: account.id
-                      }),
-                getProviderAccountRuntime(account)
-              )
-            }}
-            disabled={isBusy}
-            pending={isReauthing}
-          />
+          {needsReauthentication ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={isBusy}
+              onClick={(event) => {
+                event.stopPropagation()
+                void reauthenticate()
+              }}
+            >
+              {isReauthing ? <Loader2 className="animate-spin" /> : <LogIn />}
+              {signInAgainLabel}
+            </Button>
+          ) : null}
           <AccountRowMoreMenu
             accountLabel={accountLabel}
             t={t}
@@ -182,6 +191,16 @@ export function renderCodexAccountRow(
               pending: isRenaming,
               onRename: () => setRenameTarget(renameTargetFor('codex', account, accountRuntimeView))
             }}
+            signInAgain={
+              needsReauthentication
+                ? undefined
+                : {
+                    label: signInAgainLabel,
+                    disabled: isBusy,
+                    pending: isReauthing,
+                    onSignInAgain: () => void reauthenticate()
+                  }
+            }
             pause={
               pauseControl
                 ? {

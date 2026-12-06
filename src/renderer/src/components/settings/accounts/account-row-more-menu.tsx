@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { Link, Loader2, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -15,6 +15,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 export function AccountRowMoreMenu({
   accountLabel,
   rename,
+  signInAgain,
+  copySignInLink,
   pause,
   remove,
   t = translate
@@ -24,6 +26,16 @@ export function AccountRowMoreMenu({
     disabled: boolean
     pending: boolean
     onRename: () => void
+  }
+  signInAgain?: {
+    label: string
+    disabled: boolean
+    pending?: boolean
+    onSignInAgain: () => void
+  }
+  copySignInLink?: {
+    disabled: boolean
+    onCopyLink: () => void
   }
   pause?: {
     paused: boolean
@@ -41,12 +53,14 @@ export function AccountRowMoreMenu({
   // Prevent Radix from restoring focus to the trigger after Rename focuses the inline field.
   const openingRenameRef = useRef(false)
 
-  if (!rename && !pause && !remove) {
+  if (!rename && !signInAgain && !copySignInLink && !pause && !remove) {
     return null
   }
 
   const allDisabled =
     (!rename || rename.disabled || rename.pending) &&
+    (!signInAgain || signInAgain.disabled || signInAgain.pending) &&
+    (!copySignInLink || copySignInLink.disabled) &&
     (!pause || pause.disabled) &&
     (!remove || remove.disabled)
 
@@ -106,6 +120,28 @@ export function AccountRowMoreMenu({
             {t('accounts.rename.action', 'Rename')}
           </DropdownMenuItem>
         ) : null}
+        {signInAgain ? (
+          <DropdownMenuItem
+            disabled={signInAgain.disabled || signInAgain.pending}
+            onSelect={signInAgain.onSignInAgain}
+          >
+            {signInAgain.pending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <LogIn className="size-3.5" />
+            )}
+            {signInAgain.label}
+          </DropdownMenuItem>
+        ) : null}
+        {copySignInLink ? (
+          <DropdownMenuItem
+            disabled={copySignInLink.disabled}
+            onSelect={copySignInLink.onCopyLink}
+          >
+            <Link className="size-3.5" />
+            {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
+          </DropdownMenuItem>
+        ) : null}
         {pause ? (
           <DropdownMenuItem disabled={pause.disabled} onSelect={pause.onToggle}>
             {pause.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
@@ -114,7 +150,9 @@ export function AccountRowMoreMenu({
               : t('accounts.pause.pause', 'Pause account from auto switching')}
           </DropdownMenuItem>
         ) : null}
-        {(rename || pause) && remove ? <DropdownMenuSeparator /> : null}
+        {(rename || signInAgain || copySignInLink || pause) && remove ? (
+          <DropdownMenuSeparator />
+        ) : null}
         {remove ? (
           <DropdownMenuItem
             variant="destructive"

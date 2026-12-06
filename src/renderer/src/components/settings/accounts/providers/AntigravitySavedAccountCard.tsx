@@ -1,6 +1,8 @@
+import { LogIn } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
@@ -46,7 +48,7 @@ export function AntigravitySavedAccountCard({
   note: string | null
   busy: boolean
   rename?: AntigravityAccountRename
-  signInAgain: React.ReactNode
+  signInAgain?: { disabled: boolean; onClick: () => void }
   savedAccountFallback: string
   t: Translate
   onSelect: () => void
@@ -60,14 +62,25 @@ export function AntigravitySavedAccountCard({
   const canRemove = !expired && !active
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
+  const signInAgainLabel = t('accounts.antigravity.signInAgain', 'Sign in again')
+  const menuSignInAgain = !expired && signInAgain
   const moreMenu =
-    rename || onTogglePause || canRemove ? (
+    rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
         accountLabel={title}
         t={t}
         rename={
           rename
             ? { disabled: busy, pending: renaming, onRename: () => rename.start(account) }
+            : undefined
+        }
+        signInAgain={
+          menuSignInAgain
+            ? {
+                label: signInAgainLabel,
+                disabled: busy || signInAgain.disabled,
+                onSignInAgain: signInAgain.onClick
+              }
             : undefined
         }
         pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
@@ -120,7 +133,21 @@ export function AntigravitySavedAccountCard({
       actions={
         (expired && signInAgain) || moreMenu ? (
           <>
-            {expired ? signInAgain : null}
+            {expired && signInAgain ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy || signInAgain.disabled}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  signInAgain.onClick()
+                }}
+              >
+                <LogIn />
+                {signInAgainLabel}
+              </Button>
+            ) : null}
             {moreMenu}
           </>
         ) : null

@@ -1,4 +1,4 @@
-import { AlertCircle, Eye, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { AlertCircle, Eye, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
@@ -65,13 +65,14 @@ export function AntigravityAgyAccountRows({
     t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
       date: new Date(at).toLocaleDateString(locale)
     })
-  const signInAgain = signIn ? (
+  const signInAgainButton = signIn ? (
     <Button
       size="xs"
       variant="outline"
       disabled={busy || signIn.signInDisabled}
       onClick={signIn.addAccount}
     >
+      <LogIn />
       {t('accounts.antigravity.signInAgain', 'Sign in again')}
     </Button>
   ) : null
@@ -286,7 +287,7 @@ export function AntigravityAgyAccountRows({
           expired ? (
             <>
               {identityKnown ? saveCurrent : null}
-              {signInAgain}
+              {signInAgainButton}
             </>
           ) : (
             saveCurrent
@@ -343,7 +344,9 @@ export function AntigravityAgyAccountRows({
               note={note}
               busy={busy}
               rename={rename}
-              signInAgain={signInAgain}
+              signInAgain={
+                signIn && { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
+              }
               savedAccountFallback={savedAccountFallback}
               t={t}
               onSelect={() => run('Select', account.id)}

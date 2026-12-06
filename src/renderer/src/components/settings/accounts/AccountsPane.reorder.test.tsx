@@ -478,3 +478,134 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
   expect(await screen.findByRole('menuitem', { name: RESUME_LABEL })).toBeTruthy()
   closeMenu()
 })
+
+it('shows Sign in again on the card only when needed and in the row menu otherwise', async () => {
+  const day = 1
+  const previousRateLimits = useAppStore.getState().rateLimits
+  useAppStore.setState({
+    settingsSearchQuery: 'accounts',
+    rateLimits: {
+      ...previousRateLimits,
+      codex: {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: day,
+        status: 'error',
+        error: 'Your access token could not be refreshed'
+      },
+      codexTarget: { runtime: 'host', wslDistro: null }
+    }
+  })
+  try {
+    vi.stubGlobal('api', {
+      claudeAccounts: {
+        list: async () => ({
+          accounts: [
+            {
+              id: 'claude-ok',
+              email: 'claude-ok@example.test',
+              authMethod: 'subscription-oauth',
+              managedAuthRuntime: 'host',
+              createdAt: day,
+              updatedAt: day,
+              lastAuthenticatedAt: day
+            },
+            {
+              id: 'claude-out',
+              email: 'claude-out@example.test',
+              authMethod: 'unknown',
+              managedAuthRuntime: 'host',
+              needsSignIn: true,
+              createdAt: day,
+              updatedAt: day,
+              lastAuthenticatedAt: day
+            }
+          ],
+          activeAccountId: 'claude-ok'
+        })
+      },
+      codexAccounts: {
+        getPendingLoginUrl: async () => null,
+        onPendingLoginUrlChanged: () => () => {},
+        list: async () => ({
+          accounts: [
+            {
+              id: 'codex-stale',
+              email: 'codex-stale@example.test',
+              managedHomeRuntime: 'host',
+              createdAt: day,
+              updatedAt: day,
+              lastAuthenticatedAt: day
+            },
+            {
+              id: 'codex-ok',
+              email: 'codex-ok@example.test',
+              managedHomeRuntime: 'host',
+              createdAt: day,
+              updatedAt: day,
+              lastAuthenticatedAt: day
+            }
+          ],
+          activeAccountId: 'codex-stale'
+        })
+      },
+      codexConfigSync: { status: async () => ({ state: 'idle' }) },
+      opencodeGoCredentials: { getStatus: async () => ({ configured: false }) },
+      minimaxCredentials: { getStatus: async () => ({ configured: false }) },
+      zcodePlanCredentials: { getStatus: async () => ({ configured: false }) },
+      deepseekCredentials: { getStatus: async () => ({ configured: false }) },
+      runtime: {
+        call: async ({ method }: { method: string }) => {
+          if (method === 'accounts.antigravityList') {
+            return {
+              ok: true,
+              result: {
+                accounts: [],
+                activeAccountId: null,
+                selectedAccountId: null,
+                currentAccount: null,
+                agyInstalled: false
+              }
+            }
+          }
+          return { ok: true, result: {} }
+        },
+        subscribe: async () => ({ unsubscribe: () => {} })
+      }
+    })
+
+    render(
+      <TooltipProvider>
+        <AccountsPane
+          settings={getDefaultSettings('/fixture')}
+          updateSettings={() => {}}
+          updateSettingsOrThrow={() => {}}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        />
+      </TooltipProvider>
+    )
+
+    await screen.findByText('claude-out@example.test')
+    await screen.findByText('codex-stale@example.test')
+    expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(2)
+
+    await openMoreMenu('claude-ok@example.test')
+    expect(screen.getByRole('menuitem', { name: 'Sign in again' })).toBeTruthy()
+    closeMenu()
+
+    await openMoreMenu('claude-out@example.test')
+    expect(screen.queryByRole('menuitem', { name: 'Sign in again' })).toBeNull()
+    closeMenu()
+
+    await openMoreMenu('codex-ok@example.test')
+    expect(screen.getByRole('menuitem', { name: 'Sign in again' })).toBeTruthy()
+    closeMenu()
+
+    await openMoreMenu('codex-stale@example.test')
+    expect(screen.queryByRole('menuitem', { name: 'Sign in again' })).toBeNull()
+    closeMenu()
+  } finally {
+    useAppStore.setState({ rateLimits: previousRateLimits })
+  }
+})

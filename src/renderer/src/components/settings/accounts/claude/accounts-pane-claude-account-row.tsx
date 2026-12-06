@@ -1,10 +1,11 @@
-import { RefreshCw } from 'lucide-react'
+import { Loader2, LogIn } from 'lucide-react'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
 import {
   getProviderAccountRuntime,
@@ -24,7 +25,6 @@ import {
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
-import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 
@@ -106,6 +106,25 @@ export function renderClaudeAccountRow(
       })
     : undefined
 
+  const signInAgainLabel = t('accounts.claude.signInAgain', 'Sign in again')
+  const offersSignInLink = canOfferClaudeSignInLink(accountRuntimeView.runtime)
+  const needsSignIn = account.needsSignIn === true
+  const signInAgainButton = (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      disabled={isBusy}
+      onClick={(event) => {
+        event.stopPropagation()
+        void reauthenticate(false)
+      }}
+    >
+      {isReauthing ? <Loader2 className="animate-spin" /> : <LogIn />}
+      {signInAgainLabel}
+    </Button>
+  )
+
   return (
     <AccountCard
       key={account.id}
@@ -160,37 +179,20 @@ export function renderClaudeAccountRow(
       selectDisabled={isBusy || account.needsSignIn}
       actions={
         <>
-          {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
-            <ButtonGroup>
-              <AccountRowActionButton
-                icon={<RefreshCw className="size-3.5" />}
-                label={t('accounts.claude.signInAgain', 'Sign in again')}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  void reauthenticate(false)
-                }}
-                disabled={isBusy}
-                pending={isReauthing}
-              />
-              <ClaudeSignInLinkMenu
-                variant="ghost-muted"
-                disabled={isRemoteAccountScope || isBusy}
-                onCopyLink={() => void reauthenticate(true)}
-                className="h-[26px] w-4"
-              />
-            </ButtonGroup>
-          ) : (
-            <AccountRowActionButton
-              icon={<RefreshCw className="size-3.5" />}
-              label={t('accounts.claude.signInAgain', 'Sign in again')}
-              onClick={(event) => {
-                event.stopPropagation()
-                void reauthenticate(false)
-              }}
-              disabled={isBusy}
-              pending={isReauthing}
-            />
-          )}
+          {needsSignIn ? (
+            offersSignInLink ? (
+              <ButtonGroup>
+                {signInAgainButton}
+                <ClaudeSignInLinkMenu
+                  variant="outline"
+                  disabled={isRemoteAccountScope || isBusy}
+                  onCopyLink={() => void reauthenticate(true)}
+                />
+              </ButtonGroup>
+            ) : (
+              signInAgainButton
+            )
+          ) : null}
           <AccountRowMoreMenu
             accountLabel={accountLabel}
             t={t}
@@ -200,6 +202,24 @@ export function renderClaudeAccountRow(
               onRename: () =>
                 setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))
             }}
+            signInAgain={
+              needsSignIn
+                ? undefined
+                : {
+                    label: signInAgainLabel,
+                    disabled: isBusy,
+                    pending: isReauthing,
+                    onSignInAgain: () => void reauthenticate(false)
+                  }
+            }
+            copySignInLink={
+              !needsSignIn && offersSignInLink
+                ? {
+                    disabled: isRemoteAccountScope || isBusy,
+                    onCopyLink: () => void reauthenticate(true)
+                  }
+                : undefined
+            }
             pause={
               pauseControl
                 ? {
