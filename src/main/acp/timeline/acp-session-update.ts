@@ -103,8 +103,14 @@ export function acpSessionUpdate(
     ]
   }
   if (context.dialect.structuredPlanTasks) {
-    if (update.sessionUpdate === 'plan_update' && update.plan.type === 'items') {
-      return planTasks(`acp-plan:${update.plan.planId}`, update.plan.entries)
+    if (update.sessionUpdate === 'plan_update') {
+      if (update.plan.type === 'items') {
+        return planTasks(`acp-plan:${update.plan.planId}`, update.plan.entries)
+      }
+      return [
+        ...planTasks(`acp-plan:${update.plan.planId}`, [], true),
+        { type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }
+      ]
     }
     if (update.sessionUpdate === 'plan_removed') {
       return planTasks(`acp-plan:${update.planId}`, [], true)

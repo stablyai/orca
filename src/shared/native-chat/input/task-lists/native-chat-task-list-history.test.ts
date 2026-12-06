@@ -33,3 +33,35 @@ it('compares interleaved plans with their own history across messages and within
     'First unscoped'
   ])
 })
+
+it('preserves pre-run predecessors when a work run starts with a non-task message', () => {
+  const preRun = steps('Prior A', 'A')
+  const read: NativeChatToolCallBlock = { type: 'tool-call', name: 'Read', input: { path: 'a.ts' } }
+  const memberUpdate = steps('Updated A', 'A')
+  const messages: NativeChatMessage[] = [[preRun], [read], [memberUpdate]].map((blocks, index) => ({
+    id: `m-${index}`,
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: index,
+    blocks
+  }))
+  const history = nativeChatTaskListPredecessors(messages)
+  const { rows } = buildNativeChatTaskListRows([read, memberUpdate], history.get('m-1'))
+  expect(rows.get(memberUpdate)?.previous?.tasks[0].content).toBe('Prior A')
+})
+
+it('keeps the first snapshot in a work run without a predecessor when no pre-run history exists', () => {
+  const first = steps('First A', 'A')
+  const second = steps('Second A', 'A')
+  const messages: NativeChatMessage[] = [[first], [second]].map((blocks, index) => ({
+    id: `m-${index}`,
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: index,
+    blocks
+  }))
+  const history = nativeChatTaskListPredecessors(messages)
+  const { rows } = buildNativeChatTaskListRows([first, second], history.get('m-0'))
+  expect(rows.get(first)?.previous).toBeUndefined()
+  expect(rows.get(second)?.previous?.tasks[0].content).toBe('First A')
+})
