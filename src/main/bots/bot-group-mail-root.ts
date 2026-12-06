@@ -18,10 +18,10 @@ export const rootOf = (message: {
   rootSequence: message.rootSequence ?? message.sequence
 })
 
-/** Mail that starts a request of its own: a change to the member's items, or a worker's report or
+/** Mail that starts a request of its own: a change to the member's items, a worker's report or
  *  another computer's reply that lands after the request it served was stopped, which the bot's own
- *  chat reads too. */
-export type OwnRequestMail = 'items' | 'reports'
+ *  chat reads too, or the same bot's request from one of its other chats. */
+export type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
 const ownRequestRoot = (
@@ -42,7 +42,7 @@ export function ownRequestMail(
   member: BotGroupMember
 ): OwnRequestMail | null {
   return (
-    (['items', 'reports'] as const).find(
+    (['items', 'reports', 'chat'] as const).find(
       (kind) => root.rootRequestId === `${kind}:${member.sessionId}`
     ) ?? null
   )
@@ -91,7 +91,8 @@ function operationRoot(
 
 /** The group request a mail to this member continues: a member's peer request, a reply to a
  *  cross-machine ask this member sent, a report from a worker one of this member's turns started,
- *  or a new request (a change to its items, or a late reply/report after Stop). */
+ *  or a new request (a change to its items, a late reply/report after Stop, or the same bot's
+ *  request from another of its chats). */
 export function mailRoot(
   groups: BotGroupRuntime,
   groupId: string,
@@ -102,13 +103,20 @@ export function mailRoot(
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
   const db = groups.runtime.getOrchestrationDb()
-  const request =
-    db.getBotRequest(mail.id) ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
+  const direct = db.getBotRequest(mail.id)
+  const request = direct ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
   if (request) {
     const parsed: unknown = JSON.parse(request.record)
-    const scope = BotGroupPeerScopeSchema.safeParse(
-      typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null
-    )
+    if (typeof parsed !== 'object' || parsed === null) {
+      return null
+    }
+    if (!('group' in parsed)) {
+      // Only the same bot's other chats send here unscoped; a reply on its thread is not that request.
+      return direct && 'fromBotId' in parsed && parsed.fromBotId === member.botId
+        ? ownRequest(groups, groupId, member, mail.id, 'chat')
+        : null
+    }
+    const scope = BotGroupPeerScopeSchema.safeParse(parsed.group)
     return scope.success ? scope.data : null
   }
   // Replies to cross-machine peer asks (and unpair notices on their threads) follow the turn that asked.

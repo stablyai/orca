@@ -9,6 +9,7 @@ import {
   DOCS_CHAT,
   journals,
   memoryBotItemsRemote,
+  RANGER_CHAT,
   sessionsOf,
   setupBotMail
 } from './bot-recipient.test-fixture'
@@ -20,11 +21,26 @@ const RANGER_A2 = 'bot-group-member-ranger-a2'
 const DOCS_A1 = 'bot-group-member-docs-a1'
 
 const peerScope = vi.hoisted(() => vi.fn())
+// Each member session's seat; none for a session outside every room.
+const seats = vi.hoisted((): Record<string, string> => ({}))
+// Runs after each seat lookup, so a test can take the seat away mid-send.
+const afterSeatRead = vi.hoisted(() => ({ run: (): void => {} }))
 vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
     ...actual,
-    runtimeBotGroups: () => ({ peerScope, assertPeerScope: () => {}, noteMailed: () => {} })
+    runtimeBotGroups: () => ({
+      peerScope,
+      assertPeerScope: () => {},
+      noteMailed: () => {},
+      store: {
+        memberOf: (sessionId: string) => {
+          const botId = seats[sessionId]
+          afterSeatRead.run()
+          return botId ? { member: { botId, sessionId } } : null
+        }
+      }
+    })
   }
 })
 // Every item's chat still takes mail.
@@ -160,5 +176,64 @@ describe("a group member's request names a chat", () => {
     expect(comment).toHaveBeenCalledWith(uid, 'Use the new install path.', writer.actor, [])
     expect(comment.mock.results[0]).toMatchObject({ type: 'return' })
     expect(messages()).toEqual([{ to_handle: `orca_session_id:${DOCS_A1}` }])
+  })
+})
+
+// #46205: a bot speaks in its own room seat from its other chats; no one else reaches that seat.
+describe('mail to a room member from outside the room', () => {
+  const harness = createOrchestrationRpcHarness()
+  const fixtureSessions = { ranger: sessionsOf.ranger! }
+  let mail: ReturnType<typeof setupBotMail>
+
+  beforeEach(() => {
+    mail = setupBotMail(harness)
+    sessionsOf.ranger = [...fixtureSessions.ranger, RANGER_A1]
+    seats[RANGER_A1] = 'ranger'
+    peerScope.mockClear()
+  })
+  afterEach(() => {
+    Object.assign(sessionsOf, fixtureSessions)
+    delete seats[RANGER_A1]
+    afterSeatRead.run = () => {}
+    vi.restoreAllMocks()
+    harness.cleanup()
+  })
+
+  const toSeat = (from: string) =>
+    mail.send(from, { type: 'handoff', body: 'b', to: 'bot:Ranger', chat: RANGER_A1 })
+  const requests = () => mail.db.db.prepare('SELECT record FROM bot_requests').all()
+
+  it("is delivered from the same bot's Home Chat as that bot's own request", async () => {
+    await toSeat(RANGER_CHAT)
+    expect(requests()).toEqual([
+      { record: expect.stringContaining('"fromBotId":"ranger","fromBotName":"Ranger"') }
+    ])
+    expect(requests()).toEqual([{ record: expect.not.stringContaining('"group":') }])
+    expect(peerScope).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["another bot's chat", DOCS_CHAT, /accept peer requests only from current members/],
+    ['a session of no bot', 'not-a-bot-session', /accept peer requests only from current members/]
+  ])('is refused from %s, storing nothing', async (_, from, refusal) => {
+    await expect(toSeat(from)).rejects.toThrow(refusal)
+    expect(requests()).toEqual([])
+    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+  })
+
+  it('is refused when the bot leaves the room while the send is being admitted', async () => {
+    afterSeatRead.run = () => delete seats[RANGER_A1]
+    await expect(toSeat(RANGER_CHAT)).rejects.toThrow(
+      'This bot is no longer a member of the group.'
+    )
+    expect(requests()).toEqual([])
+  })
+
+  it('is refused once the bot has left the room', async () => {
+    delete seats[RANGER_A1]
+    await expect(toSeat(RANGER_CHAT)).rejects.toThrow(
+      'This bot is no longer a member of the group.'
+    )
+    expect(requests()).toEqual([])
   })
 })
