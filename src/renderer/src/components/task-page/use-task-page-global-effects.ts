@@ -64,6 +64,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     ) {
       return
     }
+    let fieldEscape: KeyboardEvent | null = null
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') {
         return
@@ -91,15 +92,30 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
 
       // Esc first blurs input; leave the page only when focus is outside one.
       if (isTextEntryTarget(target)) {
-        event.preventDefault()
-        target.blur()
+        // Why: blurring here in capture would commit an edit before the field can cancel it.
+        fieldEscape = event
         return
       }
       event.preventDefault()
       closeTaskPage()
     }
+    const blurUnhandledField = (event: KeyboardEvent): void => {
+      if (event !== fieldEscape) {
+        return
+      }
+      fieldEscape = null
+      if (!event.defaultPrevented && !event.isComposing && event.target instanceof HTMLElement) {
+        event.preventDefault()
+        event.target.blur()
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    // Why: document runs after React fields and before window owners that skip a handled Escape.
+    document.addEventListener('keydown', blurUnhandledField)
+    return () => {
+      removeAppKeyListener('keydown', onKeyDown)
+      document.removeEventListener('keydown', blurUnhandledField)
+    }
   }, [
     activeModal,
     closeTaskDetailPage,

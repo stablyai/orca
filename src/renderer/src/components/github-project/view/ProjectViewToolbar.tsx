@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -194,7 +195,9 @@ function ProjectSearchInput({
             event.preventDefault()
             apply(value)
           } else if (event.key === 'Escape') {
-            setValue(applied)
+            event.preventDefault()
+            // Why: blur() runs onBlur at once; without the flush it saves the edit.
+            flushSync(() => setValue(applied))
             event.currentTarget.blur()
           }
         }}

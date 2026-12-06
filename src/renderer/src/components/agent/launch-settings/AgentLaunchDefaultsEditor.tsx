@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
@@ -55,7 +56,12 @@ export function AgentCommandOverrideInput({
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
-              setCmdDraft(draftSeed)
+              event.preventDefault()
+              // Why: blur() runs onBlur at once; without the flush it saves the edit.
+              // A pending save has no edit to cancel, and draftSeed is still the old command.
+              if (!pending) {
+                flushSync(() => setCmdDraft(draftSeed))
+              }
               event.currentTarget.blur()
             }
           }}
