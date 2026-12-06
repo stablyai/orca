@@ -45,11 +45,12 @@ can run. If you handle `submit` there, call `preventDefault()` in that handler. 
 `form-action 'none'` policy blocks form navigation.
 
 For an action that works on both backends, use a `type="button"` and handle its click and
-`keydown` on the relevant inputs. Handle Enter only when `event.isComposing` is false so the
-input method editor can confirm a candidate without invoking the action. For an Enter you handle,
-call `event.preventDefault()` before invoking the shared action to stop implicit submission and
-native validation. Read and validate the fields in the shared action before sending them
-through the Orca bridge.
+`keydown` on the relevant inputs. For Enter, return early when
+`event.isComposing || event.keyCode === 229` so the input method editor can confirm a candidate.
+The deprecated `keyCode` check covers older Safari versions that can report `isComposing` as false
+on the confirmation keydown. For an Enter you handle, call `event.preventDefault()` before
+invoking the shared action to stop implicit submission and native validation. Read and validate
+the fields in the shared action before sending them through the Orca bridge.
 
 ## Live agent status in a panel
 

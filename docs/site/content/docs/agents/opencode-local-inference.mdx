@@ -25,11 +25,11 @@ If the server requires authentication, export `LOCAL_INFERENCE_API_KEY` in the s
 curl -fsS -H "Authorization: Bearer ${LOCAL_INFERENCE_API_KEY}" http://127.0.0.1:8000/v1/models
 ```
 
-Use the model ID returned by `/v1/models`. In an SSH or paired-server workspace, `127.0.0.1` refers to the execution host. Run the server on that host or use an authenticated connection or private tunnel to reach it. Keep an unauthenticated server on loopback.
+Use the API ID of the model you started the server with. Some servers, including `mlx_lm.server`, also list other cached models in `/v1/models`. In an SSH or paired-server workspace, `127.0.0.1` refers to the execution host. Run the server on that host or use an authenticated connection or private tunnel to reach it. Keep an unauthenticated server on loopback.
 
 ## Configure OpenCode and start it in Orca
 
-On the execution host, add a custom provider to `opencode.json` in the workspace root. To share the provider across projects for that user, use `~/.config/opencode/opencode.json` instead. This example uses the OpenCode 1.x format. Replace `model-id-from-server` in both places with the exact ID returned by your server. Replace the example limits with the context window and maximum output tokens supported by your model and server:
+On the execution host, add a custom provider to `opencode.json` in the workspace root. To share the provider across projects for that user, use `~/.config/opencode/opencode.json` instead. This example uses the OpenCode 1.x format. Replace `model-id-from-server` in both places with the exact API ID of the model you started. Replace the example limits with the context window and maximum output tokens supported by your model and server:
 
 ```json
 {
@@ -51,6 +51,31 @@ On the execution host, add a custom provider to `opencode.json` in the workspace
 }
 ```
 
+Leave room in the server's context window for OpenCode's system prompt, tool definitions, workspace instructions, and the response. A short user prompt can still produce a large first request. Set OpenCode's limits to match the server and model. If the first turn exceeds the context limit, increase the server's supported context size or choose a model with a larger window. Increasing `limit.context` alone does not raise the server limit.
+
 For OpenCode versions that use `providers`, follow the current [OpenCode local-model configuration](https://opencode.ai/docs/models/#compatible). For a server that requires a key, add `"apiKey": "{env:LOCAL_INFERENCE_API_KEY}"` beside `baseURL` in `options` for the `provider` format shown above, or in `settings` for the `providers` format. For a picker launch, make the variable available to Orca’s launch environment, or to the agent launch environment on the remote execution host. A variable exported only in an existing workspace terminal is available to `opencode` started from that terminal. Use that terminal launch if Orca does not already have the variable. Keep the key out of Orca’s saved Agent environment values, which can be visible in the agent row.
 
-For a server without a key, or when the launch environment supplies it, choose **OpenCode** from the agent picker in the workspace. In either launch path, use `/models` to confirm that the local provider is available. If OpenCode cannot connect, run the `/v1/models` check from a terminal in that same workspace. For agent tasks, choose a model and server configuration that support tool calls. A successful chat response alone does not establish that the agent can use tools.
+For a server without a key, or when the launch environment supplies it, choose **OpenCode** from the agent picker in the workspace. In either launch path, use `/models` to confirm that the local provider is available. If OpenCode cannot connect, run the `/v1/models` check from a terminal in that same workspace.
+
+## Check tool calling
+
+Before relying on the agent to edit files or run commands, send one small tool request directly to the server. Replace `model-id-from-server` with the same API ID, and add the bearer header from the model-listing example if the server requires authentication.
+
+```bash
+curl -fsS http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "model": "model-id-from-server",
+    "messages": [{ "role": "user", "content": "Call the ping tool now." }],
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "ping",
+        "description": "Check that the server returns a tool call",
+        "parameters": { "type": "object", "properties": {} }
+      }
+    }]
+  }'
+```
+
+Look for a `ping` entry in `choices[0].message.tool_calls`. If the call appears only as text in `message.content`, OpenCode cannot execute it as a tool call. Use a model that supports tool calling and configure the server to return structured calls.
