@@ -28615,7 +28615,7 @@
       "otherAccount": "Otra cuenta",
       "otherAccountEmail": "Pertenece a {{email}}. Vuelve a esa cuenta para usarlo.",
       "otherAccountFallback": "Pertenece a otra cuenta de Orca. Vuelve a esa cuenta para usarlo.",
-      "switchSaveFailed": "No se pudo guardar qué cuenta es propietaria de los conectores de este agente, así que se detuvo el cambio. Inténtalo de nuevo."
+      "switchSaveFailed": "No se pudo guardar qué cuenta es propietaria de los conectores de tus agentes, así que se detuvo el cambio. Inténtalo de nuevo."
     },
     "files": {
       "tab": "Archivos"

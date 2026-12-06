@@ -27666,7 +27666,7 @@
       "otherAccount": "其他帳戶",
       "otherAccountEmail": "屬於 {{email}}。切回該帳戶以使用。",
       "otherAccountFallback": "屬於另一個 Orca 帳戶。切回該帳戶以使用。",
-      "switchSaveFailed": "無法儲存此代理連接器的所屬帳戶，因此已停止切換。請重試。"
+      "switchSaveFailed": "無法儲存您代理連接器的所屬帳戶，因此已停止切換。請重試。"
     },
     "files": {
       "tab": "檔案"

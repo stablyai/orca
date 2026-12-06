@@ -27816,7 +27816,7 @@
       "otherAccount": "別のアカウント",
       "otherAccountEmail": "{{email}} のものです。使うにはアカウントを戻してください。",
       "otherAccountFallback": "別の Orca アカウントのものです。使うにはアカウントを戻してください。",
-      "switchSaveFailed": "この Agent のコネクタを所有するアカウントを保存できなかったため、切り替えを中止しました。もう一度お試しください。"
+      "switchSaveFailed": "お使いの Agent のコネクタを所有するアカウントを保存できなかったため、切り替えを中止しました。もう一度お試しください。"
     },
     "files": {
       "tab": "ファイル"

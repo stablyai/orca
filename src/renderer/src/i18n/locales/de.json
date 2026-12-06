@@ -28005,7 +28005,7 @@
       "otherAccount": "Anderes Konto",
       "otherAccountEmail": "Gehört zu {{email}}. Zum Verwenden zurückwechseln.",
       "otherAccountFallback": "Gehört zu einem anderen Orca-Konto. Zum Verwenden zurückwechseln.",
-      "switchSaveFailed": "Es konnte nicht gespeichert werden, zu welchem Konto die Konnektoren dieses Agents gehören, daher wurde der Wechsel gestoppt. Versuche es erneut."
+      "switchSaveFailed": "Es konnte nicht gespeichert werden, zu welchem Konto die Konnektoren deiner Agents gehören, daher wurde der Wechsel gestoppt. Versuche es erneut."
     },
     "files": {
       "tab": "Dateien"

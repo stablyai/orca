@@ -27952,7 +27952,7 @@
       "otherAccount": "Diğer hesap",
       "otherAccountEmail": "{{email}} hesabına ait. Kullanmak için geri geçin.",
       "otherAccountFallback": "Başka bir Orca hesabına ait. Kullanmak için geri geçin.",
-      "switchSaveFailed": "Bu ajanın bağlayıcılarının hangi hesaba ait olduğu kaydedilemedi, bu yüzden hesap değişikliği durduruldu. Tekrar deneyin."
+      "switchSaveFailed": "Ajanlarınızın bağlayıcılarının hangi hesaba ait olduğu kaydedilemedi, bu yüzden hesap değişikliği durduruldu. Tekrar deneyin."
     },
     "files": {
       "tab": "Dosyalar"

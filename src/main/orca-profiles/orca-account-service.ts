@@ -129,7 +129,7 @@ export class OrcaAccountService {
             throw new Error(
               translate(
                 'bots.connectors.switchSaveFailed',
-                "Couldn't save which account owns this agent's connectors, so the switch was stopped. Try again."
+                "Couldn't save which account owns your agents' connectors, so the switch was stopped. Try again."
               )
             )
           }

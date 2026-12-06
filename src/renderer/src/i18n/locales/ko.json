@@ -28110,7 +28110,7 @@
       "otherAccount": "다른 계정",
       "otherAccountEmail": "{{email}} 계정에 속합니다. 사용하려면 다시 전환하세요.",
       "otherAccountFallback": "다른 Orca 계정에 속합니다. 사용하려면 다시 전환하세요.",
-      "switchSaveFailed": "이 에이전트의 커넥터를 소유한 계정을 저장할 수 없어 계정 전환이 중단되었습니다. 다시 시도하세요."
+      "switchSaveFailed": "에이전트들의 커넥터를 소유한 계정을 저장할 수 없어 계정 전환이 중단되었습니다. 다시 시도하세요."
     },
     "files": {
       "tab": "파일"

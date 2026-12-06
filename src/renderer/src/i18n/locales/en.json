@@ -29331,7 +29331,7 @@
       "otherAccount": "Other account",
       "otherAccountEmail": "Belongs to {{email}}. Switch back to use.",
       "otherAccountFallback": "Belongs to another Orca account. Switch back to use.",
-      "switchSaveFailed": "Couldn't save which account owns this agent's connectors, so the switch was stopped. Try again."
+      "switchSaveFailed": "Couldn't save which account owns your agents' connectors, so the switch was stopped. Try again."
     },
     "files": {
       "tab": "Files"
