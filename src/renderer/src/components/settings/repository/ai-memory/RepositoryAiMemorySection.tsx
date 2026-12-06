@@ -9,6 +9,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AiMemoryBootstrapSnapshot } from '../../../../../../shared/ai-memory/ai-memory-types'
 import {
   getAiMemoryBootstrapSnapshot,
+  setPendingAiMemoryHostTarget,
   unlinkAiMemoryRepo
 } from '@/runtime/ai-memory/ai-memory-client'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -154,7 +155,15 @@ export function RepositoryAiMemorySection({
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {link ? (
-                  <Button type="button" size="sm" variant="ghost" onClick={openAiMemoryPage}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setPendingAiMemoryHostTarget(target)
+                      openAiMemoryPage()
+                    }}
+                  >
                     <Brain className="mr-1.5 size-3.5" />
                     {t('settings.repoAiMemory.view', 'View')}
                   </Button>

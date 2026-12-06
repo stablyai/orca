@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getAiMemoryStatus } from '@/runtime/ai-memory/ai-memory-client'
+import {
+  getAiMemoryStatus,
+  isAiMemoryUnsupportedOnHostError
+} from '@/runtime/ai-memory/ai-memory-client'
 import { useAppStore } from '@/store'
 import { getPortsPanelOwnerKey, portsPanelHostForOwnerKey } from '../ports/ports-panel-host'
 
@@ -57,11 +60,23 @@ export function useRightSidebarAiMemoryAvailable(
 
   useEffect(() => {
     const onInvalidate = (): void => setRevision((prev) => prev + 1)
+    const onWindowFocus = (): void => {
+      if (!enabled || !targetKey) {
+        return
+      }
+      const cached = availabilityCache.get(targetKey)
+      if (!cached || !cached.available || Date.now() - cached.checkedAt >= CACHE_TTL_MS) {
+        availabilityCache.delete(targetKey)
+        setRevision((prev) => prev + 1)
+      }
+    }
     listeners.add(onInvalidate)
+    window.addEventListener('focus', onWindowFocus)
     return () => {
       listeners.delete(onInvalidate)
+      window.removeEventListener('focus', onWindowFocus)
     }
-  }, [])
+  }, [enabled, targetKey])
 
   useEffect(() => {
     if (!enabled || !target || !targetKey) {
@@ -84,12 +99,13 @@ export function useRightSidebarAiMemoryAvailable(
         availabilityCache.set(targetKey, { available: nextAvailable, checkedAt: Date.now() })
         setAvailable(nextAvailable)
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) {
           return
         }
-        availabilityCache.set(targetKey, { available: false, checkedAt: Date.now() })
-        setAvailable(false)
+        const unsupportedRemote = isAiMemoryUnsupportedOnHostError(error)
+        availabilityCache.set(targetKey, { available: unsupportedRemote, checkedAt: Date.now() })
+        setAvailable(unsupportedRemote)
       })
 
     return () => {

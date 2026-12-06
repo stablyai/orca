@@ -83,11 +83,15 @@ export function useRightSidebarTabRouting({
   }, [rightSidebarRouteRequestId])
 
   useEffect(() => {
-    if (!activeFolderWorkspaceKey || !visibleItems.some((item) => item.id === effectiveTab)) {
+    if (
+      !activeFolderWorkspaceKey ||
+      !visibleItems.some((item) => item.id === effectiveTab) ||
+      (normalizedActiveTab === 'ai-memory' && effectiveTab !== 'ai-memory')
+    ) {
       return
     }
     rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = effectiveTab
-  }, [activeFolderWorkspaceKey, effectiveTab, visibleItems])
+  }, [activeFolderWorkspaceKey, effectiveTab, normalizedActiveTab, visibleItems])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {

@@ -27,6 +27,18 @@ const SETUP_OPERATION_TIMEOUT_MS = 310_000
 
 export const LOCAL_AI_MEMORY_TARGET: RuntimeClientTarget = { kind: 'local' }
 
+let pendingAiMemoryHostTarget: RuntimeClientTarget | null = null
+
+export function setPendingAiMemoryHostTarget(target: RuntimeClientTarget | null): void {
+  pendingAiMemoryHostTarget = target
+}
+
+export function consumePendingAiMemoryHostTarget(): RuntimeClientTarget | null {
+  const next = pendingAiMemoryHostTarget
+  pendingAiMemoryHostTarget = null
+  return next
+}
+
 export function isAiMemoryUnsupportedOnHostError(error: unknown): boolean {
   return (
     typeof error === 'object' &&

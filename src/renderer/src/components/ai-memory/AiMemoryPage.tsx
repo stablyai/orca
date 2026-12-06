@@ -17,6 +17,7 @@ import type { AiMemoryMaintenanceAction } from '../../../../shared/ai-memory/ai-
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { consumePendingAiMemoryHostTarget } from '@/runtime/ai-memory/ai-memory-client'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { Badge } from '@/components/ui/badge'
@@ -61,7 +62,9 @@ export default function AiMemoryPage(): React.JSX.Element {
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(null)
+  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(() =>
+    consumePendingAiMemoryHostTarget()
+  )
 
   const hostScope = useMemo(
     () =>
