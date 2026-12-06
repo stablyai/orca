@@ -89,7 +89,7 @@ const repairA = () =>
     sameHost: []
   })
 
-const mockHost = (fn?: (c: HostCall) => Promise<unknown> | unknown) =>
+const mockHost = (fn?: (c: HostCall) => unknown) =>
   hostCall.mockImplementation(async (c: HostCall) => {
     const custom = fn?.(c)
     if (custom !== undefined) {
@@ -143,17 +143,21 @@ it('routes Jira actions with pairing pin, re-reads once on connect, blocks older
   )
   const cur = await renderCard('host-a')
   await run(async () => expect(await cur().connect(connectArgs)).toEqual({ ok: true, viewer }))
-  expect(cur().status.sites).toEqual([site])
+  expect(cur().status).toMatchObject({ sites: [site], credentialProtection: 'plaintext' })
+  // Contact loss while connected hides credentialProtection and sites without leaking store jiraStatus.
+  act(() => setHost('host-a', 'disconnected'))
+  await flush()
+  expect(cur().unreachableNote).toContain("Couldn't read Jira access")
+  expect(cur().status).toEqual(disconnected)
+  act(() => setHost('host-a', 'ready'))
+  await flush()
+
   await run(async () => expect(await cur().test('s1')).toEqual({ ok: true, viewer }))
   hostCall.mockImplementationOnce(async () => ({
     ok: false,
     error: { code: 'failed', message: 'x' }
   }))
-  await run(() =>
-    cur()
-      .disconnect('s1')
-      .catch(() => undefined)
-  )
+  await run(() => expect(cur().disconnect('s1')).rejects.toThrow())
   expect(clearImageCache).not.toHaveBeenCalled()
   await run(() => cur().disconnect('s1'))
   expect(clearImageCache).toHaveBeenCalledWith('host-a')
@@ -161,12 +165,6 @@ it('routes Jira actions with pairing pin, re-reads once on connect, blocks older
   expect(sent('host-a', 'jira.status')).toBe(2)
   expect(['jira.connect', 'jira.testConnection', 'jira.disconnect'].map(pinOf)).toEqual([7, 7, 7])
   expect(connectJira).not.toHaveBeenCalled()
-
-  // Contact loss hides credentialProtection without leaking local status; host with only ['linear'] blocks Jira writes.
-  act(() => setHost('host-a', 'disconnected'))
-  await flush()
-  expect(cur().unreachableNote).toContain("Couldn't read Jira access")
-  expect(cur().status.credentialProtection).toBeUndefined()
 
   const old = await renderCard('host-old')
   expect(old().status.sites).toEqual([site])
@@ -228,6 +226,7 @@ it('fences re-pairs, post-connect refresh across Test/Disconnect, and multi-site
 
   act(() => cur2().recheck())
   await flush()
+  expect(cur2().status).toMatchObject({ sites: [site, site2], credentialProtection: 'plaintext' })
   await run(() => cur2().disconnect('s1'))
   expect(cur2().status).toMatchObject({ sites: [site2], credentialProtection: null })
 })
