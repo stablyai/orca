@@ -37,7 +37,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   let lastExitGeneration: number | null = null
   let suppressAttentionEvents = false
   let storedCallbacks: Parameters<PtyTransport['connect']>[0]['callbacks'] = {}
-  const preconnectInputBuffer =
+  const inputBuffer =
     opts.bufferInputUntilConnect || opts.preconnectInput?.length
       ? createPtyPreconnectInputBuffer(opts.preconnectInput)
       : null
@@ -81,7 +81,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       lastExitGeneration = lifecycleGeneration
       connected = false
       ptyId = null
-      preconnectInputBuffer?.clear()
+      inputBuffer?.clear()
     },
     onPtyExit
   })
@@ -95,22 +95,22 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     storedCallbacks = callbacks
   }
   const dropPreconnectInput = (reason: string): void => {
-    if (preconnectInputBuffer?.hasPendingInput()) {
+    if (inputBuffer?.hasPendingInput()) {
       console.warn(
         `[pty-transport] dropped keys typed while the terminal was connecting: ${reason}`
       )
     }
-    preconnectInputBuffer?.clear()
+    inputBuffer?.clear()
   }
   const flushPreconnectInput = async (): Promise<void> => {
-    if (!preconnectInputBuffer?.isBuffering()) {
+    if (!inputBuffer?.isBuffering()) {
       return
     }
     const id = ptyId
     if (destroyed || !connected || !id) {
       // Why: a closed pane's keys have no owner; only a failed attach is worth reporting.
       if (destroyed) {
-        preconnectInputBuffer.clear()
+        inputBuffer.clear()
       } else {
         dropPreconnectInput('the terminal did not attach')
       }
@@ -120,15 +120,19 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       dropPreconnectInput('startup work appeared before it attached')
       return
     }
-    await preconnectInputBuffer.flush({
+    await inputBuffer.flush({
       isCurrent: () => !destroyed && connected && ptyId === id,
-      sendInput: (data, inputKind) => inputWriteQueue.enqueue(id, data, inputKind),
+      sendInput: (data, inputKind, captureSequence) =>
+        inputWriteQueue.enqueue(id, data, inputKind, captureSequence),
       sendInputImmediate: (data) => inputWriteQueue.enqueueQueryReply(id, data),
       ...(connectionId
         ? {}
         : {
-            sendInputAccepted: (data: string, inputKind: TerminalInputKind) =>
-              inputWriteQueue.enqueueAccepted(id, data, inputKind)
+            sendInputAccepted: (
+              data: string,
+              inputKind: TerminalInputKind,
+              options?: { captureSequence?: number }
+            ) => inputWriteQueue.enqueueAccepted(id, data, inputKind, options?.captureSequence)
           })
     })
   }
@@ -185,7 +189,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           }
         })
       } catch (error) {
-        preconnectInputBuffer?.clear()
+        inputBuffer?.clear()
         throw error
       }
       if (lifecycleGeneration === attachGeneration) {
@@ -193,7 +197,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       }
     },
 
-    isHoldingInput: () => !destroyed && preconnectInputBuffer?.isBuffering() === true,
+    isHoldingInput: () => !destroyed && inputBuffer?.isBuffering() === true,
 
     abandonPreconnectInput() {
       dropPreconnectInput('its pending connection was abandoned')
@@ -201,7 +205,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
     disconnect() {
       advancePtyLifecycle()
-      preconnectInputBuffer?.clear()
+      inputBuffer?.clear()
       const id = ptyId
       connected = false
       ptyId = null
@@ -221,7 +225,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       advancePtyLifecycle()
       outputProcessor.disposePendingSideEffectGauge()
       handlers.clearAccumulatedState()
-      preconnectInputBuffer?.clear()
+      inputBuffer?.clear()
       if (ptyId) {
         if (options?.preserveExitObserver === false) {
           handlers.unregisterAll(ptyId)
@@ -234,26 +238,27 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       storedCallbacks = {}
     },
 
-    sendInput(data, inputKind) {
+    sendInput(data, inputKind, captureSequence) {
       if (!destroyed && inputKind === 'driving') {
         opts.onDrivingInputAttempt?.(ptyId)
       }
-      if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-        return preconnectInputBuffer.enqueue(data, 'ordinary', inputKind, opts.onPreconnectInput)
+      if (!destroyed && inputBuffer?.isBuffering()) {
+        return inputBuffer.enqueue(
+          data,
+          'ordinary',
+          inputKind,
+          opts.onPreconnectInput,
+          captureSequence
+        )
       }
       return !destroyed && connected && ptyId
-        ? inputWriteQueue.enqueue(ptyId, data, inputKind)
+        ? inputWriteQueue.enqueue(ptyId, data, inputKind, captureSequence)
         : false
     },
 
     sendInputImmediate(data) {
-      if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-        return preconnectInputBuffer.enqueue(
-          data,
-          'immediate',
-          'query-reply',
-          opts.onPreconnectInput
-        )
+      if (!destroyed && inputBuffer?.isBuffering()) {
+        return inputBuffer.enqueue(data, 'immediate', 'query-reply', opts.onPreconnectInput)
       }
       return !destroyed && connected && ptyId
         ? inputWriteQueue.enqueueQueryReply(ptyId, data)
@@ -263,17 +268,21 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     ...(connectionId
       ? {}
       : {
-          async sendInputAccepted(data: string, inputKind: TerminalInputKind): Promise<boolean> {
+          async sendInputAccepted(
+            data: string,
+            inputKind: TerminalInputKind,
+            options
+          ): Promise<boolean> {
             if (!destroyed && inputKind === 'driving') {
               opts.onDrivingInputAttempt?.(ptyId)
             }
-            if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-              return preconnectInputBuffer.enqueueAccepted(data, inputKind, opts.onPreconnectInput)
+            if (!destroyed && inputBuffer?.isBuffering()) {
+              return inputBuffer.enqueueAccepted(data, inputKind, opts.onPreconnectInput, options)
             }
             if (destroyed || !connected || !ptyId) {
               return false
             }
-            return inputWriteQueue.enqueueAccepted(ptyId, data, inputKind)
+            return inputWriteQueue.enqueueAccepted(ptyId, data, inputKind, options?.captureSequence)
           }
         }),
 

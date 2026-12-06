@@ -1,4 +1,5 @@
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
+import { RendererHumanInputSequence } from '../../input/renderer-human-input-sequence'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime-composition-route'
@@ -22,7 +23,20 @@ import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemet
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
-  session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+  const humanInputSequence = new RendererHumanInputSequence()
+  const sendInput = (
+    data: string,
+    inputKind: 'driving' | 'query-reply',
+    captureSequence?: number
+  ): boolean =>
+    captureSequence === undefined
+      ? session.transport.sendInput(data, inputKind)
+      : session.transport.sendInput(data, inputKind, captureSequence)
+  session.forwardPtyInput = (
+    data: string,
+    wasUserInput = false,
+    captureSequence?: number
+  ): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
     }
@@ -98,8 +112,11 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
         session.cancelSuspendedShellCommandInference()
       }
       session.clearPendingTerminalInputIntent()
-      const writePromise = session.transport
-        .sendInputAccepted(data, inputKind)
+      const acceptedWrite =
+        captureSequence === undefined
+          ? session.transport.sendInputAccepted(data, inputKind)
+          : session.transport.sendInputAccepted(data, inputKind, { captureSequence })
+      const writePromise = acceptedWrite
         .then((accepted): boolean | Promise<boolean> | null => {
           if (accepted) {
             if (wasUserInput) {
@@ -130,7 +147,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     if (intent) {
       session.claimViewportForUserActivity(data)
-      if (session.transport.sendInput(data, inputKind)) {
+      if (sendInput(data, inputKind, captureSequence)) {
         if (wasUserInput) {
           recordAdmittedTerminalUserInput()
         }
@@ -144,7 +161,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     session.claimViewportForUserActivity(data)
-    if (session.transport.sendInput(data, inputKind)) {
+    if (sendInput(data, inputKind, captureSequence)) {
       if (wasUserInput) {
         recordAdmittedTerminalUserInput()
       }
@@ -157,15 +174,18 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       session.requestRecoveryForUndeliverableInput()
     }
   }
-  // Bind once so provenance survives deferred input without allocating per-keystroke closures.
-  const forwardUserInput = (data: string): void => session.forwardPtyInput(data, true)
-  const forwardUnclassifiedInput = (data: string): void => session.forwardPtyInput(data, false)
   session.onDataDisposable = subscribeToTerminalInputData(
     session.pane.terminal,
     (rawData, wasUserInput) => {
+      const capture = humanInputSequence.captureOnData(rawData, wasUserInput)
       // Rescale before deferral so the report uses the geometry xterm measured the click on.
       const data = rescalePixelMouseReport(session.pane.terminal, rawData)
-      const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
+      const forward = (forwardData: string): void =>
+        session.forwardPtyInput(
+          forwardData,
+          wasUserInput || capture?.source === 'ime-commit',
+          forwardData === rawData ? capture?.sequence : undefined
+        )
       if (session.deps.deferPtyInput) {
         session.deps.deferPtyInput(session.pane.id, data, forward)
         return
@@ -177,7 +197,11 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     terminalElement: session.pane.terminal.element,
     terminal: session.pane.terminal,
     capturedTransport: session.transport,
-    getCurrentTransport: () => session.deps.paneTransportsRef.current.get(session.pane.id)
+    getCurrentTransport: () => session.deps.paneTransportsRef.current.get(session.pane.id),
+    onCommit: (data) => {
+      humanInputSequence.beginImeCommit(data)
+    },
+    onCommitComplete: () => humanInputSequence.endImeCommit()
   })
   session.terminalSelectionFitGuard = installTerminalSelectionFitGuard(session.pane.terminal, () =>
     session.scheduleForegroundGridDriftCheck(true)
