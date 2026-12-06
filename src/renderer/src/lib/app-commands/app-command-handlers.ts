@@ -10,6 +10,7 @@ import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/vir
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
+import { recentWorkspaceShortcut } from '@/lib/workspace/activation/switch-to-recent-workspace'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '../../components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import {
   getRenderedLineageChipKeys,
@@ -151,6 +152,7 @@ export function createAppCommandHandlers(
         return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
       }
     ],
+    ['worktree.switchRecent', recentWorkspaceShortcut(creationLayoutActive, claim)],
     [
       'sidebar.left.toggle',
       () =>

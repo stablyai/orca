@@ -28164,7 +28164,8 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "worktreeSwitchRecent": "Switch to previous worktree"
     },
     "group": {
       "global": "Global",

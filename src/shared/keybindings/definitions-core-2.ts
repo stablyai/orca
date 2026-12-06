@@ -66,6 +66,15 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+ArrowRight'])
   },
   {
+    id: 'worktree.switchRecent',
+    title: 'Switch to Previous Worktree',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'worktree', 'workspace', 'recent', 'mru', 'previous', 'last used'],
+    defaultBindings: platformBindings(['Ctrl+Backquote']),
+    allowInTerminal: true
+  },
+  {
     id: 'tab.newTerminal',
     title: 'New terminal tab',
     group: 'Tabs',
