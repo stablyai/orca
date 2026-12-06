@@ -12,7 +12,10 @@ import {
   startRemoteRuntimeSocketLiveness,
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
-import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import {
+  RemoteRuntimeSubscriptionOutbound,
+  type RemoteRuntimeOutboundMemoryBudget
+} from './requests/remote-runtime-subscription-outbound'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 import {
@@ -41,7 +44,10 @@ export function openRemoteRuntimePassthroughSocket(
   connection: PairedRuntimeConnection,
   clientCapabilities: readonly RuntimeCapability[],
   callbacks: RemoteRuntimePassthroughCallbacks,
-  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number }
+  options: RemoteRuntimeSocketLivenessOptions & {
+    timeoutMs: number
+    outboundMemoryBudget?: RemoteRuntimeOutboundMemoryBudget
+  }
 ): Promise<RemoteRuntimePassthroughSocket> {
   return new Promise((resolve, reject) => {
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
@@ -64,7 +70,10 @@ export function openRemoteRuntimePassthroughSocket(
       return
     }
     const { ws, handshake, cleanup } = opened.socket
-    const outbound = new RemoteRuntimeSubscriptionOutbound({ fail: (error) => end(error) })
+    const outbound = new RemoteRuntimeSubscriptionOutbound({
+      memoryBudget: options.outboundMemoryBudget,
+      fail: (error) => end(error)
+    })
     const timeout = setTimeout(
       () =>
         end(

@@ -35,7 +35,11 @@ export async function connectPhone(
   name: string,
   cleanups: (() => Promise<void> | void)[],
   // A paired desktop/web client signs in as `runtime` and declares its capabilities.
-  client: { scope?: 'mobile' | 'runtime'; clientCapabilities?: readonly string[] } = {}
+  client: {
+    scope?: 'mobile' | 'runtime'
+    clientCapabilities?: readonly string[]
+    replyTimeoutMs?: number
+  } = {}
 ) {
   const pairing = pair(desktop, client.scope ?? 'mobile', name)
   const keys = generateKeyPair()
@@ -114,10 +118,13 @@ export async function connectPhone(
       )
     },
     next: (id: string, predicate: (frame: Frame) => boolean = () => true) =>
-      vi.waitFor(() => {
-        const frame = frames.find((candidate) => candidate.id === id && predicate(candidate))
-        expect(frame).toBeDefined()
-        return frame!
-      })
+      vi.waitFor(
+        () => {
+          const frame = frames.find((candidate) => candidate.id === id && predicate(candidate))
+          expect(frame, `No fixture reply for ${id}`).toBeDefined()
+          return frame!
+        },
+        { timeout: client.replyTimeoutMs }
+      )
   }
 }

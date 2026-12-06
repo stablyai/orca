@@ -16,6 +16,9 @@ import {
   type OpenedRelayLink
 } from './mobile-desktop-relay-link'
 import type { MobileDesktopRelayHost } from './mobile-desktop-relay-hosts'
+import { createMobileE2EEOutboundMemoryBudget } from '../rpc/mobile/e2ee/mobile-e2ee-outbound-memory-budget'
+
+const relayOutboundMemory = createMobileE2EEOutboundMemoryBudget()
 
 export async function openRelayedPhoneSocket(
   link: RelayLink,
@@ -51,7 +54,7 @@ export async function openRelayedPhoneSocket(
         },
         onClose: (error) => endLink(error)
       },
-      { timeoutMs: link.setup.remaining() }
+      { timeoutMs: link.setup.remaining(), outboundMemoryBudget: relayOutboundMemory }
     )
     if (!isCurrent()) {
       socket.close()

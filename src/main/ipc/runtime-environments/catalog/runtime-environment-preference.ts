@@ -1,10 +1,32 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import {
+  listEnvironments,
+  resolveEnvironment
+} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
 import { watchFileAcrossReplacement } from '../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
+
+export async function setRuntimeEnvironmentPreference(
+  store: PreferenceStore,
+  userDataPath: string,
+  requested: unknown,
+  originWebContentsId: number
+): Promise<GlobalSettings> {
+  if (requested !== null && typeof requested !== 'string') {
+    throw new Error('Invalid default host for new projects')
+  }
+  const requestedId = requested?.trim()
+  const environmentId = requestedId
+    ? (await resolveEnvironment(userDataPath, requestedId)).id
+    : null
+  return store.updateSettings(
+    { activeRuntimeEnvironmentId: environmentId },
+    { notifyListeners: true, originWebContentsId }
+  )
+}
 
 function reconcileRuntimeEnvironmentPreference(
   store: PreferenceStore,
