@@ -5,33 +5,21 @@ import {
   type HostWorkspaceListStateInput
 } from '../../worktree/execution-hosts/host-workspace-list-state'
 import type { HostScreenController } from '../use-host-screen-controller'
-import {
-  worktreeDisplayAdmitted,
-  worktreeDisplayComplete,
-  worktreeDisplayEmpty
-} from '../catalog/host-worktree-display'
-import { hostCatalogDependencies } from './host-catalog-dependencies'
+import { worktreeDisplayAdmitted } from '../catalog/host-worktree-display'
+import { hostCatalogCanProveEmpty } from './host-catalog-dependencies'
 import { hostSectionCounts } from './host-section-counts'
 
 export function useHostListCatalogDisplay(controller: HostScreenController) {
   const { catalog, state, sectionsResult, feed } = controller
   const { rawSections, sections } = sectionsResult
   const display = state.worktreeDisplay
-  const repos = state.desktopRepos
-  const answeredRepos = state.answeredDesktopRepos
-  const groups = state.servedProjectSections?.projectGroups ?? state.hostProjectGroups
-  const dependencies = useMemo(
-    () => hostCatalogDependencies(display, answeredRepos),
-    [display.listing, answeredRepos]
-  )
+  const dependencies = state.catalogDependencies
   const sectionCounts = useMemo(
     () =>
       catalog.hosted
         ? hostSectionCounts({
             sections: rawSections,
             display,
-            repos,
-            groups,
             dependencies,
             filters: state.view.filters,
             feed: feed !== null
@@ -39,7 +27,7 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
         : new Map(
             rawSections.map((section) => [section.key, section.count ?? section.data.length])
           ),
-    [catalog.hosted, dependencies, display, feed, groups, rawSections, repos, state.view.filters]
+    [catalog.hosted, dependencies, display, feed, rawSections, state.view.filters]
   )
   const visibleWorkspaceRows = useMemo(
     () =>
@@ -49,13 +37,10 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
       ),
     [sections]
   )
-  const complete =
-    !feed &&
-    worktreeDisplayComplete(display) &&
-    dependencies.repoProofReady &&
-    dependencies.mismatched.size === 0
-  const noFilterMatches =
-    (state.search !== '' || controller.activeFilterCount > 0) && display.rows.length > 0
+  const hasMatchingRows = rawSections.some((section) =>
+    section.data.some(({ view }) => !isBotsListRow(view))
+  )
+  const filtered = state.search.trim() !== '' || controller.activeFilterCount > 0
   const listStateInput: HostWorkspaceListStateInput = {
     connState: controller.connState,
     connectionVerdict: controller.connectionVerdict,
@@ -65,7 +50,9 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
     catalogError: display.failure?.code ?? null,
     fetching: catalog.hosted ? catalog.phase === 'loading' : undefined,
     allowEmpty: catalog.hosted
-      ? complete && (worktreeDisplayEmpty(display) || noFilterMatches)
+      ? !feed &&
+        !hasMatchingRows &&
+        hostCatalogCanProveEmpty(display, dependencies, state.view.filters, filtered)
       : undefined
   }
   return {

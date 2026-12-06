@@ -173,6 +173,7 @@ export function placeInProjectGroupTree(
   }
   return {
     ...section,
+    projectGroupAncestors: placement.ancestorKeys,
     data: section.data.map((item) => ({ ...item, view: { ...item.view, ...placement.rowView } }))
   }
 }

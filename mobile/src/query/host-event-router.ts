@@ -67,7 +67,7 @@ function markStaleAfterInFlight(queryClient: QueryClient, query: Query): void {
  * have been sent before the change that asked. TanStack's own refetch would join it or cancel it.
  */
 export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Query): void {
-  if (signalOf(query)?.canRefetch?.(query.state.error) === false) {
+  if (signalOf(query)?.canRefetch?.() === false) {
     return
   }
   if (query.state.fetchStatus === 'fetching') {
@@ -114,9 +114,7 @@ function startHostEventRouter(
     })
   // Unobserved or hidden: stale only, so the next mount or foreground reads it.
   const readsNow = (query: Query): boolean =>
-    query.isActive() &&
-    focusManager.isFocused() &&
-    signalOf(query)?.canRefetch?.(query.state.error) !== false
+    query.isActive() && focusManager.isFocused() && signalOf(query)?.canRefetch?.() !== false
 
   const onChange = (query: Query): void => {
     markStaleAfterInFlight(queryClient, query)

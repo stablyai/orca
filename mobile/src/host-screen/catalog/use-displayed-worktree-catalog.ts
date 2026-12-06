@@ -68,6 +68,8 @@ export function useDisplayedWorktreeCatalog(args: {
 
   const connection = client ? pageConnectionStamp(client) : undefined
   const transient = load.transient
+  const answeredRepos = state.answeredDesktopRepos
+  const contradictions = state.catalogDependencies.contradictions
   useEffect(() => {
     if (!hostId) {
       return
@@ -114,7 +116,8 @@ export function useDisplayedWorktreeCatalog(args: {
           ? { kind: 'success' }
           : { kind: 'pending' },
       transientRows: transient?.connection === connection ? transient?.rows : undefined,
-      answeredRepos: state.answeredDesktopRepos
+      answeredRepos,
+      contradictions
     })
     if (next.display !== worktreeDisplay) {
       setWorktreeDisplay(next.display)

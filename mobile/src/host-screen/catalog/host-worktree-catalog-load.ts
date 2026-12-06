@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
+import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
+import { isTerminalWorktreeCatalogError } from '../../worktree/catalog/worktree-catalog-read-error'
 
 type Intent = 'background' | 'retry' | 'pull'
 type Load = {
@@ -38,14 +39,17 @@ class CatalogLoad {
     }
   }
 
+  allowsAutomaticRead(connection: string): boolean {
+    return this.terminal?.connection !== connection
+  }
+
   start(connection: string, signal: AbortSignal | undefined) {
-    if (this.terminal?.connection === connection && this.pending === undefined) {
+    if (this.terminal && !this.allowsAutomaticRead(connection) && this.pending === undefined) {
       throw this.terminal.error
     }
     const token = Symbol()
     const intent = this.pending?.intent ?? 'background'
     this.pending = undefined
-    this.terminal = undefined
     this.active = token
     let currentConnection = connection
     this.publish({ phase: 'loading', intent, failure: this.state.failure })
@@ -64,8 +68,10 @@ class CatalogLoad {
       finish: (admitted: boolean, error: unknown) => {
         if (this.active === token) {
           this.active = undefined
-          if (!signal?.aborted && isTerminalWorktreePageBound(error)) {
-            this.terminal = { error, connection: currentConnection }
+          if (!signal?.aborted) {
+            this.terminal = isTerminalWorktreeCatalogError(error)
+              ? { error, connection: currentConnection }
+              : undefined
           }
           this.publish({
             phase: 'idle',
@@ -105,6 +111,10 @@ export function hostWorktreeCatalogLoad(client: RpcClient, hostId: string): Cata
     loads.set(hostId, load)
   }
   return load
+}
+
+export function canAutomaticallyReadHostCatalog(client: RpcClient, hostId: string): boolean {
+  return hostWorktreeCatalogLoad(client, hostId).allowsAutomaticRead(pageConnectionStamp(client))
 }
 
 export function useHostWorktreeCatalogLoad(client: RpcClient | null, hostId: string): Load {

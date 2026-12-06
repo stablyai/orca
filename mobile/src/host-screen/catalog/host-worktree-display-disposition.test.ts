@@ -1,4 +1,14 @@
 import { expect, it } from 'vitest'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  buildSections,
+  NO_PROJECT_SECTION_CATALOG
+} from '../../worktree/workspace-list/workspace-list-sections'
+import {
+  hostCatalogCanProveEmpty,
+  hostCatalogDependencies
+} from '../workspace-list/host-catalog-dependencies'
+import { hostSectionCounts } from '../workspace-list/host-section-counts'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { advanceHostWorktreeDisplay } from './host-worktree-display-disposition'
@@ -34,6 +44,24 @@ const listing: WorktreeCatalogSnapshot['listing'] = {
   }
 }
 const recoveryRows = [row('recovered')]
+function count(display: HostWorktreeDisplay): number | null | undefined {
+  return hostSectionCounts({
+    sections: buildSections(
+      (_key, fallback) => fallback,
+      display.rows,
+      'name',
+      NO_WORKSPACE_ROW_FILTERS,
+      '',
+      'none',
+      new Set(),
+      NO_PROJECT_SECTION_CATALOG
+    ),
+    display,
+    dependencies: hostCatalogDependencies(display, undefined),
+    feed: false
+  }).get('all')
+}
+
 const snapshot = {
   value: {
     snapshotId: 'new',
@@ -62,6 +90,7 @@ it('holds failure and recovery with their rows until the modal frees the latest 
     disposition: { kind: 'failure', error: failure, background: false }
   })
   expect(failedWhileOpen.display).toBe(held)
+  expect(count(failedWhileOpen.display)).toBe(1)
   const failedOnClose = advanceHostWorktreeDisplay({
     display: held,
     owner,
@@ -69,6 +98,7 @@ it('holds failure and recovery with their rows until the modal frees the latest 
     disposition: { kind: 'failure', error: failure, background: false }
   }).display
   expect(failedOnClose).toMatchObject({ rows: held.rows, listing, failure })
+  expect(count(failedOnClose)).toBeNull()
 
   const newOwner = { ...owner, dataUpdateCount: 2 }
   const queuedRecovery = {
@@ -93,6 +123,7 @@ it('holds failure and recovery with their rows until the modal frees the latest 
     expect(applied.display).toMatchObject({ rows: recoveryRows, readAt: 2 })
     expect(applied.display.failure).toBeUndefined()
     expect(applied.admittedRows).toEqual(recoveryRows)
+    expect(count(applied.display)).toBe(1)
   }
 })
 
@@ -110,6 +141,7 @@ it('holds a modal-owned success if a later terminal reply supersedes it, and kee
   ).toBe(held)
   const closed = advanceHostWorktreeDisplay({ ...next, modalOpen: false }).display
   expect(closed).toMatchObject({ rows: recoveryRows, listing, failure: terminal })
+  expect(count(closed)).toBeNull()
 
   const retryableBackground = { kind: 'failure' as const, error: failure, background: true }
   expect(
@@ -120,13 +152,34 @@ it('holds a modal-owned success if a later terminal reply supersedes it, and kee
       disposition: retryableBackground
     }).display
   ).toBe(held)
-  const legacy = { ...held, source: 'legacy' as const }
-  expect(
-    advanceHostWorktreeDisplay({
-      display: legacy,
-      owner,
-      modalOpen: false,
-      disposition: retryableBackground
-    }).display.failure
-  ).toEqual(failure)
+  expect(count(held)).toBe(1)
+  const legacy = {
+    ...held,
+    source: 'legacy' as const,
+    listing: { mode: 'legacy' as const, enumerated: 1, totalCount: 1, truncated: false }
+  }
+  const legacyFailure = advanceHostWorktreeDisplay({
+    display: legacy,
+    owner,
+    modalOpen: false,
+    disposition: retryableBackground
+  }).display
+  expect(legacyFailure.failure).toEqual(failure)
+  expect(count(legacyFailure)).toBe(1)
+  for (const source of ['legacy', 'live'] as const) {
+    const display = {
+      ...legacyFailure,
+      source,
+      rows: [],
+      listing: { ...legacy.listing, totalCount: 0, enumerated: 0 }
+    }
+    expect(
+      hostCatalogCanProveEmpty(
+        display,
+        hostCatalogDependencies(display, undefined),
+        NO_WORKSPACE_ROW_FILTERS,
+        false
+      )
+    ).toBe(false)
+  }
 })

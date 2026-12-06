@@ -538,9 +538,7 @@ describe('a phone page listing a desktop with thousands of workspaces', { timeou
     expect(rendered.sort()).toEqual((rows as Worktree[]).map(getWorktreeRowIdentity).sort())
     const display = { rows: catalog.worktrees, source: 'live' as const, listing: catalog.listing }
     const dependencies = hostCatalogDependencies(display, repos)
-    expect(
-      hostSectionCounts({ sections, display, repos, groups: [], feed: false, dependencies })
-    ).toEqual(
+    expect(hostSectionCounts({ sections, display, feed: false, dependencies })).toEqual(
       new Map([
         ['pinned', null],
         ['all', null]

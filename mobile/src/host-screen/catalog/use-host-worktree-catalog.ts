@@ -15,8 +15,11 @@ import { retainLiveSleptWorktreeIdentities } from '../../worktree/row-presentati
 import { useDisplayedWorktreeCatalog } from './use-displayed-worktree-catalog'
 import type { WorktreeCatalogModalAnswer } from './host-worktree-display'
 import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
-import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
-import { hostWorktreeCatalogLoad, useHostWorktreeCatalogLoad } from './host-worktree-catalog-load'
+import {
+  canAutomaticallyReadHostCatalog,
+  hostWorktreeCatalogLoad,
+  useHostWorktreeCatalogLoad
+} from './host-worktree-catalog-load'
 import type { HostScreenState } from '../use-host-screen-state'
 import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import {
@@ -83,10 +86,7 @@ export function useHostWorktreeCatalog(args: {
   // The host's sidebar feed replaces the poll: its notices say when a row changed.
   const pollMs = sidebarFeed ? false : HOST_LIST_POLL_MS
   const load = useHostWorktreeCatalogLoad(client, hostId ?? '')
-  const terminalAtConnection =
-    !!client &&
-    load.failure?.connection === pageConnectionStamp(client) &&
-    isTerminalWorktreePageBound(load.failure.error)
+  const terminalAtConnection = client && !canAutomaticallyReadHostCatalog(client, host.hostId)
   const catalog = useHostQuery(
     hostWorktreeCatalogQuery,
     host,

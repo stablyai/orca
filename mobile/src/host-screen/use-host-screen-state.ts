@@ -19,6 +19,7 @@ import {
 import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
 import { cachedHostWorktrees } from './catalog/host-list-queries'
 import type { HostWorktreeDisplay } from './catalog/host-worktree-display'
+import { useHostCatalogDependencies } from './workspace-list/use-host-catalog-dependencies'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
 const UNANSWERED_DESKTOP_REPOS: { rows: readonly SectionRepo[]; authority?: string } = {
@@ -99,8 +100,20 @@ export function useHostScreenState(
     setServerWorkspaces(NO_SERVER_WORKSPACES)
   }
 
+  const answeredDesktopRepos =
+    catalogHostId === hostId && repoAuthority && desktopRepoCatalog.authority === repoAuthority
+      ? desktopRepoCatalog.rows
+      : undefined
+  const catalogDependencies = useHostCatalogDependencies(
+    hostId,
+    repoAuthority,
+    worktreeDisplay,
+    answeredDesktopRepos
+  )
+
   return {
     actionTarget,
+    catalogDependencies,
     clientRef,
     confirmDelete,
     confirmRemoveHost,
@@ -118,10 +131,7 @@ export function useHostScreenState(
     repoHostIdByRepoId,
     servedProjectSections,
     desktopRepos: desktopRepoCatalog.rows,
-    answeredDesktopRepos:
-      repoAuthority && desktopRepoCatalog.authority === repoAuthority
-        ? desktopRepoCatalog.rows
-        : undefined,
+    answeredDesktopRepos,
     search,
     serverNotice,
     serverWorkspaces,

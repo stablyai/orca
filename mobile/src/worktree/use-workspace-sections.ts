@@ -22,6 +22,8 @@ import { buildFilterRepos, type WorkspaceSectionRepo } from './repositories/work
 import type { WorktreeHostContextOf } from './row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from './agent-lineage/mobile-workspace-lineage'
 
+const EXPANDED_SECTIONS: ReadonlySet<string> = new Set()
+
 export function useWorkspaceSections(args: {
   displayWorktrees: Worktree[]
   /** Every row the host has, including those listed elsewhere (a Bots section); defaults to displayWorktrees. */
@@ -37,6 +39,7 @@ export function useWorkspaceSections(args: {
   /** Every catalog repo on every host, which is what the desktop's filter lists. */
   filterCatalogRepos: readonly SectionRepo[]
   collapsedGroups: Set<string>
+  includeCollapsedInRaw?: boolean
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   /** Each repo's host, for rows that predate their own hostId. */
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
@@ -62,6 +65,7 @@ export function useWorkspaceSections(args: {
     projectCatalog,
     filterCatalogRepos,
     collapsedGroups,
+    includeCollapsedInRaw,
     workspaceStatuses,
     repoHostIdByRepoId,
     lineageStores
@@ -111,19 +115,23 @@ export function useWorkspaceSections(args: {
     ]
   )
 
-  const rawSections = useMemo(
+  const listed = useMemo(
     () => plan.render(collapsedGroups, hostContextOf),
     [plan, collapsedGroups, hostContextOf]
+  )
+  const expanded = useMemo(
+    () => (includeCollapsedInRaw && collapsedGroups.size ? plan.render(EXPANDED_SECTIONS) : null),
+    [includeCollapsedInRaw, collapsedGroups.size, plan]
   )
 
   const sections = useMemo(
     () =>
-      rawSections.map((s) => ({
+      listed.map((s) => ({
         ...s,
         data: collapsedGroups.has(s.key) ? [] : s.data
       })),
-    [rawSections, collapsedGroups]
+    [listed, collapsedGroups]
   )
 
-  return { sections, rawSections, uniqueRepos, repoById }
+  return { sections, rawSections: expanded ?? listed, uniqueRepos, repoById }
 }

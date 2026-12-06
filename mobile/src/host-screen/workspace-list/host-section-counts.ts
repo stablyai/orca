@@ -5,27 +5,29 @@ import {
 import { getRepoHostIdentityForParts } from '../../../../src/shared/repository/repo-host-identity'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
-import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type {
   FilterState,
   Section,
-  SectionRepo
+  Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { HostWorktreeDisplay } from '../catalog/host-worktree-display'
-import type { hostCatalogDependencies } from './host-catalog-dependencies'
+import { selectCatalogMembership, type hostCatalogDependencies } from './host-catalog-dependencies'
+
+function catalogRowKey(row: Worktree): string {
+  return getRepoHostIdentityForParts(row.repoId, row.hostId ?? LOCAL_EXECUTION_HOST_ID)
+}
 
 export function hostSectionCounts(args: {
   sections: readonly Section[]
   display: HostWorktreeDisplay
-  repos: readonly SectionRepo[]
-  groups: readonly ProjectGroup[]
   feed: boolean
   filters?: Pick<FilterState, 'filterRepoIds' | 'visibleHostIds'>
   dependencies: ReturnType<typeof hostCatalogDependencies>
 }): Map<string, number | null> {
-  const { sections, display, feed } = args
+  const { sections, display, feed, dependencies } = args
   const listing = display.listing
-  const { coverage, membership, mismatched, registrations, repoProofReady } = args.dependencies
+  const { coverage, membership, registrations } = dependencies
   if (
     feed ||
     !listing ||
@@ -33,7 +35,7 @@ export function hostSectionCounts(args: {
     display.source === 'restored' ||
     listing.truncated ||
     coverage?.overflow ||
-    !repoProofReady
+    (listing.mode === 'paged' && display.failure)
   ) {
     return new Map(sections.map((section) => [section.key, null]))
   }
@@ -45,86 +47,108 @@ export function hostSectionCounts(args: {
       ])
     )
   }
-  const visibleHosts = args.filters?.visibleHostIds && new Set<string>(args.filters.visibleHostIds)
-  const selectedRepos = args.filters?.filterRepoIds.length
-    ? new Set(args.filters.filterRepoIds)
-    : null
-  const selected = (key: string): boolean => {
-    const split = key.indexOf('\0')
-    if (split === -1) {
-      return !visibleHosts || visibleHosts.has(key.replace(/^host:/, ''))
-    }
-    return (
-      (!visibleHosts || visibleHosts.has(key.slice(0, split))) &&
-      (!selectedRepos || selectedRepos.has(key.slice(split + 1)))
-    )
-  }
-  const repos = args.repos.filter((repo) => !repo.hiddenAt)
-  const repoKeys = new Map(
-    repos.map((repo) => [repo, getRepoHostIdentityForParts(repo.id, getRepoExecutionHostId(repo))])
+
+  const { repoKeys, complete, selected } = selectCatalogMembership(dependencies, args.filters)
+  const unknown = coverage?.unknown.filter(([key]) => selected(key)) ?? []
+  const unknownHost = unknown.some(([key]) => key.startsWith('host:'))
+  const unknownRepos = new Set(unknown.map(([key]) => key.slice(key.indexOf('\0') + 1)))
+  const admittedRows = new Map(
+    display.rows.map((row) => [getWorktreeRowIdentity(row), catalogRowKey(row)])
   )
-  const keysById = new Map<string, string[]>()
-  for (const [repo, key] of repoKeys) {
-    if (!selected(key)) {
+  const rowProven = (row: Worktree) => {
+    const key = catalogRowKey(row)
+    return admittedRows.get(getWorktreeRowIdentity(row)) === key && membership.has(key)
+  }
+  const counts = new Map<string, number | null>()
+  const directProjects = new Map<string, { count: number; proven: boolean }>()
+  for (const section of sections) {
+    if (section.isProjectGroup) {
       continue
     }
-    const keys = keysById.get(repo.id) ?? []
-    keys.push(key)
-    keysById.set(repo.id, keys)
-  }
-  const parentByGroup = new Map(args.groups.map((group) => [group.id, group.parentGroupId]))
-  const groupDependencies = new Map<string, Set<string>>()
-  function addGroupDependency(group: string | null, key: string): void {
-    if (!selected(key)) {
-      return
+    const rows = section.countRows ?? section.data.map(({ row }) => row)
+    const count = section.count ?? section.data.length
+    const sectionKey = section.collapseKey ?? section.key
+    const repo = section.repo
+    const contributors = section.countRepoIds
+    const project = contributors !== undefined || repo !== undefined
+    const directRepoId = repo?.id ?? contributors?.[0]
+    const keys = directRepoId ? repoKeys.get(directRepoId) : undefined
+    const repoKey = repo && getRepoHostIdentityForParts(repo.id, getRepoExecutionHostId(repo))
+    const projectProven =
+      directRepoId !== undefined &&
+      !unknownHost &&
+      !unknownRepos.has(directRepoId) &&
+      sectionKey === `repo:${directRepoId}` &&
+      (!contributors || (contributors.length === 1 && contributors[0] === directRepoId)) &&
+      (keys
+        ? keys.every((key) => membership.has(key)) &&
+          (rows.length > 0 || (!!repoKey && keys.includes(repoKey))) &&
+          rows.every((row) => row.repoId === directRepoId)
+        : rows.length > 0 &&
+          rows.every(
+            (row) => row.repoId === directRepoId && row.workspaceKind === 'folder-workspace'
+          ))
+    const proven =
+      rows.length === count && rows.every(rowProven) && (project ? projectProven : complete)
+    counts.set(section.key, proven ? count : null)
+
+    const ancestors = section.projectGroupAncestors ?? []
+    const groupKey = ancestors.at(-1)
+    if (groupKey) {
+      const group = directProjects.get(groupKey) ?? { count: 0, proven: true }
+      group.count += 1
+      group.proven &&=
+        proven &&
+        !!keys?.every(
+          (key) => getProjectGroupHeaderKey(registrations.get(key)?.[2] ?? null) === groupKey
+        )
+      directProjects.set(groupKey, group)
     }
-    const seen = new Set<string>()
-    while (group && !seen.has(group)) {
-      seen.add(group)
-      const header = getProjectGroupHeaderKey(group)
-      const keys = groupDependencies.get(header) ?? new Set()
-      keys.add(key)
-      groupDependencies.set(header, keys)
-      group = parentByGroup.get(group) ?? null
-    }
   }
-  for (const [repo, key] of repoKeys) {
-    addGroupDependency(repo.projectGroupId ?? null, key)
-  }
-  for (const [key, , group] of registrations.values()) {
-    addGroupDependency(group, key)
-  }
-  const rowKey = (row: HostWorktreeDisplay['rows'][number]) =>
-    getRepoHostIdentityForParts(row.repoId, row.hostId ?? LOCAL_EXECUTION_HOST_ID)
-  for (const row of display.rows) {
-    const group = projectGroupIdFromRepoId(row.repoId)
-    if (group) {
-      addGroupDependency(group, rowKey(row))
-    }
-  }
-  const allComplete =
-    coverage &&
-    !coverage.unknown.some(([key]) => selected(key)) &&
-    ![...mismatched.keys()].some(selected)
-  return new Map(
-    sections.map((section) => {
-      const number = section.count ?? section.data.length
-      const knownRows = section.data.every(({ row }) => membership.has(rowKey(row)))
-      const groupKeys = groupDependencies.get(section.collapseKey ?? section.key)
-      const repoKey = section.repo
-        ? getRepoHostIdentityForParts(section.repo.id, getRepoExecutionHostId(section.repo))
-        : null
-      const complete = section.isProjectGroup
-        ? groupKeys && [...groupKeys].every((key) => membership.has(key))
-        : section.countRepoIds?.length
-          ? section.countRepoIds.every((id) => {
-              const keys = keysById.get(id)
-              return keys && keys.every((key) => membership.has(key))
-            })
-          : repoKey
-            ? membership.has(repoKey)
-            : allComplete
-      return [section.key, complete && knownRows ? number : null]
-    })
+
+  // Group parentage comes from separate decoration. Prove only the direct contents of a group.
+  const nestedGroups = new Set(
+    sections
+      .filter((section) => section.isProjectGroup)
+      .flatMap((section) => section.projectGroupAncestors ?? [])
   )
+  const uncertainGroups = new Set<string>()
+  const unplacedUnknown = unknown.some(([key]) => {
+    if (registrations.has(key)) {
+      return false
+    }
+    const group = projectGroupIdFromRepoId(key.slice(key.indexOf('\0') + 1))
+    if (group) {
+      uncertainGroups.add(getProjectGroupHeaderKey(group))
+    }
+    return !group
+  })
+  for (const [key, , group] of registrations.values()) {
+    if (group && selected(key) && !membership.has(key)) {
+      uncertainGroups.add(getProjectGroupHeaderKey(group))
+    }
+  }
+  for (const section of sections) {
+    if (!section.isProjectGroup) {
+      continue
+    }
+    const key = section.collapseKey ?? section.key
+    const direct = directProjects.get(key)
+    const folders = section.data.filter(({ row }) => row.workspaceKind === 'folder-workspace')
+    const count = section.count ?? section.data.length
+    const proven =
+      !!coverage &&
+      !unplacedUnknown &&
+      count > 0 &&
+      !nestedGroups.has(key) &&
+      !uncertainGroups.has(key) &&
+      direct?.proven !== false &&
+      count === (direct?.count ?? 0) + folders.length &&
+      section.data.every(({ row }) => rowProven(row)) &&
+      folders.every(
+        ({ row }) => getProjectGroupHeaderKey(projectGroupIdFromRepoId(row.repoId)) === key
+      )
+    counts.set(section.key, proven ? count : null)
+  }
+  return new Map(sections.map(({ key }) => [key, counts.get(key) ?? null]))
 }

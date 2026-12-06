@@ -9,11 +9,13 @@ import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
-import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { readHostedWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-page-read'
 import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
-import { hostWorktreeCatalogLoad } from './host-worktree-catalog-load'
+import {
+  canAutomaticallyReadHostCatalog,
+  hostWorktreeCatalogLoad
+} from './host-worktree-catalog-load'
 import {
   decideHostWorktreeCatalogRecord,
   withHostWorktreeCatalogHistory
@@ -103,12 +105,11 @@ export const hostedHostWorktreeCatalogQuery = defineHostQuery<
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
-  refetchOnWindowFocus: (query) => !isTerminalWorktreePageBound(query.state.error),
+  canAutomaticallyRefetch: canAutomaticallyReadHostCatalog,
   // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
   signal: {
     events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
-    floorMs: HOST_LIST_POLL_MS,
-    canRefetch: (error) => !isTerminalWorktreePageBound(error)
+    floorMs: HOST_LIST_POLL_MS
   },
   persist: {
     version: 2,
@@ -143,6 +144,7 @@ export const nativeHostWorktreeCatalogQuery = defineHostQuery<
 >({
   ...hostedHostWorktreeCatalogQuery,
   abortable: undefined,
+  canAutomaticallyRefetch: undefined,
   retry: undefined,
   structuralSharing: undefined,
   refetchOnWindowFocus: true,

@@ -73,7 +73,7 @@ export function useHostScreenController({
   const state = useHostScreenState(
     hostId,
     storedHost,
-    client && connState === 'connected' ? hostRepoCatalogAuthority(client) : undefined
+    client ? hostRepoCatalogAuthority(client) : undefined
   )
   const settings = useHostViewSettings({ client, connState, state })
   const connectionVerdict = classifyConnection(
@@ -173,6 +173,7 @@ export function useHostScreenController({
   })
   const sectionsResult = useHostListSections({
     client,
+    hosted: catalog.hosted,
     connected: connState === 'connected',
     hostId,
     feed,

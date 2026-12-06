@@ -214,9 +214,10 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         )
       }
     })
-    return requests.wait(id, response, requestOptions, () => {
+    const cancel = () => {
       sendFrame({ v: BRIDGE_PROTOCOL_VERSION, type: 'cancel', id, target: 'request' })
-    })
+    }
+    return requests.wait(id, response, requestOptions, cancel, method, params)
   }
 
   function subscribe(

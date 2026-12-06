@@ -39,6 +39,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 export type HostListSectionsInputs = {
   client: RpcClient | null
   connected: boolean
+  hosted: boolean
   hostId: string | undefined
   /** Null in a build that lists without the feed. */
   feed: HostSidebarFeed | null
@@ -109,6 +110,7 @@ function useLineageStores({
 
 function useLegacyHostListSections({
   displayWorktrees,
+  hosted,
   allHostRows,
   hostContextOf,
   hostInstallationId,
@@ -131,6 +133,7 @@ function useLegacyHostListSections({
     projectCatalog,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
+    includeCollapsedInRaw: hosted,
     workspaceStatuses: state.view.workspaceStatuses,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
     lineageStores
