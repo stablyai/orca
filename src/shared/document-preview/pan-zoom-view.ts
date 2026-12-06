@@ -184,6 +184,29 @@ export function getPanZoomViewOffset(
   }
 }
 
+/**
+ * Whether a drag can move the content: some axis is larger than the viewport it is contained in,
+ * so containment still leaves the center free. Centered in both axes, a drag pans nowhere.
+ */
+export function canPanPanZoomView(
+  view: PanZoomView,
+  content: PanZoomSize,
+  viewport: PanZoomSize,
+  fitScale: number,
+  contain: boolean,
+  insets?: PanZoomInsets
+): boolean {
+  if (!contain) {
+    return true
+  }
+  const scale = fitScale * view.zoom
+  const pad = insets ?? { top: 0, right: 0, bottom: 0, left: 0 }
+  return (
+    content.width * scale > viewport.width - pad.left - pad.right ||
+    content.height * scale > viewport.height - pad.top - pad.bottom
+  )
+}
+
 /** Whether a viewport point lands on the content drawn at this offset and scale. */
 export function isPointOnPanZoomContent(
   point: PanZoomPoint,

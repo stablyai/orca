@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canPanPanZoomView,
   containPanZoomView,
   getFittedPanZoomView,
   getPanZoomViewOffset,
@@ -47,5 +48,32 @@ describe('pan-zoom containment insets', () => {
     const offset = getPanZoomViewOffset(fitted, viewport, fitScale)
     expect(offset.y).toBe(120 + (800 - 120 - 30 - 200) / 2)
     expect(offset.x).toBe(20 + (400 - 20 - 10 - 100) / 2)
+  })
+})
+
+describe('canPanPanZoomView', () => {
+  const square = { width: 100, height: 100 }
+  const centred = getFittedPanZoomView(square)
+
+  it('pans uncontained content at any zoom', () => {
+    expect(canPanPanZoomView(centred, square, viewport, fitScale, false)).toBe(true)
+  })
+
+  it('cannot pan content that fits the contained viewport', () => {
+    // Actual size of a 100x100 image inside a 500x500 viewport: dragging moves nothing.
+    const contained: PanZoomSize = { width: 500, height: 500 }
+    expect(canPanPanZoomView(centred, square, contained, fitScale, true)).toBe(false)
+  })
+
+  it('pans once an axis is larger than the contained viewport', () => {
+    const view = { zoom: 8, center: centred.center }
+    expect(canPanPanZoomView(view, square, viewport, fitScale, true)).toBe(true)
+  })
+
+  it('counts the insets when deciding whether the content fits', () => {
+    const contained: PanZoomSize = { width: 130, height: 130 }
+    expect(canPanPanZoomView(centred, square, contained, fitScale, true)).toBe(false)
+    // The insets shrink the visible area below the content, so it can pan again.
+    expect(canPanPanZoomView(centred, square, contained, fitScale, true, insets)).toBe(true)
   })
 })
