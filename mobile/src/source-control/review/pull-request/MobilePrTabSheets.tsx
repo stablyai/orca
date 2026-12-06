@@ -13,6 +13,7 @@ import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { presentPrMerge } from './actions/pr-actions-state'
 import { PrCreateSheet } from './sheets/PrCreateSheet'
 import { PrReviewersSheet } from './sheets/PrReviewersSheet'
+import { MobileLinkPrForm } from './sheets/MobileLinkPrForm'
 import { livePrDetails, readyPrData, type MobilePrTab } from './use-mobile-pr-tab'
 import type { PrTabSheetRequest } from './pr-tab-requests'
 import { prSheetStylesSheet } from './pr-tab-styles'
@@ -50,6 +51,18 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
               return <PrEditTextSheet tab={tab} request={request} field="title" />
             case 'editDescription':
               return <PrEditTextSheet tab={tab} request={request} field="body" />
+            case 'linkPr':
+              return (
+                <MobileLinkPrForm
+                  client={tab.client}
+                  worktreeId={tab.worktreeId}
+                  onCancel={tab.closeSheet}
+                  onLinked={() => {
+                    tab.closeSheetIf(request)
+                    tab.refetch()
+                  }}
+                />
+              )
             case 'createPr':
               return <PrCreateSheet tab={tab} />
           }

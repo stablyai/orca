@@ -8,6 +8,7 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { collectTabPtyIds } from './running-terminal-close-guard'
 import { probePtyRunningWork } from './pty-running-work-probe'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 /** Bound quit probes to 1.5s; expiry prompts because an unanswered SSH host is unverifiable, never proof remote work stopped. */
 export const WINDOW_CLOSE_PROBE_TIMEOUT_MS = 1_500
@@ -21,7 +22,7 @@ export type WindowCloseRunningWork =
 function hasRunningChat(): boolean {
   const state = useAppStore.getState()
   const legacyTargets = new Map<string, ReturnType<typeof structuredAgentSessionTargetForTab>>()
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
     for (const tab of tabs ?? []) {
       if (tab.contentType !== 'agent-session') {
         continue
@@ -59,7 +60,7 @@ export async function assessWindowCloseRunningWork(params: {
   const remoteWorkOnly =
     params.isQuitting || state.settings?.skipCloseTerminalWithRunningProcessConfirm === true
   const ptyIds = new Set(
-    Object.values(state.tabsByWorktree)
+    ownWorkspaceValues(state.tabsByWorktree)
       .flatMap((worktreeTabs) => worktreeTabs ?? [])
       .flatMap((tab) => collectTabPtyIds(state, tab.id))
   )

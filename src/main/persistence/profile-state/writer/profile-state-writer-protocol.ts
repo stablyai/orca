@@ -1,4 +1,6 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
+import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
+import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import { isRecord } from '../documents/profile-state-document-validation'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 
@@ -15,6 +17,8 @@ export type ProfileStateWriterCommand =
       replacements: readonly ProfileStateDomainReplacement[]
       /** Patched domains are kept, not deleted as omitted; validated when applied. */
       patches?: readonly ProfileStateDomainPatch[]
+      /** Automation runs kept and updated by run id instead of replacing the whole history. */
+      runPatch?: ProfileStateAutomationRunsPatch
     }
   | {
       command: 'write-domains'
@@ -25,7 +29,10 @@ export type ProfileStateWriterCommand =
   | {
       command: 'write-automation'
       replacements: readonly ProfileStateDomainReplacement[]
-      runPayloads: readonly string[]
+      runPayloads?: readonly string[]
+      runPatch?: ProfileStateAutomationRunsPatch
+      /** Validated by the writer when it applies them. */
+      patches?: readonly ProfileStateDomainPatch[]
     }
   | { command: 'assert-revision' }
   /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
@@ -92,19 +99,31 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
     case 'export-latest':
       return typeof value.targetPath === 'string' && value.targetPath.length > 0
     case 'write-complete':
+      return (
+        Array.isArray(value.replacements) &&
+        value.replacements.every(isReplacement) &&
+        (value.patches === undefined || Array.isArray(value.patches)) &&
+        (value.runPatch === undefined || isProfileStateAutomationRunsPatch(value.runPatch))
+      )
     case 'write-domains':
       return (
         Array.isArray(value.replacements) &&
         value.replacements.every(isReplacement) &&
         (value.patches === undefined || Array.isArray(value.patches))
       )
-    case 'write-automation':
+    case 'write-automation': {
+      const hasPayloads =
+        Array.isArray(value.runPayloads) &&
+        value.runPayloads.every((payload: unknown) => typeof payload === 'string')
+      const hasPatch = isProfileStateAutomationRunsPatch(value.runPatch)
       return (
         Array.isArray(value.replacements) &&
         value.replacements.every(isReplacement) &&
-        Array.isArray(value.runPayloads) &&
-        value.runPayloads.every((payload: unknown) => typeof payload === 'string')
+        ((hasPayloads && value.runPatch === undefined) ||
+          (hasPatch && value.runPayloads === undefined)) &&
+        (value.patches === undefined || Array.isArray(value.patches))
       )
+    }
     default:
       return false
   }

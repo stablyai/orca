@@ -172,6 +172,7 @@ export function TabBarQuickCommandsMenu({
               <button
                 ref={triggerRef}
                 type="button"
+                data-quick-commands-trigger=""
                 className={cn(
                   innerButtonBase,
                   'justify-center rounded-l-none rounded-r-md border-l border-border/60 px-1'

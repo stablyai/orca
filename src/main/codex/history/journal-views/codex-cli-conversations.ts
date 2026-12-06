@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
-import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
@@ -11,6 +10,7 @@ import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 
 const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
@@ -22,7 +22,7 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     getSystemCodexHomePath()
   ],
   findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    resolveSessionFilePath('codex', providerSessionId, { codexSessionsDirs: [store], strictErrors })
+    findCodexStoreRollout(store, providerSessionId, { strictErrors })
 })
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

@@ -51,7 +51,13 @@ async function queueRaceBehindKeychainRead(
     logical,
     host.id,
     relay,
-    dependencies({ readBundle, openRelay, onLog, directPath: 'tailscale' })
+    dependencies({
+      readBundle,
+      openRelay,
+      onLog,
+      directPath: 'tailscale',
+      lastGoodPathWasDirectHere: vi.fn(async () => false)
+    })
   )
   const started = supervisor.start()
   await vi.advanceTimersByTimeAsync(0)

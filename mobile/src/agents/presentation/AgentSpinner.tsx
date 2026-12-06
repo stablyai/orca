@@ -20,10 +20,10 @@ export type AgentSpinnerStatus = WorktreeStatus | 'blocked' | 'waiting'
 const agentStatusColors = (
   colors: MobilePalette
 ): Record<Exclude<WorktreeStatus, 'permission'>, string> => ({
-  working: '#eab308',
-  monitoring: '#eab308',
-  active: '#10b981',
-  done: '#10b981',
+  working: colors.agentWorking,
+  monitoring: colors.agentWorking,
+  active: colors.agentDone,
+  done: colors.agentDone,
   failed: AGENT_FAILURE_COLOR,
   interrupted: colors.textMuted,
   unconfirmed: colors.statusAmber,

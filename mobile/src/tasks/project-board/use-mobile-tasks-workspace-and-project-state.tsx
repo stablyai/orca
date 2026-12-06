@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
 import type { WorkspaceSshRecord } from '../../new-workspace/creation/workspace-ssh-gate'
@@ -158,10 +158,39 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectMutating, setProjectMutating] = useState(false)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
+  const openProjectRowId = useRef<string | null>(null)
+  const leftProjectRowError = useRef('')
+  const { setError } = model
+  const projectRowId = projectRowItem?.id ?? null
+  useLayoutEffect(() => {
+    openProjectRowId.current = projectRowId
+    const left = leftProjectRowError.current
+    if (projectRowId && left) {
+      leftProjectRowError.current = ''
+      setError((current) => (current === left ? '' : current))
+    }
+  }, [projectRowId, setError])
+  const isProjectRowOpen = useCallback(
+    (row: GitHubProjectRow) => openProjectRowId.current === row.id,
+    []
+  )
+  const reportProjectRowError = useCallback(
+    (row: GitHubProjectRow, message: string) => {
+      if (isProjectRowOpen(row)) {
+        setProjectRowDetailError(message)
+        return
+      }
+      // The row was left, so the list names it; opening a row clears this again.
+      leftProjectRowError.current = `#${row.content.number}: ${message}`
+      setError(leftProjectRowError.current)
+    },
+    [isProjectRowOpen, setError]
+  )
   const projectRowHandoff = useBottomDrawerFollowUp(() => setProjectRowItem(null))
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
-  return Object.assign(model, {
+  return {
+    ...model,
     projectRowHandoff,
     repoPickerHandoff,
     workspaceRepoPickerItem,
@@ -290,6 +319,8 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setPendingGitHubProjectViewSelection,
     projectRowItem,
     setProjectRowItem,
+    isProjectRowOpen,
+    reportProjectRowError,
     projectRowDetail,
     setProjectRowDetail,
     projectRowDetailLoading,
@@ -334,7 +365,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectMutating,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
-  })
+  }
 }
 
 export type WorkspaceAndProjectStateModel = ReturnType<

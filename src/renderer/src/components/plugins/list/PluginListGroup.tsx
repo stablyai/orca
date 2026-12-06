@@ -109,20 +109,20 @@ export function PluginListGroup({
         layout === 'grid' ? (
           // Why full width: a small trailing link under a card grid read as the end of the list.
           <Button variant="outline" size="sm" className="mt-4 w-full" onClick={onShowAll}>
-            <ChevronDown />
             {t(
               'auto.components.pluginCatalog.PluginListGroup.showAllTotal',
               'Show all {{value0}} plugins',
               { value0: totalCount }
             )}
+            <ChevronDown />
           </Button>
         ) : (
           <div className="border-t border-border px-2 py-1.5">
             <Button variant="ghost" size="xs" onClick={onShowAll}>
-              <ChevronDown />
               {t('auto.components.pluginCatalog.PluginListGroup.showAll', 'Show {{value0}} more', {
                 value0: hiddenCount
               })}
+              <ChevronDown />
             </Button>
           </div>
         )

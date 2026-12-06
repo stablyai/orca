@@ -97,7 +97,7 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => around(op, () => this.call('items', path, op, args))
+        (...args: unknown[]) => around(op, () => this.call('items', path, op, args), args)
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

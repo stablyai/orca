@@ -18,6 +18,10 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -118,8 +122,10 @@ export function useTerminalPaneGlobalEffects({
       warmedWhileHiddenRef.current = false
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
-    // Why: hidden-worktree panes keep their WebGL backing; tab-hidden ones may release it (pane-webgl-renderer).
-    containerRef.current?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    // Why: active and hover/neighbor-prewarmed worktrees stay warm; other hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive || warmRendererWhileHidden)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -184,6 +190,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
   }, [
     isActive,
     isChatViewMode,

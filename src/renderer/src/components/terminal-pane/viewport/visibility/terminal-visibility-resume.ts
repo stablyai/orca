@@ -75,19 +75,21 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
-      let flushedDeferredMetrics = false
+      let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
-          flushedDeferredMetrics = true
+          cellMetricsChanged = true
         }
         // Light reveal otherwise has no renderer/fit repair for hidden-time DPR changes.
-        repairPaneWebglCanvasDprMismatch(pane)
+        if (repairPaneWebglCanvasDprMismatch(pane)) {
+          cellMetricsChanged = true
+        }
       }
       auditPaneWeightParity(manager.getPanes(), useAppStore.getState().settings)
       // Keep drain/atlas rebuild off overlay-only switches to avoid fit races, but still recover bytes suppressed by hidden TUIs.
       requestLightTabBacklogRecovery(manager)
-      if (flushedDeferredMetrics) {
-        // Flushed metrics changed cell size; light reveal must refit despite normally skipping fit.
+      if (cellMetricsChanged) {
+        // Flushed metrics or a hidden-time DPR change altered cell size; light reveal must refit despite normally skipping fit.
         manager.fitAllRevealedPanes()
       }
       if (isActive && !isChatViewMode) {

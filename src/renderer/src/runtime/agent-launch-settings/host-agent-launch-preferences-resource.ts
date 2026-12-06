@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   isRuntimeHostContactRevoked,
@@ -52,7 +52,7 @@ const snapshotByEnvironment = new Map<string, Resource>()
 export const current = (entry: Resource): boolean =>
   snapshotByEnvironment.get(entry.owner.environmentId) === entry &&
   getRuntimeEnvironmentRevision(entry.owner.environmentId) === entry.owner.pairingRevision &&
-  (lastVerifiedRuntimeStatus(readRuntimeStatuses().get(entry.owner.environmentId))?.runtimeId ??
+  (lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(entry.owner.environmentId))?.runtimeId ??
     entry.owner.runtimeId) === entry.owner.runtimeId
 const publish = (entry: Resource): void => entry.holders.forEach((listener) => listener())
 function stop(entry: Resource): void {
@@ -85,9 +85,6 @@ function refresh(entry: Resource): void {
   entry.controller?.abort()
   const controller = new AbortController()
   entry.controller = controller
-  if (entry.snapshot === null && entry.deadline === undefined) {
-    entry.deadline = setTimeout(() => settle(entry, 'inherited'), FIRST_READ_DEADLINE_MS)
-  }
   const live = (): boolean => entry.controller === controller
   void readHostAgentLaunchDefaults(entry.owner, controller.signal).then(
     (defaults) => {
@@ -113,15 +110,24 @@ function refresh(entry: Resource): void {
     () => {
       if (live()) {
         entry.controller = null
-        settle(entry, entry.answer ?? 'inherited')
+        // Why: an unheld failure must not cache 'inherited', or later launches stop asking the host.
+        if (entry.holders.size) {
+          settle(entry, entry.answer ?? 'inherited')
+        }
       }
     }
   )
 }
 subscribeHostAgentLaunchSettings((owner) => {
   const entry = snapshotByEnvironment.get(owner.environmentId)
-  if (entry && entry.owner.pairingRevision === owner.pairingRevision && entry.holders.size) {
+  if (!entry || entry.owner.pairingRevision !== owner.pairingRevision) {
+    return
+  }
+  // Why: an unheld answer would outlive the change and feed the next launch the old default.
+  if (entry.holders.size) {
     refresh(entry)
+  } else {
+    forget(owner.environmentId)
   }
 })
 
@@ -150,12 +156,17 @@ export function acquire(entry: Resource, listener: () => void, observe: boolean)
   if (!entry.controller && (observe || entry.snapshot === null)) {
     refresh(entry)
   }
+  if (entry.snapshot === null && entry.deadline === undefined) {
+    entry.deadline = setTimeout(() => settle(entry, 'inherited'), FIRST_READ_DEADLINE_MS)
+  }
   return () => {
     entry.holders.delete(listener)
     // Same-commit re-acquisition keeps the request and its original first-read deadline.
     queueMicrotask(() => {
       if (!entry.holders.size) {
-        stop(entry)
+        // Why: a slow host's late answer must still land so the next launch doesn't wait and auto-pick again.
+        clearTimeout(entry.deadline)
+        entry.deadline = undefined
         entry.snapshot = entry.answer
       }
     })
@@ -183,7 +194,7 @@ export function effectiveAgentLaunchPreferences(
   if (!owner) {
     return desktop
   }
-  const entry = readRuntimeStatuses().get(owner.environmentId)
+  const entry = readRuntimeHostStatusEntry(owner.environmentId)
   const status = lastVerifiedRuntimeStatus(entry)
   const currentOwner =
     !isRuntimeHostContactRevoked(entry) &&

@@ -34,7 +34,7 @@ import {
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
-import { AGENT_WORKING_COLOR, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { useNow } from '../../../../hooks/use-now'
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -48,7 +48,7 @@ import {
   mobileAgentChildRowName,
   mobileAgentChildRowText
 } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import { trayStripStylesSheet } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
 
@@ -82,7 +82,7 @@ export function BackgroundTaskKindIcon({
 const NARROW_STRIP_WIDTH = NARROW_BACKGROUND_TASKS_STRIP_REM * 16
 
 function kindIconColor(colors: MobilePalette, kind: TaskKind): string {
-  return kind === 'monitor' ? AGENT_WORKING_COLOR : colors.textMuted
+  return kind === 'monitor' ? colors.agentWorking : colors.textMuted
 }
 
 function TaskRow({
@@ -165,6 +165,7 @@ function MobileNativeChatBackgroundTasksImpl({
   tasks: MobileStructuredBackgroundTasks
 }): React.JSX.Element | null {
   const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -197,7 +198,7 @@ function MobileNativeChatBackgroundTasksImpl({
   }
 
   return (
-    <View style={strip.list} onLayout={onLayout} testID="background-tasks-strip">
+    <View style={stripList} onLayout={onLayout} testID="background-tasks-strip">
       <View style={strip.box}>
         <Pressable
           accessibilityRole="button"

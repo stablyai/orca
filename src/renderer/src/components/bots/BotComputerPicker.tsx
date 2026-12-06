@@ -1,14 +1,17 @@
 // New bot's Computer field: ready computers first, then the rest with their fix (Reconnect, Update).
 import React, { useEffect, useState } from 'react'
+import { ServerOff } from 'lucide-react'
 import { noHostsMatchLabel } from '@/components/host-picker/host-picker-copy'
 import RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
+import { openManageHostsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import type { RunTargetHostOption } from '@/components/new-workspace/run-target/run-target-options'
 import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
 import type { Translate } from '@/i18n/use-translate'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { botCreateHostRows, type BotCreateHostAction } from './bot-create-host-rows'
-import { useServerUpdatable, type BotCreateHostChoice } from './bot-create-hosts'
+import type { BotCreateHostChoice } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import {
@@ -18,6 +21,7 @@ import {
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
+const OFFLINE = <ServerOff className="size-3.5 shrink-0 text-destructive" />
 /** The row a distro shows as while it is set up, before it is a host. */
 const SETTING_UP_ID = 'wsl-setup'
 
@@ -35,10 +39,12 @@ function actionLabel(action: BotCreateHostAction, t: Translate): string {
 export function BotComputerPicker({
   hostChoice,
   onAddHost,
+  onManageHosts = openManageHostsSettings,
   errorId
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
+  onManageHosts?: () => void
   errorId?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,6 +103,7 @@ export function BotComputerPicker({
   const options = rows.map((row): RunTargetHostOption => {
     const { host: rowHost, action } = row
     const environmentId = rowHost.environmentId
+    const wsl = selectWslHostDistro({ runtimeEnvironments }, rowHost.hostId)
     const onSelect = !rowHost.blocked
       ? () => hostChoice.setHostId(rowHost.hostId)
       : action === 'reconnect' && environmentId
@@ -112,7 +119,7 @@ export function BotComputerPicker({
       description: row.meta ? (row.hint ?? undefined) : undefined,
       group: row.group,
       available: !rowHost.blocked,
-      icon: selectWslHostDistro({ runtimeEnvironments }, rowHost.hostId) ? PENGUIN : undefined,
+      icon: rowHost.blocked === 'offline' ? OFFLINE : wsl ? PENGUIN : undefined,
       onSelect,
       keepOpen: action === 'reconnect',
       trailing:
@@ -143,7 +150,7 @@ export function BotComputerPicker({
   return (
     <RunTargetCombobox
       selectedHostId={selectedId}
-      fieldName={t('bots.new.computer', 'Computer')}
+      fieldName={t('bots.new.computer', 'Host')}
       errorId={errorId}
       emptyMessage={noHostsMatchLabel(t)}
       onOpenChange={(open) =>
@@ -157,6 +164,7 @@ export function BotComputerPicker({
       onAddSshHost={onAddHost ? () => onAddHost('ssh') : undefined}
       onAddRemoteServer={onAddHost ? () => onAddHost('server') : undefined}
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
+      onManageHosts={onManageHosts}
       truncateMiddle
     />
   )

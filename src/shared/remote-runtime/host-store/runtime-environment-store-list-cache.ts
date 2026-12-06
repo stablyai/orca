@@ -59,6 +59,23 @@ export function clearEnvironmentListCache(): void {
   storeRecordsCache.clear()
 }
 
+/** Narrow write invalidation for `markEnvironmentUsed` to the touched store path (keeping WSL and other stores warm). */
+export function invalidateEnvironmentStoreWriteCaches(commands: EnvironmentStoreCommand[]): void {
+  if (commands.length !== 1 || commands[0]?.operation !== 'markEnvironmentUsed') {
+    clearEnvironmentListCache()
+    return
+  }
+  const userDataPath = commands[0].args[0]
+  listCache.delete(userDataPath)
+  storeRecordsCache.delete(userDataPath)
+  const prefix = `${userDataPath}\0`
+  for (const key of resolvedCache.keys()) {
+    if (key.startsWith(prefix)) {
+      resolvedCache.delete(key)
+    }
+  }
+}
+
 export type CacheableEnvironmentStoreRead = Extract<
   EnvironmentStoreCommand,
   {

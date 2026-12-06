@@ -22,16 +22,18 @@ export const BOT_LINK_HOST_WAIT_MS = 10_000
 
 const NO_HOSTS: HostProfile[] = []
 
-/** Every paired host's bots, and each server's it relays, once each paired host has answered or the
- *  wait ran out; null until then. An answer's `hostId` is the computer's `hostBotsKey`. */
-export function useBotLinkHostAnswers(): {
+export type BotLinkHostAnswers = {
   hosts: HostProfile[]
   answers: BotLinkHostAnswer[] | null
   /** Each answering computer by its key: which paired host reaches it, and its server name. */
   computers: ReadonlyMap<string, BotLinkComputerAnswer>
   clientFor: (hostId: string) => RpcClient | null
   failed: boolean
-} {
+}
+
+/** Every paired host's bots, and each server's it relays, once each paired host has answered or the
+ *  wait ran out; null until then. An answer's `hostId` is the computer's `hostBotsKey`. */
+export function useBotLinkHostAnswers(): BotLinkHostAnswers {
   const [hosts, setHosts] = useState<HostProfile[] | null>(null)
   const [answered, setAnswered] = useState<ReadonlyMap<string, BotLinkComputerAnswer[]>>(new Map())
   const [waitOver, setWaitOver] = useState(false)
@@ -124,15 +126,14 @@ export function useBotLinkHostAnswers(): {
       ),
     [hosts, answered]
   )
-  const answers = useMemo(() => {
-    if (hosts === null) {
-      return null
-    }
-    if (!waitOver && hosts.some((host) => !answered.has(host.id))) {
-      return null
-    }
-    return [...computers.values()].map(({ key, answer }) => ({ hostId: key, answer }))
-  }, [hosts, answered, waitOver, computers])
+  const ready = hosts !== null && (waitOver || hosts.every((host) => answered.has(host.id)))
+  // Keyed on readiness, not the deadline: a deadline passing after every host answered must not
+  // hand the resolver new answers, which would abort its open and start it again.
+  const answers = useMemo(
+    () =>
+      ready ? [...computers.values()].map(({ key, answer }) => ({ hostId: key, answer })) : null,
+    [ready, computers]
+  )
 
   const clientFor = (hostId: string) =>
     clients.find((entry) => entry.hostId === hostId)?.client ?? null

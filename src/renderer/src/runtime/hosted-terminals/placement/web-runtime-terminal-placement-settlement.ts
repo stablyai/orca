@@ -1,5 +1,6 @@
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
 import { useAppStore } from '../../../store/index'
+import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   forgetWebSessionTerminalPlacement,
   webTerminalPlacementParentTabId
@@ -20,6 +21,37 @@ function anchorUnifiedTabId(worktreeId: string, afterTabId: string): string {
     : toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(toHostSessionTabId(afterTabId)))
 }
 
+/** The mirrored tab of a host terminal once it is drawn (bounded poll); null if it never is. */
+async function waitForMirroredTerminalTab(worktreeId: string, unifiedTabId: string) {
+  const findTab = () =>
+    (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
+      (tab) => tab.id === unifiedTabId
+    )
+  const deadline = Date.now() + 10_000
+  while (!findTab() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return findTab() ?? null
+}
+
+/** Show a created terminal in a frame-drawn workspace, which never reads the mirror's focus intent. */
+export async function activateFrameDrawnCreatedTerminal(
+  environmentId: string,
+  worktreeId: string,
+  createdTabId: string
+): Promise<void> {
+  if (!isServerFrameDrawnWorkspace(environmentId, worktreeId)) {
+    return
+  }
+  const unifiedTabId = toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(createdTabId))
+  const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
+  const state = useAppStore.getState()
+  // Why: the user may have moved to another workspace while the host created it.
+  if (tab && state.activeWorktreeId === worktreeId) {
+    state.activateTab(unifiedTabId, { worktreeId })
+  }
+}
+
 /** Settle the placement once the mirrored tab exists (bounded poll), then consume the record. */
 export async function settleWebRuntimeTerminalPlacement(
   environmentId: string,
@@ -28,16 +60,8 @@ export async function settleWebRuntimeTerminalPlacement(
   placement: { groupId?: string; afterTabId?: string; activate: boolean }
 ): Promise<void> {
   const unifiedTabId = toWebTerminalSurfaceTabId(hostTabId)
-  const findTab = () =>
-    (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
-      (tab) => tab.id === unifiedTabId
-    )
   try {
-    const deadline = Date.now() + 10_000
-    while (!findTab() && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-    const tab = findTab()
+    const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
     if (!tab) {
       return
     }

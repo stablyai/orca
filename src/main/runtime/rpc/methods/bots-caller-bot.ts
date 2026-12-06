@@ -9,6 +9,7 @@ export function namedOrCallerBot(
   context: Pick<RpcContext, 'runtime' | 'pairedDeviceId'>
 ): { bot: Bot; caller: string | undefined; callerBot: Bot | null } {
   const { runtime } = context
+  runtime.bots.assertEnabled()
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
   const callerBot = caller ? botOfSession(runtime.bots, caller) : null
   const bot = params.botId

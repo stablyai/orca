@@ -106,7 +106,8 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
+  const argvReserved = config.argvReservedPrompts?.includes(trimmedPrompt) === true
+  const quotedPrompt = quoteStartupArg(argvReserved ? `${trimmedPrompt} ` : trimmedPrompt, shell)
 
   if (config.promptInjectionMode === 'argv') {
     const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)

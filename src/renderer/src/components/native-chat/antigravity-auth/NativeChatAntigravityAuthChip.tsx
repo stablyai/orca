@@ -40,19 +40,13 @@ export function NativeChatAntigravityAuthChip({
     return null
   }
   const items = antigravityChatAuthMenuItems(auth.detection, auth.keyAndAdc)
-  // A chat on agy's own home keeps its Google login; the saved method applies to new chats.
-  const chatMethod = auth.ownLogin ? 'oauth-personal' : method
+  // Host-home chats follow API key and Agent Platform too; only Enterprise stays on new chats.
+  const chatMethod = auth.ownLogin && method === 'oauth-business' ? 'oauth-personal' : method
   const label = antigravityChatAuthMethodLabel(chatMethod, t) ?? ''
   const project = chatMethod === 'agent-platform' ? auth.detection?.adc.project : null
   const shown = project ? `${label} · ${project}` : label
   // The host's current version; a chat started before an upgrade runs the older one until it restarts.
-  const program = auth.agy
-    ? antigravityProgramLabel(
-        auth.agy === 'orcas',
-        auth.detection?.agyVersion ?? (auth.agy === 'orcas' ? auth.managedVersion : null),
-        t
-      )
-    : null
+  const program = antigravityProgramLabel(auth.detection?.agyVersion, t)
   const Icon = ICONS[chatMethod]
   const newChatsDiffer = chatMethod !== method
   return (

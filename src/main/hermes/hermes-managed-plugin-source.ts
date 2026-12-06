@@ -3,7 +3,6 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { SHARED_TOOL_PROCESS_SESSION_ENV_NAMES } from '../runtime/agent-session/environment/shared-tool-process-session-env'
 import {
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   SHARED_TOOL_PROCESS_SESSION_FILES,
@@ -35,6 +34,14 @@ export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
   'ORCA_AGENT_HOOK_ENDPOINT',
   'ORCA_AGENT_HOOK_ENV',
   'ORCA_AGENT_HOOK_VERSION'
+]
+
+// Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
+// Windows Git Bash's ~8 KiB -c limit when all 14 ORCA_* names are registered (#51914).
+// Pass only the token and CLI launcher here; `orca` reads the rest from the session file.
+export const HERMES_SESSION_ENV_NAMES: readonly string[] = [
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  'ORCA_CLI_COMMAND'
 ]
 
 /** Where, under the profile's home, Orca writes each chat's tool environment, named
@@ -95,11 +102,19 @@ except ImportError:
 
 EVENTS = ${JSON.stringify(HERMES_EVENTS)}
 # Why: the gateway runs every chat's tools, so its own environment names no chat. Orca writes each
-# chat's here, by Hermes session id, and Hermes asks for it at every tool spawn.
-SESSION_ENV_NAMES = ${JSON.stringify(SHARED_TOOL_PROCESS_SESSION_ENV_NAMES)}
+# chat's here, by Hermes session id; only these names go through Hermes' bash wrapper (Windows'
+# bash -c caps at ~8 KiB), and \`orca\` loads the rest from the session file before connecting.
+SESSION_ENV_NAMES = ${JSON.stringify(HERMES_SESSION_ENV_NAMES)}
 # <home>/plugins/orca-status/__init__.py -> <home>/<sessions dir>
 SESSION_ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "${HERMES_SESSION_ENV_DIR}")
-LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%d" % os.getpid())
+# Why: under \`plugins.isolation: host\` Hermes loads plugins in a child, so the mark name pairs the
+# served gateway pid with this writer's pid; Orca filters by served pid without reading other marks.
+_LOADED_SUFFIX = (
+    "%d-%d" % (os.getppid(), os.getpid())
+    if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1"
+    else "%d" % os.getpid()
+)
+LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%s" % _LOADED_SUFFIX)
 SESSION_ID = re.compile(r"${HERMES_SESSION_ID_PATTERN}")
 GENERATION = "${GENERATION_PLACEHOLDER}"
 # Why: hook args/results can include full tool payloads. Bound traversal before
@@ -272,7 +287,11 @@ def _session_env(session_id: str) -> dict[str, Any]:
         if isinstance(chat_id, str) and chat_id != session_id:
             published = _published_env(chat_id)
     # A gateway restarted from a chat's tool keeps that chat's token: only the file's own may reach a tool.
-    env = dict(published) if isinstance(published, dict) else {}
+    env: dict[str, Any] = {}
+    if isinstance(published, dict):
+        for name in SESSION_ENV_NAMES:
+            if name in published:
+                env[name] = published[name]
     env.setdefault("${ORCA_AGENT_SESSION_TOOL_TOKEN_ENV}", None)
     return env
 

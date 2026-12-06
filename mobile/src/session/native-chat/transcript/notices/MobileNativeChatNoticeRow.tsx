@@ -1,8 +1,12 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
+import {
+  AGENT_ACCOUNT_NOT_MOVED_COPY,
+  AGENT_ACCOUNT_SWITCH_COPY
+} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { useContext, useId, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, Info } from 'lucide-react-native'
+import { Pressable, Text, View } from 'react-native'
+import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
   nativeChatNoticeBlock,
@@ -16,7 +20,6 @@ import {
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
-import { agentSessionSignInCommand } from '../../../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   MobileNativeChatForkedFromContext,
   MobileNativeChatNoticeContext
@@ -24,15 +27,19 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
+import { typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { nativeChatHostStatusCopy, nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
+import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
@@ -41,6 +48,7 @@ import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
+import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
@@ -65,7 +73,7 @@ export function MobileNativeChatNoticeRow({
   timestamp?: number | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
@@ -126,12 +134,15 @@ export function MobileNativeChatNoticeRow({
     cardId !== undefined &&
     names.unresolvedFailureRows !== undefined &&
     !names.unresolvedFailureRows.has(cardId)
-  const signInCommand =
-    failure?.kind === 'notSignedIn' && !resolved
-      ? agentSessionSignInCommand(names.agentName, { account: failure.account, remote: true })
-      : null
-  const runInTerminal = names.onRunInTerminal
-  const detail = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
+  const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
+    failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
+    rowId: cardId,
+    names,
+    lineText,
+    failureDetail,
+    t
+  })
+  const muted = resolved || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail
   const payload = notice.providerFrame?.payload
@@ -183,6 +194,10 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
+    case 'compaction':
+      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
+    case 'harness-switched':
+      return <MobileNativeChatDivider label={notice.text} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (
@@ -218,11 +233,26 @@ export function MobileNativeChatNoticeRow({
       )
     case 'host-status':
       return (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
-        >
-          {nativeChatHostStatusCopy(t)[look.presentation]}
+        <MobileNativeChatHostStatusRow
+          presentation={look.presentation}
+          tone={notice.tone}
+          fontScale={fontScale}
+          names={names}
+          onLongPress={onLongPress}
+        />
+      )
+    case 'account-switch':
+      return (
+        <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
+          {'reason' in look
+            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
+                to: look.to,
+                reason: look.reason
+              })
+            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
+                from: look.from,
+                to: look.to
+              })}
         </Text>
       )
     case 'model-fallback':
@@ -252,7 +282,7 @@ export function MobileNativeChatNoticeRow({
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
           {notice.presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION
             ? t('chat.notice.stoppedManually', 'Stopped manually')
-            : notice.text}
+            : lineText}
         </Text>
       )
     case 'line': {
@@ -270,7 +300,7 @@ export function MobileNativeChatNoticeRow({
       const textStyle = [
         styles.line,
         scaledType(TEXT_SIZE, fontScale),
-        look.tone && { color: toneColor(colors, resolved ? 'notice' : look.tone) }
+        look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
       ]
       const continuation = names.continuation
       const continueOffered =
@@ -280,18 +310,15 @@ export function MobileNativeChatNoticeRow({
       const content = (
         <View style={look.tone ? styles.toneText : undefined}>
           <Text selectable={INLINE_TEXT_SELECTION} style={textStyle}>
-            {lineText}
+            {shownText}
           </Text>
           {continueOffered ? (
             <MobileNativeChatInterruptedContinueButton onPress={continuation.continueNow} />
-          ) : signInCommand && runInTerminal ? (
+          ) : signIn ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityHint={t(
-                'chat.notice.signInHint',
-                'Opens a terminal on the computer running this chat'
-              )}
-              onPress={() => runInTerminal(signInCommand)}
+              accessibilityHint={signIn.hint}
+              onPress={signIn.onPress}
               style={({ pressed }) => [
                 sheetPrimaryButtonStyles.button,
                 styles.action,
@@ -302,6 +329,13 @@ export function MobileNativeChatNoticeRow({
                 {t('chat.notice.signIn', 'Sign in')}
               </Text>
             </Pressable>
+          ) : !muted ? (
+            <MobileAntigravityVerificationAction
+              notice={notice}
+              tone={look.tone}
+              agentName={names.agentName}
+              fontScale={fontScale}
+            />
           ) : null}
           {detail || payload ? (
             <View>
@@ -320,13 +354,18 @@ export function MobileNativeChatNoticeRow({
       if (!look.tone) {
         return content
       }
-      const Icon =
-        look.tone === 'warning' ? AlertTriangle : look.tone === 'error' ? AlertCircle : Info
+      const Icon = signedIn
+        ? CircleCheck
+        : look.tone === 'warning'
+          ? AlertTriangle
+          : look.tone === 'error'
+            ? AlertCircle
+            : Info
       return (
-        <View style={resolved ? styles.toneCard : [styles.card, styles.toneCard]}>
+        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
           <Icon
             size={16 * fontScale}
-            color={toneColor(colors, resolved ? 'notice' : look.tone)}
+            color={toneColor(colors, muted ? 'notice' : look.tone)}
             strokeWidth={2}
             style={styles.toneIcon}
           />
@@ -336,43 +375,3 @@ export function MobileNativeChatNoticeRow({
     }
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  dividerLink: { textDecorationLine: 'underline' },
-  faint: { color: colors.textMuted },
-  commandOutput: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily
-  },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  planTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  toneCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  toneIcon: {
-    marginTop: 2
-  },
-  line: {
-    color: colors.textPrimary
-  },
-  toneText: {
-    flex: 1
-  },
-  action: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))

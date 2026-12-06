@@ -1,6 +1,6 @@
 import type { PackIndexMaintenanceOutcome } from './repo-pack-index-maintenance-policy'
 
-/** Compensate for Orca fetches disabling Git auto-maintenance: pack loose refs at an idle opportunity.
+/** Compensate for Orca's killable fetches disabling Git auto-maintenance: pack loose refs and refresh MIDX.
  * Execution hosts own Git/filesystem access and supply host-scoped target identities. */
 
 /** Conservative threshold for unsolicited maintenance; well above Git 2.47’s files-backend heuristic
@@ -88,6 +88,8 @@ export type RepoRefMaintenanceOptions = {
   now?: () => number
   /** True while app-wide work this must not race is in flight (create, live agent, battery, quit). */
   isBusy?: () => boolean
+  /** True while app-wide work blocking lock-free pack-index writes is in flight; defaults to `isBusy`. */
+  isPackIndexBusy?: () => boolean
   /** Wraps one attempt so a host can trace it; must invoke and await `attempt`. */
   observe?: (attempt: (span: RefMaintenanceSpan) => Promise<void>) => Promise<void>
   quietPeriodMs?: number
