@@ -31,6 +31,7 @@ import {
 } from './work-item-details-cache'
 import {
   loadOrdinaryWorkItemDetails,
+  loadWorkItemDetailsBySlug,
   ensureWorkItemDetailsFetch,
   getAcceptedWorkItemDetails
 } from './work-item-details-fetch-settle'
@@ -52,6 +53,7 @@ export function useGitHubWorkItemDetails({
     binding,
     resource,
     detailsCacheKey,
+    slugOnly,
     canUseDetailsRepoContext,
     operationTarget,
     expectedGhAccount,
@@ -65,11 +67,10 @@ export function useGitHubWorkItemDetails({
     onAccepted: onRefreshAccepted
   })
 
+  const canReadDetails = slugOnly || (!!effectiveRepoId && canUseDetailsRepoContext)
   // Why: reset during render so an item switch never paints the previous item's tab.
   const tabResetKey =
-    workItem && effectiveRepoId && detailsCacheKey && canUseDetailsRepoContext
-      ? `${detailsCacheKey}\0${initialTab ?? ''}`
-      : null
+    workItem && detailsCacheKey && canReadDetails ? `${detailsCacheKey}\0${initialTab ?? ''}` : null
   const [resolvedTabKey, setResolvedTabKey] = useState(tabResetKey)
   if (resolvedTabKey !== tabResetKey) {
     setResolvedTabKey(tabResetKey)
@@ -143,9 +144,8 @@ export function useGitHubWorkItemDetails({
   // Count a read that effect will start as pending, so empty copy never paints before a read confirms it.
   const detailsReadOwed =
     !!workItem &&
-    !!effectiveRepoId &&
     !!detailsCacheKey &&
-    canUseDetailsRepoContext &&
+    canReadDetails &&
     !invalidOpenedItem &&
     (!binding || cache.current(binding)) &&
     (!cachedEntry || !!cachedEntry.rereadOwed)
@@ -164,32 +164,32 @@ export function useGitHubWorkItemDetails({
   }, [workItem, detailsCacheKey, cachedEntry])
 
   useEffect(() => {
-    if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
-      return
-    }
-    if (invalidOpenedItem) {
+    if (!workItem || !detailsCacheKey || !canReadDetails || invalidOpenedItem) {
       return
     }
     ensureWorkItemDetailsFetch(
       detailsCacheKey,
       () =>
-        loadOrdinaryWorkItemDetails(
-          {
-            repoPath: repoPath ?? '',
-            repoId: effectiveRepoId,
-            sourceContext,
-            ownerRepo: resource?.repository,
-            target: operationTarget,
-            expectedGhAccount,
-            item: workItem
-          },
-          cache,
-          binding
-        ),
+        slugOnly && resource
+          ? loadWorkItemDetailsBySlug(workItem, resource)
+          : loadOrdinaryWorkItemDetails(
+              {
+                repoPath: repoPath ?? '',
+                repoId: effectiveRepoId ?? '',
+                sourceContext,
+                ownerRepo: resource?.repository,
+                target: operationTarget,
+                expectedGhAccount,
+                item: workItem
+              },
+              cache,
+              binding
+            ),
       { target: resource, isCurrent: () => !binding || cache.current(binding) }
     )
   }, [
-    canUseDetailsRepoContext,
+    canReadDetails,
+    slugOnly,
     repoPath,
     effectiveRepoId,
     sourceContext,

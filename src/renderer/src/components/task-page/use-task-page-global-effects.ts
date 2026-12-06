@@ -46,9 +46,12 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     selectedLinearIssue,
     selectedJiraIssue,
     newLinearIssueOpen,
-    newJiraIssueOpen
+    newJiraIssueOpen,
+    viewerPullRequests
   } = model
-  const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
+  const githubTasksBusy = viewerPullRequests.active
+    ? viewerPullRequests.loading
+    : githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
