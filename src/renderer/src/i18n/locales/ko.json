@@ -22434,6 +22434,45 @@
         },
         "stillFailing": "다시 연결한 후에도 실패합니다."
       },
+      "agentPresence": {
+        "exited": "{{agent}}이(가) 이 터미널에서 더 이상 실행되지 않습니다. 셸에 아무것도 입력되지 않도록 전송이 일시 중지되었습니다.",
+        "exitedWithCode": "{{agent}}이(가) 종료되었습니다(종료 {{code}}). 셸에 아무것도 입력되지 않도록 전송이 일시 중지되었습니다.",
+        "stoppedBySignal": "{{agent}}이(가) {{signal}}(으)로 중지되었습니다(종료 {{code}}). 셸에 아무것도 입력되지 않도록 전송이 일시 중지되었습니다.",
+        "killed": "{{agent}}이(가) 강제 종료되었습니다(종료 {{code}}, 주로 메모리 부족). 셸에 아무것도 입력되지 않도록 전송이 일시 중지되었습니다.",
+        "restartedNewSession": "{{agent}}이(가) 새 세션에서 다시 시작되었습니다. 이전 메시지는 컨텍스트에 포함되지 않습니다.",
+        "runningAgain": "{{agent}}이(가) 다시 실행 중입니다.",
+        "resumeSession": "세션 재개",
+        "noSessionToResume": "Orca에 이 채팅의 세션 ID가 없어 재개할 수 없습니다.",
+        "resumePreviousSession": "이전 세션 재개",
+        "resuming": "{{agent}} 재개 중…",
+        "starting": "새 {{agent}} 세션을 시작하는 중…",
+        "failed": {
+          "noResume": "이 터미널에서 재개할 {{agent}} 세션이 없습니다. 대신 새 세션을 시작하세요.",
+          "heldElsewhere": "다른 터미널에서 이미 이 {{agent}} 세션을 실행 중입니다.",
+          "paneUnavailable": "이 터미널이 Orca 창에서 열려 있지 않아 {{agent}}을(를) 다시 시작할 수 없습니다.",
+          "noLaunchCommand": "여기에서 {{agent}}을(를) 시작할 명령을 만들 수 없습니다.",
+          "didNotStart": "{{agent}}이(가) 시작되지 않았습니다. 터미널을 확인한 후 다시 시도하세요.",
+          "suspended": "{{agent}}이(가) 이 터미널에서 일시 중지되었습니다. 다시 재개하는 대신 fg로 되돌리세요."
+        }
+      },
+      "agentWatchdog": {
+        "killedOom": "시스템 메모리가 부족해 {{agent}}이(가) 종료되었습니다.",
+        "killed": "{{agent}}이(가) 강제 종료되었습니다 (종료 코드 {{code}}).",
+        "crashed": "{{agent}}이(가) 예기치 않게 중지되었습니다 (종료 코드 {{code}}).",
+        "clean": "{{agent}}이(가) 종료되었습니다.",
+        "interrupted": "{{agent}}이(가) Ctrl+C로 중지되었습니다.",
+        "gone": "{{agent}}이(가) 더 이상 실행 중이 아닙니다.",
+        "restarting": "{{cause}} 같은 세션에서 다시 시작하는 중입니다 ({{max}}회 중 {{attempt}}회째)…",
+        "cannotResume": "{{cause}} 이 세션은 다시 시작할 수 없습니다. 기록 파일이 없거나 다른 계정의 파일입니다.",
+        "gaveUp": "{{cause}} {{minutes}}분 동안 {{count}}번 중지되어 Orca가 재시작을 멈췄습니다.",
+        "exited": "{{cause}} 셸에 입력되지 않도록 전송을 일시 중지했습니다.",
+        "held": "대기 중인 메시지는 {{agent}}이(가) 다시 실행되면 전송됩니다.",
+        "stopRetrying": "재시도 중지",
+        "restartWithHistory": "기록과 함께 재시작",
+        "startFresh": "새로 시작",
+        "discardHeld": "대기 중인 메시지 삭제",
+        "closeChat": "채팅 닫기"
+      },
       "reply": {
         "action": "답장",
         "showOriginal": "원본 메시지 보기",
@@ -23006,7 +23045,12 @@
         "promptSuggestionsTitle": "추천 프롬프트",
         "promptSuggestionsCopy": "Claude 또는 Codex가 답한 뒤, 다음 메시지로 추측한 내용이 빈 메시지 입력란에 표시됩니다. Tab 키를 눌러 사용하세요. 추천마다 요청이 하나 더 발생하며 해당 에이전트 사용량에 포함됩니다.",
         "promptSuggestionsSearchNext": "다음 프롬프트",
-        "promptSuggestionsSearchGhost": "고스트 텍스트"
+        "promptSuggestionsSearchGhost": "고스트 텍스트",
+        "agentAutoRestartTitle": "중지된 채팅 에이전트 재시작",
+        "agentAutoRestartCopy": "채팅 에이전트가 강제 종료되거나 충돌하면 Orca가 같은 설정으로 같은 세션을 다시 시작합니다 (10분에 최대 3회). /exit 또는 Ctrl+C 후에는 하지 않습니다.",
+        "agentAutoRestartToggle": "채팅 에이전트 자동 재시작 전환",
+        "agentAutoRestartSearchCrash": "충돌",
+        "agentAutoRestartSearchMemory": "메모리 부족"
       },
       "voice": {
         "dictationLanguage": {

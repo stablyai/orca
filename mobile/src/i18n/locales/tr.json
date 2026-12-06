@@ -586,7 +586,8 @@
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
       "behind": "Bekliyor — öndeki bir mesajın ilgilenilmesi gerekiyor",
-      "closed": "Orca kapanmadan önce gönderilmedi"
+      "closed": "Orca kapanmadan önce gönderilmedi",
+      "waitingForAgent": "Ajan yeniden çalışınca gönderilir"
     },
     "receipt": {
       "cancelled": "İptal edildi",
@@ -1387,6 +1388,40 @@
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
+    },
+    "agentPresence": {
+      "exited": "{{agent}} artık bu terminalde çalışmıyor. Kabuğa bir şey yazılmaması için gönderme duraklatıldı.",
+      "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
+      "runningAgain": "{{agent}} yeniden çalışıyor.",
+      "resumeSession": "Oturumu sürdür",
+      "noSessionToResume": "Orca bu sohbet için bir oturum kimliği bilmiyor, bu yüzden sürdürülemez.",
+      "resumePreviousSession": "Önceki oturumu sürdür",
+      "resuming": "{{agent}} sürdürülüyor…",
+      "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+      "failed": {
+        "noResume": "Orca'nın bu terminalde sürdürebileceği bir {{agent}} oturumu yok. Bunun yerine yeni bir oturum başlatın.",
+        "heldElsewhere": "Bu {{agent}} oturumu zaten başka bir terminalde çalışıyor.",
+        "paneUnavailable": "Bu terminal bilgisayarınızda bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
+        "noLaunchCommand": "Orca, {{agent}} başlatmak için bir komut oluşturamadı.",
+        "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip yeniden deneyin.",
+        "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
+      }
+    },
+    "agentWatchdog": {
+      "killedOom": "Sistemin belleği bittiği için {{agent}} sonlandırıldı.",
+      "killed": "{{agent}} sonlandırıldı (çıkış {{code}}).",
+      "crashed": "{{agent}} beklenmedik şekilde durdu (çıkış {{code}}).",
+      "clean": "{{agent}} çıktı.",
+      "interrupted": "{{agent}} Ctrl+C ile durduruldu.",
+      "gone": "{{agent}} artık çalışmıyor.",
+      "restarting": "{{cause}} Aynı oturumda sürdürülüyor ({{max}} denemeden {{attempt}}.)…",
+      "cannotResume": "{{cause}} Oturumu sürdürülemiyor: geçmiş dosyası yok ya da başka bir hesaba ait.",
+      "gaveUp": "{{cause}} {{minutes}} dakikada {{count}} kez durdu, bu yüzden Orca yeniden başlatmayı bıraktı.",
+      "exited": "{{cause}} Kabuğa bir şey yazılmasın diye gönderim duraklatıldı.",
+      "stopRetrying": "Denemeyi bırak",
+      "restartWithHistory": "Geçmişle yeniden başlat",
+      "startFresh": "Sıfırdan başla",
+      "closeChat": "Sohbeti kapat"
     }
   },
   "common": {

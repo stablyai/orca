@@ -36,7 +36,7 @@ it('leaves goal mode with the draft kept when goals are off, so the next send is
         textareaRef: { current: null },
         imageAttachments: [],
         disabled: false,
-        sendPty: () => {},
+        sendPty: () => true,
         sendStructured,
         setDraft,
         setCaret: () => {}

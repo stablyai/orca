@@ -592,7 +592,8 @@
       "waitingFor": "{{host}} 恢復連線後傳送",
       "waiting": "電腦恢復連線後傳送",
       "behind": "等待中 — 前面的訊息需要處理",
-      "closed": "Orca 關閉前未傳送"
+      "closed": "Orca 關閉前未傳送",
+      "waitingForAgent": "代理再次執行後送出"
     },
     "receipt": {
       "cancelled": "已取消",
@@ -1383,6 +1384,40 @@
       "stillFailing": "重新連線後仍然失敗。",
       "needsNewerOrca": "請更新 {{host}} 上的 Orca，才能在此管理 MCP 伺服器。",
       "pasteHintCopyLink": "瀏覽器無法自動開啟。請點選「複製連結」，在瀏覽器中開啟，然後將最終網址貼回這裡。"
+    },
+    "agentPresence": {
+      "exited": "{{agent}} 已不在此終端機中執行。已暫停傳送，以免內容被輸入到 Shell 中。",
+      "restartedNewSession": "{{agent}} 已在新的工作階段中重新啟動。先前的訊息不在其上下文中。",
+      "runningAgain": "{{agent}} 已重新執行。",
+      "resumeSession": "繼續工作階段",
+      "noSessionToResume": "Orca 沒有這個聊天的工作階段 ID，因此無法繼續。",
+      "resumePreviousSession": "繼續先前的工作階段",
+      "resuming": "正在繼續 {{agent}}…",
+      "starting": "正在啟動新的 {{agent}} 工作階段…",
+      "failed": {
+        "noResume": "Orca 在此終端機中沒有可繼續的 {{agent}} 工作階段。請改為開始新的工作階段。",
+        "heldElsewhere": "另一個終端機已在執行此 {{agent}} 工作階段。",
+        "paneUnavailable": "此終端機未在你電腦上的 Orca 視窗中開啟，因此無法在其中重新啟動 {{agent}}。",
+        "noLaunchCommand": "Orca 無法在此建立啟動 {{agent}} 的命令。",
+        "didNotStart": "{{agent}} 未能啟動。請檢查終端機後再試一次。",
+        "suspended": "{{agent}} 在此終端機中已暫停。請用 fg 將其帶回，而不是再次繼續工作階段。"
+      }
+    },
+    "agentWatchdog": {
+      "killedOom": "系統記憶體不足，{{agent}} 已被終止。",
+      "killed": "{{agent}} 已被終止（結束代碼 {{code}}）。",
+      "crashed": "{{agent}} 意外停止（結束代碼 {{code}}）。",
+      "clean": "{{agent}} 已結束。",
+      "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+      "gone": "{{agent}} 已不在執行。",
+      "restarting": "{{cause}} 正在同一工作階段中恢復（第 {{attempt}} 次，共 {{max}} 次）…",
+      "cannotResume": "{{cause}} 無法恢復此工作階段：記錄檔已不存在或屬於其他帳號。",
+      "gaveUp": "{{cause}} 它在 {{minutes}} 分鐘內停止了 {{count}} 次，因此 Orca 不再重新啟動它。",
+      "exited": "{{cause}} 已暫停傳送，避免任何內容輸入到 shell。",
+      "stopRetrying": "停止重試",
+      "restartWithHistory": "帶記錄重新啟動",
+      "startFresh": "重新開始",
+      "closeChat": "關閉聊天"
     }
   },
   "common": {

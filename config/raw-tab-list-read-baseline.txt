@@ -23,6 +23,7 @@
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
 2 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, then each partition's own list
 1 src/main/runtime/session-graph/session-graph-reload-lifecycle.ts # census: whether a workspace has any live terminal (hasTerminalsForWorktree)
+1 src/main/runtime/session-lifecycle/chat-agent-watchdog/chat-agent-watchdog-runtime.ts # census: workspaces with a live unattached terminal whose headless tab list needs hydrating
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/agent-session-resume-ownership.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login

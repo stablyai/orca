@@ -594,7 +594,8 @@
       "waitingFor": "Se enviará cuando {{host}} vuelva",
       "waiting": "Se enviará cuando el escritorio vuelva",
       "behind": "En espera: un mensaje anterior necesita atención",
-      "closed": "No se envió antes de cerrar Orca"
+      "closed": "No se envió antes de cerrar Orca",
+      "waitingForAgent": "Se envía cuando el agente vuelva a ejecutarse"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -1430,6 +1431,40 @@
       "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
       "allow": "Permitir",
       "notNow": "Ahora no"
+    },
+    "agentPresence": {
+      "exited": "{{agent}} ya no se está ejecutando en este terminal. El envío está en pausa para que no se escriba nada en la shell.",
+      "restartedNewSession": "{{agent}} se reinició en una sesión nueva. Los mensajes anteriores no forman parte de su contexto.",
+      "runningAgain": "{{agent}} se está ejecutando de nuevo.",
+      "resumeSession": "Reanudar sesión",
+      "noSessionToResume": "Orca no tiene un ID de sesión para este chat, así que no se puede reanudar.",
+      "resumePreviousSession": "Reanudar sesión anterior",
+      "resuming": "Reanudando {{agent}}…",
+      "starting": "Iniciando una sesión nueva de {{agent}}…",
+      "failed": {
+        "noResume": "Orca no tiene ninguna sesión de {{agent}} que reanudar en este terminal. Inicia una sesión nueva.",
+        "heldElsewhere": "Otro terminal ya está ejecutando esta sesión de {{agent}}.",
+        "paneUnavailable": "Este terminal no está abierto en una ventana de Orca en tu ordenador, así que {{agent}} no se puede reiniciar en él.",
+        "noLaunchCommand": "Orca no pudo crear un comando para iniciar {{agent}} aquí.",
+        "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo.",
+        "suspended": "{{agent}} está suspendido en este terminal. Recupéralo con fg en lugar de reanudarlo otra vez."
+      }
+    },
+    "agentWatchdog": {
+      "killedOom": "{{agent}} se cerró porque el sistema se quedó sin memoria.",
+      "killed": "{{agent}} se cerró (salida {{code}}).",
+      "crashed": "{{agent}} se detuvo inesperadamente (salida {{code}}).",
+      "clean": "{{agent}} terminó.",
+      "interrupted": "{{agent}} se detuvo con Ctrl+C.",
+      "gone": "{{agent}} ya no se está ejecutando.",
+      "restarting": "{{cause}} Reanudándolo en la misma sesión (intento {{attempt}} de {{max}})…",
+      "cannotResume": "{{cause}} Su sesión no se puede reanudar: el archivo de historial ya no existe o pertenece a otra cuenta.",
+      "gaveUp": "{{cause}} Se detuvo {{count}} veces en {{minutes}} minutos, así que Orca dejó de reiniciarlo.",
+      "exited": "{{cause}} El envío está en pausa para que no se escriba nada en la shell.",
+      "stopRetrying": "Dejar de reintentar",
+      "restartWithHistory": "Reiniciar con historial",
+      "startFresh": "Empezar de cero",
+      "closeChat": "Cerrar chat"
     }
   },
   "common": {
