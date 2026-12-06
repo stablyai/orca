@@ -112,4 +112,64 @@ describe('worker terminal auto-release deferral bound', () => {
       db.close()
     }
   })
+
+  it('claims a suspended worker past the bound even though it never rested', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-suspended')
+      db.armWorkerTerminalAutoReleaseStatement('ctx-suspended', T0)
+      db.suspendWorkerTerminalAutoRelease(PANE, T0 + MIN)
+
+      // No restart (the agent never rests): the scheduler still wakes at expiry...
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(
+        T0 + MIN + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
+      )
+      // ...and the sweep claims the suspended row once the bound has passed.
+      expect(db.claimDueWorkerTerminalAutoReleases(T0 + 7 * MIN, () => true)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('starts the bound at a close-time deferral after an idle claim', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-idle-claim')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the yield reads only isWorkerAgentInTurn and getOrchestrationDb.
+      const runtime = {
+        isWorkerAgentInTurn: () => true,
+        getOrchestrationDb: () => db
+      } as unknown as WorkerTerminalReleaseRuntime
+      db.armWorkerTerminalAutoReleaseStatement('ctx-idle-claim', T0)
+
+      // Claimed while idle: no suspend ever recorded an anchor.
+      expect(db.claimDueWorkerTerminalAutoReleases(T0 + 3 * MIN, () => false)).toBe(1)
+      db.db
+        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
+        .run(resource.id)
+
+      // The agent is working again at close: the yield defers, starting the bound now.
+      const yielded = yieldAutoReleaseToWorkingAgent(
+        runtime,
+        db.getWorkerTerminalResource(resource.id)!,
+        T0 + 4 * MIN
+      )
+      expect(yielded.release_state).toBe('not_requested')
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 4 * MIN)
+      db.db
+        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
+        .run(resource.id)
+
+      // Past the bound measured from that deferral, the yield no longer defers.
+      const proceeded = yieldAutoReleaseToWorkingAgent(
+        runtime,
+        db.getWorkerTerminalResource(resource.id)!,
+        T0 + 10 * MIN
+      )
+      expect(proceeded.release_state).toBe('releasing')
+    } finally {
+      db.close()
+    }
+  })
 })

@@ -18,6 +18,6 @@ export function yieldAutoReleaseToWorkingAgent(
     return resource
   }
   const db = runtime.getOrchestrationDb()
-  db.deferWorkerTerminalAutoRelease(resource.id)
+  db.deferWorkerTerminalAutoRelease(resource.id, nowMs)
   return db.getWorkerTerminalResource(resource.id) ?? resource
 }

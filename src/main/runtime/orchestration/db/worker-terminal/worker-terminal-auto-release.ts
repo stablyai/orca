@@ -41,22 +41,14 @@ export function armWorkerTerminalAutoReleaseStatement(
   nowMs = Date.now()
 ): void {
   // A fresh arm (a new settlement, possibly after redispatched work) starts deferral over.
-  const armedIds: string[] = []
-  for (const row of this.db
-    .prepare('SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
-    .iterate(dispatchId)) {
-    if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
-      armedIds.push(row.id)
-    }
-  }
+  const armedIds = resourceIds(
+    this,
+    'SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ?',
+    dispatchId
+  )
   const { changes } = this.db
     .prepare(
-      `UPDATE worker_terminal_resources
-          SET auto_release_at = ?, auto_release_dispatch_id = owner_dispatch_id,
-              updated_at = datetime('now')
-        WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
-          AND release_state = 'not_requested'
-          AND auto_release_dispatch_id IS NOT owner_dispatch_id`
+      `UPDATE worker_terminal_resources SET auto_release_at = ?, auto_release_dispatch_id = owner_dispatch_id, updated_at = datetime('now') WHERE owner_dispatch_id = ? AND ownership_state = 'owned' AND release_state = 'not_requested' AND auto_release_dispatch_id IS NOT owner_dispatch_id`
     )
     .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), dispatchId)
   if (changes > 0) {
@@ -65,6 +57,16 @@ export function armWorkerTerminalAutoReleaseStatement(
     }
     this.workerTerminalAutoReleaseListener?.()
   }
+}
+
+function resourceIds(db: OrchestrationDb, sql: string, param: string): string[] {
+  const ids: string[] = []
+  for (const row of db.db.prepare(sql).iterate(param)) {
+    if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
+      ids.push(row.id)
+    }
+  }
+  return ids
 }
 
 function queryArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
@@ -110,17 +112,11 @@ export function suspendWorkerTerminalAutoRelease(
 ): void {
   // Remember when this countdown was first suspended; rests may restart the grace
   // deadline, but they must not erase how long settlement has already been deferred.
-  const suspendedIds: string[] = []
-  for (const row of this.db
-    .prepare(
-      `SELECT id FROM worker_terminal_resources
-        WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NOT NULL`
-    )
-    .iterate(paneKey)) {
-    if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
-      suspendedIds.push(row.id)
-    }
-  }
+  const suspendedIds = resourceIds(
+    this,
+    `SELECT id FROM worker_terminal_resources WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NOT NULL`,
+    paneKey
+  )
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = NULL, updated_at = datetime('now')
@@ -179,9 +175,7 @@ export function claimDueWorkerTerminalAutoReleases(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table yields its row type.
   const due = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
-        WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?
-          AND ${OWNER_RELEASABLE_SQL}`
+      `SELECT * FROM worker_terminal_resources WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ? AND ${OWNER_RELEASABLE_SQL}`
     )
     .all(toSqliteUtcTimestamp(nowMs)) as WorkerTerminalResourceRow[]
   let claimed = 0
@@ -195,11 +189,7 @@ export function claimDueWorkerTerminalAutoReleases(
     const changes = Number(
       this.db
         .prepare(
-          `UPDATE worker_terminal_resources
-            SET release_state = 'requested', retained_reason = NULL,
-                release_requested_at = datetime('now'), release_error = NULL,
-                updated_at = datetime('now')
-          WHERE id = ? AND ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?`
+          `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?`
         )
         .run(resource.id, toSqliteUtcTimestamp(nowMs)).changes
     )
@@ -208,21 +198,35 @@ export function claimDueWorkerTerminalAutoReleases(
     // It is cleared on a fresh arm and when the release completes.
     claimed += changes
   }
+  // Suspended rows have no deadline for the due query to select, so an agent that keeps
+  // working never rests into a restart. Claim those whose deferral bound has expired.
+  const claimSuspended = this.db.prepare(
+    `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${ARMED_SQL} AND auto_release_at IS NULL AND ${OWNER_RELEASABLE_SQL}`
+  )
+  for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
+    if (nowMs - suspendedAt >= WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS) {
+      claimed += Number(claimSuspended.run(resourceId).changes)
+    }
+  }
   return claimed
 }
 
-/** A claimed close found its agent working again: back to suspended, output reference dropped. */
-export function deferWorkerTerminalAutoRelease(this: OrchestrationDb, resourceId: string): void {
+/** A claimed close found its agent working again: back to suspended, output reference dropped.
+ *  A close-time deferral starts the deferral bound too, so repeated yields cannot evade it. */
+export function deferWorkerTerminalAutoRelease(
+  this: OrchestrationDb,
+  resourceId: string,
+  nowMs = Date.now()
+): void {
+  if (!this.autoReleaseSuspendedAtMs.has(resourceId)) {
+    this.autoReleaseSuspendedAtMs.set(resourceId, nowMs)
+  }
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const resource = this.getWorkerTerminalResource(resourceId)
     const { changes } = this.db
       .prepare(
-        `UPDATE worker_terminal_resources
-            SET release_state = 'not_requested', auto_release_at = NULL, archive_source = NULL,
-                archive_status = NULL, release_requested_at = NULL, updated_at = datetime('now')
-          WHERE id = ? AND ownership_state = 'owned' AND release_state IN ('requested', 'releasing')
-            AND auto_release_at IS NOT NULL AND auto_release_dispatch_id = owner_dispatch_id`
+        `UPDATE worker_terminal_resources SET release_state = 'not_requested', auto_release_at = NULL, archive_source = NULL, archive_status = NULL, release_requested_at = NULL, updated_at = datetime('now') WHERE id = ? AND ownership_state = 'owned' AND release_state IN ('requested', 'releasing') AND auto_release_at IS NOT NULL AND auto_release_dispatch_id = owner_dispatch_id`
       )
       .run(resourceId)
     if (changes > 0 && resource) {
@@ -244,16 +248,17 @@ export function admitWorkerChatReleaseClose(
   this: OrchestrationDb,
   resourceId: string,
   inTurn: (resource: WorkerTerminalResourceRow) => boolean,
-  retryUnknown = false
+  retryUnknown = false,
+  nowMs = Date.now()
 ): boolean {
   const current = this.getWorkerTerminalResource(resourceId)
   if (
     current?.auto_release_at &&
     current.auto_release_dispatch_id === current.owner_dispatch_id &&
     inTurn(current) &&
-    !this.autoReleaseDeferralExpired(resourceId)
+    !this.autoReleaseDeferralExpired(resourceId, nowMs)
   ) {
-    this.deferWorkerTerminalAutoRelease(resourceId)
+    this.deferWorkerTerminalAutoRelease(resourceId, nowMs)
     if (retryUnknown && current.pane_key) {
       const deferred = this.getWorkerTerminalResource(resourceId)
       if (
@@ -263,7 +268,7 @@ export function admitWorkerChatReleaseClose(
         deferred.pane_key === current.pane_key &&
         deferred.release_state === 'not_requested'
       ) {
-        this.restartWorkerTerminalAutoRelease(current.pane_key)
+        this.restartWorkerTerminalAutoRelease(current.pane_key, nowMs)
       }
     }
     return false
@@ -285,16 +290,28 @@ export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aggregate SELECT always returns exactly this one-column row.
   const row = this.db
     .prepare(
-      `SELECT MIN(at) AS at FROM (
-         SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources
-          WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
-         UNION ALL
-         SELECT MIN(home_auto_release_at) FROM federated_dispatches
-          WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
-       )`
+      `SELECT MIN(at) AS at FROM (SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} UNION ALL SELECT MIN(home_auto_release_at) FROM federated_dispatches WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL)`
     )
     .get() as { at: string | null }
-  return row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
+  const deadline = row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
+  // Suspended rows have no stored deadline; wake at their deferral-bound expiry instead.
+  let next = deadline
+  for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
+    const expiry = suspendedAt + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
+    if (next !== null && expiry >= next) {
+      continue
+    }
+    const resource = this.getWorkerTerminalResource(resourceId)
+    if (
+      resource?.auto_release_at === null &&
+      resource.auto_release_dispatch_id === resource.owner_dispatch_id &&
+      resource.ownership_state === 'owned' &&
+      resource.release_state === 'not_requested'
+    ) {
+      next = expiry
+    }
+  }
+  return next
 }
 
 export function getLiveWorkerTerminalAutoReleaseAt(
