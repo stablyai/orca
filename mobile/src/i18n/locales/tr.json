@@ -2811,7 +2811,9 @@
       "reset": "Sıfırla",
       "computers": "Masaüstleri",
       "saving": "Kaydediliyor…",
-      "stillSaving": "Hâlâ kaydediliyor…"
+      "stillSaving": "Hâlâ kaydediliyor…",
+      "hideByStatus": "Duruma göre gizle",
+      "hideStatus": "{{status}} çalışma alanlarını gizle"
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",

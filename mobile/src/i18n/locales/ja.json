@@ -2815,7 +2815,9 @@
       "saving": "保存中…",
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
-      "workspaceOptions": "ワークスペースのオプション"
+      "workspaceOptions": "ワークスペースのオプション",
+      "hideByStatus": "ステータスで非表示",
+      "hideStatus": "{{status}} のワークスペースを非表示"
     },
     "hostBottomBar": {
       "workspaceOptions": "ワークスペースのオプション",
