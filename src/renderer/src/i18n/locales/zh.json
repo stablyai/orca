@@ -22099,7 +22099,10 @@
         "gcloudProject": "项目 {{project}}",
         "otherWaysMenu": "其他登录方式…",
         "useGcloudLogin": "使用你的 gcloud 登录",
-        "otherWaysLabel": "其他登录方式"
+        "otherWaysLabel": "其他登录方式",
+        "useGateway": "使用已配置的网关",
+        "gatewayFound": "已为此主机上的 Antigravity 配置",
+        "askGateway": "改用已配置的 Antigravity 网关？"
       },
       "pairedServerAsk": {
         "always": "始终允许 {{server}}",
@@ -25498,7 +25501,9 @@
       "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
       "lastReadAgo": "上次读取 {{time}}",
       "notReadYet": "尚未读取",
-      "notReadYetHint": "此账号处于活跃状态时更新"
+      "notReadYetHint": "此账号处于活跃状态时更新",
+      "gateway": "已配置的网关",
+      "gatewayOption": "已配置的 Antigravity 网关"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",

@@ -23667,7 +23667,10 @@
         "gcloudProject": "Проект: {{project}}",
         "otherWaysMenu": "Другие способы входа…",
         "useGcloudLogin": "Использовать ваш вход через gcloud",
-        "otherWaysLabel": "Другие способы входа"
+        "otherWaysLabel": "Другие способы входа",
+        "useGateway": "Использовать настроенный шлюз",
+        "gatewayFound": "Настроен для Antigravity на этом хосте",
+        "askGateway": "Использовать настроенный шлюз Antigravity вместо этого?"
       },
       "pairedServerAsk": {
         "always": "Всегда разрешать: {{server}}",
@@ -26747,7 +26750,9 @@
       "openSwitcherAria": "Открыть сведения Antigravity и переключатель аккаунтов",
       "lastReadAgo": "Последнее чтение {{time}}",
       "notReadYet": "Ещё не считано",
-      "notReadYetHint": "Обновляется, когда этот аккаунт активен"
+      "notReadYetHint": "Обновляется, когда этот аккаунт активен",
+      "gateway": "Настроенный шлюз",
+      "gatewayOption": "Ваш настроенный шлюз Antigravity"
     },
     "claude": {
       "added": "Учётная запись добавлена. Выберите её для следующего запуска Claude.",

@@ -22034,7 +22034,10 @@
         "gcloudProject": "プロジェクト {{project}}",
         "otherWaysMenu": "その他のサインイン方法…",
         "useGcloudLogin": "gcloud ログインを使用",
-        "otherWaysLabel": "その他のサインイン方法"
+        "otherWaysLabel": "その他のサインイン方法",
+        "useGateway": "設定済みゲートウェイを使用",
+        "gatewayFound": "このホストの Antigravity に設定済み",
+        "askGateway": "代わりに設定済みの Antigravity ゲートウェイを使用しますか？"
       },
       "pairedServerAsk": {
         "always": "{{server}} を常に許可",
@@ -25328,7 +25331,9 @@
       "openSwitcherAria": "Antigravity の詳細とアカウント切り替えを開く",
       "lastReadAgo": "最終取得 {{time}}",
       "notReadYet": "未取得",
-      "notReadYetHint": "このアカウントがアクティブなときに更新されます"
+      "notReadYetHint": "このアカウントがアクティブなときに更新されます",
+      "gateway": "設定済みゲートウェイ",
+      "gatewayOption": "設定済みの Antigravity ゲートウェイ"
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",

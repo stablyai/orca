@@ -22845,7 +22845,10 @@
         "gcloudProject": "Projet {{project}}",
         "otherWaysMenu": "Autres modes de connexion…",
         "useGcloudLogin": "Utiliser votre connexion gcloud",
-        "otherWaysLabel": "Autres modes de connexion"
+        "otherWaysLabel": "Autres modes de connexion",
+        "useGateway": "Utiliser la passerelle configurée",
+        "gatewayFound": "Configurée pour Antigravity sur cet hôte",
+        "askGateway": "Utiliser la passerelle Antigravity configurée à la place ?"
       },
       "pairedServerAsk": {
         "always": "Toujours autoriser {{server}}",
@@ -26114,7 +26117,9 @@
       "openSwitcherAria": "Ouvrir les détails Antigravity et le sélecteur de compte",
       "lastReadAgo": "Dernière lecture {{time}}",
       "notReadYet": "Pas encore lu",
-      "notReadYetHint": "Se met à jour lorsque ce compte est actif"
+      "notReadYetHint": "Se met à jour lorsque ce compte est actif",
+      "gateway": "Passerelle configurée",
+      "gatewayOption": "Votre passerelle Antigravity configurée"
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
