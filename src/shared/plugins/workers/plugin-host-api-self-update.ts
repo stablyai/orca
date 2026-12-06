@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { spec } from './plugin-host-method-spec'
 
-export const PLUGIN_HOST_API_1_11_SINCE = '1.4.282'
+export const PLUGIN_HOST_API_1_11_SINCE = '1.4.292'
 
 export const pluginUpdateIdSchema = lazyZodSchema(() => z.uuid())
 const checkParams = lazyZodSchema(() =>
