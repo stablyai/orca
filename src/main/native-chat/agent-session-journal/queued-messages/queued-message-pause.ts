@@ -152,9 +152,12 @@ function contextPauseHolds(
       heldSince(pause.since!.sequence, card, context)
     )
   }
+  // A restart's pause is silent, so any later turn (mail included) lifts it for every card.
   return (
     queuedBefore(pause, card) &&
-    (pause.reason !== 'restarted' || heldSince(pause.since!.sequence, card, context))
+    (pause.reason !== 'restarted' ||
+      pause.since!.sequence >
+        Math.max(context.latestAcceptedTurnSequence, context.marks.resumedSequence))
   )
 }
 
