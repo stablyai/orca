@@ -149,6 +149,7 @@ export function projectStatus(
     structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
     summary.updatedAt
   )
+  const effectiveAgent = summary.agent || tab.agentSessionAgent
   const desired = {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -156,7 +157,7 @@ export function projectStatus(
     // Derived from `mainAgent`, so the equality below needs no second check of it.
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
-    agentType: tab.agentSessionAgent,
+    agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
@@ -188,11 +189,7 @@ export function projectStatus(
     current.worktreeId === tab.worktreeId &&
     current.terminalResumeEligible === false &&
     current.structuredHostOwned === summary.hostExecutionOwned &&
-    agentProviderSessionsEqual(
-      tab.agentSessionAgent,
-      current.providerSession,
-      summary.providerSession
-    )
+    agentProviderSessionsEqual(effectiveAgent, current.providerSession, summary.providerSession)
   ) {
     return
   }

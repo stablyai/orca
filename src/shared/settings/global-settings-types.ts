@@ -30,6 +30,7 @@ import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { ZcodePlanSite } from '../agent-accounts/usage-credentials/zcode-plan-sites'
+import type { GitDiffEncoding } from '../git/diff/git-diff-encoding'
 import type {
   AgentDashboardMode,
   BranchPrefixStrategy,
@@ -121,10 +122,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalCursorBlink: boolean
   terminalThemeDark: string
   terminalCustomThemes?: TerminalCustomTheme[]
-  terminalDividerColorDark: string
   terminalUseSeparateLightTheme: boolean
   terminalThemeLight: string
-  terminalDividerColorLight: string
   /** Mirror the terminal palette into Claude Code's theme; off restores the theme Orca replaced. */
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
@@ -132,7 +131,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
-  terminalDividerThicknessPx: number
   terminalBackgroundOpacity?: number
   /** xterm minimumContrastRatio floor for terminal panes (#10754). Undefined keeps the automatic,
    *  background-luminance-gated floor (3 dark / 4.5 light); 1 disables contrast correction so TUIs
@@ -290,6 +288,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Where the Floating Workspace toggle is shown; defaults to the floating button for discoverability. */
   floatingTerminalTriggerLocation: FloatingTerminalTriggerLocation
   diffDefaultView: 'inline' | 'side-by-side'
+  diffGuessFileEncoding?: boolean
+  diffFileEncoding?: GitDiffEncoding
   diffWordWrap: boolean
   diffShowWhitespace: boolean
   /** Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings. */
@@ -326,6 +326,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenDeliveryGate?: boolean
   /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
   terminalModelQueryAuthority?: boolean
+  /** Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on. */
+  terminalHiddenOutputTailReplay?: boolean
   /** New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent. */
   defaultTuiAgent: TuiAgent | 'blank' | null
   /** @deprecated Retained for older peers; setup-only is now a per-create choice. */
@@ -368,8 +370,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
   claudeOAuthUsageEnabled: boolean
-  /** Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team's guidance. */
-  antigravityUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
@@ -446,6 +446,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */
   experimentalAgentDashboardPopout?: boolean
+  /** Set the first time the Agent Dashboard is enabled, so its opt-in row stays findable after it is turned off. */
+  experimentalAgentDashboardEverEnabled?: boolean
   /** Experimental: panel beside chats and terminals listing the agents each agent works with; off mounts nothing. */
   experimentalOrchestrationPanel?: boolean
   /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default. */

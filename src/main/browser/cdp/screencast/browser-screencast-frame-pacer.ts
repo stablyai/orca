@@ -9,7 +9,7 @@ import type {
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
 
-const BACKPRESSURE_RETRY_MS = 50
+const BACKPRESSURE_RETRY_MS = 16
 
 type BrowserScreencastFramePacerDeps = {
   /** Sends on the lane's CDP session: acks pace only the screencast they belong to. */
@@ -22,6 +22,12 @@ type BrowserScreencastFramePacerDeps = {
 
 export type BrowserScreencastFramePacer = {
   queueFrame: (frame: PendingScreencastFrame) => void
+  /** Fast pre-decode duplicate check on raw CDP base64 + un-enriched metadata. */
+  isDuplicateRawLiveFrame: (
+    rawBase64: string,
+    rawMetadata: BrowserScreencastFrameMetadata
+  ) => boolean
+  invalidateRawDuplicateCache: () => void
   ackFrame: (sessionId: number | undefined) => void
   clearPending: (ackPending?: boolean) => void
   getSeq: () => number
@@ -38,6 +44,41 @@ export function createBrowserScreencastFramePacer(
   let cleanMark: number | undefined
   let lastEmittedImage: Uint8Array | null = null
   let lastEmittedMeta: BrowserScreencastFrameMetadata | null = null
+  let lastEmittedRawBase64: string | null = null
+  let lastEmittedRawMeta: BrowserScreencastFrameMetadata | null = null
+
+  const invalidateRawDuplicateCache = (): void => {
+    lastEmittedRawBase64 = null
+    lastEmittedRawMeta = null
+  }
+
+  const isDuplicateRawLiveFrame = (
+    rawBase64: string,
+    rawMetadata: BrowserScreencastFrameMetadata
+  ): boolean => {
+    if (
+      pendingFrame !== null ||
+      lastEmittedRawBase64 === null ||
+      lastEmittedRawMeta === null ||
+      lastEmittedMeta === null
+    ) {
+      return false
+    }
+    if (
+      lastEmittedRawBase64.length !== rawBase64.length ||
+      lastEmittedMeta.cleanMark !== cleanMark ||
+      lastEmittedMeta.zoomFactor !== readZoomFactor() ||
+      lastEmittedRawMeta.deviceWidth !== rawMetadata.deviceWidth ||
+      lastEmittedRawMeta.deviceHeight !== rawMetadata.deviceHeight ||
+      lastEmittedRawMeta.scrollOffsetX !== rawMetadata.scrollOffsetX ||
+      lastEmittedRawMeta.scrollOffsetY !== rawMetadata.scrollOffsetY ||
+      lastEmittedRawMeta.pageScaleFactor !== rawMetadata.pageScaleFactor ||
+      lastEmittedRawMeta.offsetTop !== rawMetadata.offsetTop
+    ) {
+      return false
+    }
+    return lastEmittedRawBase64 === rawBase64
+  }
 
   const isDuplicateFrame = (frame: PendingScreencastFrame): boolean => {
     if (!lastEmittedImage || !lastEmittedMeta) {
@@ -112,6 +153,13 @@ export function createBrowserScreencastFramePacer(
     if (accepted !== false) {
       lastEmittedImage = frame.image
       lastEmittedMeta = frame.metadata
+      if (frame.rawBase64 !== undefined && frame.rawMetadata !== undefined) {
+        lastEmittedRawBase64 = frame.rawBase64
+        lastEmittedRawMeta = frame.rawMetadata
+      } else {
+        lastEmittedRawBase64 = null
+        lastEmittedRawMeta = null
+      }
     }
     return accepted !== false
   }
@@ -197,6 +245,8 @@ export function createBrowserScreencastFramePacer(
 
   return {
     queueFrame,
+    isDuplicateRawLiveFrame,
+    invalidateRawDuplicateCache,
     ackFrame: ackScreencastFrame,
     clearPending: clearPendingFrameTimer,
     getSeq: () => seq

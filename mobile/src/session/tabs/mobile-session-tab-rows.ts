@@ -110,21 +110,6 @@ function tabContent(
   }
 }
 
-export function mobileSessionTabKindLabel(tab: MobileSessionTab, t: Translate): string {
-  switch (tab.type) {
-    case 'browser':
-      return t('session.tabRows.browser', 'Browser')
-    case 'markdown':
-      return t('session.tabRows.markdown', 'Markdown note')
-    case 'file':
-      return t('session.tabRows.file', 'File')
-    case 'agent-session':
-      return t('session.tabRows.chat', 'Chat')
-    case 'terminal':
-      return t('session.tabRows.terminal', 'Terminal')
-  }
-}
-
 type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
 
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
@@ -247,17 +232,29 @@ function mostUrgent(states: readonly (AgentDotState | undefined)[]): AgentDotSta
   )
 }
 
+/** Each desktop tab's panes, in tab order: a split's panes share its key, a lone tab has one. */
+function panesByDesktopTab<T extends MobileSessionTabSummary>(
+  tabs: readonly T[]
+): Map<string, T[]> {
+  const panesByKey = new Map<string, T[]>()
+  for (const row of tabs) {
+    const key = desktopTabKey(row.tab)
+    const panes = panesByKey.get(key)
+    if (panes) {
+      panes.push(row)
+    } else {
+      panesByKey.set(key, [row])
+    }
+  }
+  return panesByKey
+}
+
 /** Folds each split's panes into one entry at its first pane's place, in tab order. */
 export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
   tabs: readonly T[]
 ): MobileSessionTabEntry<T>[] {
-  const panesByKey = new Map<string, T[]>()
-  for (const row of tabs) {
-    const key = desktopTabKey(row.tab)
-    panesByKey.set(key, [...(panesByKey.get(key) ?? []), row])
-  }
   const entries: MobileSessionTabEntry<T>[] = []
-  for (const [key, panes] of panesByKey) {
+  for (const [key, panes] of panesByDesktopTab(tabs)) {
     if (panes.length === 1) {
       entries.push({ kind: 'tab', key: panes[0].tab.id, tab: panes[0] })
       continue
@@ -273,4 +270,42 @@ export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
     })
   }
   return entries
+}
+
+/**
+ * The tabs a swipe steps to, in the desktop's tab order and wrapping at both ends. A split is one
+ * stop that lands on the pane last open in it, else the desktop's active pane, else its first; a
+ * lone desktop tab has no stops. `lastPane` (by split key) is updated here and keeps only live splits.
+ */
+export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
+  rows: readonly T[],
+  activeTabId: string | null,
+  lastPane: Map<string, string>
+): { previous: T | undefined; next: T | undefined } {
+  const groups = [...panesByDesktopTab(rows)]
+  const liveSplits = new Set(groups.flatMap(([key, panes]) => (panes.length > 1 ? [key] : [])))
+  for (const key of lastPane.keys()) {
+    if (!liveSplits.has(key)) {
+      lastPane.delete(key)
+    }
+  }
+  const index = groups.findIndex(([, panes]) => panes.some((pane) => pane.tab.id === activeTabId))
+  if (index === -1) {
+    return { previous: undefined, next: undefined }
+  }
+  const [activeKey, activePanes] = groups[index]
+  if (activeTabId !== null && activePanes.length > 1) {
+    lastPane.set(activeKey, activeTabId)
+  }
+  if (groups.length < 2) {
+    return { previous: undefined, next: undefined }
+  }
+  const stop = ([key, panes]: [string, T[]]): T =>
+    panes.find((pane) => pane.tab.id === lastPane.get(key)) ??
+    panes.find((pane) => pane.tab.isActive) ??
+    panes[0]
+  return {
+    previous: stop(groups[(index - 1 + groups.length) % groups.length]),
+    next: stop(groups[(index + 1) % groups.length])
+  }
 }

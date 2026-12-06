@@ -11,7 +11,7 @@ import type { AgentSessionRecordReader } from '../orchestration/addressing/sessi
 import { OrcaRuntimeService } from '../orca-runtime'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { projectSessionTabsForClient } from '../rpc/methods/session-tabs/session-tabs-client-projection'
-import { createSessionTabsStreamDelta } from '../rpc/methods/session-tabs/session-tabs-sender-delta'
+import { createSessionTabsSenderDelta } from '../rpc/methods/session-tabs/session-tabs-sender-delta'
 import { createMobileSessionTabsDelivery } from '../session-tabs/publication/mobile-session-tabs-delivery'
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -550,7 +550,7 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     const desktopFrames: RuntimeMobileSessionTabsResult[] = []
     const phoneSub = { listener: () => {}, clientKind: 'mobile' as const }
     const desktopSub = { listener: () => {}, clientKind: 'runtime' as const }
-    const phoneStreamDelta = createSessionTabsStreamDelta(undefined)
+    const phoneStreamDelta = createSessionTabsSenderDelta().applyFrame
     const phoneWireFrames: RuntimeMobileSessionTabsResult[] = []
     let subscriptions: (typeof phoneSub | typeof desktopSub)[] = [phoneSub, desktopSub]
     const emptyHosts = {

@@ -35,17 +35,20 @@ import { pressFeedbackStyle } from '../controls/press-feedback'
 
 const { menuOpen, menuClose } = MOTION_ROLES
 
+type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
+
 type PullDownMenuProps = {
   visible: boolean
   /** The button the menu drops from. */
   anchorRef: RefObject<HostInstance | null>
-  /** Groups are separated by a thicker divider, like an iOS menu's sections. */
-  groups: readonly (readonly ActionSheetAction[])[]
+  /** Groups are separated by a thicker divider, like an iOS menu's sections; a builder runs only while placed. */
+  groups: PullDownMenuGroups | (() => PullDownMenuGroups)
+  align?: 'end' | 'center'
   onClose: () => void
 }
 
 // The iOS pull-down: a small menu dropping from the button that opened it, instead of a sheet from the bottom.
-export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMenuProps) {
+export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: PullDownMenuProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -65,9 +68,9 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
       return
     }
     anchorRef.current?.measureInWindow((x, y, width, height) => {
-      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets }))
+      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets, align }))
     })
-  }, [anchorRef, visible, window.width, window.height, insets])
+  }, [anchorRef, visible, window.width, window.height, insets, align])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -92,6 +95,17 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     return () => cancelAnimationFrame(frame)
   }, [presented])
 
+  // The rows the user pressed fade out as they were, not rebuilt for what the press changed.
+  const [closedOn, setClosedOn] = useState<PullDownMenuGroups | null>(null)
+  if (visible && closedOn) {
+    setClosedOn(null)
+  }
+  const shown =
+    closedOn ??
+    (!placement ? [] : typeof groups === 'function' ? groups() : groups)
+      .map((group) => group.filter(Boolean))
+      .filter((group) => group.length > 0)
+
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
       pendingRef.current = action.onPress
@@ -100,6 +114,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     }
     action.onPress()
     if (!action.skipAutoClose) {
+      setClosedOn(shown)
       onClose()
     }
   }
@@ -113,7 +128,6 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         }
       : null
   )
-  const shown = groups.map((group) => group.filter(Boolean)).filter((group) => group.length > 0)
   return (
     <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
       <Pressable
@@ -123,7 +137,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
-        <PullDownMenuPanel visible={visible} placement={placement}>
+        <PullDownMenuPanel visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
               {shown.map((group, groupIndex) => (
@@ -143,7 +157,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
                     return (
                       <Pressable
                         key={action.id ?? action.label}
-                        disabled={action.disabled || action.loading}
+                        disabled={!visible || action.disabled || action.loading}
                         onPress={() => press(action)}
                         accessibilityRole="menuitem"
                         accessibilityLabel={
@@ -208,10 +222,12 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
 function PullDownMenuPanel({
   visible,
   placement,
+  align,
   children
 }: {
   visible: boolean
   placement: PullDownMenuPlacement
+  align: PullDownMenuProps['align']
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -242,7 +258,9 @@ function PullDownMenuPanel({
           styles.menu,
           { maxHeight: placement.maxHeight },
           // Grows out of the button it hangs from rather than from its own middle.
-          { transformOrigin: 'top' in placement ? 'top right' : 'bottom right' },
+          {
+            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : 'right'}`
+          },
           grow.style
         ]}
         accessibilityRole="menu"

@@ -1,26 +1,28 @@
-import { ProviderRelayChatIndex } from './provider-relay-chat-index'
+import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import {
-  readProviderRelayCutKeys,
-  type ProviderRelayAttachResult,
-  type ProviderRelayListResult,
-  type ProviderRelaySpawnResult,
-  type ProviderRelaySpawnSpec,
-  TOOL_RELAY_FRONT_REQUIREMENT
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayListResult,
+  ProviderRelaySpawnResult,
+  ProviderRelaySpawnSpec
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
+import { closeRelayForRemoval, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
-import { waitAtMost } from './provider-relay-bounded-wait'
 import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
-import { validProviderRelaySpawnSpec } from './provider-relay-spawn-spec'
+import { ProviderRelaySpawnFence, validProviderRelaySpawnSpec } from './provider-relay-spawn-spec'
+import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
 import {
   prepareProviderRelayDirectory,
   type ProviderRelayDirectory as Prepared
 } from './provider-relay-directory'
+import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
+import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
+import { providerRelayProcessOptions } from './provider-relay-process-options'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -36,6 +38,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
+  prepareDirectory?: (runtimeDir: string) => Promise<Prepared>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -43,17 +46,19 @@ type RelayHostOptions = {
 
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
+  private readonly spawnFence = new ProviderRelaySpawnFence()
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
-  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
-    if (!relay.live) {
-      this.remove(relay)
-    }
-  })
+  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>(
+    (relay) => void (!relay.live && relay.closeState.settled && this.remove(relay))
+  )
   private readonly cap = new ProviderRelayDetachedCap((event, details) =>
     this.options.log(event, details)
   )
   private readonly platform: NodeJS.Platform
+  readonly windowsJobs: ProviderRelayWindowsJobs
+  /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
+  readonly supported: boolean
   private ready: Promise<Prepared> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
@@ -62,6 +67,10 @@ export class ProviderRelayHost {
 
   constructor(private readonly options: RelayHostOptions) {
     this.platform = options.platform ?? process.platform
+    this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, this.relays, () =>
+      this.toolRelayFront?.refuseNewAgents()
+    )
+    this.supported = this.windowsJobs.supported
     this.toolRelayFront =
       this.supported && options.toolRelayFront && options.daemonInstance
         ? new DaemonToolRelayFront(options.daemonInstance)
@@ -80,22 +89,13 @@ export class ProviderRelayHost {
     return this.options.daemonInstance ?? null
   }
 
-  /** Windows keeps today's launch until a Job Object ties agents to this daemon's life. */
-  get supported(): boolean {
-    return this.platform !== 'win32'
-  }
-
   /** Running agents plus ended ones whose output no client has acked yet (bounded by expiry). */
   get liveCount(): number {
     return this.relays.size
   }
 
-  get runningCount(): number {
-    let running = 0
-    for (const relay of this.relays.values()) {
-      running += relay.live ? 1 : 0
-    }
-    return running
+  sessionCounts(): { liveRelays: number; runningRelays: number; outstandingRelays: number } {
+    return countProviderRelayStates(this.relays)
   }
 
   async spawn(
@@ -107,7 +107,8 @@ export class ProviderRelayHost {
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
     toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
-    if (!this.supported || this.disposed || !this.options.acceptsWork()) {
+    const acceptsWork = () => !this.disposed && this.options.acceptsWork()
+    if (!this.supported || !acceptsWork()) {
       return { refused: 'unavailable' }
     }
     if (
@@ -118,7 +119,11 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay launch')
     }
     const { directory, spawn, reaper } = await this.prepare()
-    if (this.disposed || !this.options.acceptsWork()) {
+    if (!acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
+      return { refused: 'unavailable' }
+    }
+    const job = this.windowsJobs.create()
+    if (job === 'unavailable') {
       return { refused: 'unavailable' }
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
@@ -129,11 +134,15 @@ export class ProviderRelayHost {
         allowHost: false,
         platform: this.platform,
         inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable
+        ownerExecutable: spec.ownerExecutable,
+        ...providerRelayProcessOptions(this.platform),
+        ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
-    managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
+    if (job) {
+      this.windowsJobs.adopt(relayId, job, managed, this.options.log)
+    }
+    const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
       chatKey,
@@ -143,7 +152,8 @@ export class ProviderRelayHost {
       tree: reaper(managed.child, {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
+        supervised: managed.supervised,
+        windowsRootExit: managed.exitPromise
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
@@ -167,26 +177,21 @@ export class ProviderRelayHost {
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
     this.relays.set(relayId, this.byChat.add(relay))
-    await managed.child.ready?.catch(() => {})
-    // Shutdown during the launch closes this agent; the caller must not be told it runs.
-    if (this.disposed || !this.options.acceptsWork()) {
-      this.remove(relay)
-      return { refused: 'unavailable' }
+    this.windowsJobs.bindRelay(relayId, relay)
+    if (spec.spawnFence) {
+      this.cap.spawned(relay)
     }
-    const pid = managed.child.pid
-    if (pid === undefined) {
-      this.remove(relay)
-      const { error } = failure
-      return {
-        spawnError: {
-          code: typeof error?.code === 'string' ? error.code : 'UNKNOWN',
-          message: error?.message ?? 'Provider launch failed'
+    return finishSpawn(relay, spec.spawnFence !== undefined, acceptsWork, (result) => {
+      if ('relayId' in result) {
+        this.options.log('relay-spawned', { relayId, pid: result.pid })
+        if (!spec.spawnFence) {
+          this.cap.spawned(relay)
         }
+      } else {
+        this.remove(relay)
       }
-    }
-    this.options.log('relay-spawned', { relayId, pid })
-    this.cap.spawned(relay)
-    return { relayId, pid }
+      return result
+    })
   }
 
   /** A second attach takes the relay over; the earlier stream simply stops receiving it. */
@@ -231,32 +236,26 @@ export class ProviderRelayHost {
     relayId: unknown,
     seq: unknown,
     keepFrom?: unknown,
-    flags?: { cut?: unknown; held?: unknown; cutKeys?: unknown; savedThrough?: unknown }
-  ): { ackedThrough: number; truncatedThrough: number } {
+    flags?: Parameters<typeof readProviderRelayAckFlags>[0]
+  ): ReturnType<ProviderRelay['ack']> & { removedOn?: string | null } {
     const relay = this.requireAttached(clientId, relayId)
     const acked = relay.ack(
       typeof seq === 'number' ? seq : 0,
       typeof keepFrom === 'number' ? keepFrom : undefined,
-      {
-        cut: flags?.cut === true,
-        held: flags?.held === true,
-        cutKeys: flags?.cutKeys === undefined ? undefined : readProviderRelayCutKeys(flags.cutKeys),
-        ...(Number.isSafeInteger(flags?.savedThrough)
-          ? { savedThrough: Number(flags?.savedThrough) }
-          : {})
-      }
+      readProviderRelayAckFlags(flags)
     )
     this.removeIfFinished(relay)
-    return acked
+    return this.registered(relay) ? acked : { ...acked, removedOn: this.daemonInstance }
   }
 
-  /** A closed chat wants nothing more from its agent, so the ended relay goes with its spool. */
-  async close(relayId: unknown, grace: unknown): Promise<void> {
+  /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
+  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (!relay.live) {
-      this.remove(relay)
+    if (!(await closeRelayForRemoval(relay, grace, finishedOnly))) {
+      return false
     }
+    this.remove(relay)
+    return true
   }
 
   async detach(clientId: string, relayId: unknown, policy?: unknown): Promise<void> {
@@ -265,21 +264,23 @@ export class ProviderRelayHost {
 
   /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
    *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
-  list(named?: readonly string[], chatKeys?: unknown): ProviderRelayListResult {
-    return {
-      relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
-        // Its tools answer only through this start's front, which an older app can't serve.
-        this.toolRelayFront?.kept.holds(relay.relayId)
-          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
-          : relay.info()
-      )
-    }
+  list(
+    named?: readonly string[],
+    chatKeys?: unknown,
+    fenceProof = false,
+    callerClientId?: string
+  ): ProviderRelayListResult {
+    const kept = this.toolRelayFront?.kept
+    const relays = this.byChat
+      .listed(this.relays, named, chatKeys)
+      .map((r) => listedProviderRelayInfo(r, callerClientId, kept?.holds(r.relayId) === true))
+    const fenced = fenceProof && !this.disposed && this.daemonInstance
+    return { ...(fenced && { spawnFencedThroughMs: this.spawnFence.advance() }), relays }
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
   dispose(): Promise<void> {
-    this.disposing ??= this.disposeOnce()
-    return this.disposing
+    return (this.disposing ??= this.disposeOnce())
   }
 
   private async disposeOnce(): Promise<void> {
@@ -290,7 +291,7 @@ export class ProviderRelayHost {
     const relays = [...this.relays.values()]
     this.relays.clear()
     this.byChat.clear()
-    await waitAtMost(Promise.all(relays.map((relay) => relay.dispose())), DISPOSE_WAIT_MS)
+    await this.windowsJobs.dispose(Promise.all(relays.map((r) => r.dispose())), DISPOSE_WAIT_MS)
   }
 
   private requireRelay(relayId: unknown): ProviderRelay {
@@ -313,16 +314,15 @@ export class ProviderRelayHost {
     return this.relays.get(relay.relayId) === relay
   }
 
-  private removeIfFinished(relay: ProviderRelay): void {
-    if (relay.finished) {
-      this.remove(relay)
-    }
-  }
+  private removeIfFinished = (relay: ProviderRelay): void =>
+    void (relay.finished && this.remove(relay))
 
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
+    this.windowsJobs.retire(relay.relayId)
     if (this.registered(relay)) {
+      this.cap.forget(relay)
       this.byChat.removeFrom(this.relays, relay)
       void relay.dispose()
       this.options.onLiveCountChanged()
@@ -332,18 +332,12 @@ export class ProviderRelayHost {
   private expireWhenAbandoned(relay: ProviderRelay): void {
     // A late stdout end on an already removed relay must not pin it with a timer.
     // Attached or not: a client that stops acking can't keep an ended agent's output forever.
-    if (this.registered(relay)) {
-      this.retention.schedule(relay)
-    }
+    void (this.registered(relay) && this.retention.schedule(relay))
   }
 
   private prepare(): Promise<Prepared> {
-    this.ready ??= prepareProviderRelayDirectory(this.options.runtimeDir).catch(
-      (error: unknown) => {
-        this.ready = null
-        throw error
-      }
-    )
-    return this.ready
+    return (this.ready ??= (this.options.prepareDirectory ?? prepareProviderRelayDirectory)(
+      this.options.runtimeDir
+    ).catch((error: unknown) => ((this.ready = null), Promise.reject(error))))
   }
 }

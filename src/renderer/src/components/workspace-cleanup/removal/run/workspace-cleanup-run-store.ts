@@ -71,6 +71,17 @@ type WorkspaceCleanupRunStore = {
     identity: string,
     failure: WorkspaceCleanupFailure
   ) => void
+  /** Applies a batch settlement (deletions, failures, provisionals, and unfinished rows) in one store pass. */
+  applyBatchResult: (
+    runId: number,
+    attempts: WorkspaceCleanupRunAttempts,
+    batch: {
+      deletedIdentities?: readonly string[]
+      failedByIdentity?: ReadonlyMap<string, WorkspaceCleanupFailure>
+      provisionalIdentities?: ReadonlySet<string>
+      settleUnfinished?: boolean
+    }
+  ) => void
   /** A waiting or deleting row left once its batch has reported can never finish; fail it. */
   settleUnfinishedRows: (runId: number, attempts: WorkspaceCleanupRunAttempts) => void
   /** Gives up waiting on one attempt's row whose outcome never arrived. */
@@ -85,27 +96,61 @@ type WorkspaceCleanupRunStore = {
 
 let nextRunId = 0
 
+function isSameFailure(
+  current: WorkspaceCleanupFailure | null,
+  next: WorkspaceCleanupFailure
+): boolean {
+  if (current === next) {
+    return true
+  }
+  if (current === null) {
+    return false
+  }
+  return (
+    current.worktreeId === next.worktreeId &&
+    current.executionHostId === next.executionHostId &&
+    current.displayName === next.displayName &&
+    current.message === next.message &&
+    Boolean(current.canDeleteAnyway) === Boolean(next.canDeleteAnyway) &&
+    Boolean(current.provisional) === Boolean(next.provisional)
+  )
+}
+
+function failRow(
+  row: WorkspaceCleanupRunRow,
+  failure: WorkspaceCleanupFailure
+): WorkspaceCleanupRunRow {
+  if (row.status === 'deleted') {
+    return row
+  }
+  if (row.status === 'failed' && isSameFailure(row.failure, failure)) {
+    return row
+  }
+  return { ...row, status: 'failed', failure }
+}
+
 /** Applies `update` to rows the batch owns at its own attempt; anything else is a stale write. */
 function updateOwnedRows(
   state: { run: WorkspaceCleanupRun | null },
   runId: number,
   attempts: WorkspaceCleanupRunAttempts,
   identities: ReadonlySet<string> | null,
-  update: (row: WorkspaceCleanupRunRow) => WorkspaceCleanupRunRow
+  update: (row: WorkspaceCleanupRunRow, identity: string) => WorkspaceCleanupRunRow
 ): { run: WorkspaceCleanupRun | null } {
   const { run } = state
-  if (run === null || run.id !== runId) {
+  if (run === null || run.id !== runId || (identities !== null && identities.size === 0)) {
     return state
   }
   let changed = false
   const rows = run.rows.map((row) => {
+    const { identity } = row
     if (
-      attempts.get(row.identity) !== row.attempt ||
-      (identities !== null && !identities.has(row.identity))
+      attempts.get(identity) !== row.attempt ||
+      (identities !== null && !identities.has(identity))
     ) {
       return row
     }
-    const next = update(row)
+    const next = update(row, identity)
     changed ||= next !== row
     return next
   })
@@ -189,10 +234,40 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
     ),
   markRowFailed: (runId, attempts, identity, failure) =>
     set((state) =>
-      updateOwnedRows(state, runId, attempts, new Set([identity]), (row) =>
-        row.status === 'deleted' ? row : { ...row, status: 'failed', failure }
-      )
+      updateOwnedRows(state, runId, attempts, new Set([identity]), (row) => failRow(row, failure))
     ),
+  applyBatchResult: (
+    runId,
+    attempts,
+    { deletedIdentities, failedByIdentity, provisionalIdentities, settleUnfinished = false }
+  ) =>
+    set((state) => {
+      const deletedSet =
+        deletedIdentities && deletedIdentities.length > 0 ? new Set(deletedIdentities) : null
+      const hasFailures = failedByIdentity !== undefined && failedByIdentity.size > 0
+      const hasProvisional = provisionalIdentities !== undefined && provisionalIdentities.size > 0
+      if (!deletedSet && !hasFailures && !hasProvisional && !settleUnfinished) {
+        return state
+      }
+      return updateOwnedRows(state, runId, attempts, null, (row, identity) => {
+        if (deletedSet?.has(identity)) {
+          return row.status === 'deleted' ? row : { ...row, status: 'deleted', failure: null }
+        }
+        const failure = hasFailures ? failedByIdentity.get(identity) : undefined
+        if (failure !== undefined) {
+          return failRow(row, failure)
+        }
+        if (hasProvisional && provisionalIdentities.has(identity)) {
+          return row.status === 'deleted' || row.status === 'provisional'
+            ? row
+            : { ...row, status: 'provisional', failure: null }
+        }
+        if (settleUnfinished && (row.status === 'waiting' || row.status === 'deleting')) {
+          return { ...row, status: 'failed' }
+        }
+        return row
+      })
+    }),
   settleUnfinishedRows: (runId, attempts) =>
     set((state) =>
       updateOwnedRows(state, runId, attempts, null, (row) =>

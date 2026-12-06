@@ -64,6 +64,8 @@ export type JournalOperationWindowAnchors = {
   /** Only the rows that say who opened and ran each turn: messages, turn and status rows, and any
    *  row of no known turn (it ends a turn's reach); never tool calls or diffs. */
   turnShape?: boolean
+  /** For send verdicts: root turn records and the held sends' own submission rows. */
+  sendTurnEvidence?: boolean
 }
 
 export type JournalOperationWindow = {
@@ -184,7 +186,18 @@ export function readJournalDomainOperationWindow(
     }
     start = next
   }
-  const items = start === null ? [] : readOperationWindowItems(scope, start, anchors, end)
+  const items =
+    start === null
+      ? []
+      : readOperationWindowItems(
+          scope,
+          start,
+          anchors,
+          end,
+          anchors.sendTurnEvidence
+            ? kept.map((send) => agentJournalSubmissionKey(send.messageId))
+            : undefined
+        )
   const first = scope.db
     .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0`)

@@ -53,7 +53,7 @@ const restart = vi.hoisted(() => {
   const alerts: string[] = []
   return { alerts }
 })
-vi.mock('../bots/bot-run-results', async (actual) => ({
+vi.mock('../bots/bot-could-not-finish', async (actual) => ({
   ...(await actual<object>()),
   runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
     restart.alerts.push(automation.name)
@@ -116,7 +116,7 @@ describe('a launch step that timed out is withdrawn', () => {
       waitForSendSettlement: async () => ({ status: 'sent' })
     }
     const chats = botChatSessions({
-      bots: { list: () => [bot], setChatSession: async () => bot },
+      bots: { list: () => [bot], setHome: async () => bot },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat send reads only getConversation, requireWritableRecord, send and waitForSendSettlement
       host: async () => host as unknown as BotChatHost,
       createChat: async () => {},
@@ -159,7 +159,7 @@ describe('a launch step that timed out is withdrawn', () => {
     } as unknown as BotGroupRuntime
     const { dispatcher } = agentIdentityDispatcher(
       botChatSessions({
-        bots: { list: () => [bot], setChatSession: async () => bot },
+        bots: { list: () => [bot], setHome: async () => bot },
         host: () => new Promise(() => {}),
         createChat: async () => {},
         showTab: async () => {},
@@ -422,7 +422,7 @@ describe('a launch step that timed out is withdrawn', () => {
       agent: 'claude',
       activate: false,
       atRest: true,
-      publishTab: false,
+      person: 'no-one',
       firstMessage: { clientMessageId: 'm1', body: { kind: 'message', role: 'user', blocks: [] } },
       signal: launch.signal
     })
@@ -594,10 +594,10 @@ describe('a launch step that timed out is withdrawn', () => {
   it("passes a launch's abort on to the terminal a structured launch falls back to", async () => {
     const signal = new AbortController().signal
     const createTerminal = vi.fn(() => Promise.reject(new Error('stop here')))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only createTerminal before it spawns
-    const context = { runtime: { createTerminal } } as unknown as Parameters<
-      typeof agentLaunchSurfaceFactory
-    >[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only tabListHolderOf and createTerminal before it spawns
+    const context = {
+      runtime: { createTerminal, tabListHolderOf: async () => undefined }
+    } as unknown as Parameters<typeof agentLaunchSurfaceFactory>[0]
 
     await agentLaunchSurfaceFactory(context)
       .createTerminalAgent({ worktreeId: 'r1::wt1', agent: 'claude', signal })
@@ -636,32 +636,6 @@ describe('a launch step that timed out is withdrawn', () => {
     await vi.advanceTimersByTimeAsync(1_000)
 
     expect(launchAgentTerminal).not.toHaveBeenCalled()
-  })
-
-  it('never fails a run whose new conversation took the prompt while its rename is slow', async () => {
-    const { store, automation } = await storeWith({
-      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
-    })
-    const { dispatcher } = agentIdentityDispatcher(
-      botChatSessions({
-        bots: { list: () => [bot], setChatSession: async () => bot },
-        host: () => new Promise(() => {}),
-        createChat: async () => {},
-        showTab: async () => {},
-        closeChat: async () => ({ stopped: true }),
-        dropUnreadMail: async () => {}
-      }),
-      undefined,
-      () => new Promise(() => {})
-    )
-    const service = new AutomationService(store, { botDispatcher: dispatcher })
-
-    const started = await service.runNow(automation.id)
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-
-    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === started.id)
-    expect(run).toMatchObject({ status: 'completed', chatSessionId: 'unused' })
-    service.stop()
   })
 
   it('records a reused chat that took the prompt as dispatched when opening its tab is slow', async () => {

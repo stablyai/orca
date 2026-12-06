@@ -28,6 +28,7 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
   args: {
     stateDirectory: string
     logger: StructuredAgentSessionLogger
+    onStage?: (stage: string) => void
     closeFailedOpen?: (database: JournalSqlDatabase) => Promise<void>
   } & Pick<
     Parameters<typeof JournalSqlDatabase.open>[1],
@@ -36,6 +37,7 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
 ) {
   let journalDatabase: JournalSqlDatabase | undefined
   try {
+    args.onStage?.('opening chat journal worker')
     journalDatabase = await JournalSqlDatabase.open(args.stateDirectory, {
       writerPath: args.writerPath,
       readerPath: args.readerPath,
@@ -47,6 +49,7 @@ export async function openStructuredAgentSessionSqlJournalDatabase(
           error
         })
     })
+    args.onStage?.('loading chat records')
     const records = await journalDatabase.installRecords()
     recordStructuredAgentSessionHostInstallRefusal(null)
     lastLoggedOpenFailure = null

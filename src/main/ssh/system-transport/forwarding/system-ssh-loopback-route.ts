@@ -85,7 +85,7 @@ export async function startSystemSshLoopbackRoute(
     'localhost',
     sshdPort,
     // Why nonInteractive: this optional background login must fail silently, never ask for credentials.
-    { ...options, keepAlive: true, nonInteractive: true },
+    { ...options, nonInteractive: true },
     signal
   )
   let disposed = false

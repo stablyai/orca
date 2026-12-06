@@ -6,6 +6,10 @@ import type {
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 
+// Why: never reset or reused, so a scan admitted before any seed can always tell it is stale,
+// even after the seed is consumed or the workspace's search state is purged and recreated.
+let lastFileSearchRevision = 0
+
 export type RightSidebarState = {
   rightSidebarOpen: boolean
   rightSidebarWidth: number
@@ -34,7 +38,6 @@ export type RightSidebarState = {
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
-  setRightSidebarExplorerView: (view: RightSidebarExplorerView) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
     query?: string | null
@@ -87,46 +90,57 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
-    setRightSidebarExplorerView: (view) =>
-      set((s) => ({
-        rightSidebarExplorerView: view,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        ...(s.activeWorktreeId
-          ? {
-              rightSidebarExplorerViewByWorktree: {
-                ...s.rightSidebarExplorerViewByWorktree,
-                [s.activeWorktreeId]: view
-              }
-            }
-          : {})
-      })),
     showRightSidebarFiles: () =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        ...(s.activeWorktreeId
-          ? {
-              rightSidebarExplorerViewByWorktree: {
-                ...s.rightSidebarExplorerViewByWorktree,
-                [s.activeWorktreeId]: 'files'
-              }
+      set((s) => {
+        const id = s.activeWorktreeId
+        const search = id ? s.fileSearchStateByWorktree[id] : undefined
+        const revision = ++lastFileSearchRevision
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(id && {
+            rightSidebarExplorerViewByWorktree: {
+              ...s.rightSidebarExplorerViewByWorktree,
+              [id]: 'files'
             }
-          : {})
-      })),
+          }),
+          ...(id &&
+            search && {
+              fileSearchStateByWorktree: {
+                ...s.fileSearchStateByWorktree,
+                [id]: {
+                  ...search,
+                  active: false,
+                  query: '',
+                  results: null,
+                  resultOwner: null,
+                  error: null,
+                  loading: false,
+                  collapsedFiles: new Set<string>(),
+                  seedRequestId: undefined,
+                  seedKind: undefined,
+                  focusRequestId: undefined,
+                  searchRevision: revision,
+                  clearDraftRequestId: revision
+                }
+              }
+            })
+        }
+      }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
-          rightSidebarExplorerView: 'search' as const,
+          rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
           ...(s.activeWorktreeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'search' as const
+                  [s.activeWorktreeId]: 'files' as const
                 }
               }
             : {})
@@ -138,7 +152,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
         const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
-        const shouldSeed = Boolean(query || (includePattern && current.query.trim()))
+        // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
+        const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed
         const nextSearchState = {
           ...current,
@@ -148,9 +163,19 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
             ? {
                 results: null,
                 resultOwner: null,
+                error: null,
                 loading: false,
+                searchRevision: ++lastFileSearchRevision,
                 collapsedFiles: new Set<string>(),
-                seedRequestId: (current.seedRequestId ?? 0) + 1
+                seedRequestId: (current.seedRequestId ?? 0) + 1,
+                // A filters-only seed must not demote a still-pending query seed.
+                seedKind:
+                  query || (current.seedRequestId !== undefined && current.seedKind === 'query')
+                    ? ('query' as const)
+                    : ('filters' as const),
+                // Why: a query covers the tree from this commit, so the hidden tree never loads first;
+                // a filters seed leaves `active` to the field, which owns whether a query is shown.
+                ...(query ? { active: true } : {})
               }
             : {}),
           ...(shouldFocus ? { focusRequestId: (current.focusRequestId ?? 0) + 1 } : {})

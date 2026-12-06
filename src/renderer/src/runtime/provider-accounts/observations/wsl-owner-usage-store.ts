@@ -32,7 +32,7 @@ export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
 const entries = new Map<string, WslProviderUsageEntry>()
-const inFlight = new Map<string, Promise<void>>()
+const inFlight = new Map<string, { promise: Promise<void>; force: boolean }>()
 const listenersByKey = new Map<string, Set<() => void>>()
 
 /** Readings are keyed by the account they were taken for, so another account's never matches. */
@@ -119,29 +119,67 @@ export function requestWslOwnerUsage(
   force = false
 ): Promise<void> {
   const now = Date.now()
-  const due = PROVIDERS.filter((provider) => {
+  const due = new Map<RuntimeTargetUsageProvider, string>()
+  const queued: WslProviderSelection = {}
+  const waiting = new Set<Promise<void>>()
+  for (const provider of PROVIDERS) {
     if (!(provider in selection)) {
-      return false
+      continue
     }
-    const entry = entries.get(wslProviderUsageKey(distro, provider, selection[provider] ?? null))
-    return !entry || now >= entry.expiresAt || (force && now >= entry.retryAt)
-  })
-  if (due.length === 0) {
+    const account = selection[provider] ?? null
+    const key = wslProviderUsageKey(distro, provider, account)
+    const entry = entries.get(key)
+    if (entry && now < (force ? entry.retryAt : entry.expiresAt)) {
+      continue
+    }
+    const running = inFlight.get(key)
+    if (!running) {
+      due.set(provider, key)
+    } else {
+      waiting.add(running.promise)
+      if (force && !running.force) {
+        queued[provider] = account
+      }
+    }
+  }
+  if (due.size > 0) {
+    waiting.add(readWslUsageBatch(distro, due, force))
+  }
+  if (waiting.size === 0) {
     return Promise.resolve()
   }
-  const flightKey = JSON.stringify([distro, due.map((p) => [p, selection[p]])])
-  const running = inFlight.get(flightKey)
-  if (running) {
-    return running
-  }
+  return Promise.all(waiting).then(async () => {
+    for (const provider of PROVIDERS) {
+      if (
+        provider in queued &&
+        !listenersByKey.has(wslProviderUsageKey(distro, provider, queued[provider] ?? null))
+      ) {
+        delete queued[provider]
+      }
+    }
+    if ('claude' in queued || 'codex' in queued) {
+      await requestWslOwnerUsage(distro, queued, true)
+    }
+  })
+}
+
+function readWslUsageBatch(
+  distro: string,
+  due: ReadonlyMap<RuntimeTargetUsageProvider, string>,
+  force: boolean
+): Promise<void> {
   const touched = new Set<string>()
-  const request = window.api.rateLimits
-    .readUsageForRuntimeTarget({ runtime: 'wsl', wslDistro: distro }, due)
+  const target = { runtime: 'wsl', wslDistro: distro } as const
+  const rateLimits = window.api.rateLimits
+  const providers = [...due.keys()]
+  const read = force
+    ? rateLimits.readUsageForRuntimeTarget(target, providers, true)
+    : rateLimits.readUsageForRuntimeTarget(target, providers)
+  const request = read
     .then(
       (read) => {
-        for (const provider of due) {
+        for (const [provider, requested] of due) {
           const attributed = read?.[provider]
-          const requested = wslProviderUsageKey(distro, provider, selection[provider] ?? null)
           if (!read) {
             store(requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
           } else if (attributed) {
@@ -157,18 +195,22 @@ export function requestWslOwnerUsage(
         }
       },
       () => {
-        for (const provider of due) {
-          const key = wslProviderUsageKey(distro, provider, selection[provider] ?? null)
+        for (const key of due.values()) {
           store(key, { kind: 'failed', reason: 'unreachable' }, touched)
         }
       }
     )
     .finally(() => {
-      inFlight.delete(flightKey)
+      for (const key of due.values()) {
+        inFlight.delete(key)
+      }
       for (const key of touched) {
         listenersByKey.get(key)?.forEach((listener) => listener())
       }
     })
-  inFlight.set(flightKey, request)
+  const flight = { promise: request, force }
+  for (const key of due.values()) {
+    inFlight.set(key, flight)
+  }
   return request
 }

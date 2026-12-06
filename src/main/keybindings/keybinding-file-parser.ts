@@ -12,6 +12,7 @@ import {
   normalizeKeybindingArrayForAction,
   normalizeKeybindingListForAction
 } from '../../shared/keybindings/normalization'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
@@ -52,7 +53,7 @@ export function readJsonDocument(path: string): {
     return { exists: false, document: createEmptyDocument() }
   }
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    const parsed: unknown = JSON.parse(withoutByteOrderMark(readFileSync(path, 'utf8')))
     if (!isJsonObject(parsed)) {
       return {
         exists: true,

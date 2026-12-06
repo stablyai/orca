@@ -9,7 +9,13 @@ import type { MessageType } from '../../db/orchestration-records'
 import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
 import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
@@ -25,14 +31,14 @@ import {
   settleStructuredMailAttempt
 } from '../structured-mail/structured-mail-custody'
 
-const SESSION = '00000000-0000-4000-8000-000000000001'
+const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const MAILBOX = `orca_session_id:${SESSION}`
 
 type Card = {
   operationId: string
   body: AgentJournalMessageItem
   /** 'handing-over': handed to the agent, with no answer yet. */
-  state: 'accepted' | 'waiting' | 'handing-over' | 'withdrawn' | 'unknown'
+  state: 'accepted' | 'waiting' | 'handing-over' | 'withdrawn' | 'unknown' | 'rejected-recovered'
 }
 
 /** The chat's journal: cards it admitted, by operation id. Survives a restart of the lane. */
@@ -60,6 +66,9 @@ class Chat {
       const state = this.cards.get(operationId)?.state
       if (state === 'handing-over') {
         return { kind: 'waiting', handingOver: true }
+      }
+      if (state === 'rejected-recovered') {
+        return { kind: 'rejected', recovered: true, cancelled: false }
       }
       return state ? { kind: state } : { kind: 'absent' }
     }
@@ -132,14 +141,20 @@ function lane(
   db: OrchestrationDb,
   chat: Chat,
   reportItem?: StructuredMailReportItem,
-  owner: () => string = () => SESSION
+  owner: () => string = () => SESSION,
+  options?: {
+    mailbox?: string
+    conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
+  }
 ) {
+  const mailbox = options?.mailbox ?? MAILBOX
   return new OrchestrationStructuredMailboxPointerDelivery({
     ...(reportItem ? { reportItem } : {}),
+    ...(options?.conversationPlace ? { conversationPlace: options.conversationPlace } : {}),
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) =>
-      handle === MAILBOX ? { sessionId: owner(), dispatchId: null } : null,
+      handle === mailbox ? { sessionId: owner(), dispatchId: null } : null,
     mailboxEnded: () => false,
     unresolvedCustody: () => 'elsewhere',
     getCliCommand: () => 'orca',
@@ -305,7 +320,7 @@ describe('structured mail: one turn per wake', () => {
 
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
     let owner = SESSION
-    const other = '00000000-0000-4000-8000-000000000002'
+    const other = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
     chat.startsTurns = true
     chat.afterSend = () => {
       owner = other
@@ -572,5 +587,163 @@ describe('structured mail: one turn per wake', () => {
     await drain()
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
     expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+  })
+
+  describe('already-offered pointer batches on a bound conversation', () => {
+    const boundPlace = (_sessionId: string, from: AgentMessageSource): ChatMailPlace => ({
+      place: 'Slack #ops',
+      answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+    })
+
+    function setupRunMail(audienceOrder: readonly ('connector' | 'orca')[]): {
+      mailbox: string
+      ids: string[]
+    } {
+      const run = db.createRun({
+        objective: 'linked thread work',
+        coordinatorHandle: MAILBOX,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: SESSION
+      })
+      const mailbox = `run:${run.id}`
+      const ids = audienceOrder.map((audience, index) => {
+        const task = db.createTask({ runId: run.id, spec: `work ${index}` })
+        const dispatch = db.createDispatchContext({
+          taskId: task.id,
+          assigneeHandle: `term_worker_${index}`,
+          creator: {
+            kind: 'terminal',
+            handle: MAILBOX,
+            ...(audience === 'connector' ? { turnSource: 'connector' as const } : {})
+          },
+          maxDepth: Number.MAX_SAFE_INTEGER
+        })
+        const message = db.insertMessage({
+          runId: run.id,
+          from: `term_worker_${index}`,
+          to: mailbox,
+          subject: `${audience} report ${index}`,
+          body: `secret-body-${index}`,
+          type: 'escalation',
+          senderDispatchId: dispatch.id
+        })
+        db.db
+          .prepare('UPDATE messages SET whole_offer_operation_id = ? WHERE id = ?')
+          .run(`op-prior-whole-${index}`, message.id)
+        return message.id
+      })
+      return { mailbox, ids }
+    }
+
+    it.each([
+      ['connector then orca', ['connector', 'orca'] as const, [true, false]],
+      ['orca then connector', ['orca', 'connector'] as const, [false, true]]
+    ])(
+      'splits mixed-audience already-offered pointer batches (%s) so linked replies stay routed',
+      async (_label, order, expectedReports) => {
+        const { mailbox, ids } = setupRunMail(order)
+        const delivery = lane(db, chat, undefined, () => SESSION, {
+          mailbox,
+          conversationPlace: boundPlace
+        })
+        delivery.deliverForHandle(mailbox)
+        await drain()
+
+        expect(chat.handed()).toEqual(ids.map((id) => [id]))
+        const cards = [...chat.cards.values()]
+        expect(cards.map((card) => isConversationReport(card.body))).toEqual(expectedReports)
+        for (const [index, card] of cards.entries()) {
+          const [block] = card.body.blocks
+          const text = block?.type === 'text' ? block.text : ''
+          expect(text).toMatch(/^You have 1 orchestration message \(.*\)\. Run/)
+          expect(text).not.toContain(`secret-body-${index}`)
+          expect(db.getMessageById(ids[index]!)?.read).toBe(0)
+          expect(db.getMessageById(ids[index]!)?.whole_offer_operation_id).toBe(
+            `op-prior-whole-${index}`
+          )
+        }
+      }
+    )
+
+    it.each([
+      ['all connector', ['connector', 'connector'] as const, true],
+      ['all orca', ['orca', 'orca'] as const, false]
+    ])(
+      'still folds same-audience already-offered pointer batches (%s) on a bound chat',
+      async (_label, order, expectedReport) => {
+        const { mailbox, ids } = setupRunMail(order)
+        const delivery = lane(db, chat, undefined, () => SESSION, {
+          mailbox,
+          conversationPlace: boundPlace
+        })
+        delivery.deliverForHandle(mailbox)
+        await drain()
+
+        expect(chat.handed()).toEqual([ids])
+        const [card] = [...chat.cards.values()]
+        expect(isConversationReport(card!.body)).toBe(expectedReport)
+        const [block] = card!.body.blocks
+        expect(block?.type === 'text' && block.text).toMatch(
+          /^You have 2 orchestration messages \(.*\)\. Run/
+        )
+      }
+    )
+
+    it('still folds mixed-audience already-offered pointer batches on an unbound chat', async () => {
+      const { mailbox, ids } = setupRunMail(['connector', 'orca'])
+      const delivery = lane(db, chat, undefined, () => SESSION, {
+        mailbox,
+        conversationPlace: () => null
+      })
+      delivery.deliverForHandle(mailbox)
+      await drain()
+
+      expect(chat.handed()).toEqual([ids])
+    })
+
+    it('splits a resent mixed-audience folded pointer card once the chat is bound, without upgrading to whole', async () => {
+      const { mailbox, ids } = setupRunMail(['connector', 'orca'])
+      let bound = false
+      const delivery = lane(db, chat, undefined, () => SESSION, {
+        mailbox,
+        conversationPlace: (sessionId, from) => (bound ? boundPlace(sessionId, from) : null)
+      })
+      // Unbound initial pass admits one folded pointer card under one operation id for both rows.
+      chat.queues = true
+      delivery.deliverForHandle(mailbox)
+      await drain()
+      expect(chat.handed()).toEqual([ids])
+      const [initial] = [...chat.cards.values()]
+      expect(db.getStructuredMailSends(mailbox).map((row) => row.operation_id)).toEqual([
+        initial!.operationId,
+        initial!.operationId
+      ])
+
+      // Chat becomes bound before the queued folded card is rejected + recovered and resent via `again`.
+      bound = true
+      chat.queues = false
+      initial!.state = 'rejected-recovered'
+      delivery.withdrawStale([mailbox])
+      await drain()
+
+      const resent = [...chat.cards.values()].filter((card) => card.state !== 'rejected-recovered')
+      expect(
+        resent.map(
+          (card) =>
+            orchestrationMailNotice(card.body.from)?.messages.map(({ messageId }) => messageId) ??
+            []
+        )
+      ).toEqual(ids.map((id) => [id]))
+      expect(resent.map((card) => isConversationReport(card.body))).toEqual([true, false])
+      for (const [index, card] of resent.entries()) {
+        const [block] = card.body.blocks
+        const text = block?.type === 'text' ? block.text : ''
+        expect(text).toMatch(/^You have 1 orchestration message \(.*\)\. Run/)
+        expect(text).not.toContain(`secret-body-${index}`)
+        expect(db.getMessageById(ids[index]!)?.whole_offer_operation_id).toBe(
+          `op-prior-whole-${index}`
+        )
+      }
+    })
   })
 })

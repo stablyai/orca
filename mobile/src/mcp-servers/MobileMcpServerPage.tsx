@@ -182,7 +182,6 @@ export function MobileMcpServerPage(props: {
                   : t('mcpServers.reenterEnv', 'Re-enter environment value')
               }
               leading={<KeyRound size={17} color={colors.textMuted} />}
-              navigates
               disabled={locked}
               onPress={() =>
                 setEditingSecret({

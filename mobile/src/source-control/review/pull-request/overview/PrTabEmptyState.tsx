@@ -95,7 +95,6 @@ export function PrTabEmptyState({ tab, branchCompare }: Props) {
             'Link pull request'
           )}
           leading={<Link2 size={18} color={colors.textSecondary} strokeWidth={2} />}
-          navigates
           disabled={!client}
           onPress={tab.openLinkPrSheet}
         />

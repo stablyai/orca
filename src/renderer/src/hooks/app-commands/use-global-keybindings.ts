@@ -10,11 +10,8 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import {
-  folderRelativePathToIncludeGlob,
-  selectedExplorerFolderRelativePath
-} from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type {
@@ -51,7 +48,7 @@ export function useGlobalKeybindings(args: {
   const keybindings = useAppStore((s) => s.keybindings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
-  const pluginCommands = usePluginCommands()
+  const pluginCommands = useRunnablePluginCommands()
 
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
@@ -144,17 +141,12 @@ export function useGlobalKeybindings(args: {
 
       if (matchShortcut('sidebar.search.toggle') && canRevealRightSidebar) {
         // Find in Folder uses the selected folder as an include pattern.
-        const selectedFolderRelativePath =
-          document.activeElement instanceof Element
-            ? selectedExplorerFolderRelativePath(document.activeElement)
-            : null
-        if (selectedFolderRelativePath !== null && activeWorktreeId) {
+        const includePattern = selectedExplorerFolderIncludeGlob(document.activeElement)
+        if (includePattern !== null && activeWorktreeId) {
           input.preventDefault()
           notifyTerminalCapture('sidebar.search.toggle')
           runBuiltInOrReplacement('sidebar.search.toggle', () =>
-            actions.showRightSidebarSearch({
-              includePattern: folderRelativePathToIncludeGlob(selectedFolderRelativePath)
-            })
+            actions.showRightSidebarSearch({ includePattern })
           )
           return
         }

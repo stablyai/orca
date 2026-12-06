@@ -17,6 +17,8 @@ import { assertTakesNewWork } from '../worker-terminal/worker-terminal-transfer'
 import {
   DISPATCH_LINK_COLUMNS,
   DISPATCH_LINK_JOINS,
+  DISPATCH_LINKS_CREATED_BY_PANES_SQL,
+  DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL,
   REMOTE_DISPATCH_LINK_COLUMNS,
   REMOTE_DISPATCH_LINK_JOINS,
   dispatchLinkRows,
@@ -244,22 +246,29 @@ export function listDispatchLinksCreatedByAny(
   this: OrchestrationDb,
   creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
 ): DispatchCreatorLink[] {
-  if (creators.orcaSessionIds.length === 0 && creators.paneKeys.length === 0) {
+  const hasSessions = creators.orcaSessionIds.length > 0
+  const hasPanes = creators.paneKeys.length > 0
+  if (!hasSessions && !hasPanes) {
     return []
   }
-  const links = dispatchLinkRows(
-    this.db
-      .prepare(DISPATCH_LINKS_CREATED_BY_ANY_SQL)
-      .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys))
-  )
+  const rows = !hasPanes
+    ? this.db
+        .prepare(DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL)
+        .all(JSON.stringify(creators.orcaSessionIds))
+    : !hasSessions
+      ? this.db.prepare(DISPATCH_LINKS_CREATED_BY_PANES_SQL).all(JSON.stringify(creators.paneKeys))
+      : this.db
+          .prepare(DISPATCH_LINKS_CREATED_BY_ANY_SQL)
+          .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys))
   const seen = new Set<string>()
-  return links.filter((link) => {
-    if (seen.has(link.id)) {
-      return false
+  const unique: DispatchCreatorLink[] = []
+  for (const link of dispatchLinkRows(rows)) {
+    if (!seen.has(link.id)) {
+      seen.add(link.id)
+      unique.push(link)
     }
-    seen.add(link.id)
-    return true
-  })
+  }
+  return unique
 }
 
 export function commitDispatchLaunchTokenHash(

@@ -9,6 +9,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 export function MobileNativeChatNoticePill({
   label,
   Icon,
+  TrailingIcon,
   accessibilityHint,
   onPress,
   primary = false,
@@ -17,6 +18,7 @@ export function MobileNativeChatNoticePill({
 }: {
   label: string
   Icon?: typeof Play
+  TrailingIcon?: typeof Play
   accessibilityHint?: string
   onPress: () => void
   primary?: boolean
@@ -46,6 +48,9 @@ export function MobileNativeChatNoticePill({
     >
       {Icon ? <Icon size={14} color={primary ? colors.bgBase : colors.textSecondary} /> : null}
       <Text style={[chatStyles.retryPillLabel, primary && styles.primaryLabel]}>{label}</Text>
+      {TrailingIcon ? (
+        <TrailingIcon size={14} color={primary ? colors.bgBase : colors.textSecondary} />
+      ) : null}
     </Pressable>
   )
 }

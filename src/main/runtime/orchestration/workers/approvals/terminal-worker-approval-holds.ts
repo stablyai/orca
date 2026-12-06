@@ -20,6 +20,7 @@ import {
   claudeTookAnswer,
   droppedAllowRefusal,
   holdPayload,
+  recordHoldDialogWarning,
   type TerminalWorkerApprovalAnswer,
   type TerminalWorkerApprovalCloseHow,
   type TerminalWorkerApprovalHold
@@ -33,8 +34,8 @@ import { TerminalWorkerApprovalBook } from './terminal-worker-approval-book'
 import {
   findHelperHold,
   orcaMayHoldHelper,
-  promptSummary,
   promptTranscriptPath,
+  readClaudePromptSummary,
   reportHelperPrompt
 } from './terminal-helper-approval-hold'
 
@@ -74,6 +75,7 @@ export class TerminalWorkerApprovalHolds
     } else if (!orcaMayHoldHelper(this.deps, worker)) {
       return false
     }
+    const { summary, wrapped } = readClaudePromptSummary(event)
     const hold: Hold = {
       approvalId: `${TERMINAL_APPROVAL_ID_PREFIX}${createHash('sha256')
         .update(JSON.stringify([promptId, toolUseId]))
@@ -87,7 +89,8 @@ export class TerminalWorkerApprovalHolds
       incarnation: this.deps.processIncarnation(worker.handle),
       db: worker.db,
       dispatch: worker.dispatch,
-      summary: promptSummary(event),
+      summary,
+      ...(wrapped ? { redactedAcrossLines: true as const } : {}),
       channel: request.openChannel(),
       state: 'open',
       dialogSeen: false,
@@ -281,7 +284,17 @@ export class TerminalWorkerApprovalHolds
 
   /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up (probes F6, F11). */
   private async ended(hold: Hold, why: ClaudePermissionHoldEnd): Promise<void> {
-    if (why === 'budget' && hold.helper !== undefined && hold.state === 'open') {
+    if (why === 'budget' && hold.state === 'open') {
+      if (hold.helper === undefined) {
+        if (hold.expiresAt) {
+          // Claude's 2:00 countdown blocks it about now: its result, not a person, names the close.
+          this.closeAwaitingEvidence(hold)
+        } else {
+          // A lead's dialog outlives its hook and has no result while up: only the screen says if it stays.
+          await this.settle(hold, null)
+        }
+        return
+      }
       // Unanswered in Orca: Claude now shows it in the worker's terminal, unless its record already closed it.
       const record = await this.toolRecord(hold)
       if (hold.state === 'open') {
@@ -317,8 +330,9 @@ export class TerminalWorkerApprovalHolds
       // Stopped, exited or handed on: no terminal is left to answer it in.
       this.close(hold, { by: 'worker-ended', decision: null })
     } else if (hold.helper === undefined && (!lines || showsClaudeDialog(lines))) {
-      // The dialog is up but Orca can no longer answer it: a person must, in the terminal.
-      this.close(hold, TERMINAL_ONLY)
+      // The dialog is up but Orca can no longer answer it: a person must, in the terminal, and its
+      // result then names how they did.
+      this.closeAwaitingEvidence(hold, TERMINAL_ONLY)
     } else {
       this.closeAwaitingEvidence(hold)
     }
@@ -327,6 +341,6 @@ export class TerminalWorkerApprovalHolds
   /** Claude's countdown and its warning, from the first screen that shows them. */
   private readDialog(hold: Hold, lines: readonly string[] | null): void {
     hold.expiresAt ??= claudeDialogExpiresAt(lines, this.deps.now())
-    hold.summary.reason ??= claudeDialogWarning(lines)
+    recordHoldDialogWarning(hold, claudeDialogWarning(lines))
   }
 }

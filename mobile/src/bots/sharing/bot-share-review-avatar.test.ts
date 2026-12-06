@@ -14,4 +14,9 @@ describe('reviewAvatar', () => {
       outfit: 'tie'
     })
   })
+
+  it('shows the whole first character of a name that starts with an emoji', () => {
+    const review = { avatarDataUrl: null, bot: { name: '🦊 Fox' } }
+    expect(reviewAvatar(review)).toEqual({ kind: 'text', text: '🦊' })
+  })
 })

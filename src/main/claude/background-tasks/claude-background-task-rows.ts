@@ -158,7 +158,8 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const selected = this.taskInvocations.selection(message, id)
-    if (selected?.invocation.excluded || selected?.invocation.monitor) {
+    // A Monitor never opens a row, but one an earlier app opened still settles.
+    if (selected?.invocation.excluded || (selected?.invocation.monitor && !this.rows.has(id))) {
       return true
     }
     if (selected?.current === false) {

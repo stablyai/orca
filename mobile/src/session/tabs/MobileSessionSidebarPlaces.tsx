@@ -23,10 +23,12 @@ type Place = {
   color?: string
   badge?: number
   current: boolean
+  /** Docked, a panel opens beside the column instead of a page. */
+  opensPage: boolean
   onPress: () => void
 }
 
-/** The workspace's places: a bot's Items, else Source control; then Files and Checks. */
+/** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
@@ -43,7 +45,6 @@ export function MobileSessionSidebarPlaces({
     isFloatingWorkspaceRoute,
     itemsOnPhone,
     routeBot,
-    botPanel,
     openBotPanel,
     showChecksAction,
     activePanel,
@@ -68,19 +69,23 @@ export function MobileSessionSidebarPlaces({
     label,
     icon,
     current: sidebar.docked && activePanel === key,
+    opensPage: !sidebar.docked,
     onPress: go(() => handlePanelTap(key))
   })
+  // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
+  const botItems = itemsOnPhone && routeBot
   const places: Place[] = [
-    // A bot's home isn't a repository: its Items take Source control's place.
-    ...(itemsOnPhone && routeBot
+    ...(botItems
       ? [
           {
-            key: 'items',
-            label: t('session.header.items', 'Items'),
-            icon: ListChecks,
+            ...panel('items', t('session.header.items', 'Items'), ListChecks),
             badge: routeBot.needsYou,
-            current: botPanel !== null,
-            onPress: go(() => openBotPanel({ tab: 'items' }))
+            // Its list, read afresh; a docked one closes again as Files does.
+            onPress: go(() =>
+              sidebar.docked && activePanel === 'items'
+                ? handlePanelTap('items')
+                : openBotPanel({ tab: 'items' })
+            )
           }
         ]
       : !isFloatingWorkspaceRoute
@@ -95,7 +100,7 @@ export function MobileSessionSidebarPlaces({
             }
           ]
         : []),
-    ...(!isFloatingWorkspaceRoute
+    ...(!isFloatingWorkspaceRoute && !botItems
       ? [panel('files', t('session.sidebar.files', 'Files'), Folder)]
       : []),
     ...(showChecksAction
@@ -116,6 +121,7 @@ export function MobileSessionSidebarPlaces({
               : item.label
           }
           current={item.current}
+          opensPage={item.opensPage}
           onPress={item.onPress}
         >
           <View style={styles.icon}>
@@ -147,6 +153,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
   label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  // In the row's trailing slot, where the tab rows' × sits.
-  badge: { position: 'relative', top: 0, right: 0, marginRight: spacing.md }
+  badge: { position: 'relative', top: 0, right: 0 }
 }))

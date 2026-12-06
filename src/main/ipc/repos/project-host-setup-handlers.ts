@@ -138,7 +138,9 @@ export function registerProjectHostSetupHandlers(
       }
       const result =
         parsedHost.kind === 'local'
-          ? await addLocalRepoFromPath(store, args.path, args.kind)
+          ? await addLocalRepoFromPath(store, args.path, args.kind, undefined, {
+              preserveExistingKind: true
+            })
           : parsedHost.kind === 'ssh'
             ? {
                 error: sshHostWithoutServerMessage(

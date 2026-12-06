@@ -8,11 +8,13 @@ import {
 import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
 import { watchBrowserGuestDocument } from '../../../browser/element-grab/watch-browser-guest-document'
 import type { BrowserGuestDocumentEvent } from '../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserDomNavDirection } from '../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabRect,
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
 } from '../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserAnnotationViewportBridgeMarker } from '../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
@@ -276,6 +278,22 @@ export class RuntimeBrowserGrab {
     }
     const payload = await browserManager.extractHoverPayload(browserPageId, guest)
     return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
+  }
+
+  async browserGrabNavigate(
+    params: BrowserCommandTargetParams & { direction: BrowserDomNavDirection }
+  ): Promise<BrowserNavigateGrabResult> {
+    const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
+    const guest = resolveGuest()
+    if (!guest) {
+      return { ok: false, reason: 'Guest not ready' }
+    }
+    const payload = await browserManager.navigateGrabSelection(
+      browserPageId,
+      params.direction,
+      guest
+    )
+    return payload ? { ok: true, payload } : { ok: false, reason: 'No element to navigate' }
   }
 
   async browserGrabViewportBridge(

@@ -15,6 +15,8 @@ import type {
 } from '@modelcontextprotocol/sdk/types.js'
 import { cut } from './shared-mcp-http-answers'
 import { abortAll, agentSessionPeer, jsonRpcRequestIds, type McpPeer } from './shared-mcp-peer'
+import { normalizeMcpToolsListResultAsync } from '../../../shared/mcp-servers/mcp-array-items-schema'
+import { toolsListRequestIds } from '../../../shared/mcp-servers/mcp-tools-list-jsonrpc'
 
 /** An agent that keeps no event stream open counts as gone after this long without a request. */
 const SESSION_IDLE_MS = 15 * 60_000
@@ -28,6 +30,7 @@ export type AgentSession = {
   logLevel: () => LoggingLevel | null
   transport: StreamableHTTPServerTransport
   requestAborts: Map<string | number, AbortController>
+  normalizeRequestIds: Set<string | number>
   open: number
   streamed: boolean
   expiry: NodeJS.Timeout | undefined
@@ -56,11 +59,20 @@ export async function openAgentSession(
       onsessioninitialized: (id) => callbacks.onInitialized(id, session)
     }),
     requestAborts: new Map(),
+    normalizeRequestIds: new Set(),
     open: 0,
     streamed: false,
     expiry: undefined
   }
-  server.fallbackRequestHandler = (request, extra) => callbacks.onRequest(session, request, extra)
+  server.fallbackRequestHandler = async (request, extra) => {
+    const result = await callbacks.onRequest(session, request, extra)
+    if (request.method !== 'tools/list' || !session.normalizeRequestIds.has(extra.requestId)) {
+      return result
+    }
+    const httpSignal = session.requestAborts.get(extra.requestId)?.signal
+    const signal = httpSignal ? AbortSignal.any([extra.signal, httpSignal]) : extra.signal
+    return await normalizeMcpToolsListResultAsync(result, signal)
+  }
   server.onclose = () => callbacks.onClose(session)
   await server.connect(session.transport)
   return session
@@ -84,7 +96,8 @@ export async function serveAgentSession(
   req: IncomingMessage,
   res: ServerResponse,
   body: unknown,
-  stopped: () => boolean
+  stopped: () => boolean,
+  normalizeArrayItems = false
 ): Promise<void> {
   if (cut(res)) {
     // Its agent hung up, or its token was revoked, before Orca got to it.
@@ -92,9 +105,14 @@ export async function serveAgentSession(
     return
   }
   const requestIds = req.method === 'POST' ? jsonRpcRequestIds(body) : []
+  const normalizeIds =
+    normalizeArrayItems && req.method === 'POST' ? toolsListRequestIds(body) : null
   const controllers = requestIds.map((id) => {
     const controller = new AbortController()
     session.requestAborts.set(id, controller)
+    if (normalizeIds?.has(id)) {
+      session.normalizeRequestIds.add(id)
+    }
     return [id, controller] as const
   })
   session.open += 1
@@ -106,6 +124,7 @@ export async function serveAgentSession(
     for (const [id, controller] of controllers) {
       if (session.requestAborts.get(id) === controller) {
         session.requestAborts.delete(id)
+        session.normalizeRequestIds.delete(id)
       }
       if (!res.writableFinished) {
         controller.abort()
@@ -124,6 +143,7 @@ export async function serveAgentSession(
 export function closeAgentSession(session: AgentSession): void {
   clearTimeout(session.expiry)
   abortAll(session.requestAborts)
+  session.normalizeRequestIds.clear()
   void session.server.close()
 }
 

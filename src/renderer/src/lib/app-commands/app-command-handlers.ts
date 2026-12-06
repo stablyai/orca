@@ -19,6 +19,7 @@ import {
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
@@ -105,11 +106,7 @@ export function createAppCommandHandlers(
       keybindingContext === 'terminal' &&
       (terminalShortcutPolicy ?? 'orca-first') === 'orca-first'
     ) {
-      showTerminalShortcutCaptureNotification({
-        actionId,
-        platform: shortcutPlatform,
-        keybindings
-      })
+      showTerminalShortcutCaptureNotification({ actionId, platform: shortcutPlatform, keybindings })
     }
     // A plugin command may replace the action; it falls back to `run`.
     if (builtInOnly) {
@@ -247,7 +244,11 @@ export function createAppCommandHandlers(
     [
       'workspace.openBoard',
       () => {
-        if (activeView === 'settings') {
+        // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
+        if (
+          activeView === 'settings' ||
+          !isWorkspaceBoardAvailable(useAppStore.getState().settings)
+        ) {
           return false
         }
         return claim('workspace.openBoard', () => {
