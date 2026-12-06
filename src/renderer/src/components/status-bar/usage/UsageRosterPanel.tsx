@@ -8,6 +8,9 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
+import { needsUsageRefresh } from './usage-row-actions'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -35,7 +38,10 @@ export function UsageRow({
   showSignInAction,
   now,
   mode = 'verbose',
-  noteId
+  noteId,
+  onRefresh,
+  isRefreshing = false,
+  action
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
@@ -44,6 +50,9 @@ export function UsageRow({
   showSignInAction: boolean
   now: number
   mode?: StatusBarUsageMode
+  onRefresh?: () => void
+  isRefreshing?: boolean
+  action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -60,6 +69,7 @@ export function UsageRow({
         bucketNames: p.buckets?.length ? new Set(p.buckets.map((bucket) => bucket.name)) : undefined
       }
     : undefined
+  const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -69,18 +79,30 @@ export function UsageRow({
         </span>
         <span
           className={cn(
-            'shrink truncate text-[13px] font-medium text-foreground',
+            'flex shrink items-center gap-0.5 text-[13px] font-medium text-foreground',
             // Why: a fixed minimum would leave a gap before the reset that follows a short name.
             showDetails ? 'min-w-0' : 'min-w-14'
           )}
         >
-          {name}
-          {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+          <span className="truncate">
+            {name}
+            {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+          </span>
+          {onRefresh ? (
+            <UsageRefreshButton
+              providerName={name}
+              isRefreshing={isRefreshing}
+              onRefresh={onRefresh}
+              stopRowEvents
+            />
+          ) : null}
         </span>
         {!hasUsage ? (
           <>
             {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
-            <span className="min-w-0 text-[11px] break-words text-muted-foreground">
+            <span
+              className={cn('min-w-0 text-[11px] break-words text-muted-foreground', pulseClass)}
+            >
               {state.statusLabel}
             </span>
             {state.note ? (
@@ -98,13 +120,24 @@ export function UsageRow({
             ) : null}
           </>
         ) : showDetails ? (
-          soonestReset ? (
-            <span data-usage-reset className="shrink-0 text-[11px] text-muted-foreground">
-              {soonestReset}
-            </span>
-          ) : null
+          <>
+            {soonestReset ? (
+              <span
+                data-usage-reset
+                className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
+              >
+                {soonestReset}
+              </span>
+            ) : null}
+            {action ? <span className="ml-auto shrink-0">{action}</span> : null}
+          </>
         ) : (
-          <UsageRosterRowSummary p={p} display={display} now={now} />
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {action}
+            <span className={pulseClass}>
+              <UsageRosterRowSummary p={p} display={display} now={now} />
+            </span>
+          </span>
         )}
       </div>
       {state.detail ? (
@@ -113,7 +146,7 @@ export function UsageRow({
         </span>
       ) : null}
       {showDetails && sections.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
+        <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             return (
@@ -128,7 +161,9 @@ export function UsageRow({
           })}
         </div>
       ) : showDetails && p.prepaidBalance ? (
-        <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        <div className={pulseClass}>
+          <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
       ) : null}
     </div>
   )
@@ -142,6 +177,8 @@ export function UsageRosterPanel({
   onStatusBarUsageModeChange,
   isRefreshing,
   onRefresh,
+  isProviderRefreshing,
+  onRefreshProvider,
   onOpenProvider,
   onSignIn,
   canSignIn,
@@ -156,6 +193,8 @@ export function UsageRosterPanel({
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
   onRefresh: () => void
+  isProviderRefreshing?: (provider: ProviderId) => boolean
+  onRefreshProvider?: (provider: ProviderId) => void
   onOpenProvider: (provider: ProviderId) => void
   onSignIn: (provider: ProviderId) => void
   canSignIn: (provider: ProviderId) => boolean
@@ -163,7 +202,11 @@ export function UsageRosterPanel({
   actionsAvailable?: boolean
   onUsageDetails: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
-  renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
+  renderRow?: (
+    p: ProviderRateLimits,
+    row: React.ReactNode,
+    renderRowWithAction: (action: React.ReactNode) => React.ReactNode
+  ) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
@@ -181,6 +224,17 @@ export function UsageRosterPanel({
   )
   const sorted = [...providers].sort(
     (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
+  )
+
+  const refreshContext = React.useMemo(
+    () =>
+      actionsAvailable && onRefreshProvider
+        ? {
+            onRefreshProvider,
+            isProviderRefreshing: isProviderRefreshing ?? (() => false)
+          }
+        : null,
+    [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
   return (
@@ -245,7 +299,13 @@ export function UsageRosterPanel({
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
-        const rowNode = (
+        const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
+        const showRowRefresh =
+          actionsAvailable &&
+          !showSignInAction &&
+          Boolean(onRefreshProvider) &&
+          needsUsageRefresh(p, now)
+        const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
             p={p}
@@ -254,8 +314,12 @@ export function UsageRosterPanel({
             showSignInAction={showSignInAction}
             now={now}
             mode={statusBarUsageMode}
+            onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
+            isRefreshing={providerRefreshing}
+            action={action}
           />
         )
+        const rowNode = buildRow()
         if (showSignInAction) {
           return (
             <DropdownMenuItem
@@ -267,9 +331,13 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode) : null
+        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
         if (custom) {
-          return <React.Fragment key={p.provider}>{custom}</React.Fragment>
+          return (
+            <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
+              {custom}
+            </UsageProviderRefreshContext.Provider>
+          )
         }
         return (
           <DropdownMenuItem
