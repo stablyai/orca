@@ -14,6 +14,10 @@ import {
 } from './plugin-host-runtime-call'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
+import {
+  assertNotPluginRuntimeWorkspaceId,
+  parsePluginRuntimeWorkspaceId
+} from './plugin-runtime-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
@@ -54,17 +58,31 @@ function failureDetail(error: unknown): string {
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
-  'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
+  'workspace.list': bind(api['workspace.list'], async (params, { services, scope }) =>
     listPluginWorkspaces(
       rpc(services),
       params?.includeStatus === true,
-      services.runtimeRpc ?? services
+      services.runtimeRpc ?? services,
+      {
+        pairedRuntimes: services.pairedRuntimes,
+        signal: scope.signal
+      }
     )
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+    const runtimeWorkspace = parsePluginRuntimeWorkspaceId(workspaceId)
+    if (runtimeWorkspace) {
+      // The paired server's workspace lives in Orca's window, which a sidebar click activates.
+      ctx.scope.assertActive()
+      await renderer(ctx.services).openRuntimeWorktree(
+        runtimeWorkspace.worktreeId,
+        runtimeWorkspace.hostId
+      )
+      return { opened: true as const }
+    }
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.
@@ -182,6 +200,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     return { terminalId }
   }),
   'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
+    assertNotPluginRuntimeWorkspaceId(workspaceId)
     scope.assertActive()
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
