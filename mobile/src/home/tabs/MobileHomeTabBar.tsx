@@ -34,6 +34,7 @@ export function MobileHomeTabBar(props: {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.agents', 'Agents'),
+    workspaces: t('home.tabs.workspaces', 'Workspaces'),
     usage: t('home.tabs.usage', 'Usage'),
     automations: t('home.tabs.automations', 'Automations')
   }

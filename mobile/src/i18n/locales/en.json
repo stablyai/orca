@@ -903,7 +903,19 @@
       "usage": "Usage",
       "agents": "Agents",
       "bots": "Bots",
+      "workspaces": "Workspaces",
       "chooseComputer": "{{desktop}}, choose another computer"
+    },
+    "workspacesTab": {
+      "emptyTitle": "No workspaces",
+      "pairComputer": "Pair a computer to see its workspaces here.",
+      "loading": "Loading workspaces…",
+      "noComputerBody": "Workspaces show up here once a computer connects.",
+      "serverNeedsUpdate": "Needs update · via {{desktop}}",
+      "serverUnavailable": "Unavailable · via {{desktop}}",
+      "viaDesktop": "via {{desktop}}",
+      "connecting": "Connecting…",
+      "none": "No workspaces"
     },
     "usage": {
       "refresh": "Refresh usage",
