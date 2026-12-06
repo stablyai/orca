@@ -1,8 +1,8 @@
-import type { Store } from '../../persistence/loading-store/store'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import type { WorkspaceSpaceScanStore } from './workspace-space-scan-store'
 import type {
   WorkspaceSpaceRepoSummary,
   WorkspaceSpaceScanProgress,
@@ -38,6 +38,8 @@ const WORKTREE_SCAN_CONCURRENCY = 3
 type WorktreeListResult =
   | { ok: true; worktrees: GitWorktreeInfo[] }
   | { ok: false; status: Exclude<WorkspaceSpaceScanStatus, 'ok'>; error: string }
+
+export type { WorkspaceSpaceScanStore } from './workspace-space-scan-store'
 
 export type WorkspaceSpaceAnalyzeOptions = {
   signal?: AbortSignal
@@ -82,7 +84,7 @@ export function summarizeWorkspaceSpaceRows(
 }
 
 async function listWorktreesForSpaceScan(
-  store: Store,
+  store: WorkspaceSpaceScanStore,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<WorktreeListResult> {
@@ -136,7 +138,11 @@ function reportProgress(
   })
 }
 
-function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Store): Worktree {
+function mergeForSpaceScan(
+  repo: Repo,
+  gitWorktree: GitWorktreeInfo,
+  store: WorkspaceSpaceScanStore
+): Worktree {
   const worktreeId = `${repo.id}::${gitWorktree.path}`
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
@@ -152,7 +158,7 @@ function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Stor
 export async function scanWorkspaceSpaceRepo(args: {
   repo: Repo
   scannedAt: number
-  store: Store
+  store: WorkspaceSpaceScanStore
   limiters: WorkspaceSpaceScanLimiters
   progress: WorkspaceSpaceScanProgress
   options: WorkspaceSpaceAnalyzeOptions

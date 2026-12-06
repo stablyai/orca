@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../ui/button'
 import { WorkspaceSpaceManagerPanel } from '../status-bar/workspace-storage/WorkspaceSpaceManagerPanel'
@@ -8,6 +9,13 @@ export default function WorkspaceSpacePage(): React.JSX.Element {
   const t = useTranslate()
   const closeSpacePage = useAppStore((state) => state.closeSpacePage)
   const isSeparateWindow = window.location.pathname.endsWith('/space.html')
+
+  useEffect(() => {
+    // The separate window hydrates in space.tsx; in-app views (web has no separate window) hydrate here.
+    if (!isSeparateWindow) {
+      void useAppStore.getState().hydrateWorkspaceSpaceFromCache()
+    }
+  }, [isSeparateWindow])
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background p-3">
