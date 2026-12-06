@@ -7,7 +7,10 @@ import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type {
+  WslHostConnectionState,
+  WslHostStatus
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const TURNED_OFF = /WSL hosts are turned off/
@@ -20,9 +23,21 @@ const wslEnvironment: PublicKnownRuntimeEnvironment = {
   pairingRevision: 1,
   lastUsedAt: null,
   runtimeId: 'rt-wsl-1',
-  endpoints: [{ id: 'ws', kind: 'websocket', label: 'WebSocket', endpoint: 'ws://127.0.0.1:1' }],
+  endpoints: [
+    {
+      id: 'ws',
+      kind: 'websocket',
+      label: 'WebSocket',
+      endpoint: 'ws://127.0.0.1:1'
+    }
+  ],
   preferredEndpointId: 'ws',
-  orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
+  orcadDeployment: {
+    kind: 'wsl',
+    distro: 'Ubuntu',
+    localPort: 1,
+    remotePort: 1
+  }
 }
 
 const repo: Repo = {
@@ -32,6 +47,19 @@ const repo: Repo = {
   badgeColor: '#000',
   addedAt: 1,
   executionHostId: 'runtime:wsl-1'
+}
+
+function hostStatuses(state?: WslHostConnectionState): Record<string, WslHostStatus> {
+  return state
+    ? {
+        'wsl-1': {
+          environmentId: 'wsl-1',
+          distro: 'Ubuntu',
+          state,
+          detail: null
+        }
+      }
+    : {}
 }
 
 function renderIndicator(options: {
@@ -51,11 +79,12 @@ function renderIndicator(options: {
           }
         }
       : {},
-    settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: options.settingOn },
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      experimentalWslHosts: options.settingOn
+    },
     runtimeEnvironments: [wslEnvironment],
-    wslHostStatuses: options.state
-      ? { 'wsl-1': { environmentId: 'wsl-1', distro: 'Ubuntu', state: options.state } }
-      : {}
+    wslHostStatuses: hostStatuses(options.state)
   })
   render(
     <TooltipProvider>
@@ -65,7 +94,10 @@ function renderIndicator(options: {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { wslHosts: {} } })
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: { wslHosts: {} }
+  })
 })
 
 afterEach(() => {
