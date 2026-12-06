@@ -21848,6 +21848,9 @@
       "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
+      "promptSuggestion": {
+        "accept": "Aceptar sugerencia"
+      },
       "resumeCommand": {
         "description": "Abrir el historial de sesiones de agentes",
         "argumentHint": "[búsqueda]",

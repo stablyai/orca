@@ -21602,6 +21602,9 @@
       "visualShareImagesLeftOut": "일부 이미지는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
+      "promptSuggestion": {
+        "accept": "추천 문구 사용"
+      },
       "resumeCommand": {
         "description": "에이전트 세션 기록 열기",
         "argumentHint": "[검색]",

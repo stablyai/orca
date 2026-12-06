@@ -1,5 +1,6 @@
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { LinearExecutionHostId } from '../execution-host/execution-host'
+import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -116,4 +117,5 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     providerAccountOrder?: ProviderAccountOrder
     /** Host that owns Linear credentials and API calls; null/absent keeps Linear on the local client. */
     linearHostId?: LinearExecutionHostId | null
+    pausedAccounts?: PausedAccounts
   }

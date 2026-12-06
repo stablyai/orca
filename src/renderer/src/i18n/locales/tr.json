@@ -22319,6 +22319,9 @@
       "visualShareImagesLeftOut": "Bazı görseller paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
       "visualLoading": "Görselleştirme yükleniyor",
       "visualOpenInNewTab": "Yeni sekmede aç",
+      "promptSuggestion": {
+        "accept": "Öneriyi kullan"
+      },
       "queuedMessages": {
         "steer": "Yönlendir",
         "send": "Gönder",
