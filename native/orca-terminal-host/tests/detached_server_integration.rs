@@ -32,6 +32,10 @@ fn write_frame(stream: &mut UnixStream, kind: u8, payload: &[u8]) {
     stream.flush().expect("flush frame");
 }
 
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
 struct Connection {
     stream: UnixStream,
     rx: Receiver<Incoming>,
@@ -193,6 +197,7 @@ struct ServerHarness {
     child: Child,
     dir: PathBuf,
     socket: PathBuf,
+    pid_path: PathBuf,
     token: String,
 }
 
@@ -208,6 +213,7 @@ impl ServerHarness {
         fs::create_dir_all(&dir).expect("create test directory");
 
         let socket = dir.join("host.sock");
+        let pid_path = dir.join("host.pid");
         let token_path = dir.join("token");
         let token = "orca-test-token-0123456789abcdef".to_string();
         fs::write(&token_path, &token).expect("write token file");
@@ -220,7 +226,7 @@ impl ServerHarness {
             .arg("--token-file")
             .arg(&token_path)
             .arg("--pid-file")
-            .arg(dir.join("host.pid"))
+            .arg(&pid_path)
             .arg("--idle-timeout-ms")
             .arg("60000")
             .stdin(Stdio::null())
@@ -229,28 +235,26 @@ impl ServerHarness {
             .spawn()
             .expect("spawn detached orca-terminal-host");
 
+        // The host binds the socket before publishing the pid file; wait for both.
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            match UnixStream::connect(&socket) {
-                Ok(probe) => {
-                    drop(probe);
-                    break;
-                }
-                Err(err) => {
-                    assert!(
-                        Instant::now() < deadline,
-                        "detached host never bound {}: {err}",
-                        socket.display()
-                    );
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+            let socket_ready = UnixStream::connect(&socket).is_ok();
+            if socket_ready && pid_path.exists() {
+                break;
             }
+            assert!(
+                Instant::now() < deadline,
+                "detached host never became ready: socket={socket_ready} pid_file={}",
+                pid_path.exists()
+            );
+            std::thread::sleep(Duration::from_millis(20));
         }
 
         Self {
             child,
             dir,
             socket,
+            pid_path,
             token,
         }
     }
@@ -450,12 +454,18 @@ fn handover_preserves_output_and_exit_while_no_controller_is_attached() {
     let (mut first, hello) = server.connect(&server.token, true, false);
     assert_eq!(hello["ok"], true, "hello={hello}");
 
+    // Hold the command until the controller is gone, so output and exit land in the replay buffer.
+    let release = server.dir.join("release-command");
+    let script = format!(
+        "while [ ! -f {} ]; do sleep 0.05; done; printf HANDOVER_DATA; exit 7",
+        shell_quote(&release.display().to_string())
+    );
     let spawned = first.call(
         json!({
             "op": "spawn",
             "ptyId": 1,
             "file": "/bin/sh",
-            "args": ["-c", "printf HANDOVER_DATA; exit 7"],
+            "args": ["-c", script],
             "cols": 80,
             "rows": 24
         }),
@@ -470,8 +480,7 @@ fn handover_preserves_output_and_exit_while_no_controller_is_attached() {
     assert_eq!(detached["payload"]["detached"], true);
     drop(first);
 
-    // The command runs to completion with no controller attached, so its output and exit are
-    // either buffered by the host or delivered live right after the claim. Both must arrive once.
+    fs::write(&release, b"go").expect("release the command");
     ServerHarness::wait_for_pid_exit(pid, Duration::from_secs(5));
 
     let (mut second, hello) = server.connect(&server.token, true, true);
@@ -483,17 +492,21 @@ fn handover_preserves_output_and_exit_while_no_controller_is_attached() {
     assert_eq!(String::from_utf8_lossy(&output), "HANDOVER_DATA");
     assert_eq!(exit["exitCode"], 7);
     assert_eq!(exit["signal"], Value::Null);
-    assert_eq!(second.exit_event_count(1), 1);
 
     let shutdown = second.call(json!({ "op": "shutdown" }), Duration::from_secs(5));
     assert_eq!(shutdown["ok"], true);
     assert!(server.wait_for_exit(Duration::from_secs(5)).success());
+    assert!(
+        second.wait_for_eof(Duration::from_secs(5)),
+        "controller connection stayed open after shutdown"
+    );
+    assert_eq!(second.exit_event_count(1), 1);
 }
 
 #[test]
 fn detached_host_cleans_up_its_socket_and_pid_file_on_shutdown() {
     let mut server = ServerHarness::start();
-    let pid_path = server.dir.join("host.pid");
+    let pid_path = server.pid_path.clone();
     assert!(pid_path.exists(), "pid file was not published");
 
     let (mut controller, hello) = server.connect(&server.token, true, false);
