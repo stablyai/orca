@@ -122,7 +122,7 @@ function resolveImportedConfigPath(baseFilePath: string, rawImportPath: string):
   return isAbsolute(trimmed) ? trimmed : resolve(dirname(baseFilePath), trimmed)
 }
 
-/** Reads an INI setting and follows `[settings] import_cfg` links without cycling. */
+/** Reads an INI setting and follows `[settings] import_cfg` overrides without cycling. */
 export async function readIniSettingWithImports(
   filePath: string,
   section: string,
@@ -137,20 +137,20 @@ export async function readIniSettingWithImports(
   try {
     const content = await readFile(normalizedPath, 'utf8')
     const parsed = parseIniConfig(content)
-    const direct = parsed[section.toLowerCase()]?.[key.toLowerCase()]
-    if (direct !== undefined && direct.length > 0) {
-      return direct
-    }
     const importCfg = parsed.settings?.import_cfg
     if (importCfg) {
-      return await readIniSettingWithImports(
+      const imported = await readIniSettingWithImports(
         resolveImportedConfigPath(normalizedPath, importCfg),
         section,
         key,
         visited
       )
+      if (imported !== null) {
+        return imported
+      }
     }
-    return null
+    const direct = parsed[section.toLowerCase()]?.[key.toLowerCase()]
+    return direct !== undefined && direct.length > 0 ? direct : null
   } catch {
     return null
   }

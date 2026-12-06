@@ -38,6 +38,7 @@ import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-
 import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
+  projectHostWakaTimeSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
@@ -148,6 +149,7 @@ export class RuntimeClientSettingsController {
       // Resolved, so a phone can tell a reported value from an older host's absence.
       nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
+      wakatime: projectHostWakaTimeSettings('wakatime' in settings ? settings.wakatime : undefined),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.

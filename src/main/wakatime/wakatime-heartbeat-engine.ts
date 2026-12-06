@@ -18,7 +18,11 @@ import {
   buildWakaTimeHealthCheckResult,
   buildWakaTimeStatusSnapshot
 } from './wakatime-health-check'
-import { WakaTimeHeartbeatBuffer } from './wakatime-heartbeat-buffer'
+import { WakaTimeFlushTimer, WakaTimeHeartbeatBuffer } from './wakatime-heartbeat-buffer'
+import {
+  loadAndClearPendingWakaTimeHeartbeats,
+  savePendingWakaTimeHeartbeats
+} from './wakatime-pending-queue'
 import { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
 
 const TODAY_FETCH_THROTTLE_MS = 60_000
@@ -36,9 +40,8 @@ export class WakaTimeHeartbeatEngine {
   private today: WakaTimeTodaySummary | null = null
   private lastTodayFetchAt = 0
   private currentActivity: WakaTimeCurrentActivity | null = null
-  private isSending = false
-  private flushTimer: ReturnType<typeof setTimeout> | null = null
-  private flushDeadlineAt: number | null = null
+  private activeSendPromise: Promise<void> | null = null
+  private readonly flushTimer = new WakaTimeFlushTimer()
   private consecutiveLaunchFailures = 0
   private aiSyncTimer: ReturnType<typeof setTimeout> | null = null
   private sentCountSession = 0
@@ -56,6 +59,13 @@ export class WakaTimeHeartbeatEngine {
 
   public async initialize(): Promise<void> {
     await this.refreshCredentials()
+    const restored = await loadAndClearPendingWakaTimeHeartbeats()
+    if (restored.length > 0) {
+      this.buffer.requeueFront(restored)
+      if (this.settings.enabled && !this.paused && this.env.apiKey) {
+        this.scheduleFlush(this.settings.flushIntervalSeconds * 1000)
+      }
+    }
     if (this.settings.enabled && (this.env.apiKey || this.env.oauthToken)) {
       void this.ensureCliReady().then(() => void this.refreshToday(false))
     }
@@ -159,8 +169,8 @@ export class WakaTimeHeartbeatEngine {
   }
 
   public async flush(): Promise<void> {
-    this.clearFlushTimer()
-    if (this.isSending || this.buffer.queuedCount === 0) {
+    this.flushTimer.clear()
+    if (this.activeSendPromise || this.buffer.queuedCount === 0) {
       return
     }
     if (!this.env.apiKey) {
@@ -171,16 +181,22 @@ export class WakaTimeHeartbeatEngine {
       return
     }
     const batch = this.buffer.drain()
+    const sendPromise = this.sendBatch(cliPath, batch)
+    this.activeSendPromise = sendPromise
+    try {
+      await sendPromise
+    } finally {
+      if (this.activeSendPromise === sendPromise) {
+        this.activeSendPromise = null
+      }
+    }
+  }
+
+  private async sendBatch(cliPath: string, batch: WakaTimeActivityEvent[]): Promise<void> {
     const primary = batch[0]
-    this.isSending = true
+    const debug = this.settings.debugLogging
     this.connectionState = 'sending'
-    this.buffer.recordEvent(
-      'send_started',
-      primary.source,
-      primary.entity,
-      this.settings.debugLogging,
-      primary.category
-    )
+    this.buffer.recordEvent('send_started', primary.source, primary.entity, debug, primary.category)
     this.onStatusChanged()
     let retryDelayMs: number | null = null
     try {
@@ -197,7 +213,7 @@ export class WakaTimeHeartbeatEngine {
         outcome.pipelineStage,
         primary.source,
         primary.entity,
-        this.settings.debugLogging,
+        debug,
         primary.category,
         outcome.lastError ?? undefined
       )
@@ -209,7 +225,6 @@ export class WakaTimeHeartbeatEngine {
       } else if (outcome.pipelineStage === 'send_offline') {
         this.consecutiveLaunchFailures = 0
       } else if (outcome.cliCall.exitCode === null) {
-        // Process failed to launch before wakatime-cli could accept the batch; retain for bounded retry.
         this.buffer.requeueFront(batch)
         this.consecutiveLaunchFailures += 1
         retryDelayMs = computeWakaTimeLaunchRetryDelayMs(
@@ -218,7 +233,6 @@ export class WakaTimeHeartbeatEngine {
         )
       }
     } finally {
-      this.isSending = false
       if (this.buffer.queuedCount > 0) {
         this.scheduleFlush(retryDelayMs ?? this.settings.flushIntervalSeconds * 1000)
       }
@@ -250,7 +264,6 @@ export class WakaTimeHeartbeatEngine {
         this.connectionState = 'connected'
       }
       this.onStatusChanged()
-      return result.summary
     }
     return this.today
   }
@@ -288,26 +301,15 @@ export class WakaTimeHeartbeatEngine {
   public async dispose(): Promise<void> {
     clearTimeout(this.aiSyncTimer ?? undefined)
     this.aiSyncTimer = null
+    this.flushTimer.clear()
+    await this.activeSendPromise?.catch(() => {})
     await this.flush()
+    if (this.buffer.queuedCount > 0) {
+      await savePendingWakaTimeHeartbeats(this.buffer.drain()).catch(() => {})
+    }
   }
 
   private scheduleFlush(delayMs: number): void {
-    const nextDeadline = Date.now() + delayMs
-    if (this.flushTimer && this.flushDeadlineAt !== null && this.flushDeadlineAt <= nextDeadline) {
-      return
-    }
-    this.clearFlushTimer()
-    this.flushDeadlineAt = nextDeadline
-    this.flushTimer = setTimeout(() => {
-      this.flushTimer = null
-      this.flushDeadlineAt = null
-      void this.flush()
-    }, delayMs)
-  }
-
-  private clearFlushTimer(): void {
-    clearTimeout(this.flushTimer ?? undefined)
-    this.flushTimer = null
-    this.flushDeadlineAt = null
+    this.flushTimer.schedule(delayMs, () => void this.flush())
   }
 }

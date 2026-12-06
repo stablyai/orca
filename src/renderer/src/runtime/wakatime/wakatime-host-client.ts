@@ -55,22 +55,25 @@ export function recordWakaTimeActivityForHost(
   }).catch(() => {})
 }
 
-export function syncWakaTimeOpenProjectsForHost(
+export async function syncWakaTimeOpenProjectsForHost(
   target: RuntimeClientTarget,
   projects: WakaTimeOpenProject[]
-): void {
-  if (target.kind === 'local') {
-    if (window.api.wakatime) {
-      window.api.wakatime.syncOpenProjects(projects)
-      return
-    }
+): Promise<boolean> {
+  if (target.kind === 'local' && window.api.wakatime) {
+    window.api.wakatime.syncOpenProjects(projects)
+    return true
   }
-  void callRuntimeRpc(
-    target,
-    'wakatime.syncOpenProjects',
-    { projects },
-    { timeoutMs: WAKATIME_RPC_TIMEOUT_MS }
-  ).catch(() => {})
+  try {
+    await callRuntimeRpc(
+      target,
+      'wakatime.syncOpenProjects',
+      { projects },
+      { timeoutMs: WAKATIME_RPC_TIMEOUT_MS }
+    )
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function flushWakaTimeForHost(

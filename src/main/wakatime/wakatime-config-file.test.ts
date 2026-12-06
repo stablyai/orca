@@ -48,18 +48,26 @@ describe('wakatime-config-file', () => {
     expect(parsed.internal.cli_version).toBe('v1.100.0')
   })
 
-  it('follows import_cfg in INI files without looping on cycles', async () => {
+  it('applies import_cfg overrides before main-file values without looping on cycles', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-waka-cfg-'))
     try {
       const mainCfg = join(dir, '.wakatime.cfg')
       const importedCfg = join(dir, 'imported.cfg')
-      await writeFile(mainCfg, '[settings]\nimport_cfg = ./imported.cfg\n', 'utf8')
+      const overriddenKey = ['waka', '87654321-4321-4321-8321-cba987654321'].join('_')
       await writeFile(
-        importedCfg,
-        `[settings]\napi_key = ${SAMPLE_WAKA_KEY}\nimport_cfg = ./.wakatime.cfg\n`,
+        mainCfg,
+        `[settings]\napi_key = ${SAMPLE_WAKA_KEY}\napi_url = https://main.example/api\nimport_cfg = ./imported.cfg\n`,
         'utf8'
       )
-      expect(await readIniSettingWithImports(mainCfg, 'settings', 'api_key')).toBe(SAMPLE_WAKA_KEY)
+      await writeFile(
+        importedCfg,
+        `[settings]\napi_key = ${overriddenKey}\nimport_cfg = ./.wakatime.cfg\n`,
+        'utf8'
+      )
+      expect(await readIniSettingWithImports(mainCfg, 'settings', 'api_key')).toBe(overriddenKey)
+      expect(await readIniSettingWithImports(mainCfg, 'settings', 'api_url')).toBe(
+        'https://main.example/api'
+      )
       expect(await readIniSettingWithImports(mainCfg, 'settings', 'missing_key')).toBeNull()
     } finally {
       await rm(dir, { recursive: true, force: true })

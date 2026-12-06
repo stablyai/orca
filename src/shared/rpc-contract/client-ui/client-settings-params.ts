@@ -17,6 +17,7 @@ import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-clean
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { WakaTimeSettingsSchema } from '../wakatime/wakatime-params'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -171,7 +172,8 @@ export const SettingsUpdate = lazyZodSchema(() =>
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
-      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()
+      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
+      wakatime: WakaTimeSettingsSchema.optional()
     })
     .strict()
     .default({})

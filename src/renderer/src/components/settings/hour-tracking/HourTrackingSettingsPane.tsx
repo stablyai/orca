@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,13 +6,16 @@ import { useWakaTimeHostStatusEntry } from '@/runtime/wakatime/wakatime-status-s
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   getDefaultWakaTimeSettings,
-  normalizeWakaTimeSettings
+  normalizeWakaTimeSettings,
+  type WakaTimeSettings
 } from '../../../../../shared/wakatime/wakatime-types'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
   getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
+  useServerSettingValue,
+  useSettingsHostLabel,
+  type HostSetting,
+  type HostSettingsReply
 } from '../host-scope/use-host-setting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WakaTimeSettingsPane } from '../wakatime/WakaTimeSettingsPane'
@@ -49,27 +52,55 @@ export function HourTrackingSettingsPane({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostStatusEntry = useWakaTimeHostStatusEntry(hostScope.target)
   const wakatimeSnapshot = hostStatusEntry.snapshot
-  const hostWakaSetting = useHostSetting({
-    owner: hostScope.target,
-    available: hostScope.available,
-    settingKey: 'wakatime',
-    localSettings: settings,
-    updateLocalSettings: updateSettings,
+  const environmentId =
+    hostScope.available && hostScope.target.kind === 'environment'
+      ? hostScope.target.environmentId
+      : null
+
+  const readRemoteWakaTime = useCallback(
+    (reply: HostSettingsReply): WakaTimeSettings | undefined =>
+      reply.wakatime
+        ? normalizeWakaTimeSettings(reply.wakatime, getDefaultWakaTimeSettings())
+        : undefined,
+    []
+  )
+  const remoteWakaSetting = useServerSettingValue({
+    environmentId,
+    read: readRemoteWakaTime,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
+
+  const settingState: HostSetting<WakaTimeSettings>['state'] =
+    hostScope.target.kind === 'local'
+      ? 'ready'
+      : !hostScope.available
+        ? 'error'
+        : remoteWakaSetting.setting.state
+
   const wakaSettings = normalizeWakaTimeSettings(
-    hostWakaSetting.setting.state === 'ready' ? hostWakaSetting.setting.value : undefined,
+    hostScope.target.kind === 'local'
+      ? settings.wakatime
+      : remoteWakaSetting.setting.state === 'ready'
+        ? remoteWakaSetting.setting.value
+        : undefined,
     getDefaultWakaTimeSettings()
   )
 
-  const isUnsupported =
-    hostStatusEntry.status === 'unsupported' || hostWakaSetting.setting.state === 'unsupported'
+  const updateWakaTime = async (next: WakaTimeSettings): Promise<void> => {
+    if (hostScope.target.kind === 'local') {
+      await updateSettings({ wakatime: next })
+      return
+    }
+    await remoteWakaSetting.update({ wakatime: next }, next)
+  }
+
+  const isUnsupported = hostStatusEntry.status === 'unsupported' || settingState === 'unsupported'
   const isUnavailable =
     hostScope.target.kind === 'environment' &&
-    (hostStatusEntry.status === 'unavailable' || hostWakaSetting.setting.state === 'error')
+    (hostStatusEntry.status === 'unavailable' || settingState === 'error')
   const isLoading =
     hostScope.target.kind === 'environment' &&
-    (hostStatusEntry.status === 'loading' || hostWakaSetting.setting.state === 'loading')
+    (hostStatusEntry.status === 'loading' || settingState === 'loading')
 
   const wakaStatusLabel = isUnsupported
     ? t('hourTracking.providerStatus.updateRequired', 'Update required')
@@ -135,9 +166,9 @@ export function HourTrackingSettingsPane({
           hostScope={hostScope}
           hostLabel={hostLabel}
           waka={wakaSettings}
-          updateWakaTime={hostWakaSetting.update}
+          updateWakaTime={updateWakaTime}
           hostStatusEntry={hostStatusEntry}
-          settingState={hostWakaSetting.setting.state}
+          settingState={settingState}
         />
       ) : null}
     </div>

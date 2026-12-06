@@ -5,6 +5,7 @@ import {
   type AgentSessionSink
 } from '../stats/agent-session-transition-recorder'
 import type { WakaTimeActivityEvent } from '../../shared/wakatime/wakatime-types'
+import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 export type WakaTimeAgentWorkStore = Pick<Store, 'getRepos' | 'getFolderWorkspaces'>
 
@@ -26,7 +27,9 @@ function resolveAgentWorktreeContext(
     return { isRemote: false }
   }
 
-  const folderWorkspace = store.getFolderWorkspaces().find((ws) => ws.id === worktreeId)
+  const parsedScope = parseWorkspaceKey(worktreeId)
+  const folderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : worktreeId
+  const folderWorkspace = store.getFolderWorkspaces().find((ws) => ws.id === folderId)
   if (folderWorkspace) {
     return {
       project: folderWorkspace.name,
@@ -74,6 +77,10 @@ export class WakaTimeAgentWorkTracker {
     const sink: AgentSessionSink = {
       onAgentStart: (paneKey, _at, _repoId, worktreeId) => {
         const ctx = resolveAgentWorktreeContext(this.options.store, worktreeId)
+        // Skip remote-owned sessions here: the remote host runs its own tracker, avoiding double counting.
+        if (ctx.isRemote) {
+          return
+        }
         const session: ActiveAgentSession = { paneKey, ...ctx }
         this.activeSessions.set(paneKey, session)
         this.emitForSession(session, true)

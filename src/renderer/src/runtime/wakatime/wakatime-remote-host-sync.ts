@@ -13,6 +13,9 @@ import {
   setWakaTimeHostStatusState
 } from './wakatime-status-store'
 
+const BASE_RETRY_DELAY_MS = 5_000
+const MAX_RETRY_DELAY_MS = 60_000
+
 type ActiveHostSubscription = {
   generation: number
   unsubscribe: (() => void) | null
@@ -28,14 +31,34 @@ function isWakaTimeStatusStreamEvent(value: unknown): value is WakaTimeStatusStr
 
 /**
  * Keeps live WakaTime status snapshots synchronized for every connected remote Orca server.
- * Automatically subscribes on connect, cleans up on disconnect, and marks older hosts unsupported.
+ * Automatically subscribes on connect, retries transient errors with bounded backoff,
+ * cleans up on disconnect, and excludes unsupported older hosts from automatic retries.
  */
 export function startWakaTimeRemoteHostSync(): () => void {
   const activeSubscriptions = new Map<string, ActiveHostSubscription>()
+  const unsupportedHosts = new Set<string>()
+  const retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const retryAttempts = new Map<string, number>()
   let generationCounter = 0
   let disposed = false
 
+  const clearRetryTimer = (environmentId: string): void => {
+    const timer = retryTimers.get(environmentId)
+    if (timer) {
+      clearTimeout(timer)
+      retryTimers.delete(environmentId)
+    }
+  }
+
+  const isHostStillConnected = (environmentId: string): boolean => {
+    const entry = readRuntimeStatuses()[environmentId]
+    return isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
+  }
+
   const stopHost = (environmentId: string, clearStatus: boolean): void => {
+    clearRetryTimer(environmentId)
+    retryAttempts.delete(environmentId)
+    unsupportedHosts.delete(environmentId)
     const existing = activeSubscriptions.get(environmentId)
     if (existing) {
       existing.disposed = true
@@ -48,10 +71,61 @@ export function startWakaTimeRemoteHostSync(): () => void {
     }
   }
 
-  const startHost = (environmentId: string): void => {
-    if (disposed || activeSubscriptions.has(environmentId)) {
+  const scheduleRetry = (environmentId: string): void => {
+    if (disposed || unsupportedHosts.has(environmentId) || retryTimers.has(environmentId)) {
       return
     }
+    if (!isHostStillConnected(environmentId)) {
+      return
+    }
+    const attempt = (retryAttempts.get(environmentId) ?? 0) + 1
+    retryAttempts.set(environmentId, attempt)
+    const delayMs = Math.min(
+      MAX_RETRY_DELAY_MS,
+      BASE_RETRY_DELAY_MS * 2 ** Math.min(attempt - 1, 4)
+    )
+    const timer = setTimeout(() => {
+      retryTimers.delete(environmentId)
+      if (
+        !disposed &&
+        !unsupportedHosts.has(environmentId) &&
+        isHostStillConnected(environmentId)
+      ) {
+        startHost(environmentId)
+      }
+    }, delayMs)
+    retryTimers.set(environmentId, timer)
+  }
+
+  const releaseSubAndHandleFailure = (
+    environmentId: string,
+    sub: ActiveHostSubscription,
+    error: unknown
+  ): void => {
+    if (sub.disposed || disposed) {
+      return
+    }
+    sub.disposed = true
+    sub.unsubscribe?.()
+    sub.unsubscribe = null
+    if (activeSubscriptions.get(environmentId) === sub) {
+      activeSubscriptions.delete(environmentId)
+    }
+    if (isWakaTimeMethodUnsupportedError(error)) {
+      unsupportedHosts.add(environmentId)
+      clearRetryTimer(environmentId)
+      setWakaTimeHostStatusState(environmentId, { status: 'unsupported', snapshot: null })
+      return
+    }
+    setWakaTimeHostStatusState(environmentId, { status: 'unavailable', snapshot: null })
+    scheduleRetry(environmentId)
+  }
+
+  const startHost = (environmentId: string): void => {
+    if (disposed || activeSubscriptions.has(environmentId) || unsupportedHosts.has(environmentId)) {
+      return
+    }
+    clearRetryTimer(environmentId)
     const target = { kind: 'environment' as const, environmentId }
     const sub: ActiveHostSubscription = {
       generation: ++generationCounter,
@@ -67,6 +141,7 @@ export function startWakaTimeRemoteHostSync(): () => void {
           return
         }
         if (raw.type === 'ready') {
+          retryAttempts.delete(environmentId)
           if (raw.snapshot) {
             setWakaTimeHostStatusSnapshot(target, raw.snapshot)
           } else {
@@ -79,21 +154,18 @@ export function startWakaTimeRemoteHostSync(): () => void {
         }
       },
       onError: (error) => {
-        if (sub.disposed || disposed) {
-          return
-        }
-        if (isWakaTimeMethodUnsupportedError(error)) {
-          setWakaTimeHostStatusState(environmentId, { status: 'unsupported', snapshot: null })
-          return
-        }
-        setWakaTimeHostStatusState(environmentId, { status: 'unavailable', snapshot: null })
+        releaseSubAndHandleFailure(environmentId, sub, error)
       },
       onClose: () => {
         if (sub.disposed || disposed) {
           return
         }
+        sub.disposed = true
         if (activeSubscriptions.get(environmentId) === sub) {
           activeSubscriptions.delete(environmentId)
+        }
+        if (isHostStillConnected(environmentId)) {
+          scheduleRetry(environmentId)
         }
       }
     })
@@ -105,14 +177,7 @@ export function startWakaTimeRemoteHostSync(): () => void {
         sub.unsubscribe = handle.unsubscribe
       })
       .catch((error: unknown) => {
-        if (sub.disposed || disposed) {
-          return
-        }
-        if (isWakaTimeMethodUnsupportedError(error)) {
-          setWakaTimeHostStatusState(environmentId, { status: 'unsupported', snapshot: null })
-          return
-        }
-        setWakaTimeHostStatusState(environmentId, { status: 'unavailable', snapshot: null })
+        releaseSubAndHandleFailure(environmentId, sub, error)
       })
   }
 
@@ -132,6 +197,16 @@ export function startWakaTimeRemoteHostSync(): () => void {
         stopHost(environmentId, true)
       }
     }
+    for (const environmentId of retryTimers.keys()) {
+      if (!connectedIds.has(environmentId)) {
+        stopHost(environmentId, true)
+      }
+    }
+    for (const environmentId of unsupportedHosts) {
+      if (!connectedIds.has(environmentId)) {
+        stopHost(environmentId, true)
+      }
+    }
     for (const environmentId of connectedIds) {
       startHost(environmentId)
     }
@@ -146,5 +221,10 @@ export function startWakaTimeRemoteHostSync(): () => void {
     for (const environmentId of activeSubscriptions.keys()) {
       stopHost(environmentId, false)
     }
+    for (const environmentId of retryTimers.keys()) {
+      clearRetryTimer(environmentId)
+    }
+    retryAttempts.clear()
+    unsupportedHosts.clear()
   }
 }

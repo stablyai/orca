@@ -7,6 +7,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isRemoteExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { RoutedWakaTimeOpenProject } from './wakatime-host-routing'
 
 export type ResolvedWorkspaceContext = {
@@ -35,9 +36,12 @@ export function resolveWorkspaceContext(
 
   const executionHostId = getResolvedExecutionHostIdForWorktree(state, targetId)
   const environmentId = selectWorkspaceRuntimeEnvironmentId(state, targetId) ?? undefined
+  const parsedScope = parseWorkspaceKey(targetId)
+  const resolvedWorktreeId = parsedScope?.type === 'worktree' ? parsedScope.worktreeId : targetId
+  const resolvedFolderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : targetId
 
   for (const worktrees of Object.values(selectWorktreesByRepo(state))) {
-    const worktree = worktrees.find((item) => item.id === targetId)
+    const worktree = worktrees.find((item) => item.id === resolvedWorktreeId)
     if (worktree) {
       const repo = state.repos.find((item) => item.id === worktree.repoId)
       const isRemote =
@@ -55,7 +59,9 @@ export function resolveWorkspaceContext(
     }
   }
 
-  const folderWorkspace = selectFolderWorkspaces(state).find((item) => item.id === targetId)
+  const folderWorkspace = selectFolderWorkspaces(state).find(
+    (item) => item.id === resolvedFolderId || item.id === targetId
+  )
   if (folderWorkspace) {
     const isRemote =
       (executionHostId ? isRemoteExecutionHostId(executionHostId) : false) ||
@@ -69,7 +75,12 @@ export function resolveWorkspaceContext(
     }
   }
 
-  return { isRemote: false }
+  return {
+    isRemote: Boolean(
+      environmentId || (executionHostId && isRemoteExecutionHostId(executionHostId))
+    ),
+    environmentId
+  }
 }
 
 export function resolveOpenProjects(state: AppState): RoutedWakaTimeOpenProject[] {

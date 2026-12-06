@@ -94,3 +94,29 @@ export class WakaTimeHeartbeatBuffer {
     return [...this.recentCliCalls]
   }
 }
+
+/** Schedules flushes without ever postponing an earlier pending deadline. */
+export class WakaTimeFlushTimer {
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private deadlineAt: number | null = null
+
+  public schedule(delayMs: number, onFire: () => void): void {
+    const nextDeadline = Date.now() + delayMs
+    if (this.timer && this.deadlineAt !== null && this.deadlineAt <= nextDeadline) {
+      return
+    }
+    this.clear()
+    this.deadlineAt = nextDeadline
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.deadlineAt = null
+      onFire()
+    }, delayMs)
+  }
+
+  public clear(): void {
+    clearTimeout(this.timer ?? undefined)
+    this.timer = null
+    this.deadlineAt = null
+  }
+}

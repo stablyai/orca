@@ -70,16 +70,36 @@ export function WakaTimeActivityBridge(): null {
         return
       }
       lastOpenProjectsKey = nextKey
-      syncWakaTimeOpenProjectsForHost({ kind: 'local' }, partitioned.localProjects)
+      void syncWakaTimeOpenProjectsForHost({ kind: 'local' }, partitioned.localProjects)
+
+      const markRetryNeeded = (): void => {
+        if (lastOpenProjectsKey === nextKey) {
+          lastOpenProjectsKey = ''
+        }
+      }
 
       for (const [environmentId, list] of partitioned.remoteProjectsByEnvironmentId.entries()) {
         syncedRemoteProjectHosts.add(environmentId)
-        syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId }, list)
+        void syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId }, list).then(
+          (ok) => {
+            if (!ok) {
+              markRetryNeeded()
+            }
+          }
+        )
       }
       for (const previousEnvId of syncedRemoteProjectHosts) {
         if (!partitioned.remoteProjectsByEnvironmentId.has(previousEnvId)) {
-          syncedRemoteProjectHosts.delete(previousEnvId)
-          syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId: previousEnvId }, [])
+          void syncWakaTimeOpenProjectsForHost(
+            { kind: 'environment', environmentId: previousEnvId },
+            []
+          ).then((ok) => {
+            if (ok) {
+              syncedRemoteProjectHosts.delete(previousEnvId)
+            } else {
+              markRetryNeeded()
+            }
+          })
         }
       }
     }
