@@ -27231,6 +27231,22 @@
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
+    "archiveWarning": {
+      "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
+      "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedToStart": "Archive script didn't run: it failed to start or finish before deletion.",
+      "manualHowToRun": "Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "checkoutMissing": "Archive script didn't run: the worktree checkout was already missing.",
+      "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
+      "hostUnsupported": "Archive script didn't run: the workspace host needs an update to run archive scripts.",
+      "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
+      "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
+      "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
+      "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
+      "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
+      "openSettings": "Project settings"
+    },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
       "description": "This permanently deletes \"{{name}}\", every nested worktree listed below, and all files inside them, including uncommitted changes. Their terminals and agents will be stopped.",
