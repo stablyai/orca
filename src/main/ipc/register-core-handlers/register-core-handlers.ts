@@ -3,7 +3,6 @@ import { registerAppHandlers } from '../app'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
-import { pinExistingWslDriveProjectsToWindowsGit } from '../../wsl/filesystem/wsl-drive-project-upgrade-pin'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -178,10 +177,6 @@ export async function registerCoreHandlers(
     } else {
       registerNonWindowsWslIpcStubs()
     }
-    // Before the router serves Git: WSL hosts defaulting on must not move existing projects' Git.
-    await pinExistingWslDriveProjectsToWindowsGit(store).catch((error: unknown) => {
-      console.warn('[wsl] Windows-Git upgrade pin failed; retrying next launch:', error)
-    })
     installProjectRuntimeGitRouter(store)
     registerLazyEphemeralVmHandlers(store, pluginService)
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.

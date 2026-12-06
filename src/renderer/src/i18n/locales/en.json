@@ -28380,6 +28380,8 @@
     "convertFailed": "Orca could not switch Git.",
     "description": "This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.",
     "useWindowsGit": "Use Git for Windows",
+    "legacyDescription": "Orca runs Git for this project on Windows, except workspace commands, which run in {{distro}}. Pick one Git for all of it; terminals and agents stay in {{distro}}.",
+    "useWslGit": "Use WSL Git",
     "review": "Nothing in Orca changes for this project: its tabs, terminals, chats and workspaces stay as they are. Running terminals keep going.",
     "lineEndings": "Also set core.autocrlf in this repo, so git in WSL terminals stops showing every file as changed.",
     "cancel": "Cancel",

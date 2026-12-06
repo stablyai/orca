@@ -37,7 +37,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
-import { settleWslDriveProjectUpgradePinOnLoad } from '../../../wsl/filesystem/wsl-drive-project-upgrade-pin'
+import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -235,8 +235,8 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
-  // Only the saved profile shows a pre-rollout opt-in; the startup pass pins the rest.
-  if (settleWslDriveProjectUpgradePinOnLoad(state.settings, parsed.settings)) {
+  // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
+  if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
     markNeedsSave()
   }
   return state

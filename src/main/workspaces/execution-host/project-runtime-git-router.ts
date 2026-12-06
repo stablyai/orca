@@ -17,6 +17,7 @@ import { resolveProjectExecutionRuntime } from '../../../shared/execution-host/p
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Project } from '../../../shared/project/project-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
@@ -41,7 +42,10 @@ export type ProjectRuntimeGitRouterStore = {
   getRepos: () => Repo[]
   getProjects: () => Project[]
   getSettings: () => Partial<
-    Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'experimentalWslHosts'>
+    Pick<
+      GlobalSettings,
+      'localWindowsRuntimeDefault' | 'experimentalWslHosts' | 'wslDriveLegacyGitRepoIds'
+    >
   >
   getAllWorktreeMeta: () => Record<string, unknown>
 }
@@ -201,7 +205,8 @@ function buildRoutes(store: ProjectRuntimeGitRouterStore): Route[] {
       }
     }
   }
-  const globalDefault = store.getSettings().localWindowsRuntimeDefault
+  const settings = store.getSettings()
+  const globalDefault = settings.localWindowsRuntimeDefault
   const localRepos = new Map(
     store
       .getRepos()
@@ -212,7 +217,10 @@ function buildRoutes(store: ProjectRuntimeGitRouterStore): Route[] {
   // Host-Git routes stay too, so a project nested in a WSL one keeps its own Git.
   const routes: Route[] = []
   for (const repo of localRepos.values()) {
-    const wslDistro = wslGitDistro(repo, ownerByRepoId, globalDefault)
+    // Pre-rollout repos keep their split: worktree commands name their distro themselves.
+    const wslDistro = isWslDriveLegacyGitRepo(settings, repo.id)
+      ? undefined
+      : wslGitDistro(repo, ownerByRepoId, globalDefault)
     distroByRepo.set(repo.id, wslDistro)
     routes.push({ root: normalizeRuntimePathForComparison(repo.path), wslDistro })
   }

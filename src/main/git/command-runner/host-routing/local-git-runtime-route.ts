@@ -96,10 +96,12 @@ export function admitWslGit(
   if (until !== undefined && until > now) {
     return Promise.reject(new WslGitSkippedError(distro, 'distro-missing'))
   }
+  // Only routed Git waits: a pre-rollout project's own worktree commands run as they did before.
   if (
     options.admissionTier !== 'background' ||
     !isDistroRunning ||
-    !WINDOWS_DRIVE_PATH.test(options.cwd)
+    !WINDOWS_DRIVE_PATH.test(options.cwd) ||
+    router(options.cwd) === undefined
   ) {
     return null
   }
