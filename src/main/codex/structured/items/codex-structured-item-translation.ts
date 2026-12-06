@@ -2,6 +2,7 @@ import {
   codexCommandOutput,
   codexDynamicToolOutput,
   codexReasoningText,
+  codexWebSearchInput,
   toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
@@ -14,6 +15,7 @@ import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
+import { codexDelegatedPrompt } from './codex-delegated-prompt'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
@@ -180,23 +182,6 @@ function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
 }
 
 /** Hoist action fields for labels; description is the lowest-priority fallback. */
-function webSearchInput(item: CodexThreadItem): Record<string, unknown> | null {
-  const action = readRecord(item.action)
-  const fields: [string, unknown][] = [
-    ['url', readString(action, 'url')],
-    ['pattern', readString(action, 'pattern')],
-    ['description', readString(action, 'type')],
-    ['action', item.action ?? null]
-  ]
-  const query = readString(item, 'query') ?? readString(action, 'query')
-  const present = fields.filter(([, value]) => value !== null)
-  // A blank query prevents the run header from falling back to raw JSON.
-  return query === null && present.length === 0
-    ? null
-    : { query: query ?? '', ...Object.fromEntries(present) }
-}
-
-/** Web search has no status; action presence signals completion even when query is empty. */
 function webSearchItem(item: CodexThreadItem): CodexJournalItem {
   const results = toolWebSearchResults(item.results)
   const hits = Array.isArray(item.results) && item.results.length > 0 ? item.results : null
@@ -206,7 +191,7 @@ function webSearchItem(item: CodexThreadItem): CodexJournalItem {
       name: 'web_search',
       callId: item.id,
       ...(results.length > 0 ? { webSearchResults: results } : {}),
-      input: webSearchInput(item),
+      input: codexWebSearchInput(item),
       state: item.action === null || item.action === undefined ? 'running' : 'completed',
       ...(hits === null ? {} : { output: journalPayload(JSON.stringify(hits)) })
     },
@@ -229,6 +214,15 @@ export function codexJournalItem(
           ? null
           : { kind: 'message', role: item.type === 'userMessage' ? 'user' : 'assistant', blocks },
       handled: true
+    }
+  }
+  if (item.type === 'functionCallOutput') {
+    const text = codexDelegatedPrompt(item)
+    if (text !== null) {
+      return {
+        body: { kind: 'status', tone: 'notice', text },
+        handled: true
+      }
     }
   }
   if (item.type === 'commandExecution') {

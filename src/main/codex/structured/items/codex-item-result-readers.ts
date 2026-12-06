@@ -49,3 +49,21 @@ export function codexDynamicToolOutput(item: CodexThreadItem): string | null {
   })
   return parts.length > 0 ? parts.join('\n') : null
 }
+
+export function codexWebSearchInput(item: CodexThreadItem): Record<string, unknown> | null {
+  const action = readRecord(item.action)
+  const fields: [string, unknown][] = [
+    ['url', readString(action, 'url')],
+    ['pattern', readString(action, 'pattern')],
+    ['description', readString(action, 'type')],
+    ['action', item.action ?? null]
+  ]
+  const query = readString(item, 'query') ?? readString(action, 'query')
+  const present = fields.filter(([, value]) => value !== null)
+  // A blank query prevents the run header from falling back to raw JSON.
+  return query === null && present.length === 0
+    ? null
+    : { query: query ?? '', ...Object.fromEntries(present) }
+}
+
+/** Web search has no status; action presence signals completion even when query is empty. */
