@@ -8,6 +8,20 @@ export type GiteaRequestOptions = {
   timeoutMs?: number
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
+  // A credential already resolved for this base (e.g. a server saved in Settings) replaces the
+  // ORCA_GITEA_TOKEN origin check; null sends the request anonymously.
+  token?: string | null
+}
+
+function requestAuthHeaders(
+  baseUrl: string,
+  options: GiteaRequestOptions,
+  config: ReturnType<typeof getGiteaAuthConfig>
+): Record<string, string> {
+  if (options.token === undefined) {
+    return giteaAuthHeadersForBaseUrl(baseUrl, config)
+  }
+  return options.token ? { Authorization: `token ${options.token}` } : {}
 }
 
 function apiUrl(
@@ -36,8 +50,10 @@ export async function requestJsonAtBase<T>(
     const response = await fetch(apiUrl(baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
-        ...giteaAuthHeadersForBaseUrl(baseUrl, config)
+        ...requestAuthHeaders(baseUrl, options, config)
       },
+      // A token never follows a redirect to another destination.
+      redirect: options.token ? 'error' : 'follow',
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {
