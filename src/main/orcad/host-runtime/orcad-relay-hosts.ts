@@ -7,7 +7,10 @@ import {
   pairingRevision,
   type PairedServerRelayHosts
 } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
-import { getRuntimeEnvironmentStatusOwner } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import {
+  closeRemoteRuntimeRequestConnection,
+  getRuntimeEnvironmentStatusOwner
+} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
@@ -36,11 +39,13 @@ export function createOrcadRelayHosts(userDataPath: string): {
         listener(environmentId)
       }
     },
-    saved: (environment) => {
+    added: (environment) => {
       if (isRelayableServer(environment)) {
         void activateStatusOwner(userDataPath, environment.id)
       }
-    }
+    },
+    // Its status owner and sockets would otherwise keep the removed pairing verified and connected.
+    removed: closeRemoteRuntimeRequestConnection
   })
   return {
     hosts: {
@@ -85,19 +90,22 @@ function isRelayableServer(environment: KnownRuntimeEnvironment): boolean {
   return classifyRuntimeEnvironmentHost(environment).kind !== 'wsl'
 }
 
-/** Two jobs a desktop's runtime-environment handlers do, for a host that has none:
- *  - `saved` sees each saved server per read, so its status owner stays active and a server
- *    coming back publishes contact: the relay then re-syncs its delegated phones.
+/** What a desktop's runtime-environment handlers do for its saved servers, for a host that has none:
+ *  - `added` sees each server new or paired again since the last read, so its status owner is
+ *    active and a server coming back publishes contact: the relay then re-syncs its phones.
  *  - `retire` ends the relay links of a server that left the saved list or was paired again
- *    (`orca environment rm` / `add` only rewrite it). Every server a link resolved is checked,
- *    so a link opened before any full read is retired too; a failed read is retried. */
+ *    (`orca environment rm` / `add` only rewrite it), and `removed` its connections. Every server
+ *    a link resolved is checked by a later read, even one before any read succeeded; a failed
+ *    read is retried. */
 export function watchSavedServers(deps: {
   read: () => Promise<readonly KnownRuntimeEnvironment[]>
   onCatalogChanged: PairedServerRelayHosts['onCatalogChanged']
   retire: (environmentId: string) => void
-  saved: (environment: KnownRuntimeEnvironment) => void
+  added: (environment: KnownRuntimeEnvironment) => void
+  removed: (environmentId: string) => void
 }): { noteResolved: (environmentId: string, revision?: number) => void; stop: () => void } {
   let seen = new Map<string, number | undefined>()
+  let listed = new Map<string, number>()
   let stopped = false
   let running = false
   let requested = false
@@ -116,11 +124,20 @@ export function watchSavedServers(deps: {
       if (!next.has(environmentId) || next.get(environmentId) !== revision) {
         deps.retire(environmentId)
       }
+      if (!next.has(environmentId)) {
+        deps.removed(environmentId)
+      }
     }
     // Servers resolved during the read are checked against the next read.
     const resolvedMeanwhile = [...seen].filter(([id, revision]) => before.get(id) !== revision)
     seen = new Map([...next, ...resolvedMeanwhile])
-    saved.forEach(deps.saved)
+    const previous = listed
+    listed = next
+    for (const environment of saved) {
+      if (previous.get(environment.id) !== next.get(environment.id)) {
+        deps.added(environment)
+      }
+    }
   }
   const request = (): void => {
     requested = true
@@ -148,8 +165,12 @@ export function watchSavedServers(deps: {
   request()
   const stopWatch = deps.onCatalogChanged?.(request)
   return {
+    // A read that starts after this checks it, even if the list never changes again.
     noteResolved: (environmentId, revision) => {
-      seen.set(environmentId, revision)
+      if (!seen.has(environmentId) || seen.get(environmentId) !== revision) {
+        seen.set(environmentId, revision)
+        request()
+      }
     },
     stop: () => {
       stopped = true

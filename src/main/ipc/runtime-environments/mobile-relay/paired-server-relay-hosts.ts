@@ -233,7 +233,12 @@ function sharedRegistryWatch(userDataPath: string): {
         userDataPath,
         () => {
           for (const subscriber of listeners) {
-            subscriber.listener()
+            // Each listener had its own watch before; one failing must not starve the rest.
+            try {
+              subscriber.listener()
+            } catch (error) {
+              console.warn('[runtime-environments] Phone server list listener failed:', error)
+            }
           }
         },
         'Phone server list'

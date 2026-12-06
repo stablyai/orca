@@ -18,7 +18,10 @@ import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status
 import { PAIRING_METHODS } from '../../runtime/rpc/methods/pairing/pairing'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { connectPhone } from '../../runtime/mobile-desktop-relay/mobile-desktop-relay-phone.test-fixture'
-import { closeRemoteRuntimeRequestConnection } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import {
+  closeRemoteRuntimeRequestConnection,
+  getRuntimeEnvironmentStatusSnapshot
+} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
 
@@ -110,6 +113,8 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       },
       { timeout: 15_000 }
     )
+    // Nor does the hub keep the removed pairing verified and connected.
+    await vi.waitFor(() => expect(getRuntimeEnvironmentStatusSnapshot(environmentId)).toBeNull())
   })
 
   it('watches each saved server on its own, so phones see its health and its return', async () => {
