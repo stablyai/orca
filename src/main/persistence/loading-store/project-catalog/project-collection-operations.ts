@@ -36,6 +36,7 @@ import {
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { relocateFolderProjectRecord } from './relocate-folder-project-record'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
@@ -127,6 +128,10 @@ export class ProjectCollectionOperations {
 
   deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
+  }
+
+  relocateFolderProject(repo: Repo, path: string): { oldId: string; newId: string }[] {
+    return relocateFolderProjectRecord(this[projectCollectionOperationsContext], repo, path)
   }
 
   getRepoCount(): number {

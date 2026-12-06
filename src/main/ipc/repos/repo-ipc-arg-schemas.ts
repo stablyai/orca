@@ -109,11 +109,16 @@ export const FolderWorkspacePathStatusArgs = lazyZodSchema(() =>
       scope: z.literal('project-group'),
       projectGroupId: z.string().min(1)
     }),
-    z.object({
-      scope: z.literal('path'),
-      path: z.string().min(1),
-      connectionId: z.string().min(1).nullable().optional()
-    })
+    z
+      .object({
+        scope: z.literal('path'),
+        path: z.string().min(1),
+        connectionId: z.string().min(1).nullable().optional(),
+        hostId: z.literal('local').optional()
+      })
+      .refine((args) => !(args.hostId && args.connectionId), {
+        message: 'A local path status cannot name an SSH connection.'
+      })
   ])
 )
 

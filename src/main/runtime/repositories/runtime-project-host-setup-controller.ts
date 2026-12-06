@@ -56,6 +56,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
+  notifyFolderProjectRelocated: (repoId: string, oldId: string, newId: string) => void
   notifyReposChanged: () => void
   countLiveTerminalsForRepo: (repo: Repo) => number
 }
@@ -199,15 +200,15 @@ export class RuntimeProjectHostSetupController {
     updateProjectHostSetup: NonNullable<RuntimeStore['updateProjectHostSetup']>,
     args: ProjectHostSetupUpdateArgs
   ): Promise<ProjectHostSetupUpdateResult> {
-    const { updateProjectHostSetupWithProvenKind } =
-      await import('../../workspaces/catalog/folder-repo-git-conversion')
-    const result = await updateProjectHostSetupWithProvenKind(
+    const conversion = await import('../../workspaces/catalog/folder-repo-git-conversion')
+    const result = await conversion.updateProjectHostSetup(
       store,
       (setupArgs) => {
         assertWslMoveHostSetupIdWritable(store, setupArgs)
         return updateProjectHostSetup(setupArgs)
       },
       args,
+      this.deps.notifyFolderProjectRelocated,
       true
     )
     if (!result) {

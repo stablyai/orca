@@ -6,7 +6,14 @@ import {
   isPaneStartHeld,
   paneStartFailure
 } from '../surface/pane-start-statuses'
-import { PaneStarter, type RestoredPaneTrigger } from './restored-pane-start'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import { panesBoundToAnotherWorkspace } from './foreign-pane-bindings'
+import {
+  PaneStarter,
+  type RestoredPaneStartPlan,
+  type RestoredPaneTrigger
+} from './restored-pane-start'
 
 const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-111111111111' }
 const paneKey = `${pane.tabId}:${pane.leafId}`
@@ -218,5 +225,43 @@ describe('PaneStarter stale sleeping status on a live pane', () => {
       'spawn ENOENT'
     )
     expect(statuses.peek(paneKey)).toEqual({ status: 'failed', reason: 'spawn ENOENT' })
+  })
+})
+
+describe('a moved local workspace on restore', () => {
+  const movedId = 'repo-1::/Users/dev/new'
+  const priorOf = (id: string) => (id === movedId ? ['repo-1::/Users/dev/old'] : undefined)
+  const movedPty = 'repo-1::/Users/dev/old@@a1b2c3d4'
+  const otherPty = 'repo-1::/Users/dev/other@@a1b2c3d4'
+  const movedLeaf = '22222222-2222-4222-8222-222222222222'
+  const otherLeaf = '33333333-3333-4333-8333-333333333333'
+
+  it('keeps the terminal minted under its prior id and still rejects another workspace terminal', async () => {
+    const bindings: Record<string, string> = { [movedLeaf]: movedPty, [otherLeaf]: otherPty }
+    const session = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [movedId]: [terminalTab('tab-0', movedId, null, movedPty)] },
+      terminalLayoutsByTabId: {
+        'tab-0': { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: bindings }
+      }
+    }
+    expect(panesBoundToAnotherWorkspace(session, priorOf)).toEqual([
+      { worktreeId: movedId, tabId: 'tab-0', leafId: otherLeaf, ptyId: otherPty }
+    ])
+
+    const plans: RestoredPaneStartPlan[] = []
+    const starter = new PaneStarter({
+      boundPtyId: (target) => bindings[target.leafId],
+      isLive: () => true,
+      priorWorktreeIds: (target) => priorOf(target.worktreeId),
+      start: async (_pane, plan) => {
+        plans.push(plan)
+        return { id: 'pty-new' }
+      }
+    })
+    const at = (leafId: string) => ({ worktreeId: movedId, tabId: 'tab-0', leafId })
+    await expect(starter.ensureStarted(at(movedLeaf))).resolves.toEqual({ id: movedPty })
+    await expect(starter.ensureStarted(at(otherLeaf))).resolves.toEqual({ id: 'pty-new' })
+    expect(plans).toEqual([{}])
   })
 })

@@ -37,6 +37,7 @@ export type RestoredPaneStartPorts = {
   /** The pane's stored terminal, or null for a pane main no longer holds. */
   boundPtyId: (pane: RestoredPane) => string | null | undefined
   isLive: (ptyId: string) => boolean
+  priorWorktreeIds?: (pane: RestoredPane) => readonly string[] | undefined
   /** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
   hasResumeRecord?: (pane: RestoredPane) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
@@ -62,9 +63,11 @@ export type RestoredPaneStartPorts = {
 /** A restored pane restores from its own stored terminal, never another workspace's. */
 export function restoredPaneStartPlan(
   pane: RestoredPane,
-  boundPtyId: string | null | undefined
+  boundPtyId: string | null | undefined,
+  priorWorktreeIds?: readonly string[]
 ): RestoredPaneStartPlan {
-  return boundPtyId && !isPtyIdMintedForAnotherWorkspace(boundPtyId, pane.worktreeId)
+  return boundPtyId &&
+    !isPtyIdMintedForAnotherWorkspace(boundPtyId, pane.worktreeId, priorWorktreeIds)
     ? { sessionId: boundPtyId }
     : {}
 }
@@ -116,7 +119,13 @@ export class PaneStarter {
     }
     this.ports.starting?.(pane)
     const start = Promise.resolve()
-      .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
+      .then(() =>
+        this.ports.start(
+          pane,
+          restoredPaneStartPlan(pane, bound, this.ports.priorWorktreeIds?.(pane)),
+          trigger
+        )
+      )
       .then((pty) => {
         if (pty) {
           this.started.set(key, pty)
@@ -254,7 +263,11 @@ export class PaneStarter {
   private isOwnLive(pane: RestoredPane, ptyId: string | null | undefined): ptyId is string {
     return (
       !!ptyId &&
-      !isPtyIdMintedForAnotherWorkspace(ptyId, pane.worktreeId) &&
+      !isPtyIdMintedForAnotherWorkspace(
+        ptyId,
+        pane.worktreeId,
+        this.ports.priorWorktreeIds?.(pane)
+      ) &&
       this.ports.isLive(ptyId)
     )
   }

@@ -9,7 +9,7 @@ export const FOLDER_WORKSPACE_PATH_STATUS_TTL_MS = 10_000
 export type FolderWorkspacePathStatusRequest =
   | { scope: 'folder-workspace'; folderWorkspaceId: string }
   | { scope: 'project-group'; projectGroupId: string }
-  | { scope: 'path'; path: string; connectionId?: string | null }
+  | { scope: 'path'; path: string; connectionId?: string | null; hostId?: 'local' }
 
 export type FolderWorkspacePathStatus = {
   path: string

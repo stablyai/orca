@@ -57,7 +57,8 @@ export function renameWorktreeLayoutKeys(
   oldWorktreeId: string,
   newWorktreeId: string,
   renameBrowserWorkspace: (workspace: BrowserWorkspace) => BrowserWorkspace,
-  partition?: WorktreeLayoutRenameValues
+  partition?: WorktreeLayoutRenameValues,
+  movedPath?: (path: string) => string
 ): Partial<WorktreeLayoutPatch> {
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
@@ -68,10 +69,11 @@ export function renameWorktreeLayoutKeys(
     return operations && replaceRecordEntries(map, operations)
   }
   const rekeyTabBuckets = <T extends { id: string; worktreeId: string }>(
-    map: Record<string, T[]>
+    map: Record<string, T[]>,
+    mapTab: (tab: T) => T = (tab) => tab
   ) => {
     const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, (tabs) =>
-      tabs.map(withNewWorktreeId)
+      tabs.map((tab) => mapTab(withNewWorktreeId(tab)))
     )
     return operations && replaceTabBuckets(map, operations)
   }
@@ -86,7 +88,11 @@ export function renameWorktreeLayoutKeys(
   }
   assign(
     'tabsByWorktree',
-    partition ? partition.terminalBuckets : rekeyTabBuckets(s.tabsByWorktree)
+    partition
+      ? partition.terminalBuckets
+      : rekeyTabBuckets(s.tabsByWorktree, (tab) =>
+          tab.startupCwd && movedPath ? { ...tab, startupCwd: movedPath(tab.startupCwd) } : tab
+        )
   )
   assign(
     'browserTabsByWorktree',
