@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as HomeBotOrderModule from './home-bot-order'
-import type { HomeBotOrderRow } from './home-bot-order'
+import type { GroupedHomeBotOrderRow, HomeBotOrderRow } from './home-bot-order'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } = await import('../../test-support/in-memory-async-storage')
@@ -15,6 +15,20 @@ function botRow(id: string, key: string, installationId?: string): HomeBotOrderR
     kind: 'bot',
     ...(installationId ? { installationId } : {}),
     bot: { id }
+  }
+}
+
+function groupedBotRow(
+  id: string,
+  key: string,
+  placeKey: string,
+  hostLabel: string,
+  installationId?: string
+): GroupedHomeBotOrderRow {
+  return {
+    ...botRow(id, key, installationId),
+    placeKey,
+    hostLabel
   }
 }
 
@@ -111,6 +125,48 @@ describe('home bot pin and reorder state', () => {
     ).toEqual(['mac:bot-2', 'offline:bot-x', 'mac:bot-new', 'mac:bot-1'])
   })
 
+  it('keeps computer section order fixed when reordering rows inside a lower computer section', async () => {
+    const { store } = await openStore()
+    const a1 = groupedBotRow('a1', 'comp-a:a1', 'comp-a', 'Computer A', 'inst-a')
+    const a2 = groupedBotRow('a2', 'comp-a:a2', 'comp-a', 'Computer A', 'inst-a')
+    const b1 = groupedBotRow('b1', 'comp-b:b1', 'comp-b', 'Computer B', 'inst-b')
+    const b2 = groupedBotRow('b2', 'comp-b:b2', 'comp-b', 'Computer B', 'inst-b')
+    const rows = [a1, a2, b1, b2]
+
+    await store.reorderUnpinnedHomeBots([store.homeBotOrderKey(b2), store.homeBotOrderKey(b1)])
+    const afterReorderB = store.groupUnpinnedHomeBotRowsByComputer(
+      rows,
+      store.getHomeBotOrderSnapshot()
+    )
+    expect(afterReorderB.map((section) => section.placeKey)).toEqual(['comp-a', 'comp-b'])
+    expect(afterReorderB.map((section) => section.rows.map((row) => row.key))).toEqual([
+      ['comp-a:a1', 'comp-a:a2'],
+      ['comp-b:b2', 'comp-b:b1']
+    ])
+
+    await store.reorderUnpinnedHomeBots([store.homeBotOrderKey(a2), store.homeBotOrderKey(a1)])
+    const afterReorderA = store.groupUnpinnedHomeBotRowsByComputer(
+      rows,
+      store.getHomeBotOrderSnapshot()
+    )
+    expect(afterReorderA.map((section) => section.placeKey)).toEqual(['comp-a', 'comp-b'])
+    expect(afterReorderA.map((section) => section.rows.map((row) => row.key))).toEqual([
+      ['comp-a:a2', 'comp-a:a1'],
+      ['comp-b:b2', 'comp-b:b1']
+    ])
+
+    await store.setHomeBotPinned(store.homeBotOrderKey(a1), true)
+    const afterPinA1 = store.groupUnpinnedHomeBotRowsByComputer(
+      rows,
+      store.getHomeBotOrderSnapshot()
+    )
+    expect(afterPinA1.map((section) => section.placeKey)).toEqual(['comp-a', 'comp-b'])
+    expect(afterPinA1.map((section) => section.rows.map((row) => row.key))).toEqual([
+      ['comp-a:a2'],
+      ['comp-b:b2', 'comp-b:b1']
+    ])
+  })
+
   it('expands Feed past three rows when more than three bots are pinned', async () => {
     const { store } = await openStore()
     const rows = [
@@ -193,6 +249,65 @@ describe('home bot pin and reorder state', () => {
       pinnedKeys: ['host-a:saved-pin', 'host-a:new-pin'],
       customOrderKeys: ['host-a:bot-b', 'host-a:bot-a']
     })
+  })
+
+  it('preserves strict request order across slow hydration, slow storage writes, and post-hydration taps', async () => {
+    vi.resetModules()
+    const { default: storage } = await import('@react-native-async-storage/async-storage')
+
+    let releaseRead: (() => void) | undefined
+    const realGetItem = storage.getItem.bind(storage)
+    const getItemSpy = vi.spyOn(storage, 'getItem').mockImplementation(
+      (key) =>
+        new Promise((resolve, reject) => {
+          releaseRead = () => {
+            void realGetItem(key).then(resolve, reject)
+          }
+        })
+    )
+
+    let releaseFirstWrite: (() => void) | undefined
+    let markFirstWriteStarted: (() => void) | undefined
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve
+    })
+    let writeCount = 0
+    const realSetItem = storage.setItem.bind(storage)
+    const setItemSpy = vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      writeCount += 1
+      if (writeCount === 1) {
+        markFirstWriteStarted?.()
+        return new Promise<void>((resolve, reject) => {
+          releaseFirstWrite = () => {
+            void realSetItem(key, value).then(resolve, reject)
+          }
+        })
+      }
+      return realSetItem(key, value)
+    })
+
+    const store = await import('./home-bot-order')
+    const pinA = store.setHomeBotPinned('host-a:bot-a', true)
+    const pinB = store.setHomeBotPinned('host-a:bot-b', true)
+
+    getItemSpy.mockRestore()
+    releaseRead?.()
+    // Hydration is now ready, Pin A's write is in flight, and Pin B is still queued behind it.
+    await firstWriteStarted
+
+    const pinBAgain = store.setHomeBotPinned('host-a:bot-b', true)
+    const unpinB = store.setHomeBotPinned('host-a:bot-b', false)
+
+    setItemSpy.mockRestore()
+    releaseFirstWrite?.()
+    await Promise.all([pinA, pinB, pinBAgain, unpinB])
+
+    const expected = {
+      pinnedKeys: ['host-a:bot-a'],
+      customOrderKeys: []
+    }
+    expect(store.getHomeBotOrderSnapshot()).toEqual(expected)
+    expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual(expected)
   })
 
   it('refuses to overwrite saved preferences after an initial read failure and recovers on next read', async () => {
