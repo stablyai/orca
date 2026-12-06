@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { openRemoteRunLink } from './remote-run-links'
-import { markRemotePlacementNeverSent } from './remote-placement-hold'
-import { getRemotePlacement, reserveRemotePlacement } from './remote-placements'
+import { getRemotePlacement, markRemotePlacementNeverSent } from './remote-placement-hold'
+import { reserveRemotePlacement } from './remote-placements'
 
 describe('remote placement send_attempt fencing', () => {
   it('prevents an older unsent failure from marking never_sent_at after a concurrent retry starts', () => {

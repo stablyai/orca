@@ -31,6 +31,12 @@ import {
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import { SavedAccountList } from '../provider-account-list'
+import { orderedAccountList } from '../accounts-pane-order'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -245,25 +251,52 @@ export function renderClaudeAccountsSection(
                 </Button>
               </div>
             ) : null}
-            {visibleClaudeAccounts.length === 0 ? (
-              <AccountCardPlaceholder>
-                {isRemoteAccountScope
-                  ? t(
-                      'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                      'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.3fe7862418',
-                      "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
-              </AccountCardPlaceholder>
-            ) : (
-              visibleClaudeAccounts.map((account) =>
-                renderClaudeAccountRow(account, model, t, intlLocale)
-              )
-            )}
+            <SavedAccountList
+              {...orderedAccountList(
+                model.accountOrder,
+                'claude',
+                claudeAccounts.accounts,
+                visibleClaudeAccounts,
+                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+              )}
+              resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+              t={t}
+              getSearchText={(account) => {
+                const runtimeView = getProviderAccountRuntime(account)
+                const plan = getObservedAccountPlan(
+                  model.claudeAccountUsage,
+                  account.id,
+                  runtimeView
+                )
+                return [
+                  account.email,
+                  account.displayName,
+                  getClaudeAccountOrganizationLabel(account, t),
+                  plan,
+                  getClaudeAccountRuntimeLabel(account, accountRuntime.label)
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              }}
+              emptyState={
+                <AccountCardPlaceholder>
+                  {isRemoteAccountScope
+                    ? t(
+                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
+                        'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
+                        { value0: accountRuntimeSentenceLabel }
+                      )
+                    : t(
+                        'auto.components.settings.AccountsPane.3fe7862418',
+                        "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
+                        { value0: accountRuntimeSentenceLabel }
+                      )}
+                </AccountCardPlaceholder>
+              }
+              renderAccount={(account, handle) =>
+                renderClaudeAccountRow(account, model, t, intlLocale, handle)
+              }
+            />
           </div>
         </SearchableSetting>
         {isRemoteAccountScope ? null : (

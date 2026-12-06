@@ -19,9 +19,8 @@ import type {
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
-import { routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
+import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
@@ -95,7 +94,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     this.retirement.spawnInFlight++
     try {
       if (opts.attachOnly && opts.sessionId) {
-        return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
+        this.drainedLegacy.dropAlreadyRetired()
+        return await attachOrHold(opts, opts.sessionId, this.ownerResolver, this.current)
       }
       const adapter =
         (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
@@ -108,15 +108,13 @@ export class DaemonPtyRouter implements IPtyProvider {
       return result
     } finally {
       this.retirement.spawnInFlight--
-      if (this.retirement.spawnInFlight === 0) {
-        this.drainedLegacy.noteSpawnsDrained()
-      }
+      // A no-op while other spawns are still in flight.
+      this.drainedLegacy.noteSpawnsDrained()
     }
   }
 
-  requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
-    return this.retirement.requestIdleRetirement()
-  }
+  requestIdleRetirement: DaemonRouterRetirement['requestIdleRetirement'] = (...args) =>
+    this.retirement.requestIdleRetirement(...args)
 
   releaseIdleRetirementFence(): void {
     this.retirement.releaseFence()
@@ -140,9 +138,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     )
   }
 
-  supportsFencedTermination(id: string): boolean {
-    return this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
-  }
+  supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
+    this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>

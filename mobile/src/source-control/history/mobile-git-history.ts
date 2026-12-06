@@ -1,5 +1,6 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { formatCommitTime } from './mobile-commit-time'
+import { formatEventTime } from '../../i18n/event-time-format'
 import type {
   MobileGitHistoryBranchRange,
   MobileGitHistoryItem,
@@ -197,13 +198,7 @@ export function buildMobileCommitDetail(
             coAuthors: coAuthors.join(', ')
           })
         : author,
-    date:
-      item.timestamp == null
-        ? ''
-        : new Date(item.timestamp).toLocaleString(intlLocale, {
-            dateStyle: 'medium',
-            timeStyle: 'short'
-          })
+    date: item.timestamp == null ? '' : formatEventTime(item.timestamp, intlLocale)
   }
 }
 

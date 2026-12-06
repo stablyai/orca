@@ -16,6 +16,13 @@ const badgeVariants = cva(
           'bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
         outline:
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact outlined metadata tag (11px), e.g. Modified status in shortcut rows. */
+        compactOutline:
+          'border-border text-2xs text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact muted outlined tag (11px), e.g. Disabled status in shortcut rows. */
+        compactMuted: 'border-border text-2xs text-muted-foreground',
+        /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */
+        compactSubtle: 'border-border/70 text-2xs text-muted-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
@@ -26,8 +33,9 @@ const badgeVariants = cva(
         /** An uppercase kind label set before a banner title; takes its color from the parent. */
         paneLabel:
           'h-4 border-current/30 px-1.5 py-0 align-[1px] text-3xs font-semibold tracking-wider uppercase',
-        /** A tag after a Settings account card's name, such as Active. */
-        accountTag: 'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/80',
+        /** High-contrast solid pill for the active account in Settings account cards. */
+        accountTag:
+          'h-4 gap-1 rounded border-transparent bg-foreground px-1.5 py-0 text-3xs font-semibold leading-none text-background',
         /** The account card's runtime tag, a step quieter than Active. */
         accountRuntimeTag:
           'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70',

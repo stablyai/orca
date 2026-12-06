@@ -1,6 +1,8 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -60,7 +62,7 @@ export function useSettingsStoreModel() {
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const fetchKeybindings = useAppStore((s) => s.fetchKeybindings)
   const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
-  const repos = useAppStore((s) => s.repos)
+  const repos = useUserManagedRepos()
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const updateProject = useAppStore((s) => s.updateProject)
@@ -162,6 +164,7 @@ export function useSettingsStoreModel() {
   const [activeSectionId, setActiveSectionId] = useState('general')
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
+  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -216,6 +219,8 @@ export function useSettingsStoreModel() {
     setGeneralSubPage,
     mcpServerSubPage,
     setMcpServerSubPage,
+    projectSubPage,
+    setProjectSubPage,
     settings,
     keybindings,
     updateSettings,

@@ -1,35 +1,40 @@
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getCodexAccountDisplayDetail } from '../../../../../../shared/agent-accounts/codex-account-display-label'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { Button } from '../../../ui/button'
 import { getCodexAccountAuthWarning } from '../../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../../provider-accounts/provider-account-visibility'
-import { formatAccountTimestamp, getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import {
+  formatAccountTimestamp,
+  getCodexAccountRuntimeLabel,
+  joinAccountDetails
+} from '../scope/accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountRuntime,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
     activeCodexAccountId,
-    codexAccountPlans,
+    codexAccountUsage,
     codexAccounts,
     codexAction,
     codexRateLimits,
@@ -59,7 +64,7 @@ export function renderCodexAccountRow(
   const needsReauthentication = Boolean(accountAuthWarning)
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
   const plan = getObservedCodexAccountPlan(
-    codexAccountPlans,
+    codexAccountUsage,
     account,
     getProviderAccountRuntime(account)
   )
@@ -67,10 +72,28 @@ export function renderCodexAccountRow(
   const isRemoving = codexAction === `remove:${account.id}`
   const isBusy = codexAction !== 'idle' || accountRuntimeUnavailable
 
+  const subtitle = joinAccountDetails([
+    accountDetail,
+    plan,
+    account.displayName ? account.email : null,
+    needsReauthentication
+      ? t(
+          'auto.components.settings.AccountsPane.3d245ef7d9',
+          'Codex reported this sign-in is out of date'
+        )
+      : null
+  ])
+  const lastSignedInTitle = account.lastAuthenticatedAt
+    ? t('accounts.lastSignedInTooltip', 'Last signed in: {{value0}}', {
+        value0: formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)
+      })
+    : undefined
+
   return (
     <AccountCard
       key={account.id}
       title={getManagedAccountPrimaryLabel(account)}
+      orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
           {getCodexAccountRuntimeLabel(account, accountRuntime.label)}
@@ -82,41 +105,13 @@ export function renderCodexAccountRow(
         t('auto.components.settings.AccountsPane.589eba1eee', 'Needs re-auth')
       }
       detail={
-        <>
-          {accountDetail ? (
-            <>
-              <span className="min-w-0 break-words">{accountDetail}</span>
-              <span className="shrink-0 opacity-50">•</span>
-            </>
-          ) : null}
-          {plan ? (
-            <>
-              <span className="shrink-0">{plan}</span>
-              <span className="shrink-0 opacity-50">•</span>
-            </>
-          ) : null}
-          {account.displayName ? (
-            <>
-              <span className="min-w-0 truncate">{account.email}</span>
-              <span className="shrink-0 opacity-50">•</span>
-            </>
-          ) : null}
-          {needsReauthentication ? (
-            <>
-              <span className="truncate">
-                {t(
-                  'auto.components.settings.AccountsPane.3d245ef7d9',
-                  'Codex reported this sign-in is out of date'
-                )}
-              </span>
-              <span className="shrink-0 opacity-50">•</span>
-            </>
-          ) : null}
-          <span className="shrink-0">
-            {formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)}
+        subtitle ? (
+          <span className="truncate" title={subtitle}>
+            {subtitle}
           </span>
-        </>
+        ) : undefined
       }
+      tooltip={lastSignedInTitle}
       onSelect={() => {
         const accountRuntimeView = getProviderAccountRuntime(account)
         void runCodexAccountAction(
@@ -141,9 +136,9 @@ export function renderCodexAccountRow(
               setRenameTarget(renameTargetFor('codex', account, getProviderAccountRuntime(account)))
             }
           />
-          <Button
-            variant="ghost-muted"
-            size="xs"
+          <AccountRowActionButton
+            icon={<RefreshCw className="size-3.5" />}
+            label={t('auto.components.settings.AccountsPane.8a0f870153', 'Re-authenticate')}
             onClick={(event) => {
               event.stopPropagation()
               void runCodexAccountAction(
@@ -158,17 +153,11 @@ export function renderCodexAccountRow(
               )
             }}
             disabled={isBusy}
-          >
-            {isReauthing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.AccountsPane.8a0f870153', 'Re-authenticate')}
-          </Button>
-          <Button
-            variant="ghost-muted-destructive"
-            size="xs"
+            pending={isReauthing}
+          />
+          <AccountRowActionButton
+            icon={<Trash2 className="size-3.5" />}
+            label={t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
             onClick={(event) => {
               event.stopPropagation()
               setRemoveCodexTarget({
@@ -177,14 +166,9 @@ export function renderCodexAccountRow(
               })
             }}
             disabled={isBusy}
-          >
-            {isRemoving ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <Trash2 className="size-3" />
-            )}
-            {t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
-          </Button>
+            pending={isRemoving}
+            destructive
+          />
         </>
       }
     />

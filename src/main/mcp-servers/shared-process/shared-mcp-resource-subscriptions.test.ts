@@ -97,4 +97,47 @@ describe('SharedMcpResourceSubscriptions', () => {
     expect((await results).map((result) => result.status)).toEqual(['rejected', 'rejected'])
     expect([...subscriptions.subscribers(URI)]).toEqual([])
   })
+
+  it('keeps Session B subscribed when Session A aborts mid-subscribe, and unsubscribes if A was sole holder', async () => {
+    const subscriptions = new SharedMcpResourceSubscriptions(() => true)
+    const unsubscribed: string[] = []
+    let finishFirst!: () => void
+    const controllerA = new AbortController()
+    const subA = subscriptions.forward(
+      { method: 'resources/subscribe', params: { uri: URI } },
+      'a',
+      () => new Promise<Result>((resolve) => (finishFirst = () => resolve({}))),
+      { signal: controllerA.signal, unsubscribe: (uri) => unsubscribed.push(uri) }
+    )!
+    const subB = subscriptions.forward(
+      { method: 'resources/subscribe', params: { uri: URI } },
+      'b',
+      () => Promise.resolve({})
+    )!
+
+    controllerA.abort(new Error('cancelled'))
+    await expect(subA).rejects.toThrow('cancelled')
+    finishFirst()
+    await expect(subB).resolves.toEqual({})
+    expect([...subscriptions.subscribers(URI)]).toEqual(['b'])
+    expect(unsubscribed).toEqual([])
+
+    // Sole subscriber aborting cleans up on the child once its in-flight subscribe settles.
+    const soleUri = 'file:///sole'
+    let finishSole!: () => void
+    const controllerSole = new AbortController()
+    const sole = subscriptions.forward(
+      { method: 'resources/subscribe', params: { uri: soleUri } },
+      'c',
+      () => new Promise<Result>((resolve) => (finishSole = () => resolve({}))),
+      { signal: controllerSole.signal, unsubscribe: (uri) => unsubscribed.push(uri) }
+    )!
+    controllerSole.abort(new Error('cancelled'))
+    await expect(sole).rejects.toThrow('cancelled')
+    finishSole()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(unsubscribed).toEqual([soleUri])
+    expect([...subscriptions.subscribers(soleUri)]).toEqual([])
+  })
 })

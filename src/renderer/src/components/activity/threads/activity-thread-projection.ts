@@ -1,11 +1,6 @@
 import { shallow } from 'zustand/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import {
   getStructuredChatTabNames,
@@ -23,7 +18,13 @@ import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activi
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
+  releaseInboxOverflowThreads,
+  withInboxOverflowThreads
+} from './activity-inbox-overflow-threads'
+import {
+  activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
+  sameActivityProjectionStoreInputs,
   selectAllAgentPaneThreadStoreData,
   type AllAgentPaneThreadsStoreData
 } from './use-agent-pane-thread-store-data'
@@ -117,6 +118,7 @@ function releaseAll(): void {
     snapshots[mode] = null
     publishActivityThreadChanges(mode, null)
   }
+  releaseInboxOverflowThreads()
   currentInputs = null
   currentState = null
   currentNames = null
@@ -127,7 +129,11 @@ function releaseAll(): void {
 function attach(): () => void {
   chatNames = getStructuredChatTabNames()
   const stops = [
-    useAppStore.subscribe(notify),
+    useAppStore.subscribe((next, prev) => {
+      if (!sameActivityProjectionStoreInputs(prev, next)) {
+        notify()
+      }
+    }),
     subscribeStructuredChatTabNames(() => {
       chatNames = getStructuredChatTabNames()
       notify()
@@ -140,6 +146,9 @@ function attach(): () => void {
 function releaseMode(mode: ActivityThreadMode): void {
   threadProjections[mode] = createThreadProjection()
   snapshots[mode] = null
+  if (mode === 'all') {
+    releaseInboxOverflowThreads()
+  }
   publishActivityThreadChanges(mode, null)
   if (listenerCount() === 0) {
     releaseAll()
@@ -179,7 +188,14 @@ function readInputs(): ActivityThreadInputs {
   const names = chatNames ?? getStructuredChatTabNames()
   const scope = standaloneActivityWorktreeScope()
   const previous = currentInputs
-  if (previous && currentState === state && currentNames === names && currentScope === scope) {
+  if (
+    previous &&
+    currentState !== null &&
+    (currentState === state || sameActivityProjectionStoreInputs(currentState, state)) &&
+    currentNames === names &&
+    currentScope === scope
+  ) {
+    currentState = state
     return previous
   }
   currentState = state
@@ -209,36 +225,9 @@ function projectActivityEvents(inputs: ActivityThreadInputs): ActivityEventsBuil
   if (eventsProjection && sameBuildInputs(eventsProjection.inputs, inputs)) {
     return eventsProjection.build
   }
-  const { storeData } = inputs
-  const unifiedTabsByWorktree = storeData.activityTabs
-  // Global history caps affect live-thread unread and search state.
+  // Global history caps affect live-thread unread and search state; agentStatusEpoch rebuilds on freshness expiry.
   const build = buildActivityEvents(
-    {
-      chatNames: inputs.chatNames,
-      agentStatusByPaneKey: storeData.agentStatusByPaneKey,
-      runtimeAgentOrchestrationByPaneKey: storeData.runtimeAgentOrchestrationByPaneKey,
-      migrationUnsupportedByPtyId: storeData.migrationUnsupportedByPtyId,
-      tabsByWorktree: storeData.tabsByWorktree,
-      ptyIdsByTabId: storeData.ptyIdsByTabId,
-      unifiedTabsByWorktree,
-      structuredTabs: storeData.structuredTabs,
-      worktreeMap: storeData.worktreeMap,
-      repoMap: storeData.repoMap,
-      repos: storeData.repos,
-      resolveWorktree: storeData.getKnownWorktreeById,
-      resolveWorktreeInputs: [
-        selectWorktreesByRepo(storeData),
-        selectFolderWorkspaces(storeData),
-        storeData.projectGroups,
-        storeData.repos,
-        selectDetectedWorktreesByRepo(storeData),
-        storeData.floatingWorkspacePath
-      ],
-      acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
-      activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
-      // Read at build time; agentStatusEpoch in the inputs rebuilds when a freshness boundary passes.
-      now: Date.now()
-    },
+    activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now()),
     eventBuildCache
   )
   eventsProjection = { inputs, build }
@@ -314,6 +303,14 @@ export function readActivityThreadSnapshot(
     snapshots[mode] = current
   }
   return current.snapshot
+}
+
+/** The `all` snapshot plus threads for read panes past the history budget, which only the inbox lists. */
+export function readActivityInboxThreadSnapshot(
+  inputs: ActivityThreadInputs
+): ActivityThreadSnapshot {
+  const base = readActivityThreadSnapshot('all', inputs)
+  return withInboxOverflowThreads(base, threadProjections.all.build)
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */

@@ -5,18 +5,22 @@ import { renderMobileTasksProjectReviewPanels } from './mobile-tasks-project-rev
 import { renderMobileTasksProjectComments } from './mobile-tasks-project-comments'
 
 export function renderMobileTasksProjectLoadedDetail(model: ConnectionPresentationModel) {
-  const { colors, styles, projectRowDetailError, projectRowDetailLoading } = model
+  const { colors, styles, projectRowDetail, projectRowDetailError, projectRowDetailLoading } = model
+  const detailError = projectRowDetailError ? (
+    <Text style={styles.detailError}>{projectRowDetailError}</Text>
+  ) : null
   return projectRowDetailLoading ? (
     <View style={styles.detailLoading}>
       <ActivityIndicator size="small" color={colors.textSecondary} />
     </View>
-  ) : projectRowDetailError ? (
-    <Text style={styles.detailError}>{projectRowDetailError}</Text>
+  ) : detailError && !projectRowDetail ? (
+    detailError
   ) : (
     <>
       {renderMobileTasksProjectIssueMetadata(model)}
       {renderMobileTasksProjectReviewPanels(model)}
       {renderMobileTasksProjectComments(model)}
+      {detailError}
     </>
   )
 }

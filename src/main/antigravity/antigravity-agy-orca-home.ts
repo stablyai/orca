@@ -21,7 +21,8 @@ import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from './antigravity-chat-home'
-import { writeAntigravityChatSettings } from './antigravity-chat-account'
+import { AntigravitySignInSentence, writeAntigravityChatSettings } from './antigravity-chat-account'
+import { resolveAgentPlatformProject } from './antigravity-agent-platform-project'
 import {
   AGY_HOME_SKILL_FOLDERS,
   antigravityUserHome,
@@ -75,6 +76,27 @@ async function missingKey(): Promise<string> {
     : "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity."
 }
 
+/** Validates credentials for a saved API-key or Agent Platform override on agy's own home. */
+export async function prepareAntigravityOverrideAuth(
+  env: Readonly<Record<string, string>>,
+  auth: AntigravityChatAuthConfig,
+  purpose: 'chat' | 'listing' = 'chat'
+): Promise<void> {
+  if (auth.method === 'gemini-api-key' && !envHasGeminiApiKey(env)) {
+    throw refusal(await missingKey(), purpose)
+  }
+  if (auth.method === 'agent-platform') {
+    const { project } = await resolveAgentPlatformProject(auth, env)
+    if (!project) {
+      const message =
+        'Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.'
+      throw purpose === 'listing'
+        ? new AcpListingRefused(message)
+        : new AntigravitySignInSentence(message)
+    }
+  }
+}
+
 const isGoogle = (method: AntigravityChatAuthConfig['method']): boolean =>
   method === 'oauth-personal' || method === 'oauth-business'
 
@@ -85,7 +107,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
   const folder = hostFolderAccountBinding(VARIABLE, folderName, [ANTIGRAVITY_ACP_HOME])
   return {
     ...folder,
-    prepare: async (env, config, assertCurrent, purpose = 'chat') => {
+    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete) => {
       const auth = resolveAntigravityChatAuthConfig(config)
       const home = env[VARIABLE]
       if (!home) {
@@ -107,9 +129,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
         role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env)
+          ? await restoreSelectedAntigravityAccount(env, envToDelete)
           : undefined
       const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method))
+      if (copied === 'pending') {
+        throw new Error('Antigravity is switching accounts; try again in a moment.')
+      }
       // A fresh naming home has no earlier copy to fall back on.
       if (!copied && role === 'naming') {
         throw new Error("agy's login could not be copied into the naming home")

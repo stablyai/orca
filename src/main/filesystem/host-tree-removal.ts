@@ -31,10 +31,22 @@ export function toHostRemovalPath(targetPath: string): string {
 /** Recursively remove a host directory tree, retrying transient Windows locks as whole passes. */
 export async function removeHostTree(
   targetPath: string,
-  options: { signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal; beforeAttempt?: () => Promise<boolean> } = {}
 ): Promise<void> {
+  const { signal, beforeAttempt } = options
   try {
-    await removeTree(toHostRemovalPath(targetPath), { rm, signal: options.signal })
+    await removeTree(toHostRemovalPath(targetPath), {
+      signal,
+      rm: beforeAttempt
+        ? async (path, rmOptions) => {
+            if (!(await beforeAttempt())) {
+              return
+            }
+            signal?.throwIfAborted()
+            await rm(path, rmOptions)
+          }
+        : rm
+    })
   } catch (error) {
     throw describeRemovalFailure(error)
   }

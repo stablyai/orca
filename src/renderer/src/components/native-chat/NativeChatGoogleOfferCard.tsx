@@ -4,7 +4,7 @@ import { useContext } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { botTarget } from '@/lib/bot-hosts'
 import { connectorDescription } from '../bots/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS } from '../bots/bot-connectors'
@@ -27,7 +27,11 @@ import {
   NativeChatCardFrame,
   NativeChatCardStatus
 } from './NativeChatCardFrame'
-import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
+import {
+  callOfferAnswer,
+  NativeChatOfferActions,
+  useNativeChatOffer
+} from './NativeChatOfferActions'
 import { googleOfferFace, googleOfferSignedInAnswer } from './google-offer-face'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 
@@ -77,14 +81,12 @@ export function NativeChatGoogleOfferCard({
       // A hidden card answer: the Connected card already shows the account, and the bot reads a fact.
       hidden: () =>
         answering.answer(
-          async () =>
-            (
-              await callBotRpc<{ sent: boolean }>(bot, 'google.bot.connected', {
-                botId: bot.id,
-                account: connected.email,
-                ...(chat?.sessionId ? { sessionId: chat.sessionId } : {})
-              })
-            ).sent,
+          () =>
+            callOfferAnswer(bot, 'google.bot.connected', {
+              botId: bot.id,
+              account: connected.email,
+              ...(chat?.sessionId ? { sessionId: chat.sessionId } : {})
+            }),
           chosen,
           again
         ),

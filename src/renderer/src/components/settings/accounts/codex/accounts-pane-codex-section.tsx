@@ -19,6 +19,11 @@ import {
   trackAccountAddition
 } from '../sign-in/account-add-cancel-target'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { SavedAccountList } from '../provider-account-list'
+import { orderedAccountList } from '../accounts-pane-order'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -219,25 +224,52 @@ export function renderCodexAccountsSection(
 
           <div className="space-y-2">
             {renderCodexSystemDefaultButton(model, t)}
-            {visibleCodexAccounts.length === 0 ? (
-              <AccountCardPlaceholder>
-                {isRemoteAccountScope
-                  ? t(
-                      'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                      'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.b4c9450319',
-                      "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
-              </AccountCardPlaceholder>
-            ) : (
-              visibleCodexAccounts.map((account) =>
-                renderCodexAccountRow(account, model, t, intlLocale)
-              )
-            )}
+            <SavedAccountList
+              {...orderedAccountList(
+                model.accountOrder,
+                'codex',
+                model.codexAccounts.accounts,
+                visibleCodexAccounts,
+                codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+              )}
+              resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+              t={t}
+              getSearchText={(account) => {
+                const plan = getObservedCodexAccountPlan(
+                  model.codexAccountUsage,
+                  account,
+                  getProviderAccountRuntime(account)
+                )
+                return [
+                  account.email,
+                  account.displayName,
+                  account.workspaceLabel,
+                  account.id,
+                  plan,
+                  getCodexAccountRuntimeLabel(account, accountRuntime.label)
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              }}
+              emptyState={
+                <AccountCardPlaceholder>
+                  {isRemoteAccountScope
+                    ? t(
+                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
+                        'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
+                        { value0: accountRuntimeSentenceLabel }
+                      )
+                    : t(
+                        'auto.components.settings.AccountsPane.b4c9450319',
+                        "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
+                        { value0: accountRuntimeSentenceLabel }
+                      )}
+                </AccountCardPlaceholder>
+              }
+              renderAccount={(account, handle) =>
+                renderCodexAccountRow(account, model, t, intlLocale, handle)
+              }
+            />
           </div>
         </SearchableSetting>
       </SettingsGroup>

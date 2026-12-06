@@ -8,10 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import {
   acquireLocalImageSrcLease,
-  getLocalImageSrcCacheKey,
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
-import { blobUrlCache } from '@/components/editor/document-images/local-image-src-cache'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
@@ -80,20 +78,8 @@ export function NativeChatImageGalleryDialog({
     local?.runtimeContext,
     local?.access
   )
-  // A cached image shows in the same frame as the step; only a read waits.
-  const cacheKey = local
-    ? getLocalImageSrcCacheKey(
-        local.rawSrc,
-        local.filePath,
-        local.connectionId,
-        local.runtimeContext,
-        local.access
-      )
-    : null
-  // Invalidation removes every entry it will revoke, so a URL still cached here stays valid.
-  const cached = cacheKey ? blobUrlCache.get(cacheKey) : undefined
   const readable =
-    image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : cached
+    image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable

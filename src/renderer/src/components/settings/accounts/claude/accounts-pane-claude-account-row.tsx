@@ -1,11 +1,10 @@
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
 import {
   getProviderAccountRuntime,
@@ -24,6 +23,7 @@ import {
 } from './claude-sign-in-link-menu'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 
@@ -31,14 +31,15 @@ export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountOwner,
     accountRuntime,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
-    claudeAccountPlans,
+    claudeAccountUsage,
     claudeAccounts,
     claudeAction,
     isRemoteAccountScope,
@@ -57,7 +58,7 @@ export function renderClaudeAccountRow(
   const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
   const accountRuntimeView = getProviderAccountRuntime(account)
   const accountLabel = getManagedAccountPrimaryLabel(account)
-  const plan = getObservedAccountPlan(claudeAccountPlans, account.id, accountRuntimeView)
+  const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
   const organization = getClaudeAccountOrganizationLabel(account, t)
@@ -78,10 +79,26 @@ export function renderClaudeAccountRow(
       accountRuntimeView
     )
 
+  const subtitle = joinAccountDetails(
+    account.needsSignIn
+      ? [
+          namedEmail,
+          organization,
+          t('accounts.claude.signInRequired', 'Sign in again to use this account')
+        ]
+      : [organization, plan, namedEmail]
+  )
+  const lastSignedInTitle = account.lastAuthenticatedAt
+    ? t('accounts.lastSignedInTooltip', 'Last signed in: {{value0}}', {
+        value0: formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)
+      })
+    : undefined
+
   return (
     <AccountCard
       key={account.id}
       title={accountLabel}
+      orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
           {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
@@ -89,23 +106,13 @@ export function renderClaudeAccountRow(
       }
       active={isActive}
       detail={
-        <span className="truncate">
-          {joinAccountDetails(
-            account.needsSignIn
-              ? [
-                  namedEmail,
-                  organization,
-                  t('accounts.claude.signInRequired', 'Sign in again to use this account')
-                ]
-              : [
-                  organization,
-                  plan,
-                  namedEmail,
-                  formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)
-                ]
-          )}
-        </span>
+        subtitle ? (
+          <span className="truncate" title={subtitle}>
+            {subtitle}
+          </span>
+        ) : undefined
       }
+      tooltip={lastSignedInTitle}
       onSelect={() => {
         void runClaudeAccountAction(
           `select:${account.id}`,
@@ -126,34 +133,40 @@ export function renderClaudeAccountRow(
             pending={renamingAccountKeys.has(`claude:${account.id}`)}
             onRename={() => setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))}
           />
-          <ButtonGroup>
-            <Button
-              variant="ghost-muted"
-              size="xs"
+          {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
+            <ButtonGroup>
+              <AccountRowActionButton
+                icon={<RefreshCw className="size-3.5" />}
+                label={t('accounts.claude.signInAgain', 'Sign in again')}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void reauthenticate(false)
+                }}
+                disabled={isBusy}
+                pending={isReauthing}
+              />
+              <ClaudeSignInLinkMenu
+                variant="ghost-muted"
+                disabled={isRemoteAccountScope || isBusy}
+                onCopyLink={() => void reauthenticate(true)}
+                className="h-[26px] w-4"
+              />
+            </ButtonGroup>
+          ) : (
+            <AccountRowActionButton
+              icon={<RefreshCw className="size-3.5" />}
+              label={t('accounts.claude.signInAgain', 'Sign in again')}
               onClick={(event) => {
                 event.stopPropagation()
                 void reauthenticate(false)
               }}
               disabled={isBusy}
-            >
-              {isReauthing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {t('accounts.claude.signInAgain', 'Sign in again')}
-            </Button>
-            {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
-              <ClaudeSignInLinkMenu
-                variant="ghost"
-                disabled={isRemoteAccountScope || isBusy}
-                onCopyLink={() => void reauthenticate(true)}
-              />
-            ) : null}
-          </ButtonGroup>
-          <Button
-            variant="ghost-muted-destructive"
-            size="xs"
+              pending={isReauthing}
+            />
+          )}
+          <AccountRowActionButton
+            icon={<Trash2 className="size-3.5" />}
+            label={t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
             onClick={(event) => {
               event.stopPropagation()
               setRemoveClaudeTarget({
@@ -162,10 +175,8 @@ export function renderClaudeAccountRow(
               })
             }}
             disabled={isBusy}
-          >
-            <Trash2 className="size-3" />
-            {t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
-          </Button>
+            destructive
+          />
         </>
       }
     />

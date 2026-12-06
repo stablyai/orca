@@ -34,7 +34,10 @@ import {
   settlePendingImageReferences,
   takePendingImageWithReferences
 } from '../../composer/editor/native-chat-composer-image-references'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { useNativeChatPastedTextAdmission } from '../../composer/editor/native-chat-pasted-text-state'
 
 export function useNativeChatComposerAttachments({
@@ -78,7 +81,6 @@ export function useNativeChatComposerAttachments({
     }, [mountedRef])
   )
 
-  const nextAttachmentId = useCallback(() => createUuidV4(), [])
   const serverOwnedPendingIds = useMemo(() => new Set<string>(), [])
 
   // Only provenance-checked workspace paths may bypass the ban on client-local files crossing runtime targets.
@@ -116,7 +118,7 @@ export function useNativeChatComposerAttachments({
   const appendImageAttachments = useCallback(
     (paths: { path: string; connectionId?: string | null }[]) => {
       const images = paths.map(({ path, connectionId }) => ({
-        id: nextAttachmentId(),
+        id: createUuidV4(),
         path,
         ...(connectionId ? { connectionId } : {})
       }))
@@ -132,7 +134,7 @@ export function useNativeChatComposerAttachments({
         images.flatMap(({ id }) => (row.includes(id) ? [id] : []))
       )
     },
-    [attachmentScopeKey, destinationScope, imageReferences, nextAttachmentId, scopeEditor]
+    [attachmentScopeKey, destinationScope, imageReferences, scopeEditor]
   )
 
   const { attachResolvedPaths, disabledRef, flushPendingAttachments } =
@@ -161,7 +163,7 @@ export function useNativeChatComposerAttachments({
         noteAttachmentTargetBlocked()
         return null
       }
-      const id = nextAttachmentId()
+      const id = createUuidV4()
       if (serverOwned) {
         serverOwnedPendingIds.add(id)
       }
@@ -172,11 +174,12 @@ export function useNativeChatComposerAttachments({
         ...(pendingName ? { pendingName } : {})
       })
       setPreview(id, previewUrl)
-      // A dropped file's kind shows in its name; a clipboard paste is always an image.
       if (
         imageReferences &&
         acceptsImages &&
-        (!pendingName || isAgentInlineImagePath(pendingName))
+        (!pendingName ||
+          isAgentInlineImagePath(pendingName) ||
+          isAgentConvertibleImagePath(pendingName))
       ) {
         insertImageReferences(destinationScope(), scopeEditor(), [id])
       }
@@ -189,7 +192,6 @@ export function useNativeChatComposerAttachments({
       attachmentTargetBlocked,
       disabledRef,
       imageReferences,
-      nextAttachmentId,
       noteAttachmentTargetBlocked,
       scopeEditor,
       serverOwnedPendingIds,
@@ -299,13 +301,11 @@ export function useNativeChatComposerAttachments({
     ]
   )
 
-  const pastedTextSaving = useNativeChatPastedTextAdmission(attachmentScopeKey) === 'saving'
-
   return {
     pendingChips,
     scopeEditor,
     imageAttachments,
-    pastedTextSaving,
+    pastedTextSaving: useNativeChatPastedTextAdmission(attachmentScopeKey) === 'saving',
     attachResolvedPaths,
     clearImageAttachments: () => {
       releaseAllPreviews()

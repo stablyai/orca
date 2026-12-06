@@ -48,6 +48,8 @@ export type DragReorderListProps<ItemT> = {
   rowPresentation?: 'settings' | 'plain'
   /** A long press anywhere on the row lifts it, not only on its grip. */
   liftFromRow?: boolean
+  /** Where a settings row's hairline starts: at its text. */
+  separatorInset?: number
   renderRow: (item: ItemT, handle: ReactNode) => ReactNode
   /** Called with every item key in the new order after a drop changes it. */
   onReorder?: (orderedKeys: string[]) => void
@@ -69,6 +71,7 @@ export function DragReorderList<ItemT>({
   scopeKey = '',
   rowPresentation = 'settings',
   liftFromRow = false,
+  separatorInset,
   renderRow,
   onReorder,
   onMove,
@@ -353,6 +356,7 @@ export function DragReorderList<ItemT>({
           disabled={isMoveDisabled?.(item) ?? false}
           presentation={rowPresentation}
           liftFromRow={liftFromRow}
+          separatorInset={separatorInset}
           onMeasure={onMeasure}
           shared={shared}
           scrollOffsetY={scrollOffsetY}

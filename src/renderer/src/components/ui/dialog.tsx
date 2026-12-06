@@ -167,7 +167,11 @@ function DialogContent({
   }) {
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
   const unified = isUnifiedDialogSize(size)
-  const layout = React.useMemo<DialogLayout>(() => ({ unified, busy }), [unified, busy])
+  const hasCloseButton = showCloseButton ?? !unified
+  const layout = React.useMemo<DialogLayout>(
+    () => ({ unified, busy, hasCloseButton }),
+    [unified, busy, hasCloseButton]
+  )
   const { onOpenAutoFocus, onPointerDownOutside, onInteractOutside } = props
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -180,7 +184,7 @@ function DialogContent({
         data-size={size}
         // Match dropdown surface/border/shadow tokens for dark-mode contrast; minmax(0,1fr) prevents long tokens from widening the grid and pushing footers outside.
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-black/14 bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:border-white/14 dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
           unified &&
             cn(
               'gap-3 rounded-[10px] p-5 [&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground',
@@ -232,9 +236,7 @@ function DialogContent({
         <OverlayFocusScope value={scope}>
           <DialogLayoutContext.Provider value={layout}>
             {children}
-            {(showCloseButton ?? !unified) && !busy && (
-              <DialogContentCloseButton variant={closeButtonVariant} />
-            )}
+            {hasCloseButton && !busy && <DialogContentCloseButton variant={closeButtonVariant} />}
           </DialogLayoutContext.Provider>
         </OverlayFocusScope>
       </DialogPrimitive.Content>
@@ -243,13 +245,14 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  const { unified } = useDialogLayout()
+  const { unified, hasCloseButton } = useDialogLayout()
   return (
     <div
       data-slot="dialog-header"
       className={cn(
         'flex flex-col gap-2 text-center sm:text-left',
         unified && 'gap-0.5 text-left',
+        hasCloseButton && '[&>[data-slot=dialog-title]]:pr-8',
         className
       )}
       {...props}

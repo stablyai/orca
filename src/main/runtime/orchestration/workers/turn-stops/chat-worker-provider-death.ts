@@ -1,5 +1,6 @@
 import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
@@ -19,16 +20,18 @@ export function reportChatWorkerProviderDeath(
     }
     for (const { dispatch, from } of chatWorkerDispatches(death.sessionId, db)) {
       if (isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatch.id)?.state)) {
+        deps.usageLimitStall?.release(dispatch.id)
         continue
       }
       // Mail starts the chat again, and its next working edge makes a later death news again.
-      observeWorker(
+      const stored = observeWorker(
         db,
         { kind: 'local', dispatch },
         {
           presence: 'gone',
           fence: `${death.sessionId}:${death.fence}`,
           legacyStopKey: `exit:${death.sessionId}:${death.fence}`,
+          keepUsageLimitDeadline: readUsageLimitStall(db, dispatch.id) !== null,
           gone: {
             from,
             reason: 'exited',
@@ -39,6 +42,9 @@ export function reportChatWorkerProviderDeath(
         },
         deps
       )
+      if (stored) {
+        deps.usageLimitStall?.release(dispatch.id)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker exit report failed', death.sessionId, error)

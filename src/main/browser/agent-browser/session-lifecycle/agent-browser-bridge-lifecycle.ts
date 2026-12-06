@@ -199,6 +199,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     }
 
     this.sessions.delete(sessionName)
+    session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
     // Retirement preserves the live page's routes for its replacement session.
     if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {

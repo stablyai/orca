@@ -22,6 +22,7 @@ export type JournalDomainHistoryMetadata = {
   /** Client-form bytes when they differ from the stored payload; null reads the stored length. */
   wireBytes: number | null
   wireJson: string | null
+  wireBlob: Buffer | null
   detailJson: string | null
 }
 

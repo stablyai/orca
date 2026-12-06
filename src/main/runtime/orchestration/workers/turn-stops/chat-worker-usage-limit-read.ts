@@ -7,6 +7,19 @@ export type ChatWorkerUsageLimit = {
   resetsAt?: number
   /** When it continues; absent while it waits for its account to show room. */
   continuesAt?: number
+  /** A person cancelled the automatic continue for this limit. */
+  cancelled?: true
+}
+
+/** What a report carries of a limit. `stalledSince`: Orca's promised continue never came; when it stopped. */
+export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
+  stalledSince?: number
+  /** When the first escalation said Orca would continue it. */
+  promisedAt?: number
+  /** When the next reminder is due if Orca's planned continue never comes. */
+  remindAt?: number
+  /** Orca may still continue it but could not say when. */
+  unconfirmed?: true
 }
 
 /** Read for the failed turn: a later or other cut never continues it. Null when unreadable. */
@@ -30,7 +43,8 @@ export async function readChatWorkerUsageLimit(
       ...(known ? { resetsAt: known.resetsAt } : {}),
       ...(continues && known?.state === 'scheduled'
         ? { continuesAt: known.continueAt ?? known.resetsAt }
-        : {})
+        : {}),
+      ...(known?.state === 'cancelled' ? { cancelled: true as const } : {})
     }
   } catch {
     return null

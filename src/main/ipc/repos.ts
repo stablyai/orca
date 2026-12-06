@@ -3,6 +3,7 @@ import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from './repos/repo-catalog-handlers'
+import { registerProjectWorkspaceHandlers } from './repos/project-workspace-handlers'
 import { registerProjectGroupHandlers } from './repos/project-group-handlers'
 import { registerFolderWorkspaceHandlers } from './repos/folder-workspace-handlers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -53,7 +54,18 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('repos:reorderForHost')
   ipcMain.removeHandler('repos:update')
   ipcMain.removeHandler('projects:list')
+  ipcMain.removeHandler('projects:create')
+  ipcMain.removeHandler('projects:deleteStandalone')
   ipcMain.removeHandler('projects:update')
+  ipcMain.removeHandler('projects:getMultiRepoStatus')
+  ipcMain.removeHandler('projects:listSecretBindings')
+  ipcMain.removeHandler('projects:setSecretBinding')
+  ipcMain.removeHandler('projects:deleteSecretBinding')
+  ipcMain.removeHandler('projects:probeMemberPath')
+  ipcMain.removeHandler('projects:checkSecretsReadiness')
+  ipcMain.removeHandler('projects:commitCompanionMember')
+  ipcMain.removeHandler('projects:pushCompanionMember')
+  ipcMain.removeHandler('projects:getCompanionFileDiff')
   ipcMain.removeHandler('projectHostSetups:list')
   ipcMain.removeHandler('projectHostSetups:create')
   ipcMain.removeHandler('projectHostSetups:setupExistingFolder')
@@ -70,6 +82,7 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('projectGroups:cancelNestedScan')
   ipcMain.removeHandler('projectGroups:importNested')
   ipcMain.removeHandler('folderWorkspaces:list')
+  ipcMain.removeHandler('folderWorkspaces:get')
   ipcMain.removeHandler('folderWorkspaces:create')
   ipcMain.removeHandler('folderWorkspaces:update')
   ipcMain.removeHandler('folderWorkspaces:delete')
@@ -91,6 +104,7 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('sparsePresets:remove')
 
   registerRepoCatalogHandlers(mainWindow, store, runtime)
+  registerProjectWorkspaceHandlers(mainWindow, store)
   const metadata = {
     enqueueRepositoryMetadata: (
       repos: Parameters<typeof runtime.repositoryForkBackfill.enqueue>[0]

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactString, redactValue } from './redactor'
+import { redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -118,5 +118,69 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('DB_PASSWORD')
     expect(out).not.toHaveProperty('serverSecretKey')
     expect(out).toHaveProperty('keep', 'ok')
+  })
+})
+
+describe('redactor — server-mode path redaction', () => {
+  it('strips structured and embedded local paths in server mode while preserving local client mode and URLs', () => {
+    const sample = {
+      attributes: {
+        cwd: '/Users/alice/work/secret-repo',
+        'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
+        targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
+        socketPath: '/tmp/orca-alice/daemon.sock',
+        'git.common_dir_hash': 'a1b2c3d4e5f67890',
+        endpoint: 'https://orca.dev/v1/feedback',
+        note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
+      }
+    }
+
+    // Local client mode keeps paths intact for self-debugging.
+    expect(redactValue(sample, 'client')).toMatchObject({
+      attributes: {
+        cwd: '/Users/alice/work/secret-repo',
+        'worktree.path': 'C:\\Users\\alice\\orca\\private-app'
+      }
+    })
+
+    // Server mode strips all structured and embedded paths while keeping hashes and HTTPS URLs.
+    const serverOut = redactValue(sample, 'server')
+    expect(serverOut).toMatchObject({
+      attributes: {
+        cwd: '[redacted:path]',
+        'worktree.path': '[redacted:path]',
+        targetPath: '[redacted:path]',
+        socketPath: '[redacted:path]',
+        'git.common_dir_hash': 'a1b2c3d4e5f67890',
+        endpoint: 'https://orca.dev/v1/feedback'
+      }
+    })
+    const serializedServer = JSON.stringify(serverOut)
+    expect(serializedServer).not.toContain('alice')
+    expect(serializedServer).not.toContain('secret-repo')
+    expect(serializedServer).not.toContain('USERPROFILE')
+    expect(serializedServer).toContain('ENOENT')
+
+    // Idempotent across repeated server redaction passes.
+    expect(redactValue(serverOut, 'server')).toEqual(serverOut)
+
+    // Span exit causes also strip embedded paths in server mode.
+    const span = redactSpan(
+      {
+        name: 'git.exec',
+        traceId: 't1',
+        spanId: 's1',
+        kind: 'internal',
+        startTimeUnixNano: '1',
+        endTimeUnixNano: '2',
+        durationMs: 1,
+        attributes: { cwd: '/Users/alice/private-repo' },
+        events: [],
+        exit: { _tag: 'Failure', cause: 'Error: spawn git ENOENT in /Users/alice/private-repo' }
+      },
+      'server'
+    )
+    expect(span.attributes.cwd).toBe('[redacted:path]')
+    expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
   })
 })

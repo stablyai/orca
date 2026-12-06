@@ -12,6 +12,7 @@ import {
   pickParsedAgentStatusPayload,
   type TurnEndDisposition
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
@@ -23,7 +24,10 @@ import {
   hostWorkingClientBoundaryByPaneKey,
   type WebSessionTabsSyncState
 } from '../state'
-import { markHostMirrorPatchFullResync } from './scoped-patch-annotation'
+import {
+  HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
+  markHostMirrorPatchFullResync
+} from './scoped-patch-annotation'
 import { reportVisibleTabPickToHost } from '../navigation/web-session-visible-tab-pick-report'
 import {
   createHostSessionMirrorSettle,
@@ -51,6 +55,7 @@ export function applyWebSessionTabsStorePatch(
     worktreeId: string
     seedOnly?: true
     payload: ReturnType<typeof pickParsedAgentStatusPayload> & {
+      programStatus?: ProgramStatusFacet
       stateStartedAt: number
       turnEndedAt?: number
       turnEndDisposition?: TurnEndDisposition
@@ -63,7 +68,10 @@ export function applyWebSessionTabsStorePatch(
     changedAgentPaneKeys: Set<string>
   ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> => {
     const patch = buildPatch(state, changedAgentPaneKeys)
-    markHostMirrorPatchFullResync(state, patch)
+    const authoritativeBulk =
+      hostMirrorVerdict.fullInventory?.authoritative === true &&
+      affectedWorkspaces.length >= HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD
+    markHostMirrorPatchFullResync(state, patch, { authoritativeBulk })
     mirroredAgentStatusChanged = patch !== state && Object.hasOwn(patch, 'agentStatusByPaneKey')
     if (agentStatusSnapshots) {
       const nextAgentStatuses = patch.agentStatusByPaneKey ?? state.agentStatusByPaneKey
@@ -188,6 +196,9 @@ export function applyWebSessionTabsStorePatch(
                 ...notificationStatus,
                 ...(turnCompletedAt !== undefined ? { turnCompletedAt } : {})
               }),
+              ...(notificationStatus.programStatus
+                ? { programStatus: notificationStatus.programStatus }
+                : {}),
               stateStartedAt: notificationStatus.stateStartedAt,
               ...pickHostTurnEnd(notificationStatus),
               ...(clientOwnedNotification ? { localStateStartedAt } : {})
@@ -198,7 +209,7 @@ export function applyWebSessionTabsStorePatch(
     }
     const nextTabsByWorktree = patch.unifiedTabsByWorktree ?? state.unifiedTabsByWorktree
     for (const key of new Set(affectedWorkspaces)) {
-      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key)
+      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key, state)
     }
     return patch
   }

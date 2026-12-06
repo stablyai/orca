@@ -6,8 +6,9 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
-import { isPiModelOptionId } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
+import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 export const OPENCODE_MODEL_VERSION_REFUSAL =
@@ -26,11 +27,21 @@ export type AgentLaunchModelPreferenceCheck =
   | { preferences: AgentLaunchPreferences | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
+export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  return Boolean(catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
+}
+
+export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
+  return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+}
+
 export function checkAgentLaunchModelPreferences(args: {
   agent: TuiAgent
   /** OpenCode model choices need a fresh terminal on a supported execution host. */
   openCodeModelLaunchSupported?: boolean
   createsWorktree?: boolean
+  surface?: AgentLaunchSurface
   model?: string
   effort?: string
 }): AgentLaunchModelPreferenceCheck {
@@ -54,18 +65,20 @@ export function checkAgentLaunchModelPreferences(args: {
   }
 
   const catalog = getAgentSessionOptionLaunchCatalog(args.agent)
-  if (!catalog?.supportsWorkerLaunchPreferences || !catalog.modelApply.launchArgs) {
+  if (!catalog?.supportsWorkerLaunchPreferences) {
     return refuse(
       'invalid_argument',
       `Agent ${args.agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
     )
   }
+  const structuredOnly = !catalog.modelApply.launchArgs
+  if (structuredOnly && args.surface === 'terminal') {
+    return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
+  }
 
-  if (args.agent === 'pi' && !isPiModelOptionId(args.model)) {
-    return refuse(
-      'invalid_argument',
-      `Agent pi needs a provider/id model, such as anthropic/claude-sonnet-4-5; got ${args.model}.`
-    )
+  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
+  if (piRefusal) {
+    return refuse('invalid_argument', piRefusal)
   }
 
   if (args.effort) {
@@ -89,6 +102,9 @@ export function checkAgentLaunchModelPreferences(args: {
   const requested: AgentLaunchPreferences = {
     model: args.model,
     ...(args.effort ? { effort: args.effort } : {})
+  }
+  if (structuredOnly) {
+    return { preferences: requested }
   }
   const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
   if (

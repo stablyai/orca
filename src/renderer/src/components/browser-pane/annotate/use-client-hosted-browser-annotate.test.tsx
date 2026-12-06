@@ -8,18 +8,41 @@ vi.mock('./capture/markup-base-image', () => ({
   captureMarkupBaseImage: webviewReadback,
   flattenCapturedPage: async (capture: unknown) => capture
 }))
+vi.mock('@/store', () => ({
+  useAppStore: (select: (state: Record<string, unknown>) => unknown) => select({ keybindings: {} })
+}))
 vi.mock('./use-browser-guest-annotate-tools', () => ({
   useBrowserGuestAnnotateTools: () => ({
     viewportBridge: { handleGuestDocumentEvent: () => {} },
-    grab: { state: 'idle' },
-    elementTools: null,
+    grab: {
+      state: 'idle',
+      transport: {
+        onGrabModeToggle: () => () => {},
+        onGrabActionShortcut: () => () => {}
+      }
+    },
+    grabAnnotations: {
+      grabIntent: 'copy',
+      startGrabIntent: () => {},
+      cancelPendingBrowserCapture: () => {},
+      handleGrabActionShortcut: () => {}
+    },
+    annotationSend: {},
+    browserOverlayViewport: { scrollX: 0, scrollY: 0, scale: 1 },
+    elementTools: {
+      activeIntent: null,
+      onStartIntent: () => {},
+      disabled: false,
+      grabShortcutLabel: '',
+      annotationCount: 0
+    },
     notes: null
   })
 }))
 vi.mock('./browser-guest-annotate-overlays', () => ({ BrowserGuestAnnotateOverlays: () => null }))
-vi.mock('./browser-guest-grab-banner', () => ({ BrowserGuestGrabBanner: () => null }))
-vi.mock('./MarkupOverlay', () => ({ MarkupOverlay: () => null }))
-vi.mock('sonner', () => ({ toast: Object.assign(() => 'toast', { error: () => 'error' }) }))
+vi.mock('sonner', () => ({
+  toast: Object.assign(() => 'toast', { error: () => 'error', dismiss: () => {} })
+}))
 
 const { useClientHostedBrowserAnnotate } = await import('./use-client-hosted-browser-annotate')
 const { DRAW_CAPTURE_DEADLINE_MS } = await import('./palette/use-grab-clean-capture')
@@ -41,7 +64,8 @@ beforeEach(() => {
       browser: {
         captureCleanPage: mainCleanCapture,
         cancelGrab: mainCancel,
-        setGrabMode: async () => ({ ok: true, clean: true })
+        setGrabMode: async () => ({ ok: true, clean: true }),
+        onGuestEscape: () => () => {}
       }
     }
   })
@@ -126,4 +150,12 @@ it('client-hosted Draw gives up at its deadline while main waits for a held page
   })
   await waitFor(() => expect(webview.style).toHaveProperty('display', 'none'))
   expect(mainCleanCapture).toHaveBeenCalledTimes(2)
+})
+
+it('wires toolSwitch into BrowserGuestAnnotateOverlays so the floating palette renders on client-hosted pages', () => {
+  const { hook } = renderClientHostedAnnotate()
+  const overlayElement = hook.result.current.overlays
+  expect(overlayElement.props.toolSwitch).toBeDefined()
+  expect(overlayElement.props.canPickElements).toBe(true)
+  expect(overlayElement.props.showPaletteKeyHints).toBe(true)
 })

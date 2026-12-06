@@ -25,8 +25,12 @@ type SidebarHeaderProps = {
   /** Rail on: Activity opens from the rail, so the header has no bell and is titled Activity while it shows. */
   activityInbox?: boolean
   activityBadgeTarget?: React.Ref<HTMLSpanElement>
+  /** Receives the activity summary ("Needs You: 3") while the bell's tooltip is open. */
+  activityTooltipTarget?: React.Ref<HTMLSpanElement>
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Rail on: Activity portals its row count here, after the title. */
+  activityCountTarget?: React.Ref<HTMLSpanElement>
   /** Only with Bots present, so the sidebar never folds down to nothing. */
   collapsible?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
@@ -35,8 +39,10 @@ type SidebarHeaderProps = {
 const SidebarHeader = React.memo(function SidebarHeader({
   activityInbox = false,
   activityBadgeTarget,
+  activityTooltipTarget,
   onWorkspaceBoardMenuOpenChange,
   activityOptionsTarget,
+  activityCountTarget,
   collapsible = false,
   projectsCollapseTarget
 }: SidebarHeaderProps) {
@@ -102,7 +108,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
           className="relative flex shrink-0 items-center empty:hidden"
         />
       }
-
+      summary={
+        inboxShowing ? (
+          <span ref={activityCountTarget} className="flex shrink-0 items-center empty:hidden" />
+        ) : undefined
+      }
       actions={
         <>
           {activityInbox ? null : (
@@ -120,10 +130,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
                     <PopoverAnchor asChild>
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="ghost-muted"
                         size="icon-xs"
                         className={cn(
-                          'w-8 text-muted-foreground',
+                          'relative',
                           agentsViewActive &&
                             'bg-foreground/10 text-foreground hover:bg-foreground/15 dark:hover:bg-foreground/15'
                         )}
@@ -132,20 +142,19 @@ const SidebarHeader = React.memo(function SidebarHeader({
                         aria-describedby={activityBadgeId}
                         onClick={() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')}
                       >
-                        <span className="relative h-5 w-6 shrink-0">
-                          <Bell className="absolute left-0 top-1 size-3" />
-                          <span
-                            id={activityBadgeId}
-                            ref={activityBadgeTarget}
-                            className="pointer-events-none absolute inset-0"
-                          />
-                        </span>
+                        <Bell className="size-3.5" />
+                        <span
+                          id={activityBadgeId}
+                          ref={activityBadgeTarget}
+                          className="pointer-events-none absolute inset-0"
+                        />
                       </Button>
                     </PopoverAnchor>
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>
                   {activityLabel}
+                  <span ref={activityTooltipTarget} className="block empty:hidden" />
                 </TooltipContent>
               </Tooltip>
               {hasOpenedIntro ? (

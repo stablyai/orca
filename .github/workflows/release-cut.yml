@@ -521,6 +521,7 @@ jobs:
           fi
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1001,6 +1002,7 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1128,8 +1130,11 @@ jobs:
     container: ubuntu:20.04
 
     steps:
+      # Why: public archive.ubuntu.com/security.ubuntu.com intermittently refuse connections from GitHub x64 runners.
       - name: Install Ubuntu 20.04 prerequisites
-        run: apt-get update && apt-get install -y build-essential ca-certificates git python3 unzip
+        run: |
+          sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
+          apt-get update && apt-get install -y build-essential ca-certificates git python3 unzip
 
       - name: Checkout
         uses: actions/checkout@v6
@@ -1177,6 +1182,7 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ needs.cut.outputs.release_sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   # Server-only Linux tarballs from the same qualified template. Nothing depends on this job, so a
   # failure here never holds the desktop release.
@@ -1192,6 +1198,7 @@ jobs:
     with:
       ref: ${{ needs.cut.outputs.release_sha }}
       template_artifact: orcad-template
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   # Gate SignPath artifact requests behind blocking tests to avoid approvals for unpublishable builds.
   release-preflight:
@@ -1339,6 +1346,9 @@ jobs:
           set -euo pipefail
           required=(.github/actions/install-mobile-dependencies/action.yml)
           always_restore=()
+          if [[ "$PLATFORM" == win* ]]; then
+            required+=(.github/actions/prepare-native-runtime/action.yml)
+          fi
           if [ "$PLATFORM" = linux-x64 ] || [ "$PLATFORM" = linux-arm64 ]; then
             required+=(.github/actions/prepare-wayland-clipboard/action.yml)
           fi
@@ -1392,6 +1402,7 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1440,12 +1451,39 @@ jobs:
 
       # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
       - name: Install dependencies
+        if: "!startsWith(matrix.platform, 'win')"
         uses: nick-fields/retry@v4
         with:
-          timeout_minutes: 10
+          timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile
+
+      # Windows skips unconditional postinstall MSVC rebuilds and reuses the compact (~15MB) prepare-native-runtime cache.
+      - name: Install dependencies (Windows)
+        if: startsWith(matrix.platform, 'win')
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages (Windows)
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: startsWith(matrix.platform, 'win')
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
 
       # Build required out/mobile-web only when shared release JavaScript is not restored.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -1560,10 +1598,17 @@ jobs:
 
       - name: Gate runtime file-watcher process isolation
         if: runner.os == 'Linux'
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
         run: |
+          set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          node config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
 
       # Publish hidden main sourcemaps separately because app.asar drops maps; one platform suffices for platform-independent main bundle.
       - name: Bundle main-process source maps
@@ -1610,6 +1655,7 @@ jobs:
           command: ${{ matrix.release_command }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
 
       - name: Load packaged node-pty on the Linux floor
         if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
@@ -1651,7 +1697,8 @@ jobs:
           $requiredFiles = @(
             "$runtimeDir/conpty.node",
             "$runtimeDir/conpty/conpty.dll",
-            "$runtimeDir/conpty/OpenConsole.exe"
+            "$runtimeDir/conpty/OpenConsole.exe",
+            "$env:WIN_UNPACKED_DIR/resources/bin/orca-terminal-host.exe"
           )
           foreach ($file in $requiredFiles) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -1699,6 +1746,9 @@ jobs:
           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
           }
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
+          }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
           Write-Host "Staged $($list.Count) unsigned PE files for signing:"
@@ -1725,9 +1775,11 @@ jobs:
           path: |
             signing-stage/**
             inner-signing-list.txt
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
+      # include-hidden-files preserves dotfiles like resources/orcad-template/native-chat-visuals/.claude-plugin/plugin.json.
       - name: Upload Windows unpacked app for batched installer repack
         if: startsWith(matrix.platform, 'win') && github.run_attempt == 1 && steps.stage-inner.outcome == 'success'
         uses: actions/upload-artifact@v7
@@ -1736,6 +1788,7 @@ jobs:
           path: |
             ${{ matrix.win_unpacked_dir }}/**
             dist/${{ matrix.win_update_manifest }}
+          include-hidden-files: true
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
@@ -1785,34 +1838,74 @@ jobs:
         with:
           ref: ${{ needs.cut.outputs.release_sha }}
 
-      # GitHub reruns also resume jobs skipped behind a failed gate. Never
-      # recreate Windows signing requests on a rerun; reuse the assets from the
-      # original attempt and require a fresh dispatch if they are missing.
-      - name: Skip Windows signing on rerun
-        if: github.run_attempt != 1
+      # Distinguish three rerun states (STA-19731):
+      # 1. All 6 signed Windows assets already exist on the draft -> reuse them (run_signing=false).
+      # 2. A prior attempt already submitted signing artifacts -> refuse duplicate SignPath requests.
+      # 3. Signing was skipped on attempt 1 (e.g. a Linux matrix failure) -> run signing now using attempt 1's staged Windows artifacts.
+      - name: Decide whether Windows signing should run
+        id: rerun-gate
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          echo "Windows signing/repack steps are disabled on reruns (attempt $GITHUB_RUN_ATTEMPT)."
-          echo "Existing signed release assets must be reused; dispatch a fresh release only when a rebuild is required." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then
+            echo "run_signing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          required=(
+            orca-windows-setup.exe
+            orca-windows-setup.exe.blockmap
+            latest.yml
+            orca-windows-setup-arm64.exe
+            orca-windows-setup-arm64.exe.blockmap
+            latest-arm64.yml
+          )
+          release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.size > 0 and (.state == null or .state == \"uploaded\")) | .name")"
+          missing=()
+          for asset in "${required[@]}"; do
+            if ! grep -Fxq "$asset" <<<"$release_assets"; then
+              missing+=("$asset")
+            fi
+          done
+
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All 6 signed Windows assets are already uploaded on draft $TAG; reusing them on attempt $GITHUB_RUN_ATTEMPT."
+            echo "Windows signing skipped on rerun (attempt $GITHUB_RUN_ATTEMPT): all 6 signed Windows assets are already present on draft $TAG." >> "$GITHUB_STEP_SUMMARY"
+            echo "run_signing=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\")) | .name")"
+          if [ -n "$prior_signing" ]; then
+            echo "::error::Windows signing already submitted artifacts on a prior attempt ($prior_signing), but draft $TAG is still missing: ${missing[*]}. Dispatch a fresh release rather than rerunning to avoid duplicate SignPath requests."
+            exit 1
+          fi
+
+          echo "Windows signing did not run on attempt 1 (missing: ${missing[*]}). Running signing now on attempt $GITHUB_RUN_ATTEMPT."
+          echo "run_signing=true" >> "$GITHUB_OUTPUT"
 
       - name: Restore release scripts and composite actions from the workflow ref
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: bash
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: pnpm/setup@v2
         with:
           install: false
 
       - name: Setup Node.js
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -1823,13 +1916,13 @@ jobs:
             mobile/pnpm-lock.yaml
 
       - name: Resolve electron-builder download versions
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         id: eb-versions
         shell: bash
         run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
 
       - name: Cache electron-builder downloads
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: actions/cache@v5
         with:
           path: |
@@ -1840,7 +1933,7 @@ jobs:
             electron-builder-win-
 
       - name: Install dependencies for repack and verification
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
@@ -1848,52 +1941,174 @@ jobs:
           retry_wait_seconds: 15
           command: pnpm install --frozen-lockfile --ignore-scripts
 
+      # Why timeout + one retry: download-artifact only aborts after 30s of zero bytes, so a
+      # degraded blob connection can trickle for hours under the 6h job cap. Retries overwrite in place.
       - name: Download staged Windows x64 inner binaries
-        if: github.run_attempt == 1
+        id: download-inner-x64
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-x64
+          path: inner-in/x64
+
+      - name: Retry staged Windows x64 inner binaries download
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-inner-x64.outcome != 'success'
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-x64
           path: inner-in/x64
 
       - name: Download staged Windows ARM64 inner binaries
-        if: github.run_attempt == 1
+        id: download-inner-arm64
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 15
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-arm64
           path: inner-in/arm64
 
+      - name: Retry staged Windows ARM64 inner binaries download
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-inner-arm64.outcome != 'success'
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-arm64
+          path: inner-in/arm64
+
+      # Why before the SignPath upload: until orca-windows-inner-unsigned exists, a failed job is safely rerunnable.
+      # Why one dir per arch and attempt: a retry never reuses a partial extract, and a missing arch cannot pass.
+      - name: Download unpacked Windows x64 app
+        id: download-unpacked-x64-1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 45
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
+          path: unpacked-stage/x64-attempt-1
+
+      - name: Retry unpacked Windows x64 app download
+        id: download-unpacked-x64-2
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-unpacked-x64-1.outcome != 'success'
+        timeout-minutes: 45
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
+          path: unpacked-stage/x64-attempt-2
+
+      - name: Download unpacked Windows ARM64 app
+        id: download-unpacked-arm64-1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 45
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
+          path: unpacked-stage/arm64-attempt-1
+
+      - name: Retry unpacked Windows ARM64 app download
+        id: download-unpacked-arm64-2
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-unpacked-arm64-1.outcome != 'success'
+        timeout-minutes: 45
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
+          path: unpacked-stage/arm64-attempt-2
+
+      - name: Validate and stage unpacked Windows apps (x64 + ARM64)
+        id: stage-unpacked
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        shell: pwsh
+        env:
+          X64_OUTCOMES: ${{ steps.download-unpacked-x64-1.outcome }},${{ steps.download-unpacked-x64-2.outcome }}
+          ARM64_OUTCOMES: ${{ steps.download-unpacked-arm64-1.outcome }},${{ steps.download-unpacked-arm64-2.outcome }}
+        run: |
+          $targets = @(
+            @{ Arch = 'x64'; Unpacked = 'win-unpacked'; Manifest = 'latest.yml'; Outcomes = $env:X64_OUTCOMES -split ',' },
+            @{ Arch = 'arm64'; Unpacked = 'win-arm64-unpacked'; Manifest = 'latest-arm64.yml'; Outcomes = $env:ARM64_OUTCOMES -split ',' }
+          )
+          # Validate both arches before moving anything so repack only ever sees a complete pair.
+          foreach ($t in $targets) {
+            $attempt = [Array]::IndexOf($t.Outcomes, 'success') + 1
+            if ($attempt -lt 1) {
+              throw "No successful unpacked Windows $($t.Arch) download (attempt outcomes: $($t.Outcomes -join ', '))."
+            }
+            $t.Source = "unpacked-stage/$($t.Arch)-attempt-$attempt"
+            foreach ($expected in @("$($t.Unpacked)/Orca.exe", $t.Manifest)) {
+              if (-not (Test-Path -LiteralPath (Join-Path $t.Source $expected) -PathType Leaf)) {
+                throw "Unpacked Windows $($t.Arch) download attempt $attempt is missing $expected."
+              }
+            }
+          }
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          foreach ($t in $targets) {
+            foreach ($name in @($t.Unpacked, $t.Manifest)) {
+              $destination = Join-Path 'dist' $name
+              if (Test-Path -LiteralPath $destination) {
+                Remove-Item -LiteralPath $destination -Recurse -Force
+              }
+              Move-Item -LiteralPath (Join-Path $t.Source $name) -Destination $destination
+            }
+            Write-Host "Staged unpacked Windows $($t.Arch) app from $($t.Source)."
+          }
+          Remove-Item -LiteralPath 'unpacked-stage' -Recurse -Force
+
+      - name: Restore SignPath-signed Windows PE cache
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            signpath-signed-pe-v1-
+
       - name: Combine unsigned inner binaries for single SignPath approval
         id: stage-inner
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path 'combined-inner-stage' | Out-Null
-          foreach ($arch in @('x64', 'arm64')) {
-            $listPath = "inner-in/$arch/inner-signing-list.txt"
-            $stageDir = "inner-in/$arch/signing-stage"
-            if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) {
-              throw "Missing staged inner signing list for $arch at $listPath"
+          if (Test-Path -LiteralPath 'combined-inner-stage') {
+            Remove-Item -LiteralPath 'combined-inner-stage' -Recurse -Force
+          }
+          $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
+          New-Item -ItemType Directory -Force -Path $peCacheDir | Out-Null
+          $evicted = 0
+          foreach ($cachedFile in Get-ChildItem -LiteralPath $peCacheDir -File -ErrorAction SilentlyContinue) {
+            $sig = Get-AuthenticodeSignature -FilePath $cachedFile.FullName
+            if (
+              $null -eq $sig.SignerCertificate -or
+              $sig.Status -ne 'Valid' -or
+              $sig.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*' -or
+              $null -eq $sig.TimeStamperCertificate
+            ) {
+              Remove-Item -LiteralPath $cachedFile.FullName -Force
+              $evicted += 1
             }
-            if (-not (Test-Path -LiteralPath $stageDir -PathType Container)) {
-              throw "Missing staged inner binaries directory for $arch at $stageDir"
+          }
+          if ($evicted -gt 0) {
+            Write-Host "Evicted $evicted unverified or non-timestamped file(s) from signed PE cache."
+          }
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs combine inner-in combined-inner-stage inner-signing-manifest.json . $peCacheDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Combining unsigned inner binaries failed with exit code $LASTEXITCODE."
+          }
+          foreach ($required in @('inner-signing-manifest.json', 'combined-inner-stage/x64/Orca.exe', 'combined-inner-stage/arm64/Orca.exe', 'combined-inner-stage/x64/uninstaller/orca-uninstaller.exe', 'combined-inner-stage/arm64/uninstaller/orca-uninstaller.exe')) {
+            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+              throw "Expected combined inner signing output missing: $required"
             }
-            Copy-Item -LiteralPath $listPath -Destination "inner-signing-list-$arch.txt" -Force
-            $destDir = "combined-inner-stage/$arch"
-            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-            Copy-Item -Path "$stageDir/*" -Destination $destDir -Recurse -Force
-            if (-not (Test-Path -LiteralPath "$destDir/Orca.exe" -PathType Leaf)) {
-              throw "Missing $destDir/Orca.exe in combined inner stage."
-            }
-            if (-not (Test-Path -LiteralPath "$destDir/uninstaller/orca-uninstaller.exe" -PathType Leaf)) {
-              throw "Missing $destDir/uninstaller/orca-uninstaller.exe in combined inner stage."
-            }
-            $count = (Get-Content -LiteralPath "inner-signing-list-$arch.txt").Count
-            Write-Host "Combined $count staged inner PE files (+ uninstaller) for Windows $arch."
+          }
+          $stagedNodeCount = @(Get-ChildItem -Path 'combined-inner-stage' -Recurse -File -Filter '*.node').Count
+          if ($stagedNodeCount -lt 1) {
+            throw 'combined-inner-stage contains no .node files; SignPath windows-inner-binaries-zip requires at least 1 **/*.node match.'
           }
 
       - name: Upload combined unsigned inner binaries for SignPath
         id: upload-unsigned-inner
-        if: github.run_attempt == 1 && steps.stage-inner.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.stage-inner.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-inner-unsigned-${{ needs.cut.outputs.tag }}
@@ -1903,7 +2118,7 @@ jobs:
       # Unsigned packaging overlaps macOS; only successful macOS builds may consume signing quota.
       - name: Require macOS success before Windows signing
         id: mac-signing-gate
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: bash
         run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs wait
         env:
@@ -1919,19 +2134,19 @@ jobs:
 
       - name: Install SignPath PowerShell module
         id: install-signpath
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: ./.github/actions/install-signpath-module
 
       # Why: SignPath rejects an artifact GitHub has finalized but not listed yet (v1.4.267).
       - name: Wait for unsigned inner binaries to be listed
-        if: github.run_attempt == 1 && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
         uses: ./.github/actions/wait-for-run-artifact
         with:
           artifact-id: ${{ steps.upload-unsigned-inner.outputs.artifact-id }}
 
       - name: Submit inner binaries signing request (x64 + ARM64)
         id: submit-inner-signing
-        if: github.run_attempt == 1 && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1945,7 +2160,7 @@ jobs:
       - name: Notify Slack that inner-binary signing is waiting for approval
         id: notify-inner-signing
         continue-on-error: true
-        if: github.run_attempt == 1 && steps.submit-inner-signing.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-inner-signing.outcome == 'success'
         shell: pwsh
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -2008,7 +2223,7 @@ jobs:
       # Approval remains required even when the notification service is unavailable.
       - name: Download signed inner binaries from SignPath
         id: download-signed-inner
-        if: github.run_attempt == 1 && steps.submit-inner-signing.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-inner-signing.outcome == 'success'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -2025,25 +2240,10 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
-      # Why path: dist: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml.
-      - name: Download unpacked Windows x64 app
-        if: github.run_attempt == 1 && steps.download-signed-inner.outcome == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
-          path: dist
-
-      - name: Download unpacked Windows ARM64 app
-        if: github.run_attempt == 1 && steps.download-signed-inner.outcome == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
-          path: dist
-
       # Copy back staged paths, reseal orcad-template, restore signed uninstaller, swap cached elevate.exe, and rebuild both NSIS installers.
       - name: Restore signed inner binaries and rebuild NSIS installers (x64 + ARM64)
         id: rebuild-nsis-signed
-        if: github.run_attempt == 1 && steps.download-signed-inner.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.stage-unpacked.outcome == 'success' && steps.download-signed-inner.outcome == 'success'
         shell: pwsh
         env:
           SIGNING_POLICY: release-signing
@@ -2058,6 +2258,13 @@ jobs:
             }
           }
 
+          $innerManifest = Get-Content -LiteralPath 'inner-signing-manifest.json' -Raw | ConvertFrom-Json -AsHashtable
+          if ($null -eq $innerManifest -or $null -eq $innerManifest.entries) {
+            throw 'Missing or invalid inner-signing-manifest.json.'
+          }
+          $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
+          New-Item -ItemType Directory -Force -Path $peCacheDir | Out-Null
+
           $targets = @(
             @{ Arch = 'x64'; Unpacked = 'dist/win-unpacked'; Installer = 'orca-windows-setup.exe'; Arm64Env = ''; BuilderArgs = @() },
             @{ Arch = 'arm64'; Unpacked = 'dist/win-arm64-unpacked'; Installer = 'orca-windows-setup-arm64.exe'; Arm64Env = '1'; BuilderArgs = @('--arm64') }
@@ -2068,25 +2275,53 @@ jobs:
             Write-Host "=== Restoring signed inner binaries and rebuilding NSIS for Windows $arch ==="
             $root = Resolve-Path $t.Unpacked
             $listFile = "inner-signing-list-$arch.txt"
+            $archEntries = $innerManifest.entries[$arch]
+            if ($null -eq $archEntries) {
+              throw "Missing inner-signing-manifest.json entries for $arch."
+            }
             $failures = New-Object System.Collections.Generic.List[string]
 
             foreach ($relative in Get-Content $listFile) {
-              $candidates = @(
-                (Join-Path "signed-inner/$arch" $relative),
-                (Join-Path "signed-inner/combined-inner-stage/$arch" $relative)
-              ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-              if (@($candidates).Count -ne 1) {
-                $failures.Add("[$arch] missing or ambiguous signed artifact path: $relative")
+              $normalizedRel = $relative.Trim() -replace '\\', '/'
+              if ([string]::IsNullOrWhiteSpace($normalizedRel)) { continue }
+              $entry = $archEntries[$normalizedRel]
+              if ($null -eq $entry) {
+                $failures.Add("[$arch] missing inner-signing-manifest mapping for: $relative")
                 continue
               }
-              $signed = Get-Item -LiteralPath @($candidates)[0]
+              if ($entry.source -eq 'cache') {
+                $cachedPath = Join-Path $peCacheDir $entry.cacheFile
+                if (-not (Test-Path -LiteralPath $cachedPath -PathType Leaf)) {
+                  $failures.Add("[$arch] missing cached signed PE: $relative (cache: $($entry.cacheFile))")
+                  continue
+                }
+                $signed = Get-Item -LiteralPath $cachedPath
+              } else {
+                $stagedPath = $entry.stagedPath
+                if ([string]::IsNullOrWhiteSpace($stagedPath)) {
+                  $failures.Add("[$arch] missing stagedPath in manifest for: $relative")
+                  continue
+                }
+                $candidates = @(
+                  (Join-Path 'signed-inner' $stagedPath),
+                  (Join-Path 'signed-inner/combined-inner-stage' $stagedPath)
+                ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+                if (@($candidates).Count -ne 1) {
+                  $failures.Add("[$arch] missing or ambiguous signed artifact path: $relative (staged: $stagedPath)")
+                  continue
+                }
+                $signed = Get-Item -LiteralPath @($candidates)[0]
+              }
               $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
               if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*'))) {
                 $failures.Add("[$arch] returned without a valid SignPath signature: $relative")
                 continue
               }
+              if ($entry.source -eq 'signed' -and -not [string]::IsNullOrWhiteSpace($entry.cacheFile) -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*CN=SignPath Foundation*' -and $null -ne $signature.TimeStamperCertificate) {
+                Copy-Item -LiteralPath $signed.FullName -Destination (Join-Path $peCacheDir $entry.cacheFile) -Force
+              }
               Copy-Item -Path $signed.FullName -Destination (Join-Path $root $relative) -Force
-              Write-Host ("[{0}] {1,-14} {2}  <{3}>" -f $arch, $signature.Status, $relative, $signature.SignerCertificate.Subject)
+              Write-Host ("[{0}] {1,-14} ({2}) {3}  <{4}>" -f $arch, $signature.Status, $entry.source, $relative, $signature.SignerCertificate.Subject)
             }
             if ($failures.Count -gt 0) {
               $failures | ForEach-Object { Write-Host "::error::$_" }
@@ -2103,9 +2338,14 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Resealing orcad template for $arch failed with exit code $LASTEXITCODE" }
             }
 
+            $uEntry = $archEntries['uninstaller/orca-uninstaller.exe']
+            $uStagedPath = if ($null -ne $uEntry) { $uEntry.stagedPath } else { $null }
+            if ([string]::IsNullOrWhiteSpace($uStagedPath)) {
+              throw "Missing inner-signing-manifest mapping for $arch uninstaller/orca-uninstaller.exe."
+            }
             $uninstallerCandidates = @(
-              (Join-Path "signed-inner/$arch" 'uninstaller\orca-uninstaller.exe'),
-              (Join-Path "signed-inner/combined-inner-stage/$arch" 'uninstaller\orca-uninstaller.exe')
+              (Join-Path 'signed-inner' $uStagedPath),
+              (Join-Path 'signed-inner/combined-inner-stage' $uStagedPath)
             ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
             if (@($uninstallerCandidates).Count -ne 1) {
               throw "Missing or ambiguous $arch/uninstaller/orca-uninstaller.exe in the signed artifact; check the windows-inner-binaries-zip configuration."
@@ -2149,31 +2389,65 @@ jobs:
             if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
               throw "electron-builder --prepackaged did not produce $builtInstaller"
             }
-            Copy-Item -LiteralPath $builtInstaller -Destination "unsigned-installers/$($t.Installer)" -Force
+            # SignPath's github-actions-windows-installer config only signs files named orca-windows-setup.exe.
+            # Stage each arch in its own directory under that name; Authenticode signs PE bytes, not the filename.
+            $stageInstallerDir = "unsigned-installers/$arch"
+            New-Item -ItemType Directory -Force -Path $stageInstallerDir | Out-Null
+            Copy-Item -LiteralPath $builtInstaller -Destination "$stageInstallerDir/orca-windows-setup.exe" -Force
           }
 
-      - name: Upload combined unsigned Windows installers for SignPath
-        if: github.run_attempt == 1 && steps.rebuild-nsis-signed.outcome == 'success'
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs prune-cache inner-signing-manifest.json $peCacheDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Pruning signed PE cache failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Save SignPath-signed Windows PE cache
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
+      # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
+      # with one combined Slack notification (3 total approvals).
+      - name: Upload unsigned Windows x64 installer for SignPath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-unsigned-${{ needs.cut.outputs.tag }}
-          path: unsigned-installers/**
+          path: unsigned-installers/x64/orca-windows-setup.exe
           compression-level: 0
           if-no-files-found: error
 
-      - name: Wait for unsigned Windows installers to be listed
+      - name: Upload unsigned Windows ARM64 installer for SignPath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
+        id: upload-unsigned-windows-installer-arm64
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-unsigned-arm64-${{ needs.cut.outputs.tag }}
+          path: unsigned-installers/arm64/orca-windows-setup.exe
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Wait for unsigned Windows x64 installer to be listed
         id: wait-installer-listed
-        if: github.run_attempt == 1 && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
         uses: ./.github/actions/wait-for-run-artifact
         with:
           artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
 
-      # Why: SignPath Foundation production certificates require manual review,
-      # so the release job waits while the signing request is approved in UI.
-      - name: Submit Windows installer signing request (x64 + ARM64)
+      - name: Wait for unsigned Windows ARM64 installer to be listed
+        id: wait-installer-arm64-listed
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-windows-installer-arm64.outputs.artifact-id }}
+
+      - name: Submit Windows x64 installer signing request
         id: submit-signing-request
-        if: github.run_attempt == 1 && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -2184,14 +2458,29 @@ jobs:
           github-artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
           wait-for-completion: false
 
+      - name: Submit Windows ARM64 installer signing request
+        id: submit-signing-request-arm64
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: c37aa192-a27a-4377-9c90-5d6c95912dc0
+          project-slug: orca
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: github-actions-windows-installer
+          github-artifact-id: ${{ steps.upload-unsigned-windows-installer-arm64.outputs.artifact-id }}
+          wait-for-completion: false
+
       - name: Notify Slack that Windows signing is waiting for approval
-        if: github.run_attempt == 1 && steps.submit-signing-request.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           SIGNPATH_ORGANIZATION_ID: c37aa192-a27a-4377-9c90-5d6c95912dc0
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
           SIGNPATH_REQUEST_URL: ${{ steps.submit-signing-request.outputs.signing-request-web-url }}
+          SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
+          SIGNPATH_ARM64_REQUEST_URL: ${{ steps.submit-signing-request-arm64.outputs.signing-request-web-url }}
           TAG: ${{ needs.cut.outputs.tag }}
           SOURCE_REF: ${{ needs.cut.outputs.source_ref }}
           SOURCE_SHA: ${{ needs.cut.outputs.source_sha }}
@@ -2206,12 +2495,16 @@ jobs:
             throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
           }
 
-          $requestUrl = $env:SIGNPATH_REQUEST_URL
-          if ([string]::IsNullOrWhiteSpace($requestUrl)) {
-            $requestUrl = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          $x64Url = $env:SIGNPATH_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($x64Url)) {
+            $x64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          }
+          $arm64Url = $env:SIGNPATH_ARM64_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($arm64Url)) {
+            $arm64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_ARM64_REQUEST_ID"
           }
 
-          $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing request (2 of 2)' } else { 'signing request' }
+          $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing requests (x64 + ARM64)' } else { 'signing requests' }
           $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_REF)) { $env:SOURCE_REF } else { 'unknown' }
           $shortSha = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHORT_SHA)) {
             $env:SOURCE_SHORT_SHA
@@ -2230,7 +2523,7 @@ jobs:
           } else {
             'unknown'
           }
-          $message = "Orca Windows (x64 + ARM64) release ``$($env:TAG)`` $stage is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $message = "Orca Windows release ``$($env:TAG)`` $stage are ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$x64Url|Open x64 installer SignPath request> · <$arm64Url|Open ARM64 installer SignPath request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
           $payload = @{
             text = $message
             blocks = @(
@@ -2247,25 +2540,33 @@ jobs:
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Download signed Windows installers from SignPath
-        if: github.run_attempt == 1 && steps.submit-signing-request.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
+          SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
         run: |
-          Get-SignedArtifact `
-            -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
-            -ApiToken $env:SIGNPATH_API_TOKEN `
-            -SigningRequestId $env:SIGNPATH_REQUEST_ID `
-            -OutputArtifactPath signed-windows.zip `
-            -Force `
-            -WaitForCompletionTimeoutInSeconds 14400
+          foreach ($req in @(
+            @{ Arch = 'x64'; Id = $env:SIGNPATH_REQUEST_ID },
+            @{ Arch = 'arm64'; Id = $env:SIGNPATH_ARM64_REQUEST_ID }
+          )) {
+            $zipPath = "signed-windows-$($req.Arch).zip"
+            $outDir = "signed-windows/$($req.Arch)"
+            Get-SignedArtifact `
+              -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
+              -ApiToken $env:SIGNPATH_API_TOKEN `
+              -SigningRequestId $req.Id `
+              -OutputArtifactPath $zipPath `
+              -Force `
+              -WaitForCompletionTimeoutInSeconds 14400
 
-          New-Item -ItemType Directory -Path signed-windows -Force
-          Expand-Archive -Path signed-windows.zip -DestinationPath signed-windows -Force
+            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+            Expand-Archive -Path $zipPath -DestinationPath $outDir -Force
+          }
 
       - name: Stage and verify signed Windows release assets (x64 + ARM64)
-        if: github.run_attempt == 1 && steps.submit-signing-request.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         run: |
           $targets = @(
@@ -2274,9 +2575,9 @@ jobs:
           )
 
           foreach ($t in $targets) {
-            $signedInstaller = Get-ChildItem -Path signed-windows -Recurse -File -Filter $t.Installer | Select-Object -First 1
+            $signedInstaller = Get-ChildItem -Path "signed-windows/$($t.Arch)" -Recurse -File -Filter 'orca-windows-setup.exe' | Select-Object -First 1
             if ($null -eq $signedInstaller) {
-              throw "Signed Windows installer ($($t.Installer)) was not returned by SignPath."
+              throw "Signed Windows $($t.Arch) installer was not returned by SignPath."
             }
 
             $installerPath = "dist/$($t.Installer)"
@@ -2322,7 +2623,7 @@ jobs:
 
       # #7785 evidence extracts every staged exe/dll/node from both shipped installers; unsigned assets block publish.
       - name: Verify Windows inner binary signatures (x64 + ARM64)
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: pwsh
         env:
           ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED: 'true'
@@ -2445,7 +2746,7 @@ jobs:
           if ($anyPolicyFailure) { throw $anyPolicyFailure }
 
       - name: Notify Slack when Windows signing fails
-        if: failure() && github.run_attempt == 1 && steps.install-signpath.outcome != '' && steps.install-signpath.outcome != 'skipped'
+        if: failure() && steps.rerun-gate.outputs.run_signing == 'true' && steps.install-signpath.outcome != '' && steps.install-signpath.outcome != 'skipped'
         continue-on-error: true
         shell: pwsh
         env:
@@ -2478,7 +2779,7 @@ jobs:
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Upload Windows inner signing evidence
-        if: always() && github.run_attempt == 1
+        if: always() && steps.rerun-gate.outputs.run_signing == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-inner-signing-evidence-${{ needs.cut.outputs.tag }}
@@ -2491,7 +2792,7 @@ jobs:
           retention-days: 30
 
       - name: Publish signed Windows release artifacts (x64 + ARM64)
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
@@ -2502,7 +2803,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify release remains draft after artifact upload
-        if: github.run_attempt == 1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -2535,6 +2836,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2563,7 +2865,8 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read
@@ -2572,6 +2875,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2624,6 +2928,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
+import {
+  settleWorkerRestUnreported,
+  writeWorkerPresence
+} from '../worker-presence/worker-presence-store'
 import {
   deleteExpiredOrchestrationRows,
   EXPIRED_ROW_SWEEPS,
@@ -171,6 +176,66 @@ describe('settled Run retention', () => {
     expect(count('worker_presence WHERE dispatch_id = ?', live.dispatchId)).toBe(1)
   })
 
+  it('forgets a deleted Run and its Dispatches in the worker dock source index', () => {
+    const settled = createRunWithWorker('settled')
+    const live = createRunWithWorker('live')
+    settle(settled.run.id)
+    ageEveryTimestamp()
+    const sources = db!.workerDockSources
+    sources.rememberElsewhereDispatches([
+      { source: 'session_settled', dispatchId: settled.dispatchId },
+      { source: 'session_live', dispatchId: live.dispatchId }
+    ])
+
+    expect(deleteRetiredRun(db!, live.run.id, nobodyIsLive)).toBe(false)
+    expect(deleteRetiredRun(db!, settled.run.id, nobodyIsLive)).toBe(true)
+
+    const settledVersion = sources.version('session_settled')
+    const liveVersion = sources.version('session_live')
+    sources.changedDispatch(settled.dispatchId)
+    sources.changedDispatch(live.dispatchId)
+    expect(sources.version('session_settled')).toBe(settledVersion)
+    expect(sources.version('session_live')).toBeGreaterThan(liveVersion)
+  })
+
+  it('forgets deleted Dispatches even when retirement stops before the Run row is deleted', () => {
+    const { run, dispatchId } = createRunWithWorker('interrupted_dock')
+    for (let n = 0; n < 200; n++) {
+      db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: `m${n}` })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    const sources = db!.workerDockSources
+    sources.rememberElsewhereDispatches([{ source: 'session_interrupted', dispatchId }])
+
+    let paneLive = false
+    const steps = retireSettledRun(db!, run.id, {
+      ...nobodyIsLive,
+      isLivePane: (paneKey) => paneLive && paneKey === `tab_interrupted_dock:${PANE_LEAF}`
+    })
+    let step = steps.next()
+    while (!step.done && count('dispatch_contexts WHERE run_id = ?', run.id) > 0) {
+      step = steps.next()
+    }
+    paneLive = true
+    while (!step.done) {
+      step = steps.next()
+    }
+    expect(step.value).toBe(false)
+    expect(db!.getRun(run.id)).toBeDefined()
+
+    // Even if the Run row is remembered again before a later pass deletes it, the deleted Dispatch stays gone.
+    const reboundSession = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+    sources.rememberRun({ ...db!.getRun(run.id)!, coordinator_orca_session_id: reboundSession })
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+
+    const versionBefore = sources.version('session_interrupted')
+    const reboundVersionBefore = sources.version(reboundSession)
+    sources.changedDispatch(dispatchId)
+    expect(sources.version('session_interrupted')).toBe(versionBefore)
+    expect(sources.version(reboundSession)).toBe(reboundVersionBefore)
+  })
+
   it('deletes a large settled Run a bounded page at a time, its Run row last', () => {
     const { run } = createRunWithWorker('large')
     for (let n = 0; n < 1_000; n++) {
@@ -332,6 +397,31 @@ describe('settled Run retention', () => {
     expect(count('dispatch_contexts WHERE run_id = ?', run.id)).toBe(1)
     // The worker's report and its question.
     expect(count('messages WHERE run_id = ?', run.id)).toBe(2)
+  })
+
+  it('keeps a settled Run while a gone report is owed', () => {
+    const { run, dispatchId } = createRunWithWorker('owed')
+    settle(run.id)
+    ageEveryTimestamp()
+    const retiring = retireSettledRun(db!, run.id, nobodyIsLive)
+    let step = retiring.next()
+    expect(step.done).toBe(false)
+    writeWorkerPresence(db!, dispatchId, {
+      presence: 'gone',
+      generation: 2,
+      fence: 'exit:owed',
+      report: '{"from":"worker","reason":"exited","legacyStopKey":"gone"}',
+      reportedGeneration: null,
+      reportedMailCount: null
+    })
+    while (!step.done) {
+      step = retiring.next()
+    }
+
+    expect(step.value).toBe(false)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    settleWorkerRestUnreported(db!, dispatchId)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
   it('keeps a settled Run while its coordinator, a reader of its unread mail or its worker terminal is live', () => {
