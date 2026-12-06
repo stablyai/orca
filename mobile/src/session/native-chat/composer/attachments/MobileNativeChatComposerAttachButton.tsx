@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
 import {
   AtSign,
+  Film,
   Goal,
   Image,
   Package,
@@ -18,6 +19,7 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import type { MobilePickedFileSource } from '../../../../platform/media-picking/media-picker-contract'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   composerInputStylesSheet as inputStylesSheet
@@ -36,7 +38,7 @@ type AddSheet = {
   skillCount: number
 }
 
-/** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
+/** The composer's + button: the add-to-message sheet, or the photo library when photos are all it can add. */
 export function MobileNativeChatComposerAttachButton({
   onAttachImage,
   onAttachFiles,
@@ -48,11 +50,12 @@ export function MobileNativeChatComposerAttachButton({
   onGoal
 }: {
   onAttachImage: (() => void) | undefined
-  onAttachFiles: (() => void) | undefined
+  /** Files from the Files app or videos from the photo library, streamed to the host. */
+  onAttachFiles: ((from: MobilePickedFileSource) => void) | undefined
   structured: boolean
   isAttaching: boolean
   disabled: boolean
-  /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
+  /** A structured chat's workspace rows; without them the sheet offers photos, files and videos. */
   menu?: AddSheet
   plan?: MobileNativeChatPlanSwitch
   /** Enters goal mode; absent while it is on or where the chat has none. */
@@ -62,9 +65,10 @@ export function MobileNativeChatComposerAttachButton({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
-  // A terminal-backed chat has only photos to add, so its + opens the library at once.
   const sheet = structured ? menu : undefined
-  const open = sheet ? () => setAttachOpen(true) : onAttachImage
+  // With only photos to add, the + opens the library at once.
+  const opensSheet = sheet !== undefined || onAttachFiles !== undefined
+  const open = opensSheet ? () => setAttachOpen(true) : onAttachImage
   if (!open) {
     return null
   }
@@ -76,7 +80,7 @@ export function MobileNativeChatComposerAttachButton({
     <>
       <Pressable
         accessibilityLabel={
-          sheet
+          opensSheet
             ? t('chat.composer.addToMessage', 'Add to message')
             : t('chat.composer.attachImage', 'Attach image')
         }
@@ -91,7 +95,7 @@ export function MobileNativeChatComposerAttachButton({
           <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
         )}
       </Pressable>
-      {sheet ? (
+      {opensSheet ? (
         <AddToMessageSheet
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
@@ -117,9 +121,9 @@ function AddToMessageSheet({
 }: {
   visible: boolean
   onClose: () => void
-  sheet: AddSheet
+  sheet: AddSheet | undefined
   onPhotos: (() => void) | undefined
-  onFiles: (() => void) | undefined
+  onFiles: ((from: MobilePickedFileSource) => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
 }): React.JSX.Element {
@@ -170,32 +174,42 @@ function AddToMessageSheet({
               key="files"
               title={t('session.nativeChatAttachActions.files', 'Files')}
               leading={icon(Paperclip)}
-              onPress={closeThen(onFiles)}
+              onPress={closeThen(() => onFiles('files'))}
+            />
+          ) : null}
+          {onFiles ? (
+            <ListRow
+              key="videos"
+              title={t('session.nativeChatAttachActions.videos', 'Videos')}
+              leading={icon(Film)}
+              onPress={closeThen(() => onFiles('videos'))}
             />
           ) : null}
         </ListGroup>
       ) : null}
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
-        <ListRow
-          key="workspaceFile"
-          title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
-          leading={icon(AtSign)}
-          onPress={closeThen(sheet.openFileMenu)}
-        />
-        <ListRow
-          key="skills"
-          title={t('session.nativeChatAttachActions.skills', 'Skills')}
-          leading={icon(Package)}
-          {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
-          onPress={closeThen(() => sheet.openSlashMenu('skill'))}
-        />
-        <ListRow
-          key="commands"
-          title={t('session.nativeChatAttachActions.commands', 'Commands')}
-          leading={icon(Terminal)}
-          onPress={closeThen(() => sheet.openSlashMenu('command'))}
-        />
-      </ListGroup>
+      {sheet ? (
+        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+          <ListRow
+            key="workspaceFile"
+            title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
+            leading={icon(AtSign)}
+            onPress={closeThen(sheet.openFileMenu)}
+          />
+          <ListRow
+            key="skills"
+            title={t('session.nativeChatAttachActions.skills', 'Skills')}
+            leading={icon(Package)}
+            {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
+            onPress={closeThen(() => sheet.openSlashMenu('skill'))}
+          />
+          <ListRow
+            key="commands"
+            title={t('session.nativeChatAttachActions.commands', 'Commands')}
+            leading={icon(Terminal)}
+            onPress={closeThen(() => sheet.openSlashMenu('command'))}
+          />
+        </ListGroup>
+      ) : null}
       {plan || onGoal ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
           {plan ? (

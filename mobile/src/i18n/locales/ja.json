@@ -3603,7 +3603,8 @@
       "files": "ファイル",
       "photos": "写真",
       "skills": "スキル",
-      "workspaceFile": "ワークスペースファイル"
+      "workspaceFile": "ワークスペースファイル",
+      "videos": "ビデオ"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "ターミナルで続行"
@@ -4192,6 +4193,10 @@
       "actionsHint": "このタブの操作を表示します",
       "hint": "すべてのタブを表示",
       "needYou_other": "{{count}} 件が対応待ち"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "貼り付けたテキストが {{max}} MB を超えているため添付できません",
+      "terminalFileReference": "スマートフォンのファイル。このコンピュータに {{path}} として保存済み"
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",

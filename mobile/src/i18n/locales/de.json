@@ -3615,7 +3615,8 @@
       "files": "Dateien",
       "photos": "Fotos",
       "skills": "Skills",
-      "workspaceFile": "Datei im Arbeitsbereich"
+      "workspaceFile": "Datei im Arbeitsbereich",
+      "videos": "Videos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Im Terminal fortsetzen"
@@ -4208,6 +4209,10 @@
       "hint": "Zeigt alle Tabs",
       "needYou_one": "{{count}} braucht dich",
       "needYou_other": "{{count}} brauchen dich"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "Dieser eingefügte Text ist größer als {{max}} MB und kann nicht angehängt werden",
+      "terminalFileReference": "Datei von meinem Telefon, auf diesem Computer gespeichert als {{path}}"
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",

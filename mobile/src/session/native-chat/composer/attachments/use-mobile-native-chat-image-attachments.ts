@@ -10,7 +10,10 @@ import {
 import { useCallback, useMemo } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
-import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
+import type {
+  MobileImageSource,
+  MobilePickedFileSource
+} from '../../../../platform/media-picking/media-picker-contract'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -92,6 +95,8 @@ export type MobileNativeChatImageAttachments = {
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
+  /** A terminal-backed chat's Files and Videos: each streams to the host and its path joins the draft. */
+  readonly attachFiles?: (from: MobilePickedFileSource) => Promise<void>
   /** Ride any pending images along with `text`, then submit; clears the sent
    *  chips (and only those) once the send is accepted. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>

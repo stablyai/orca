@@ -19,6 +19,7 @@ import {
   AttachmentUploadStartParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
+import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { ownerActor } from '../../bots-items-owner-person'
@@ -58,6 +59,19 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
         const item = await resolveItem(runtime.botItems.store(), params.item)
         if (!runtime.bots.list().some((bot) => bot.id === item.ownerBotId)) {
           throw new Error('The bot that owns this item is gone')
+        }
+        const { store, callerKey } = await requireStore(ctx)
+        return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })
+      }
+      if ('terminal' in params) {
+        // A terminal-backed chat's file lands in the same store; the agent reads it by path.
+        const ptyId = ctx.runtime.resolveLeafForHandle(params.terminal)?.ptyId
+        if (!ptyId) {
+          throw new Error('This terminal is not on this host')
+        }
+        // The store is on this computer; an agent on an SSH or remote host could not read the path.
+        if (isRemoteExecutionHostPtyId(ptyId)) {
+          throw new Error('Files can’t be attached to a terminal on another machine yet')
         }
         const { store, callerKey } = await requireStore(ctx)
         return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })

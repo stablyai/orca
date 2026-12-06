@@ -3603,7 +3603,8 @@
       "files": "檔案",
       "photos": "照片",
       "skills": "技能",
-      "workspaceFile": "工作區檔案"
+      "workspaceFile": "工作區檔案",
+      "videos": "影片"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "在終端機中繼續"
@@ -4193,6 +4194,10 @@
       "actionsHint": "顯示此分頁的操作",
       "hint": "顯示所有分頁",
       "needYou_other": "{{count}} 個需要你"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "貼上的內容超過 {{max}} MB，無法附加",
+      "terminalFileReference": "來自我手機的檔案，已在這台電腦上儲存為 {{path}}"
     },
     "terminalChatContinuation": {
       "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
