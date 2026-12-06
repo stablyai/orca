@@ -99,7 +99,8 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
         {rows.map((providers) => (
           <div
             key={providers.length}
-            className="flex h-6 items-center gap-3.5 overflow-clip whitespace-nowrap border-t border-border px-3 text-xs"
+            data-orca-status-bar=""
+            className="flex h-6 items-center gap-3.5 overflow-clip whitespace-nowrap bg-background px-3.5 text-xs"
           >
             <UsageUnitLabel display="used" />
             {providers.map((p) => (

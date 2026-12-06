@@ -15,6 +15,9 @@ export const EMPTY_RELAY_ATTACH: ProviderRelayAttachResult = {
 export function fakeProviderRelayChannel(members: {
   attach: () => Promise<ProviderRelayAttachResult>
   ack?: (relayId: string, seq: number, keepFrom?: number) => Promise<unknown>
+  /** A same-host reattach after a dropped stream; `current` is what the child passes. */
+  reattach?: (current: () => boolean) => Promise<unknown>
+  detach?: (relayId: string) => Promise<unknown>
 }): { channel: ProviderRelayChannel; sink: () => ProviderRelaySink } {
   let bound: ProviderRelaySink | null = null
   const fake = {
@@ -24,6 +27,14 @@ export function fakeProviderRelayChannel(members: {
     },
     attach: members.attach,
     ack: members.ack ?? (async () => ({})),
+    reattach: (
+      _relayId: string,
+      _fromSeq: () => number,
+      _policy: unknown,
+      current: () => boolean
+    ) => (members.reattach ?? (async () => null))(current),
+    detach: members.detach ?? (async () => ({})),
+    isBound: () => false,
     scheduleAck: (run: () => void) => {
       const timer = setTimeout(run, 1_000)
       return () => clearTimeout(timer)

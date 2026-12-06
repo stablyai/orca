@@ -785,7 +785,6 @@
       "710343e374": "포맷터 명령"
     },
     "groupHooks": {
-      "title": "프로젝트 설정 > {{name}}",
       "example": "예시: 각 저장소에 워크트리 만들기 (이 컴퓨터에서만)",
       "useExample": "이 예시 사용",
       "description": "워크스페이스를 만들 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 이 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
@@ -1899,9 +1898,6 @@
           "0216895fb5": "브랜치를 삭제하지 못했습니다.",
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
-          "78e08cd877": "Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
-          "3b57982bf6": "\"{{value1}}\" 워크스페이스를 삭제한 후 Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
-          "81f13f48d2": "\"{{value1}}\" 워크트리를 삭제한 후 Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
           "runtimeScopeForbiddenDescription": "모바일 범위 페어링에서는 워크스페이스를 사용할 수 없습니다. 설정 → 원격 Orca 서버 → 이 Orca 서버 공유에서 브라우저 액세스 링크로 다시 연결하세요.",
           "createdWithoutParentNesting": "\"{{value0}}\" 아래에 중첩하지 않고 생성했습니다",
@@ -2074,7 +2070,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -6735,11 +6732,7 @@
           "a32bef9516": "스캔 중지",
           "2f8298f3c3": "스캔 중지",
           "8db50afe1a": "폴더에서 저장소 가져오기",
-          "fb33359f69": "이 저장소들을 그룹으로 묶을까요?",
-          "d75170194e": "이 프로젝트들이 함께 속한 경우(모노레포이거나 단순히 관련된 저장소 모음) 이 옵션을 선택하세요. Orca가 그룹으로 묶고 상위 폴더에서 작업할 수 있게 합니다.",
-          "39d51212cc": "그룹 이름",
           "aa0247680d": "별도로 가져오기",
-          "a0bc4d1f8e": "예, 그룹으로 가져오기",
           "24eda6c8b2": "스캔 중... {{value0}}",
           "6149d5203f": "선택된 저장소가 없습니다. 대신 상위 폴더를 열면 Git 기능 없이 편집기, 터미널, 검색을 사용할 수 있습니다.",
           "e52454b7f6": "폴더로 열기",
@@ -9567,7 +9560,6 @@
           "hostStateWorkspaceWindowClosed": "워크스페이스 창이 닫혔습니다.",
           "07deadaa00": "표시 이름",
           "41ccd99b57": "프로젝트 런타임",
-          "04eebebbea": "프로젝트 제거",
           "38df44846b": "기본 워크트리 기준 참조",
           "077dc18a4a": "전역 설정 사용",
           "5ff7788414": "워크트리 위치",
@@ -9726,7 +9718,6 @@
           "unusedLinkExpires": "사용하지 않은 링크는 {{time}}에 만료됩니다"
         },
         "Settings": {
-          "3bf149e873": "프로젝트 설정 > {{value0}}",
           "075341c763": "아직 구체화되고 있는 새로운 기능입니다. 한번 시도해 보세요.",
           "8b017f2506": "실험적",
           "499c1cd7f9": "문제 해결을 위한 낮은 수준의 호환성 설정입니다.",
@@ -10038,7 +10029,6 @@
           "30255b39dc": "작업 공급자"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "창 구분선의 두께입니다.",
           "db632cb50e": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
           "04cdf85dec": "터미널 커서의 불투명도입니다.",
           "2de6b5a699": "선택한 커서 모양의 깜박이는 변형을 사용합니다.",
@@ -10064,7 +10054,6 @@
           "4adb9364f4": "커서 모양",
           "4d8b35c479": "비활성 창 불투명도",
           "55c3f22e7c": "커서 불투명도",
-          "835aad4f9d": "구분선 두께",
           "e4cccb139e": "글꼴 합자",
           "0f6515bf50": "터미널 창",
           "d9c0df9673": "줄 높이",
@@ -10182,32 +10171,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "{{value0}} 테마 미리보기",
-          "2c248fcc27": "테마 미리보기",
-          "f8931d407d": "미리보기에 창 구분선 표시",
-          "50419052fe": "창 구분선"
+          "2c248fcc27": "테마 미리보기"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
           "d56af60e6f": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다.",
-          "cbe56a0f79": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
           "7add204bd5": "다크 모드에서 사용되는 터미널 테마를 선택하세요.",
           "target_aria": "터미널 테마 모드",
           "target_dark": "다크",
           "target_light": "라이트",
           "match_dark_mode": "다크 모드와 일치",
-          "match_dark_mode_description": "라이트 모드에서 다크 터미널 테마와 구분선 색상을 공유합니다.",
           "light_preview_description": "적용 중인 라이트 터미널 모양을 표시합니다.",
           "dark_preview_description": "적용 중인 다크 터미널 모양을 표시합니다.",
           "deleted_imported_theme": "\"{{value0}}\"을(를) 삭제했습니다",
           "undo": "실행 취소",
           "3ebb499929": "다크 모드 미리보기",
-          "43afde3df7": "라이트 디바이더 색상",
           "2a11e028ff": "라이트 모드 미리보기",
           "a39d64fe4a": "터미널 테마",
           "2318e07c68": "테마 모드",
-          "3a05b51211": "다크 디바이더 색상",
           "3d91303d0d": "라이트 테마",
-          "44a006ab99": "어두운 테마"
+          "44a006ab99": "어두운 테마",
+          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 마젠타색",
@@ -11955,15 +11938,12 @@
             "rows": "행",
             "f7d56b6281": "보관할 데스크톱 터미널 행입니다.",
             "411229c636": "라이트",
-            "781f49d942": "분할기",
-            "77d9f9cd55": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
             "7718d70356": "미리보기",
             "1dee533bd9": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다.",
             "da864e6cec": "라이트 모드",
             "f268092ee3": "라이트 모드는 자체 터미널 테마를 사용할 수 있습니다.",
             "match_dark_mode_title": "다크 모드와 일치",
             "f785374072": "다크",
-            "9c32726f47": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
             "13f6310dd3": "다크 모드에서 사용되는 터미널 테마를 선택하세요.",
             "f036794286": "활성",
             "846a7a1204": "창",
@@ -11971,8 +11951,6 @@
             "b5116e7b12": "따라가기",
             "f5d1e3d472": "포커스",
             "17cc3ea102": "터미널 창 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다. Ghostty의 focus-follows-mouse 설정과 같은 동작입니다. 선택 및 창 전환은 안전하게 유지됩니다.",
-            "f637a7dee9": "두께",
-            "e58d4040d0": "창 구분선의 두께입니다.",
             "6c4c85ba43": "디밍",
             "18dd5026c6": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
             "d4f7d1ce5c": "터미널 커서의 불투명도입니다.",
@@ -12092,13 +12070,10 @@
             "6e795fc619": "비활성 창 불투명도",
             "bf8746544c": "세션 관리",
             "1b00063795": "실행 중인 터미널을 닫기 전에 확인",
-            "9ae234eae2": "구분선 두께",
-            "88f3d1cec0": "다크 모드 구분선 색상",
             "e4d3288a81": "라이트 테마",
             "3fdccf0277": "수직 패딩",
             "651c993c32": "글꼴 패밀리",
-            "64f6b4fdf6": "마우스를 따라 포커스 이동",
-            "18a9f63aff": "라이트 모드 구분선 색상"
+            "64f6b4fdf6": "마우스를 따라 포커스 이동"
           },
           "windows": {
             "search": {
@@ -16284,7 +16259,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS 옵션 키",
           "6c51398942": "마우스",
-          "8ca01945f2": "구분선",
           "b3a99a2d29": "창",
           "86c0f1caa2": "패딩",
           "06a24f4f2d": "색상",
@@ -21073,7 +21047,15 @@
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
         "toggleDetails": "턴 세부 정보 전환",
-        "compacting": "컨텍스트 압축 중…"
+        "compacting": "컨텍스트 압축 중…",
+        "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+        "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+        "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+        "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "서버 혼잡 · 재시도 중"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",
@@ -22760,7 +22742,9 @@
           "multipleErrorsCount_one": "저장소 {{count}}개({{names}})를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
           "multipleErrorsCount_other": "저장소 {{count}}개({{names}})를 확인하지 못했습니다. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "readyCount_one": "워크스페이스 {{count}}개를 찾았습니다.",
-          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다."
+          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다.",
+          "pairedServerDisconnected": "페어링된 Orca 서버와의 연결이 끊어졌습니다.",
+          "pairedScanStreamClosed": "워크스페이스 정리 검사 스트림이 닫혔습니다"
         },
         "presentation": {
           "gitlabMergeRequestNumber": "MR #{{value0}}",
@@ -24418,6 +24402,38 @@
       "hoverReadFailed": "마우스를 올린 요소를 읽을 수 없습니다",
       "noHover": "마우스를 올린 요소 없음",
       "copyFailed": "복사하지 못함"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}}의 {{permission}} 요청을 Orca가 거부했습니다.",
+        "deniedFromThisPage": "이 페이지의 {{permission}} 요청을 Orca가 거부했습니다.",
+        "media": "카메라 또는 마이크 접근",
+        "pointerLock": "포인터 잠금",
+        "storageAccess": "이 페이지에 삽입된 상태에서 자체 쿠키 및 저장소 접근",
+        "topLevelStorageAccess": "삽입된 사이트를 대신한 쿠키 접근",
+        "geolocation": "위치 정보",
+        "notifications": "알림",
+        "clipboardRead": "클립보드 접근",
+        "idleDetection": "유휴 상태 감지 권한",
+        "displayCapture": "화면 캡처 권한",
+        "windowManagement": "화면 정보 및 다중 화면 창 배치",
+        "keyboardLock": "키보드 입력 캡처 권한",
+        "openExternal": "Orca 외부에서 링크 열기 권한",
+        "fileSystem": "파일 또는 폴더 접근",
+        "hid": "연결된 휴먼 인터페이스 장치(HID) 접근",
+        "usb": "USB 장치 접근",
+        "serial": "직렬 장치 접근",
+        "midi": "MIDI 장치 접근",
+        "midiSysex": "시스템 전용 MIDI 메시지 접근",
+        "mediaKeySystem": "보호된 미디어 재생 접근",
+        "speakerSelection": "오디오 출력 장치 선택 권한"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}}에서 기본 브라우저에 새 창을 열었습니다.",
+        "openedExternalFromSite": "한 사이트가 기본 브라우저에서 새 창을 열었습니다.",
+        "blockedFromOrigin": "{{origin}}에서 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다.",
+        "blockedFromSite": "한 사이트가 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다."
+      }
     }
   },
   "runtimeRpc": {
@@ -25398,6 +25414,8 @@
       "transcriptTooLarge": "{{label}} 대화가 너무 커서 세션 기록에 불러올 수 없습니다. {{label}}에서 직접 이어서 진행해 보세요.",
       "openCodeScannerUnavailable": "백그라운드 스캐너를 시작할 수 없어 OpenCode 기록을 건너뛰었습니다. 앱은 계속 응답합니다.",
       "openCodeScanIncomplete": "OpenCode 기록 스캔이 완료되지 않았습니다: {{detail}}",
+      "orcaJournalScannerUnavailable": "스캐너를 시작할 수 없어 Orca 채팅 기록을 건너뛰었습니다.",
+      "orcaJournalScanIncomplete": "Orca 채팅 기록 스캔이 완료되지 않았습니다: {{detail}}",
       "openCodeWslReaderPreparing": "WSL SQLite 리더를 준비하는 중입니다. 설정이 끝나면 Vault를 새로고침하세요.",
       "openCodeWslReaderNotPrepared": "WSL SQLite 리더가 준비되지 않았습니다. Vault를 새로고침하여 다시 시도하세요.",
       "openCodeDatabaseBusy": "{{label}}에서 현재 {{name}}에 쓰는 중이므로 기록을 건너뛰었습니다. 다음 새로고침 때 다시 읽습니다.",
@@ -26195,7 +26213,6 @@
       "reviews": "리뷰",
       "tasks": "이슈 및 작업",
       "openItem": "{{label}} 열기",
-      "open": "링크 열기",
       "unlinkItem": "{{label}} 연결 해제",
       "unlink": "워크스페이스에서 연결 해제",
       "details": "워크스페이스 세부 정보",
@@ -31653,7 +31670,10 @@
     "caughtUp": "모두 확인했습니다",
     "caughtUpDetail": "응답을 기다리는 에이전트, 확인이 필요한 봇 작업, 완료된 작업이 여기에 표시됩니다. 실행 중인 에이전트는 워크스페이스 카드에 표시됩니다.",
     "itemNeedsYou": "확인 필요",
+    "itemNoLongerNeedsYou": "더 이상 확인 필요 없음",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
-    "toDo": "할 일"
+    "toDo": "할 일",
+    "rowCount_one": "항목 {{count}}개",
+    "rowCount_other": "항목 {{count}}개"
   }
 }

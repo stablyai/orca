@@ -800,7 +800,6 @@
       "keywordShare": "分享"
     },
     "groupHooks": {
-      "title": "项目设置 > {{name}}",
       "example": "示例：在每个仓库中创建一个工作树（仅限此计算机）",
       "useExample": "使用此示例",
       "description": "创建工作区时在此文件夹中运行的脚本，所有工作区共享此文件夹。本地脚本保存在此计算机上；`orca.yaml` 脚本会与你的团队共享",
@@ -1916,9 +1915,6 @@
           "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
-          "78e08cd877": "Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
-          "3b57982bf6": "删除工作区“{{value1}}”后，Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
-          "81f13f48d2": "删除工作树“{{value1}}”后，Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
           "runtimeScopeForbiddenDescription": "移动端范围的配对无法使用工作区，请通过设置 → 远程 Orca 服务器 → 分享此 Orca 服务器中的浏览器访问链接重新连接",
           "createdWithoutParentNesting": "已创建，但未嵌套在“{{value0}}”下",
@@ -2076,7 +2072,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI 中国版"
+          "qoder_cn_label": "Qoder CLI 中国版",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -6680,11 +6677,7 @@
           "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
-          "fb33359f69": "将这些仓库分组吗？",
-          "d75170194e": "如果这些项目应放在一起(可以是 Monorepo，也可以只是一组相关仓库)，请选择此项，Orca 会将它们分组，并让你从父文件夹开始工作",
-          "39d51212cc": "组名称",
           "aa0247680d": "单独导入",
-          "a0bc4d1f8e": "是，作为组导入",
           "24eda6c8b2": "正在扫描... {{value0}}",
           "6149d5203f": "未选择任何仓库，改为打开父文件夹，即可在没有 Git 功能的情况下使用编辑器、终端和搜索",
           "e52454b7f6": "作为文件夹打开",
@@ -9492,7 +9485,6 @@
           "hostStateWorkspaceWindowClosed": "工作区窗口已关闭",
           "07deadaa00": "显示名称",
           "41ccd99b57": "项目运行时",
-          "04eebebbea": "移除项目",
           "38df44846b": "默认工作树基础",
           "077dc18a4a": "使用全局",
           "5ff7788414": "工作树位置",
@@ -9651,7 +9643,6 @@
           "unusedLinkExpires": "未使用的链接将于 {{time}} 过期"
         },
         "Settings": {
-          "3bf149e873": "项目设置 > {{value0}}",
           "075341c763": "仍在完善中的新功能，欢迎试用",
           "8b017f2506": "实验性",
           "499c1cd7f9": "排查问题用的底层兼容性设置",
@@ -9963,7 +9954,6 @@
           "30255b39dc": "任务提供者"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "窗格分隔线的厚度",
           "db632cb50e": "不透明度应用于当前不活动的窗格",
           "04cdf85dec": "终端光标的不透明度",
           "2de6b5a699": "使用所选光标形状的闪烁变体",
@@ -9988,7 +9978,6 @@
           "4adb9364f4": "Cursor 形状",
           "4d8b35c479": "非活动窗格不透明度",
           "55c3f22e7c": "Cursor 不透明度",
-          "835aad4f9d": "分隔线粗细",
           "e4cccb139e": "字体连字",
           "0f6515bf50": "终端面板",
           "d9c0df9673": "行高",
@@ -10107,32 +10096,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "预览 {{value0}} 主题",
-          "2c248fcc27": "预览主题",
-          "f8931d407d": "在预览中显示窗格分隔线",
-          "50419052fe": "窗格分隔线"
+          "2c248fcc27": "预览主题"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "控制浅色模式下窗格之间的分割分隔线",
           "d56af60e6f": "选择 Orca 处于浅色模式时使用的主题",
-          "cbe56a0f79": "控制深色模式下窗格之间的分割分隔线",
           "7add204bd5": "选择深色模式下使用的终端主题",
           "target_aria": "终端主题模式",
           "target_dark": "深色",
           "target_light": "浅色",
           "match_dark_mode": "匹配深色模式",
-          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
           "light_preview_description": "显示实际生效的浅色终端外观",
           "dark_preview_description": "显示实际生效的深色终端外观",
           "3ebb499929": "深色模式预览",
-          "43afde3df7": "浅色模式分隔线颜色",
           "2a11e028ff": "浅色模式预览",
           "a39d64fe4a": "终端主题",
           "2318e07c68": "主题模式",
-          "3a05b51211": "深色分隔线颜色",
           "3d91303d0d": "浅色主题",
           "44a006ab99": "深色主题",
           "deleted_imported_theme": "已删除“{{value0}}”",
-          "undo": "撤销"
+          "undo": "撤销",
+          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋红色",
@@ -11913,15 +11896,12 @@
             "rows": "行",
             "f7d56b6281": "保留的桌面终端行数",
             "411229c636": "浅色",
-            "781f49d942": "分隔线",
-            "77d9f9cd55": "控制浅色模式下窗格之间的分割分隔线",
             "7718d70356": "预览",
             "1dee533bd9": "选择 Orca 处于浅色模式时使用的主题",
             "da864e6cec": "浅色模式",
             "f268092ee3": "浅色模式可以使用自己的终端主题",
             "match_dark_mode_title": "匹配深色模式",
             "f785374072": "深色",
-            "9c32726f47": "控制深色模式下窗格之间的分割分隔线",
             "13f6310dd3": "选择深色模式下使用的终端主题",
             "f036794286": "活跃",
             "846a7a1204": "窗格",
@@ -11929,8 +11909,6 @@
             "b5116e7b12": "如下",
             "f5d1e3d472": "重点",
             "17cc3ea102": "悬停即可激活终端窗格，无需点击(同 Ghostty 焦点跟随鼠标)",
-            "f637a7dee9": "厚度",
-            "e58d4040d0": "窗格分隔线的厚度",
             "6c4c85ba43": "调光",
             "18dd5026c6": "不透明度应用于当前不活动的窗格",
             "d4f7d1ce5c": "终端光标的不透明度",
@@ -12048,13 +12026,10 @@
             "6e795fc619": "非活动窗格不透明度",
             "bf8746544c": "管理会话",
             "1b00063795": "关闭运行中的终端前询问",
-            "9ae234eae2": "分隔线粗细",
-            "88f3d1cec0": "深色分隔线颜色",
             "e4d3288a81": "浅色主题",
             "3fdccf0277": "垂直内边距",
             "651c993c32": "字体家族",
             "64f6b4fdf6": "焦点跟随鼠标",
-            "18a9f63aff": "浅色模式分隔线颜色",
             "kitty_import": "从 Kitty 导入",
             "kitty_import_description": "一次性从 kitty.conf 导入支持的设置"
           },
@@ -16256,7 +16231,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option 键",
           "6c51398942": "鼠标",
-          "8ca01945f2": "分隔线",
           "b3a99a2d29": "窗口",
           "86c0f1caa2": "内边距",
           "06a24f4f2d": "颜色",
@@ -20845,7 +20819,15 @@
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
         "toggleDetails": "切换回合详情",
-        "compacting": "正在压缩上下文…"
+        "compacting": "正在压缩上下文…",
+        "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",
+        "rateLimitedRetryingAttempts": "已达到速率限制 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "已达到速率限制 · 正在重试",
+        "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
+        "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "服务器繁忙 · 正在重试"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -22497,7 +22479,9 @@
           "gitListFailed": "Git 无法列出工作树",
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
-          "readyCount_other": "找到 {{count}} 个工作区"
+          "readyCount_other": "找到 {{count}} 个工作区",
+          "pairedServerDisconnected": "已配对的 Orca 服务器已断开连接",
+          "pairedScanStreamClosed": "工作区清理扫描流已关闭"
         },
         "presentation": {
           "gitlabMergeRequestNumber": "MR #{{value0}}",
@@ -24264,6 +24248,38 @@
     },
     "claimedDownload": {
       "saved": "已保存到 {{place}}"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} 请求{{permission}}，已被 Orca 拒绝。",
+        "deniedFromThisPage": "此页面请求{{permission}}，已被 Orca 拒绝。",
+        "media": "访问摄像头或麦克风",
+        "pointerLock": "指针锁定",
+        "storageAccess": "在嵌入此页面时访问其自身的 Cookie 和存储空间",
+        "topLevelStorageAccess": "代表嵌入的网站访问 Cookie",
+        "geolocation": "获取你的位置信息",
+        "notifications": "发送通知",
+        "clipboardRead": "访问你的剪贴板",
+        "idleDetection": "检测你处于空闲状态的权限",
+        "displayCapture": "捕获你的屏幕的权限",
+        "windowManagement": "屏幕信息和多屏窗口排列权限",
+        "keyboardLock": "捕获键盘输入的权限",
+        "openExternal": "在 Orca 外部打开链接的权限",
+        "fileSystem": "访问你的文件或文件夹",
+        "hid": "访问已连接的人机接口设备 (HID)",
+        "usb": "访问 USB 设备",
+        "serial": "访问串行设备",
+        "midi": "访问你的 MIDI 设备",
+        "midiSysex": "访问系统独占 MIDI 消息",
+        "mediaKeySystem": "访问受保护的媒体播放",
+        "speakerSelection": "选择音频输出设备的权限"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} 已在你的默认浏览器中打开新窗口。",
+        "openedExternalFromSite": "某个网站已在你的默认浏览器中打开新窗口。",
+        "blockedFromOrigin": "{{origin}} 尝试打开 Orca 在此不支持的弹窗。",
+        "blockedFromSite": "某个网站尝试打开 Orca 在此不支持的弹窗。"
+      }
     }
   },
   "runtimeRpc": {
@@ -25241,6 +25257,8 @@
       "transcriptTooLarge": "有一个 {{label}} 会话过大，无法在会话历史中加载。请尝试直接在 {{label}} 中恢复该会话",
       "openCodeScannerUnavailable": "由于无法启动后台扫描器，已跳过 OpenCode 历史记录；应用仍可正常响应",
       "openCodeScanIncomplete": "OpenCode 历史记录扫描未完成：{{detail}}",
+      "orcaJournalScannerUnavailable": "由于无法启动扫描器，已跳过 Orca 聊天记录",
+      "orcaJournalScanIncomplete": "Orca 聊天记录扫描未完成：{{detail}}",
       "openCodeWslReaderPreparing": "正在准备 WSL SQLite 读取器。设置完成后请刷新 Vault",
       "openCodeWslReaderNotPrepared": "WSL SQLite 读取器尚未准备就绪。请刷新 Vault 以重试",
       "openCodeDatabaseBusy": "{{label}} 正在写入 {{name}}，因此已跳过其历史记录。下次刷新时会重新读取",
@@ -26029,7 +26047,6 @@
       "reviews": "评审",
       "tasks": "议题与任务",
       "openItem": "打开 {{label}}",
-      "open": "打开链接",
       "unlinkItem": "取消关联 {{label}}",
       "unlink": "取消与工作区的关联",
       "details": "工作区详情",
@@ -31511,7 +31528,9 @@
     "caughtUp": "已全部处理",
     "caughtUpDetail": "等待你的代理、有待办任务的机器人以及已完成的工作会显示在这里。运行中的代理留在工作区卡片上。",
     "itemNeedsYou": "需要你",
+    "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
-    "toDo": "待办"
+    "toDo": "待办",
+    "rowCount_other": "{{count}} 项"
   }
 }

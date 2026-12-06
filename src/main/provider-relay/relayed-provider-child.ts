@@ -8,6 +8,7 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
+import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
@@ -44,6 +45,8 @@ export type RelayedProviderChildOptions = {
  */
 /** Emitted once the agent is the daemon's: this app no longer owns its process. */
 export const RELAYED_CHILD_HANDED_OFF = 'handedOff'
+/** Emitted once this child's detach hand-off finishes settling with the daemon (succeeded, failed, or stream closed). */
+export const RELAYED_CHILD_DAEMON_DETACHED = 'daemonDetached'
 
 export class RelayedProviderChild extends EventEmitter implements ProviderChild {
   readonly pid: number
@@ -160,29 +163,26 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       }
     })
     const epoch = this.transportEpoch
-    const invalidated = () =>
-      this.handedOff ||
-      (epoch !== this.transportEpoch && !(this.state === 'exited' && !this.outcomeLost))
+    const assertValid = () => {
+      const exited = this.state === 'exited' && !this.outcomeLost
+      if (this.handedOff || (epoch !== this.transportEpoch && !exited)) {
+        throw new Error('Relay attachment ended')
+      }
+    }
     try {
       const { channel } = this.options
       const kept = this.output.kept.wanted(this.output.holding)
       const result = await channel.attach(this.relayId, fromSeq, this.options.policy(), kept)
-      if (invalidated()) {
-        throw new Error('Relay attachment ended')
-      }
+      assertValid()
       await this.output.awaitPreamble(result, PREAMBLE_WAIT_MS, kept)
-      if (invalidated()) {
-        throw new Error('Relay attachment ended')
-      }
+      assertValid()
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
       this.attachResult = result
       const { continuation } = this.options
       if (continuation) {
         this.output.continueWith(attachContinuation(continuation, this.relayId, fromSeq, result))
       }
-      if (this.state === 'attaching') {
-        this.state = 'attached'
-      }
+      this.state = this.state === 'attaching' ? 'attached' : this.state
       this.readiness.resolve()
       return result
     } catch (error) {
@@ -268,16 +268,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.output.beginHandOff()
     await this.settle(true, waitMs)
-    const current = epoch === this.transportEpoch
-    this.state = 'detached'
-    this.unbindRelay()
-    this.emit(RELAYED_CHILD_HANDED_OFF)
-    if (current) {
-      await this.options.channel.detach(
-        this.relayId,
-        typeof policy === 'function' ? policy() : policy
-      )
-    }
+    await this.handOff(epoch === this.transportEpoch, policy)
+  }
+
+  private async handOff(current: boolean, policy: RelayedDetachPolicy): Promise<void> {
+    this.markHandedOff()
+    await sendRelayedProviderDetach(current, this.options, policy, () =>
+      this.emit(RELAYED_CHILD_DAEMON_DETACHED)
+    )
   }
 
   /** The daemon detached us when the stream dropped; the same daemon resumes from our cursor. */
@@ -289,27 +287,27 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       return
     }
     if (this.options.quitting?.()) {
-      this.state = 'detached'
-      this.unbindRelay()
-      this.emit(RELAYED_CHILD_HANDED_OFF)
-      return
+      return this.markHandedOff(true)
     }
     this.state = 'reattaching'
     const epoch = this.transportEpoch
     const current = () =>
       this.transportEpoch === epoch && this.state === 'reattaching' && !this.handingOff
-    const resume = () => this.output.restartAt()
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
+      // Each retry dispatch rechecks quit and hand-off too: a quit mid-retry hands the agent off.
       const attached = await this.options.channel.reattach(
         this.relayId,
-        resume,
+        () => this.output.restartAt(),
         this.options.policy,
-        current
+        () => current() && !this.options.quitting?.()
       )
       if (!attached || !current()) {
-        return
+        // A quit mid-retry: a timed-out attempt may have installed an attach, so detach it first.
+        return current() && this.options.quitting?.()
+          ? await this.handOff(true, this.options.policy)
+          : undefined
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()
@@ -322,6 +320,13 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     } finally {
       done.resolve()
     }
+  }
+
+  private markHandedOff(settled = false): void {
+    this.state = 'detached'
+    this.unbindRelay()
+    this.emit(RELAYED_CHILD_HANDED_OFF)
+    void (settled && this.emit(RELAYED_CHILD_DAEMON_DETACHED))
   }
 
   private readonly unbindRelay = (): void => {

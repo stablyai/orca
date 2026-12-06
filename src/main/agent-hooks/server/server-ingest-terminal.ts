@@ -62,6 +62,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     removesProgramStatusRow?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
+    /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
+    lapsesProgramStatusChildHold?: true
   }): void {
     const physicalPaneKey = event.paneKey.trim()
     let paneKey = this.resolvePaneKeyAlias(physicalPaneKey)
@@ -189,7 +191,13 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const helpersIdleAt = this.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt
     const yieldEndsAt =
       event.fromProgramStatus === true
-        ? programStatusHookYieldEndsAt(previous, payload, workingSince, helpersIdleAt)
+        ? programStatusHookYieldEndsAt(
+            previous,
+            payload,
+            workingSince,
+            helpersIdleAt,
+            event.lapsesProgramStatusChildHold
+          )
         : undefined
     const hookOwnsAgent = yieldEndsAt !== undefined && now < yieldEndsAt
     if (event.fromProgramStatus === true) {

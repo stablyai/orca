@@ -21,6 +21,7 @@ import {
   takeDaemonAdoptionLeaseRelease
 } from '../../launch/daemon-endpoint-adoption'
 import { createLegacyDaemonAdapters } from '../routing/daemon-legacy-adapters'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   discoverNewerProtocolHolds,
   isHoldingForNewerProtocolDaemon
@@ -138,9 +139,13 @@ export async function initDaemonPtyProvider(
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
 
-    // Adopt older daemons; newer protocols only hold their tabs.
+    // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
     const [discoveredLegacyAdapters] = await Promise.all([
-      createLegacyDaemonAdapters(runtimeDir),
+      createLegacyDaemonAdapters(runtimeDir, undefined, {
+        socketPath: info.socketPath,
+        tokenPath: info.tokenPath,
+        protocolVersion: PROTOCOL_VERSION
+      }),
       discoverNewerProtocolHolds(runtimeDir)
     ])
     legacyAdapters = discoveredLegacyAdapters
