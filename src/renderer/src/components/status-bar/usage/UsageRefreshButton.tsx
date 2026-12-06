@@ -14,14 +14,13 @@ import { canRefreshProviderUsage } from './usage-row-actions'
 type ProviderId = ProviderRateLimits['provider']
 
 export function stopRowKeyDown(enabled: boolean): React.KeyboardEventHandler | undefined {
-  if (!enabled) {
-    return undefined
-  }
-  return (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.stopPropagation()
-    }
-  }
+  return enabled
+    ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.stopPropagation()
+        }
+      }
+    : undefined
 }
 
 export function RowActionGuard({
@@ -32,27 +31,28 @@ export function RowActionGuard({
   onClick,
   ...props
 }: React.ComponentProps<'span'> & { enabled: boolean }): React.JSX.Element {
+  const stop = (event: React.SyntheticEvent, prevent = false): void => {
+    if (enabled) {
+      if (prevent) {
+        event.preventDefault()
+      }
+      event.stopPropagation()
+    }
+  }
   return (
     <span
       {...props}
       className="inline-flex shrink-0"
       onPointerDown={(event) => {
-        if (enabled) {
-          event.stopPropagation()
-        }
+        stop(event)
         onPointerDown?.(event)
       }}
       onPointerUp={(event) => {
-        if (enabled) {
-          event.stopPropagation()
-        }
+        stop(event)
         onPointerUp?.(event)
       }}
       onClick={(event) => {
-        if (enabled) {
-          event.preventDefault()
-          event.stopPropagation()
-        }
+        stop(event, true)
         onClick?.(event)
       }}
     >
@@ -95,24 +95,23 @@ export function useProviderUsageRefresh({
       return
     }
     setRefreshingProviders((current) => new Set(current).add(provider))
+    const run = refreshRemote
+      ? () =>
+          refreshRemote(
+            provider === 'claude' || provider === 'codex' ? [provider] : undefined,
+            provider
+          )
+      : () => refreshLocal(provider)
     await runWithFinally(
       () =>
-        Promise.resolve(
-          refreshRemote
-            ? refreshRemote(
-                provider === 'claude' || provider === 'codex' ? [provider] : undefined,
-                provider
-              )
-            : refreshLocal(provider)
-        ).catch((error) => {
+        Promise.resolve(run()).catch((error) => {
           console.error(`Failed to refresh ${provider} usage:`, error)
         }),
       () => {
         if (mountedRef.current) {
           setRefreshingProviders((current) => {
             const next = new Set(current)
-            next.delete(provider)
-            return next.size === current.size ? current : next
+            return next.delete(provider) ? next : current
           })
         }
       }

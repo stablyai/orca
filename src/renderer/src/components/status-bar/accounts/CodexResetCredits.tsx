@@ -76,10 +76,9 @@ export function CodexResetActionButton({
   ) : (
     button
   )
-  if (isRedeemingReset) {
-    return <>{trigger}</>
-  }
-  return (
+  return isRedeemingReset ? (
+    <>{trigger}</>
+  ) : (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
