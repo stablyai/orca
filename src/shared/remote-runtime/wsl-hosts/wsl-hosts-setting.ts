@@ -7,12 +7,7 @@ export type WslHostsSetting = {
   experimentalWslHostsDefaultedOn?: boolean
 }
 
-/**
- * Windows-drive Git repos of WSL-runtime projects that predate the rollout, recorded once at load
- * (unset means not yet recorded). The Git router leaves them alone, so they keep the pre-rollout
- * split — worktree commands in WSL, the rest on Windows — until the user picks a route on the Git row.
- * Repo ids, since loading can re-key a project.
- */
+/** Pre-rollout WSL-drive repos kept on stable's Git split (wsl-drive-legacy-git-projects.ts). */
 export type WslDriveLegacyGitSetting = {
   wslDriveLegacyGitRepoIds?: string[]
 }
@@ -23,18 +18,6 @@ export function isWslDriveLegacyGitRepo(
 ): boolean {
   const ids = settings?.wslDriveLegacyGitRepoIds
   return Array.isArray(ids) && ids.includes(repoId)
-}
-
-/** Fresh profiles start past both one-shot rollouts, so nothing in them is read as pre-rollout. */
-export function freshProfileWslSettings(): Required<WslDriveLegacyGitSetting> & {
-  localWindowsRuntimeDefault: { kind: 'windows-host' }
-  experimentalWslHostsDefaultedOn: true
-} {
-  return {
-    localWindowsRuntimeDefault: { kind: 'windows-host' },
-    experimentalWslHostsDefaultedOn: true,
-    wslDriveLegacyGitRepoIds: []
-  }
 }
 
 /** Whether the user's WSL hosts setting is on; only an explicit false turns it off. */
