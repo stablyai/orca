@@ -120,10 +120,13 @@ export function collectActiveDashboardWorkspaces(
       if (worktree.isArchived) {
         continue
       }
+      // Same-ID repo twins share this bucket; the first entry reads a workspace so its card lists once.
+      if (seenWorkspaceIds.has(worktree.id)) {
+        continue
+      }
+      const hostId = includeMapMetadata ? getWorktreeExecutionHostId(worktree, repo) : undefined
       seenWorkspaceIds.add(worktree.id)
-      const workspaceHostLabel = includeMapMetadata
-        ? resolveHostLabel(getWorktreeExecutionHostId(worktree, repo))
-        : undefined
+      const workspaceHostLabel = hostId ? resolveHostLabel(hostId) : undefined
       workspaces.push({
         projectId: repo.id,
         projectName: repo.displayName,
