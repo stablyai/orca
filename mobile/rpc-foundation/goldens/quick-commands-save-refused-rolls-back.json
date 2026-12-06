@@ -4,9 +4,9 @@
   "family": "settings.quick-commands",
   "namedDeltas": [],
   "values": {
-    "293828e985f4": {
+    "359dd20b41ad": {
       "name": "settings.getTerminalQuickCommands#1",
-      "ordinal": 1,
+      "ordinal": 2,
       "args": [
         {
           "name": "method",
@@ -15,13 +15,13 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "absent"
+            "$rpc": "undefined"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -30,7 +30,7 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-1",
+          "id": "frame-2",
           "ok": true,
           "result": {
             "terminalQuickCommands": []
@@ -38,14 +38,27 @@
         }
       }
     },
-    "3a752c2955e2": {
+    "622348509a90": {
       "name": "settings.getTerminalQuickCommands#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"settings.getTerminalQuickCommands\"}"
-    },
-    "4864c34d28ba": {
-      "name": "settings.updateTerminalQuickCommands#1",
       "ordinal": 3,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"settings.getTerminalQuickCommands\"}"
+    },
+    "7ed3d39f0607": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": false
+    },
+    "84f50b30247b": {
+      "commands": [],
+      "error": "Settings are locked",
+      "loading": false,
+      "persisted": [false],
+      "ready": true
+    },
+    "9fcd6946ea3a": {
+      "name": "settings.updateTerminalQuickCommands#1",
+      "ordinal": 4,
       "args": [
         {
           "name": "method",
@@ -81,28 +94,26 @@
             "code": "settings_locked",
             "message": "Settings are locked"
           },
-          "id": "frame-2",
+          "id": "frame-3",
           "ok": false
         }
       }
     },
-    "6ab1d0c3a5d5": {
+    "b73d0a521825": {
       "name": "settings.updateTerminalQuickCommands#1",
-      "ordinal": 4,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"settings.updateTerminalQuickCommands\",\"params\":{\"mutation\":{\"type\":\"upsert\",\"command\":{\"id\":\"qc-1\",\"label\":\"build\",\"command\":\"pnpm build\",\"appendEnter\":true}}}}"
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"settings.updateTerminalQuickCommands\",\"params\":{\"mutation\":{\"type\":\"upsert\",\"command\":{\"id\":\"qc-1\",\"label\":\"build\",\"command\":\"pnpm build\",\"appendEnter\":true}}}}"
     },
-    "7ed3d39f0607": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": false
-    },
-    "84f50b30247b": {
-      "commands": [],
-      "error": "Settings are locked",
-      "loading": false,
-      "persisted": [false],
-      "ready": true
+    "e1883df1f8f5": {
+      "name": "streams-registered-at-teardown",
+      "ordinal": 6,
+      "value": [
+        {
+          "cancelled": true,
+          "method": "runtime.clientEvents.subscribe",
+          "payload": "runtime.clientEvents.subscribe#1"
+        }
+      ]
     },
     "eb79a9b3682a": {
       "status": "fulfilled",
@@ -111,6 +122,11 @@
       "value": {
         "$rpc": "undefined"
       }
+    },
+    "eef1ee3c2773": {
+      "name": "runtime.clientEvents.subscribe#1",
+      "ordinal": 1,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"runtime.clientEvents.subscribe\",\"params\":null}"
     }
   },
   "recording": {
@@ -119,14 +135,27 @@
       {
         "id": "rolled-back",
         "observation": {
-          "sender": ["293828e985f4", "4864c34d28ba"],
-          "payloads": ["3a752c2955e2", "6ab1d0c3a5d5"],
+          "sender": ["359dd20b41ad", "9fcd6946ea3a"],
+          "payloads": ["eef1ee3c2773", "622348509a90", "b73d0a521825"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "persist": "7ed3d39f0607"
           },
           "state": "84f50b30247b",
           "effects": []
+        }
+      },
+      {
+        "id": "cleanup",
+        "observation": {
+          "sender": ["359dd20b41ad", "9fcd6946ea3a"],
+          "payloads": ["eef1ee3c2773", "622348509a90", "b73d0a521825"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "persist": "7ed3d39f0607"
+          },
+          "state": "84f50b30247b",
+          "effects": ["e1883df1f8f5"]
         }
       }
     ]
