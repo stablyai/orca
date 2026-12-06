@@ -23871,6 +23871,7 @@
       "markdownOpenFailed": "Markdown 파일을 열지 못했습니다.",
       "fileDuplicateFailed": "'{{name}}'을(를) 복제하지 못했습니다.",
       "fileCreateFailed": "'{{name}}'을(를) 만들지 못했습니다.",
+      "undoCreateKeptContent": "만든 후에 내용이 추가되어 실행을 취소해도 '{{name}}' 항목은 삭제되지 않았습니다.",
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
