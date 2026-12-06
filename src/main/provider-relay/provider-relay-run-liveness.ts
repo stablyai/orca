@@ -15,6 +15,7 @@ import {
   forgetListedProviderRelayChat,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
+  keptProviderRelayUnread,
   lookupProviderRelayInstance,
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict,
@@ -53,6 +54,16 @@ export type ProviderRelayRunRecord = {
 
 const DEFAULT_WAIT_MS = 3_000
 const CONNECT_WAIT_MS = 1_000
+
+/** A cheap absence check; token/start-time identity stays with the full exit proof. */
+function agentPidAbsent(identity: Pick<AgentSessionProcessIdentity, 'pid'>): boolean {
+  try {
+    process.kill(identity.pid, 0)
+    return false
+  } catch (error) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
+  }
+}
 
 /**
  * Whether the chat's last run may still be running, decided only by where it ran: a run in this
@@ -152,6 +163,22 @@ async function decide(
           fenceOlderProviderRelayRunPlacements(record.sessionId, ask)
           forgetListedProviderRelayChat(record.sessionId)
         }
+      }
+      // A daemon can still list a relay after its agent died. A proven-absent agent PID outranks
+      // that kept entry when no output or close tree would be lost.
+      if (
+        ask !== null &&
+        info.exit === null &&
+        info.treeCloseUnproven !== true &&
+        info.pendingCount === 0 &&
+        !keptProviderRelayUnread(info) &&
+        info.pid !== null &&
+        info.pid === placement.agent.pid &&
+        agentPidAbsent(placement.agent)
+      ) {
+        settleProviderRelay(placement.daemon.instance, placement.relayId)
+        forget()
+        return 'gone'
       }
       return 'kept'
     }
