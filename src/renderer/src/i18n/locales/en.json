@@ -16078,6 +16078,11 @@
             "clearSelection": "Clear selection"
           },
           "ChecksPanel": {
+            "prDescription": "Description",
+            "prDescriptionShowMore": "Show more",
+            "prDescriptionShowLess": "Show less",
+            "prDescriptionLoading": "Loading description…",
+            "prDescriptionLoadFailed": "Could not load description.",
             "2ef90c9819": "Started an AI agent for the broken checks.",
             "a0181a8d76": "Started an AI agent for the conflicts.",
             "058039787c": "Cancel",
