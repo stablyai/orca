@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
 import { getUsageBarState, getWindowResetLabel } from '../../accounts/usage/usage-selectors'
 import type { ProviderRateLimits, RateLimitWindow } from '../../accounts/accounts-snapshot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { HOME_EASE_OUT } from './home-tabs'
-import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 
 export function MobileHomeUsageMeter(props: {
   label: string
@@ -20,7 +20,7 @@ export function MobileHomeUsageMeter(props: {
   now: number
   reducedMotion: boolean
 }) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
+  // The fill's colour is the usage bar's own scale (accounts), read from the domain palette.
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bar = getUsageBarState(props.limits, props.usageWindow, props.fetching)
@@ -40,30 +40,36 @@ export function MobileHomeUsageMeter(props: {
 
   return (
     <View
-      style={props.wide ? styles.meterStacked : styles.meter}
+      className={props.wide ? 'mt-1.5 gap-1' : 'mt-1.5 flex-row items-start gap-2.5'}
       accessible
       accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
     >
-      <Text style={props.wide ? styles.meterLabelWide : styles.meterLabel} numberOfLines={1}>
+      {/* A minimum, not a fixed width: translated window names ("5小时", "7 дн.") must not truncate. */}
+      <Text
+        variant="footnote"
+        tone="muted"
+        numberOfLines={1}
+        className={props.wide ? undefined : 'min-w-8'}
+      >
         {props.label}
       </Text>
-      <View style={props.wide ? styles.meterBody : styles.meterBodyBeside}>
-        <View style={styles.meterTrackRow}>
-          <View style={styles.track}>
-            <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
+      <View className={props.wide ? 'gap-0.5' : 'min-w-0 flex-1 gap-0.5'}>
+        <View className="flex-row items-center gap-2.5">
+          <View className="h-1 flex-1 flex-row overflow-hidden rounded-full bg-fill">
+            <Animated.View style={[{ backgroundColor: color }, fillStyle]} />
           </View>
           {bar.loading ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.textSecondary}
-              style={styles.meterValue}
-            />
+            <View className="min-w-10 items-end">
+              <Spinner />
+            </View>
           ) : (
-            <Text style={styles.meterValue}>{value}</Text>
+            <Text variant="footnote" className="min-w-10 text-right tabular-nums">
+              {value}
+            </Text>
           )}
         </View>
         {reset ? (
-          <Text style={styles.reset} numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {reset}
           </Text>
         ) : null}

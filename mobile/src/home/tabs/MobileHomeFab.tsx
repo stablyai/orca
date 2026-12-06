@@ -1,15 +1,12 @@
 import { Plus } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { HOME_EASE_OUT } from './home-tabs'
-
-const SIZE = 56
 
 /**
  * The tab's one creating action, floating bottom-right above the tab bar.
@@ -21,8 +18,7 @@ export function MobileHomeFab(props: {
   bottom: number
   onPress: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const reducedMotion = useReduceMotion()
   const shown = useSharedValue(props.visible ? 1 : 0)
   const [pressed, setPressed] = useState(false)
@@ -45,7 +41,8 @@ export function MobileHomeFab(props: {
 
   return (
     <View
-      style={[styles.anchor, { bottom: props.bottom }]}
+      className="absolute right-4"
+      style={{ bottom: props.bottom }}
       pointerEvents={props.visible ? 'box-none' : 'none'}
     >
       <Animated.View style={style}>
@@ -59,35 +56,15 @@ export function MobileHomeFab(props: {
           onPress={props.onPress}
           hitSlop={6}
         >
-          <Animated.View
-            style={[
-              styles.button,
-              pressFeedbackStyle('surface', pressed, {
-                fill: colors.translucentFill,
-                reduceMotion: reducedMotion
-              })
-            ]}
+          {/* Paper says nothing on a floating button: the primary fill, a 24 icon, menu elevation. */}
+          <MotionSurface
+            className="size-14 items-center justify-center rounded-full bg-primary shadow-menu"
+            style={pressScaleStyle(pressed, reducedMotion)}
           >
-            <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
-          </Animated.View>
+            <Icon icon={Plus} size={24} color={colors.primaryForeground} />
+          </MotionSurface>
         </Pressable>
       </Animated.View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  anchor: {
-    position: 'absolute',
-    right: 18
-  },
-  button: {
-    width: SIZE,
-    height: SIZE,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // The page's + and every list's floating create share this fill.
-    backgroundColor: colors.createActionFill
-  }
-}))

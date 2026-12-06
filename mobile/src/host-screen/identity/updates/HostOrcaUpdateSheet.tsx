@@ -1,26 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
 import { CircleAlert, CircleCheck, SquareTerminal, WifiOff } from 'lucide-react-native'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { mobileTuiAgentLabel } from '../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { DownloadProgressBar } from '../../../mobile-web-shell/presentation/DownloadProgressBar'
 import { createDownloadProgressFeed } from '../../../mobile-web-shell/presentation/download-progress-feed'
-import { spacing, type } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Button } from '../../../ui/components/Button'
+import { ListRow } from '../../../ui/components/ListRow'
+import { Spinner } from '../../../ui/components/Progress'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { OptionCard } from '../../workspace-options/workspace-option-rows'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 
@@ -42,7 +39,6 @@ export function HostOrcaUpdateSheet(props: {
   onRestart: () => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const { entry, snapshot, impact } = props.update
   const phase = entry?.phase ?? 'available'
   const installed = entry?.currentVersion ?? snapshot?.appVersion ?? ''
@@ -74,12 +70,15 @@ export function HostOrcaUpdateSheet(props: {
   const longVersions = versions.length > VERSION_VALUE_CHARS
   const versionRow =
     target && target !== installed ? (
-      <ListGroup>
+      <OptionCard>
         <ListRow
+          key="version"
           title={t('host.updates.version', 'Version')}
-          {...(longVersions ? { subtitle: versions, subtitleLines: 3 } : { value: versions })}
+          {...(longVersions
+            ? { subtitle: versions, subtitleLines: 2 as const }
+            : { value: versions })}
         />
-      </ListGroup>
+      </OptionCard>
     ) : null
 
   return (
@@ -143,11 +142,12 @@ export function HostOrcaUpdateSheet(props: {
           <>
             {versionRow}
             <RestartImpactList impact={impact} />
-            <View style={styles.footer}>
-              <SheetPrimaryButton
+            <View className="mt-6">
+              <Button
+                size="lg"
                 label={t('host.updates.restartOrca', 'Restart Orca')}
                 disabled={!props.online || impact?.state === 'loading'}
-                busy={props.update.busy}
+                loading={props.update.busy}
                 onPress={props.onRestart}
               />
             </View>
@@ -155,14 +155,14 @@ export function HostOrcaUpdateSheet(props: {
         ) : phase === 'downloading' || phase === 'checking-update' ? (
           <>
             {versionRow}
-            <View style={styles.progress}>
+            <View className="items-center gap-2 py-6">
               <DownloadProgressBar
                 feed={feed}
                 receivedBytes={percent}
                 totalBytes={100}
                 accessibilityLabel={t('host.updates.downloading', 'Downloading')}
               />
-              <Text style={styles.caption}>
+              <Text variant="footnote" tone="muted" className="tabular-nums">
                 {t('host.updates.percent', '{{percent}}%', { percent })}
               </Text>
             </View>
@@ -170,8 +170,9 @@ export function HostOrcaUpdateSheet(props: {
         ) : (
           <>
             {versionRow}
-            <View style={styles.footer}>
-              <SheetPrimaryButton
+            <View className="mt-6">
+              <Button
+                size="lg"
                 label={t('host.updates.download', 'Download')}
                 disabled={!props.online || props.update.busy}
                 onPress={props.onDownload}
@@ -217,18 +218,16 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
 
 function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   if (!props.impact || props.impact.state === 'loading') {
     return (
-      <View style={styles.impactLoading}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
+      <View className="items-center py-4">
+        <Spinner />
       </View>
     )
   }
   if (props.impact.state === 'unknown') {
     return (
-      <Text style={styles.note}>
+      <Text variant="footnote" tone="muted" className="mt-3 px-4">
         {t(
           'host.updates.impactUnknown',
           'Couldn’t check what’s running there. Agents and terminals Orca runs itself will stop.'
@@ -236,7 +235,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
       </Text>
     )
   }
-  const rows = restartRows(props.impact.impact, t, colors.textPrimary)
+  const rows = restartRows(props.impact.impact, t)
   if (rows.length === 0) {
     return null
   }
@@ -244,18 +243,28 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const more = rows.length - shown.length
   return (
     <>
-      <SectionHeader title={t('host.updates.willRestart', 'Will restart')} />
-      <ListGroup separatorInset={LIST_LEADING_INSET}>
+      <View className="px-4 pt-6 pb-2">
+        <Text variant="footnote" tone="muted" accessibilityRole="header">
+          {t('host.updates.willRestart', 'Will restart')}
+        </Text>
+      </View>
+      <OptionCard>
         {shown.map((row) => (
-          <ListRow key={row.key} title={row.title} subtitle={row.subtitle} leading={row.leading} />
+          <ListRow
+            key={row.key}
+            title={row.title}
+            subtitle={row.subtitle}
+            leading={{ kind: 'custom', node: row.leading, width: 24 }}
+          />
         ))}
         {more > 0 ? (
           <ListRow
             key="more"
             title={t('host.updates.moreRestart', '{{number}} more', { number: more })}
+            leading={{ kind: 'custom', node: <View />, width: 24 }}
           />
         ) : null}
-      </ListGroup>
+      </OptionCard>
     </>
   )
 }
@@ -267,11 +276,7 @@ type RestartRow = {
   leading: ReactNode
 }
 
-function restartRows(
-  impact: RemoteServerUpdateRestartImpact,
-  t: Translate,
-  iconColor: string
-): RestartRow[] {
+function restartRows(impact: RemoteServerUpdateRestartImpact, t: Translate): RestartRow[] {
   const chats: RestartRow[] = impact.chats.map((chat) => {
     const agent = chat.agent ? mobileTuiAgentLabel(chat.agent) : null
     return {
@@ -286,7 +291,7 @@ function restartRows(
     key: `ssh:${terminal.targetId}`,
     title: terminal.label ?? t('host.updates.sshTerminal', 'SSH terminal'),
     ...(terminal.label ? { subtitle: t('host.updates.sshTerminal', 'SSH terminal') } : {}),
-    leading: <SquareTerminal size={18} color={iconColor} />
+    leading: <TerminalMark />
   }))
   const terminals = impact.terminalPtyIds.length
   return terminals === 0
@@ -300,20 +305,12 @@ function restartRows(
             terminals === 1
               ? t('host.updates.terminals_one', '{{count}} terminal', { count: terminals })
               : t('host.updates.terminals_other', '{{count}} terminals', { count: terminals }),
-          leading: <SquareTerminal size={18} color={iconColor} />
+          leading: <TerminalMark />
         }
       ]
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  progress: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  caption: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
-  footer: { marginTop: spacing.xl },
-  impactLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
-  note: {
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    ...type.footnote,
-    color: colors.textSecondary
-  }
-}))
+function TerminalMark() {
+  const colors = useUiColors()
+  return <Icon icon={SquareTerminal} size={20} color={colors.mutedForeground} />
+}

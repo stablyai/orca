@@ -849,7 +849,6 @@
   "home": {
     "appUpdateCard": {
       "title": "Orca {{version}} is available",
-      "updateAccessibilityLabel": "Orca {{version}} is available, tap to update",
       "dismissAccessibilityLabel": "Dismiss Orca {{version}} update",
       "update": "Update"
     },

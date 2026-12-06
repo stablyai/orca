@@ -1,12 +1,12 @@
-import { Pressable, Text, View } from 'react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { hostScreenStylesSheet } from '../host-screen-styles'
+import { Button } from '../../ui/components/Button'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { useWorkspaceDeleteLoss, type WorkspaceDeleteLoss } from './workspace-delete-loss'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -74,7 +74,6 @@ export function WorkspaceDeleteConfirmSheet(props: {
   onCancel: () => void
   onDelete: () => void
 }) {
-  const styles = useThemedStyles(hostScreenStylesSheet)
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
@@ -84,13 +83,13 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const detail = lossDetail(loss, t)
   return (
     <View>
-      <View style={styles.confirmContent}>
-        <Text style={styles.confirmTitle}>
+      <View className="gap-1 pb-4">
+        <Text variant="headline">
           {isFolder
             ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
             : t('common.delete', 'Delete')}
         </Text>
-        <Text style={styles.confirmMessage}>
+        <Text variant="subhead" tone="muted">
           {isFolder
             ? t(
                 'hostScreen.deleteConfirm.removeFolderMessage',
@@ -107,7 +106,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
               )}
         </Text>
         {row.recipeEnvironment ? (
-          <Text style={styles.confirmMessage}>
+          <Text variant="subhead" tone="muted">
             {row.recipeEnvironment.destroys === false
               ? t(
                   'hostScreen.hostScreenOverlays.deleteKeepsEnvironment',
@@ -121,36 +120,31 @@ export function WorkspaceDeleteConfirmSheet(props: {
                 )}
           </Text>
         ) : null}
-        {line ? <Text style={[styles.confirmMessage, styles.confirmLoss]}>{line}</Text> : null}
+        {/* Desktop's amber loss line, as plain text: what deleting throws away. */}
+        {line ? (
+          <Text variant="subhead" tone="warning">
+            {line}
+          </Text>
+        ) : null}
         {detail ? (
-          <Text style={styles.confirmDetail} numberOfLines={2}>
+          <Text variant="footnote" tone="muted" numberOfLines={2}>
             {detail}
           </Text>
         ) : null}
       </View>
-      <View style={styles.confirmButtons}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.confirmBtn,
-            styles.confirmBtnCancel,
-            pressed && styles.confirmBtnPressed
-          ]}
+      <View className="flex-row gap-2">
+        <Button
+          label={t('common.cancel', 'Cancel')}
+          variant="secondary"
           onPress={onCancel}
-        >
-          <Text style={styles.confirmBtnCancelText}>{t('common.cancel', 'Cancel')}</Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.confirmBtn,
-            styles.confirmBtnDestructive,
-            pressed && styles.confirmBtnPressed
-          ]}
+          className="flex-1"
+        />
+        <Button
+          label={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
+          variant="destructive"
           onPress={onDelete}
-        >
-          <Text style={styles.confirmBtnDestructiveText}>
-            {isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
-          </Text>
-        </Pressable>
+          className="flex-1"
+        />
       </View>
     </View>
   )

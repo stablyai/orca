@@ -2493,8 +2493,7 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Update-Hinweis für Orca {{version}} ausblenden",
       "update": "Aktualisieren",
-      "title": "Orca {{version}} ist verfügbar",
-      "updateAccessibilityLabel": "Orca {{version}} ist verfügbar, zum Aktualisieren antippen"
+      "title": "Orca {{version}} ist verfügbar"
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",

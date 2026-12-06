@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View, PanResponder, Platform } from 'react-native'
+import { PanResponder, Platform } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
+import { cn, View } from '../../src/ui/primitives'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
@@ -23,7 +23,6 @@ import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPil
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
 const MIN_DETAIL_WIDTH = 320
-const RESIZE_EDGE_WIDTH = 24
 
 // Clamp restored sidebar width to current window so a smaller device retains usable detail space.
 function clampSidebarToWindow(width: number, windowWidth: number): number {
@@ -35,7 +34,6 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
 }
 
 export default function HostGroupLayout() {
-  const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
   const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
@@ -123,9 +121,12 @@ export default function HostGroupLayout() {
     <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
-        <View style={[styles.row, overlayRoute && styles.transparent]}>
+        <View className={cn('flex-1 flex-row', overlayRoute ? 'bg-transparent' : 'bg-background')}>
           {showSidebar && (sidebarOpen || foldSidebarWidth !== null) ? (
-            <View style={[styles.sidebar, { width: foldSidebarWidth ?? sidebarWidth }]}>
+            <View
+              className="border-r border-separator"
+              style={{ width: foldSidebarWidth ?? sidebarWidth }}
+            >
               <HostScreen
                 embedded
                 hostId={hostId}
@@ -133,12 +134,17 @@ export default function HostGroupLayout() {
               />
               {/* Edge drag handle captures Android gestures above the list. */}
               {foldSidebarWidth === null ? (
-                <View style={styles.resizeHandle} {...resizer.panHandlers} />
+                // Elevated edge strip must sit above list to own Android drags.
+                <View
+                  className="absolute top-0 right-0 bottom-0 z-20 w-6"
+                  style={{ elevation: 20 }}
+                  {...resizer.panHandlers}
+                />
               ) : null}
             </View>
           ) : null}
           {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
-          <View style={styles.detail}>
+          <View className="min-w-0 flex-1">
             <HostAreaServingContext.Provider value={setHostAreaServing}>
               <HostSidebarRevealContext.Provider
                 value={
@@ -155,32 +161,3 @@ export default function HostGroupLayout() {
     </HostProtocolGate>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: colors.bgBase
-  },
-  transparent: {
-    backgroundColor: 'transparent'
-  },
-  sidebar: {
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle
-  },
-  // Elevated edge strip must sit above list to own Android drags.
-  resizeHandle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: RESIZE_EDGE_WIDTH,
-    zIndex: 20,
-    elevation: 20
-  },
-  detail: {
-    flex: 1,
-    minWidth: 0
-  }
-}))

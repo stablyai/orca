@@ -1,3 +1,4 @@
+import { ICON_STROKE } from '../../ui/icon'
 import { memo, useMemo } from 'react'
 import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
@@ -15,7 +16,7 @@ import {
 } from '../../bots/MobileBotRowBadges'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { HomeBotRow } from './home-bot-rows'
 
 const keepNow = (now: number): number => now
@@ -25,17 +26,17 @@ const noClock = (): number => 0
 export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   row: HomeBotRow
   divider: boolean
-  /** It sits on Feed's grouped panel, which its status ring matches. */
+  /** Kept for callers; every Home list sits on the page background, which its status ring matches. */
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
   onOpen: (row: HomeBotRow) => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
-  const surface = props.grouped ? colors.sheetGroup : undefined
+  const surface = colors.background
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -89,7 +90,12 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       onPress={() => props.onOpen(row)}
       titleMark={
         row.kind === 'shared' ? (
-          <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
+          <Users
+            strokeWidth={ICON_STROKE}
+            size={16}
+            color={colors.mutedForeground}
+            accessibilityLabel={row.preview}
+          />
         ) : null
       }
       titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}

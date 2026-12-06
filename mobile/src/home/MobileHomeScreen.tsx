@@ -1,13 +1,12 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, BackHandler, View } from 'react-native'
+import { Alert, BackHandler } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
@@ -15,8 +14,8 @@ import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Dialog } from '../ui/components/Dialog'
+import { View } from '../ui/primitives'
 import {
   useDisconnectHostClient,
   useForceReconnect,
@@ -46,11 +45,16 @@ import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
+// The floating button's 16 gap above the tab bar.
+const FAB_GAP = 16
 // The floating button's height plus its gap above the tab bar.
-const FAB_CLEARANCE = 56 + spacing.lg
+const FAB_CLEARANCE = 56 + FAB_GAP
+// The space under a tab's last section.
+const CONTENT_BOTTOM = 24
+// GestureHandlerRootView takes no className.
+const FILL = { flex: 1 } as const
 
 export function MobileHomeScreen() {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
   useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
@@ -224,16 +228,16 @@ export function MobileHomeScreen() {
           }
         : null
   // The floating button covers the last row unless the list can scroll past it.
-  const contentBottom = spacing.xl + (fab ? FAB_CLEARANCE : 0)
+  const contentBottom = CONTENT_BOTTOM + (fab ? FAB_CLEARANCE : 0)
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
-    <GestureHandlerRootView style={styles.fill}>
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.fill}>
+    <GestureHandlerRootView style={FILL}>
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+        <View className="flex-1">
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
-              <View key={id} style={id === tab ? styles.fill : styles.hidden}>
+              <View key={id} className={id === tab ? 'flex-1' : 'hidden'}>
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
@@ -296,7 +300,7 @@ export function MobileHomeScreen() {
         <MobileHomeFab
           visible={fab != null}
           accessibilityLabel={fab?.label ?? ''}
-          bottom={tabBarHeight + spacing.lg}
+          bottom={tabBarHeight + FAB_GAP}
           onPress={() => fab?.onPress()}
         />
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
@@ -367,7 +371,7 @@ export function MobileHomeScreen() {
           })}
           onClose={() => setActionTarget(null)}
         />
-        <ConfirmModal
+        <Dialog
           visible={confirmRemove != null}
           title={t('home.screen.removeComputerTitle', 'Remove computer')}
           message={t(
@@ -377,27 +381,22 @@ export function MobileHomeScreen() {
               name: confirmRemove?.name
             }
           )}
+          cancelLabel={t('common.cancel', 'Cancel')}
           confirmLabel={t('common.remove', 'Remove')}
           destructive
           onConfirm={() => void handleRemove()}
-          onCancel={() => setConfirmRemove(null)}
+          onClose={() => setConfirmRemove(null)}
         />
-      </SafeAreaView>
+      </View>
     </GestureHandlerRootView>
   )
 }
 
 // The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
 function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
   const keyboardUp = useSoftKeyboard().visible
-  // Hidden, not unmounted, so its badges don't replay their entrance; a keyboard above Home leaves it be.
-  return <View style={props.focused && keyboardUp && styles.hidden}>{props.children}</View>
+  // Hidden, not unmounted, so the tab bar keeps its state; a keyboard above Home leaves it be.
+  return (
+    <View className={props.focused && keyboardUp ? 'hidden' : undefined}>{props.children}</View>
+  )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Settings' grouped grey, so Home's white groups read in light.
-  container: { flex: 1, backgroundColor: colors.groupedPage },
-  fill: { flex: 1 },
-  hidden: { display: 'none' }
-}))

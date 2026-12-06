@@ -1,8 +1,8 @@
-import { Text, View } from 'react-native'
-import { CircleAlert, FolderTree, KeyRound, WifiOff } from 'lucide-react-native'
+import { CircleAlert, FolderTree, KeyRound, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { EmptyState, type EmptyStateAction } from '../../ui/components/EmptyState'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import {
   isConnectionOutage,
   verdictDisplayLabel
@@ -36,10 +36,10 @@ export function HostWorkspaceListStates(
   const state = selectHostWorkspaceListState(props)
   if (state === 'auth-failed') {
     return (
-      <MobileStateView
+      <ListState
         icon={KeyRound}
         title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
-        message={t(
+        body={t(
           'worktree.hostWorkspaceListStates.pairAgain',
           'Pair again from Orca on your computer.'
         )}
@@ -48,10 +48,10 @@ export function HostWorkspaceListStates(
           onPress: props.onRepair
         }}
         // A refusal can be a passing one (#5200): Retry is worth one tap before pairing again.
-        secondaryAction={
+        link={
           props.onRetryPairing
             ? { label: t('common.retry', 'Retry'), onPress: props.onRetryPairing }
-            : null
+            : undefined
         }
         bottomInset={bottomInset}
       />
@@ -69,10 +69,10 @@ export function HostWorkspaceListStates(
   if (state === 'unreachable') {
     const { connectionVerdict } = props
     return (
-      <MobileStateView
+      <ListState
         icon={WifiOff}
         title={verdictDisplayLabel(connectionVerdict, t)}
-        message={
+        body={
           (isConnectionOutage(connectionVerdict) ? connectionVerdict.detail : undefined) ??
           t(
             'worktree.hostWorkspaceListStates.checkHost',
@@ -82,7 +82,7 @@ export function HostWorkspaceListStates(
         action={
           props.onReconnect
             ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: props.onReconnect }
-            : null
+            : undefined
         }
         bottomInset={bottomInset}
       />
@@ -90,10 +90,10 @@ export function HostWorkspaceListStates(
   }
   if (state === 'catalog-error') {
     return (
-      <MobileStateView
+      <ListState
         icon={CircleAlert}
         title={t('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')}
-        details={props.catalogError}
+        body={props.catalogError ?? undefined}
         action={{ label: t('common.retry', 'Retry'), onPress: props.onRetryLoad }}
         bottomInset={bottomInset}
       />
@@ -116,7 +116,7 @@ export function HostWorkspaceListStates(
         <MobileNoMatchState onClear={props.onClearSearch} bottomInset={bottomInset} />
       )
     ) : (
-      <MobileStateView
+      <ListState
         icon={FolderTree}
         title={
           props.activeFilterCount > 0
@@ -124,7 +124,7 @@ export function HostWorkspaceListStates(
             : t('worktree.hostWorkspaceListStates.empty', 'No workspaces')
         }
         // The bar's + is the one way in, so the body points at it instead of repeating it.
-        message={
+        body={
           props.activeFilterCount === 0 && props.canCreate
             ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
             : undefined
@@ -135,7 +135,7 @@ export function HostWorkspaceListStates(
                 label: t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters'),
                 onPress: props.onClearFilters
               }
-            : null
+            : undefined
         }
         bottomInset={bottomInset}
       />
@@ -144,16 +144,37 @@ export function HostWorkspaceListStates(
   return null
 }
 
+// Centred over what the bottom bar leaves free.
+function ListState(props: {
+  icon: LucideIcon
+  title: string
+  body?: string
+  action?: EmptyStateAction
+  link?: EmptyStateAction
+  bottomInset: number
+}) {
+  return (
+    <View className="flex-1" style={{ paddingBottom: props.bottomInset }}>
+      <EmptyState
+        icon={props.icon}
+        title={props.title}
+        body={props.body}
+        action={props.action}
+        link={props.link}
+      />
+    </View>
+  )
+}
+
 /** A list this page cannot build; shown above the rows it already holds, so it never blanks. */
 export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={aboveRows ? styles.aboveRows : styles.centered}>
-      <Text style={styles.emptyText}>
+    <View className={aboveRows ? 'items-center py-3' : 'flex-1 items-center justify-center'}>
+      <Text variant="subhead" tone="muted">
         {t('worktree.hostWorkspaceListStates.reopen', 'Reopen to update')}
       </Text>
-      <Text style={styles.catalogErrorDetail}>
+      <Text variant="footnote" tone="muted" className="mt-1 px-4 text-center">
         {t(
           'worktree.hostWorkspaceListStates.reopenDetail',
           'This host lists workspaces in a way this page does not know yet.'
@@ -162,26 +183,3 @@ export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  aboveRows: {
-    alignItems: 'center',
-    paddingVertical: spacing.md
-  },
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize
-  },
-  catalogErrorDetail: {
-    marginTop: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    textAlign: 'center'
-  }
-}))

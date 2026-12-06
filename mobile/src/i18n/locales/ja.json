@@ -2488,8 +2488,7 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Orca {{version}} の更新通知を閉じる",
       "update": "更新",
-      "title": "Orca {{version}} が利用可能です",
-      "updateAccessibilityLabel": "Orca {{version}} が利用可能です。タップして更新してください。"
+      "title": "Orca {{version}} が利用可能です"
     },
     "emptyState": {
       "connectComputer": "コンピュータを接続",

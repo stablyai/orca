@@ -1,21 +1,20 @@
 import { useCallback, useState } from 'react'
-import { View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
-import { MobileStateView } from '../components/feedback/MobileStateView'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { PageTitle, useCollapsingTitle } from '../components/nav-bar/PageTitle'
-import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
+import { useCollapsingTitle } from '../components/nav-bar/PageTitle'
+import { LargeTitle } from '../ui/components/Bar'
+import { EmptyState } from '../ui/components/EmptyState'
+import { View } from '../ui/primitives'
 import { HostBottomBar } from './host-bottom-bar'
 import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import type { HostScreenController } from './use-host-screen-controller'
-import { useThemedStyles } from '../theme/themed-styles'
 
 export function HostScreenView({ controller }: { controller: HostScreenController }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const listRef = controller.activeWorktreeScroll.sectionListRef
   const scrollTo = useCallback(
@@ -26,8 +25,8 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const collapsingTitle = useCollapsingTitle(scrollTo)
   if (controller.state.error) {
     return (
-      <View style={styles.container}>
-        <MobileStateView
+      <View className="flex-1 bg-background">
+        <EmptyState
           icon={CircleAlert}
           title={controller.state.error}
           action={{ label: t('common.back', 'Back'), onPress: controller.actions.leaveHost }}
@@ -37,20 +36,24 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   }
 
   return (
-    <View style={styles.container}>
-      <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
+    <View className="flex-1 bg-background">
+      <View className="bg-background" style={{ paddingTop: insets.top }}>
         <HostScreenHeader controller={controller} collapsingTitle={collapsingTitle} />
-      </SafeAreaView>
+      </View>
       <HostWorkspaceList
         controller={controller}
         bottomBarHeight={bottomBarHeight}
         pageTitle={{
           element: (
-            <PageTitle
-              title={controller.hostDisplay.title}
-              subtitle={<HostConnectionStatus controller={controller} withReconnect />}
-              onLayout={collapsingTitle.onTitleLayout}
-            />
+            <View>
+              <LargeTitle
+                title={controller.hostDisplay.title}
+                onLayout={collapsingTitle.onTitleLayout}
+              />
+              <View className="flex-row px-4 pb-2">
+                <HostConnectionStatus controller={controller} withReconnect />
+              </View>
+            </View>
           ),
           collapsing: collapsingTitle
         }}
