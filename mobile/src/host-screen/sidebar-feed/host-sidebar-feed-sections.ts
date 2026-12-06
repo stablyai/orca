@@ -23,7 +23,10 @@ import {
   resolveWorktreeHostId,
   type WorktreeHostContextOf
 } from '../../worktree/row-presentation/worktree-host-context-labels'
-import { filterWorktrees } from '../../worktree/workspace-list/workspace-row-filtering'
+import {
+  filterWorktreesForSearch,
+  withFilterHiddenTags
+} from '../../worktree/workspace-list/workspace-row-filtering'
 import {
   rowFiltersForView,
   type MobileViewState
@@ -38,6 +41,8 @@ export type HostFeedListSources = {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
+  /** Search matches the filters hide, listed by the plan as forced rows; tagged Hidden. */
+  filterHiddenIdentities?: ReadonlySet<string>
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
@@ -205,6 +210,11 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             lineageChildCount: row.lineageChildCount,
             lineageCollapsed: row.lineageCollapsed === true,
             isLastLineageChild: row.isLastLineageChild,
+            ...(sources.filterHiddenIdentities?.has(
+              composeWorktreeHostIdentity(hostId, row.worktree.id)
+            )
+              ? { filterHidden: true as const }
+              : {}),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {}),
             showProjectName: row.showProjectName === true,
             // The desktop's mixed-host rule names the host; a health word alone still shows.
@@ -282,17 +292,19 @@ export function buildPreFeedSections(sources: {
   /** The catalog's hidden projects; this fallback leaves them out as the feed's rows do. */
   hiddenProjects: HiddenProjects
 }): Section[] {
-  const rows = filterWorktrees(
+  const { rows: filtered, filterHiddenIdentities } = filterWorktreesForSearch(
     sources.rows,
     rowFiltersForView(sources.view),
     sources.search,
     sources.repoHostIdByRepoId,
     sources.hiddenProjects
-  ).map((row) => ({
+  )
+  const items = filtered.map((row) => ({
     // Replaces worktree.ps's mark, which is the desktop's selection.
     row: { ...row, isActive: isLastVisitedWorktreeRow(row, sources.lastVisited) },
     view: { ...sources.hostContextOf(row) }
   }))
+  const rows = withFilterHiddenTags(items, filterHiddenIdentities)
   return rows.length > 0 ? [{ key: 'all', title: '', data: rows }] : []
 }
 
