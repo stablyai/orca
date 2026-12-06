@@ -65,11 +65,15 @@ export class StructuredAgentSessionKeptOpens {
     // A start asks fresh; a gone run the host held settles inside that start, before it spawns.
     installProviderRelayRunGate(async (chatKey, purpose) => {
       const record = input.record(chatKey)
+      const routed = providerRelayRouteInstalled()
+      if (purpose?.requireDaemonListing && (!record || !routed)) {
+        return 'unknown'
+      }
       if (!record) {
         return 'gone'
       }
       // No route: no daemon can be asked, so only the agent's own exit proof ends the run.
-      const verdict = providerRelayRouteInstalled()
+      const verdict = routed
         ? await providerRelayRunLiveness(record, { fresh: true, ...purpose })
         : await unroutedProviderRelayRunLiveness(record)
       if (verdict === 'gone') {

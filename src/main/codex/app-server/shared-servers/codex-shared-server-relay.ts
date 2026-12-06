@@ -11,11 +11,12 @@ import { CODEX_RELAY_WORK_MARKERS, type CodexAppServerRelayAs } from '../codex-a
 /** Recorded with each shared server's relay; this build reattaches it and its chats' threads. */
 export const CODEX_SHARED_RELAY_AGENT = 'codex-shared'
 
-/** Whether a chat still has a part on a kept shared server attached here. */
-let holds: SharedProviderRelayAgent['holds'] | null = null
+let endedWorkload: SharedProviderRelayAgent['endedWorkload']
 
-export function onCodexSharedRelayChats(listener: { holds: NonNullable<typeof holds> }): void {
-  holds = listener.holds
+export function onCodexSharedRelayChats(
+  listener: Pick<SharedProviderRelayAgent, 'endedWorkload'>
+): void {
+  endedWorkload = listener.endedWorkload
 }
 
 registerReattachableProviderRelayAgent(CODEX_SHARED_RELAY_AGENT, {
@@ -23,7 +24,7 @@ registerReattachableProviderRelayAgent(CODEX_SHARED_RELAY_AGENT, {
   shared: {
     // A chat that lets its part go leaves nothing here to release: Codex holds its threads.
     dropped: () => {},
-    holds: (chatKey, relayId) => holds?.(chatKey, relayId) ?? true
+    endedWorkload: (chatKey, relayId, instance) => endedWorkload?.(chatKey, relayId, instance)
   }
 })
 

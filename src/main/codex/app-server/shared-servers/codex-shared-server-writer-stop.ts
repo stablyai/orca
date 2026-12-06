@@ -242,14 +242,21 @@ export function stopSharedServerLeaseWriter(
 /** In-flight unopened-kept delete teardowns per server so concurrent deletes join one proof. */
 const inFlightKeptDeletes = new WeakMap<CodexSharedServer, Map<string, Promise<boolean>>>()
 
+type UnopenedKeptDelete = {
+  sessionId: string
+  workload: string
+  fence?: number
+  rootThreadIds: readonly string[]
+}
+
 /** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
  *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
  *  retires its kept-run entry. False when turn-stop proof failed or another lease owns a root. */
 export function stopUnopenedKeptCodexChat(
   server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+  input: UnopenedKeptDelete
 ): Promise<boolean> {
-  const key = `${input.sessionId}\0${input.workload}`
+  const key = JSON.stringify([input.sessionId, input.workload, input.fence])
   let active = inFlightKeptDeletes.get(server)
   if (!active) {
     active = new Map()
@@ -270,7 +277,7 @@ export function stopUnopenedKeptCodexChat(
 
 async function runUnopenedKeptDelete(
   server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+  input: UnopenedKeptDelete
 ): Promise<boolean> {
   if (server.exited) {
     await server.afterReap()
@@ -299,7 +306,8 @@ async function runUnopenedKeptDelete(
   const result = await server
     .release(lease)
     .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped || !result.workloadGone) {
+  // An exit during the release that wasn't observed (a lost relay, a hand-back) proves nothing.
+  if (!result.writerStopped || !result.workloadGone || server.keep.exitUnobserved) {
     // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
     // retry can re-discover and interrupt the chat's subtree again.
     lease.endQuietly()
