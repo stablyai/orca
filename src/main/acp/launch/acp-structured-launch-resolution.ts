@@ -152,10 +152,11 @@ async function readAcpLaunchInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = baseSpec.account.environment(
+  const env = await baseSpec.account.environment(
     accountHome,
     overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
   )
+  assertStructuredAgentResolutionCurrent(deps.operation)
   const commandSettings = deps.resolveCommandSettings?.()
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth

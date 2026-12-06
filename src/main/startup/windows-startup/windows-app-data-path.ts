@@ -1,5 +1,8 @@
 import { mkdirSync } from 'node:fs'
 import { win32 } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../shared/shell/launch/powershell-command-encoding'
 
 export type WindowsAppDataPathHost = {
   getPath(name: 'appData'): string
@@ -7,6 +10,8 @@ export type WindowsAppDataPathHost = {
   getName(): string
   commandLine: { hasSwitch(name: string): boolean }
 }
+
+let nativeAppDataPath: Promise<string> | null = null
 
 export function deriveWindowsAppDataPath(env: NodeJS.ProcessEnv): string {
   const appData = env.APPDATA?.trim()
@@ -30,6 +35,32 @@ function readNativeAppDataPath(host: WindowsAppDataPathHost): string | null {
   }
 }
 
+/** Native tools can read the registered folder even when the process redirects APPDATA. */
+export function getWindowsRoamingAppDataPath(): Promise<string> {
+  // Node hosts lack Electron's native path provider.
+  return (nativeAppDataPath ??= runProcess({
+    program: windowsPowerShellPath(),
+    args: [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}[Environment]::GetFolderPath('ApplicationData', 'DoNotVerify')`
+    ],
+    timeoutMs: 5000
+  })
+    .then(({ code, stdout }) => {
+      const folder = stdout.trim()
+      if (code !== 0 || !win32.isAbsolute(folder)) {
+        throw new Error('Windows did not report its Roaming AppData folder.')
+      }
+      return folder
+    })
+    .catch((error: unknown) => {
+      nativeAppDataPath = null
+      throw error
+    }))
+}
+
 /** Pin Windows profile paths before resolution: absent SSH/user profiles can make Chromium dereference null before Crashpad connects. */
 export function ensureWindowsAppDataPath(
   host: WindowsAppDataPathHost,
@@ -40,6 +71,9 @@ export function ensureWindowsAppDataPath(
     return
   }
   let appData = readNativeAppDataPath(host)
+  if (appData) {
+    nativeAppDataPath = Promise.resolve(appData)
+  }
   if (!appData) {
     appData = deriveWindowsAppDataPath(env)
     mkdirSync(appData, { recursive: true })

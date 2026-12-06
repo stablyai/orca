@@ -5,7 +5,10 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  DATA_ACCOUNT_RUNTIME_CAPABILITY,
+  WINDOWS_DEVIN_IMPORT_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ManagedDataAccountProvider,
@@ -18,9 +21,14 @@ import {
 import { getWslAccountTarget } from './account-wsl-location'
 import { formatDataAccounts } from './account-list-format'
 
-export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<void> {
+export async function assertDataAccountsSupported(
+  ctx: HandlerContext,
+  capability:
+    | typeof DATA_ACCOUNT_RUNTIME_CAPABILITY
+    | typeof WINDOWS_DEVIN_IMPORT_RUNTIME_CAPABILITY = DATA_ACCOUNT_RUNTIME_CAPABILITY
+): Promise<void> {
   const status = await ctx.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
+  if (!status.result.capabilities?.includes(capability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'Update or restart this Orca host to manage OpenCode and Devin accounts.'
@@ -63,6 +71,14 @@ export async function addDataAccount(
     )
   }
   const loginOptions = readOpenCodeLoginOptions(ctx, provider)
+  if (provider === 'devin' && process.platform === 'win32') {
+    await assertDataAccountsSupported(ctx, WINDOWS_DEVIN_IMPORT_RUNTIME_CAPABILITY)
+    const result = await ctx.client.call<ManagedDataAccountsState>('accounts.importWindowsDevin', {
+      label: label.trim()
+    })
+    printResult(result, ctx.json, (state) => formatDataAccounts(provider, state))
+    return
+  }
   await assertDataAccountsSupported(ctx)
   const directory = mkdtempSync(join(tmpdir(), `orca-account-add-${provider}-`))
   const session: InteractiveLoginSession = {
