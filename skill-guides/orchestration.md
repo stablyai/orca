@@ -153,6 +153,9 @@ lists problems; if a later Task should start only on good results, start it
 yourself after reading the report instead of making it depend on this one.
 Send fixes to a worker unless the user gave them to you.
 
+If the `worker_done` body needs a specific format, name the body and give its format
+in the spec; a format for a report file does not change the body.
+
 If the user said which machine to use, this one ("here") included, or "Which
 machine" picked it, a new Task's spec ends with a second line, either a line
 break inside the quotes or the last line of a `--spec-file`:
