@@ -8,10 +8,19 @@ import {
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
+export type InactiveAccountsFetchReason = 'automatic' | 'manual'
+
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
 
-  async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
+  /**
+   * `manual` is the user asking for these rows now, so it passes the fetch debounce and the
+   * per-account Retry-After once; automatic callers keep honoring both.
+   */
+  async fetchInactiveClaudeAccountsOnOpen(
+    nativeChatPreview = false,
+    reason: InactiveAccountsFetchReason = 'automatic'
+  ): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
       (nativeChatPreview
@@ -20,12 +29,14 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
       return
     }
-    if (Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    const manual = reason === 'manual'
+    if (!manual && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveClaudeState()
     const accounts = (this.inactiveClaudeAccountsResolver?.() ?? []).filter(
-      (account) => !this.isRetryAfterActive(this.inactiveClaudeCache.get(account.id) ?? null)
+      (account) =>
+        manual || !this.isRetryAfterActive(this.inactiveClaudeCache.get(account.id) ?? null)
     )
     if (accounts.length === 0) {
       return

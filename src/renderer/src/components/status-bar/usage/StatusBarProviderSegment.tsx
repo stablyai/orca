@@ -27,6 +27,7 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { hasPendingUsageRetry } from '../../../../../shared/agent-usage/status-copy/usage-rate-limit-retry'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
@@ -263,10 +264,12 @@ export function ProviderSegment({
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
-  const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
+  // Why: the retry label counts down, so a parked check needs a tick to drop its stale minute.
+  const retryClock = useNow(60_000, p ? hasPendingUsageRetry(p) : false)
+  const statusLabel = p ? getProviderUsageStatusLabel(p, t, retryClock) : ''
   const tightest = p
     ? mode === 'compact'
       ? getUsageHeadlineSection(p, t, 'all')

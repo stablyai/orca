@@ -31,8 +31,10 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
   )
+  // Why manual: opening the switcher is the user asking for these rows now, so it may pass a
+  // 429's Retry-After once; the automated callers keep honoring it.
   ipc.handle('rateLimits:fetchInactiveClaudeAccounts', (_event, nativeChatPreview?: boolean) =>
-    rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true)
+    rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true, 'manual')
   )
   ipc.handle('rateLimits:fetchInactiveCodexAccounts', () =>
     rateLimits.fetchInactiveCodexAccountsOnOpen()

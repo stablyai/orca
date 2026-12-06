@@ -7025,6 +7025,12 @@
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
             "unsupportedOwner": "Usage unavailable for {{server}}",
+            "usageCheckRateLimited": {
+              "label": "Usage check limited"
+            },
+            "usageCheckRateLimitedRetry": {
+              "label": "Usage check limited, retry in {{count}}m"
+            },
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."

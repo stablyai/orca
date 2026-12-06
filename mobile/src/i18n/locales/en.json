@@ -8791,7 +8791,6 @@
                 "label": "No subscription"
               }
             },
-            "7ad719c4bf": "Limited",
             "e740f92596": "Refresh failed",
             "2c35eca8d4": "Unable to fetch usage",
             "d1b7f509ac": "Run grok in a terminal on the computer running Orca and wait for it to start. If prompted, complete sign-in, then retry usage. You do not need to send a chat message.",
@@ -8802,6 +8801,12 @@
             "cabdc2a9e0": "Claude sign-in credentials could not be read.",
             "a7517cccb6": "Claude usage is unavailable right now.",
             "8418ec448d": "{{value0}} usage could not be refreshed. Agent sessions may still be signed in.",
+            "usageCheckRateLimited": {
+              "label": "Usage check limited"
+            },
+            "usageCheckRateLimitedRetry": {
+              "label": "Usage check limited, retry in {{count}}m"
+            },
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
