@@ -11,7 +11,9 @@ import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/a
 import type { RestartWorkerStopReportDeps } from './restart-worker-stop-report'
 import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { listUndecidedWorkerRests } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
+import { QuietWaitReports } from './worker-quiet-wait-reports'
 import { QUIET_WAIT_NOTICE_AFTER_MS } from './worker-quiet-wait-notice'
 import {
   MINUTE,
@@ -255,20 +257,36 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
     expect(host.quietNotices()).toHaveLength(3)
   })
 
-  it('runs the sweep once a late prerequisite settles, arming no wait twice', async () => {
+  it('arms the notices at the bound, and the waits whole once a late prerequisite settles', async () => {
     const arm = vi.spyOn(WorkerBackgroundWaits.prototype, 'arm')
+    const restore = vi.spyOn(QuietWaitReports.prototype, 'restore')
     const restartedAt = TURN_END + 2 * MINUTE
     let settle: () => void = () => {}
     const restarting = restartAfter(restartedAt, new Promise<void>((resolve) => (settle = resolve)))
     host.advanceTo(restartedAt + 10 * MINUTE)
-    expect(arm).toHaveBeenCalledTimes(3)
+    expect(arm).not.toHaveBeenCalled()
+    expect(restore.mock.calls.map((call) => call[3])).toEqual(['early', 'early', 'early'])
     host.advanceTo(restartedAt + 11 * MINUTE)
     settle()
     await restarting
     expect(arm).toHaveBeenCalledTimes(3)
     expectThreeAtGraceEnd()
+    // The sweep's arm took each early notice over: each rest is settled with its notice.
+    expect([...listUndecidedWorkerRests(host.db)]).toEqual([])
     host.advanceTo(TURN_END + 120 * MINUTE)
     expect(host.quietNotices()).toHaveLength(3)
+  })
+
+  it('arms each notice once though the prerequisite fails after the bound', async () => {
+    const restore = vi.spyOn(QuietWaitReports.prototype, 'restore')
+    const restartedAt = TURN_END + 2 * MINUTE
+    let fail: (error: Error) => void = () => {}
+    const restarting = restartAfter(restartedAt, new Promise<void>((_, reject) => (fail = reject)))
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    fail(new Error('restoration failed'))
+    await expect(restarting).rejects.toThrow('restoration failed')
+    expect(restore).toHaveBeenCalledTimes(3)
+    expectThreeAtGraceEnd()
   })
 
   it('leaves no bound timer once the prerequisite and the sweep settle', async () => {

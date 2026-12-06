@@ -21,7 +21,9 @@ type Timer = (run: () => void, delayMs: number) => { cancel: () => void }
  *
  *  A wait the sweep did not arm has no timer, so this arms it from its stored rest: after a sweep
  *  that stopped or failed to arm it, or at the 10-minute bound for a sweep that never reports back.
- *  An arm that fails is tried again in 5 minutes, or by 30 minutes after its turn end if sooner. */
+ *  An arm that fails is tried again in 5 minutes, or by 30 minutes after its turn end if sooner.
+ *  Until the sweep settles, which chats this start continues is not settled either, so what this
+ *  arms then is the coordinator's notice only (`armNotice`): a worker's wake waits for the sweep. */
 export class QuietWaitCustody implements BackgroundWaitCustody {
   private settledAt: number | null = null
   private sweepStopped = false
@@ -32,6 +34,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
   private marked: ReadonlySet<string> | null = null
   /** Waits armed in this process, by the sweep or here: each is armed once. */
   private readonly armed = new Set<string>()
+  /** Waits whose notice alone was armed before the sweep settled: each once, until armed whole. */
+  private readonly noticed = new Set<string>()
   private deadlineTimer: { cancel: () => void } | null = null
   private retry: { cancel: () => void } | null = null
   private resuming: (dispatchId: string) => boolean = () => false
@@ -42,6 +46,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
       setTimer: Timer
       /** Arms a recorded wait's notice from its stored rest (`WorkerBackgroundWaits.arm`). */
       armWait: (db: OrchestrationDb, dispatchId: string) => void
+      /** Arms only its coordinator's notice, no wake of its worker (`WorkerBackgroundWaits.armNotice`). */
+      armNotice: (db: OrchestrationDb, dispatchId: string) => void
       /** The restart left this chat's cut to a person: no notice speaks for its wait. */
       leaveToPerson: (dispatchId: string, since: number) => void
       /** Notices held for custody that `free` now lets go are looked at again at once. */
@@ -123,7 +129,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
   }
 
   /** Arms each recorded wait the sweep set out to arm (every undecided rest it does not leave to
-   *  the restart resume, when it stopped before marking them) and did not. */
+   *  the restart resume, when it stopped before marking them) and did not: whole once the sweep
+   *  settled, its notice only before. */
   private rearm(): void {
     this.retry?.cancel()
     this.retry = null
@@ -132,18 +139,26 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
       // Orca is closing: the stored rests outlive this process, and the next one arms them.
       return
     }
+    const whole = this.settledAt !== null
     let retryIn = REARM_RETRY_MS
     let failed = false
     try {
       for (const dispatchId of this.marked ?? listUndecidedWorkerRests(db)) {
-        if (this.armed.has(dispatchId) || this.resuming(dispatchId)) {
+        if (
+          this.armed.has(dispatchId) ||
+          (!whole && this.noticed.has(dispatchId)) ||
+          this.resuming(dispatchId)
+        ) {
           continue
         }
         let since: number | undefined
         try {
           since = recordedBackgroundWait(db, dispatchId)?.since
-          if (since !== undefined) {
+          if (since !== undefined && whole) {
             this.arm(db, dispatchId)
+          } else if (since !== undefined) {
+            this.deps.armNotice(db, dispatchId)
+            this.noticed.add(dispatchId)
           }
         } catch (error) {
           console.warn('[orchestration] arming a quiet-wait notice failed', dispatchId, error)

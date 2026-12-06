@@ -2,7 +2,10 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { heldTurnFinished } from './chat-worker-background-wake'
-import type { RecordedBackgroundWait } from './chat-worker-background-fallback'
+import {
+  recordedBackgroundWait,
+  type RecordedBackgroundWait
+} from './chat-worker-background-fallback'
 import { rowsShowWait } from './worker-background-wait-rows'
 import { QuietWaitCustody } from './quiet-wait-custody'
 import {
@@ -34,8 +37,10 @@ type Notice = Omit<QuietWaitNotice, 'restartedWait'>
 type Entry = {
   since: number
   /** `live` while Orca records the pane waiting; `restored` when a restart found a chat whose wait
-   *  its row does not show. A restored wait's stored rest is kept as its owner until it is decided. */
-  mode: 'live' | 'restored'
+   *  its row does not show. A restored wait's stored rest is kept as its owner until it is decided.
+   *  `early` for a chat's notice armed before the restart sweep settled: admitted as a restored one,
+   *  its stored rest is kept for the sweep, which arms the rest of its wait. */
+  mode: 'live' | 'restored' | 'early'
   chat: boolean
   notices: Map<string, Notice>
   cancel: () => void
@@ -84,6 +89,7 @@ export class QuietWaitReports {
       getDb: () => this.deps.getDb(),
       setTimer: (run, delayMs) => this.deps.setTimer(run, delayMs),
       armWait: (db, dispatchId) => this.panes.arm(db, dispatchId),
+      armNotice: (db, dispatchId) => this.armNotice(db, dispatchId),
       leaveToPerson: (dispatchId, since) => this.leaveToPerson(dispatchId, since),
       release: (free) => {
         for (const [paneKey, entry] of this.entries) {
@@ -166,6 +172,27 @@ export class QuietWaitReports {
       : false
   }
 
+  /** Arms only a recorded wait's notice to its coordinator, as a restart does before its sweep
+   *  settles which chats it continues. A chat's saved fallback wake, and the live tracking that wakes
+   *  it once its tasks end, are the sweep's to arm (`WorkerBackgroundWaits.arm`). A terminal's wait
+   *  has neither, so its notice is armed as `arm` arms it. */
+  private armNotice(db: OrchestrationDb, dispatchId: string): void {
+    const recorded = recordedBackgroundWait(db, dispatchId)
+    if (!recorded?.chat) {
+      this.panes.arm(db, dispatchId)
+    } else if (recorded.paneKey) {
+      this.restore(db, dispatchId, { ...recorded, paneKey: recorded.paneKey }, 'early')
+    }
+  }
+
+  /** A restart's saved fallback wake owns this wait again: an early notice for it is dropped. */
+  drop(paneKey: string, dispatchId: string): void {
+    const entry = this.entries.get(paneKey)
+    if (entry?.notices.delete(dispatchId) && entry.notices.size === 0) {
+      this.cancel(paneKey)
+    }
+  }
+
   /** The restart left this chat's cut to a person: no notice speaks for its wait. */
   private leaveToPerson(dispatchId: string, since: number): void {
     this.personDecides.set(dispatchId, since)
@@ -185,9 +212,10 @@ export class QuietWaitReports {
   private entryFor(paneKey: string, since: number, mode: Entry['mode'], chat: boolean): Entry {
     const current = this.entries.get(paneKey)
     if (current?.since === since) {
-      // A live sighting after a restart's custody: Orca records the wait again.
-      if (mode === 'live') {
-        current.mode = 'live'
+      // A live sighting after a restart's custody: Orca records the wait again. The sweep's own
+      // arm takes over an early notice.
+      if (mode === 'live' || current.mode === 'early') {
+        current.mode = mode
       }
       return current
     }
@@ -198,10 +226,7 @@ export class QuietWaitReports {
     this.schedule(
       paneKey,
       entry,
-      Math.max(
-        since + QUIET_WAIT_NOTICE_AFTER_MS - now,
-        mode === 'restored' ? RESTORED_SETTLE_MS : 0
-      )
+      Math.max(since + QUIET_WAIT_NOTICE_AFTER_MS - now, mode === 'live' ? 0 : RESTORED_SETTLE_MS)
     )
     return entry
   }
@@ -285,7 +310,7 @@ export class QuietWaitReports {
             : this.send(db, dispatchId, {
                 ...notice,
                 lastOutput: (sameTurn ? row?.lastAssistantMessage : undefined) ?? notice.lastOutput,
-                ...(entry.mode === 'restored' && restartedWait ? { restartedWait } : {})
+                ...(entry.mode !== 'live' && restartedWait ? { restartedWait } : {})
               })
       if (outcome === 'sent' || outcome === 'none') {
         entry.notices.delete(dispatchId)

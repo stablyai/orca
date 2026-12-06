@@ -112,6 +112,7 @@ export class WorkerBackgroundWaits {
         recorded.paneKey &&
         (!row || (row.structuredHost && heldTurnFinished(row, recorded.since)))
       ) {
+        this.quiet.drop(recorded.paneKey, dispatchId)
         this.fallbacks.rearmAfterRestart(
           recorded.paneKey,
           { since: recorded.since, commands: recorded.commands },

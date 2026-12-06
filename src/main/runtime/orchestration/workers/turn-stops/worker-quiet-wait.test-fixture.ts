@@ -68,6 +68,8 @@ export class QuietWaitHost {
   handleUnresolved = false
   /** Orca quit: the database is closed, as `getDb` reads it then. */
   dbClosed = false
+  /** The latest Orca process started. */
+  current: TerminalWorkerTurnStops | null = null
   readonly notify = vi.fn<WorkerTurnStopReportDeps['notify']>()
   private at = 0
   private stampedSequence = 0
@@ -113,6 +115,7 @@ export class QuietWaitHost {
    *  so its custody is settled at once; a restart's settles when its sweep has armed the waits. */
   startOrca(incarnation?: string, custodySettled = true): TerminalWorkerTurnStops {
     const orca = new TerminalWorkerTurnStops(this.deps(incarnation))
+    this.current = orca
     if (custodySettled) {
       orca.backgroundWaits.custody.settled()
     }

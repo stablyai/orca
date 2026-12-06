@@ -147,7 +147,9 @@ export function noticeStillOwed(db: OrchestrationDb, dispatchId: string, since: 
 }
 
 export function stillWaiting(db: OrchestrationDb, dispatchId: string, since: number): boolean {
-  return readWorkerPresence(db, dispatchId)?.fence === `background:${since}`
+  const fence = readWorkerPresence(db, dispatchId)?.fence
+  // A chat whose tasks ended with its fallback wake saved still waits from the same turn end.
+  return fence === `background:${since}` || fence === `background-fallback:${since}`
 }
 
 /** A restart's wait whose notice is decided: its stored rest, kept until now as the notice's owner,
