@@ -49,11 +49,11 @@ function safeCut(text: string, room: number): number {
 }
 
 /**
- * Splits a reply into parts of at most `limit` UTF-16 units (prefix excluded).
+ * Splits a reply body into parts of at most `limit` UTF-16 units.
  * Line endings are normalised to `\n`; an open code fence is closed at one part's
  * end and reopened at the next part's start. A single part is returned unprefixed.
  */
-export function chunkText(input: string, limit = 4000): string[] {
+function splitText(input: string, limit: number): string[] {
   const text = input.replace(/\r\n?/g, '\n')
   if (!text.trim()) {
     return []
@@ -126,8 +126,21 @@ export function chunkText(input: string, limit = 4000): string[] {
   }
 
   flush(false)
-  if (parts.length <= 1) {
-    return parts
+  return parts
+}
+
+/** Splits a reply so each sent part, including its `(i/n)` prefix, fits `limit`. */
+export function chunkText(input: string, limit = 4000): string[] {
+  let bodyLimit = limit
+  while (true) {
+    const parts = splitText(input, bodyLimit)
+    if (parts.length <= 1) {
+      return parts
+    }
+    const nextLimit = Math.max(1, limit - `(${parts.length}/${parts.length}) `.length)
+    if (nextLimit === bodyLimit) {
+      return parts.map((part, index) => `(${index + 1}/${parts.length}) ${part}`)
+    }
+    bodyLimit = nextLimit
   }
-  return parts.map((part, index) => `(${index + 1}/${parts.length}) ${part}`)
 }
