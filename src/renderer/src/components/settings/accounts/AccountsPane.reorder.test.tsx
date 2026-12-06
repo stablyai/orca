@@ -309,11 +309,15 @@ it('allows manually selecting a paused account without resuming it', async () =>
     </TooltipProvider>
   )
   const cardButton = (await screen.findByText('first@example.test')).closest('button')!
-  expect(screen.getByRole('button', { name: 'Resume auto switching for this account' })).toBeTruthy()
+  expect(
+    screen.getByRole('button', { name: 'Resume auto switching for this account' })
+  ).toBeTruthy()
   fireEvent.click(cardButton)
   await screen.findByText('Active')
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
-  expect(screen.getByRole('button', { name: 'Resume auto switching for this account' })).toBeTruthy()
+  expect(
+    screen.getByRole('button', { name: 'Resume auto switching for this account' })
+  ).toBeTruthy()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
 })
 
