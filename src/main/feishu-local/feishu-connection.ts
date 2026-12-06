@@ -133,7 +133,7 @@ export class FeishuConnection {
     await Promise.allSettled([this.consumer, this.work])
   }
   async clearReactions(): Promise<void> {
-    return clearConnectionReactions(this.transport, this.inbox, this.binding.account, this.signal)
+    return clearConnectionReactions(this.transport, this.inbox, this.binding.account)
   }
   private listen(transport: Promise<FeishuTransport>): Promise<void> {
     return listenFeishuTransport(transport, this.signal, {
