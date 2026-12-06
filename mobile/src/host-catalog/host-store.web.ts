@@ -1,6 +1,7 @@
 import { readPageHostProfile } from '../mobile-web-shell/bridge/page-lifecycle/page-host-profile'
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { HostCatalogEntry, HostProfile } from './host-profile'
+import type { HostEndpoint } from './host-endpoints'
 
 // The page gets no device credential or public key; RPC uses the shell’s paired client.
 function pageHosts(): HostProfile[] {
@@ -28,7 +29,11 @@ export const removeHost = (_hostId: string): Promise<void> => Promise.resolve()
 
 export function updateHostNameAndEndpoint(
   _hostId: string,
-  _updates: { personalName?: string | null; endpoint?: string }
+  _updates: {
+    personalName?: string | null
+    endpoint?: string
+    endpoints?: readonly HostEndpoint[]
+  }
 ): Promise<void> {
   return Promise.resolve()
 }

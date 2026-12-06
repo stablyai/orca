@@ -2678,8 +2678,6 @@
   },
   "host": {
     "edit": {
-      "address": "Endereço",
-      "connectionPreview": "Conecta a {{endpoint}}",
       "updateStepsServiceManager": "Atualize-o pelo gerenciador de pacotes ou pelo gerenciador de serviços.",
       "updateStepsSourceCheckout": "Atualize-o a partir do seu checkout de origem.",
       "updateStepsServer": "Atualize o Orca no servidor e depois reinicie-o.",

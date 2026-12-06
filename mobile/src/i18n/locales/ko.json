@@ -2607,8 +2607,6 @@
   },
   "host": {
     "edit": {
-      "address": "주소",
-      "connectionPreview": "{{endpoint}}에 연결",
       "updateStepsServiceManager": "패키지 관리자 또는 서비스 관리자로 업데이트하세요.",
       "updateStepsSourceCheckout": "소스 체크아웃에서 업데이트하세요.",
       "updateStepsServer": "서버에서 Orca를 업데이트한 뒤 다시 시작하세요.",
