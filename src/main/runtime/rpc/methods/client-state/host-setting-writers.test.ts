@@ -173,3 +173,43 @@ it('withholds skill publishing on a host with no skill service', async () => {
   expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
   expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
 })
+
+it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      {
+        id: 'settings',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { pausedAccounts: { claude: ['c1'] } }
+      },
+      options
+    )
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    mobile: { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' },
+    agent: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options), who).resolves.toMatchObject({ ok: false })
+  }
+  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+
+  await expect(
+    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
+  })
+  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
+})

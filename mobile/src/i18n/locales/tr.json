@@ -640,6 +640,7 @@
       "speed": "Hız",
       "standard": "Standart",
       "thinking": "Düşünme",
+      "noEffortLevels": "Kullanılabilir çaba düzeyi yok",
       "toggleOption": "{{value0}} aç/kapat",
       "ultra": "Ultra",
       "xhigh": "Ekstra yüksek",
@@ -793,6 +794,7 @@
       "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
       "interruptedAfter": "{{value0}} sonra kesildi",
       "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
+      "waitingFor": "{{agent}} bekleniyor…",
       "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",
       "responding": "Ajan yanıt veriyor",
       "seconds_one": "{{count}} sn",
@@ -835,6 +837,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
+      "imageCountLimit": "Mesaj başına en fazla {{max}} görsel eklenebilir. Diğer görselleri kaldırın veya ekran görüntüsünü bölün.",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
       "permissionDenied": "Fotoğraf erişim izni reddedildi"
