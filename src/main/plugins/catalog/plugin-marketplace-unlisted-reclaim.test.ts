@@ -100,6 +100,41 @@ it('reclaims a dropped team catalog whose first refresh writes its snapshot duri
   expect(await f.snapshots()).toEqual([])
 })
 
+it('reclaims a first refresh that publishes and retires between the two observations', async () => {
+  const f = await fixture([])
+  let publishing: Promise<void> | undefined
+  // The refresh publishes its snapshot and retires right after whichever observation comes first.
+  const publish = (): Promise<void> =>
+    (publishing ??= f.store.writeSnapshot({
+      source: { id: ALPHA, source: ALPHA_SOURCE, addedAt: 1 },
+      marketplaceCommit: 'c'.repeat(40),
+      marketplace: { name: 'alpha', owner: 'acme', plugins: [] }
+    }))
+  f.refreshes.active.mockImplementation(() => {
+    if (publishing) {
+      return []
+    }
+    void publish()
+    return [ALPHA]
+  })
+  const listSnapshots = PluginMarketplaceStore.prototype.snapshotSourceIds.bind(f.store)
+  vi.spyOn(f.store, 'snapshotSourceIds').mockImplementation(async () => {
+    if (publishing) {
+      await publishing
+      return listSnapshots()
+    }
+    const ids = await listSnapshots()
+    await publish()
+    return ids
+  })
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
+    reclaimed: 1,
+    failed: 0
+  })
+  expect(await listSnapshots()).toEqual([])
+})
+
 it('reclaims nothing without a loaded team policy', async () => {
   const f = await fixture(['alpha'])
   f.unloadPolicy()

@@ -29,9 +29,12 @@ export async function reclaimUnlistedCatalogs(
   if (!policy.hasPolicy()) {
     return result
   }
+  // Why active refreshes first: a first refresh that publishes and retires between the two
+  // observations is then still seen, in flight or on disk.
+  const active = refreshes.active()
   const onDisk = await store.snapshotSourceIds()
   await store.listSources()
-  const candidates = new Set([...onDisk, ...refreshes.active()])
+  const candidates = new Set([...active, ...onDisk])
   // Why synchronous: nothing serializes policy changes, so the removal rechecks the live policy
   // and registrations immediately before it runs, with no await in between.
   const isUnlisted = (sourceId: string): boolean =>
