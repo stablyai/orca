@@ -3,7 +3,10 @@ import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
 const AGENT_HOME_MAX_LENGTH = 4096
+const AGENT_HOME_PROBE_MAX_OUTPUT_BYTES = 64 * 1024
 const AGENT_HOME_PROBE_TIMEOUT_MS = 8_000
+const AGENT_HOME_START_MARKER = '__ORCA_AGENT_HOME__='
+const AGENT_HOME_END_MARKER = '__ORCA_AGENT_HOME_END__'
 
 type AgentHomeEnvName = 'GROK_HOME' | 'KIRO_HOME'
 
@@ -32,6 +35,26 @@ function normalizeAgentHome(candidate: string): string | null {
   return candidate.replace(/\/+$/, '') || '/'
 }
 
+/** Extract and validate the marker-framed value emitted after any login-profile stdout noise. */
+export function extractLoginShellAgentHome(stdout: string): string | null {
+  const startIndex = stdout.lastIndexOf(AGENT_HOME_START_MARKER)
+  if (startIndex === -1) {
+    return null
+  }
+  const valueStart = startIndex + AGENT_HOME_START_MARKER.length
+  const endIndex = stdout.indexOf(`\n${AGENT_HOME_END_MARKER}`, valueStart)
+  const crEndIndex = stdout.indexOf(`\r\n${AGENT_HOME_END_MARKER}`, valueStart)
+  const markerEnd =
+    crEndIndex !== -1 && (endIndex === -1 || crEndIndex < endIndex) ? crEndIndex : endIndex
+  if (markerEnd === -1) {
+    return null
+  }
+  // `printenv` terminates a found value with a single newline; strip only that trailing terminator
+  // so embedded newlines in a malformed value are still rejected by normalizeAgentHome.
+  const rawValue = stdout.slice(valueStart, markerEnd).replace(/\r?\n$/, '')
+  return normalizeAgentHome(rawValue)
+}
+
 function resolveLoginShell(): string {
   const candidate = process.env.SHELL || userInfo().shell || '/bin/sh'
   if (!candidate.startsWith('/') || candidate.includes('\\') || hasControlCharacter(candidate)) {
@@ -48,19 +71,23 @@ async function readLoginShellAgentHome(
     const shell = resolveLoginShell()
     const shellName = basename(shell)
     const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
-    // Read profile overrides used by agent login-shell PTYs.
+    // Frame printenv output with markers so login-profile banners cannot hide or spoof the value.
+    const probeCommand =
+      `printf '\\n${AGENT_HOME_START_MARKER}'; ` +
+      `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}; ` +
+      `printf '\\n${AGENT_HOME_END_MARKER}\\n'`
     const result = await runProcess({
       program: shell,
-      args: [mode, `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}`],
+      args: [mode, probeCommand],
       timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS,
-      maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
+      maxOutputBytes: AGENT_HOME_PROBE_MAX_OUTPUT_BYTES,
       ...(signal ? { signal } : {})
     })
     signal?.throwIfAborted()
     if (result.timedOut || result.code !== 0) {
       return null
     }
-    return normalizeAgentHome(result.stdout.split(/\r?\n/, 1)[0] ?? '')
+    return extractLoginShellAgentHome(result.stdout)
   } catch {
     signal?.throwIfAborted()
     return null
