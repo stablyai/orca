@@ -1196,7 +1196,7 @@ async function performLocalWorktreeCreate(
     remoteTrackingBase = await resolveCachedRemoteTrackingBase(baseBranch)
     if (remoteTrackingBase) {
       const [hasRemoteTrackingBaseRef, hasNamedLocalBaseRef] = await Promise.all([
-        hasCachedRemoteTrackingRef(remoteTrackingBase),
+        runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...localWorktreeGitOptionArgs),
         hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
       ])
       const hasFallbackLocalBaseRef =
