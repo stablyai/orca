@@ -3,6 +3,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -148,7 +149,7 @@ export function BotSidebarRow({
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row',
             isWindowMarker
-              ? 'border-dashed border-worktree-sidebar-foreground/20 bg-worktree-sidebar-accent/15 text-worktree-sidebar-foreground/80 hover:border-solid hover:border-worktree-sidebar-foreground/30 hover:bg-worktree-sidebar-accent/40'
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
             dimmed && 'opacity-60'
           )}

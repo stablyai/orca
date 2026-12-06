@@ -148,7 +148,9 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           >
             <Marked text={name} ranges={nameRanges} />
           </span>
-          {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
+          {markerWindowKey ? (
+            <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+          ) : null}
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">

@@ -129,9 +129,12 @@ describe('BotRow context menu', () => {
     )
     const markerSurface = container.querySelector('[data-bot-window-marker="win-3"]')
     expect(markerSurface).not.toBeNull()
-    expect(markerSurface?.className).toContain('opacity-60')
     expect(markerSurface?.className).toContain('border-dashed')
+    expect(markerSurface?.className).not.toContain('opacity-60')
     expect(container.querySelector('svg.lucide-moon')).toBeNull()
+    const markerBadge = container.querySelector('[data-window-marker-badge="win-3"]')
+    expect(markerBadge?.getAttribute('aria-label')).toBe('Popped out, click to show')
+    expect(markerBadge?.textContent).toBe('')
 
     // Once returned to main with its awake Home Chat tab drawn, row is crisp with no moon.
     act(() => {

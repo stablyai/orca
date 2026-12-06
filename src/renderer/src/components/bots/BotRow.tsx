@@ -128,7 +128,9 @@ export function BotRow({
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
-        windowBadge={windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} /> : null}
+        windowBadge={
+          windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
+        }
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
@@ -138,7 +140,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         expanded={fold ? !fold.folded : undefined}
-        dimmed={bot.paused || offline || isMarker}
+        dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
         beginRename={beginRename}

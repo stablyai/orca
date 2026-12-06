@@ -2,6 +2,7 @@ import React from 'react'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
@@ -100,7 +101,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
           : isWindowMarker
-            ? 'border-dashed border-worktree-sidebar-foreground/20 bg-worktree-sidebar-accent/15 text-worktree-sidebar-foreground/80 hover:border-solid hover:border-worktree-sidebar-foreground/30 hover:bg-worktree-sidebar-accent/40'
+            ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
             : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
