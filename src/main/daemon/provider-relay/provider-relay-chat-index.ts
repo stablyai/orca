@@ -1,7 +1,31 @@
 // The daemon's relays by chat, so a list asked for a few chats never walks every relay.
+import {
+  TOOL_RELAY_FRONT_REQUIREMENT,
+  type ProviderRelayInfo
+} from '../protocol/daemon-provider-relay-protocol'
 
 /** At most this many chats per filtered list; an app asks for more in further lists. */
 export const MAX_LISTED_CHAT_KEYS = 1_024
+
+/** Adds caller-scoped ownership and tool-front requirements to a listed relay's info row. */
+export function listedProviderRelayInfo(
+  relay: {
+    readonly relayId: string
+    readonly attachedClientId: string | null
+    info: () => ProviderRelayInfo
+  },
+  callerClientId: string | undefined,
+  holdsToolGrants: boolean
+): ProviderRelayInfo {
+  const attachedByCaller = callerClientId !== undefined && relay.attachedClientId === callerClientId
+  return {
+    ...relay.info(),
+    ...(attachedByCaller ? { attachedByCaller: true as const } : {}),
+    ...(holdsToolGrants
+      ? { toolGrants: true as const, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
+      : {})
+  }
+}
 
 export class ProviderRelayChatIndex<Relay extends { readonly chatKey: string }> {
   private readonly byChat = new Map<string, Set<Relay>>()
