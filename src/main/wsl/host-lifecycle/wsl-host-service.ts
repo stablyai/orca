@@ -82,7 +82,8 @@ export class WslHostService {
     }
     if (status.state === 'distro-stopped') {
       this.parked.add(record.environmentId)
-    } else if (status.state === 'ready') {
+    } else if (status.state === 'ready' || status.state === 'idle') {
+      // Idle (a restarted distro with nothing visible) runs; like an idle stop, it parks nothing.
       this.parked.delete(record.environmentId)
     }
     this.setStatus(record, status, connection)
