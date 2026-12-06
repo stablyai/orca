@@ -422,7 +422,9 @@ fn read_history(
         fence,
         reader,
     )?;
-    Ok(json!({ "ok": true, "page": page }))
+    let mut result = json!({ "ok": true });
+    result["page"] = page;
+    Ok(result)
 }
 
 fn reset_history(
@@ -445,7 +447,9 @@ fn reset_history(
         None,
         reader,
     )?;
-    Ok(json!({ "ok": false, "reset": reason, "page": page }))
+    let mut result = json!({ "ok": false, "reset": reason });
+    result["page"] = page;
+    Ok(result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2026,7 +2030,9 @@ fn read_forward_history(
         None,
         None,
     );
-    Ok(json!({ "ok": true, "page": page }))
+    let mut result = json!({ "ok": true });
+    result["page"] = page;
+    Ok(result)
 }
 
 fn halved_event_limit(mut total: usize, fitting: usize) -> usize {

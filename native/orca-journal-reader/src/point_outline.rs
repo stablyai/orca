@@ -1,8 +1,8 @@
 use crate::ipc::ReadError;
 use crate::journal_item::{json_bytes, submission_key};
 use crate::journal_rules::{
-    agent_item_subagent_id, dispatch_was_withdrawn, is_context_clear, is_root_item, parse_json_str,
-    read_turn, slice_utf16,
+    agent_item_subagent_id, dispatch_was_withdrawn, is_root_item, parse_json_str, read_turn,
+    slice_utf16,
 };
 use crate::point_items::context_head;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -70,15 +70,18 @@ pub fn read_conversation_outline(
         let mut stmt = conn.prepare_cached(sources_sql)?;
         let mut rows = stmt.query(params![session, epoch])?;
         while let Some(row) = rows.next()? {
-            let raw = row.get::<_, String>(0)?;
-            let src = parse_json_str(&raw)?;
-            let item = src["item"].clone();
+            let raw = row
+                .get_ref(0)?
+                .as_str()
+                .map_err(|_| ReadError::Message("journal outline source is not text".to_owned()))?;
+            let mut src = parse_json_str(raw)?;
+            let item = src.get_mut("item").map(Value::take).unwrap_or_default();
             let id = item["itemId"].as_str().unwrap_or("").to_owned();
             if src["message"].is_object() {
-                messages_by_id.insert(id.clone(), src["message"].clone());
+                messages_by_id.insert(id.clone(), src["message"].take());
             }
             if src["preview"].is_object() {
-                previews_by_id.insert(id.clone(), src["preview"].clone());
+                previews_by_id.insert(id.clone(), src["preview"].take());
             }
             if let Some(reply) = src["reply"].as_str() {
                 replies_by_id.insert(id.clone(), reply.to_owned());
@@ -103,7 +106,7 @@ pub fn read_conversation_outline(
     let entries = project_outline_entries(
         &items,
         &submissions,
-        &messages_by_id,
+        messages_by_id,
         &previews_by_id,
         &replies_by_id,
     );
@@ -128,7 +131,7 @@ pub fn read_conversation_outline(
 fn project_outline_entries(
     items: &[Value],
     submissions: &[Value],
-    messages_by_id: &HashMap<String, Value>,
+    messages_by_id: HashMap<String, Value>,
     previews_by_id: &HashMap<String, Value>,
     replies_by_id: &HashMap<String, String>,
 ) -> Vec<Value> {
@@ -217,77 +220,10 @@ fn project_outline_entries(
     entries
 }
 
-fn context_sequence_for(sequence: i64, boundaries: &[i64]) -> i64 {
-    let mut left = 0usize;
-    let mut right = boundaries.len();
-    while left < right {
-        let mid = (left + right) / 2;
-        if boundaries[mid] < sequence {
-            left = mid + 1;
-        } else {
-            right = mid;
-        }
-    }
-    if left > 0 {
-        boundaries[left - 1]
-    } else {
-        0
-    }
-}
-
-fn rejected_shown_in_place(
-    submissions: &[Value],
-    command_item_ids: &HashSet<String>,
-    clear_sequences: &[i64],
-) -> HashSet<String> {
-    let mut latest: HashMap<String, i64> = HashMap::new();
-    let mut later: Vec<Option<i64>> = vec![None; submissions.len()];
-    let scope_key = |sub: &Value| {
-        let seq = sub["acceptedSequence"].as_i64().unwrap_or(0);
-        let fp = sub["payloadFingerprint"].as_str().unwrap_or("");
-        json!([context_sequence_for(seq, clear_sequences), fp]).to_string()
-    };
-    for idx in (0..submissions.len()).rev() {
-        let sub = &submissions[idx];
-        let key = scope_key(sub);
-        later[idx] = latest.get(&key).copied();
-        if !dispatch_was_withdrawn(Some(sub)) {
-            if let Some(sa) = sub["submittedAt"].as_i64() {
-                latest
-                    .entry(key)
-                    .and_modify(|v| *v = (*v).max(sa))
-                    .or_insert(sa);
-            }
-        }
-    }
-    let mut resent = HashSet::new();
-    for (idx, sub) in submissions.iter().enumerate() {
-        if sub["dispatchState"].as_str() != Some("rejected")
-            || dispatch_was_withdrawn(Some(sub))
-            || sub
-                .get("keptAsQueuedMessageId")
-                .is_some_and(|v| !v.is_null())
-        {
-            continue;
-        }
-        let cid = sub["clientMessageId"].as_str().unwrap_or("");
-        let item_id = submission_key(cid);
-        if command_item_ids.contains(&item_id) {
-            continue;
-        }
-        let resolved_at = sub["resolvedAt"].as_i64();
-        let cutoff = resolved_at.unwrap_or_else(|| sub["submittedAt"].as_i64().unwrap_or(0));
-        if resolved_at.is_some() && later[idx].is_some_and(|l| l >= cutoff) {
-            resent.insert(item_id);
-        }
-    }
-    resent
-}
-
 fn project_structured_messages(
     items: &[Value],
     submissions: &[Value],
-    messages_by_id: &HashMap<String, Value>,
+    mut messages_by_id: HashMap<String, Value>,
 ) -> Vec<Value> {
     let stopped_before_start: HashMap<String, &Value> = submissions
         .iter()
@@ -307,21 +243,6 @@ fn project_structured_messages(
         .map(submission_key)
         .filter(|id| !stopped_before_start.contains_key(id))
         .collect();
-    let command_ids: HashSet<String> = items
-        .iter()
-        .filter(|it| {
-            it["body"]["kind"].as_str() == Some("message")
-                && it["body"].get("command").is_some_and(|v| !v.is_null())
-        })
-        .filter_map(|it| it["itemId"].as_str().map(str::to_owned))
-        .collect();
-    let clear_seqs: Vec<i64> = items
-        .iter()
-        .filter(|it| is_context_clear(&it["body"]))
-        .filter_map(|it| it["sequence"].as_i64())
-        .collect();
-    let resent = rejected_shown_in_place(submissions, &command_ids, &clear_seqs);
-    let _ = resent; // In outline, any rejected/unsent item stays out after `!message.unsent`
     let visible_items: Vec<&Value> = items
         .iter()
         .filter(|it| {
@@ -341,7 +262,7 @@ fn project_structured_messages(
     let mut delivered = Vec::new();
     for item in visible_items {
         let id = item["itemId"].as_str().unwrap_or("");
-        let Some(row) = messages_by_id.get(id) else {
+        let Some(mut msg) = messages_by_id.remove(id) else {
             continue;
         };
         let sub = subs_by_item.get(id).copied();
@@ -353,7 +274,6 @@ fn project_structured_messages(
                 continue;
             }
         }
-        let mut msg = row.clone();
         if let Some(s) = sub {
             if matches!(s["dispatchState"].as_str(), Some("pending" | "unknown")) {
                 msg["deliveryState"] = s["dispatchState"].clone();

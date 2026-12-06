@@ -12,7 +12,10 @@ use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Mutex,
+};
 use std::time::Duration;
 
 const JOURNAL_READER_REPLY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
@@ -86,7 +89,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 fn open_wal_readonly(db_path: &str) -> Result<Connection, ReadError> {
     if !Path::new(db_path).exists() {
         return Err(ReadError::Message(format!(
-            "unable to open database file: {db_path}"
+            "SQLite database does not exist: {db_path}"
         )));
     }
     let conn = Connection::open_with_flags(
@@ -94,6 +97,7 @@ fn open_wal_readonly(db_path: &str) -> Result<Connection, ReadError> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     conn.busy_timeout(Duration::from_millis(5_000))?;
+    conn.set_prepared_statement_cache_capacity(256);
     conn.execute_batch("PRAGMA cache_size = -2048;")?;
     let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
     if !mode.eq_ignore_ascii_case("wal") {
@@ -125,10 +129,11 @@ fn serve(
     send_value(&mut writer, &json!({ "type": "ready" }))?;
     let writer = Mutex::new(writer);
     let original_path = original_path.map(str::to_owned);
+    let generations: [AtomicUsize; READER_COUNT] = std::array::from_fn(|_| AtomicUsize::new(0));
     std::thread::scope(|scope| -> io::Result<()> {
         let mut senders = Vec::with_capacity(READER_COUNT);
-        for conn in connections {
-            let (sender, receiver) = mpsc::sync_channel::<Value>(64);
+        for (conn, generation) in connections.into_iter().zip(&generations) {
+            let (sender, receiver) = mpsc::sync_channel::<(usize, Value)>(64);
             senders.push(sender);
             let writer = &writer;
             let orig_path = original_path.clone();
@@ -141,9 +146,26 @@ fn serve(
                     conversions: HashMap::new(),
                 };
                 let mut shrunk = false;
+                let mut active_generation = 0;
                 loop {
                     match receiver.recv_timeout(IDLE_SHRINK_TIMEOUT) {
-                        Ok(message) => {
+                        Ok((requested_generation, message)) => {
+                            if requested_generation != generation.load(Ordering::Acquire) {
+                                continue;
+                            }
+                            if active_generation != requested_generation {
+                                state.conversions.clear();
+                                state.original = None;
+                                if let Some(mut fork) = state.fork.take() {
+                                    if fork.preparation.close(&state.conn).is_err() {
+                                        std::process::exit(1);
+                                    }
+                                }
+                                active_generation = requested_generation;
+                            }
+                            if message["type"] == "reset-lane" {
+                                continue;
+                            }
                             shrunk = false;
                             if send_reply(&mut state, &message, writer).is_err() {
                                 break;
@@ -174,7 +196,13 @@ fn serve(
             }
             let lane = message["lane"].as_u64().unwrap_or(0) as usize;
             if let Some(sender) = senders.get(lane) {
-                if sender.send(message).is_err() {
+                let generation = &generations[lane];
+                let current = if message["type"] == "reset-lane" {
+                    generation.fetch_add(1, Ordering::AcqRel) + 1
+                } else {
+                    generation.load(Ordering::Acquire)
+                };
+                if sender.send((current, message)).is_err() {
                     break;
                 }
             }
@@ -196,13 +224,16 @@ fn send_reply(
     let reply = match handle_operation(state, id, operation) {
         Ok(value) => value_with_id(id, value),
         Err(err) => {
+            let kind = operation["kind"].as_str().unwrap_or("");
+            let mut retire = kind == "fork-prepare";
             if let Some(mut fork) = state.fork.take() {
-                if fork.preparation.close(&state.conn).is_ok() {
-                    state.fork = Some(fork);
+                match fork.preparation.close(&state.conn) {
+                    Ok(()) if !retire => state.fork = Some(fork),
+                    Err(_) => retire = true,
+                    Ok(()) => {}
                 }
             }
             let mut err_val = failure_json(&err);
-            let kind = operation["kind"].as_str().unwrap_or("");
             if matches!(kind, "conversion-prepare" | "conversion-storage") {
                 if let Some(tag) = source_corruption_or_refusal_tag(&err) {
                     if let Some(o) = err_val.as_object_mut() {
@@ -210,11 +241,11 @@ fn send_reply(
                     }
                 }
             }
-            json!({
-                "type": "failed",
-                "id": id,
-                "error": err_val,
-            })
+            if retire {
+                json!({ "type": "failed", "id": id, "retire": true, "error": err_val })
+            } else {
+                json!({ "type": "failed", "id": id, "error": err_val })
+            }
         }
     };
 
@@ -288,27 +319,23 @@ fn handle_operation(state: &mut LaneState, id: i64, operation: &Value) -> Result
         }
         Some("database") => {
             let result = database_read::read_database(&state.conn, &operation["operation"])?;
-            Ok(json!({ "type": "database", "result": result }))
+            let mut reply = json!({ "type": "database" });
+            reply["result"] = result;
+            Ok(reply)
         }
         Some("point") => point_read::read_point(&state.conn, &operation["request"]),
         Some("domain-history") => {
-            let frame = crate::domain_history::read_domain_history_frame(
+            let mut frame = crate::domain_history::read_domain_history_frame(
                 &state.conn,
                 &operation["request"],
                 operation.get("work"),
             )?;
-            let mut map = serde_json::Map::new();
-            map.insert("type".to_owned(), json!("page"));
-            if let Some(obj) = frame.as_object() {
-                for (k, v) in obj {
-                    map.insert(k.clone(), v.clone());
-                }
-            }
-            Ok(Value::Object(map))
+            frame["type"] = json!("page");
+            Ok(frame)
         }
         Some("import-state") => point_read::import_state(&state.conn, operation),
         Some("legacy-proof") => {
-            let orig = open_original(&mut state.original, state.original_path.as_deref())?;
+            let orig = open_original(&mut state.original, state.original_path.as_deref());
             legacy_proof_reply(orig, &state.conn, &operation["cursor"])
         }
         Some("legacy-compare") => {
@@ -375,7 +402,7 @@ fn failure_json(error: &ReadError) -> Value {
     match error {
         ReadError::Unsupported => json!({
             "name": "Error",
-            "message": "This operation requires the Node journal reader.",
+            "message": "Unsupported journal reader operation.",
             "code": UNSUPPORTED_ERROR_CODE,
         }),
         ReadError::Message(message) => json!({
@@ -400,7 +427,10 @@ fn failure_json(error: &ReadError) -> Value {
             if let Some(ffi) = sqlite_err.sqlite_error() {
                 json!({
                     "name": "Error",
-                    "message": sqlite_err.to_string(),
+                    "message": match sqlite_err {
+                        rusqlite::Error::SqliteFailure(_, Some(message)) => message.clone(),
+                        _ => sqlite_err.to_string(),
+                    },
                     "code": "ERR_SQLITE_ERROR",
                     "errcode": ffi.extended_code,
                 })

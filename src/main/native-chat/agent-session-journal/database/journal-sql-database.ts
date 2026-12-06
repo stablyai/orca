@@ -2,7 +2,10 @@ import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
+import {
+  projectJournalRecordSnapshot,
+  restoreJournalRecordTabs
+} from '../../../runtime/agent-session/records/agent-session-record-snapshot'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
@@ -17,7 +20,6 @@ import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
-import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -156,7 +158,7 @@ export class JournalSqlDatabase {
       return this.observeRecords(true)
     }
     try {
-      return this.restoreRecordTabs(await this.writer.installRecords())
+      return restoreJournalRecordTabs(await this.writer.installRecords())
     } catch {
       // Saved chats remain readable; the writer retries installation before admitting any mutation.
       return this.observeRecords(true)
@@ -165,22 +167,16 @@ export class JournalSqlDatabase {
 
   private async observeRecords(unreconciled: boolean): Promise<LoadedAgentSessionStoreState> {
     this.assertOpen()
-    const result = await this.readers.database({
-      kind: 'records',
-      ...(unreconciled ? { unreconciled: true } : {})
-    })
+    const result = await this.readers.database(
+      unreconciled ? { kind: 'records', unreconciled: true } : { kind: 'records' }
+    )
+    if (result.kind === 'records-snapshot') {
+      return projectJournalRecordSnapshot(result.snapshot, unreconciled)
+    }
     if (result.kind !== 'records') {
       throw new Error('journal reader returned no records')
     }
-    return this.restoreRecordTabs(result.records)
-  }
-
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
-    const { backgroundSessions, sessionTabs, ...records } = stored
-    return {
-      ...records,
-      sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
-    }
+    return restoreJournalRecordTabs(result.records)
   }
 
   async readCommandReceipt(

@@ -119,7 +119,9 @@ pub fn read_point(conn: &Connection, request: &Value) -> Result<Value, ReadError
     }
     .read(kind, operation)?;
     tx.commit()?;
-    Ok(json!({ "type": "point", "result": result }))
+    let mut reply = json!({ "type": "point" });
+    reply["result"] = result;
+    Ok(reply)
 }
 
 struct Point<'a> {

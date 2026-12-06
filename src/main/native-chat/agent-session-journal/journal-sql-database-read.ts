@@ -132,17 +132,12 @@ function read(
         kept: readMeta(db, JOURNAL_LEGACY_REVISIONS_KEPT) !== undefined
       }
     case 'sessions': {
-      const rows =
-        operation.after === null
-          ? db
-              .prepare(
-                `SELECT session_id FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
-              )
-              .all()
-          : db
-              .prepare(`SELECT session_id FROM journal_chat_state c
-                WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
-              .all(operation.after)
+      const where = operation.after === null ? '' : 'session_id>? AND '
+      const rows = db
+        .prepare(
+          `SELECT session_id FROM journal_chat_state c WHERE ${where}${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+        )
+        .all(...(operation.after === null ? [] : [operation.after]))
       return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
     }
     case 'retired-heads': {
@@ -192,16 +187,12 @@ function read(
           .map((row) => String(row.session_id))
       }
     case 'attachment-sweeps': {
-      const rows =
-        operation.after === null
-          ? db
-              .prepare(`SELECT upload_id FROM agent_session_attachment_sweeps
-                ORDER BY upload_id LIMIT 128`)
-              .all()
-          : db
-              .prepare(`SELECT upload_id FROM agent_session_attachment_sweeps
-                WHERE upload_id>? ORDER BY upload_id LIMIT 128`)
-              .all(operation.after)
+      const where = operation.after === null ? '' : 'WHERE upload_id>? '
+      const rows = db
+        .prepare(
+          `SELECT upload_id FROM agent_session_attachment_sweeps ${where}ORDER BY upload_id LIMIT 128`
+        )
+        .all(...(operation.after === null ? [] : [operation.after]))
       return { kind: 'attachment-sweeps', uploadIds: rows.map((row) => String(row.upload_id)) }
     }
     case 'forgotten-chats':

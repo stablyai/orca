@@ -19,6 +19,11 @@ import {
   journalReaderRequestData,
   readJournalReaderRequests
 } from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+import {
+  shouldAttemptNativeJournalReader,
+  spawnNativeJournalReader,
+  warmNativeJournalReader
+} from '../native-chat/agent-session-journal/journal-sql-reader-native'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
@@ -76,15 +81,20 @@ export function installElectronJournalReaderHost(): void {
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
     JOURNAL_READER_REPLY_CREDIT_BYTES
   )
-  setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
-    host.spawn({
-      filename,
-      name: 'orca-journal-sql-reader',
-      workerData,
-      ...(inProcessWorkerData ? { inProcessWorkerData } : {}),
-      ...largeSendLog()
-    })
-  )
+  warmNativeJournalReader()
+  setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) => {
+    const spawnHosted = () =>
+      host.spawn({
+        filename,
+        name: 'orca-journal-sql-reader',
+        workerData,
+        ...(inProcessWorkerData ? { inProcessWorkerData } : {}),
+        ...largeSendLog()
+      })
+    return shouldAttemptNativeJournalReader()
+      ? spawnNativeJournalReader(workerData, spawnHosted)
+      : spawnHosted()
+  })
 }
 
 /**

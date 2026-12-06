@@ -1,3 +1,4 @@
+import { parseAgentSessionBackgroundIds } from './agent-session-record-snapshot'
 import type Database from '../../../sqlite/sync-database'
 import type { StoredAgentSessionBackground } from './agent-session-tab-table'
 
@@ -19,22 +20,11 @@ function writeMeta(db: Database.Database, key: string, value: string | null): vo
   ).run(...(value === null ? [key] : [key, value]))
 }
 
-function readBackgroundSessionIds(db: Database.Database): string[] {
-  const value = readMeta(db, BACKGROUND_SESSIONS)
-  try {
-    const ids: unknown = typeof value === 'string' ? JSON.parse(value) : []
-    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    // An unreadable list only costs those chats their open state: their mail waits.
-    return []
-  }
-}
-
 export function readAgentSessionBackgroundMeta(
   db: Database.Database
 ): StoredAgentSessionBackground {
   return {
-    ids: readBackgroundSessionIds(db),
+    ids: parseAgentSessionBackgroundIds(readMeta(db, BACKGROUND_SESSIONS)),
     backfilled: readMeta(db, BACKGROUND_SESSIONS_BACKFILLED) !== undefined
   }
 }

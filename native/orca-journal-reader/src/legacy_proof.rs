@@ -102,19 +102,19 @@ impl From<ReadError> for ProofErr {
 }
 
 pub fn legacy_proof_reply(
-    orig: Option<&OriginalConnection>,
+    orig: Result<Option<&OriginalConnection>, ReadError>,
     dest: &Connection,
     cursor: &Value,
 ) -> Result<Value, ReadError> {
-    let source = match orig {
-        Some(s) => s,
-        None => {
-            return Err(ReadError::Message(
+    let page = (|| {
+        let source = orig?.ok_or_else(|| {
+            ProofErr::Fatal(ReadError::Message(
                 "legacy source disappeared during proof".to_owned(),
-            ));
-        }
-    };
-    match read_proof_page(&source.conn, cursor, dest) {
+            ))
+        })?;
+        read_proof_page(&source.conn, cursor, dest)
+    })();
+    match page {
         Ok(page) => Ok(json!({ "type": "legacy-proof", "page": page })),
         Err(ProofErr::Retained(ret)) => {
             Ok(json!({ "type": "legacy-proof", "page": ret.to_page() }))

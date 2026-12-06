@@ -145,6 +145,14 @@ async function runChild(binary, native, projectRecords) {
     answers.push(...legacySteps)
 
     if (native) {
+      const prepared = await sendRpc({ kind: 'conversion-prepare', sessionId: 'sess-leg-1' })
+      assert.ok(prepared.reply.conversion)
+      child.send({ type: 'reset-lane', lane: 0 })
+      const afterReset = await sendRpc({ kind: 'conversion-page', conversionId: prepared.id })
+      assert.deepEqual(afterReset.reply.error, {
+        name: 'Error',
+        message: 'journal conversion reader is no longer available'
+      })
       for (const unsupported of [{ kind: 'future-unknown-op' }]) {
         const id = ++nextId
         const replyPromise = nextMessage((msg) => msg.id === id)
@@ -182,7 +190,7 @@ try {
     await build({
       stdin: {
         contents: `
-          import { projectJournalRecordSnapshot } from './src/main/runtime/agent-session/records/agent-session-record-rows'
+          import { projectJournalRecordSnapshot } from './src/main/runtime/agent-session/records/agent-session-record-snapshot'
           import { storedAgentSessionBackground } from './src/main/runtime/agent-session/records/agent-session-tab-table'
           export function project(snapshot, unreconciled) {
             const state = projectJournalRecordSnapshot(snapshot, unreconciled)

@@ -96,7 +96,10 @@ fn original_failure(err: &ReadError) -> Result<Value, ReadError> {
         if is_sqlite_storage_failure(s) {
             return Err(ReadError::Sqlite(rusqlite::Error::SqliteFailure(
                 *s.sqlite_error().unwrap_or(&rusqlite::ffi::Error::new(13)),
-                None,
+                match s {
+                    rusqlite::Error::SqliteFailure(_, message) => message.clone(),
+                    _ => None,
+                },
             )));
         }
     }
@@ -105,10 +108,11 @@ fn original_failure(err: &ReadError) -> Result<Value, ReadError> {
 
 fn read_error_message(err: &ReadError) -> String {
     match err {
-        ReadError::Unsupported => "This operation requires the Node journal reader.".to_owned(),
+        ReadError::Unsupported => "Unsupported journal reader operation.".to_owned(),
+        ReadError::Sqlite(rusqlite::Error::SqliteFailure(_, Some(message))) => message.clone(),
         ReadError::Sqlite(s) => s.to_string(),
         ReadError::Message(m) => m.clone(),
-        ReadError::Refusal { message, .. } => (*message).to_owned(),
+        ReadError::Refusal { code, .. } => (*code).to_owned(),
     }
 }
 

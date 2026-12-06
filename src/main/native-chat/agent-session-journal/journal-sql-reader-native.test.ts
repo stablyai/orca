@@ -1,0 +1,198 @@
+import { EventEmitter } from 'node:events'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
+import { shareNativeJournalReader } from './journal-sql-reader-native-pool'
+import { resolveNativeJournalReader } from './journal-sql-reader-native'
+import {
+  RustJournalReaderWorker,
+  type RustReaderChildProcess
+} from './journal-sql-reader-rust-worker'
+
+const local = {
+  platform: 'darwin' as const,
+  arch: 'arm64',
+  desktop: true,
+  packaged: true,
+  appPath: '/orca/app',
+  resourcesPath: '/orca/resources',
+  release: 'darwin',
+  argv: [],
+  env: { ORCA_USE_RUST_JOURNAL_READER: '1' }
+}
+
+class FakeRustChild extends EventEmitter implements RustReaderChildProcess {
+  connected = true
+  exitCode: number | null = null
+  signalCode: NodeJS.Signals | null = null
+  stderr = null
+  sent: unknown[] = []
+  refs = 0
+
+  send(message: unknown): boolean {
+    this.sent.push(message)
+    return true
+  }
+
+  ref(): void {
+    this.refs += 1
+  }
+
+  unref(): void {
+    this.refs -= 1
+  }
+
+  kill(): boolean {
+    this.exitCode = 0
+    this.emit('exit', 0)
+    return true
+  }
+}
+
+class FakeNodeWorker extends EventEmitter implements HostedWorkerThread {
+  sent: unknown[] = []
+  terminated = false
+  unreleasedBytes = 0
+
+  postMessage(message: unknown): void {
+    this.sent.push(message)
+  }
+
+  ref(): void {}
+  unref(): void {}
+
+  terminate(): Promise<number> {
+    this.terminated = true
+    this.emit('exit', 0)
+    return Promise.resolve(0)
+  }
+}
+
+describe('native journal reader selection and fallback', () => {
+  it('selects the staged binary only for opted-in local desktop with an executable', async () => {
+    expect(await resolveNativeJournalReader(local, () => true)).toBe(
+      join(local.resourcesPath, 'bin', 'orca-journal-reader')
+    )
+    expect(await resolveNativeJournalReader({ ...local, env: {} }, () => true)).toBeNull()
+    expect(await resolveNativeJournalReader(local, () => false)).toBeNull()
+    expect(await resolveNativeJournalReader({ ...local, argv: ['--serve'] }, () => true)).toBeNull()
+    expect(await resolveNativeJournalReader({ ...local, desktop: false }, () => true)).toBeNull()
+    expect(await resolveNativeJournalReader({ ...local, platform: 'win32' }, () => true)).toBeNull()
+  })
+
+  it('keeps unsupported native requests in the native process', async () => {
+    const rustChild = new FakeRustChild()
+    const nodeWorker = new FakeNodeWorker()
+    let nodeSpawnCount = 0
+
+    const worker = new RustJournalReaderWorker(
+      { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' },
+      () => {
+        nodeSpawnCount += 1
+        return nodeWorker
+      },
+      () => Promise.resolve('/fake/orca-journal-reader'),
+      () => rustChild,
+      async (child) => {
+        child.kill()
+      }
+    )
+
+    const messages: unknown[] = []
+    worker.on('message', (msg) => messages.push(msg))
+
+    //Wait for async binary resolution to spawn Rust child
+    await new Promise((resolve) => setImmediate(resolve))
+    rustChild.emit('message', { type: 'ready' })
+    expect(messages).toEqual([{ type: 'ready' }])
+
+    // Supported database read answered by Rust; Node fallback is never spawned.
+    worker.postMessage({
+      id: 1,
+      operation: { kind: 'database', operation: { kind: 'legacy-absorbed' } }
+    })
+    expect(rustChild.sent).toHaveLength(1)
+    rustChild.emit('message', {
+      type: 'database',
+      id: 1,
+      result: { kind: 'legacy-absorbed', receipt: null, kept: false }
+    })
+    expect(nodeSpawnCount).toBe(0)
+    expect(messages).toHaveLength(2)
+
+    worker.postMessage({ id: 2, operation: { kind: 'future-unknown-op' } })
+    const refusal = {
+      type: 'failed',
+      id: 2,
+      error: { name: 'Error', message: 'unsupported', code: 'ORCA_RUST_UNSUPPORTED' }
+    }
+    rustChild.emit('message', refusal)
+    expect(messages.at(-1)).toEqual(refusal)
+    expect(nodeSpawnCount).toBe(0)
+    await worker.terminate()
+  })
+})
+
+it('isolates colliding slot request ids when a retired lane is reused', async () => {
+  const child = new FakeRustChild()
+  let processes = 0
+  const open = shareNativeJournalReader(
+    () => {
+      processes += 1
+      return child
+    },
+    async (process) => {
+      process.kill()
+    }
+  )
+  const paths = { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' }
+  const first = open('reader', paths)
+  const second = open('reader', paths)
+  const secondReplies: unknown[] = []
+  second.on('message', (message) => secondReplies.push(message))
+  child.emit('message', { type: 'ready' })
+  const operation = { kind: 'import-state', sessionId: 'fixture' }
+  first.send({ id: 1, operation })
+  second.send({ id: 1, operation })
+  first.send({ type: 'shutdown' })
+  const replacement = open('reader', paths)
+  const replacementReplies: unknown[] = []
+  replacement.on('message', (message) => replacementReplies.push(message))
+  await Promise.resolve()
+  replacement.send({ id: 1, operation })
+  expect(processes).toBe(1)
+  expect(child.sent).toEqual([
+    { id: 1, lane: 0, operation },
+    { id: 2, lane: 1, operation },
+    { type: 'reset-lane', lane: 0 },
+    { id: 3, lane: 0, operation }
+  ])
+  child.emit('message', { type: 'point', id: 1, result: 'stale' })
+  child.emit('message', { type: 'point', id: 3, result: 'replacement' })
+  child.emit('message', {
+    type: 'database',
+    id: 2,
+    result: { kind: 'stored-output-prepared', action: 'update', outputBlob: { 0: 1, 1: 255 } }
+  })
+  expect(secondReplies).toEqual([
+    { type: 'ready' },
+    {
+      type: 'database',
+      id: 1,
+      result: {
+        kind: 'stored-output-prepared',
+        action: 'update',
+        outputBlob: Uint8Array.of(1, 255)
+      }
+    }
+  ])
+  expect(replacementReplies).toEqual([
+    { type: 'ready' },
+    { type: 'point', id: 1, result: 'replacement' }
+  ])
+  second.send({ type: 'shutdown' })
+  expect(child.exitCode).toBeNull()
+  replacement.send({ type: 'shutdown' })
+  await Promise.resolve()
+  expect(replacement.exitCode).toBe(0)
+})

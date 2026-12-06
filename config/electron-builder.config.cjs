@@ -208,6 +208,7 @@ const emojiShortcodeDatasetResource = {
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
 const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+const orcaJournalReaderBuildDir = 'native/orca-journal-reader/.build'
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -220,7 +221,16 @@ function createPlatformRustHelperResources(platform) {
       from: `${orcaTerminalHostBuildDir}/${platform}-\${arch}`,
       to: 'bin',
       filter: [`orca-terminal-host${exe}`]
-    }
+    },
+    ...(platform === 'win32'
+      ? []
+      : [
+          {
+            from: `${orcaJournalReaderBuildDir}/${platform}-\${arch}`,
+            to: 'bin',
+            filter: ['orca-journal-reader']
+          }
+        ])
   ]
 }
 
@@ -539,6 +549,25 @@ module.exports = {
           }
         )
       }),
+      import('./scripts/native-build/build-orca-journal-reader.mjs').then(
+        ({ buildOrcaJournalReader }) => {
+          const platform = context.electronPlatformName
+          if (platform !== 'win32') {
+            const arch = normalizeElectronArchitecture(context.arch)
+            buildOrcaJournalReader(
+              join(
+                __dirname,
+                '..',
+                orcaJournalReaderBuildDir,
+                `${platform}-${arch}`,
+                'orca-journal-reader'
+              ),
+              arch,
+              { platform }
+            )
+          }
+        }
+      ),
       import('./scripts/native-build/build-orca-terminal-host.mjs').then(
         ({ buildOrcaTerminalHost }) => {
           const binName =
@@ -761,7 +790,12 @@ module.exports = {
     if (!existsSync(packagedTerminalHostBin)) {
       throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
     }
+    const packagedJournalReader = join(resourcesDir, 'bin', 'orca-journal-reader')
+    if (context.electronPlatformName !== 'win32' && !existsSync(packagedJournalReader)) {
+      throw new Error(`Missing required packaged binary: ${packagedJournalReader}`)
+    }
     if (context.electronPlatformName === 'darwin') {
+      await signMacStandaloneHelper(packagedJournalReader, 'Orca journal reader', context.packager)
       await signMacStandaloneHelper(
         join(resourcesDir, 'bin', 'journal-file-lock'),
         'journal file lock',

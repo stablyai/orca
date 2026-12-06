@@ -1,13 +1,11 @@
+import { loadAgentSessionStoreRecordRow } from '../../runtime/agent-session/records/agent-session-record-snapshot'
 import { journalForkAttachmentHeld, journalForkStageHeld } from './journal-fork-stage-state'
 import { journalChatBusy } from './journal-forgotten-chats'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { pruneJournalWriterOperations } from './journal-writer-operation-expiry'
 import { copyAgentSessionStoreCache } from '../../runtime/agent-session/records/agent-session-store-cache'
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import {
-  loadAgentSessionStoreTabs,
-  loadAgentSessionStoreRecordRow
-} from '../../runtime/agent-session/records/agent-session-record-rows'
+import { loadAgentSessionStoreTabs } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type Database from '../../sqlite/sync-database'
 import { agentSessionTabIndexMayHold } from '../../runtime/agent-session/records/agent-session-tab-index-holds'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
