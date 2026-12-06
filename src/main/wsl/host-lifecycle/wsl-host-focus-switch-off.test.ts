@@ -73,6 +73,14 @@ it('connects a running host the user switches to while the switch is off, withou
   )
 })
 
+it('connects a never-connected host for the user’s New Terminal while the switch is off', async () => {
+  const { created, connect } = service(false)
+  created.setVisibleWork(['wsl:ubuntu'])
+  // terminal.create reaches main untagged: neither background nor a restore.
+  await created.ensureForRuntimeCall('wsl:ubuntu')
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+})
+
 it('connects a running restored host without booting it while the switch is on', async () => {
   const { created, connect } = service(true)
   await created.focusHost('wsl:ubuntu', false)
