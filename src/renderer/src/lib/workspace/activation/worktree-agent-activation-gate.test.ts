@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import { expect, it, vi } from 'vitest'
 import { runWorktreeAgentActivationGate } from './worktree-agent-activation-gate'
 
@@ -27,15 +28,14 @@ it('keeps sleeping recovery retryable after adopting a shell from partial invent
       updatedAt: 1
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption is stubbed and the store reads in recovery use only the typed maps below.
-  const getState = () =>
-    ({
-      sleepingAgentSessionsByPaneKey,
-      unifiedTabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      tabsByWorktree: {},
-      ptyIdsByTabId: {}
-    }) as Store
+  const getState = (): Store => ({
+    ...useAppStore.getInitialState(),
+    sleepingAgentSessionsByPaneKey,
+    unifiedTabsByWorktree: {},
+    terminalLayoutsByTabId: {},
+    tabsByWorktree: {},
+    ptyIdsByTabId: {}
+  })
   const deps = {
     getState,
     listSurfaceOwners: async () => null,
