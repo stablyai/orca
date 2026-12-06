@@ -1,16 +1,12 @@
 import { useState } from 'react'
-import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
-import type { MobilePalette } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
-import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -66,8 +62,6 @@ export function MarkdownReader({
   const documentId = tab.id
   const documentPath = tab.relativePath
   const draftKey = markdownTabDraftKey({ hostId, executionHost, worktreeId }, documentId)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const intlLocale = intlLocaleFor(locale)
@@ -110,15 +104,15 @@ export function MarkdownReader({
   }
 
   const bar = editDraft.offer
-    ? offerBar(editDraft.offer, t, intlLocale, colors, {
+    ? offerBar(editDraft.offer, t, intlLocale, {
         onDiscard: editDraft.discardOffer,
         onRestore: editDraft.restore,
         onCopy: () => onCopy(editDraft.offer?.content ?? '')
       })
-    : noteBar(doc, t, locale, colors, { onSave, onDiscard, onRefresh })
+    : noteBar(doc, t, locale, { onSave, onDiscard, onRefresh })
 
   return (
-    <View style={styles.markdownEditor}>
+    <View className="relative flex-1">
       <MobileRichMarkdownEditor
         key={documentId}
         content={doc.localContent}
@@ -140,12 +134,11 @@ function noteBar(
   doc: ReadyMarkdownDoc,
   t: Translate,
   locale: SupportedUiLocale,
-  colors: MobilePalette,
   actions: { onSave: () => void; onDiscard: () => void; onRefresh: () => void }
 ): MobileMarkdownNoteBarProps | null {
   const status = markdownReaderStatusText(doc, t, locale)
   const reason = status
-    ? { text: status, color: doc.saveError ? colors.statusRed : undefined }
+    ? { text: status, tone: doc.saveError ? ('danger' as const) : undefined }
     : undefined
   if (doc.isDirty || doc.saving) {
     return {
@@ -183,13 +176,12 @@ function offerBar(
   offer: DocumentEditDraftOffer,
   t: Translate,
   intlLocale: string,
-  colors: MobilePalette,
   actions: { onDiscard: () => void; onRestore: () => void; onCopy: () => void }
 ): MobileMarkdownNoteBarProps {
   return {
     reason: {
       text: documentEditDraftOfferText(offer, t, intlLocale),
-      color: offer.baseMatches ? undefined : colors.statusAmber
+      tone: offer.baseMatches ? undefined : 'warning'
     },
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches

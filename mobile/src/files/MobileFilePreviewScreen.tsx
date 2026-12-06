@@ -1,7 +1,6 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -13,8 +12,9 @@ import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-ret
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { IconButton } from '../ui/components/IconButton'
+import { Toast, useToast } from '../ui/components/Toast'
+import { View } from '../ui/primitives'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import {
   MobilePreviewSourceTabs,
@@ -38,14 +38,12 @@ import { MOBILE_FILE_WRITE_RUNTIME_CAPABILITY } from '../../../src/shared/file-w
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileFilePreviewSave } from './preview/use-mobile-file-preview-save'
 import { MobileFilePreviewConflictBar } from './preview/MobileFilePreviewConflictBar'
-import { filePreviewStylesSheet } from './preview/mobile-file-preview-styles'
 import { useMobileFilePreviewBack } from './preview/use-mobile-file-preview-back'
 import {
   filePreviewEditDraftKey,
   MobileFilePreviewEditDraft
 } from './preview/MobileFilePreviewEditDraft'
 import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
-import { useThemedStyles } from '../theme/themed-styles'
 
 import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentFilePreview'
 
@@ -73,7 +71,6 @@ function WorkspaceFilePreviewScreen({ route }: Props) {
 }
 
 function MobileFilePreviewDocument({ route }: Props) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   // Use the shared route handoff to keep this screen within the bundle asset budget.
@@ -275,7 +272,7 @@ function MobileFilePreviewDocument({ route }: Props) {
   )
   const [previewMode, setPreviewMode] = usePreviewSourceMode(displayPath, lineColumn?.line)
   const insets = useSafeAreaInsets()
-  const { message: toast, showToast } = useTransientToast()
+  const { toast, showToast, dismiss: dismissToast } = useToast()
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
   const canSave = editing && draftLoaded && draftContent !== savedContent
   const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
@@ -302,11 +299,11 @@ function MobileFilePreviewDocument({ route }: Props) {
   }
 
   return (
-    <View style={styles.container}>
-      <SafeAreaView style={styles.header} edges={['top']}>
+    <View className="flex-1 bg-background">
+      <View className="bg-background" style={{ paddingTop: insets.top }}>
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={requestBack}
               accessibilityLabel={t('files.filePreviewScreen.backToFiles', 'Back to files')}
@@ -318,7 +315,7 @@ function MobileFilePreviewDocument({ route }: Props) {
           trailing={
             <>
               {editing ? (
-                <NavBarButton
+                <IconButton
                   icon={Save}
                   onPress={() => void save('save')}
                   disabled={!canSave || saving || conflict !== null}
@@ -329,7 +326,7 @@ function MobileFilePreviewDocument({ route }: Props) {
                   }
                 />
               ) : canEdit ? (
-                <NavBarButton
+                <IconButton
                   icon={Pencil}
                   onPress={() => setEditRequested(true)}
                   accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
@@ -360,7 +357,7 @@ function MobileFilePreviewDocument({ route }: Props) {
             ) : null
           }
         />
-      </SafeAreaView>
+      </View>
       <MobileFilePreviewBody
         preview={preview}
         client={client}
@@ -408,7 +405,7 @@ function MobileFilePreviewDocument({ route }: Props) {
           ) : null
         }
       />
-      <TransientToast message={toast} bottomInset={insets.bottom} />
+      <Toast toast={toast} bottomInset={insets.bottom} onDismiss={dismissToast} />
       <MobileFilePreviewDiscardModal
         visible={confirmingDiscard}
         saving={saving}

@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { View } from '../../ui/primitives'
+import { IconButton } from '../../ui/components/IconButton'
+import { MobileMediaDownloadProgress, MobileMediaMessage } from '../media/MobileMediaStates'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
-import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
@@ -74,8 +72,7 @@ function MobileChatAttachmentFilePreview({
   params: MobileFilePreviewRouteParams
   kind: NativeChatAttachmentPreviewKind
 }) {
-  const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
-  const colors = useMobileColors()
+  const insets = useSafeAreaInsets()
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const router = useWorkspaceRouteHandoff()
@@ -159,15 +156,13 @@ function MobileChatAttachmentFilePreview({
     body = <MobileDocumentPreview media={{ attachmentPath: path }} kind={documentKind} />
   } else if (!viewable) {
     body = (
-      <View style={styles.state}>
-        <Text style={styles.stateText}>
-          {t(
-            'chat.attachmentPreview.openOnComputer',
-            "This file type can't be previewed on the phone. Open {{name}} on your computer.",
-            { name }
-          )}
-        </Text>
-      </View>
+      <MobileMediaMessage
+        text={t(
+          'chat.attachmentPreview.openOnComputer',
+          "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+          { name }
+        )}
+      />
     )
   } else if (state.status === 'error') {
     body =
@@ -195,7 +190,7 @@ function MobileChatAttachmentFilePreview({
   } else if (state.status === 'ready') {
     body =
       kind === 'image' ? (
-        <View style={styles.imageContainer}>
+        <View className="flex-1 bg-background">
           <MobilePanZoomImage
             uri={state.uri}
             onError={() =>
@@ -211,33 +206,20 @@ function MobileChatAttachmentFilePreview({
         <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={name} />
       )
   } else {
-    const progressPercent =
-      state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0
     body = (
-      <View style={styles.state}>
-        <ActivityIndicator color={colors.textSecondary} />
-        <Text style={styles.stateText}>
-          {state.total
-            ? t('files.fileMediaPreview.downloading', 'Downloading {{bytes}} of {{total}}', {
-                bytes: formatPreviewByteLength(state.bytes, t, locale),
-                total: formatPreviewByteLength(state.total, t, locale)
-              })
-            : t('chat.attachmentPreview.loading', 'Loading attachment…')}
-        </Text>
-        {state.total > 0 ? (
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
-          </View>
-        ) : null}
-      </View>
+      <MobileMediaDownloadProgress
+        bytes={state.bytes}
+        total={state.total}
+        loadingLabel={t('chat.attachmentPreview.loading', 'Loading attachment…')}
+      />
     )
   }
   return (
-    <SafeAreaView edges={['bottom']} style={styles.container}>
-      <SafeAreaView edges={['top']} style={styles.header}>
+    <View className="flex-1 bg-background" style={{ paddingBottom: insets.bottom }}>
+      <View style={{ paddingTop: insets.top }}>
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               accessibilityLabel={t('common.back', 'Back')}
               onPress={() => router.back()}
@@ -246,8 +228,8 @@ function MobileChatAttachmentFilePreview({
           title={name}
           subtitle={size > 0 ? `${type} · ${formatPreviewByteLength(size, t, locale)}` : type}
         />
-      </SafeAreaView>
+      </View>
       {body}
-    </SafeAreaView>
+    </View>
   )
 }

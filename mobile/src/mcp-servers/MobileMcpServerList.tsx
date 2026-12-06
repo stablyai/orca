@@ -1,20 +1,23 @@
 // The host's MCP servers: yours (with Add), a plugin's, and the ones set up inside its agents, each
 // group a grouped list like Settings › Tools, with the agents a server is on for on the right.
 import { useRef, useState } from 'react'
-import { Pressable, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
 import type { BotToolProblem } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { SettingsSection } from '../settings/settings-screen-frame'
-import { pressedStyle } from '../theme/mobile-theme'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Menu } from '../ui/components/Menu'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { PhoneDiscoveredMcpServer, PhoneMcpServer } from './mcp-server-operations'
-import { McpServerMark, McpStatusDot } from './mcp-server-row-parts'
+import { McpListRow } from './mcp-list-row'
+import { McpServerMark, mcpLeading } from './mcp-server-row-parts'
 import {
   isAllMcpWorkspaces,
   mcpAgentsValue,
@@ -37,7 +40,7 @@ export function MobileMcpServerList(props: {
   onCopy: (entry: PhoneDiscoveredMcpServer) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const yours = props.servers.filter((server) => !server.plugin)
   const fromPlugins = props.servers.filter((server) => server.plugin)
   const row = (server: PhoneMcpServer) => (
@@ -53,33 +56,24 @@ export function MobileMcpServerList(props: {
   )
   return (
     <>
-      <SettingsSection
-        title={t('mcpServers.yours', 'Yours')}
-        first
-        separatorInset={LIST_LEADING_INSET}
-      >
+      <ListSection header={t('mcpServers.yours', 'Yours')} first>
         {yours.map(row)}
         <ListRow
           key="add"
           title={t('mcpServers.addServer', 'Add a server')}
-          leading={<Plus size={18} color={colors.textMuted} />}
+          tone="action"
+          leading={mcpLeading(<Icon icon={Plus} size={20} color={colors.mutedForeground} />)}
           disabled={!props.online}
           onPress={props.onAdd}
         />
-      </SettingsSection>
+      </ListSection>
       {fromPlugins.length > 0 ? (
-        <SettingsSection
-          title={t('mcpServers.fromPlugins', 'From plugins')}
-          separatorInset={LIST_LEADING_INSET}
-        >
+        <ListSection header={t('mcpServers.fromPlugins', 'From plugins')}>
           {fromPlugins.map(row)}
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {props.discovered && props.discovered.length > 0 ? (
-        <SettingsSection
-          title={t('mcpServers.inYourAgents', 'In your agents')}
-          separatorInset={LIST_LEADING_INSET}
-        >
+        <ListSection header={t('mcpServers.inYourAgents', 'In your agents')}>
           {props.discovered.map((entry) => (
             <DiscoveredRow
               key={entry.key}
@@ -89,7 +83,7 @@ export function MobileMcpServerList(props: {
               onCopy={() => props.onCopy(entry)}
             />
           ))}
-        </SettingsSection>
+        </ListSection>
       ) : null}
     </>
   )
@@ -103,7 +97,6 @@ function McpServerRow(props: {
   online: boolean
   onOpen: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
@@ -125,8 +118,7 @@ function McpServerRow(props: {
           host: mcpServerAddress(server, false)
         }))
   return (
-    <ListRow
-      emphasis="content"
+    <McpListRow
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
@@ -137,23 +129,18 @@ function McpServerRow(props: {
             ? failureText
             : line
       }
-      subtitleIcon={
-        needsSignIn ? (
-          <McpStatusDot tone="amber" />
-        ) : failed ? (
-          <McpStatusDot tone="red" />
-        ) : undefined
-      }
-      subtitleColor={failed ? colors.statusRed : undefined}
-      subtitleLines={1}
-      leading={<McpServerMark server={server} />}
+      dot={needsSignIn ? 'warning' : failed ? 'danger' : undefined}
+      subtitleTone={failed ? 'danger' : undefined}
+      // A failure's own words can run long; two lines keep them readable.
+      subtitleLines={failed ? 2 : 1}
+      leading={mcpLeading(<McpServerMark server={server} />)}
       // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       value={
         canOrcaSignIn
           ? t('mcpServers.signIn', 'Sign in')
           : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
+      valueTone={canOrcaSignIn && props.online ? 'brand' : undefined}
       navigates
       onPress={props.onOpen}
     />
@@ -166,7 +153,6 @@ function DiscoveredRow(props: {
   onMove: () => void
   onCopy: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
@@ -183,28 +169,24 @@ function DiscoveredRow(props: {
       : null
   return (
     <ListRow
-      emphasis="content"
       title={entry.name}
       subtitle={[agents, only].filter(Boolean).join(' · ')}
-      subtitleLines={1}
-      leading={<McpServerMark server={entry} />}
-      accessory={
+      leading={mcpLeading(<McpServerMark server={entry} />)}
+      trailing={
         entry.movable ? (
           <>
-            <Pressable
-              ref={anchor}
-              style={({ pressed }) => [{ padding: 7, marginRight: -7 }, pressed && pressedStyle]}
-              onPress={() => setOpen(true)}
-              disabled={!props.online}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t('mcpServers.moreFor', 'More for {{name}}', {
-                name: entry.name
-              })}
-            >
-              <MoreHorizontal size={18} color={colors.textSecondary} />
-            </Pressable>
-            <PullDownMenu
+            {/* Pulls the 44 button's edge onto the row's 16 inset, where the icon sat. */}
+            <View ref={anchor} collapsable={false} className="-mr-2.5">
+              <IconButton
+                icon={MoreHorizontal}
+                onPress={() => setOpen(true)}
+                disabled={!props.online}
+                accessibilityLabel={t('mcpServers.moreFor', 'More for {{name}}', {
+                  name: entry.name
+                })}
+              />
+            </View>
+            <Menu
               visible={open}
               anchorRef={anchor}
               onClose={() => setOpen(false)}

@@ -1,12 +1,11 @@
 import { useRef } from 'react'
 import { ActionSheetContent, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { ListSection } from '../ui/components/ListSection'
+import { SegmentedControl } from '../ui/components/SegmentedControl'
+import { Sheet } from '../ui/components/Sheet'
+import { View } from '../ui/primitives'
 import { MobileAgentTileGrid } from '../session/agent-launch/MobileAgentTileGrid'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import { useMobileNewTabAgentOptions } from '../session/agent-launch/use-mobile-new-tab-agent-options'
@@ -43,13 +42,20 @@ export function AgentHistoryHandoffSheet({
   onClosed,
   onPick
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const pickedRef = useRef<MobileNewTabAgentOption | null>(null)
   return (
-    <BottomDrawer
+    <Sheet
       visible={visible}
       onClose={onClose}
+      header={
+        // Kept: ui SheetHeader's picker form has no subtitle for the session being handed off.
+        <SheetHeader
+          title={t('agentHistory.handoff.title', 'Hand off to agent')}
+          {...(sessionTitle ? { subtitle: sessionTitle } : {})}
+          onClose={onClose}
+        />
+      }
       onAfterClose={() => {
         const picked = pickedRef.current
         pickedRef.current = null
@@ -59,46 +65,47 @@ export function AgentHistoryHandoffSheet({
           onClosed?.()
         }
       }}
-      dragContentToDismiss
     >
-      <SheetHeader
-        title={t('agentHistory.handoff.title', 'Hand off to agent')}
-        {...(sessionTitle ? { subtitle: sessionTitle } : {})}
-        onClose={onClose}
-      />
       {contextMode ? (
-        <>
-          <SectionHeader title={t('agentHistory.handoff.context', 'Context')} first />
-          <MobileSegmentedControl
-            segments={[
-              {
-                value: 'focused',
-                label: t('agentHistory.handoff.latestStatus', 'Latest status')
-              },
-              { value: 'full', label: t('agentHistory.handoff.fullTranscript', 'Full transcript') }
-            ]}
-            selected={contextMode}
-            onSelect={onContextModeChange}
-            fill
-            onSheet
-            style={styles.context}
-          />
-        </>
+        <ListSection variant="plain" header={t('agentHistory.handoff.context', 'Context')} first>
+          <View key="context" className="px-4 pb-2">
+            <SegmentedControl
+              segments={[
+                {
+                  value: 'focused',
+                  label: t('agentHistory.handoff.latestStatus', 'Latest status')
+                },
+                {
+                  value: 'full',
+                  label: t('agentHistory.handoff.fullTranscript', 'Full transcript')
+                }
+              ]}
+              selected={contextMode}
+              onSelect={onContextModeChange}
+            />
+          </View>
+        </ListSection>
       ) : null}
-      <SectionHeader title={t('session.sheets.agents', 'Agents')} first={!contextMode} />
-      {agentStatusRow ? (
-        <ActionSheetContent actions={[agentStatusRow]} />
-      ) : (
-        <MobileAgentTileGrid
-          options={agentOptions}
-          showCliOnly={false}
-          onPick={(option) => {
-            pickedRef.current = option
-            onClose()
-          }}
-        />
-      )}
-    </BottomDrawer>
+      <ListSection
+        variant="plain"
+        header={t('session.sheets.agents', 'Agents')}
+        first={!contextMode}
+      >
+        {agentStatusRow ? (
+          <ActionSheetContent key="status" actions={[agentStatusRow]} />
+        ) : (
+          <MobileAgentTileGrid
+            key="agents"
+            options={agentOptions}
+            showCliOnly={false}
+            onPick={(option) => {
+              pickedRef.current = option
+              onClose()
+            }}
+          />
+        )}
+      </ListSection>
+    </Sheet>
   )
 }
 
@@ -140,7 +147,3 @@ export function AgentHistoryHandoffDrawer({
     />
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  context: { marginBottom: spacing.sm }
-}))

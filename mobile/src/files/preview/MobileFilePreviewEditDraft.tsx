@@ -8,7 +8,6 @@ import {
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
-import { spacing } from '../../theme/mobile-theme'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileFilePreviewSource } from './mobile-file-preview-request'
 import { resolveMarkdownFloatingActionsBottom } from '../session-documents/markdown-floating-actions-layout'
@@ -52,8 +51,8 @@ export function useFilePreviewFloatingBarBottom(): number {
   const keyboardHeight = useKeyboardOcclusion()
   return resolveMarkdownFloatingActionsBottom({
     keyboardLift: keyboardHeight,
-    restingBottom: insets.bottom + spacing.lg,
-    liftedClearance: spacing.md
+    restingBottom: insets.bottom + 16,
+    liftedClearance: 12
   })
 }
 

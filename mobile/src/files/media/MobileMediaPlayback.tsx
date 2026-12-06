@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
-import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 export type MobileMediaPlaybackProps = { uri: string; mimeType: string; title: string }
 
 export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybackProps) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const mediaRef = useRef<HTMLMediaElement>(null)
   const [failure, setFailure] = useState('')
   const isAudio = mimeType.startsWith('audio/')
@@ -64,9 +62,9 @@ export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybac
   }
   if (isAudio) {
     return (
-      <View style={styles.audioStage}>
+      <View className="flex-1 items-center justify-center gap-4 bg-background px-6">
         {title ? (
-          <Text style={styles.audioTitle} numberOfLines={2}>
+          <Text weight="medium" numberOfLines={2} className="text-center">
             {title}
           </Text>
         ) : null}
@@ -75,7 +73,7 @@ export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybac
     )
   }
   return (
-    <View style={styles.videoStage}>
+    <View className="flex-1 items-center justify-center bg-background">
       <video
         {...props}
         playsInline

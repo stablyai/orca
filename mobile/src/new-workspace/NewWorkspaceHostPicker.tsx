@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
-import { PickerModal } from '../components/sheets/PickerModal'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetHeader } from '../ui/components/sheet-header'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { hostPickerOptions } from '../host-catalog/selection/use-connected-host-picker'
 import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-selection'
 import { loadHostCatalog } from '../host-catalog/host-store'
@@ -27,23 +31,42 @@ export function NewWorkspaceHostPicker({
       router.back()
     }
   }, [nothingToPick, router])
+  const close = () => setOpen(false)
   return (
-    <PickerModal
-      title={t('newWorkspace.hostPicker.newWorkspaceOn', 'New workspace on')}
+    <Sheet
       visible={hosts !== null && !nothingToPick && open}
-      options={hostPickerOptions(hosts ?? [])}
-      selected=""
-      onSelect={(hostId) => {
-        pickedRef.current = true
-        onPick(hostId)
-      }}
-      onClose={() => setOpen(false)}
+      onClose={close}
       onAfterClose={() => {
         if (!pickedRef.current) {
           router.back()
         }
       }}
-    />
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('newWorkspace.hostPicker.newWorkspaceOn', 'New workspace on')}
+          onClose={close}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
+    >
+      <ListSection variant="plain" className="pt-2">
+        {hostPickerOptions(hosts ?? []).map((option) => (
+          <ListRow
+            key={option.value}
+            title={option.label}
+            subtitle={option.subtitle}
+            onPress={() => {
+              // As the picker it replaces: picking an option ticks.
+              triggerSelection()
+              pickedRef.current = true
+              onPick(option.value)
+              close()
+            }}
+          />
+        ))}
+      </ListSection>
+    </Sheet>
   )
 }
 

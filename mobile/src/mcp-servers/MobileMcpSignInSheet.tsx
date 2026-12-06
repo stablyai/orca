@@ -1,7 +1,6 @@
 // Sign in to a server from the phone: the bots' paste-back page, run by the host's own sign-in for
 // that server. Closing the sheet ends the host's attempt with it.
 import { useMemo } from 'react'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import {
   HostOfflineBanner,
   useHostOfflineBanner
@@ -10,6 +9,7 @@ import { MobileBotToolSignInPage } from '../bots/tools/MobileBotToolSignInPage'
 import { usePhoneToolSignIn } from '../bots/tools/use-bot-tool-phone-sign-in'
 import { useClientState } from '../query/host-mutation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { Sheet } from '../ui/components/Sheet'
 import { mcpServerSignInOps, type PhoneMcpServer } from './mcp-server-operations'
 import { mcpServerTitle } from './mcp-server-words'
 
@@ -28,9 +28,9 @@ type Props = {
 
 export function MobileMcpSignInSheet(props: Props) {
   return (
-    <BottomDrawer visible={props.server !== null} onClose={props.onClose}>
+    <Sheet visible={props.server !== null} onClose={props.onClose} detent="large">
       {props.server ? <SignIn {...props} server={props.server} /> : null}
-    </BottomDrawer>
+    </Sheet>
   )
 }
 

@@ -1,4 +1,3 @@
-import { View } from 'react-native'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
@@ -7,7 +6,6 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type {
   NewWorkspaceProjectOption,
@@ -22,8 +20,9 @@ import {
 import { SmartWorkspaceSourceDrawer } from '../../source-selection/presentation/SmartWorkspaceSourceDrawer'
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Icon } from '../../../ui/icon'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { Folders } from 'lucide-react-native'
 import type { NewWorkspaceGroupOption } from './use-new-workspace-group-target'
 
@@ -62,9 +61,8 @@ export function NewWorktreeModalDrawers(props: {
   /** Set when this computer takes new projects from the phone: the project picker's "Add project…". */
   onAddProject: (() => void) | null
 }) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
     <>
       <SmartWorkspaceSourceDrawer
@@ -105,13 +103,11 @@ export function NewWorktreeModalDrawers(props: {
           : {})}
         renderIcon={(item) =>
           'group' in item ? (
-            <Folders size={18} color={colors.textSecondary} />
+            <Icon icon={Folders} size={20} color={colors.mutedForeground} />
           ) : (
             <View
-              style={[
-                styles.repoDot,
-                { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
-              ]}
+              className="size-2.5 rounded-full"
+              style={{ backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }}
             />
           )
         }
@@ -124,7 +120,7 @@ export function NewWorktreeModalDrawers(props: {
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
         onSelect={(item) => props.onRepoChange(item.repo)}
         onClose={props.onTransitionToForm}
-        renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
+        renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={20} />}
       />
 
       <PickerListDrawer

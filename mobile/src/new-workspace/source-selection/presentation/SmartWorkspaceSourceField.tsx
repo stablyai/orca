@@ -1,4 +1,3 @@
-import { Pressable, View } from 'react-native'
 import {
   CircleDot,
   ExternalLink,
@@ -9,18 +8,15 @@ import {
 } from 'lucide-react-native'
 import type { SmartNameSelection } from '../mobile-composer-source-types'
 import type { MobileComposerSource } from '../use-mobile-composer-source'
-import { spacing, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { TaskProviderLogo } from '../../../components/icons/TaskProviderLogo'
-import { TextField } from '../../../components/composer-input/TextField'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  SectionHeader,
-  ListRow
-} from '../../../components/list/ListGroup'
+import { Icon, type UiIcon } from '../../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { pressScaleStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../../ui/components/Text'
+import { SmartSourceNameInput } from './SmartSourceNameInput'
 
 type Props = {
   composer: MobileComposerSource
@@ -33,24 +29,26 @@ type Props = {
   onOpenDrawer: () => void
 }
 
-function SelectionIcon({ kind }: { kind: SmartNameSelection['kind'] }) {
-  const colors = useMobileColors()
-  if (kind === 'github-pr') {
-    return <GitPullRequest size={18} color={colors.textSecondary} />
-  }
-  if (kind === 'gitlab-mr') {
-    return <GitMerge size={18} color={colors.textSecondary} />
-  }
-  if (kind === 'github-issue' || kind === 'gitlab-issue') {
-    return <CircleDot size={18} color={colors.textSecondary} />
-  }
-  if (kind === 'branch') {
-    return <GitBranch size={18} color={colors.textSecondary} />
-  }
-  return <TaskProviderLogo provider="linear" size={18} color={colors.textSecondary} />
+const SELECTION_ICON: Record<Exclude<SmartNameSelection['kind'], 'linear' | 'jira'>, UiIcon> = {
+  'github-pr': GitPullRequest,
+  'gitlab-mr': GitMerge,
+  'github-issue': CircleDot,
+  'gitlab-issue': CircleDot,
+  branch: GitBranch
 }
 
-/** The form's "Start from" section: a name, or the source a workspace is created from. */
+function SelectionIcon({ kind }: { kind: SmartNameSelection['kind'] }) {
+  const colors = useUiColors()
+  if (kind === 'linear' || kind === 'jira') {
+    return <TaskProviderLogo provider="linear" size={20} color={colors.mutedForeground} />
+  }
+  return <Icon icon={SELECTION_ICON[kind]} size={20} color={colors.mutedForeground} />
+}
+
+// The 36 clear box grows to a 44 touch box, as TextField's clear button.
+const ACTION_HIT_SLOP = 4
+
+/** The form's "Start from" field: a name, or the source a workspace is created from. */
 export function SmartWorkspaceSourceField({
   composer,
   label,
@@ -60,8 +58,7 @@ export function SmartWorkspaceSourceField({
   onBeforeOpen,
   onOpenDrawer
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const selection = composer.smartNameSelection
 
@@ -74,62 +71,59 @@ export function SmartWorkspaceSourceField({
   }
 
   return (
-    <>
-      <SectionHeader
-        title={label}
-        trailing={t('components.smartWorkspaceSourceField.optionalLabel', 'Optional')}
-      />
+    <View className="gap-2">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+          {label}
+        </Text>
+        <Text variant="footnote" tone="muted" numberOfLines={1}>
+          {t('components.smartWorkspaceSourceField.optionalLabel', 'Optional')}
+        </Text>
+      </View>
       {selection ? (
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
-          <ListRow
-            key="selection"
-            title={selection.label}
-            leading={<SelectionIcon kind={selection.kind} />}
-            accessory={
-              <View style={styles.actions}>
-                {selection.url ? (
-                  <Pressable
-                    style={({ pressed }) => [styles.action, pressed && pressedStyle]}
-                    accessibilityRole="link"
-                    accessibilityLabel={t(
-                      'components.smartWorkspaceSourceField.openSelectedSource',
-                      'Open selected source'
-                    )}
-                    hitSlop={6}
-                    onPress={() => {
-                      if (selection.url) {
-                        onOpenExternalUrl(selection.url)
-                      }
-                    }}
-                  >
-                    <ExternalLink size={17} color={colors.textSecondary} />
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  style={({ pressed }) => [styles.action, pressed && pressedStyle]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(
-                    'components.smartWorkspaceSourceField.clearSelectedSource',
-                    'Clear selected source'
-                  )}
-                  hitSlop={6}
-                  onPress={composer.handleClearSmartNameSelection}
-                >
-                  <X size={17} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            }
-          />
-        </ListGroup>
+        <View className="h-11 flex-row items-center gap-3 rounded-md bg-fill pr-1 pl-3">
+          <SelectionIcon kind={selection.kind} />
+          <Text numberOfLines={1} className="min-w-0 flex-1 basis-0">
+            {selection.label}
+          </Text>
+          <View className="flex-row items-center">
+            {selection.url ? (
+              <SourceFieldAction
+                color={colors.faintForeground}
+                icon={ExternalLink}
+                role="link"
+                label={t(
+                  'components.smartWorkspaceSourceField.openSelectedSource',
+                  'Open selected source'
+                )}
+                onPress={() => {
+                  if (selection.url) {
+                    onOpenExternalUrl(selection.url)
+                  }
+                }}
+              />
+            ) : null}
+            <SourceFieldAction
+              color={colors.faintForeground}
+              icon={X}
+              role="button"
+              label={t(
+                'components.smartWorkspaceSourceField.clearSelectedSource',
+                'Clear selected source'
+              )}
+              onPress={composer.handleClearSmartNameSelection}
+            />
+          </View>
+        </View>
       ) : (
         // Use real TextInput sharing composer.name with docked picker field so typed text survives native focus handoff.
-        <TextField
-          // A non-interactive sheet is mid-swap, not disabled, so it stays undimmed.
-          style={disabled ? undefined : styles.enabled}
+        <SmartSourceNameInput
           value={composer.name}
           onChangeText={composer.setName}
           onFocus={openDrawer}
-          editable={!disabled && interactive}
+          disabled={disabled}
+          // A non-interactive sheet is mid-swap, not disabled, so it stays undimmed.
+          editable={interactive}
           placeholder={t(
             'components.smartWorkspaceSourceField.searchPlaceholder',
             'Type a name or search a source'
@@ -142,24 +136,44 @@ export function SmartWorkspaceSourceField({
           showSoftInputOnFocus={false}
         />
       )}
-    </>
+      {composer.forkPushWarning ? (
+        <Text variant="footnote" tone="warning">
+          {composer.forkPushWarning}
+        </Text>
+      ) : null}
+    </View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  enabled: {
-    opacity: 1
-  },
-  // The 36 pt hit boxes reach into the row's padding so the glyphs line up with its edge.
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: -spacing.sm
-  },
-  action: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center'
-  }
-}))
+function SourceFieldAction({
+  icon,
+  role,
+  label,
+  onPress,
+  color
+}: {
+  icon: UiIcon
+  role: 'link' | 'button'
+  label: string
+  onPress: () => void
+  color: string
+}) {
+  const reduceMotion = useReduceMotion()
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      hitSlop={ACTION_HIT_SLOP}
+      onPress={onPress}
+    >
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-9 items-center justify-center"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <Icon icon={icon} size={20} color={color} />
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}

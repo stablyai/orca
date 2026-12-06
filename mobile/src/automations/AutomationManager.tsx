@@ -3,7 +3,7 @@ import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawe
 import { useAutomationRuns, type AutomationRunScope } from './use-automation-runs'
 import { useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, View } from '../ui/primitives'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -26,7 +26,7 @@ import {
   AutomationRunsView,
   useAutomationRunFilters
 } from './AutomationRunList'
-import { useTransientToast } from '../components/feedback/TransientToast'
+import { useToast } from '../ui/components/Toast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
 import type { MobileAutomationRow } from './automation-reply-schema'
@@ -40,11 +40,9 @@ import { automationUpdateParams, type AutomationDraft } from './automation-draft
 import type { AutomationTargets } from './automation-target-inventory'
 import { useAutomationCatalog, useStartOnAutomation } from './use-automation-catalog'
 import { dropAutomationEditorDraft } from './automation-editor-draft-row'
-import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { useThemedStyles } from '../theme/themed-styles'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 const ownedBy = (row: MobileAutomationRow) => ({
@@ -69,7 +67,6 @@ export function AutomationManager(props: {
   /** Filled while the editor is open, so tab and host switches ask before dropping its edits. */
   leaveGuard?: AutomationLeaveSlot
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
@@ -102,7 +99,7 @@ export function AutomationManager(props: {
     setEditorOpen(true)
   }
   const runFilters = useAutomationRunFilters(catalog.rows)
-  const toast = useTransientToast()
+  const toast = useToast()
   const insets = useSafeAreaInsets()
   // A link lands on the automation itself, so it shows without the push.
   useStartOnAutomation(catalog, props.startOnAutomation, (row) => openDetail(row, false))
@@ -278,48 +275,53 @@ export function AutomationManager(props: {
     />
   )
   const listPage = (
-    <View style={styles.screen}>
-      {header({
-        trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} />
-      })}
-      <ScrollView
-        style={styles.screen}
-        contentContainerStyle={[
-          styles.grouped,
-          // The bar's height counts the bottom inset the screen already pads.
-          runsTab && { paddingBottom: Math.max(runFilters.barHeight - insets.bottom, 0) }
-        ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {notes(loadFailed)}
-        {loadFailed ? null : runsTab ? (
-          <AutomationRunsView
-            query={runFilters.query}
-            outcome={runFilters.outcome}
-            history={history}
-            connected={catalog.connected}
-            live={!stack.listCovered}
-            onSelect={(run) => openRun(run, runFilters.scope)}
-          />
-        ) : (
-          <AutomationList
-            rows={catalog.rows}
-            loaded={catalog.loaded}
-            disabled={disabled}
-            projectName={projectName}
-            onCreate={create}
-            onOpen={(selected) => openDetail(selected)}
-            onToggle={toggle}
-          />
-        )}
-      </ScrollView>
-      {runsTab && !loadFailed ? (
-        <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
-      ) : null}
+    // Above the bottom inset, as the runs bar expects to be.
+    <View className="flex-1 bg-background-grouped" style={{ paddingBottom: insets.bottom }}>
+      <View className="flex-1">
+        {header({
+          trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} />
+        })}
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName={runsTab ? 'grow' : 'grow pb-6'}
+          // The bar's height counts the bottom inset the page already pads.
+          contentContainerStyle={
+            runsTab
+              ? { paddingBottom: Math.max(runFilters.barHeight - insets.bottom, 0) }
+              : undefined
+          }
+          keyboardShouldPersistTaps="handled"
+        >
+          {notes(loadFailed)}
+          {loadFailed ? null : runsTab ? (
+            <AutomationRunsView
+              query={runFilters.query}
+              outcome={runFilters.outcome}
+              history={history}
+              connected={catalog.connected}
+              live={!stack.listCovered}
+              onSelect={(run) => openRun(run, runFilters.scope)}
+            />
+          ) : (
+            <AutomationList
+              rows={catalog.rows}
+              loaded={catalog.loaded}
+              disabled={disabled}
+              projectName={projectName}
+              onCreate={create}
+              onOpen={(selected) => openDetail(selected)}
+              onToggle={toggle}
+            />
+          )}
+        </ScrollView>
+        {runsTab && !loadFailed ? (
+          <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
+        ) : null}
+      </View>
     </View>
   )
   const runPage = openedRun ? (
-    <View style={styles.screen}>
+    <View className="flex-1 bg-background">
       {header(automationRunBar(history.selected ?? openedRun.run, closeRun, toast.showToast, t))}
       <AutomationRunDetails
         run={openedRun.run}
@@ -329,12 +331,13 @@ export function AutomationManager(props: {
         connected={catalog.connected}
         history={history}
         notes={notes(false)}
-        toast={toast.message}
+        toast={toast.toast}
+        onDismissToast={toast.dismiss}
       />
     </View>
   ) : null
   const detailPage = row ? (
-    <View style={styles.screen}>
+    <View className="flex-1 bg-background-grouped">
       {header(
         automationDetailBar(
           row,
@@ -350,8 +353,8 @@ export function AutomationManager(props: {
         )
       )}
       <ScrollView
-        style={styles.screen}
-        contentContainerStyle={styles.grouped}
+        className="flex-1"
+        contentContainerClassName="grow pb-6"
         keyboardShouldPersistTaps="handled"
       >
         {notes(false)}
@@ -373,6 +376,7 @@ export function AutomationManager(props: {
       <AutomationRunNowBar
         disabled={disabled || row.item.selector.kind === 'orphan'}
         onRun={() => runNow(row)}
+        bottomInset={insets.bottom}
       />
     </View>
   ) : null

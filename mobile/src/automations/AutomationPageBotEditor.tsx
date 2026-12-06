@@ -1,22 +1,22 @@
 // An agent's automation opened from the Automations page: the agent's own editor in the page's
 // editor sheet, with the host's agents to pick from.
 import { useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostBotsEntry } from '../bots/host-bot-store'
 import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/host-bots-read'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { SettingsNote } from '../settings/settings-screen-frame'
+import { ListRow } from '../ui/components/ListRow'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetForm } from '../ui/components/sheet-form'
+import { View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationEditor } from './BotAutomationEditor'
 import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { AutomationFormGroup, AutomationFormHeader, AutomationNote } from './AutomationControls'
 
 export function AutomationPageBotEditor(props: {
   visible: boolean
@@ -50,49 +50,53 @@ export function AutomationPageBotEditor(props: {
   )
   const unread = !hostBots && read !== 'bots'
   return (
-    <BottomDrawer
+    <Sheet
       visible={props.visible}
+      detent="large"
       // Its edits live only in this sheet, so it stays up while they or a save are pending.
       dismissible={!changed}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
     >
       {unread ? (
-        <View>
-          <SheetHeader
+        <View className="pb-6">
+          <AutomationFormHeader
             title={t('automations.mobile.editAutomation', 'Edit automation')}
-            leading={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
+            cancel={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
           />
-          {read === 'no-capability' ? (
-            <ListGroup>
-              <HostUpdateNotice
-                variant="row"
-                feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
-              />
-              {/* Once the computer is updated, this reads it again. */}
-              <ListRow
-                title={t('automations.mobile.refresh', 'Refresh')}
-                accent
-                onPress={() => setRetry((value) => value + 1)}
-              />
-            </ListGroup>
-          ) : read === null ? null : (
-            <>
-              <SettingsNote error>
-                {t(
-                  'automations.mobile.hostUnreachable',
-                  'Could not reach this host. Reconnect, then refresh to check its current state.'
-                )}
-              </SettingsNote>
-              <ListGroup>
+          <SheetForm>
+            {read === 'no-capability' ? (
+              <AutomationFormGroup>
+                <HostUpdateNotice
+                  variant="row"
+                  feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
+                />
+                {/* Once the computer is updated, this reads it again. */}
                 <ListRow
+                  key="refresh"
                   title={t('automations.mobile.refresh', 'Refresh')}
-                  accent
+                  tone="action"
                   onPress={() => setRetry((value) => value + 1)}
                 />
-              </ListGroup>
-            </>
-          )}
+              </AutomationFormGroup>
+            ) : read === null ? null : (
+              <>
+                <AutomationNote error className="">
+                  {t(
+                    'automations.mobile.hostUnreachable',
+                    'Could not reach this host. Reconnect, then refresh to check its current state.'
+                  )}
+                </AutomationNote>
+                <AutomationFormGroup>
+                  <ListRow
+                    title={t('automations.mobile.refresh', 'Refresh')}
+                    tone="action"
+                    onPress={() => setRetry((value) => value + 1)}
+                  />
+                </AutomationFormGroup>
+              </>
+            )}
+          </SheetForm>
         </View>
       ) : (
         <BotAutomationEditor
@@ -112,6 +116,6 @@ export function AutomationPageBotEditor(props: {
           sheet={{ onChanged: setChanged }}
         />
       )}
-    </BottomDrawer>
+    </Sheet>
   )
 }

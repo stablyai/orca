@@ -4,7 +4,6 @@ import {
   addProjectViewBusy,
   addProjectViewFills
 } from '../../../project-admission/AddProjectView'
-import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
@@ -13,22 +12,20 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  SectionHeader,
-  ListRow
-} from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { ListGroup } from '../../../components/list/ListGroup'
+import { Button } from '../../../ui/components/Button'
+import { EmptyState } from '../../../ui/components/EmptyState'
+import { SheetField, SheetForm } from '../../../ui/components/sheet-form'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { Text } from '../../../ui/components/Text'
+import { View } from '../../../ui/primitives'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
+import { NewWorkspaceSelectField } from './NewWorkspaceSelectField'
 import { NewWorktreeFormOptions } from './NewWorktreeFormOptions'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
-import { useThemedStyles } from '../../../theme/themed-styles'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
@@ -108,36 +105,38 @@ export function NewWorktreeFormSheet(props: {
 }
 
 function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
   // One name with the + that opens it; the project row says whether it makes a worktree.
   const title = t('components.newWorktreeFormSheet.newWorkspace', 'New workspace')
+  const agentTitle = t('components.newWorktreeFormSheet.agent', 'Agent')
   const agentLabel = gated
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
     : props.selectedAgent.label
+  // The drawer insets its content 16; Paper's header and form carry their own.
   return (
-    <>
-      <View style={styles.header}>
-        <SheetHeader
-          title={title}
-          leading={{
-            label: t('common.cancel', 'Cancel'),
-            onPress: props.onClose,
-            disabled: props.creating
-          }}
-        />
-      </View>
+    <View className="-mx-4">
+      {/* Create stays at the bottom, where the form has always put it. */}
+      <SheetHeader
+        kind="form"
+        title={title}
+        cancel={{
+          label: t('common.cancel', 'Cancel'),
+          onPress: props.onClose,
+          disabled: props.creating
+        }}
+      />
 
       {props.loading ? (
-        <View style={styles.formPlaceholder}>
+        // About the loaded form's height, so the sheet slides up once instead of growing when projects arrive.
+        <View className="min-h-[440px]">
           <MobileStateView
             loading
             title={t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')}
           />
         </View>
       ) : props.loadError !== null ? (
-        <View style={styles.formPlaceholder}>
+        <View className="min-h-[440px]">
           <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
         </View>
       ) : !props.hasRepos ? (
@@ -149,13 +148,14 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             <AddProjectChoices onPick={props.onAddProject} />
           </MobileStateView>
         ) : (
-          <MobileStateView
+          <EmptyState
             icon={FolderGit2}
             title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
+            className="py-8"
           />
         )
       ) : (
-        <>
+        <SheetForm>
           <NewWorktreeProjectTargetFields
             project={props.project}
             runTarget={props.runTarget}
@@ -186,22 +186,15 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             onOpenDrawer={props.onOpenSource}
           />
 
-          {props.composer.forkPushWarning ? (
-            <Text style={styles.notice}>{props.composer.forkPushWarning}</Text>
-          ) : null}
-
-          <SectionHeader title={t('components.newWorktreeFormSheet.agent', 'Agent')} />
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
-            <ListRow
-              key="agent"
-              title={agentLabel}
+          <SheetField label={agentTitle}>
+            <NewWorkspaceSelectField
+              value={agentLabel}
               leading={<MobileAgentIcon agentId={props.selectedAgent.id} size={20} />}
-              picker
               disabled={gated}
               onPress={props.onOpenAgent}
-              accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}
+              accessibilityLabel={`${agentTitle}, ${agentLabel}`}
             />
-          </ListGroup>
+          </SheetField>
 
           {props.optionsAvailable ? (
             <NewWorktreeFormOptions
@@ -224,6 +217,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
           ) : null}
 
           {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ? (
+            // HostUpdateNotice draws a list row, so it keeps the list group it sits in.
             <ListGroup>
               <HostUpdateNotice
                 variant="row"
@@ -238,22 +232,23 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               />
             </ListGroup>
           ) : props.error ? (
-            <Text style={styles.error}>{props.error}</Text>
+            <Text variant="footnote" tone="danger">
+              {props.error}
+            </Text>
           ) : null}
-          <View style={styles.footer}>
-            <SheetPrimaryButton
-              label={
-                gated
-                  ? t('components.newWorktreeFormSheet.connectTarget', 'Connect target')
-                  : t('components.newWorktreeFormSheet.create', 'Create')
-              }
-              busy={props.creating}
-              disabled={!props.canCreate}
-              onPress={props.onCreate}
-            />
-          </View>
-        </>
+          <Button
+            size="lg"
+            label={
+              gated
+                ? t('components.newWorktreeFormSheet.connectTarget', 'Connect target')
+                : t('components.newWorktreeFormSheet.create', 'Create')
+            }
+            loading={props.creating}
+            disabled={!props.canCreate}
+            onPress={props.onCreate}
+          />
+        </SheetForm>
       )}
-    </>
+    </View>
   )
 }

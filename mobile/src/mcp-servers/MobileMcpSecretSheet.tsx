@@ -4,14 +4,14 @@ import { Plus } from 'lucide-react-native'
 import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { ListRow } from '../components/list/ListGroup'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetHeader } from '../ui/components/sheet-header'
 import type { PhoneMcpServer } from './mcp-server-operations'
+import { McpNote } from './mcp-server-row-parts'
 import {
   buildRecoveredSecretConfig,
   canSaveRecoveryHeaders,
@@ -31,7 +31,6 @@ function HttpRecoveryHeadersEditor(props: {
   onSave: (config: BotToolInput) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const [headers, setHeaders] = useState<RecoveryHeader[]>(() =>
     initialRecoveryHeaders(props.server, props.details)
   )
@@ -142,17 +141,18 @@ function HttpRecoveryHeadersEditor(props: {
   return (
     <>
       <SheetHeader
+        kind="form"
         title={t('mcpServers.headers', 'Headers')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose }}
-        trailing={{ label: t('common.save', 'Save'), onPress: save, disabled: !canSave }}
+        cancel={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose }}
+        confirm={{ label: t('common.save', 'Save'), onPress: save, disabled: !canSave }}
       />
-      <SettingsNote>
+      <McpNote className="pt-2">
         {t(
           'mcpServers.reenterHeadersNote',
           'Saving replaces all saved headers for this server. Enter every header it requires before saving.'
         )}
-      </SettingsNote>
-      <SettingsSection first>
+      </McpNote>
+      <ListSection first>
         {headers.map((header, index) => (
           <ListRow
             key={header.id}
@@ -175,11 +175,12 @@ function HttpRecoveryHeadersEditor(props: {
           <ListRow
             key="add"
             title={t('mcpServers.addHeader', 'Add header')}
-            leading={<Plus size={18} color={colors.textMuted} />}
+            tone="action"
+            leading={{ kind: 'icon', icon: Plus }}
             onPress={() => setEditing({ index: null })}
           />
         ) : null}
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }
@@ -195,7 +196,7 @@ export function MobileMcpSecretSheet(props: {
   const detailsServer = props.details?.server
   const isHttp = detailsServer !== undefined && 'url' in detailsServer
   return (
-    <BottomDrawer visible={props.initialKey !== null} onClose={props.onClose}>
+    <Sheet visible={props.initialKey !== null} onClose={props.onClose} detent="large">
       {props.initialKey !== null && props.details ? (
         isHttp ? (
           <HttpRecoveryHeadersEditor
@@ -231,6 +232,6 @@ export function MobileMcpSecretSheet(props: {
           />
         )
       ) : null}
-    </BottomDrawer>
+    </Sheet>
   )
 }

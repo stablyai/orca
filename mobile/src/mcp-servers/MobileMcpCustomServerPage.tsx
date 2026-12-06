@@ -5,16 +5,19 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react-native'
 import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
-import { ListRow, SectionHeader } from '../components/list/ListGroup'
-import { TextField } from '../components/composer-input/TextField'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { SheetHeader as OldSheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { spacing } from '../theme/mobile-theme'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { SheetForm } from '../ui/components/sheet-form'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { Spinner } from '../ui/components/Progress'
+import { TextArea } from '../ui/components/TextField'
+import { View } from '../ui/primitives'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
+import { McpListRow } from './mcp-list-row'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
 /** A catalog app's address, its name, and headers it needs filled in (GitHub's token). */
@@ -66,7 +69,6 @@ export function MobileMcpCustomServerPage(props: {
   onAdded: (servers: PhoneMcpServer[]) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const [source, setSource] = useState(props.preset?.source ?? '')
   // Start preset token headers empty; the scheme prefix ("Bearer ") is added on save for bare tokens.
   const [headers, setHeaders] = useState<Header[]>(() =>
@@ -202,9 +204,10 @@ export function MobileMcpCustomServerPage(props: {
   if (editing === 'list') {
     return (
       <>
-        <SheetHeader title={t('mcpServers.headers', 'Headers')} onBack={back} />
+        {/* Kept: ui SheetHeader has no back chevron for a page pushed inside the sheet. */}
+        <OldSheetHeader title={t('mcpServers.headers', 'Headers')} onBack={back} />
         {props.banner}
-        <SettingsSection first>
+        <ListSection first>
           {headers.map((header, index) => (
             <ListRow
               key={header.id}
@@ -226,63 +229,73 @@ export function MobileMcpCustomServerPage(props: {
           <ListRow
             key="add"
             title={t('mcpServers.addHeader', 'Add header')}
-            leading={<Plus size={18} color={colors.textMuted} />}
+            tone="action"
+            leading={{ kind: 'icon', icon: Plus }}
             onPress={() => setEditing({ index: null })}
           />
-        </SettingsSection>
+        </ListSection>
       </>
     )
   }
   return (
     <>
-      <SheetHeader
-        title={t('mcpServers.customServer', 'Custom server')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: saving }}
-        trailing={{
-          label: t('mcpServers.addButton', 'Add'),
-          onPress: add,
-          disabled: !typed || !props.online || missing !== undefined,
-          busy: saving
-        }}
-      />
+      <View>
+        <SheetHeader
+          kind="form"
+          title={t('mcpServers.customServer', 'Custom server')}
+          cancel={{
+            label: t('common.cancel', 'Cancel'),
+            onPress: props.onCancel,
+            disabled: saving
+          }}
+          confirm={
+            saving
+              ? undefined
+              : {
+                  label: t('mcpServers.addButton', 'Add'),
+                  onPress: add,
+                  disabled: !typed || !props.online || missing !== undefined
+                }
+          }
+        />
+        {/* The spinner stands in for Add in its own slot while the server is added. */}
+        {saving ? (
+          <View className="absolute top-0 right-4 h-11 w-18 items-end justify-center">
+            <Spinner />
+          </View>
+        ) : null}
+      </View>
       {props.banner}
-      <SectionHeader title={t('mcpServers.sourceLabel', 'Server URL or start command')} first />
-      <TextField
-        monospace
-        style={{ paddingVertical: spacing.sm }}
-        value={source}
-        onChangeText={(next) => {
-          setSource(next)
-          setError(null)
-        }}
-        placeholder={t('mcpServers.sourcePlaceholder', 'https://… or npx …')}
-        accessibilityLabel={t('mcpServers.sourceLabel', 'Server URL or start command')}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus={!props.preset}
-        multiline
-        editable={!saving}
-      />
-      <SettingsNote error={error !== null}>
-        {error ??
-          t(
+      <SheetForm>
+        <TextArea
+          mono
+          label={t('mcpServers.sourceLabel', 'Server URL or start command')}
+          value={source}
+          onChangeText={(next) => {
+            setSource(next)
+            setError(null)
+          }}
+          placeholder={t('mcpServers.sourcePlaceholder', 'https://… or npx …')}
+          helper={t(
             'mcpServers.sourceNote',
             'Paste a server URL, a start command or an mcpServers config.'
           )}
-      </SettingsNote>
+          error={error ?? undefined}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus={!props.preset}
+          disabled={saving}
+        />
+      </SheetForm>
       {servers.length > 0 || url ? (
-        <SettingsSection
-          title={t('mcpServers.details', 'Details')}
+        <ListSection
+          header={t('mcpServers.details', 'Details')}
           footer={
-            missing ? (
-              <SettingsNote>
-                {t('mcpServers.headerMissing', 'Fill in {{header}} to add this server.', {
+            missing
+              ? t('mcpServers.headerMissing', 'Fill in {{header}} to add this server.', {
                   header: missing.key
-                })}
-              </SettingsNote>
-            ) : (
-              t('mcpServers.trust', 'Only add software you trust.')
-            )
+                })
+              : t('mcpServers.trust', 'Only add software you trust.')
           }
         >
           {servers.length <= 1 ? (
@@ -299,7 +312,7 @@ export function MobileMcpCustomServerPage(props: {
           {servers.length <= 1 ? (
             <ListRow key="name" title={t('mcpServers.serverName', 'Server name')} value={name} />
           ) : (
-            <ListRow
+            <McpListRow
               key="servers"
               title={t('mcpServers.servers', 'Servers')}
               subtitle={servers.map((server) => server.name).join(', ')}
@@ -320,7 +333,7 @@ export function MobileMcpCustomServerPage(props: {
               onPress={() => setEditing('list')}
             />
           ) : null}
-        </SettingsSection>
+        </ListSection>
       ) : null}
     </>
   )
