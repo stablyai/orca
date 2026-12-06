@@ -170,6 +170,7 @@ export function SourceControlChangeScopeBar({
       <div
         className="@container/change-scope flex h-[34px] shrink-0 items-center px-3"
         data-testid="source-control-change-scope"
+        tabIndex={-1}
       >
         {filter?.filterExpanded ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
