@@ -181,6 +181,13 @@ export function createAgentCompletionHookObserver({
         (state.lastCompletedTurn === state.currentTurn && !canAdvanceHookTurn))
     ) {
       if (
+        state.pendingHookDoneTimer !== null &&
+        state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt
+      ) {
+        scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+        return
+      }
+      if (
         state.lastCompletionSource === 'hook' &&
         identity !== state.lastCompletionIdentity?.identity &&
         !turnCompletedAtAlreadyHandled(turnCompletedAt) &&

@@ -113,6 +113,12 @@ export function normalizeProviderEvent(input: {
           isKnownHarnessInjectedUserTurnText(extractedPrompt.text))
       ) {
         eventName = undefined
+      } else if (
+        eventName === 'UserPromptSubmit' ||
+        eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+      ) {
+        promptInteractionKey =
+          typeof hookPayload.prompt_id === 'string' ? hookPayload.prompt_id : undefined
       }
       break
     case 'codex':

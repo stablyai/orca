@@ -133,11 +133,13 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     expect(fail?.payload.claudeUnannouncedTurnEnd).toBeUndefined()
     expect(fail?.payload.turnCompletedAt).toBeTypeOf('number')
 
-    // Wakeup Stop beats late <task-notification> -> late wakeup settles to unannounced done.
+    // Wakeup Stop beats late <task-notification> -> pane stays working, then late wakeup settles to unannounced done.
     const hLate = mk(pane('tab-late', 2))
     startMonitored(hLate)
     vi.advanceTimersByTime(20_000)
-    expect(hLate.send(stop(P2, { background_tasks: [] }))?.payload.turnCompletedAt).toBeUndefined()
+    const lateStop = hLate.send(stop(P2, { background_tasks: [] }))
+    expect(lateStop?.payload.state).toBe('working')
+    expect(lateStop?.payload.turnCompletedAt).toBeUndefined()
     const late = hLate.send(ask(P2, note('s1')))
     expect(late?.payload).toMatchObject({ state: 'done', claudeUnannouncedTurnEnd: true })
     expect(late?.payload.turnCompletedAt).toBeUndefined()
@@ -287,13 +289,25 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
       phoneNews.observe(change)
       workerNews.observe(change)
     }
+    setRow({ state: 'working', stateStartedAt: 1_000 })
+    feed({
+      kind: 'moved',
+      paneKey: newsKey,
+      from: 'rest',
+      to: 'working',
+      transition: null,
+      workspace: ws,
+      at: 1_000
+    })
+    feed({ kind: 'observed', paneKey: newsKey, phase: 'working', workspace: ws, at: 1_000 })
     setRow({
       state: 'working',
       workingMode: 'monitoring',
       stateStartedAt: 1_000,
       turnCompletedAt: 2_000
     })
-    feed({ kind: 'observed', paneKey: newsKey, phase: 'working', workspace: ws, at: 1_000 })
+    feed({ kind: 'observed', paneKey: newsKey, phase: 'working', workspace: ws, at: 2_000 })
+    expect(phone).toEqual([2_000])
     setRow({ state: 'done', stateStartedAt: 7_000, claudeUnannouncedTurnEnd: true })
     feed({
       kind: 'moved',
@@ -305,12 +319,12 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
       at: 7_000
     })
     vi.advanceTimersByTime(2_000)
-    expect(phone).toEqual([])
+    expect(phone).toEqual([2_000])
     expect(worker).toEqual([7_000])
     setRow({ state: 'done', stateStartedAt: 7_000, turnCompletedAt: 7_000 })
     feed({ kind: 'observed', paneKey: newsKey, phase: 'done', workspace: ws, at: 8_000 })
     vi.advanceTimersByTime(2_000)
-    expect(phone).toEqual([7_000])
+    expect(phone).toEqual([2_000, 7_000])
 
     vi.useRealTimers()
     const root = mkdtempSync(join(tmpdir(), 'orca-claude-prompt-telemetry-'))
@@ -328,6 +342,7 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     await post(ask(P1, 'run sleep 20'))
     await post(bgShell(P1, 's1'))
     await post(ask(P1, 'also check tests'))
+    expect(count()).toBe(2)
     await post(ask(P1, 'also check tests'))
     expect(count()).toBe(2)
     await post(stop(P1, { background_tasks: [shell('s1')] }))
@@ -336,7 +351,7 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     expect(count()).toBe(2)
     await post(stop(P2, { background_tasks: [] }))
     await post({ hook_event_name: 'PreToolUse', prompt_id: P3, tool_name: 'Read' })
-    await post(ask(P3, 'third prompt'))
+    await post(ask(P3, 'also check tests'))
     expect(count()).toBe(3)
   })
 })

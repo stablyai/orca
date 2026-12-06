@@ -33,9 +33,7 @@ export function claudeHeldTurnEnd(
   }
 ): ClaudeTurnEndStamp {
   const { resolvedStatus, outcome } = end
-  const ownPrevious = end.previousLead?.waitingAgentId
-    ? end.previousLead.stateBeforeWait
-    : end.previousLead
+  const ownPrevious = end.previousLead?.stateBeforeWait ?? end.previousLead
   const heldTurnAnnounced =
     ownPrevious?.heldTurnAnnounced === true &&
     (end.eventName === 'UserPromptSubmit' ? end.isTaskWakeup : !end.isManualCompactCompletion)
@@ -43,7 +41,9 @@ export function claudeHeldTurnEnd(
     return heldTurnAnnounced ? { heldTurnAnnounced: true } : {}
   }
   if (outcome === 'cancellation') {
-    return { unannouncedTurnEnd: true }
+    return heldTurnAnnounced
+      ? { unannouncedTurnEnd: true, heldTurnAnnounced: true }
+      : { unannouncedTurnEnd: true }
   }
   const selfStarted = ownPrevious?.taskWakeupTurn === true
   const unclassified = outcome !== 'failure' && isClaudeTurnStartUnclassified(state, paneKey)
@@ -54,7 +54,11 @@ export function claudeHeldTurnEnd(
     })
   ) {
     if (
-      !heldTurnCountsAsFinished(resolvedStatus, outcome, !unclassified && selfStarted) ||
+      !heldTurnCountsAsFinished(
+        resolvedStatus,
+        outcome,
+        !unclassified && selfStarted && heldTurnAnnounced
+      ) ||
       // Owed notifications wake the lead within ~100ms; announcing first would duplicate completion.
       !claudePaneHasRunningChildWork(state, paneKey)
     ) {
@@ -86,7 +90,7 @@ export function unclassifiedClaudeTurnEndDeadline(
   paneKey: string
 ): number | undefined {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  const own = lead?.waitingAgentId !== undefined ? lead.stateBeforeWait : lead
+  const own = lead?.stateBeforeWait ?? lead
   return own?.state === 'done' && own.unclassifiedTurnCompletedAt !== undefined
     ? own.unclassifiedTurnCompletedAt + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS
     : undefined
@@ -99,7 +103,7 @@ export function settleExpiredUnclassifiedClaudeTurnEnd(
   now = Date.now()
 ): boolean {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  const own = lead?.waitingAgentId !== undefined ? lead.stateBeforeWait : lead
+  const own = lead?.stateBeforeWait ?? lead
   if (
     own?.state !== 'done' ||
     own.unclassifiedTurnCompletedAt === undefined ||

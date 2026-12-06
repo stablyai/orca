@@ -26,7 +26,7 @@ export function settleLateClaudePromptSubmit(
   if (!lead || !isCurrentClaudeTurn(state, paneKey, hookPayload)) {
     return null
   }
-  const own = lead.waitingAgentId !== undefined ? lead.stateBeforeWait : lead
+  const own = lead.stateBeforeWait ?? lead
   if (own) {
     const heldEnd = own.unclassifiedTurnCompletedAt
     own.unclassifiedTurnCompletedAt = undefined
@@ -35,10 +35,16 @@ export function settleLateClaudePromptSubmit(
       if (own.state !== 'done') {
         own.taskWakeupTurn = true
       } else if (!claudePaneHasRunningChildWork(state, paneKey)) {
-        if (own.heldTurnAnnounced) {
+        if (own.outcome === 'failure') {
+          own.turnCompletedAt ??= own.stateStartedAt
+          own.unannouncedTurnEnd = undefined
+        } else if (own.heldTurnAnnounced) {
           own.unannouncedTurnEnd = true
         }
         own.heldTurnAnnounced = undefined
+      } else if (!own.heldTurnAnnounced && heldEnd !== undefined) {
+        own.turnCompletedAt = heldEnd
+        own.heldTurnAnnounced = true
       }
     } else if (own.state !== 'done') {
       own.heldTurnAnnounced = undefined
