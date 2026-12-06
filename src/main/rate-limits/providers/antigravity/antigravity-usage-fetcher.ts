@@ -29,27 +29,29 @@ import {
   antigravityCommandName
 } from './antigravity-usage-command'
 import {
-  ANTIGRAVITY_SIGNED_OUT_REASON,
   antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
+  antigravityUsageSignInHold as signInHold,
+  antigravityUsageTimedOut as timedOut,
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
-import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type HostAntigravityRunner
+} from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
-  readAntigravityErrorEnvelope,
+  projectAntigravityUsageLimits,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
-  ANTIGRAVITY_USAGE_FAILURE_REASONS,
   antigravitySpawnFailureMessage,
-  classifyAntigravityUsageFailure,
-  formatAgyErrorForDisplay,
+  buildMissingAntigravityReadingResult,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 
@@ -78,6 +80,8 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
 type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> & {
   signal?: ProcessResult['signal']
   environmentResolved?: boolean
+  proxyError?: string
+  sawModelTurn?: boolean
 }
 type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
 
@@ -135,11 +139,7 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
-  let verifyVersion:
-    | (() => Promise<
-        { supported: true; version: string } | { supported: false; version: string | null }
-      >)
-    | null = null
+  let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -208,6 +208,12 @@ async function readAntigravityUsage(
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
     const versionRun = await run(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS)
+    if (options.signal?.aborted) {
+      return cancelled(now())
+    }
+    if (versionRun.timedOut) {
+      return timedOut(now())
+    }
     // Exit 127 proves absence only after the guest login PATH was resolved.
     if (wsl && versionRun.code === 127) {
       return versionRun.environmentResolved === false
@@ -239,62 +245,30 @@ async function readAntigravityUsage(
   const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
 
   const reading = parseAntigravityUsageStdout(result.stdout)
+  // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
+  if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+    unsupportedUsageRuntimes.add(runtimeKey)
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
+  if (options.signal?.aborted) {
+    return cancelled(now())
+  }
+  if (result.proxyError) {
+    return failed(result.proxyError, 'network', now())
+  }
   // A completed browser sign-in still yields a reading; only a failed read holds future polls.
   if (
     !reading &&
     (result.timedOut || result.code !== 0) &&
     stderrShowsInteractiveSignIn(result.stderr)
   ) {
-    return {
-      ...unavailable(
-        'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
-        'missing-credentials',
-        now()
-      ),
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        failureKind: 'missing-credentials',
-        retryAtMs: ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
-      }
-    }
-  }
-  // Check valid reading before model-turn evidence (even on timeout) so a billed turn latches unsupported immediately.
-  if (!reading && stdoutShowsModelTurn(result.stdout)) {
-    unsupportedUsageRuntimes.add(runtimeKey)
-    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+    return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
   }
   if (result.timedOut) {
-    return failed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      now()
-    )
+    return timedOut(now())
   }
   if (!reading) {
-    const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)
-    if (failure?.signedOut) {
-      return unavailable(ANTIGRAVITY_SIGNED_OUT_REASON, failure.failureKind, now())
-    }
-    if (failure) {
-      return failed(
-        ANTIGRAVITY_USAGE_FAILURE_REASONS[failure.failureKind] ??
-          'Antigravity usage is not available. The CLI could not read this account’s quota.',
-        failure.failureKind,
-        now()
-      )
-    }
-    const agyError = formatAgyErrorForDisplay(readAntigravityErrorEnvelope(result.stdout) ?? '')
-    if (agyError) {
-      return failed(`Antigravity usage is not available. agy reported: ${agyError}`, 'parse', now())
-    }
-    // runProcess returns nonzero exit as data; classify signed-out first and add exit detail only when payload is missing.
-    const exitDetail = result.code === 0 || result.code === null ? '' : ` (exit ${result.code})`
-    return failed(
-      `Antigravity usage is not available. The Antigravity CLI did not report a quota${exitDetail}.`,
-      'parse',
-      now()
-    )
+    return buildMissingAntigravityReadingResult(result, now())
   }
 
   if (reading.buckets.length === 0) {
@@ -305,19 +279,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return {
-    provider: 'antigravity',
-    session: reading.session,
-    weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
-    updatedAt: now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli'
-    }
-  }
+  return projectAntigravityUsageLimits(reading, now())
 }

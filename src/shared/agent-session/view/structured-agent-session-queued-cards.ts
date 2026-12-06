@@ -1,6 +1,6 @@
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
-import { otherPersonTypistOf, type OtherPersonTypist } from '../journal/agent-journal-typed-by'
+import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import { readAutomationRunMessage } from '../../automations/automation-run-message'
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
@@ -72,8 +72,8 @@ export type QueuedMessageCard = {
   from?: AgentMessageSource
   /** Owning bot preserved on an edited item-mail card after `from` is removed. */
   itemOwner?: BotItemOwner
-  /** Typed by someone other than the host's owner, on their paired computer. */
-  typedByOther?: OtherPersonTypist
+  /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
+  typist?: PersonTypist
 }
 
 export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
@@ -121,13 +121,7 @@ export function projectQueuedMessageCards(
   const ordered = [...(queuedMessages ?? [])]
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
-    .filter(
-      (message) =>
-        message.state === 'returned' ||
-        message.paused === true ||
-        session.queuePaused === true ||
-        !isOrcaNoticeSend(message.body)
-    )
+    .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
     .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   const cards = ordered.map((message) => {
@@ -143,7 +137,7 @@ export function projectQueuedMessageCards(
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
-    const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
+    const typist = from ? undefined : personTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
       message.body.origin === 'automation-run'
@@ -179,10 +173,22 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(typedByOther ? { typedByOther } : {})
+      ...(typist ? { typist } : {})
     }
   })
   return cards.filter((card) => card.state === 'returned' || !handedOff.has(card.messageId))
+}
+
+export function queuedMessageShowsAsCard(
+  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
+  queuePaused: boolean
+): boolean {
+  return (
+    message.state === 'returned' ||
+    !!message.paused ||
+    queuePaused ||
+    !isOrcaNoticeSend(message.body)
+  )
 }
 
 function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {

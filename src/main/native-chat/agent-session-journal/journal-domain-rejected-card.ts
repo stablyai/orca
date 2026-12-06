@@ -4,6 +4,7 @@ import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent
 import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { stopRejectedCard } from './connector-replies/journal-connector-stop-withdrawal'
 import {
+  journalDomainQueueRow,
   replaceJournalDomainQueueRow,
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
@@ -15,6 +16,31 @@ import type {
   JournalDomainSubmissionCommit,
   JournalDomainSubmissionTarget
 } from './journal-domain-submission-records'
+
+export function settleJournalDomainRejectedBatch(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  messageIds: readonly string[],
+  send: AgentJournalSubmission,
+  result: Pick<JournalDomainSubmissionCommit, 'cards'>
+): void {
+  const linked = messageIds.map((id) => journalDomainQueueRow(db, target, id))
+  for (const row of linked) {
+    if (!row || row.card.state !== 'dispatched' || row.card.consumedAs !== send.clientMessageId) {
+      throw new Error('queued batch lost a dispatch source')
+    }
+    const card = {
+      ...row.card,
+      // Returned cards require a fresh explicit Send and cannot start themselves.
+      state: 'returned' as const,
+      returnedReason: send.reason,
+      returnedRejection: send.rejection ?? null,
+      consumedAs: null
+    }
+    replaceJournalDomainQueueRow(db, target, row, card)
+    result.cards.push(card)
+  }
+}
 
 /** Settles the card a rejected send consumed (back to the queue, or out of it after a person's
  *  Stop) and releases its edit holds. */

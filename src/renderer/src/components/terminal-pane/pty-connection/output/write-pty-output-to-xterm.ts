@@ -139,6 +139,11 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
           )
+          return
+        }
+        // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
+        for (let index = startIndex; index < chunks.length; index++) {
+          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
         }
       },
       latencySensitive,

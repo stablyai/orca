@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readTextOrFileFlag } from './command-body-input'
@@ -24,5 +27,21 @@ describe('readTextOrFileFlag --body-file from a WSL shell', () => {
     expect(message).toMatch(
       /^Could not read \\\\wsl\.localhost\\Orca-Test-Distro\\home\\me\\orca-missing-reply\.md: /
     )
+  })
+})
+
+describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
+  it('drops the UTF-8 BOM so JSON flags like --values-file parse', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-body-bom-'))
+    try {
+      const file = join(dir, 'rows.json')
+      await writeFile(file, '\uFEFF[["Ada",42]]')
+
+      const text = await readTextOrFileFlag(new Map([['values-file', file]]), dir, 'values', true)
+
+      expect(text).toBe('[["Ada",42]]')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

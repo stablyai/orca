@@ -9,7 +9,7 @@ import { hostCanStartRecord } from '../providers/structured-agent-session-provid
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import {
   listProviderRelaysAtLaunch,
-  providerRelayChatsIdleStoppedThisRun,
+  providerRelayRunIdleStoppedThisRun,
   providerRelayKeptFromLastRun,
   providerRelayRunLiveness,
   type ProviderRelayRunRecord
@@ -36,6 +36,7 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
   agents: Pick<StructuredAgentRegistry, 'definition'>
   movedOn: (marker: AgentSessionResumeMarker) => Promise<boolean>
   savedByNewerOrca: (sessionId: string) => boolean
+  isSessionClosed?: (sessionId: string) => boolean
 }): StructuredAgentSessionRestartCandidateReader {
   return async (markers, leaseState) =>
     structuredAgentSessionResumableSet({
@@ -45,6 +46,7 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
       supportsRecord: (record) => hostCanStartRecord(deps, record),
       movedOn: deps.movedOn,
       savedByNewerOrca: deps.savedByNewerOrca,
+      isSessionClosed: deps.isSessionClosed,
       latestPrompt: (sessionId) => {
         const session = deps.sessions.get(sessionId)
         return session
@@ -63,7 +65,6 @@ async function withoutKeptRunningChats(
     return markers
   }
   await listProviderRelaysAtLaunch()
-  const finished = providerRelayChatsIdleStoppedThisRun()
   // Its run may still be going (its daemon start lists it or can't say yet), or was already
   // reattached: either way its agent never stopped. One the daemon idle-stopped had finished its
   // work, so nothing was cut either. Each relayed run asks only its own daemon start.
@@ -73,12 +74,14 @@ async function withoutKeptRunningChats(
       if (!record) {
         return { mayRun: false, idleStopped: false }
       }
-      const mayRun = (await providerRelayRunLiveness(record, { observe: true })) !== 'gone'
+      const mayRun =
+        (await providerRelayRunLiveness(record, { observe: true, restart: true })) !== 'gone'
       // Read from the answer it just heard: an observer records nothing, idle stops included.
       const placement = agentSessionRunPlacement(record)
       const idleStopped =
         placement?.kind === 'relayed' &&
-        providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId)
+        (providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId) ||
+          providerRelayRunIdleStoppedThisRun(sessionId, placement.relayId))
       return { mayRun, idleStopped }
     })
   )
@@ -86,7 +89,6 @@ async function withoutKeptRunningChats(
     (marker, index) =>
       !reads[index].mayRun &&
       !reads[index].idleStopped &&
-      !finished.has(marker.sessionId) &&
       !providerRelayKeptFromLastRun(marker.sessionId)
   )
 }

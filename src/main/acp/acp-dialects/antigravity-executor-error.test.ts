@@ -91,22 +91,24 @@ describe('antigravityExecutorErrorWords', () => {
 })
 
 describe('Antigravity failed-turn row for a Google API error', () => {
-  const translateTurn = (text: string) => {
+  const translateTurn = (...messages: string[]) => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
     lane.openPrompt('prompt-1', 1)
-    const noticeEvents = lane.notification(
-      'session/update',
-      {
-        sessionId: 'root',
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
-      },
-      2
+    const noticeEvents = messages.flatMap((text, index) =>
+      lane.notification(
+        'session/update',
+        {
+          sessionId: 'root',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+        },
+        index + 2
+      )
     )
-    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, messages.length + 2)
     const rows = noticeEvents.flatMap((event) =>
       event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
     )
@@ -135,6 +137,92 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     })
   })
 
+  it('fails the turn for a standalone verification notice while keeping quoted prose', () => {
+    const notice = '\u26a0\ufe0f Verification Required'
+    const blocked = translateTurn(`\n${notice}\n`)
+    expect(blocked.textDeltas).toEqual([])
+    expect(blocked.rows).toMatchObject([{ tone: 'error', text: 'Verification Required' }])
+    expect(blocked.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+
+    const prose = `\n${notice}\n\nThis is what the login page says.`
+    const quoted = translateTurn(prose)
+    expect(quoted.rows).toEqual([])
+    expect(quoted.textDeltas).toEqual([prose])
+  })
+
+  it('adds the provider frame when verification details arrive after the short notice', () => {
+    const notice =
+      '\u26a0 agent executor error: generating and executing: Error 403, Message: Verify your account to continue., Status: PERMISSION_DENIED, Details: [map[reason:VALIDATION_REQUIRED]]'
+    const { rows, turnEnd } = translateTurn('\u26a0 Verification Required', notice)
+    expect(rows).toMatchObject([
+      { tone: 'error', text: 'Verification Required' },
+      {
+        tone: 'error',
+        text: 'Verification Required',
+        providerFrame: { payload: { head: expect.stringContaining('reason:VALIDATION_REQUIRED') } }
+      }
+    ])
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+  })
+
+  it.each([
+    '\u26a0 PERMISSION_DENIED (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
+    '\u26a0 PERMISSION_DENIED (code 7): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
+    '\u26a0 request failed (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]'
+  ])(
+    'classifies accepted provider verification notices and attaches their frame after the short notice: %s',
+    (providerNotice) => {
+      const standalone = translateTurn(providerNotice)
+      expect(standalone.rows).toMatchObject([
+        {
+          tone: 'error',
+          text: 'Verification Required',
+          providerFrame: { payload: { head: providerNotice } }
+        }
+      ])
+      expect(standalone.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+
+      const upgraded = translateTurn('\u26a0 Verification Required', providerNotice)
+      expect(upgraded.rows).toMatchObject([
+        { tone: 'error', text: 'Verification Required' },
+        {
+          tone: 'error',
+          text: 'Verification Required',
+          providerFrame: { payload: { head: providerNotice } }
+        }
+      ])
+      expect(upgraded.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+    }
+  )
+
+  it('classifies prompt RPC VALIDATION_REQUIRED errors with their frame', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const rpcDetails =
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Verify your account.","status":"PERMISSION_DENIED","details":[{"reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/v3/signin/continue?plt=abc"}}]}}'
+    const failedEvents = lane.promptFailed(
+      'prompt-1',
+      new AcpAgentError(-32603, 'Internal error', { details: rpcDetails }),
+      2
+    )
+    const failedRows = failedEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(failedRows).toMatchObject([
+      {
+        tone: 'error',
+        text: 'Verification Required',
+        providerFrame: {
+          payload: { head: expect.stringContaining('"reason":"VALIDATION_REQUIRED"') }
+        }
+      }
+    ])
+  })
+
   it('keeps other failure notices as they were, with no Details', () => {
     const notice =
       '⚠ agent executor error: failed to create Gemini client: failed to find default credentials'
@@ -160,8 +248,20 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
   })
 
+  it('retires the connection when the planning model is missing', () => {
+    const detail =
+      'failed to construct executor: plan model not specified; you must specify a valid model'
+    const notice = `⚠ ${detail}`
+    const { lost } = translateNotice(notice)
+    expect(lost?.message).toBe(notice)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    const rpcError = new AcpAgentError(-32603, 'Internal error', { details: detail })
+    expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(rpcError, 'root')).toBe(true)
+  })
+
   it.each([
     '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+    '\n⚠ There was a network issue connecting to the server, please try again.\n',
     '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema',
     '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing',
     '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found',
@@ -247,6 +347,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   it.each([
     '⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.',
     '⚠ agent executor error: timeout\n\nHere is how we handle that error in tests.',
+    '⚠ There was a network issue connecting to the server, please try again.\n\nThis is the error the server showed.',
     'The log contained ⚠ NOT_FOUND (code 404): Requested entity was not found.',
     '```\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n```',
     '> ⚠ INVALID_ARGUMENT (code 400): bad request',

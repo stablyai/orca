@@ -42,6 +42,8 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
+        'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.
         'ghost-muted-destructive':
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
@@ -77,6 +79,8 @@ const buttonVariants = cva(
         'menu-launch':
           'min-w-0 flex-1 justify-start rounded-l-[7px] rounded-r-none text-foreground',
         'menu-segment': 'rounded-l-none border-l border-border',
+        // A row's trailing chevron in a menu list: spacing separates it, not a rule.
+        'menu-segment-flush': 'rounded-l-none',
         'pane-title': 'pane-title-split-trigger',
         'pane-title-close': 'pane-title-close',
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
@@ -89,11 +93,30 @@ const buttonVariants = cva(
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
+        // The chat media viewer (always a dark surround with light paper over it, in both themes):
+        // its one affirmative action, in the note-mark blue.
+        'media-note':
+          'bg-media-note text-media-note-foreground hover:bg-media-note-hover focus-visible:ring-media-note-ring',
+        // A paper tool over the dark surround; unavailable, it fades into the surround.
+        'media-tool':
+          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note-ring aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:text-media-canvas-foreground',
+        // A secondary action on the viewer's light notes panel.
+        'media-paper':
+          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
+        // A quiet action on the notes panel.
+        'media-paper-ghost':
+          'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
         merge: 'bg-workspace-status-review text-white hover:bg-workspace-status-review/90',
         // A small red failure chip the user can open, e.g. a failed rebase.
         'destructive-chip':
-          'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive'
+          'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
+        // A sidebar card details-row chip (e.g. agent mark stack): no background fill, subtle text emphasis on hover or while expanded.
+        'sidebar-chip':
+          'text-muted-foreground hover:text-worktree-sidebar-foreground aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+        // A filled sidebar card details-row chip (e.g. inline child worktree toggle): separates clearly from idle and active sidebar cards in every theme.
+        'sidebar-chip-filled':
+          'border border-worktree-sidebar-foreground/8 bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-foreground/14 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring dark:border-worktree-sidebar-foreground/10 dark:bg-worktree-sidebar-foreground/10 dark:hover:bg-worktree-sidebar-foreground/16'
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
@@ -138,7 +161,13 @@ const buttonVariants = cva(
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
         'icon-lg': 'size-10',
-        chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5"
+        chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
+        // A sidebar card details-row chip (e.g. inline child toggle): `chip`'s height with 6px horizontal padding and 4px gap.
+        'chip-padded':
+          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5",
+        // A fill-free sidebar card details-row chip (agent mark stack): `chip-padded`'s height and gap, flush with the row's left edge.
+        'chip-flush':
+          "h-4 gap-1 rounded px-0 text-[10px] leading-none has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-2.5"
       }
     },
     defaultVariants: {

@@ -3,17 +3,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
+import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 export function NativeChatAgentControls({
   markdown,
+  messageId,
   timestamp,
   onScrollToTop,
   action,
   className
 }: {
   markdown: string
+  /** Offers Reply when set; image-only responses have nothing to quote. */
+  messageId?: string
   timestamp: number | null
   onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
@@ -26,13 +30,27 @@ export function NativeChatAgentControls({
     'Scroll this message to top'
   )
   return (
-    // Row chrome, not transcript: find skips it. The row owns a minimum gap above it, so every answer
-    // gets at least this much: it collapses with the last block's bottom margin, and a larger one wins.
-    <div data-native-chat-find-skip className={cn('mt-1 flex items-center gap-1', className)}>
+    // Row chrome, not transcript: find skips it. A 20px row right under the words (an earlier reply
+    // may draw it over the gap below instead); its 24px buttons overhang it evenly. Pulled left by a
+    // button's 5px inset so the first 14px glyph sits on the reply's edge.
+    <div
+      data-native-chat-find-skip
+      data-native-chat-reply-actions
+      className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
+    >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
       {markdown.length > 0 ? (
         <NativeChatCopyButton text={withoutNativeChatVisualDirectiveLines(markdown)} />
+      ) : null}
+      {messageId && markdown.length > 0 ? (
+        <NativeChatReplyAction
+          source={{
+            messageId,
+            author: 'agent',
+            text: withoutNativeChatVisualDirectiveLines(markdown)
+          }}
+        />
       ) : null}
       {action}
       <Tooltip>

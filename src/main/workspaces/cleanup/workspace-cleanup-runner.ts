@@ -6,7 +6,6 @@ import {
   mergeWorkspaceCleanupRulesInput,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupRuleReason } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   WorkspaceCleanupPreview,
@@ -16,7 +15,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
-import { keptRunOutcome, summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
+import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
@@ -26,6 +25,7 @@ import {
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
+  partitionDecidedWorkspaceCleanups,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -34,12 +34,23 @@ import {
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
+import { runWithGitCause } from '../../observability/git-operation-cause'
+import {
+  WorkspaceCleanupGitEvidenceReuse,
+  type WorkspaceCleanupGitEvidencePass
+} from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import {
+  awakeMsOf,
+  deferStartupRun,
+  evidencePassOptions,
+  reportedWorkspaceCleanupNextRunAt,
+  reusesEvidence,
+  scheduledDelayAfterRun,
+  SETTINGS_DEBOUNCE_MS,
+  STARTUP_DELAY_MS
+} from './workspace-cleanup-run-schedule'
 
-// Let the window restore its terminals and session drafts before the first evidence read.
-const STARTUP_DELAY_MS = 2 * 60 * 1000
-const HOURLY_MS = 60 * 60 * 1000
-// One settings write per toggle; coalesce a burst of them into one run.
-const SETTINGS_DEBOUNCE_MS = 10 * 1000
+const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
 
 export type WorkspaceCleanupRunnerDeps = {
   runtime: OrcaRuntimeService
@@ -52,6 +63,7 @@ export type WorkspaceCleanupRunnerDeps = {
 export class WorkspaceCleanupRunner {
   private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
+  private currentTrigger: WorkspaceCleanupRunTrigger | null = null
   private reportedRunning = false
   // Every caller asking for the same rules while one evaluation runs shares it: reopened pages, several clients.
   private readonly previews = new Map<string, Promise<WorkspaceCleanupPreview>>()
@@ -62,6 +74,7 @@ export class WorkspaceCleanupRunner {
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
+  private readonly evidenceReuse = new WorkspaceCleanupGitEvidenceReuse()
 
   private readonly chatHistory: ChatHistorySweepSchedule
 
@@ -86,14 +99,18 @@ export class WorkspaceCleanupRunner {
       { consumesTerminalSideEffects: false }
     )
     this.schedule(STARTUP_DELAY_MS, 'startup')
+    // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
+    void deferStartupRun(this.deps.historyDirectory, (delayMs) => {
+      if (this.timer && this.nextTrigger === 'startup') {
+        this.schedule(delayMs, 'startup')
+      }
+    })
   }
 
   stop(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
-    if (this.timer) {
-      clearTimeout(this.timer)
-    }
+    clearTimeout(this.timer ?? undefined)
     this.timer = null
     this.nextRunAt = null
     this.abort.abort()
@@ -103,11 +120,14 @@ export class WorkspaceCleanupRunner {
     return this.current !== null
   }
 
-  /** Runs now, or joins the run already going: runs never overlap. */
-  runNow(
+  /** Runs now, or joins a run already going that reads fresh: runs never overlap. */
+  async runNow(
     trigger: Extract<WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>
   ): Promise<WorkspaceCleanupRun> {
-    return this.current ?? this.track(this.execute(trigger))
+    while (this.current && this.currentTrigger && reusesEvidence(this.currentTrigger)) {
+      await this.current.catch(() => undefined)
+    }
+    return this.current ?? this.track(this.execute(trigger), trigger)
   }
 
   /** What a run would do now, removing nothing; `rules` previews other global rules. */
@@ -148,24 +168,14 @@ export class WorkspaceCleanupRunner {
     return {
       runs,
       running,
-      nextRunAt: this.reportedNextRunAt()
+      nextRunAt: reportedWorkspaceCleanupNextRunAt({
+        nextRunAt: this.nextRunAt,
+        nextTrigger: this.nextTrigger,
+        rulesOn: this.enabledRules.size > 0,
+        chatHistoryOn: this.chatHistoryParts.size > 0,
+        chatHistoryDueAt: () => this.chatHistory.hourlyDueAt()
+      })
     }
-  }
-
-  private hasWork(): boolean {
-    return this.enabledRules.size > 0 || this.chatHistoryParts.size > 0
-  }
-
-  /** With only chat history on, hourly ticks before its sweep is due run nothing, so report the one that does. */
-  private reportedNextRunAt(): number | null {
-    const next = this.nextRunAt
-    if (next === null || !this.hasWork()) {
-      return null
-    }
-    const due = this.chatHistory.hourlyDueAt()
-    return this.enabledRules.size > 0 || this.nextTrigger !== 'hourly' || due <= next
-      ? next
-      : next + Math.ceil((due - next) / HOURLY_MS) * HOURLY_MS
   }
 
   private globalRules(): WorkspaceCleanupRules {
@@ -173,9 +183,7 @@ export class WorkspaceCleanupRunner {
   }
 
   private schedule(delayMs: number, trigger: WorkspaceCleanupRunTrigger): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-    }
+    clearTimeout(this.timer ?? undefined)
     this.nextRunAt = Date.now() + delayMs
     this.nextTrigger = trigger
     this.timer = setTimeout(() => {
@@ -186,6 +194,7 @@ export class WorkspaceCleanupRunner {
   }
 
   private async runScheduled(trigger: WorkspaceCleanupRunTrigger): Promise<void> {
+    let ranMs = 0
     try {
       // A run already going may have read the rules before the change that scheduled this one.
       await this.current?.catch(() => undefined)
@@ -194,14 +203,14 @@ export class WorkspaceCleanupRunner {
         this.unsubscribe &&
         (this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now()))
       ) {
-        await (this.current ?? this.track(this.execute(trigger)))
+        ranMs = await awakeMsOf(() => this.current ?? this.track(this.execute(trigger), trigger))
       }
     } catch (error) {
       console.error('[workspace-cleanup] Scheduled run failed', error)
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(HOURLY_MS, 'hourly')
+        this.schedule(scheduledDelayAfterRun(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
       }
     }
   }
@@ -219,8 +228,12 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private track(run: Promise<WorkspaceCleanupRun>): Promise<WorkspaceCleanupRun> {
+  private track(
+    run: Promise<WorkspaceCleanupRun>,
+    trigger: WorkspaceCleanupRunTrigger
+  ): Promise<WorkspaceCleanupRun> {
     this.current = run
+    this.currentTrigger = trigger
     this.reportedRunning = false
     void run.finally(() => {
       if (this.current === run) {
@@ -234,18 +247,22 @@ export class WorkspaceCleanupRunner {
   private evaluate(
     globalRules: WorkspaceCleanupRules,
     now: number,
-    readAutomationIndex?: () => BotAutomationIndex
+    readAutomationIndex?: () => BotAutomationIndex,
+    gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   ): Promise<DecidedCleanupWorkspace[]> {
-    return evaluateWorkspaceCleanupPass({
-      store: this.deps.store,
-      runtime: this.deps.runtime,
-      historyDirectory: this.deps.historyDirectory,
-      globalRules,
-      now,
-      reviewNow: () => Date.now(),
-      readAutomationIndex,
-      signal: this.abort.signal
-    })
+    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+      evaluateWorkspaceCleanupPass({
+        store: this.deps.store,
+        runtime: this.deps.runtime,
+        historyDirectory: this.deps.historyDirectory,
+        globalRules,
+        now,
+        reviewNow: () => Date.now(),
+        readAutomationIndex,
+        gitEvidenceReuse,
+        signal: this.abort.signal
+      })
+    )
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
@@ -254,30 +271,28 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+      const pass = this.evidenceReuse.beginPass(evidencePassOptions(trigger, startedAt))
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
-          ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read)
+          ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read, pass)
           : []
-      for (const { workspace, ref, evaluation } of decided) {
-        if (evaluation.action === 'delete') {
-          removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
-        } else {
-          rows.push({ ...ref, ...keptRunOutcome(evaluation) })
-        }
-      }
+      const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
+      rows.push(...keptRows)
+      pass.commit(keptIds)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
-      const removalResults = await removeWorkspacesForCleanup({
-        runtime: this.deps.runtime,
-        store: this.deps.store,
-        globalRules: () => this.globalRules(),
-        removals,
-        now: () => Date.now(),
-        readAutomationIndex: passAutomationIndex.read,
-        signal: this.abort.signal
-      })
+      const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+        removeWorkspacesForCleanup({
+          runtime: this.deps.runtime,
+          store: this.deps.store,
+          globalRules: () => this.globalRules(),
+          removals,
+          now: () => Date.now(),
+          readAutomationIndex: passAutomationIndex.read,
+          signal: this.abort.signal
+        })
+      )
       for (const { ref, reason, outcome } of removalResults) {
         rows.push({ ...ref, reason, ...outcome })
       }
@@ -287,15 +302,15 @@ export class WorkspaceCleanupRunner {
       passAutomationIndex.dispose()
     }
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
-    const chatHistory = await this.chatHistory.sweepIfDue(trigger, startedAt, this.abort.signal)
+    const sweep = await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
       startedAt,
       finishedAt: Date.now(),
       rows,
-      ...(chatHistory ? { chatHistory } : {}),
-      ...(error ? { error } : {})
+      chatHistory: sweep.chatHistory,
+      error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
     const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { AGENT_LAUNCH_SURFACES } from '../../agent-launch/contracts/agent-launch-surface'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
@@ -215,12 +214,14 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().max(TEXT_MAX).optional(),
-    surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+    prompt: z.string().min(1).max(TEXT_MAX).optional()
   })
 )
 const agentLaunchResult = lazyZodSchema(() =>
-  z.union([z.object({ terminalId }), z.object({ sessionId: z.string() })])
+  z.object({
+    /** The agent's terminal, as `terminal.read` and `terminal.sendText` take it. */
+    terminalId
+  })
 )
 
 /** A `/`-separated path inside the workspace: not absolute, no `..`, no drive letter. */
@@ -322,9 +323,8 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. On Host API 1.11, Chat launches require a non-blank `prompt` and return `invalid_params` if it is missing or blank. CLI launches can omit the prompt. Returns `sessionId` for chat or `terminalId` for CLI. If Orca cannot confirm Chat support, even `surface: 'chat'` can open a terminal. Pass `surface: 'terminal'` on Host API 1.11 or newer to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result.",
+      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.",
     since: 3,
-    paramsSince: { surface: 11 },
     scope: 'any-workspace',
     capability: 'agent:launch',
     mutation: true,

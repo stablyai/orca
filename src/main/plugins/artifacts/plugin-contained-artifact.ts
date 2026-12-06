@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 /** Reads plugin files by their real path, refusing any that a symlink takes outside the plugin.
  *  Free of manifest code so the plain-Node check bundle can share it. */
@@ -22,7 +23,9 @@ export async function readContainedPluginArtifactText(
   relativePath: string,
   maxBytes: number
 ): Promise<string> {
-  return (await readContainedPluginArtifactBytes(rootDir, relativePath, maxBytes)).toString('utf8')
+  return withoutByteOrderMark(
+    (await readContainedPluginArtifactBytes(rootDir, relativePath, maxBytes)).toString('utf8')
+  )
 }
 
 export async function readContainedPluginArtifactBytes(

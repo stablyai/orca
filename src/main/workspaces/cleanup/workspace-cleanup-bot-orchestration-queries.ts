@@ -3,7 +3,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationDbConnection } from '../../runtime/orchestration/db/orchestration-db'
 import type { WorkerDispatchState } from '../../runtime/orchestration/db/orchestration-records'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
 
@@ -60,7 +60,7 @@ const UNREAD_REPORT_TYPES_SQL = `('worker_done', 'escalation', 'merge_ready', 'h
 
 /** Queries ONLY rows touching `worktreeIds` using pinned/scoped indexes — never scans unrelated history. */
 export function queryBotOrchestrationRows(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   worktreeIds: readonly string[]
 ): BotOrchestrationRawRows | null {
   const worktreeJson = JSON.stringify(worktreeIds)

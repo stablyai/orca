@@ -10,6 +10,7 @@ import type {
   GmailSearchView
 } from '../../shared/google/google-read-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
 
@@ -35,16 +36,21 @@ function parts(epochMs: number, timeZone: string | undefined, withYear: boolean)
   return { day: day.join(' '), time: `${get('hour')}:${get('minute')}` }
 }
 
-/** "Tue 3 Nov 14:05" in the zone, or this computer's when none is given. */
-export function formatWhen(epochMs: number, timeZone?: string): string {
+/** "Tue 3 Nov 14:05" in the zone. */
+export function formatWhen(epochMs: number, timeZone: string): string {
   const { day, time } = parts(epochMs, timeZone, false)
+  return `${day} ${time}`
+}
+
+/** "Tue 3 Nov 2026 14:05" in the zone, or this computer's for answers with no Now: line. */
+export function formatWhenWithYear(epochMs: number, timeZone?: string): string {
+  const { day, time } = parts(epochMs, timeZone, true)
   return `${day} ${time}`
 }
 
 /** Every calendar answer starts here, so a bot never guesses today or the zone. */
 export function formatNow(now: number, timeZone: string): string {
-  const { day, time } = parts(now, timeZone, true)
-  return `Now: ${day} ${time} ${timeZone}`
+  return `Now: ${formatWhenWithYear(now, timeZone)} ${timeZone}`
 }
 
 function eventTime(event: CalendarEventSummary, timeZone: string): string {
@@ -101,7 +107,7 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string) => ` --account ${account}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
   if (view.threads.length === 0) {
@@ -110,7 +116,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   const about = view.estimate !== undefined ? ` (about ${view.estimate})` : ''
   const lines = view.threads.map((thread) =>
     [
-      `${thread.ref} · ${formatWhen(thread.at)} · ${inlineUntrusted(thread.from)} · ${thread.messages} message${thread.messages === 1 ? '' : 's'}${thread.unread ? ', unread' : ''}`,
+      `${thread.ref} · ${formatWhenWithYear(thread.at)} · ${inlineUntrusted(thread.from)} · ${thread.messages} message${thread.messages === 1 ? '' : 's'}${thread.unread ? ', unread' : ''}`,
       `  ${inlineUntrusted(thread.subject) || '(no subject)'}`,
       ...(thread.snippet ? [`  ${inlineUntrusted(thread.snippet, 300)}`] : [])
     ].join('\n')
@@ -138,7 +144,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
       `From: ${message.from}`,
       `To: ${message.to}`,
       ...(message.cc ? [`Cc: ${message.cc}`] : []),
-      `Date: ${formatWhen(message.at)}`
+      `Date: ${formatWhenWithYear(message.at)}`
     ]
     const part = message.part
       ? [
@@ -150,13 +156,13 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
       )
     ].join('\n')
   })
   return [
     `${view.ref} in ${view.account}, times in ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-    untrustedContent('subject', view.subject.slice(0, 1_000) || '(no subject)'),
+    untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
       ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]

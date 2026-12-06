@@ -18,7 +18,6 @@ import {
   agentPromptSubmitJoinsPasteFrame,
   getAgentPromptHeldSubmitBudgetMs,
   getAgentPromptSubmitDelayMs,
-  getTerminalPasteIngestMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 
@@ -59,6 +58,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const admissionSignal = observationSignal
       ? AbortSignal.any([observationSignal, deliverySignal])
       : deliverySignal
+    const incarnationId = this.ptysById.get(ptyId)?.incarnationId
     const permission = await this.createAgentPromptPermissionGuard(
       handle,
       ptyId,
@@ -72,40 +72,17 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const submitWithPaste = agentPromptSubmitJoinsPasteFrame(
       pty?.foregroundAgent ?? pty?.launchAgent
     )
-    const pasteByteLength = Buffer.byteLength(pastePayload, 'utf8')
-    const pasteIngestMs = getTerminalPasteIngestMs(writeHostPlatform, pasteByteLength)
-    // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
-    const renderGate = options.composerReady
-      ? null
-      : this.createAgentPromptRenderGate(ptyId, pasteIngestMs, options.promptForSchedule)
     const waitTextCache: AgentPromptWaitTextCache = {}
     const preSubmitBaseline = submitWithPaste
       ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
       : undefined
-    const incarnationId = pty?.incarnationId
-    const assertWritable = (signal: AbortSignal): void => {
-      assertAgentPromptRequestActive(signal)
-      this.assertAgentPromptGeneration(ptyId, generation)
-      this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-      if (incarnationId != null && this.ptysById.get(ptyId)?.incarnationId !== incarnationId) {
-        throw new Error('terminal_handle_stale')
-      }
-      this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
-      if (this.isPtyStopRequested(ptyId)) {
-        throw new Error('terminal_not_writable')
-      }
-    }
-    const beforeWrite = async (signal: AbortSignal): Promise<void> => {
-      assertWritable(signal)
-      await waitForAgentPromptPromise(
-        Promise.resolve().then(() => {
-          assertWritable(signal)
-          return options.beforeWrite?.(ptyId)
-        }),
-        signal
-      )
-      assertWritable(signal)
-    }
+    const { assertWritable, beforeWrite } = this.createAgentPromptWritabilityGuard(
+      handle,
+      ptyId,
+      generation,
+      incarnationId,
+      options
+    )
     let baseline: AgentPromptActivity
     let pastedAt = 0
     let enteredAt = 0
@@ -113,10 +90,18 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
+    let renderGate: ReturnType<
+      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
+    > = null
     try {
       await beforeWrite(admissionSignal)
       assertWritable(admissionSignal)
-      await permission.assertSafe()
+      const prepCatchUp = permission.checkSafe()
+      if (prepCatchUp) {
+        await prepCatchUp
+        assertWritable(admissionSignal)
+        permission.assertSafe()
+      }
       activeWrite = await waitForAgentPromptPromise(
         prepareWindowsAntigravityPromptWrite({
           platform: writeHostPlatform,
@@ -130,7 +115,17 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       )
       stagedFilePath = activeWrite.filePath
       assertWritable(admissionSignal)
-      await permission.assertSafe()
+      const pasteCatchUp = permission.checkSafe()
+      if (pasteCatchUp) {
+        await pasteCatchUp
+        assertWritable(admissionSignal)
+        permission.assertSafe()
+      }
+      // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
+      // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
+      renderGate = options.composerReady
+        ? null
+        : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
       // Claude can lose the start of a large bracketed paste split across writes; send the whole frame together.
       renderGate?.arm()
       const initialWrite = submitWithPaste
@@ -145,6 +140,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         enteredAt = pastedAt
         options.onSubmitWritten?.()
       }
+      let checkSubmitHoldNow:
+        | ((current: AgentPromptActivity) => RuntimeTerminalPromptSubmitHold | null)
+        | null = null
       if (!submitWithPaste) {
         // Once paste is accepted, only host cancellation can suppress its first Enter.
         if (renderGate) {
@@ -168,30 +166,34 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           beforeWrite(deliverySignal).catch((error: unknown) => {
             throw options.suffixFailureError ? new Error(options.suffixFailureError) : error
           })
-        withheldFor = await this.guardAgentPromptSubmit(
+        const submitGuard = await this.guardAgentPromptSubmit(
           handle,
           ptyId,
           { ...options, promptForSchedule: activeWrite.prompt },
-          {
-            permissionBaseline,
-            pastedAt,
-            signal: deliverySignal,
-            beforeWrite: lastWrite
-          }
+          { permissionBaseline, pastedAt, signal: deliverySignal, beforeWrite: lastWrite }
         )
+        withheldFor = submitGuard.held
+        checkSubmitHoldNow = submitGuard.checkNow
       }
       assertWritable(deliverySignal)
       baseline = preSubmitBaseline ?? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
       // A withheld Enter leaves the pasted brief for the caller to report, not a failed send.
-      if (!withheldFor) {
-        baseline = await permission.assertSubmitSafe(baseline, deliverySignal, waitTextCache)
-      }
       if (!submitWithPaste && !withheldFor) {
-        if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
-          throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
+        const submitCatchUp = permission.catchUpIfLagging(baseline, deliverySignal, waitTextCache)
+        if (submitCatchUp) {
+          await submitCatchUp
+          assertWritable(deliverySignal)
+          baseline = this.getAgentPromptActivity(handle, ptyId, waitTextCache)
         }
-        enteredAt = Date.now()
-        options.onSubmitWritten?.()
+        withheldFor = checkSubmitHoldNow?.(baseline) ?? null
+        if (!withheldFor) {
+          permission.assertSubmitSafe(baseline)
+          if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+            throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
+          }
+          enteredAt = Date.now()
+          options.onSubmitWritten?.()
+        }
       }
     } catch (error) {
       if (stagedFilePath && pastedAt === 0) {
@@ -218,6 +220,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+              assertWritable: () => assertWritable(admissionSignal),
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,

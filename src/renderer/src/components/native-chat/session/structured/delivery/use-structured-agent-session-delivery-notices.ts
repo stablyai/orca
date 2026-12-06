@@ -5,11 +5,7 @@ import type {
 } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import {
-  structuredAgentSessionDeliveryNotices,
-  withStructuredAgentSessionProviderReceipts
-} from './structured-agent-session-delivery-notices'
-import { useStructuredAgentSessionProviderReceipts } from './structured-agent-session-provider-receipts'
+import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
@@ -22,9 +18,9 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
-  /** The local chat whose provider receipts relabel its pending rows. */
-  sessionId?: string
   startFailures?: readonly AgentSessionFailureFact[]
+  /** A shared agent's held messages' own lines, by the same row ids. */
+  heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
@@ -38,8 +34,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const received = useStructuredAgentSessionProviderReceipts(args.sessionId)
-  const recorded = useMemo(
+  const held = args.heldNotices
+  const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
         pending,
@@ -50,11 +46,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
       }),
     [pending, submissions, agentName, startFailures, commandItemIds]
   )
-  // A receipt relabels its row without rebuilding every notice from the submission history.
-  const notices = useMemo(
-    () => withStructuredAgentSessionProviderReceipts(recorded, received, agentName),
-    [recorded, received, agentName]
-  )
+  const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
   const previousRef = useRef(notices)
   const stable = sameNoticesKept(previousRef.current, notices)
@@ -107,10 +99,11 @@ function sameNoticesKept(
     const same =
       before !== undefined &&
       before.text === notice.text &&
-      before.receivedBy === notice.receivedBy &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.waiting === notice.waiting &&
+      (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same
     kept.set(id, same ? before : notice)

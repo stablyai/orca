@@ -6,7 +6,19 @@ import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import type { BrowserWindow } from 'electron'
 import { existsSync } from 'node:fs'
+import { rmdir } from 'node:fs/promises'
+import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import {
+  cleanupCompanionMembersForWorktree,
+  materializeCompanionMembersForWorktree,
+  resolveProjectPrimaryMembersForWorktree
+} from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { qualifyRefWithRemote } from '../../runtime/workspaces/task-folder/task-folder-git'
+import {
+  buildChainedTaskFolderSetupScript,
+  resolveTrustedCompanionSetupSteps
+} from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -31,6 +43,7 @@ import type {
 import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
+import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult
@@ -74,6 +87,10 @@ import {
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import {
+  extendOrcaWorktreeSettle,
+  runOrcaWorktreeMutation
+} from './listing/orca-worktree-mutation-echo'
 
 type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
   automationProvenance?: AutomationWorkspaceProvenance
@@ -1085,9 +1102,22 @@ async function performLocalWorktreeCreate(
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const anchorOverrideBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        args.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
+  const anchorDefaultBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        anchorMemberPlan.anchor.defaultBaseBranch,
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
   const baseBranchPromise = resolveWorktreeCreateBase({
-    requestedBaseBranch: args.baseBranch,
-    repoWorktreeBaseRef: repo.worktreeBaseRef,
+    requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
+    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
     isBaseUsable: async (baseBranchCandidate) => {
       if (runtime) {
@@ -1531,6 +1561,11 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
+  const multiMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
+  if (multiMemberPlan && taskFolderRootPath) {
+    worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
+  }
   // Why: the catalog watcher can publish the checkout mid-create; the renderer must not seed it a shell yet.
   emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, {
     worktreeId: composeWorktreeId(repo.id, worktreePath)
@@ -1563,41 +1598,54 @@ async function performLocalWorktreeCreate(
       : preparedWorktreeOptions
   let addResult: AddWorktreeResult
   try {
+    // The mutation's trailing invalidation keeps older detected scans from publishing pre-create catalogs.
     addResult =
-      (await timing.time('git_worktree_add', async () => {
-        // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
-        if (
-          sparseDirectories.length === 0 &&
-          !checkoutExistingBranch &&
-          args.branchIntent !== 'open-existing-v2' &&
-          !exactName
-        ) {
-          const prepared = await consumePreparedWorktreeCreate({
-            repoPath: repo.path,
-            workspaceRoot,
-            worktreePath,
-            branch: branchName,
-            baseBranch,
-            refreshLocalBaseRef: settings.refreshLocalBaseRefOnWorktreeCreate,
-            options: preparedWorktreeOptions,
-            timing
-          })
-          if (prepared.status === 'hit') {
-            // Preparation rearm runs reset --hard; defer it so it cannot occupy admission during this create's Git work.
-            rearm.fire = prepared.rearm
-            return prepared.result
+      (await runOrcaWorktreeMutation(repo.id, () =>
+        timing.time('git_worktree_add', async () => {
+          // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
+          if (
+            !multiMemberPlan &&
+            sparseDirectories.length === 0 &&
+            !checkoutExistingBranch &&
+            args.branchIntent !== 'open-existing-v2' &&
+            !exactName
+          ) {
+            const prepared = await consumePreparedWorktreeCreate({
+              repoPath: repo.path,
+              workspaceRoot,
+              worktreePath,
+              branch: branchName,
+              baseBranch,
+              refreshLocalBaseRef: settings.refreshLocalBaseRefOnWorktreeCreate,
+              options: preparedWorktreeOptions,
+              timing
+            })
+            if (prepared.status === 'hit') {
+              // Preparation rearm runs reset --hard; defer it so it cannot occupy admission during this create's Git work.
+              rearm.fire = prepared.rearm
+              return prepared.result
+            }
+            if (prepared.rearm) {
+              rearm.fire = prepared.rearm
+            }
+          } else {
+            timing.recordPreparedCheckout({
+              status: 'miss',
+              reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
+            })
           }
-          if (prepared.rearm) {
-            rearm.fire = prepared.rearm
-          }
-        } else {
-          timing.recordPreparedCheckout({
-            status: 'miss',
-            reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
-          })
-        }
-        if (sparseDirectories.length > 0) {
-          if (checkoutExistingBranch) {
+          if (sparseDirectories.length > 0) {
+            if (checkoutExistingBranch) {
+              return addSparseWorktree(
+                repo.path,
+                worktreePath,
+                branchName,
+                sparseDirectories,
+                baseBranch,
+                settings.refreshLocalBaseRefOnWorktreeCreate,
+                addProjectGitOptions(existingBranchOption)
+              )
+            }
             return addSparseWorktree(
               repo.path,
               worktreePath,
@@ -1605,21 +1653,21 @@ async function performLocalWorktreeCreate(
               sparseDirectories,
               baseBranch,
               settings.refreshLocalBaseRefOnWorktreeCreate,
+              newBranchOptions
+            )
+          }
+
+          if (checkoutExistingBranch) {
+            return addWorktree(
+              repo.path,
+              worktreePath,
+              branchName,
+              baseBranch,
+              settings.refreshLocalBaseRefOnWorktreeCreate,
+              false,
               addProjectGitOptions(existingBranchOption)
             )
           }
-          return addSparseWorktree(
-            repo.path,
-            worktreePath,
-            branchName,
-            sparseDirectories,
-            baseBranch,
-            settings.refreshLocalBaseRefOnWorktreeCreate,
-            newBranchOptions
-          )
-        }
-
-        if (checkoutExistingBranch) {
           return addWorktree(
             repo.path,
             worktreePath,
@@ -1627,19 +1675,10 @@ async function performLocalWorktreeCreate(
             baseBranch,
             settings.refreshLocalBaseRefOnWorktreeCreate,
             false,
-            addProjectGitOptions(existingBranchOption)
+            newBranchOptions
           )
-        }
-        return addWorktree(
-          repo.path,
-          worktreePath,
-          branchName,
-          baseBranch,
-          settings.refreshLocalBaseRefOnWorktreeCreate,
-          false,
-          newBranchOptions
-        )
-      })) ?? {}
+        })
+      )) ?? {}
   } catch (error) {
     if (shouldRetireGeneratedName && failedWorktreeCreationNeedsRetirement(error)) {
       await retireGeneratedWorktreeName(store, repo, settings, effectiveSanitizedName)
@@ -1652,9 +1691,6 @@ async function performLocalWorktreeCreate(
         })
       : error
   }
-  // Creation makes the checkout listable; older detected scans must not publish or cache pre-create catalogs.
-  runWorktreeChangeInvalidators(repo.id)
-
   // Retire the generated name before fallible metadata work can leave a real workspace name reusable.
   if (shouldRetireGeneratedName) {
     await retireGeneratedWorktreeName(store, repo, settings, effectiveSanitizedName)
@@ -1686,6 +1722,29 @@ async function performLocalWorktreeCreate(
   if (created.path !== worktreePath) {
     emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, { worktreeId })
   }
+  let materializedTaskFolder: Awaited<
+    ReturnType<typeof materializeCompanionMembersForWorktree>
+  > | null = null
+  if (multiMemberPlan && taskFolderRootPath) {
+    try {
+      materializedTaskFolder = await materializeCompanionMembersForWorktree({
+        plan: multiMemberPlan,
+        taskRootPath: taskFolderRootPath,
+        anchorCheckoutPath: created.path,
+        branchName,
+        memberBaseBranches: args.memberBaseBranches
+      })
+    } catch (error) {
+      // Roll back the anchor worktree so failed companion creation never orphans it on disk.
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
+      }).catch(() => undefined)
+      await rmdir(taskFolderRootPath).catch(() => undefined)
+      throw error
+    }
+  }
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
@@ -1695,6 +1754,13 @@ async function performLocalWorktreeCreate(
     ...(args.comment ? { comment: args.comment } : {}),
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
+      : {}),
+    ...(materializedTaskFolder
+      ? {
+          taskFolderId: materializedTaskFolder.taskFolderId,
+          taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+          taskFolderMembers: materializedTaskFolder.members
+        }
       : {}),
     // Seed final activity ordering before scroll-to-reveal so later refresh cannot move the row.
     lastActivityAt: now,
@@ -1752,27 +1818,57 @@ async function performLocalWorktreeCreate(
       : {}),
     ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {})
   }
-  const { worktree } = timing.timeSync('persist_metadata', () => {
-    const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
-    return { worktree: mergeWorktree(repo.id, created, meta) }
-  })
+  let worktree: Worktree
+  try {
+    const persisted = timing.timeSync('persist_metadata', () => {
+      const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
+      return { worktree: mergeWorktree(repo.id, created, meta) }
+    })
+    worktree = persisted.worktree
+  } catch (error) {
+    if (materializedTaskFolder) {
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
+      }).catch(() => undefined)
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+        members: materializedTaskFolder.members,
+        anchorCheckoutPath: created.path,
+        force: true,
+        forceBranchDelete: !checkoutExistingBranch,
+        deleteBranch: !checkoutExistingBranch
+      }).catch(() => undefined)
+    }
+    throw error
+  }
   onWorkspaceCreated?.(worktreeId)
   const {
     lineage: worktreeLineage,
     workspaceLineage,
     crossStoreLineage
   } = recordWorkspaceLineageForCreatedWorktree(store, args, worktree, now, noteLineage)
+  const taskFolderExtraRoots = materializedTaskFolder
+    ? [
+        materializedTaskFolder.taskFolderRoot,
+        ...materializedTaskFolder.members.map((member) => member.checkoutPath)
+      ]
+    : []
   // Reuse complete listing roots for authorization; incomplete recovery must not replace the repo's full root set.
   if (listingComplete) {
     registerWorktreeRootsForRepo(
       store,
       repo,
-      [repo.path, ...gitWorktrees.map((worktree) => worktree.path)],
+      [repo.path, ...gitWorktrees.map((worktree) => worktree.path), ...taskFolderExtraRoots],
       localWorktreeGitOptions
     )
   } else {
     // Incomplete recovery authorizes only the created root until a complete listing repopulates the cache.
     registerCreatedWorktreeRoot(store, repo, created.path)
+    for (const extraRoot of taskFolderExtraRoots) {
+      registerCreatedWorktreeRoot(store, repo, extraRoot)
+    }
   }
 
   const { includeCopyWarning } = await materializeWorktreeContentPaths(
@@ -1808,7 +1904,27 @@ async function performLocalWorktreeCreate(
         ? { tabs: createdYamlHooks.defaultTabs, runCommands: false }
         : undefined
     }
-    const setupScript = createdEffectiveHooks?.scripts.setup
+    const anchorSetupScript = createdEffectiveHooks?.scripts.setup
+    const companionSetup =
+      materializedTaskFolder && !setupTrustMismatch
+        ? await resolveTrustedCompanionSetupSteps({
+            anchorRepo: repo,
+            anchorCheckoutPath: created.path,
+            members: materializedTaskFolder.members,
+            setupDecision,
+            approved: args,
+            getRegisteredMemberRepo: (memberRepoId) => store.getRepo(memberRepoId)
+          })
+        : { steps: [] }
+    if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
+      setupTrustMismatch = companionSetup.untrustedMismatch
+    }
+    const setupScript = setupTrustMismatch
+      ? undefined
+      : buildChainedTaskFolderSetupScript({
+          anchorScript: anchorSetupScript,
+          companionSteps: companionSetup.steps
+        })
     let shouldLaunchSetup = false
     if (setupScript) {
       try {
@@ -1867,8 +1983,13 @@ async function performLocalWorktreeCreate(
     )
   }
 
+  extendOrcaWorktreeSettle(repo.id)
   notifyLineageRepos(
-    (repoId) => notifyWorktreesChanged(mainWindow, repoId),
+    (repoId) => {
+      notifyWorktreesChanged(mainWindow, repoId)
+      // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
+      runtime.notifyWorktreesChangedForRemoteClients(repoId)
+    },
     repo.id,
     worktreeLineage?.parentWorktreeId
   )

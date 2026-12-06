@@ -33,18 +33,28 @@ const CHATS = [chat('greeting', true, ['mine']), chat('elsewhere', false, ['thei
 const WORKSPACE_CHATS = { mine: 'greeting', 'theirs-1': 'elsewhere', 'theirs-2': 'elsewhere' }
 const WORKSPACES = [{ id: 'theirs-1' }, { id: 'mine' }, { id: 'theirs-2' }]
 
+function tree(activeLineId: string | null) {
+  return buildBotSidebarTree({
+    chats: CHATS,
+    workspaces: WORKSPACES,
+    workspaceChats: WORKSPACE_CHATS,
+    foldOf: () => 'open',
+    stepsOf: () => 0,
+    activeLineId
+  })
+}
+
 describe('buildBotSidebarTree', () => {
-  it('keeps workers from an unlisted chat out of the listed chat group', () => {
-    const view = buildBotSidebarTree({
-      chats: CHATS,
-      workspaces: WORKSPACES,
-      workspaceChats: WORKSPACE_CHATS,
-      foldOf: () => 'open',
-      stepsOf: () => 0
-    })
+  it('lists a running worker only under a listed chat', () => {
+    const view = tree(null)
     expect(view.chats.map((c) => [c.chat.chatId, c.lines.map((l) => l.id)])).toEqual([
       ['greeting', ['mine']]
     ])
-    expect(view.unmatchedWorkspaces.map((line) => line.id)).toEqual(['theirs-1', 'theirs-2'])
+    expect(view.stray).toEqual([])
+  })
+
+  it('still shows the open workspace when no listed chat has it', () => {
+    expect(tree('theirs-2').stray.map((l) => l.id)).toEqual(['theirs-2'])
+    expect(tree('mine').stray).toEqual([])
   })
 })
