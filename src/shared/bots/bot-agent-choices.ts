@@ -33,6 +33,7 @@ export type BotAgentMenuModel =
 
 export type BotNewChatAgent = {
   agent: BotAgent
+  label?: string
   /** Absent while it can start, or while the menu has not settled what this host offers. */
   unavailable?: ChatUnavailableReason
 }
@@ -50,7 +51,9 @@ function botAgentOnHost(
         unavailable: model.detection.detectedIds === null ? 'check-failed' : 'not-installed'
       }
     }
-    return custom.missing ? { agent, unavailable: 'not-installed' } : { agent }
+    return custom.missing
+      ? { agent, ...(custom.label ? { label: custom.label } : {}), unavailable: 'not-installed' }
+      : { agent, ...(custom.label ? { label: custom.label } : {}) }
   }
   const own = model.rows.filter((entry) => entry.agent === agent)
   if (own.length === 0) {
@@ -81,7 +84,12 @@ export function hostNewChatAgents(
     .filter((entry) => entry.unavailable !== 'not-installed')
   const custom = (model.customAgents ?? [])
     .filter((entry) => !entry.missing)
-    .map((entry): BotNewChatAgent => ({ agent: entry.agent }))
+    .map(
+      (entry): BotNewChatAgent => ({
+        agent: entry.agent,
+        ...(entry.label ? { label: entry.label } : {})
+      })
+    )
   return [...builtin, ...custom]
 }
 
@@ -223,6 +231,12 @@ export function botAgentsNotRunnable(
     if (!runnable.includes(agent)) {
       const check = botAgentAvailability(agent, model, runnable)
       unavailable[agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
+    }
+  }
+  for (const entry of model.customAgents ?? []) {
+    if (!runnable.includes(entry.agent)) {
+      const check = botAgentAvailability(entry.agent, model, runnable)
+      unavailable[entry.agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
     }
   }
   return unavailable

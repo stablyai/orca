@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { NATIVE_CHAT_AGENTS } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { isCustomBotAgentId } from '../../shared/bot-types'
 import {
   CONNECTOR_SOURCES,
   SLACK_MIRROR_BLOCKS,
@@ -14,7 +15,10 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     source: z.enum(CONNECTOR_SOURCES),
     externalId: z.string(),
     sessionId: z.string().min(1),
-    agent: z.enum(NATIVE_CHAT_AGENTS),
+    agent: z.union([
+      z.enum(NATIVE_CHAT_AGENTS),
+      z.string().refine(isCustomBotAgentId, 'Invalid custom bot agent id')
+    ]),
     paneKey: z.string(),
     bot: z.object({ kind: z.enum(['bot', 'bot-chat']), botId: z.string().min(1) }).optional(),
     title: z.string().optional(),

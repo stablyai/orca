@@ -208,7 +208,7 @@ export class RuntimeAutomationController {
     const current = this.show(id)
     const [
       { copyRuntimeAutomationPatchValues, hasRuntimeAutomationUpdateValue },
-      { assertAutomationBotAtWrite, assertThreadReplies, resolveRuntimeAutomationTarget },
+      { assertAutomationBotAtWrite, assertAutomationTargetUpdate, resolveRuntimeAutomationTarget },
       { assertAutomationRunContextMatchesTarget },
       { assertBotPlacesUnchanged },
       { patchBotAutomationUpdate }
@@ -229,7 +229,7 @@ export class RuntimeAutomationController {
     if (current.bot ? targetChanged : botChanged) {
       throw new Error('An automation cannot move between a bot and a project.')
     }
-    assertThreadReplies(this.takesThreadReplies, updates.bot, current)
+    assertAutomationTargetUpdate(this.takesThreadReplies, updates, current)
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
     }

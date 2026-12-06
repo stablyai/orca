@@ -36,14 +36,34 @@ export type RuntimeAutomationTarget = {
   repo: Repo | null
 }
 
+export function assertAutomationTargetUpdate(
+  takesThreadReplies: Parameters<typeof assertThreadReplies>[0],
+  updates: { agentId?: AutomationAgentId; bot?: unknown },
+  current?: Pick<Automation, 'bot' | 'agentId'>
+): void {
+  assertThreadReplies(
+    takesThreadReplies,
+    updates.bot as Parameters<typeof assertThreadReplies>[1],
+    current
+  )
+  assertProjectAutomationAgentUpdate(updates.agentId, current)
+}
+
+export function assertProjectAutomationAgentUpdate(
+  agentId: AutomationAgentId | undefined,
+  current?: Pick<Automation, 'bot'>
+): void {
+  if (agentId !== undefined && !current?.bot) {
+    requireTuiAutomationAgent(agentId)
+  }
+}
+
 export async function resolveRuntimeAutomationTarget(
   resolvers: RuntimeAutomationTargetResolvers,
   input: RuntimeAutomationTargetInput & { agentId?: AutomationAgentId },
   current?: Automation
 ): Promise<RuntimeAutomationTarget> {
-  if (input.agentId !== undefined && !current?.bot) {
-    requireTuiAutomationAgent(input.agentId)
-  }
+  assertProjectAutomationAgentUpdate(input.agentId, current)
   const hasRepo = input.repo !== undefined
   const hasWorkspace = input.workspace !== undefined
   if (

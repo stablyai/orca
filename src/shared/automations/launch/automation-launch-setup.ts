@@ -84,9 +84,11 @@ export function applyAutomationLaunchSetupPatch<
   const legacy =
     patch?.arguments?.kind === 'legacy-extras' ? patch.arguments.value : input.extraAgentArgs
   if (legacy !== undefined) {
-    // Dormant legacy Chat source keeps its existing grammar and never becomes a modern Chat pick.
+    // Dormant legacy Chat source keeps its existing grammar and never becomes a modern Chat pick;
+    // blank extras for non-TUI custom-agent bots clear cleanly without requiring a built-in TUI agent.
     setup =
-      setup.surface === 'chat' && !hasModernAutomationLaunchSetup(setup)
+      (!isTuiAgent(agent) && !hasExtraAgentArgs(legacy)) ||
+      (setup.surface === 'chat' && !hasModernAutomationLaunchSetup(setup))
         ? { ...setup, extraAgentArgs: hasExtraAgentArgs(legacy) ? legacy : undefined }
         : editAutomationLegacyArguments(requireTuiAutomationAgent(agent), setup, legacy)
   }

@@ -33,12 +33,13 @@ export function buildBotNewChatSearchOptions(
     aliases: searchAliases(homeLabel),
     botChat: { bot, agent: bot.agent, home: true }
   }
-  const sideChats = agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
-    const label = t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) })
+  const sideChats = agents.map(({ agent, label: customLabel, unavailable }): TabAgentLaunchOption => {
+    const resolvedAgentLabel = customLabel ?? botAgentLabel(agent)
+    const label = t('bots.newAgentChat', 'New {{agent}} Chat', { agent: resolvedAgentLabel })
     // The agent's own names and command, as in other workspaces, plus the row's label.
     const agentAliases = isTuiAgent(agent)
       ? (buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? [])
-      : []
+      : searchAliases(resolvedAgentLabel)
     return {
       agent,
       id: `${BOT_CHAT_OPTION_ID_PREFIX}${agent}`,

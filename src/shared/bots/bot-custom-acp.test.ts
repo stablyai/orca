@@ -15,6 +15,8 @@ import {
   type BotAgentMenuModel
 } from './bot-agent-choices'
 import { BotGroupRemoteMemberSchema, BotGroupTurnSchema } from './bot-group-schema'
+import { BOT_PACKAGE_SCHEMA_VERSION, BotPackageV1Schema } from './bot-package'
+import { applyAutomationLaunchSetupPatch } from '../automations/launch/automation-launch-setup'
 import { AutomationAgentId } from '../rpc-contract/automations/automation-selector-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 
@@ -110,7 +112,7 @@ describe('custom ACP bot schema and agent choices', () => {
     expect(hostNewChatAgents(model)).toEqual([
       { agent: 'claude' },
       { agent: 'codex' },
-      { agent: CUSTOM_AGENT }
+      { agent: CUSTOM_AGENT, label: 'ChatGPT Dot' }
     ])
 
     expect(botAgentAvailability(CUSTOM_AGENT, model, [CUSTOM_AGENT])).toEqual({ kind: 'ready' })
@@ -119,9 +121,38 @@ describe('custom ACP bot schema and agent choices', () => {
       reason: 'not-installed'
     })
     expect(botAgentsNotRunnable(model)[CUSTOM_AGENT]).toBeUndefined()
+    expect(botAgentsNotRunnable(model)['custom-acp-missing']).toBe('not-installed')
   })
 
   it('falls back to a runnable custom agent when no built-in priority matches', () => {
     expect(newBotAgent([CUSTOM_AGENT], undefined)).toBe(CUSTOM_AGENT)
+  })
+
+  it('accepts custom agent hints in BotPackageV1Schema and blank extraAgentArgs on custom automations', () => {
+    const pkg = BotPackageV1Schema.safeParse({
+      schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
+      name: 'Dot',
+      purpose: 'Local Dot bridge',
+      agentHint: CUSTOM_AGENT,
+      skills: [],
+      tools: [],
+      connectors: [],
+      schedules: [],
+      eventSuggestions: [],
+      memory: []
+    })
+    expect(pkg.success).toBe(true)
+
+    const cleaned = applyAutomationLaunchSetupPatch({
+      agentId: CUSTOM_AGENT,
+      extraAgentArgs: ''
+    })
+    expect(cleaned.extraAgentArgs).toBeUndefined()
+    expect(() =>
+      applyAutomationLaunchSetupPatch({
+        agentId: CUSTOM_AGENT,
+        extraAgentArgs: '--bad'
+      })
+    ).toThrow()
   })
 })

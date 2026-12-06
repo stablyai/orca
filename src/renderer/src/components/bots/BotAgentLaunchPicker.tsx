@@ -281,7 +281,14 @@ export function BotAgentLaunchPicker({
               icon: <BotIcon className="size-3.5 shrink-0" />,
               checked: !inherit?.chosen && !chatDefaultChosen && value.agent === entry.agent,
               onSelect: () => {
-                onChange({ agent: entry.agent, ...(permissionMode ? { permissionMode } : {}) })
+                if (value.agent === entry.agent && !inherit?.chosen && !chatDefaultChosen) {
+                  return
+                }
+                onChange(
+                  value.agent === entry.agent
+                    ? value
+                    : { agent: entry.agent, ...(permissionMode ? { permissionMode } : {}) }
+                )
               }
             }
           })
