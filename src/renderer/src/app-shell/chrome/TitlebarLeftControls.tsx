@@ -32,11 +32,7 @@ import {
   isTabWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  formatMoveBackShortcutLabel,
-  useMoveBackAction,
-  useMoveBackDestinationLabel
-} from './window-move-back-action'
+import { useMoveBackAction, useMoveBackDestinationLabel } from './window-move-back-action'
 
 type TitlebarControlRole = 'menu' | 'toggle' | 'back' | 'forward'
 type TitlebarControls = Record<TitlebarControlRole, HTMLButtonElement | null>
@@ -102,7 +98,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const isSecondaryWindow = isSecondaryAppWindow()
   const { movingBack, moveBack } = useMoveBackAction()
   const moveBackLabel = useMoveBackDestinationLabel()
-  const moveBackShortcutLabel = formatMoveBackShortcutLabel()
   const updateSettings = useAppStore((s) => s.updateSettings)
   // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves (W28, LOW 11).
   const ownershipSnapshot = useWindowOwnershipSnapshot()
@@ -244,7 +239,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
-              {`${moveBackLabel} (${moveBackShortcutLabel})`}
+              {moveBackLabel}
             </TooltipContent>
           </Tooltip>
         )}

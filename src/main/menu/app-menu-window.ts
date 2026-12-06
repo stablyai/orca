@@ -19,7 +19,6 @@ import { labeledAppMenuRole } from './labeled-app-menu-role'
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
 export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
-export const WINDOW_MENU_MOVE_BACK_ACCELERATOR = 'CmdOrCtrl+Alt+Shift+M'
 
 export function windowMenuEntryId(windowKey: string): string {
   return `window.entry.${windowKey}`
@@ -76,7 +75,6 @@ export function createAppWindowMenu(
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
         label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
-        accelerator: WINDOW_MENU_MOVE_BACK_ACCELERATOR,
         enabled: state.canMoveBackToMainWindow,
         click: () => state.onMoveBackToMainWindow()
       },

@@ -103,6 +103,7 @@ function buildProjectWindowRows(args: {
     allWorktrees: args.worktrees,
     repoOf,
     defaultHostId: LOCAL_EXECUTION_HOST_ID,
+    worktreeLineageById: lineageById,
     filters: {
       ...NO_WORKSPACE_ROW_FILTERS,
       ...args.filters
@@ -178,8 +179,11 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     expect(rows).toEqual([])
   })
 
-  it('reads O1 ownerByWorkspace exclusively, omits repo headers, ignores main repo/host filters and collapse state, and keeps row filters (W23)', () => {
+  it('reads O1 ownerByWorkspace exclusively, hides main checkout rows, ignores main repo/host filters and collapse state, and keeps row filters (W23)', () => {
     const wsNormal = makeWorktree('a-normal', 'repo-a')
+    const wsCli = makeWorktree('a-cli', 'repo-a', {
+      cliProvenance: { kind: 'created-by-cli', createdAt: 1 }
+    })
     const wsDefaultBranch = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
     const wsOwnedByMain = makeWorktree('a-main-owned', 'repo-a')
     const wsOther = makeWorktree('b-only', 'repo-b')
@@ -194,6 +198,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       ],
       ownerByWorkspace: {
         [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-normal')]: 'win-2',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-cli')]: 'win-2',
         [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-main')]: 'win-2'
         // a-main-owned is absent (owned by main) — must NOT leak into win-2 even though its repoId is repo-a.
       }
@@ -201,7 +206,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
 
     const rows = buildProjectWindowRows({
       repos: [repoA, repoB],
-      worktrees: [wsNormal, wsDefaultBranch, wsOwnedByMain, wsOther],
+      worktrees: [wsNormal, wsCli, wsDefaultBranch, wsOwnedByMain, wsOther],
       projectWindowScope: {
         kind: 'project',
         windowKey: 'win-2',
@@ -212,13 +217,63 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       filters: {
         filterRepoIds: ['repo-b'],
         visibleHostIds: [SSH_HOST],
-        hideDefaultBranchWorkspace: true
+        hideDefaultBranchWorkspace: false,
+        hideCliCreatedWorkspaces: true
       },
       collapsedGroups: new Set(['repo:repo-a', 'host:local'])
     })
 
     expect(rows.some((r) => r.type === 'header' && r.repo?.id === 'repo-a')).toBe(true)
     expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-normal'])
+  })
+
+  it('hides main checkout rows in workspace and tab windows while keeping non-main children', () => {
+    const wsMain = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
+    const wsChild = makeWorktree('a-child', 'repo-a')
+    const lineageById = { 'a-child': makeLineage('a-child', 'a-main') }
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-ws',
+          windowNumber: 2,
+          claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'a-main' }]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-main')]: 'win-ws',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-child')]: 'win-ws'
+      }
+    }
+
+    const wsRows = buildProjectWindowRows({
+      repos: [repoA],
+      worktrees: [wsMain, wsChild],
+      lineageById,
+      projectWindowScope: {
+        kind: 'workspace',
+        windowKey: 'win-ws',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'a-main',
+        repoId: 'repo-a',
+        snapshot
+      }
+    })
+    expect(wsRows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-child'])
+
+    const tabRows = buildProjectWindowRows({
+      repos: [repoA],
+      worktrees: [wsMain, wsChild],
+      lineageById,
+      projectWindowScope: {
+        kind: 'tab',
+        windowKey: 'win-tab',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'a-main',
+        repoId: 'repo-a',
+        snapshot
+      }
+    })
+    expect(tabRows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-child'])
   })
 
   it('W1/W4/W15: includes O1-owned cross-project/cross-machine children with project badges AND nested child workspace windows as markers', () => {

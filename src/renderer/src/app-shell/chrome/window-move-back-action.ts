@@ -26,12 +26,6 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../../shared/window-ownership/window-owner-resolution'
 
-/** Platform-aware shortcut display label for Window > Move Back to Main Window (`CmdOrCtrl+Alt+Shift+M`). */
-export function formatMoveBackShortcutLabel(): string {
-  const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
-  return isMac ? '⌥⇧⌘M' : 'Ctrl+Alt+Shift+M'
-}
-
 /** Release every claim of these windows in turn (one transfer per workspace at a time); each closes once main commits. */
 export function useMoveBackAction(windowKeys?: readonly string[]): {
   readonly movingBack: boolean
