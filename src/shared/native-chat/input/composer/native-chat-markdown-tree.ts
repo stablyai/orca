@@ -68,5 +68,21 @@ export function inCodeSpan(text: string, start: number): boolean {
   )
 }
 
+/** Every code block, code span and piece of HTML, in order, as the parser reads them. */
+export function literalText(text: string): string {
+  return JSON.stringify(
+    placedNodes(text).flatMap(({ node }) =>
+      node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
+        ? [`${node.type}:${node.value}`]
+        : []
+    )
+  )
+}
+
 /** The text's structure as the preview's parser reads it, for the desktop's line keys. */
-export const parsedStructure: MarkdownStructure = { listItemLineStarts, inHtmlBlock, inCodeSpan }
+export const parsedStructure: MarkdownStructure = {
+  listItemLineStarts,
+  inHtmlBlock,
+  inCodeSpan,
+  literalText
+}

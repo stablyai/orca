@@ -284,7 +284,7 @@ export function linePrefixEdit(
   // A new empty task shows its box as text until its text is typed, so that box is left out here.
   const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
   // Nor does it change code, whose every space and tab counts, or HTML.
-  const same = literalValues(markdownNodes(next)) === literalValues(nodes)
+  const same = literalValues(markdownNodes(next), true) === literalValues(nodes, true)
   if (!same || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }

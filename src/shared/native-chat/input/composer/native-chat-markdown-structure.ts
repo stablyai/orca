@@ -10,6 +10,9 @@ export type MarkdownStructure = {
   inHtmlBlock(text: string, start: number): boolean
   /** Whether the line at `start` begins inside a code span that an earlier line opens. */
   inCodeSpan(text: string, start: number): boolean
+  /** The text's code and HTML as the parser reads them, which moving an item must not change;
+   *  left out where no parser reads them. */
+  literalText?(text: string): string
 }
 
 // Quote and list markers that may stand before the HTML opening a container's text.

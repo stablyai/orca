@@ -35,6 +35,9 @@ export type MarkdownTextEdit = {
 
 const INDENT = '  '
 
+// Only spaces and tabs are blank; a no-break space is text.
+const blank = (line: string): boolean => /^[ \t]*$/.test(line)
+
 /** The fenced code block holding the line at `offset`, read from the top; null on its closing fence.
  *  A fence inside HTML is HTML text and opens none. */
 function codeBlockAt(
@@ -58,21 +61,21 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
   // Code in a list item lines up under the fence, past the item's marker.
   const fenceIndent = ' '.repeat(block.fence.column)
-  if (start === end && above && above.start > block.open.start && /^[ \t]*$/.test(above.text)) {
-    if (/^[ \t]*$/.test(text.slice(line.start))) {
+  if (start === end && above && above.start > block.open.start && blank(above.text)) {
+    if (blank(text.slice(line.start))) {
       const close = `\n${fenceIndent}${block.fence.marker}\n`
       return [{ from: above.start - 1, to: text.length, text: close }]
     }
   }
-  // Before the opening fence's marker, the fence keeps its own indent on the next line.
-  const beforeMarker = start < line.start + line.text.indexOf(block.fence.marker)
-  const indent =
-    line.start !== block.open.start
-      ? leadingSpace(text.slice(line.start, start))
-      : beforeMarker
-        ? ''
-        : fenceIndent
-  return [{ from: start, to: end, text: `\n${indent}` }]
+  // Before the opening fence's marker, the fence keeps its own indent on the next line; in the list
+  // marker before it, a line break would split that marker, so the key does what it does by default.
+  const opening = line.start === block.open.start
+  const beforeMarker = opening && start < line.start + line.text.indexOf(block.fence.marker)
+  if (beforeMarker && !blank(text.slice(line.start, start))) {
+    return null
+  }
+  const own = opening ? '' : leadingSpace(text.slice(line.start, start))
+  return [{ from: start, to: end, text: `\n${opening && !beforeMarker ? fenceIndent : own}` }]
 }
 
 function indentCode(
@@ -147,8 +150,8 @@ function blockLineBreak(
     return nestedBlockBreak(text, caret, structure)
   }
   const changes = codeLineBreak(text, caret, caret, block)
-  const end = mapOffset(changes, caret)
-  return { changes, selection: { start: end, end } }
+  const end = changes && mapOffset(changes, caret)
+  return changes && { changes, selection: { start: end!, end: end! } }
 }
 
 /** A table, inside the innermost quote or list item that holds it; code is found before this. */
@@ -204,8 +207,6 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
     ? null
     : [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
 }
-
-const blank = (line: string): boolean => /^[ \t]*$/.test(line)
 
 /** Whether a new empty item or quote line at `caret`, the end of its line, would come between the
  *  line and one that only goes on with its paragraph: a lazy line, indented less than `content`,
@@ -266,7 +267,10 @@ function movedItem(
   }
   const next = applyMarkdownTextEdit(text, { changes, selection: { start: caret, end: caret } })
   const moved = lineAt(next, mapOffset(changes, caret)).start
-  return structure.listItemLineStarts(next).has(moved) ? changes : null
+  // Nor may the move take code below into an item or let it out of one.
+  const literal = structure.literalText
+  const same = !literal || literal(next) === literal(text)
+  return same && structure.listItemLineStarts(next).has(moved) ? changes : null
 }
 
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also

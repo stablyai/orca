@@ -174,6 +174,14 @@ describe('markdown line edits', () => {
   it('keeps an opening fence’s own indent when Enter goes before its marker', () => {
     expect(enter('|   ```\ncode\n```')).toBe('\n|   ```\ncode\n```')
     expect(enter(' |  ```\ncode\n   ```')).toBe(' \n|  ```\ncode\n   ```')
+    // In the list marker before the fence, the key does what it does by default.
+    expect(enter('-| ```\ncode\n```')).toBeNull()
+    expect(enter('1|. ```\n   code\n   ```')).toBeNull()
+  })
+
+  it('moves no item where code below would go into or out of an item', () => {
+    expect(tab('- a\n1. p|\n  ```\n> x')).toBeNull()
+    expect(shiftTab('- a\n  1. p|\n  ```\n> x')).toBeNull()
   })
 
   it('reads a fence line four columns in as code and a no-break space line as text', () => {

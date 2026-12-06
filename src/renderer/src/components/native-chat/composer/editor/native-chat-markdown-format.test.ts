@@ -339,6 +339,20 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('', markdownFormatEdit('', 0, 0, 'bold'))).toBe('****')
   })
 
+  it('takes no marker off a line above a rule, which would make the rule its underline', () => {
+    const cases = [
+      ['- a\n---', 'bulletList'],
+      ['1. a\n---', 'numberedList'],
+      ['- [ ] a\n---', 'taskList'],
+      ['> a\n---', 'quote'],
+      ['# h\n---', 'paragraph'],
+      ['# h\n---', 'heading1']
+    ] as const
+    for (const [text, command] of cases) {
+      expect(applyEdit(text, markdownFormatEdit(text, 3, 3, command))).toBe(text)
+    }
+  })
+
   it('quotes an underlined heading whole or not at all', () => {
     const setext = 'Title\n---\nbody'
     expect(applyEdit(setext, markdownFormatEdit(setext, 2, 2, 'quote'))).toBe(setext)

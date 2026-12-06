@@ -119,7 +119,8 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   // Without its hashes, `# ---` would be a rule and hide the heading's text; `# <div>` would be
   // block HTML; with them, a paragraph's indented second line would turn into code.
   const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
-  const literal = literalValues(markdownNodes(result)) !== literalValues(markdownNodes(text))
+  const literal =
+    literalValues(markdownNodes(result), true) !== literalValues(markdownNodes(text), true)
   if (literal || shownText(result) !== shownText(text)) {
     return unchanged
   }

@@ -52,13 +52,16 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
 }
 
 /** The text of every code block, code span and piece of HTML, in order, and of the HTML that stands
- *  as a block: a marker must not move their spaces, split them or make inline HTML a block. */
-export function literalValues(nodes: readonly Nodes[]): string {
+ *  as a block: a marker must not move their spaces, split them or make inline HTML a block. With
+ *  `rules`, every rule too, which taking a marker off the line above can make an underline. */
+export function literalValues(nodes: readonly Nodes[], rules = false): string {
   const values = (list: readonly Nodes[]) =>
     list.flatMap((node) =>
-      node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
-        ? [`${node.type}:${node.value}`]
-        : []
+      rules && node.type === 'thematicBreak'
+        ? ['rule']
+        : node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
+          ? [`${node.type}:${node.value}`]
+          : []
     )
   return JSON.stringify([values(nodes), values(htmlBlocks(nodes))])
 }
