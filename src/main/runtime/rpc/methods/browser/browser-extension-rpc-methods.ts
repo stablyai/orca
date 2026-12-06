@@ -1,6 +1,7 @@
 import { defineMethod } from '../../core'
 import {
   ExtensionList,
+  ExtensionLoad,
   ExtensionReload
 } from '../../../../../shared/rpc-contract/browser/browser-extension-params'
 import { getRuntimeBrowserExtensions } from '../../../browser/installation/runtime-browser-commands-factory'
@@ -14,6 +15,15 @@ export const BROWSER_EXTENSION_METHODS = [
     params: ExtensionList,
     handler: async (params, { runtime }) => ({
       ...(await getRuntimeBrowserExtensions().list(params)),
+      ...clientHostedPagesSettingsNote(runtime, 'extensions')
+    })
+  }),
+  defineMethod({
+    name: 'browser.extensionLoad',
+    permission: 'workspace',
+    params: ExtensionLoad,
+    handler: async (params, { runtime }) => ({
+      ...(await getRuntimeBrowserExtensions().load(params)),
       ...clientHostedPagesSettingsNote(runtime, 'extensions')
     })
   }),

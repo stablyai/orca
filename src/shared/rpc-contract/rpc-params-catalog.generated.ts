@@ -309,7 +309,7 @@ import {
   Reload,
   SiteColorScheme
 } from './browser/browser-core-params'
-import { ExtensionList, ExtensionReload } from './browser/browser-extension-params'
+import { ExtensionList, ExtensionLoad, ExtensionReload } from './browser/browser-extension-params'
 import { DropFiles, MouseClick } from './browser/browser-extras-params'
 import {
   GrabAwait,
@@ -1582,6 +1582,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.eval': Eval,
   'browser.exec': Exec,
   'browser.extensionList': ExtensionList,
+  'browser.extensionLoad': ExtensionLoad,
   'browser.extensionReload': ExtensionReload,
   'browser.fileChooserAnswer': FileChooserAnswer,
   'browser.fill': Fill,

@@ -5,6 +5,9 @@ import { isChromeExtensionId } from '../../browser/extensions/browser-extension-
 export const ExtensionList = lazyZodSchema(() =>
   z.object({ profileId: z.string().min(1).optional() })
 )
+export const ExtensionLoad = lazyZodSchema(() =>
+  z.object({ path: z.string().min(1), profileId: z.string().min(1).optional() })
+)
 export const ExtensionReload = lazyZodSchema(() =>
   z
     .object({
