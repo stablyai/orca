@@ -158,6 +158,10 @@ export function settleHttpLinkBrowserOpen(
     settle?.(pageId ? 'admitted' : 'refused')
   if (onComplete) {
     void opening
+      .catch((error) => {
+        report(error)
+        return null
+      })
       .then((pageId) => {
         settleFromPageId(pageId)
         onComplete({ pageId: pageId ?? null, background })

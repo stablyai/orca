@@ -19,7 +19,7 @@ import type {
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
-import type { BrowserLinkChooserContext } from './browser-link-chooser-context'
+export type { BrowserLinkOpenContext } from './browser-link-open-context'
 
 export type BrowserLinkDestination = {
   worktreeId: string
@@ -49,19 +49,6 @@ export type BrowserOpenOutcome =
   | { status: 'refused' | 'unsupported' | 'superseded' }
   /** `cause` names a failure the toast can show; only fixed tags, never an error's text. */
   | { status: 'failed'; cause?: 'client-create-rejected' }
-
-export type BrowserLinkOpenContext = BrowserLinkChooserContext & {
-  linkIntent: LinkOpenIntent | null
-  isCurrentRequest?: () => boolean
-  canReveal?: () => boolean
-  onBeforeReveal?: () => void
-  /** An explicit browser choice presents the tab even when ordinary links open in background. */
-  foreground?: boolean
-  /** Setup pages may reopen an existing tab with the same URL and browser profile. */
-  reuseWebsite?: boolean
-  /** Wait for the initial remote navigation while the caller still owns the open. */
-  initialNavigationSignal?: AbortSignal
-}
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */
 export function browserLinkUrlIdentity(url: string): string | null {
