@@ -28,7 +28,7 @@ describe('extractLoginShellAgentHome', () => {
     expect(extractLoginShellAgentHome(stdout)).toBeNull()
   })
 
-  it('handles CRLF terminators and rejects embedded newlines, over-length, or truncated output', () => {
+  it('handles CRLF and rejects embedded newlines, over-length, or truncated output', () => {
     expect(
       extractLoginShellAgentHome(
         'banner\r\n__ORCA_AGENT_HOME__=/srv/kiro\r\n\r\n__ORCA_AGENT_HOME_END__\r\n'
@@ -36,7 +36,9 @@ describe('extractLoginShellAgentHome', () => {
     ).toBe('/srv/kiro')
 
     expect(
-      extractLoginShellAgentHome('\n__ORCA_AGENT_HOME__=/srv/grok\n/other\n\n__ORCA_AGENT_HOME_END__\n')
+      extractLoginShellAgentHome(
+        '\n__ORCA_AGENT_HOME__=/srv/grok\n/other\n\n__ORCA_AGENT_HOME_END__\n'
+      )
     ).toBeNull()
 
     expect(
