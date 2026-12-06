@@ -10,6 +10,7 @@ type PaneHeaderTitleProps = {
   tabId: string
   leafId: string
   paneId: number
+  isActivePane: boolean
   userTitle: string | undefined
   folderPath: string
   tabSources: PaneHeaderTabSources
@@ -18,11 +19,24 @@ type PaneHeaderTitleProps = {
   onStartRename: (paneId: number, prefill: string) => void
 }
 
-/** A split pane's identity: status/agent glyphs when present, title, then a muted sub-label. */
+type PaneHeaderStatusPill = 'needs-input' | 'failed'
+
+function statusPillForDotState(dotState: string | null): PaneHeaderStatusPill | null {
+  if (dotState === 'blocked' || dotState === 'waiting' || dotState === 'permission') {
+    return 'needs-input'
+  }
+  if (dotState === 'failed') {
+    return 'failed'
+  }
+  return null
+}
+
+/** A split pane's identity: status/agent glyphs when present, title, muted sub-label, and top-right attention pill. */
 export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   tabId,
   leafId,
   paneId,
+  isActivePane,
   userTitle,
   folderPath,
   tabSources,
@@ -46,6 +60,16 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
       ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
       : t('sidebar.cardSlot.unread', 'Unread result')
   const detail = notice ?? subLabel
+  const statusPill = unread ? null : statusPillForDotState(dotState)
+  const leadDotState = statusPill ? null : dotState
+  // Attention/failure pills live on inactive split panes and dismiss naturally when the user focuses the pane.
+  const visibleStatusPill = isActivePane ? null : statusPill
+  const statusPillLabel =
+    visibleStatusPill === 'needs-input'
+      ? t('auto.components.sidebar.titleDerivedAgentRows.needsInput', 'Needs input')
+      : visibleStatusPill === 'failed'
+        ? t('auto.components.AgentStateDot.failed', 'Failed')
+        : null
   return (
     <>
       {/* The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown. */}
@@ -59,8 +83,8 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
           <span role="img" aria-label={unreadLabel} className="inline-flex">
             <FilledBellIcon className="size-3 text-unread-bell" />
           </span>
-        ) : dotState ? (
-          <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
+        ) : leadDotState ? (
+          <AgentStateDot state={leadDotState} size="md" title={null} progress={progress} />
         ) : null}
         <span className="inline-flex" aria-hidden>
           {iconAgentType ? (
@@ -86,6 +110,16 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
         </button>
         {detail ? <span className="pane-title-sub">{detail}</span> : null}
       </span>
+      {visibleStatusPill && statusPillLabel ? (
+        <span
+          className="pane-title-status-pill"
+          data-pane-status-pill={visibleStatusPill}
+          data-tone={visibleStatusPill === 'failed' ? 'danger' : 'warning'}
+        >
+          <span className="pane-title-status-pill-dot" aria-hidden="true" />
+          {statusPillLabel}
+        </span>
+      ) : null}
     </>
   )
 })
