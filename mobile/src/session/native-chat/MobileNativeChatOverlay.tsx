@@ -2,7 +2,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -79,6 +79,7 @@ export type MobileNativeChatOverlayProps = {
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
   hostOutage?: MobileNativeChatHostOutage | null
+  quickPrompts?: ReactNode
 }
 
 export function MobileNativeChatOverlayContent({
@@ -112,6 +113,7 @@ export function MobileNativeChatOverlayContent({
   linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
+  quickPrompts,
   onOpenAccounts,
   accountSignIn,
   onToast
@@ -370,7 +372,7 @@ export function MobileNativeChatOverlayContent({
                       onMicPressIn={onMicPressIn}
                       onMicPressOut={onMicPressOut}
                       inputLockReason={inputLockReason}
-                      hostOutage={hostOutage}
+                      {...{ hostOutage, quickPrompts }}
                       sendErrorMessage={
                         continueFailed
                           ? t(

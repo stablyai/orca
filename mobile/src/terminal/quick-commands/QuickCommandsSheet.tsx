@@ -3,14 +3,10 @@ import { Alert } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
 import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
+import { quickCommandsForWorkspace } from './quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'
 import {
@@ -82,7 +78,6 @@ export function QuickCommandsSheet({
     enabled: visible,
     readProjectSetups: repoId !== null
   })
-  const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
   const [view, setView] = useState<SheetView>('list')
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<QuickCommandDraft | null>(null)
@@ -117,20 +112,13 @@ export function QuickCommandsSheet({
   }, [visible, client, repoId, opening])
 
   const scoped = useMemo(() => {
-    const matching = commands.filter((command) =>
-      terminalQuickCommandMatchesWorkspaceProject(command, {
-        commandHostId: LOCAL_EXECUTION_HOST_ID,
-        projectHostSetups: projectSetups,
-        targetHostId,
-        targetRepoId: repoId
-      })
-    )
-    return {
-      count: matching.length,
-      repo: matching.filter((command) => command.scope?.type === 'repo'),
-      global: matching.filter((command) => command.scope?.type !== 'repo')
-    }
-  }, [commands, projectSetups, targetHostId, repoId])
+    const { repo, global } = quickCommandsForWorkspace(commands, {
+      repoId,
+      executionHostId,
+      projectSetups
+    })
+    return { count: repo.length + global.length, repo, global }
+  }, [commands, projectSetups, executionHostId, repoId])
   // Desktop's ranked search, run per section like its tab-bar menu.
   const repoCommands = useMemo(
     () => searchTerminalQuickCommands(scoped.repo, query),

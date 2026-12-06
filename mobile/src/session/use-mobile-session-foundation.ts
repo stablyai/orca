@@ -14,6 +14,7 @@ import { useResponsiveLayout } from '../layout/responsive-layout'
 import { type ActivePanel, canDockSessionPanel } from './session-panel-host'
 import { useMobilePrBranchContext } from '../source-control/review/pull-request/use-mobile-pr-branch-context'
 import { isFloatingWorkspaceWorktreeId } from './floating-workspace'
+import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-worktree-name'
 import { useMobileSessionProjectName } from './use-mobile-session-project-name'
 import { useMissingWorktreeBounce } from './use-missing-worktree-bounce'
@@ -47,6 +48,11 @@ export function useMobileSessionFoundation() {
   }>()
   const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
   const isFloatingWorkspaceRoute = isFloatingWorkspaceWorktreeId(worktreeId)
+  // Folder projects route by their repo id and keep its prompts; folder: and floating routes carry no project id.
+  const quickCommandsRepoId =
+    isFolderWorkspaceRoute || isFloatingWorkspaceRoute
+      ? null
+      : getRepoIdFromWorktreeId(worktreeId) || null
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
   const {
@@ -125,6 +131,7 @@ export function useMobileSessionFoundation() {
     createdWarning,
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
+    quickCommandsRepoId,
     router,
     standalone: standaloneParam === '1',
     insets,

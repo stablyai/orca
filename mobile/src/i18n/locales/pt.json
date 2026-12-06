@@ -2176,6 +2176,14 @@
         "mcpSkillNeedsSignIn": "Requer login. Faça login em /mcp para usar suas skills.",
         "mcpSkillSignInNotShared": "O chat não pode verificar skills neste servidor: o Claude Code mantém o login dele."
       },
+      "quickPrompts": {
+        "savePrompt": "Salvar prompt",
+        "openQuickCommands": "Abrir Comandos Rápidos",
+        "preview": "Ver {{label}}",
+        "insert": "Inserir {{label}}",
+        "insertAction": "Inserir",
+        "editAction": "Editar"
+      },
       "turnDiff": {
         "partial": "Diff parcial",
         "changed_one": "{{count}} arquivo alterado",
