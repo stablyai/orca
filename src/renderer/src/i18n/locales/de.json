@@ -23292,6 +23292,16 @@
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
+      },
+      "githubRepos": {
+        "heading": "GitHub-Repositorys",
+        "use": "Nur diese nutzen",
+        "chosen": "Gewählt",
+        "body": "{{bot}} möchte nur auf diese Repositorys hören. Erwähnungen, Ereignisse und Automationen in seinen anderen Repositorys erreichen ihn dann nicht mehr.",
+        "olderHost": "Aktualisiere Orca auf dem Computer, auf dem {{bot}} läuft, um seine Repositorys zu wählen.",
+        "add": "Diese hinzufügen",
+        "added": "Hinzugefügt",
+        "bodyAdd": "{{bot}} möchte zusätzlich auf diese Repositorys hören. Die bisherigen bleiben: {{current}}."
       }
     },
     "tab": {
@@ -28314,6 +28324,23 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "repos": {
+        "heading": "Repositorys",
+        "change": "Ändern",
+        "all": "Alle Repositorys, die die Orca-App in ihren Organisationen erreicht.",
+        "only": "Nur {{repos}}",
+        "title": "Repositorys, auf die {{bot}} hört",
+        "description": "Erwähnungen, Ereignisse und Automationen in anderen Repositorys erreichen {{bot}} nicht, in jeder GitHub-Organisation, in der er ist. Über gh kann er weiterhin überall als du handeln. Repositorys werden per Name abgeglichen: Nach einer Umbenennung oder Übertragung wähle es mit dem neuen Namen erneut.",
+        "allOption": "Alle Repositorys",
+        "onlyOption": "Nur diese Repositorys",
+        "wholeOrgs": "Die Orca-App hat alle Repositorys von {{orgs}}; füge sie per Name hinzu.",
+        "addLabel": "Repository",
+        "addPlaceholder": "owner/name",
+        "add": "Hinzufügen",
+        "save": "Speichern",
+        "badName": "Gib jedes Repository als owner/name an, durch Kommas getrennt.",
+        "tooMany": "Ein Bot kann auf höchstens {{max}} Repositorys hören. Wähle einige ab oder wähle „Alle Repositorys“."
       }
     },
     "upcoming": {

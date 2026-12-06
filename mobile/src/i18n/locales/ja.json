@@ -8195,7 +8195,8 @@
       "ghSignedOut": {
         "line": "{{host}} の gh はサインアウトしています。そこで gh auth login を実行してください。",
         "copy": "{{text}} をコピー"
-      }
+      },
+      "reposLimited": "{{bot}} は {{repos}} のみを受け取ります。変更はコンピューターの Orca で GitHub コネクタから行ってください。"
     },
     "connect": {
       "finishOnHost": "{{host}} の Orca で {{service}} の接続を完了してください。",

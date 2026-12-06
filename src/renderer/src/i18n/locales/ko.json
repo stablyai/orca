@@ -22505,6 +22505,16 @@
         "goneNotAdded": "{{name}}의 메모가 추가되지 않았습니다.",
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가"
+      },
+      "githubRepos": {
+        "heading": "GitHub 저장소",
+        "use": "이것만 사용",
+        "chosen": "선택됨",
+        "body": "{{bot}}이(가) 이 저장소만 받으려고 합니다. 다른 저장소의 멘션, 이벤트, 자동화는 더 이상 전달되지 않습니다.",
+        "olderHost": "저장소를 선택하려면 {{bot}}이(가) 실행되는 컴퓨터의 Orca를 업데이트하세요.",
+        "add": "이것 추가",
+        "added": "추가됨",
+        "bodyAdd": "{{bot}}이(가) 이 저장소도 받으려고 합니다. 기존 저장소는 유지됩니다: {{current}}."
       }
     },
     "tab": {
@@ -28415,6 +28425,23 @@
         "status": "{{host}}에서 gh 로그아웃됨",
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 <code>gh auth login</code>을 실행하세요.",
         "copy": "{{text}} 복사"
+      },
+      "repos": {
+        "heading": "저장소",
+        "change": "변경",
+        "all": "Orca 앱이 조직에서 접근할 수 있는 모든 저장소.",
+        "only": "{{repos}}만",
+        "title": "{{bot}}이(가) 받는 저장소",
+        "description": "다른 저장소의 멘션, 이벤트, 자동화는 속한 모든 GitHub 조직에서 {{bot}}에 전달되지 않습니다. gh를 통해 사용자로서 어디서든 계속 작업할 수 있습니다. 저장소는 이름으로 일치시킵니다. 이름 변경이나 이전 후에는 새 이름으로 다시 선택하세요.",
+        "allOption": "모든 저장소",
+        "onlyOption": "이 저장소만",
+        "wholeOrgs": "Orca 앱은 {{orgs}}의 모든 저장소에 접근할 수 있습니다. 이름으로 추가하세요.",
+        "addLabel": "저장소",
+        "addPlaceholder": "owner/name",
+        "add": "추가",
+        "save": "저장",
+        "badName": "각 저장소를 owner/name 형식으로, 쉼표로 구분해 입력하세요.",
+        "tooMany": "봇은 최대 {{max}}개의 저장소만 받을 수 있습니다. 일부 선택을 해제하거나 모든 저장소를 선택하세요."
       }
     },
     "upcoming": {

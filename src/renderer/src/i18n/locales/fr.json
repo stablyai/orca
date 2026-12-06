@@ -23154,6 +23154,16 @@
         "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message"
+      },
+      "githubRepos": {
+        "heading": "Dépôts GitHub",
+        "use": "Utiliser seulement ceux-ci",
+        "chosen": "Choisis",
+        "body": "{{bot}} demande à n’écouter que ces dépôts. Les mentions, événements et automatisations de ses autres dépôts ne l’atteindront plus.",
+        "olderHost": "Mettez à jour Orca sur l’ordinateur où {{bot}} s’exécute pour choisir ses dépôts.",
+        "add": "Ajouter ceux-ci",
+        "added": "Ajoutés",
+        "bodyAdd": "{{bot}} demande à écouter aussi ces dépôts. Il garde ceux qu’il a : {{current}}."
       }
     },
     "tab": {
@@ -31096,6 +31106,23 @@
         "status": "gh déconnecté sur {{host}}",
         "line": "gh est déconnecté sur {{host}}. Exécutez-y <code>gh auth login</code>.",
         "copy": "Copier {{text}}"
+      },
+      "repos": {
+        "heading": "Dépôts",
+        "change": "Modifier",
+        "all": "Tous les dépôts que l’app Orca atteint dans ses organisations.",
+        "only": "Seulement {{repos}}",
+        "title": "Dépôts que {{bot}} écoute",
+        "description": "Les mentions, événements et automatisations des autres dépôts n’atteindront pas {{bot}}, dans chaque organisation GitHub où il se trouve. Il peut toujours agir partout en votre nom via gh. Les dépôts sont reconnus par leur nom : après un renommage ou un transfert, choisissez-le à nouveau sous son nouveau nom.",
+        "allOption": "Tous les dépôts",
+        "onlyOption": "Seulement ces dépôts",
+        "wholeOrgs": "L’app Orca a tous les dépôts de {{orgs}} ; ajoutez-les par nom.",
+        "addLabel": "Dépôt",
+        "addPlaceholder": "owner/name",
+        "add": "Ajouter",
+        "save": "Enregistrer",
+        "badName": "Indiquez chaque dépôt sous la forme owner/name, séparés par des virgules.",
+        "tooMany": "Un bot peut écouter au plus {{max}} dépôts. Décochez-en quelques-uns ou choisissez Tous les dépôts."
       }
     },
     "slack": {

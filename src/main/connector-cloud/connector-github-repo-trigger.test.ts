@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { triggerRunEvent } from './connector-triggers'
+import { botConversations } from '../bots/bot-conversations'
+import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { botChatFor } from '../external-conversations/external-conversation-bots'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+
+const AUTOMATION: Pick<Automation, 'id' | 'bot' | 'on'> = {
+  id: 'auto-1',
+  bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
+  on: [{ id: 'rule-1', source: 'github', event: 'comment' }]
+}
+
+function commentIn(place: string) {
+  const delivery = ConnectorDelivery.parse({
+    kind: 'trigger',
+    deliveryId: 'del-1',
+    seq: 1,
+    expiresAt: 2_000_000,
+    conversation: { source: 'github', externalId: `${place}#5` },
+    automationId: 'auto-1',
+    triggerId: 'rule-1',
+    botId: 'bot-1',
+    event: { key: 'c:1', occurredAt: 1_000_000, actorId: '100', place }
+  })
+  if (delivery.kind !== 'trigger') {
+    throw new Error('not a trigger delivery')
+  }
+  return delivery
+}
+
+const limited = makeTestBot({ github: { repos: [{ fullName: 'acme/web' }] } })
+
+describe('GitHub work for a bot limited to some repositories', () => {
+  it("never starts its automation on another repository's event", () => {
+    expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/web'))).not.toBeNull()
+    expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/api'))).toBeNull()
+  })
+
+  it("refuses a mention or reply in another repository's thread", () => {
+    const bots = botConversations({
+      bots: { enabled: () => true, list: () => [limited] },
+      ensureChat: async () => 'chat',
+      startSession: async () => 'chat',
+      botWork: { pullRequests: async () => [] }
+    })
+    const at = (externalId: string) => ({ key: { source: 'github' as const, externalId } })
+    expect(bots.refusal('bot-1', at('acme/web#5'))).toBeNull()
+    expect(bots.refusal('bot-1', at('acme/api#5'))).toBe('github_repo_not_chosen')
+    expect(bots.refusal('bot-1', { key: { source: 'slack', externalId: 'T1:C1:1.0' } })).toBeNull()
+    // A new request it can't place is refused; an answer in a thread it already took is not,
+    // unless that thread is known to be in a repository taken off it.
+    expect(bots.refusal('bot-1', at('opaque-id'))).toBe('github_repo_not_chosen')
+    expect(bots.refusal('bot-1', { ...at('opaque-id'), admitted: true })).toBeNull()
+    expect(bots.refusal('bot-1', { ...at('acme/api#5'), admitted: true })).toBe(
+      'github_repo_not_chosen'
+    )
+  })
+
+  it("never takes an answer's leniency from a delivery's own fields", async () => {
+    const bots = botConversations({
+      bots: { enabled: () => true, list: () => [limited] },
+      ensureChat: async () => 'chat',
+      startSession: async () => 'chat',
+      botWork: { pullRequests: async () => [] }
+    })
+    // A delivery's fields as a looser peer could send them: `admitted` among them.
+    const smuggled = { memorySource: 'thread', admitted: true }
+    const chat = await botChatFor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot is refused before the store is read.
+      {} as ExternalConversationLinkStore,
+      bots,
+      { source: 'github', externalId: 'opaque-id' },
+      { kind: 'bot', botId: 'bot-1' },
+      smuggled
+    )
+    expect(chat).toEqual({ outcome: 'refused', reason: 'github_repo_not_chosen' })
+  })
+})

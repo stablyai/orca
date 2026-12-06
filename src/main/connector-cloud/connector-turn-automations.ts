@@ -20,7 +20,7 @@ export type TurnAutomations = {
  */
 export function turnAutomations(
   automations: readonly Pick<Automation, 'id' | 'name' | 'prompt' | 'bot' | 'on'>[],
-  bots: readonly Pick<Bot, 'id'>[],
+  bots: readonly Pick<Bot, 'id' | 'github'>[],
   entries: readonly ConnectorTurnAutomation[],
   deps: {
     takes: (automationId: string, event: AutomationRunEvent) => boolean

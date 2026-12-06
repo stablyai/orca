@@ -35,7 +35,12 @@ describe("a from=me pull request rule on the owner's own pull request", () => {
     }
     const run = vi.fn(async () => ({ id: 'run-1' }))
     const started = await runTriggerDelivery(
-      { automations: [AUTOMATION], bots: [{ id: 'bot-1' }], webhook: () => false, run },
+      {
+        automations: [AUTOMATION],
+        bots: [{ id: 'bot-1', github: null }],
+        webhook: () => false,
+        run
+      },
       delivery
     )
     expect(started).toBe(true)

@@ -8902,7 +8902,8 @@
       "ghSignedOut": {
         "line": "В gh на {{host}} не выполнен вход. Выполните там gh auth login.",
         "copy": "Скопировать {{text}}"
-      }
+      },
+      "reposLimited": "{{bot}} слушает только {{repos}}. Измените это в коннекторе GitHub в Orca на компьютере."
     },
     "connect": {
       "account": "Учётная запись",

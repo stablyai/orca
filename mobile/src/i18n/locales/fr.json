@@ -8413,7 +8413,8 @@
       "ghSignedOut": {
         "line": "gh est déconnecté sur {{host}}. Exécutez-y gh auth login.",
         "copy": "Copier {{text}}"
-      }
+      },
+      "reposLimited": "{{bot}} n’écoute que {{repos}}. Modifiez-le dans son connecteur GitHub dans Orca sur votre ordinateur."
     },
     "connect": {
       "finishOnHost": "Terminez la connexion de {{service}} dans Orca sur {{host}}.",

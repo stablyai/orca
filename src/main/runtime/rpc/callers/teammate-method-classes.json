@@ -750,6 +750,7 @@
     "bots.createOffer",
     "bots.delete",
     "bots.github.setDefaultBot",
+    "bots.github.setRepos",
     "bots.github.unlink",
     "bots.groups.create",
     "bots.groups.delete",
