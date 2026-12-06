@@ -3,12 +3,14 @@ import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
-import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
+import { convertLifecycleMessageToRejection } from './lifecycle-rejection-inbox'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
+
+export { convertLifecycleMessageToRejection }
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
 
@@ -80,35 +82,6 @@ export function getUnreadMessages(
       )
       .all(toHandle, ...(types ?? [])) as MessageRow[]
   )
-}
-
-export function convertLifecycleMessageToRejection(
-  this: OrchestrationDb,
-  messageId: string,
-  code: string,
-  reason: string
-): MessageRow | undefined {
-  const message = this.getMessageById(messageId)
-  if (
-    !message ||
-    !['worker_done', 'heartbeat', 'escalation', 'decision_gate'].includes(message.type)
-  ) {
-    return message
-  }
-
-  const originalBody = message.body ? `\n\nOriginal body:\n${message.body}` : ''
-  const body = `Orca rejected this ${message.type}: ${reason}${originalBody}`
-  const payload = addLifecycleRejectionMarker(message.payload, code, reason)
-  // Keep rejected lifecycle signals auditable but non-actionable on read paths.
-  this.db
-    .prepare(
-      `UPDATE messages
-       SET type = CASE WHEN type IN ('escalation', 'decision_gate') THEN 'status' ELSE type END,
-           priority = 'high', subject = ?, body = ?, payload = ?
-       WHERE id = ?`
-    )
-    .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
-  return this.getMessageById(messageId)
 }
 
 // delivered_at prevents push replay; only explicit check sets read.
