@@ -302,6 +302,7 @@ export function PluginManager({
           fetchPreview={catalog.fetchPreview}
           install={install}
           refreshing={catalog.refreshBusy}
+          reloadCatalog={catalog.loadMarketplaceData}
           onConsent={onConsent}
           onBack={back}
           hasPreviousPage={page.previousKey !== null}

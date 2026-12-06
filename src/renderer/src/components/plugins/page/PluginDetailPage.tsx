@@ -50,6 +50,8 @@ type PluginDetailPageProps = {
   install: ReturnType<typeof usePluginInstallAction>
   /** A catalog refresh is in flight. */
   refreshing: boolean
+  /** Rereads the host's catalog; Show newer uses it when only the preview saw the newer release. */
+  reloadCatalog: () => Promise<void>
   onConsent: (
     pluginKey: string,
     reviewedFingerprint: string,
@@ -88,6 +90,7 @@ export function PluginDetailPage({
   fetchPreview,
   install,
   refreshing,
+  reloadCatalog,
   onConsent,
   onBack,
   hasPreviousPage = false,
@@ -97,7 +100,12 @@ export function PluginDetailPage({
 }: PluginDetailPageProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const model = usePluginPageModel({ entry: currentEntry, fetchPreview, refreshing })
+  const model = usePluginPageModel({
+    entry: currentEntry,
+    fetchPreview,
+    refreshing,
+    reloadCatalog
+  })
   const { entry, plugin, listing, preview, stale } = model
   const palettes = usePluginArtPalettes(entry.pluginKey, listing?.release?.themePreview)
   const tooNew = needsNewerOrca(entry.minimumOrca, orcaVersion) !== null

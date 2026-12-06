@@ -63,12 +63,15 @@ function listingIdentity(listing: PluginMarketplaceHostListing): string {
 export function usePluginPageModel({
   entry,
   fetchPreview,
-  refreshing
+  refreshing,
+  reloadCatalog
 }: {
   entry: PluginListEntry
   fetchPreview: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
   /** A catalog refresh is in flight; what the page shows may be about to change. */
   refreshing: boolean
+  /** Rereads the host's catalog, so a release only the preview has seen reaches the list. */
+  reloadCatalog: () => Promise<void>
 }) {
   const plugin = entry.installed
   // Why pinned: a catalog refresh mid-view must never swap the rows above an armed button.
@@ -78,6 +81,8 @@ export function usePluginPageModel({
   const [preview, setPreview] = useState<PluginMarketplaceHostInstallPreview | null>(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [previewAttempt, setPreviewAttempt] = useState(0)
+  // Why: Show newer before the list has the newer release waits for the reload to bring it.
+  const [wantsNewer, setWantsNewer] = useState(false)
 
   useEffect(() => {
     if (plugin || !listing) {
@@ -106,6 +111,22 @@ export function usePluginPageModel({
     listingIdentity(entry.listing) !== listingIdentity(pinned.listing)
   // Why a mismatched preview counts too: it is the catalog's newer release, not what is shown.
   const stale = newerListed || previewMatches === false
+
+  // Why during render: the reloaded entry arrives as a prop and must replace the old one before
+  // it paints. Safe without another click: a stale page is disarmed, so no armed button swaps.
+  if (wantsNewer && newerListed) {
+    setPinned(entry)
+    setWantsNewer(false)
+  }
+  const showNewer = (): void => {
+    if (newerListed) {
+      setPinned(entry)
+      return
+    }
+    // Why reload: the preview read a newer catalog than the list, so this entry is still the old one.
+    setWantsNewer(true)
+    void reloadCatalog()
+  }
   // Why disarm while refreshing: the listing under the button may be replaced any moment.
   const disarmed = stale || refreshing
   // Why the mismatched preview is ignored: its rows would describe a release the page isn't on.
@@ -192,7 +213,7 @@ export function usePluginPageModel({
     preview: shownPreview,
     previewFailed,
     retryPreview: () => setPreviewAttempt((attempt) => attempt + 1),
-    showNewer: () => setPinned(entry),
+    showNewer,
     stale,
     disarmed,
     execution,
