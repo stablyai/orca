@@ -36,7 +36,7 @@ function makeSession(initialState: ConnectionState, deviceKeyId: string | null):
   session.client = {
     getState: () => session.state,
     getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => (session.state === 'connected' ? Date.now() : null),
+    getLastConnectedAt: () => (session.state === 'connected' ? 1_700_000_000_000 : null),
     getAuthenticatedDeviceKeyId: () => session.deviceKeyId,
     isDeviceKeyAuthenticated: () => session.deviceKeyId !== null,
     onStateChange: (listener: (state: ConnectionState) => void) => {
@@ -92,8 +92,7 @@ describe('useHostClient state invariants', () => {
     const logical = createStableLogicalRpcClient(directBearer.client, 'lan')
     logicalFactory = () => logical
 
-    const observed: Array<{ clientId: string | null; state: ConnectionState; hasClient: boolean }> =
-      []
+    const observed: { clientId: string | null; state: ConnectionState; hasClient: boolean }[] = []
     function Screen() {
       const value = useHostClient('h')
       observed.push({
@@ -138,8 +137,7 @@ describe('useHostClient state invariants', () => {
     logicalFactory = () => logical
 
     let primeFn: ((hosts: HostProfile[]) => void) | null = null
-    const observed: Array<{ clientId: string | null; state: ConnectionState; hasClient: boolean }> =
-      []
+    const observed: { clientId: string | null; state: ConnectionState; hasClient: boolean }[] = []
 
     function Primer() {
       primeFn = usePrimeHosts()
