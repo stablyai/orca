@@ -40,6 +40,7 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      unavailable?: true
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -70,24 +71,26 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
 
 export function previewError(message: string): MobileFilePreviewResult {
   const normalized = message.toLowerCase()
-  if (normalized === 'binary_file' || normalized.includes('binary_file')) {
+  if (normalized.includes('binary_file')) {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
       ),
-      reconnect: false
+      reconnect: false,
+      unavailable: true
     }
   }
-  if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
+  if (normalized.includes('file_too_large')) {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
       ),
-      reconnect: false
+      reconnect: false,
+      unavailable: true
     }
   }
   if (isTerminalArtifactGrantError(normalized)) {

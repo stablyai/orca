@@ -2430,6 +2430,10 @@
       "emptyFile": "Empty file",
       "imageLabel": "{{title}} image"
     },
+    "filePreviewShare": {
+      "preparing": "Preparing file to share…",
+      "retry": "Retry share"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },

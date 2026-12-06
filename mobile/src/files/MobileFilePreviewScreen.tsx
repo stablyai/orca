@@ -22,6 +22,8 @@ import {
   usePreviewSourceMode
 } from './preview/documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewMoreButton } from './preview/MobileFilePreviewMoreButton'
+import { MobileFilePreviewShareStatus } from './preview/MobileFilePreviewShareStatus'
+import { useMobileFilePreviewShare } from './preview/use-mobile-file-preview-share'
 import {
   displayNameFromPreviewPath,
   type MobileFilePreviewRouteState
@@ -268,6 +270,8 @@ function MobileFilePreviewDocument({ route }: Props) {
       ? (previewParams.absolutePath ?? '')
       : (previewParams?.relativePath ?? '')
   const title = previewParams?.name ?? displayNameFromPreviewPath(displayPath)
+  const worktreeId = previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined
+  const share = useMobileFilePreviewShare(previewSourceKey, worktreeId, title, displayPath)
   const worktreeLabel = getWorktreeLabel(
     previewParams?.worktreeName,
     previewParams?.worktreeId ?? '',
@@ -341,7 +345,7 @@ function MobileFilePreviewDocument({ route }: Props) {
                   client={client}
                   source={previewSource}
                   path={displayPath}
-                  name={title}
+                  share={share}
                   preview={preview}
                   draft={editing ? draftContent : null}
                   unsaved={hasUnsavedDraft}
@@ -361,10 +365,11 @@ function MobileFilePreviewDocument({ route }: Props) {
           }
         />
       </SafeAreaView>
+      {share ? <MobileFilePreviewShareStatus {...share} /> : null}
       <MobileFilePreviewBody
         preview={preview}
         client={client}
-        worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
+        worktreeId={worktreeId}
         relativePath={displayPath}
         title={title || t('files.filePreviewScreen.fileTitle', 'File')}
         editable={editing}
