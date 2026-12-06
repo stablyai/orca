@@ -1,3 +1,4 @@
+import { HISTORY_OPERATIONS, seedHistoryReads } from './journal-reader-history-fixtures.mjs'
 import { POINT_OPERATIONS, seedPointReads } from './journal-reader-point-fixtures.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -170,6 +171,7 @@ export function seedFixtureDb(path) {
   `)
 
   seedPointReads(db)
+  seedHistoryReads(db)
   db.prepare('INSERT INTO journal_chat_state (session_id,workspace_id,epoch) VALUES (?, ?, ?)').run(
     'sess-a',
     'ws-1',
@@ -580,5 +582,6 @@ export const OPERATIONS = [
       kind: 'rewind-checkpoints',
       operation: { kind: 'list-excess', sessionId: 'sess-a', maxReady: 1, maxTotal: 2 }
     }
-  }
+  },
+  ...HISTORY_OPERATIONS
 ]

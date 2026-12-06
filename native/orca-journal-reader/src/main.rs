@@ -3,6 +3,8 @@ mod connector_replies;
 #[cfg(unix)]
 mod database_read;
 #[cfg(unix)]
+mod domain_history;
+#[cfg(unix)]
 mod ipc;
 #[cfg(unix)]
 mod journal_item;

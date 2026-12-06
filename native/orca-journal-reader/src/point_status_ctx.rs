@@ -27,6 +27,24 @@ const MAX_FIELD_LEN: usize = 200;
 const MAX_TOOL_INPUT_LEN: usize = 160;
 const MAX_ASYNC_TEXT_LEN: usize = 8000;
 
+pub fn read_work_for_history(
+    conn: &Connection,
+    session: &str,
+    epoch: &str,
+    input: &Value,
+) -> Result<Value, ReadError> {
+    let work_kind = match input["operation"]["kind"].as_str() {
+        Some("state") => Some("state"),
+        Some("input") => Some("input"),
+        _ => None,
+    };
+    let mut ctx = StatusContext::new(conn, session, epoch, work_kind)?;
+    if work_kind.is_some() {
+        ctx.prepare_work()?;
+    }
+    read_work(&mut ctx, input)
+}
+
 pub fn read_status_or_work(
     conn: &Connection,
     session: &str,
@@ -39,17 +57,7 @@ pub fn read_status_or_work(
         "request-failure" => read_request_failure(conn, session, epoch, op),
         "running-request" => read_running_request(conn, session, epoch, op),
         "work" => {
-            let input = &op["input"];
-            let work_kind = match input["operation"]["kind"].as_str() {
-                Some("state") => Some("state"),
-                Some("input") => Some("input"),
-                _ => None,
-            };
-            let mut ctx = StatusContext::new(conn, session, epoch, work_kind)?;
-            if work_kind.is_some() {
-                ctx.prepare_work()?;
-            }
-            let ans = read_work(&mut ctx, input)?;
+            let ans = read_work_for_history(conn, session, epoch, &op["input"])?;
             Ok(json!({ "kind": "work", "answer": ans }))
         }
         "observer" => read_observer(conn, session, epoch, &op["input"]),

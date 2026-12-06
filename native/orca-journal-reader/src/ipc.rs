@@ -193,6 +193,21 @@ fn handle_operation(conn: &Connection, operation: &Value) -> Result<Value, ReadE
             Ok(json!({ "type": "database", "result": result }))
         }
         Some("point") => point_read::read_point(conn, &operation["request"]),
+        Some("domain-history") => {
+            let frame = crate::domain_history::read_domain_history_frame(
+                conn,
+                &operation["request"],
+                operation.get("work"),
+            )?;
+            let mut map = serde_json::Map::new();
+            map.insert("type".to_owned(), json!("page"));
+            if let Some(obj) = frame.as_object() {
+                for (k, v) in obj {
+                    map.insert(k.clone(), v.clone());
+                }
+            }
+            Ok(Value::Object(map))
+        }
         Some("import-state") => point_read::import_state(conn, operation),
         _ => Err(ReadError::Unsupported),
     }

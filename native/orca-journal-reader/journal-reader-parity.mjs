@@ -128,9 +128,7 @@ async function runChild(binary, native, projectRecords) {
     }
 
     if (native) {
-      for (const unsupported of [
-        { kind: 'domain-history', request: { sessionId: 'sess-a', limit: 10 } }
-      ]) {
+      for (const unsupported of [{ kind: 'fork-prepare', request: { sessionId: 'sess-a' } }]) {
         const id = ++nextId
         const replyPromise = nextMessage((msg) => msg.id === id)
         child.send({ id, operation: unsupported })
