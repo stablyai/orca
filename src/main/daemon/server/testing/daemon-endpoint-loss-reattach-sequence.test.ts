@@ -9,6 +9,7 @@ import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
 import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
@@ -449,6 +450,81 @@ describe.skipIf(process.platform === 'win32')(
       expect(
         filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
       ).toBe(liveAfter)
+    })
+
+    it('includes pre-loss live output when endpoint loss occurs after beforeAttach is captured', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      // Mid-attach drop with D = 0 detached bytes: beforeAttach=15, 10 live bytes reach main (25), then socket drops.
+      let midAttachDetached = ''
+      let expectedDrops = 0
+      const midAttachSpawnProvider = {
+        spawn: async (opts: Parameters<typeof adapter.spawn>[0]) => {
+          const targetBeforeDrop = runtime.getPtyOutputSequence(ptyId) + 10
+          sub.emitOutput('0123456789')
+          await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(targetBeforeDrop)
+          expectedDrops++
+          destroyActiveDaemonSockets(server, 'stream')
+          await expect.poll(() => writeUnavailableCount).toBe(expectedDrops)
+          if (midAttachDetached.length > 0) {
+            sub.emitOutput(midAttachDetached)
+          }
+          return await adapter.spawn(opts)
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
+      const midAttachProvider = midAttachSpawnProvider as unknown as IPtyProvider
+
+      const zeroDetached = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: midAttachProvider,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(25)
+      // Must anchor at lossSeq (25), not the stale beforeAttach (15), so future snapshots stay >= mainSeq.
+      expect(zeroDetached?.result.snapshotSeq).toBe(25)
+      const zeroDetachedBuffer = await runtime.serializeAuthoritativeTerminalBuffer(ptyId)
+      expect(zeroDetachedBuffer?.seq).toBe(25)
+
+      // Mid-attach drop with D = 20 detached bytes: beforeAttach=25, 10 live bytes reach main (35), then 20 detached bytes.
+      midAttachDetached = 'MID_ATTACH_DETACHED!' // 20 chars -> daemon seq 55, main seq 35
+      const withDetached = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: midAttachProvider,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(35)
+      expect(withDetached?.result.snapshot).toContain(midAttachDetached)
+      expect(withDetached?.result.snapshotSeq).toBe(35)
+      const withDetachedBuffer = await runtime.serializeAuthoritativeTerminalBuffer(ptyId)
+      expect(withDetachedBuffer?.seq).toBe(35)
+
+      receivedChunks.length = 0
+      const postOutput = 'AFTER_MID_ATTACH_LOSS' // 21 chars
+      sub.emitOutput(postOutput)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(56)
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: withDetached?.result.snapshotSeq }, receivedChunks)
+      ).toBe(postOutput)
     })
   }
 )
