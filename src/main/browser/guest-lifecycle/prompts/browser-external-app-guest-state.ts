@@ -1,3 +1,4 @@
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import {
@@ -125,6 +126,14 @@ export function notePairedDevicePageCommand(
   if (caller?.kind === 'paired-device' && contents) {
     markDrive(contents, { agentOpened: false, cdpProxy: true })
   }
+}
+
+/**
+ * The page a running command is about to act on, marked when a paired device sent it. Call it with
+ * no await before the act: desktop input in between would clear the mark first.
+ */
+export function notePairedDeviceActingOn(contents: Electron.WebContents | null): void {
+  notePairedDevicePageCommand(getActiveRpcCaller(), contents)
 }
 
 /** Only the desktop user's own input clears it: a paired viewer's relayed input travels the proxy too. */

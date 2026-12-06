@@ -1,4 +1,6 @@
 import type * as BrowserErrorTypes from '../../browser-error'
+import type * as ExtensionPageStart from '../../extensions/profile-sessions/browser-extension-page-start'
+import type * as FileChooser from '../../cdp/input/guest-file-chooser'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {
@@ -34,6 +36,12 @@ const {
   openExternal: vi.fn(async (_url: string) => {}),
   contentsByFrame: new Map<unknown, unknown>()
 }))
+/** What happens while a command waits for the page's extensions, or for its file picker hold. */
+type CommandWaits = Record<'extensions' | 'chooser', (() => Promise<void>) | null>
+const waits = vi.hoisted(() => {
+  const none: CommandWaits = { extensions: null, chooser: null }
+  return none
+})
 
 vi.mock('child_process', () => ({ execFile: execFileMock }))
 vi.mock('fs', () => ({
@@ -93,11 +101,28 @@ vi.mock('../../cdp/commands/cdp-bridge', async () => {
   return { BrowserError }
 })
 
+// Each wait runs what the test puts there, so the desktop user's input lands inside it.
+vi.mock(
+  '../../extensions/profile-sessions/browser-extension-page-start',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof ExtensionPageStart>()),
+    whenBrowserExtensionsReadyForPage: () => waits.extensions?.() ?? null
+  })
+)
+vi.mock('../../cdp/input/guest-file-chooser', async (importOriginal) => ({
+  ...(await importOriginal<typeof FileChooser>()),
+  withFileChooserBlocked: async <T>(_wc: unknown, run: () => Promise<T>): Promise<T> => {
+    await waits.chooser?.()
+    return run()
+  }
+}))
+
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 
 import {
   type MockWebContents,
   mockBrowserManager,
+  answerAgentBrowserCommands,
   mockWebContents,
   overrideBridgeWebContentsLookup,
   resetAgentBrowserBridgeMocks
@@ -240,6 +265,8 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
     renderer.send.mockClear()
     reached = []
     holdNextLoad = null
+    waits.extensions = null
+    waits.chooser = null
     webContentsFromIdMock.mockImplementation((id: number) => pages.get(id) ?? null)
     tabs = new Map([[PAGE_ID, makePage().id]])
     bridge = new AgentBrowserBridge(mockBrowserManager(tabs))
@@ -289,6 +316,36 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
     expect(reached).toEqual([
       { guest: replacement.id, mark: MARKED, launched: false, prompted: true }
     ])
+  })
+
+  /** The desktop user's activating input, landing while the command waits. */
+  const desktopInputMeanwhile = (): (() => Promise<void>) => async () => {
+    const guest = electronContents(pages.get(tabs.get(PAGE_ID)!)!)
+    expect(browserGuestDrive(guest)).toEqual(MARKED)
+    releaseBrowserGuestDrive(guest)
+    expect(browserGuestDrive(guest)).toBeNull()
+  }
+
+  it('marks the page again after goto waits for its extensions, right before it loads', async () => {
+    waits.extensions = desktopInputMeanwhile()
+    await pairedGoto()
+    expect(reached).toEqual([
+      { guest: tabs.get(PAGE_ID), mark: MARKED, launched: false, prompted: true }
+    ])
+  })
+
+  it('marks the page again after the file picker hold starts, right before the click', async () => {
+    waits.chooser = desktopInputMeanwhile()
+    const page = pages.get(tabs.get(PAGE_ID)!)!
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      // The click's link asks for the app as it lands.
+      if (command.includes('click')) {
+        asksForApp(page)
+      }
+      cb(null, JSON.stringify({ success: true, data: {} }), '')
+    })
+    await runWithActiveRpcCaller(PAIRED_PERSON, () => bridge.click('#open', undefined, PAGE_ID))
+    expect(reached).toEqual([{ guest: page.id, mark: MARKED, launched: false, prompted: true }])
   })
 
   it('leaves the desktop’s own navigation unmarked, so its always-allowed app opens', async () => {

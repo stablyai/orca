@@ -12,6 +12,7 @@ import {
 } from './guest-frame-input-sessions'
 import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
+import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
@@ -167,6 +168,8 @@ export async function dispatchPageKeyEvents(
             'Input.dispatchKeyEvent',
             remaining[index],
             async () => {
+              // Each key run marks a paired device's page as it lands, after the waits before it.
+              notePairedDeviceActingOn(webContents)
               for (const event of plan.events) {
                 webContents.sendInputEvent(event)
               }

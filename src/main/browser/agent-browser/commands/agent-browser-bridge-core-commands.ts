@@ -29,6 +29,7 @@ import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-request
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
+import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -152,6 +153,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         if (wc.isDestroyed()) {
           throw new BrowserError('browser_tab_closed', 'Tab was closed while command was running')
         }
+        // Desktop input during that wait may have cleared the mark; no await follows before the load.
+        notePairedDeviceActingOn(wc)
         const navigationState: { preventUnloadEvent: Electron.Event | null } = {
           preventUnloadEvent: null
         }

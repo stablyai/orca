@@ -167,15 +167,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                 // The effects baseline can take seconds, so the check sits inside it, next to the action.
                 const wc = blockFileChooser ? this.getWebContents(target.webContentsId) : null
                 // Only the input itself, so the user's own pickers work during the effects wait.
-                const deliver = (): Promise<T> => {
-                  // Again as it runs: desktop input may have cleared the mark, or another guest
-                  // taken the page, while it waited.
+                // Marks again as it runs, past every wait: desktop input may have cleared the mark,
+                // or another guest taken the page, meanwhile.
+                const send = (): Promise<T> => {
                   notePairedDevicePageCommand(caller, this.getWebContents(target.webContentsId))
-                  const perform = (): Promise<T> => execute(session, target)
-                  return wc
-                    ? withFileChooserBlocked(wc, perform, { agent: agentCommand.agent })
-                    : perform()
+                  return execute(session, target)
                 }
+                const deliver = (): Promise<T> =>
+                  wc ? withFileChooserBlocked(wc, send, { agent: agentCommand.agent }) : send()
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()

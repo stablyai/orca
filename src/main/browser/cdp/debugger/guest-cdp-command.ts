@@ -6,6 +6,7 @@ import {
   changeOffscreenPageViewport
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
+import { notePairedDeviceActingOn } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
   readRemoteCliAdmittedPage,
@@ -77,7 +78,14 @@ export function sendGuestCdpCommand(
   if (method.startsWith('Input.')) {
     // Why: every Input sent here is an agent's or a remote viewer's, never this desktop user's, so
     // the guest's own handlers must not read it as a reason to move splits, history or shortcuts.
-    return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
+    const deliver = (): Promise<unknown> => {
+      // Past the injection's own waits, so desktop input meanwhile cannot leave the page unmarked.
+      notePairedDeviceActingOn(guest)
+      return send()
+    }
+    return withAgentInputInjection(guest, deliver, {
+      keyboard: method === 'Input.dispatchKeyEvent'
+    })
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     bumpGuestDeviceMetricsEpoch(guest)
