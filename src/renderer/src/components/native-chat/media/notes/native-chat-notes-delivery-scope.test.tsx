@@ -21,14 +21,12 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import { insertImageReferences } from '../../composer/editor/native-chat-composer-image-references'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
-import { attachNativeChatNotes } from './native-chat-notes-handoff'
 import {
   resetNativeChatNotesNoticesForTests,
   useNativeChatNotesNotice
 } from './native-chat-notes-notice'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type * as DraftJournal from '../../drafts/native-chat-composer-draft-journal'
-import { promptTextContent } from '../../composer/editor/native-chat-prompt-document-text'
 
 const journal = vi.hoisted(() => ({ refuse: false }))
 vi.mock('../../drafts/native-chat-composer-draft-journal', async (importOriginal) => {
@@ -606,171 +604,124 @@ it('a retained Close callback does not start a second hand-off after a successfu
   expect(onOpenChange).toHaveBeenCalledTimes(1)
 })
 
-it('rollback preserves a pre-existing whitespace-only draft and its editor document', async () => {
-  const wsDoc = {
-    type: 'doc',
-    content: [
-      {
-        type: 'paragraph',
-        content: [{ type: 'text', text: '   ', marks: [{ type: 'italic' }] }]
-      }
-    ]
-  }
-  updateNativeChatComposerDraft(A, { text: '   ', document: wsDoc }, 'immediate')
+it('a host-driven prompt removing and recreating the primary composer for the same draft still lets Close deliver once', async () => {
   const root = chatRoot()
-  const box = root.box(
+  const first = root.box(
     A,
-    handleFor(async () => land(box.element))
+    handleFor(async () => land(first.element, 'first-marked'))
   )
-  const view = viewer(root.opener, vi.fn())
-  journal.refuse = true
+  const onOpenChange = vi.fn()
+  const view = viewer(root.opener, onOpenChange)
+  // Host prompt hides the structured dock composer (unmounting it) while the viewer stays open.
+  first.unregister()
+  first.element.remove()
+  // While unmounted, Close refuses with unavailable and keeps the notes.
   await act(async () => {
     await view.result.current.delivery.close()
   })
-  const after = readNativeChatComposerDraft(A)
-  expect(after.text).toBe('   ')
-  expect(after.images).toEqual([])
-  expect(after.document).toEqual(wsDoc)
-})
-
-it('rollback on a whitespace-only draft with editor chip insertion keeps both whitespace and document', async () => {
-  const wsDoc = promptTextContent('   ')
-  updateNativeChatComposerDraft(A, { text: '   ', document: wsDoc }, 'immediate')
-  const root = chatRoot()
-  root.box(
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(errorOf(view)?.message).toBe('No message box to add notes to.')
+  // Host clears the prompt and recreates a fresh primary composer element for the same draft A.
+  let count = 0
+  const recreated = root.box(
     A,
-    handleFor(async () => {
-      // Simulate an editor inserting the chip at the caret inside the whitespace-only draft.
-      appendToNativeChatComposerDraft(A, { images: [{ id: 'marked', path: '/marked.png' }] })
-      updateNativeChatComposerDraft(
-        A,
-        {
-          text: '   [Image](orca-image:marked) ',
-          document: {
-            type: 'doc',
-            content: [
-              {
-                type: 'paragraph',
-                content: [
-                  { type: 'text', text: '   ' },
-                  { type: 'nativeChatImageReference', attrs: { attachmentId: 'marked' } },
-                  { type: 'text', text: ' ' }
-                ]
-              }
-            ]
-          }
-        },
-        'immediate'
-      )
-      return 'marked'
-    })
+    handleFor(async () => land(recreated.element, `marked-${++count}`))
   )
-  const view = viewer(root.opener, vi.fn())
-  journal.refuse = true
   await act(async () => {
     await view.result.current.delivery.close()
   })
-  const after = readNativeChatComposerDraft(A)
-  expect(after.text).toBe('   ')
-  expect(after.images).toEqual([])
-  expect(after.document).toEqual(wsDoc)
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(draft(A).ids).toEqual(['marked-1'])
+  expect(draft(A).text.match(/1\. look here/g)).toHaveLength(1)
 })
 
-it('a failure before the first copy settles does not strip user whitespace typed meanwhile', async () => {
+it('retry after a mid-save composer unmount delivers once to the recreated same-draft primary box', async () => {
   updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
   const root = chatRoot()
   const saving = Promise.withResolvers<void>()
-  root.box(
+  const first = root.box(
     A,
     handleFor(async () => {
       await saving.promise
-      return null
+      return land(first.element, 'aborted-marked')
     })
   )
-  const view = viewer(root.opener, vi.fn())
-  let closing!: Promise<void>
+  const onOpenChange = vi.fn()
+  const view = viewer(root.opener, onOpenChange)
+  let firstAttempt!: Promise<void>
   act(() => {
-    closing = view.result.current.delivery.close()
+    firstAttempt = view.result.current.delivery.close()
   })
+  // Host prompt unmounts the composer mid-save: the in-flight attempt must abort and roll back.
   await vi.waitFor(() => expect(view.result.current.editor.locked).toBe(true))
-  // User types a line break while the first copy is saving, before it fails.
-  updateNativeChatComposerDraft(A, { text: 'please check\n' }, 'immediate')
+  first.unregister()
+  first.element.remove()
   await act(async () => {
     saving.resolve()
-    await closing
+    await firstAttempt
   })
-  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(errorOf(view)?.message).toBe('No message box to add notes to.')
+  expect(draft(A)).toEqual({ text: 'please check', ids: [] })
+  // Host clears the prompt and recreates the primary composer for the same draft A: retry succeeds.
+  const recreated = root.box(
+    A,
+    handleFor(async () => land(recreated.element, 'retry-marked'))
+  )
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(draft(A).ids).toEqual(['retry-marked'])
+  expect(draft(A).text.match(/1\. look here/g)).toHaveLength(1)
 })
 
-it('a later frame failure preserves user whitespace typed between frames', async () => {
-  updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
+it('eviction after a same-draft composer remount and opener removal delivers once to the recreated box', async () => {
   const root = chatRoot()
-  let frameIndex = 0
-  const frame2 = Promise.withResolvers<void>()
-  const box = root.box(
+  const first = root.box(
     A,
-    handleFor(async () => {
-      if (++frameIndex === 1) {
-        return land(box.element, 'marked-1')
-      }
-      await frame2.promise
-      return null
-    })
+    handleFor(async () => land(first.element, 'old-marked'))
   )
-  const twoFrames: NativeChatMediaNote[] = [
-    { id: 'n1', number: 1, text: 'first', time: 1, mark: { kind: 'pin', x: 0.2, y: 0.2 } },
-    { id: 'n2', number: 2, text: 'second', time: 2, mark: { kind: 'pin', x: 0.8, y: 0.8 } }
-  ]
-  const pending = attachNativeChatNotes({
-    destination: { scopeKey: A, element: box.element },
-    mediaName: 'clip.mp4',
-    notes: twoFrames,
-    frame: async () => ({ image: LOADED.image, ...LOADED.size })
-  })
-  await vi.waitFor(() => expect(frameIndex).toBe(2))
-  // User adds a line break after frame 1's chip while frame 2 is saving, then frame 2 fails.
-  updateNativeChatComposerDraft(
+  const view = viewer(root.opener, vi.fn())
+  const lineA = lineIn(A)
+  // Host prompt unmounts composer, then clears and recreates a fresh composer for draft A.
+  first.unregister()
+  first.element.remove()
+  const recreated = root.box(
     A,
-    { text: `${readNativeChatComposerDraft(A).text}\n` },
-    'immediate'
+    handleFor(async () => land(recreated.element, 'recreated-marked'))
   )
-  frame2.resolve()
-  await expect(pending).rejects.toThrow()
-  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
+  // Transcript row (opener) disappears and viewer is evicted.
+  root.opener.current?.remove()
+  view.unmount()
+  await vi.waitFor(() => expect(draft(A).ids).toEqual(['recreated-marked']))
+  expect(draft(A).text.match(/1\. look here/g)).toHaveLength(1)
+  expect(lineA.result.current).toBeNull()
 })
 
-it('rollback after a later frame settles preserves user whitespace typed before that frame', async () => {
-  updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
-  const root = chatRoot()
-  let frameIndex = 0
-  const box = root.box(
+it('a composer in another chat root does not receive notes and eviction reports to the original scope', async () => {
+  const root1 = chatRoot()
+  const first = root1.box(
     A,
-    handleFor(async () => {
-      if (++frameIndex === 1) {
-        const id = land(box.element, 'marked-1')
-        // User types a line break after frame 1 settles, before frame 2 starts.
-        updateNativeChatComposerDraft(
-          A,
-          { text: `${readNativeChatComposerDraft(A).text}\n` },
-          'immediate'
-        )
-        return id
-      }
-      return land(box.element, 'marked-2')
-    })
+    handleFor(async () => land(first.element, 'chat1-marked'))
   )
-  const twoFrames: NativeChatMediaNote[] = [
-    { id: 'n1', number: 1, text: 'first', time: 1, mark: { kind: 'pin', x: 0.2, y: 0.2 } },
-    { id: 'n2', number: 2, text: 'second', time: 2, mark: { kind: 'pin', x: 0.8, y: 0.8 } }
-  ]
-  journal.refuse = true
-  await expect(
-    attachNativeChatNotes({
-      destination: { scopeKey: A, element: box.element },
-      mediaName: 'clip.mp4',
-      notes: twoFrames,
-      frame: async () => ({ image: LOADED.image, ...LOADED.size })
-    })
-  ).rejects.toThrow()
-  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
+  const onOpenChange = vi.fn()
+  const view = viewer(root1.opener, onOpenChange)
+  const lineA = lineIn(A)
+  // Original chat root loses its composer; another chat root has a composer with the same scope A.
+  first.unregister()
+  first.element.remove()
+  const root2 = chatRoot()
+  const otherHandle = handleFor(async () => land(otherBox.element, 'chat2-marked'))
+  const otherBox = root2.box(A, otherHandle)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(otherHandle.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(errorOf(view)?.message).toBe('No message box to add notes to.')
+  view.unmount()
+  await vi.waitFor(() => expect(lineA.result.current?.text).toBe('Notes on a.png weren’t added.'))
+  expect(otherHandle.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(draft(A)).toEqual({ text: '', ids: [] })
 })

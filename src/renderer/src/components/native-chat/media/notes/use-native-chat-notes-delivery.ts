@@ -18,6 +18,26 @@ import {
 
 type Editor = ReturnType<typeof useNativeChatNotesEditor>
 
+/** Resolves the registered primary message box in `root`, verifying it still belongs to `scopeKey`
+ *  (if already locked). Supports a structured dock temporarily unmounting and recreating its primary
+ *  composer for the same draft, while refusing any other draft or chat. */
+function resolvePrimaryForScope(
+  root: HTMLElement | null,
+  lockedScopeKey: string | null
+): NativeChatNotesDestination | null {
+  if (!root || !root.isConnected) {
+    return null
+  }
+  const primary = nativeChatNotesPrimaryDestination(root)
+  if (!primary) {
+    return null
+  }
+  if (lockedScopeKey !== null && primary.scopeKey !== lockedScopeKey) {
+    return null
+  }
+  return primary
+}
+
 /** Getting a viewer's notes to its chat: Close puts a marked copy and the numbered notes text into
  *  the message box, to send from there. The notes live only in the viewer until then; when they
  *  can't go to the message box now, Close says why and offers Discard. */
@@ -44,11 +64,12 @@ export function useNativeChatNotesDelivery({
   const { notes } = editor
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
-  // One remembered destination (scope + element) for the viewer's whole lifetime: captured from the
-  // chat's primary message box at open (or the first primary box that mounts in this chat root if
-  // none was mounted yet). Never a temporary queued-edit box, and never switched to another draft.
-  const destinationRef = useRef<NativeChatNotesDestination | null>(null)
+  // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
+  // the chat's primary message box at open (or the first primary box that mounts in this chat root
+  // if none was mounted yet). Never a temporary queued-edit box, and never switched to another draft.
   const chatRootRef = useRef<HTMLElement | null>(null)
+  const scopeKeyRef = useRef<string | null>(null)
+  const unsubscribeObserverRef = useRef<(() => void) | null>(null)
   // Closed through Close or Discard: nothing left to keep, and no retained Close callback may run.
   const settled = useRef(false)
   const closeViewer = useCallback((): void => {
@@ -61,20 +82,22 @@ export function useNativeChatNotesDelivery({
       closeViewer()
     }
   }, [closeViewer])
-  const captureDestination = (): NativeChatNotesDestination | null => {
-    if (destinationRef.current) {
-      return destinationRef.current
-    }
+  const stopObservingPrimary = (): void => {
+    unsubscribeObserverRef.current?.()
+    unsubscribeObserverRef.current = null
+  }
+  const resolveDestination = (): NativeChatNotesDestination | null => {
     const root =
       opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
     if (root) {
       chatRootRef.current = root
-      const found = nativeChatNotesPrimaryDestination(root)
-      if (found) {
-        destinationRef.current = found
-      }
     }
-    return destinationRef.current
+    const destination = resolvePrimaryForScope(chatRootRef.current, scopeKeyRef.current)
+    if (destination && scopeKeyRef.current === null) {
+      scopeKeyRef.current = destination.scopeKey
+      stopObservingPrimary()
+    }
+    return destination
   }
   // A viewer can go without closing: its message row unmounts (scrolled out of a long chat, or
   // replaced as output arrives), or something closes it past the guard. Its added notes then go to
@@ -91,7 +114,8 @@ export function useNativeChatNotesDelivery({
       loaded,
       title
     }
-    if (destinationRef.current) {
+    if (scopeKeyRef.current !== null) {
+      stopObservingPrimary()
       return
     }
     const root =
@@ -99,24 +123,29 @@ export function useNativeChatNotesDelivery({
     if (!root) {
       return
     }
-    chatRootRef.current = root
+    if (chatRootRef.current !== root) {
+      stopObservingPrimary()
+      chatRootRef.current = root
+    }
     const found = nativeChatNotesPrimaryDestination(root)
     if (found) {
-      destinationRef.current = found
+      scopeKeyRef.current = found.scopeKey
+      stopObservingPrimary()
       return
     }
-    // If the box mounts independently with no viewer re-render, capture it immediately so eviction
-    // still hands off or reports the loss in that draft.
-    const unsubscribe = observeNativeChatPrimaryComposerIn(root, () => {
-      if (!destinationRef.current) {
-        const appeared = nativeChatNotesPrimaryDestination(root)
-        if (appeared) {
-          destinationRef.current = appeared
-          unsubscribe()
+    // If the primary box mounts independently with no viewer re-render, capture its scope once so
+    // eviction still hands off or reports the loss in that draft.
+    if (!unsubscribeObserverRef.current) {
+      unsubscribeObserverRef.current = observeNativeChatPrimaryComposerIn(root, () => {
+        if (scopeKeyRef.current === null) {
+          const appeared = nativeChatNotesPrimaryDestination(root)
+          if (appeared) {
+            scopeKeyRef.current = appeared.scopeKey
+            stopObservingPrimary()
+          }
         }
-      }
-    })
-    return unsubscribe
+      })
+    }
   })
   // Set once the viewer is gone, so a hand-off still in flight reports in the message box instead.
   const gone = useRef(false)
@@ -124,11 +153,12 @@ export function useNativeChatNotesDelivery({
     gone.current = false
     return () => {
       gone.current = true
+      stopObservingPrimary()
       if (!settled.current && !busyRef.current && latest.current.notes.length > 0) {
-        const destination =
-          destinationRef.current ??
-          (chatRootRef.current ? nativeChatNotesPrimaryDestination(chatRootRef.current) : null)
-        void handOffFromGoneViewer(latest.current, destination, translate)
+        const root = chatRootRef.current
+        const found = resolvePrimaryForScope(root, scopeKeyRef.current)
+        const scopeKey = scopeKeyRef.current ?? found?.scopeKey ?? null
+        void handOffFromGoneViewer(latest.current, scopeKey, found, translate)
       }
     }
   }, [])
@@ -183,7 +213,7 @@ export function useNativeChatNotesDelivery({
       return
     }
     if (notes.length > 0) {
-      const destination = captureDestination()
+      const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)
       if (!status.ok) {
         showError(nativeChatNotesCloseBlockedText(t, status.blocked), discard)
@@ -211,20 +241,26 @@ type GoneViewer = {
   title: string
 }
 
-/** Hands the notes of a viewer that went away without closing to its remembered message box, or
- *  posts the loss notice in that original draft. */
+/** Hands the notes of a viewer that went away without closing to the current primary message box
+ *  for its original draft in the original chat root, or posts the loss notice in that draft. */
 async function handOffFromGoneViewer(
   gone: GoneViewer,
+  scopeKey: string | null,
   destination: NativeChatNotesDestination | null,
   t: typeof translate
 ): Promise<void> {
   const { notes, loaded, title } = gone
-  if (!destination) {
-    // No message box was ever seen while the viewer was open: nowhere to add or report them.
+  if (!scopeKey) {
+    // No primary message box was ever seen while the viewer was open: nowhere to add or report them.
     return
   }
-  const lost = (): void => showGoneNotAdded(destination.scopeKey, title, t)
-  if (!loaded || !nativeChatNotesDestinationStatus(destination).ok) {
+  const lost = (): void => showGoneNotAdded(scopeKey, title, t)
+  if (
+    !destination ||
+    destination.scopeKey !== scopeKey ||
+    !loaded ||
+    !nativeChatNotesDestinationStatus(destination).ok
+  ) {
     lost()
     return
   }
