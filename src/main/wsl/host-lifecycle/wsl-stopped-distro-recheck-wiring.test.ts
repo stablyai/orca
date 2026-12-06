@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { runProcess } from '@orca/process-host'
+import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import {
+  deferUntilWslDistroRunning,
+  noteWslDistroMayHaveStopped,
+  readSettledConfirmedRunningWslDistros
+} from '../discovery/wsl-background-distro-gate'
+import { startWslHostServiceThenLaunchConnect } from '../../ipc/wsl/wsl-host-launch-wiring'
+import type { WslHostService } from './wsl-host-service'
+import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
+import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
+import {
+  createWslStoppedDistroRecheck,
+  WSL_STOPPED_DISTRO_RECHECK_MS
+} from './wsl-stopped-distro-recheck'
+
+const { app } = vi.hoisted(() => {
+  const listeners: (() => void)[] = []
+  return {
+    app: {
+      listeners,
+      on: (_event: string, listener: () => void) => listeners.push(listener),
+      focus: () => listeners.forEach((listener) => listener())
+    }
+  }
+})
+vi.mock('electron', () => ({ app, BrowserWindow: { getAllWindows: () => [] } }))
+vi.mock('../../startup/main-window/first-window-deferral', () => ({
+  runAfterFirstWindowShown: vi.fn()
+}))
+vi.mock('./wsl-host-e2e-fake-connector', () => ({ readFakeWslHostsConfig: () => null }))
+vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
+vi.mock('../discovery/wsl-installation', () => ({
+  peekWslInstallation: vi.fn(() => 'present'),
+  peekWslInstallationAndRefreshIfDue: vi.fn(() => 'present'),
+  readWslInstallation: vi.fn(async () => 'present')
+}))
+vi.mock('../discovery/wsl-discovery-change', () => ({ notifyWslDiscoveryChanged: vi.fn() }))
+
+let running: string[] = []
+let runningReads = 0
+
+beforeEach(() => {
+  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  running = []
+  runningReads = 0
+  app.listeners.length = 0
+  vi.mocked(runProcess).mockImplementation(async (spec) => {
+    const args = spec.args ?? []
+    runningReads += args.includes('--running') ? 1 : 0
+    const listed = args.includes('--running') ? running : ['Ubuntu', 'Debian', 'Alpine']
+    const bytes = Buffer.from(listed.map((distro) => `${distro}\r\n`).join(''), 'utf16le')
+    return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function hostPort(distro: string, options: { enabled?: boolean; ready?: number } = {}) {
+  const connector = {
+    // Like the real cold probe: the settled running list decides stopped versus not yet connected.
+    reachability: vi.fn(async (name: string) => {
+      const read = await readSettledConfirmedRunningWslDistros(name)
+      return read.status === 'confirmed' && !read.distros.includes(name) ? 'stopped' : 'unreachable'
+    }),
+    connect: vi.fn(async () => null),
+    isSettling: () => false,
+    get: () => null
+  }
+  const deps: WslHostServiceDependencies = {
+    userDataPath: () => '/nonexistent',
+    isEnabled: () => options.enabled ?? true,
+    hasServerFiles: () => true,
+    publish: vi.fn(),
+    pairingChanged: vi.fn(),
+    ready: vi.fn(),
+    removed: vi.fn(),
+    recheckStoppedDistros: createWslStoppedDistroRecheck()
+  }
+  const port: WslHostRuntimeCallPort = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the call reads only the id and distro.
+    record: { environmentId: `env-${distro}`, distro } as WslHostDeploymentRecord,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the call uses only these methods.
+    connector: connector as unknown as WslHostConnector,
+    deps,
+    removing: new Set(),
+    parked: new Set(),
+    isVisible: () => true,
+    readyGeneration: () => options.ready ?? 1,
+    retireConnectionChange: vi.fn(),
+    publishStopped: vi.fn(),
+    publishReady: vi.fn(),
+    retry: vi.fn(async () => {}),
+    wake: true
+  }
+  return { connector, port }
+}
+
+it('re-reads a list cached since a stop, so a call reaches a distro started outside Orca', async () => {
+  noteWslDistroMayHaveStopped('Ubuntu')
+  const { connector, port } = hostPort('Ubuntu')
+  await connector.reachability('Ubuntu')
+  running = ['Ubuntu']
+  await ensureWslHostForRuntimeCall('env-Ubuntu', port)
+  expect(connector.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+  expect(runningReads).toBe(2)
+})
+
+it('takes no extra read when the call already read the list fresh', async () => {
+  const { connector, port } = hostPort('Debian')
+  await expect(ensureWslHostForRuntimeCall('env-Debian', port)).rejects.toThrow()
+  expect(connector.connect).not.toHaveBeenCalled()
+  expect(runningReads).toBe(1)
+})
+
+it('reads on focus only while a stop awaits a start, never for a switched-off parked host', async () => {
+  let clock = 0
+  const recheck = createWslStoppedDistroRecheck(() => clock)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
+  const service = { start: async () => {} } as unknown as WslHostService
+  startWslHostServiceThenLaunchConnect(service, recheck)
+  const { port, connector } = hostPort('Alpine', { enabled: false, ready: 0 })
+  await expect(ensureWslHostForRuntimeCall('env-Alpine', port)).rejects.toThrow()
+  expect(port.parked.has('env-Alpine')).toBe(true)
+  expect(connector.connect).not.toHaveBeenCalled()
+  const before = runningReads
+  for (let focus = 0; focus < 4; focus += 1) {
+    clock += WSL_STOPPED_DISTRO_RECHECK_MS
+    app.focus()
+    await Promise.resolve()
+  }
+  expect(runningReads).toBe(before)
+  const verify = vi.fn()
+  deferUntilWslDistroRunning('Alpine', 'wsl-orcad-liveness:alpine', verify)
+  running = ['Alpine']
+  clock += WSL_STOPPED_DISTRO_RECHECK_MS
+  app.focus()
+  await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
+  expect(runningReads).toBe(before + 1)
+})
