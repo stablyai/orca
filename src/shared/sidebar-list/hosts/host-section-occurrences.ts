@@ -180,10 +180,8 @@ export function buildGroupByHostSectionRows(
       continue
     }
     const ownHostId = getRowHostId(row, args.defaultHostId)
-    if (row.type === 'item' && row.depth === 0) {
+    if ((row.type === 'item' || row.type === 'folder-workspace') && row.depth === 0) {
       lineageRootHostId = ownHostId
-    } else if (row.type !== 'item') {
-      lineageRootHostId = null
     }
     const rowHostId =
       row.type === 'item' && row.depth > 0 && lineageRootHostId ? lineageRootHostId : ownHostId
