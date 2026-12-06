@@ -12,24 +12,33 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import type { AccountsPaneSectionModel, RenameAccountTarget } from './accounts-pane-types'
+
+export type AccountRenameDialogTarget = {
+  /** Stable identity for one open dialog session so unrelated parent rerenders keep the draft. */
+  key: string
+  /** Fallback label shown when the display name is cleared (usually the sign-in email). */
+  fallbackLabel: string
+  displayName: string | null
+}
 
 type AccountRenameDialogProps = {
-  model: AccountsPaneSectionModel
-  target: RenameAccountTarget | null
+  target: AccountRenameDialogTarget | null
+  onClose: () => void
+  onSave: (displayName: string) => void
 }
 
 export function AccountRenameDialog({
-  model,
-  target
+  target,
+  onClose,
+  onSave
 }: AccountRenameDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const { setRenameTarget } = model
+  const targetKey = target?.key ?? null
   const [value, setValue] = useState(target?.displayName ?? '')
-  // Seed the saved name on every open so a canceled draft cannot reappear.
-  const [seededFor, setSeededFor] = useState(target)
-  if (seededFor !== target) {
-    setSeededFor(target)
+  // Seed by dialog-open/account key so a canceled draft cannot reappear while background rerenders keep an active draft.
+  const [seededKey, setSeededKey] = useState<string | null>(targetKey)
+  if (seededKey !== targetKey) {
+    setSeededKey(targetKey)
     setValue(target?.displayName ?? '')
   }
 
@@ -37,12 +46,12 @@ export function AccountRenameDialog({
     if (!target) {
       return
     }
-    setRenameTarget(null)
-    void model.renameAccount(target, displayName)
+    onClose()
+    onSave(displayName)
   }
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && setRenameTarget(null)}>
+    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('accounts.rename.title', 'Rename account')}</DialogTitle>
@@ -50,7 +59,7 @@ export function AccountRenameDialog({
             {t(
               'accounts.rename.description',
               'Only the name Orca shows changes. Leave it blank to show {{email}}.',
-              { email: target?.email ?? '' }
+              { email: target?.fallbackLabel ?? '' }
             )}
           </DialogDescription>
         </DialogHeader>
@@ -61,7 +70,7 @@ export function AccountRenameDialog({
             autoFocus
             value={value}
             maxLength={MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH}
-            placeholder={target?.email}
+            placeholder={target?.fallbackLabel}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => {
               // An IME's Enter commits a candidate; it must not save a half-typed name.
@@ -82,7 +91,7 @@ export function AccountRenameDialog({
             {t('accounts.rename.reset', 'Reset to default')}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {t('accounts.rename.cancel', 'Cancel')}
             </Button>
             <Button type="button" onClick={() => save(value)}>

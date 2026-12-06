@@ -2392,7 +2392,8 @@
         "modified": "Modificados",
         "conflicts": "Conflitos"
       },
-      "conflict": "{{binding}} entra em conflito com {{titles}}."
+      "conflict": "{{binding}} entra em conflito com {{titles}}.",
+      "dashboardOff": "Painel desativado"
     },
     "network": {
       "proxyUrlErrors": {
@@ -4758,7 +4759,8 @@
           "16a9f0446a": "Nenhuma configuração do Ghostty encontrada para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "configurações",
-          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>"
+          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -5665,7 +5667,15 @@
             "e4d3288a81": "Tema Claro",
             "3fdccf0277": "Espaçamento Interno Vertical",
             "651c993c32": "Família de Fonte",
-            "64f6b4fdf6": "Foco Segue o Mouse"
+            "64f6b4fdf6": "Foco Segue o Mouse",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla a linha divisória entre painéis no modo claro.",
+            "9c32726f47": "Controla a linha divisória entre painéis no modo escuro.",
+            "f637a7dee9": "espessura",
+            "e58d4040d0": "Espessura da linha divisória entre painéis.",
+            "9ae234eae2": "Espessura do Divisor",
+            "88f3d1cec0": "Cor do Divisor no Modo Escuro",
+            "18a9f63aff": "Cor do Divisor no Modo Claro"
           },
           "windows": {
             "search": {
@@ -6949,17 +6959,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "não lido",
-            "f10d307468": "conclusão",
-            "5f067ba0f9": "agente",
-            "7695fd30e9": "notificação",
-            "8facf10138": "sino",
-            "edc49480a1": "painel",
-            "268e99d957": "destaque",
-            "01567f19ca": "atenção",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
-            "9e4ddf776d": "Atenção do terminal",
             "agentHibernation": {
               "agent": "agente",
               "agents": "agentes",
@@ -7450,9 +7449,6 @@
           "9f30095d49": "Permissões do Agente"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantém um destaque visível no nível do painel após eventos de sino do terminal ou conclusão de agente, até que você interaja com esse painel. Experimental enquanto ajustamos o sinal.",
-          "ec897e8d89": "Atenção do terminal",
-          "88b7613afb": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
           "agentHibernation": {
             "copy": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre. O modo de suspensão do agente preserva as opções de inicialização de agentes iniciados pelo Orca. Agentes iniciados manualmente podem ser retomados com seus padrões atuais do Orca. Experimental enquanto ajustamos o modelo de segurança.",
             "description": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre.",
@@ -7634,7 +7630,9 @@
           "d9c0df9673": "Altura de Linha",
           "bb4ac88514": "Peso da Fonte",
           "5ae74b7796": "Tipografia do Terminal",
-          "a157b95a08": "Família de Fonte"
+          "a157b95a08": "Família de Fonte",
+          "a14a427ae4": "Espessura da linha divisória entre painéis.",
+          "835aad4f9d": "Espessura do Divisor"
         },
         "CommitMessageAiPane": {
           "ad66ff886d": "Padrões da IA de Controle de Versão",
@@ -8759,7 +8757,12 @@
           "2318e07c68": "Modo do Tema",
           "3d91303d0d": "Tema Claro",
           "44a006ab99": "Tema Escuro",
-          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro."
+          "5e0c24b5c8": "Controla a linha divisória entre painéis no modo claro.",
+          "cbe56a0f79": "Controla a linha divisória entre painéis no modo escuro.",
+          "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro.",
+          "43afde3df7": "Cor do Divisor no Modo Claro",
+          "3a05b51211": "Cor do Divisor no Modo Escuro"
         },
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",
@@ -10876,19 +10879,16 @@
         "wslHostsExperimental": {
           "toggleLabel": "Alternar distribuições WSL como hosts",
           "title": "Distribuições WSL como hosts",
-          "description": "Adicione uma distribuição WSL 2 como host. O Orca executa seu servidor dentro da distribuição, para que git, arquivos e terminais em novos projetos lá funcionem nativamente no Linux.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "distribuição"
         },
         "wslHosts": {
           "title": "Hosts WSL",
-          "experimental": "Experimental",
           "description": "O Orca executa um servidor dentro de cada distribuição. Abrir um projeto nunca inicia uma distribuição parada: clique em Iniciar, abra um novo terminal ou conecte-a aqui.",
           "add": "Adicionar distribuição WSL",
           "connect": "Conectar",
           "forceUpdate": "Forçar atualização",
-          "turnOn": "Abrir Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "Um host SSH iniciou este servidor, então os projetos não podem ser movidos para cá. Reinicie-o como host WSL para corrigir isso.",
           "restartAsWslHost": {
@@ -11191,7 +11191,6 @@
           "noOtherAccess": "Nenhum outro acesso",
           "replacesShortcut": "{{value0}} ({{value1}}) substitui seu atalho para {{value2}}.",
           "updatesKeepApproval": "Atualizações só perguntam de novo por novo acesso",
-          "fullAccessUpdates": "Atualizações podem mudar o código sem perguntar",
           "editsFileTypes": "Abre e edita arquivos {{value0}} no Orca. Pode ler os arquivos que abre.",
           "install": "Instalar e ativar",
           "keepOff": "Manter desativado",
@@ -13617,23 +13616,20 @@
           "a3f19c07d2": "Verificando…",
           "b8d24e61f5": "Não foi possível listar as worktrees deste repo.",
           "c5e70a93b1": "Tentar novamente",
-          "7d21c5e848": "Worktrees ocultas ({{value0}})",
           "2f80cd4b97": "Exibindo…",
           "e64b81d3a9": "Mostrar",
           "d40d436fc2": "Não foi possível atualizar a visibilidade da worktree. Tente novamente.",
           "unsupportedHost": "Este host não suporta visibilidade de worktree por origem. Atualize o Orca no host para alterar esta configuração.",
           "search": "Buscar worktrees ocultas",
           "noMatches": "Nenhuma worktree correspondente",
-          "allShown": "Todas as worktrees descobertas estão sendo exibidas",
           "noneFound": "Nenhuma worktree não-Orca encontrada",
-          "tryDifferentSearch": "Tente outro nome ou caminho.",
-          "disableSource": "Desative uma origem para gerenciar suas worktrees individualmente.",
-          "appearWhenDetected": "Novas worktrees vão aparecer aqui quando o Orca as detectar.",
           "openGlobalSettings": "Configurações globais",
-          "globalSettingsSources": "Estas origens têm uma configuração global que você pode substituir aqui:",
           "searchHiddenPlaceholder_one": "Pesquisar em {{count}} worktree…",
           "searchHiddenPlaceholder_other": "Pesquisar em {{count}} worktrees…",
-          "searchHiddenPlaceholder_many": "Pesquisar em {{count}} worktrees…"
+          "searchHiddenPlaceholder_many": "Pesquisar em {{count}} worktrees…",
+          "hiddenCount": "{{count}} oculta(s)",
+          "showAllFrom": "Mostrar todas de {{value0}}",
+          "sourceOptions": "Opções de {{value0}}"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancelar",
@@ -13691,12 +13687,9 @@
           "worktreeRoot": "Raiz da worktree",
           "add": "Adicionar",
           "rootHelp": "O Orca vai reconhecer worktrees abaixo desta pasta.",
-          "visibility": "Visibilidade para {{value0}}",
           "show": "Mostrar",
           "hide": "Ocultar",
           "overridingGlobal": "Substituindo a configuração global: {{value0}}",
-          "projectOnly": "Adicionado somente neste projeto.",
-          "useGlobalFor": "Usar global para {{value0}}",
           "useGlobal": "Usar global"
         },
         "AddRepoNestedImportStep": {
@@ -13971,7 +13964,6 @@
           "addRemoteServerDetail": "Orca em outro computador, sem SSH.",
           "addRemoteHostDetail": "Host SSH ou servidor Orca",
           "addWslHost": "Adicionar distribuição WSL",
-          "addWslHostDetail": "Execute um servidor Orca em uma distribuição WSL 2. Experimental.",
           "addRemoteHostDetailWithWsl": "Host SSH, servidor Orca ou distribuição WSL",
           "turnOnWslHosts": "Ativar"
         },
@@ -14467,12 +14459,6 @@
           "selectedCount_other": "{{count}} selecionados",
           "selectedCount_many": "{{count}} selecionados"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Quais worktrees ficam ocultas por padrão?",
-          "8db4e19a26": "Esta configuração nunca oculta worktrees criadas através do Orca.",
-          "ec1e6a10fb": "Outras worktrees começam ocultas para evitar desordem inesperada na barra lateral.",
-          "1c68c9cf77": "Ative uma origem para todas as worktrees atuais e futuras, ou mostre worktrees individuais abaixo."
-        },
         "repo": {
           "header": {
             "create": {
@@ -14567,7 +14553,6 @@
           "8fae2d0862": "Fixado"
         },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Mostre uma sem ativar sua origem.",
           "showWorktree": "Mostrar {{value0}} em {{value1}}"
         },
         "remote": {
@@ -14693,8 +14678,6 @@
           "idle": "Ocioso",
           "failed": "Falha ao iniciar",
           "kind": "Distribuição WSL",
-          "turnedOff": "Os hosts WSL estão desativados em Configurações → Experimental",
-          "turnedOffShort": "Desativado em Configurações → Experimental",
           "serverFilesMissing": "Esta compilação do Orca não pode executar hosts WSL (arquivos do servidor ausentes).",
           "serverFilesMissingShort": "Esta compilação não pode executar hosts WSL",
           "removalPending": "A remoção não foi concluída",
@@ -23502,7 +23485,8 @@
         "loading": "Carregando imagem…",
         "loadFailed": "Não foi possível carregar {{name}}",
         "closedImageChanged": "A pré-visualização foi fechada porque uma imagem mudou. Abra uma miniatura para capturar o conjunto atual.",
-        "closedChatChanged": "A pré-visualização foi fechada porque o chat mudou. Abra uma miniatura para capturar o conjunto atual."
+        "closedChatChanged": "A pré-visualização foi fechada porque o chat mudou. Abra uma miniatura para capturar o conjunto atual.",
+        "annotateUnavailable": "Esta imagem não está mais na tela. Feche a visualização e abra-a de novo para anotar."
       },
       "goalControl": {
         "settingsRejected": "O Codex não conseguiu aplicar o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira a seleção e tente novamente.",
@@ -23660,10 +23644,13 @@
       "settings": "Configurações do chat",
       "textAttachmentPreview": {
         "copiedContents": "Conteúdo copiado",
-        "textAttachment": "Anexo de texto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar conteúdo",
         "saveFile": "Salvar arquivo",
+        "tooLargeToCopy": "Grande demais para copiar",
+        "moreActions": "Mais ações",
+        "openInOrcaBrowser": "Abrir no navegador do Orca",
+        "openInSystemBrowser": "Abrir no navegador do sistema",
+        "openInEditor": "Abrir no editor",
         "copyTooLarge": "Este arquivo é grande demais para copiar. Salve-o em vez disso.",
         "exportError": "Não foi possível exportar o anexo. Tente novamente.",
         "unreadableReply": "Resposta do anexo ilegível. Tente novamente.",
@@ -24030,7 +24017,10 @@
         "gcloudProject": "Projeto {{project}}",
         "otherWaysMenu": "Outras formas de entrar…",
         "useGcloudLogin": "Usar seu login do gcloud",
-        "otherWaysLabel": "Outras formas de entrar"
+        "otherWaysLabel": "Outras formas de entrar",
+        "useGateway": "Usar gateway configurado",
+        "gatewayFound": "Configurado para o Antigravity neste host",
+        "askGateway": "Usar o gateway Antigravity configurado em vez disso?"
       },
       "pairedServerAsk": {
         "always": "Sempre permitir {{server}}",
@@ -24387,7 +24377,67 @@
         "reviewChanges_other": "Revisar {{count}} mudanças",
         "reviewChanges_many": "Revisar {{count}} mudanças"
       },
-      "tookOver": "Assumiu {{workspace}}"
+      "tookOver": "Assumiu {{workspace}}",
+      "notes": {
+        "add": "Adicionar",
+        "addNote": "Adicionar nota",
+        "annotate": "Anotar",
+        "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
+        "atTime": "em {{time}}",
+        "clear": "Limpar",
+        "close": "Fechar",
+        "closeEditor": "Fechar editor",
+        "copied": "Copiada como PNG",
+        "copy": "Copiar imagem",
+        "discard": "Descartar",
+        "discardNew": "Descartar nota {{number}}",
+        "done": "Concluído",
+        "download": "Baixar",
+        "editNote": "Editar nota {{number}}: {{text}}",
+        "emptyBox": "Arraste para enquadrar uma área",
+        "emptyPin": "Clique para marcar um ponto",
+        "fit": "Ajustar",
+        "frameLimit": "Até 8 quadros de vídeo por mensagem. Feche primeiro para adicionar estas notas ou adicione esta nota em um momento que já tenha notas.",
+        "hide": "Ocultar notas",
+        "hint": "Clique para marcar, arraste para enquadrar",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Continuar editando",
+        "markLabel": "Nota {{number}}: {{text}}",
+        "markUnadded": "Nota {{number}}, ainda não adicionada",
+        "mediaLabel": "Mídia. Clique para marcar um ponto ou arraste para enquadrar uma área; Enter marca o centro.",
+        "newNote": "Nova nota",
+        "notAdded": "A nota {{number}} ainda não foi adicionada.",
+        "notSaved": "Sua alteração na nota {{number}} não foi salva.",
+        "noteNumber": "Nota {{number}}",
+        "placeholder": "Adicione uma nota",
+        "remove": "Remover",
+        "removeNote": "Remover nota {{number}}",
+        "removed_many": "{{count}} removidas",
+        "removed_one": "{{count}} removida",
+        "removed_other": "{{count}} removidas",
+        "save": "Salvar",
+        "showNotes_many": "Mostrar notas ({{count}})",
+        "showNotes_one": "Mostrar notas ({{count}})",
+        "showNotes_other": "Mostrar notas ({{count}})",
+        "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
+        "title": "Notas",
+        "undo": "Desfazer",
+        "zoom": "Zoom",
+        "zoomIn": "Aumentar zoom",
+        "zoomOut": "Diminuir zoom",
+        "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
+        "imageNotReady": "A imagem não está pronta.",
+        "closeNoMessageBox": "Sem caixa de mensagem.",
+        "closeNoImages": "Este chat não aceita imagens.",
+        "closeEditingQueued": "Termine a edição na fila.",
+        "closeGoal": "Uma meta não aceita imagens.",
+        "closeCommand": "A mensagem tem um comando.",
+        "closeFailed": "Imagem não adicionada.",
+        "closeTooLarge": "Grande demais para notas.",
+        "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
+        "closeAdds": "Adicionadas à sua mensagem ao fechar",
+        "closeAndAdd": "Fechar e adicionar as notas à mensagem"
+      }
     },
     "tab": {
       "bar": {
@@ -26276,7 +26326,9 @@
       "openSwitcherAria": "Abrir detalhes do Antigravity e alternador de contas",
       "lastReadAgo": "Última leitura {{time}}",
       "notReadYet": "Ainda não lido",
-      "notReadYetHint": "Atualiza quando esta conta está ativa"
+      "notReadYetHint": "Atualiza quando esta conta está ativa",
+      "gateway": "Gateway configurado",
+      "gatewayOption": "Seu gateway Antigravity configurado"
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",

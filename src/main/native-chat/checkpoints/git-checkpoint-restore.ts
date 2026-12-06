@@ -54,7 +54,7 @@ async function restoreGitCheckpointWithContext(
   let seededSubmodules = new Map<string, SeededRestoreContext>()
   let ownedCtx: SeededRestoreContext | null = null
   try {
-    const ctx = preseeded ?? (ownedCtx = await prepareSeededRestoreContext(target))
+    const ctx = preseeded ?? (ownedCtx = await prepareSeededRestoreContext(target, { commitOid }))
     const {
       wslDistro,
       longPaths,
@@ -64,17 +64,12 @@ async function restoreGitCheckpointWithContext(
       topLevel,
       cwdPrefix,
       topTarget,
-      configuredNonLfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     } = ctx
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
-    seededSubmodules = await preseedSubmoduleRestoreContexts(
-      target,
-      ctx,
-      submodulesToRestore,
-      checkpointRef
-    )
+    seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
     const recreateWorkspace = async () =>
       wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
     const hasTracked = await hasTrackedFilesInCheckpoint(target, commitOid)
@@ -88,9 +83,16 @@ async function restoreGitCheckpointWithContext(
     const protectedLfsPaths = new Set<string>()
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
+      // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
+      const disableableFiltersFor = (filters: readonly string[]) => [
+        ...new Set([
+          ...lfsFilterConfig.lfsFilters,
+          ...filters.filter((name) => lfsFilterConfig.declaredFilters.has(name))
+        ])
+      ]
       const worktreeArgsFor = (filters: readonly string[]) => [
         ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(filters),
+        ...disableLfsFilterConfigArgs(disableableFiltersFor(filters)),
         ...longPaths,
         '-c',
         'core.autocrlf=false',
@@ -99,7 +101,7 @@ async function restoreGitCheckpointWithContext(
       ]
       const indexGitArgs = [
         ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(effectiveLfsFilters)
+        ...disableLfsFilterConfigArgs(disableableFiltersFor(effectiveLfsFilters))
       ]
       let worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
       const readTreeArgs = sparseCheckout
@@ -144,7 +146,7 @@ async function restoreGitCheckpointWithContext(
         sparseCheckout,
         wslDistro,
         lfsFilters: effectiveLfsFilters,
-        configuredNonLfsFilters,
+        lfsFilterConfig,
         scratchEnv,
         liveAttrsTracker,
         checkpointCoreAttrs

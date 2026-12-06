@@ -65,7 +65,7 @@ export function wslHostLaunchSkip(
   if (record.connectOnLaunch === false) {
     return 'opted-out'
   }
-  // Turned off in Settings → Experimental: the row disables Connect, so launch connects nothing.
+  // Turned off in Settings → Remote Orca servers: the row disables Connect, so launch connects nothing.
   if (!port.deps.isEnabled() || !port.mayWake(record)) {
     return 'gated'
   }

@@ -182,12 +182,15 @@ export class ProviderRelayChannel {
     relayId: string,
     fromSeq: () => number,
     policy: () => ProviderRelayDetachPolicy,
-    current: () => boolean
+    /** Hand-off and transport: false gives up the attach and a removed relay's real exit. */
+    current: () => boolean,
+    /** A quit stops further dispatches but keeps a removed relay's real exit for the child. */
+    quitting?: () => boolean
   ): Promise<{ fromSeq: number; result: ProviderRelayAttachResult } | null> {
     const daemonPid = this.daemonPid
     await this.client.ensureConnected()
     return retryRelayAttach({
-      current,
+      current: () => current() && !quitting?.(),
       sameHost: () => this.daemonPid === daemonPid,
       fromSeq,
       attach: (cursor) => this.attach(relayId, cursor, policy()),
@@ -197,16 +200,14 @@ export class ProviderRelayChannel {
   }
 
   /** A superseded attach's dropped exit, once the newer attach finds the relay removed; as route()
-   *  does, a sink paused for hand-off (or no longer current) is not given it. */
+   *  does, a sink paused for hand-off (or on a newer transport) is not given it. */
   private async deliverStaleExit(relayId: string, current: () => boolean): Promise<boolean> {
     const exit = await this.linePieces.waitForStaleExit(relayId)
     const sink = this.sinks.get(relayId)
     void (exit && sink && this.completion.exit(relayId))
-    if (!exit || !sink || sink.paused?.() || !current()) {
-      return false
-    }
-    sink.exit(exit)
-    return true
+    const deliver = exit && sink && !sink.paused?.() && current() ? { exit, sink } : null
+    deliver?.sink.exit(deliver.exit)
+    return deliver !== null
   }
 
   write(relayId: string, data: string): Promise<unknown> {
@@ -343,8 +344,9 @@ export class ProviderRelayChannel {
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
 
 /** Some relay is bound on this client's channel: an attached agent reads through it. */
-export function providerRelayChannelBound(client: DaemonClient): boolean {
-  return channels.get(client)?.bound === true
+export function providerRelayChannelBound(client: DaemonClient, relayId?: string): boolean {
+  const channel = channels.get(client)
+  return relayId === undefined ? channel?.bound === true : channel?.isBound(relayId) === true
 }
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {

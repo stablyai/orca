@@ -73,6 +73,38 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     backgroundColor: colors.bgBase
   },
+  videoStage: {
+    flex: 1,
+    backgroundColor: colors.bgBase,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  audioStage: {
+    flex: 1,
+    backgroundColor: colors.bgBase,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl
+  },
+  audioTitle: {
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    fontWeight: '500',
+    textAlign: 'center'
+  },
+  progressTrack: {
+    width: 180,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.borderSubtle,
+    overflow: 'hidden'
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: colors.accentBlue
+  },
   editContainer: {
     flex: 1,
     backgroundColor: colors.bgBase,

@@ -283,4 +283,57 @@ describe('orchestration db perf contracts', () => {
     expect(db.listTaskIdsByStatus('failed')).toEqual([t2.id])
     expect(listTasksSpy).not.toHaveBeenCalled()
   })
+
+  it('lists unread bot requests via idx_bot_requests_to_bot and covering partial idx_messages_unread_id', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-unread-bot-req-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+
+    const initial = new OrchestrationDb(filename)
+    const run = initial.createRun({
+      objective: 'unread bot request plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = initial.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read)
+       VALUES (?, ?, 'bot_src', 'orca_session_id:chat_1', 'ask', '', 'question', ?)`
+    )
+    const insertRequest = initial.db.prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+       VALUES (?, 'root_1', 'bot_src', ?, 'question', 1, '{}')`
+    )
+    insertMessage.run('msg_unread_open', run.id, 0)
+    insertRequest.run('msg_unread_open', 'bot_hot')
+    insertMessage.run('msg_read_open', run.id, 1)
+    insertRequest.run('msg_read_open', 'bot_hot')
+    insertMessage.run('msg_unread_answered', run.id, 0)
+    insertRequest.run('msg_unread_answered', 'bot_hot')
+    initial.recordBotRequestOutcome('msg_unread_answered', 'answered')
+    insertMessage.run('msg_other_bot', run.id, 0)
+    insertRequest.run('msg_other_bot', 'bot_other')
+    // Simulate a pre-upgrade database that lacked both indexes before reopening.
+    initial.db.exec('DROP INDEX idx_bot_requests_to_bot; DROP INDEX idx_messages_unread_id;')
+    initial.close()
+
+    const db = new OrchestrationDb(filename)
+    dbs.push(db)
+
+    const call = captureSelectPlans(db, () => db.listUnreadBotRequests('bot_hot'))
+    expect(call.result.map((entry) => entry.request.message_id)).toEqual(['msg_unread_open'])
+    expect(call.result.map((entry) => entry.message.id)).toEqual(['msg_unread_open'])
+    const joinQuery = call.queries.find((q) => q.sql.includes('FROM bot_requests r'))
+    expect(joinQuery).toBeDefined()
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH r USING INDEX idx_bot_requests_to_bot (to_bot_id=?)')
+      )
+    ).toBe(true)
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH m USING COVERING INDEX idx_messages_unread_id (id=?)')
+      )
+    ).toBe(true)
+    expect(joinQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
+  })
 })

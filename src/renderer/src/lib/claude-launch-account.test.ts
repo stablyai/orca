@@ -52,7 +52,12 @@ describe('stampClaudeLaunchAccount', () => {
     }
     return { ...useAppStore.getInitialState(), repos: [repo] }
   }
-  const worktreeId = getRepoMainWorktreeId({ id: 'repo-1', path: '/repo' })
+  const worktreeId = getRepoMainWorktreeId({
+    id: 'repo-1',
+    path: '/repo',
+    kind: 'git',
+    folderUpgradeGitRootPath: undefined
+  })
 
   it('records the saved account where it can be pinned', () => {
     expect(stampClaudeLaunchAccount(stateWith({}), { agent: 'claude', worktreeId }, base)).toEqual({

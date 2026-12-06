@@ -4,7 +4,12 @@ import { ACTIVE_CLAUDE_ACCOUNT } from '../../shared/claude/project-claude-accoun
 import { getRepoMainWorktreeId } from '../../shared/worktree/id'
 import type { Repo } from '../../shared/repository/repo-types'
 
-const worktreeId = getRepoMainWorktreeId({ id: 'repo-1', path: '/w/app' })
+const worktreeId = getRepoMainWorktreeId({
+  id: 'repo-1',
+  path: '/w/app',
+  kind: 'git',
+  folderUpgradeGitRootPath: undefined
+})
 const repo = (agentAccounts?: Repo['agentAccounts']): Repo | undefined =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolver only reads agentAccounts.
   ({ id: 'repo-1', agentAccounts }) as Repo

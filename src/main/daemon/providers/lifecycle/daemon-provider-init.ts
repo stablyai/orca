@@ -79,9 +79,7 @@ export async function initDaemonPtyProvider(
   const newSpawner = new DaemonSpawner({
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, options),
-    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion(
-      options.recycleStaleDaemonOnEveryPlatform === true
-    )
+    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
   })
 
   // Publish the spawner and adapter together after initialization succeeds.
@@ -138,6 +136,8 @@ export async function initDaemonPtyProvider(
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
+    // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
+    newAdapter.watchStaleBundleDaemon()
 
     // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
     const [discoveredLegacyAdapters] = await Promise.all([
