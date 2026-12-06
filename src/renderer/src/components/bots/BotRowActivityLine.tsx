@@ -251,6 +251,10 @@ export function BotRowLineText({
   if (line?.kind === 'replying' && line.place) {
     return <ReplyingAtLabel place={line.place} />
   }
+  if (line?.kind === 'needYouElsewhere') {
+    // The bot is stopped until its owner answers, so the count takes the question hue its items' dots use.
+    return <span className="text-agent-question-text">{lineText(t, line, now)}</span>
+  }
   return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
 }
 
