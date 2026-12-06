@@ -1,3 +1,5 @@
+import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { labelFromModelId } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -134,6 +136,24 @@ function hookFailureFrameText(
   return null
 }
 
+function codexModelSwitchText(payload: unknown): string | null {
+  if (!isProviderRecord(payload)) {
+    return null
+  }
+  const from = typeof payload.fromModel === 'string' ? payload.fromModel.trim() : ''
+  const to = typeof payload.toModel === 'string' ? payload.toModel.trim() : ''
+  if (
+    !from ||
+    !to ||
+    from === to ||
+    from.length > MAX_CONTEXT_MODEL_ID_CHARS ||
+    to.length > MAX_CONTEXT_MODEL_ID_CHARS
+  ) {
+    return null
+  }
+  return `Codex switched models: ${labelFromModelId(from) || from} → ${labelFromModelId(to) || to}.`
+}
+
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
 export function unhandledProviderFrameJournalItem(
   provider: string,
@@ -168,6 +188,11 @@ export function unhandledProviderFrameJournalItem(
   }
   // Lead with the provider sentence; raw opcodes are unreadable protocol noise.
   const method = kind.startsWith('notification:') ? kind.slice('notification:'.length) : kind
+  const modelReroute = provider === 'codex' && method === 'model/rerouted'
+  const modelSwitchText = modelReroute ? codexModelSwitchText(payload) : null
+  if (modelReroute && !modelSwitchText) {
+    return null
+  }
   const denial =
     provider === 'codex' && method === 'item/autoApprovalReview/completed'
       ? readCodexAutoReviewDenial(payload)
@@ -181,7 +206,7 @@ export function unhandledProviderFrameJournalItem(
     provider === 'codex' && (method === 'thread/compacted' || method === 'item:contextCompaction')
   const noticeTone =
     provider === 'codex'
-      ? method === 'deprecationNotice'
+      ? method === 'deprecationNotice' || modelReroute
         ? 'notice'
         : [
               'warning',
@@ -224,7 +249,9 @@ export function unhandledProviderFrameJournalItem(
   return {
     body: {
       kind: 'status',
-      text: compaction ? 'Context compacted' : goalText || message || `${provider} · ${kind}`,
+      text: compaction
+        ? 'Context compacted'
+        : goalText || modelSwitchText || message || `${provider} · ${kind}`,
       ...(compaction ? { presentation: 'compaction' } : {}),
       ...(tone ? { tone } : {}),
       providerFrame: { provider, kind, payload: bounded },
