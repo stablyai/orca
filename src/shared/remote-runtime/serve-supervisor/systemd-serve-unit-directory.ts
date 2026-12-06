@@ -42,7 +42,10 @@ export async function resolveSystemdServeUnitDirectory(
         path.endsWith('/systemd/user.control') &&
         !isWithin('/run', path) &&
         !(runtimeDir && isWithin(runtimeDir, path)) &&
-        paths.includes(path.slice(0, -'.control'.length))
+        paths.includes(path.slice(0, -'.control'.length)) &&
+        // The sibling directory is what gets returned, so it needs the same containment checks.
+        !isWithin('/run', path.slice(0, -'.control'.length)) &&
+        !(runtimeDir && isWithin(runtimeDir, path.slice(0, -'.control'.length)))
     )
     if (control) {
       return control.slice(0, -'.control'.length)

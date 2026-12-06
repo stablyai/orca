@@ -1,0 +1,79 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
+import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
+import { runBackgroundService } from './orca-uninstall-background-processes'
+import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+
+describe.skipIf(process.platform !== 'linux')('app uninstall background service', () => {
+  const backgroundService = {
+    location: 'orca-serve.service',
+    state: 'present',
+    detail: null
+  } as const
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runBackgroundService reads only backgroundService.
+  const plan = { backgroundService } as OrcaUninstallPlan
+
+  function setup() {
+    const root = mkdtempSync(join('/var/tmp', 'orca-uninstall-bg-'))
+    const home = join(root, 'home')
+    const managerDir = join(root, 'manager', 'systemd', 'user')
+    mkdirSync(managerDir, { recursive: true })
+    const unit = join(managerDir, 'orca-serve.service')
+    writeFileSync(unit, '[Unit]\n')
+    const reply = JSON.stringify({ type: 'as', data: [`${managerDir}.control`, managerDir] })
+    const host = (run: ServeServiceRun) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runBackgroundService reads only these fields.
+      ({ platform: 'linux', homeDir: home, uid: 1000, runServiceManager: run }) as OrcaUninstallHost
+    return { root, unit, reply, host }
+  }
+
+  it('removes the unit found in the manager directory and verifies that path', async () => {
+    const { root, unit, reply, host } = setup()
+    try {
+      const run: ServeServiceRun = async (program) => ({
+        code: 0,
+        out: program === 'busctl' ? reply : ''
+      })
+      const result = await runBackgroundService(plan, host(run))
+      expect(result?.state).toBe('removed')
+      expect(existsSync(unit)).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('does not report removed when the manager query fails after planning found a unit', async () => {
+    const { root, unit, host } = setup()
+    try {
+      const run: ServeServiceRun = async () => ({ code: 1, out: 'No session bus' })
+      const result = await runBackgroundService(plan, host(run))
+      expect(result?.state).toBe('error')
+      expect(existsSync(unit)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the discovered path when busctl fails after removal starts', async () => {
+    const { root, unit, reply, host } = setup()
+    try {
+      let busctlCalls = 0
+      const run: ServeServiceRun = async (program) => {
+        if (program !== 'busctl') {
+          return { code: 1, out: 'disable failed' }
+        }
+        busctlCalls += 1
+        return busctlCalls === 1 ? { code: 0, out: reply } : { code: 1, out: 'bus gone' }
+      }
+      const result = await runBackgroundService(plan, host(run))
+      // The file is deleted by removal itself; verification must not depend on a second discovery.
+      expect(result?.state).toBe('removed')
+      expect(existsSync(unit)).toBe(false)
+      expect(busctlCalls).toBe(1)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
