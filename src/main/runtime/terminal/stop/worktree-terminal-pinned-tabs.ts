@@ -3,6 +3,8 @@ import {
   TEAMMATE_HOMES_SESSION_PARTITION,
   isTeammateHomesSessionPartition
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { PtyList } from '../records/runtime-terminal-state-records'
 import { listSleepWorkspaceId } from './worktree-terminal-sleep-key'
 
@@ -10,6 +12,51 @@ type SessionStore = {
   getWorkspaceSession?: (hostId: string) => WorkspaceSessionState | null | undefined
   getWorkspaceSessionHostIds?: () => readonly string[]
   getAllWorkspaceSessionPartitionIds?: () => readonly string[]
+}
+
+/** The tab one of a list's saved layouts binds a terminal to. Main's surface index reads only
+ *  execution-host partitions, so a teammate's tab — saved in the teammates' partition — never
+ *  reaches it: read the layout a reader outside main's index cannot. */
+export function savedTabOfPty(
+  store: SessionStore | null | undefined,
+  worktreeId: string,
+  ptyId: string,
+  list: PtyList = 'host'
+): string | null {
+  if (!store?.getWorkspaceSession) {
+    return null
+  }
+  const listWorkspaceId = listSleepWorkspaceId(worktreeId, list)
+  for (const partitionId of partitionsToList(store, list)) {
+    const session = store.getWorkspaceSession(partitionId)
+    if (!session) {
+      continue
+    }
+    for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
+      if (tabHoldsPty(session, listWorkspaceId, tabId, layout, ptyId)) {
+        return tabId
+      }
+    }
+  }
+  return null
+}
+
+function tabHoldsPty(
+  session: WorkspaceSessionState,
+  listWorkspaceId: string,
+  tabId: string,
+  layout: TerminalLayoutSnapshot,
+  ptyId: string
+): boolean {
+  const leafIds = collectLayoutLeafIdsInOrder(layout.root)
+  for (const leafId of leafIds) {
+    if (layout.ptyIdsByLeafId?.[leafId] === ptyId) {
+      return true
+    }
+  }
+  return (session.tabsByWorktree[listWorkspaceId] ?? []).some(
+    (tab) => tab.id === tabId && tab.ptyId === ptyId
+  )
 }
 
 /** Terminal tabs the workspace pins, read from every partition that lists it. A stop that targets

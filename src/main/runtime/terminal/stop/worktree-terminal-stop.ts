@@ -19,7 +19,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
-import { collectPinnedTerminalTabIds } from './worktree-terminal-pinned-tabs'
+import { collectPinnedTerminalTabIds, savedTabOfPty } from './worktree-terminal-pinned-tabs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { withMainBoundLeaves, startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
@@ -251,19 +251,19 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     return { stopped }
   }
 
-  /** The tab holding this PTY, from its record or, when it has none, main's layout binding. */
-  private tabOfStopCandidate(ptyId: string, worktreeId: string): string | null {
+  /** The tab holding this PTY, from its record, main's layout binding, or the list's saved layout. */
+  private tabOfStopCandidate(ptyId: string, worktreeId: string, list: PtyList): string | null {
     const tabId = this.paneOfPty(this.ptysById.get(ptyId)).tabId
     if (tabId) {
       return tabId
     }
-    // A saved SSH terminal has no record until it re-registers after a restart, but main's
-    // layout still names its tab: read the published leaf rather than skip the pin.
+    // Main's surfaces hold every execution host's workspace but never the teammates' partition, so
+    // a teammate's own list — saved there — needs its saved layout to name the tab.
     return (
       startedMainTerminalSurfaces(this)
         ?.boundLeaves()
         .find((leaf) => leaf.ptyId === ptyId && worktreeIdsEqual(leaf.worktreeId, worktreeId))
-        ?.tabId ?? null
+        ?.tabId ?? savedTabOfPty(this.store, worktreeId, ptyId, list)
     )
   }
 
@@ -273,13 +273,10 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     worktreeId: string,
     list: PtyList | 'every'
   ): boolean {
-    const tabId = this.tabOfStopCandidate(ptyId, worktreeId)
+    const listOfStop = list === 'every' ? 'host' : list
+    const tabId = this.tabOfStopCandidate(ptyId, worktreeId, listOfStop)
     // `every` never reaches here (teardown lifts pins), but a host tab's pin still holds for it.
-    return collectPinnedTerminalTabIds(
-      this.store,
-      worktreeId,
-      list === 'every' ? 'host' : list
-    ).has(tabId ?? '')
+    return collectPinnedTerminalTabIds(this.store, worktreeId, listOfStop).has(tabId ?? '')
   }
 
   private requestPtyStopWithoutWaiting(ptyId: string): void {

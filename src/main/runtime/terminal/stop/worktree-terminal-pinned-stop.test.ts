@@ -9,7 +9,7 @@ import {
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { collectPinnedTerminalTabIds } from './worktree-terminal-pinned-tabs'
+import { collectPinnedTerminalTabIds, savedTabOfPty } from './worktree-terminal-pinned-tabs'
 import { listSleepWorkspaceId } from './worktree-terminal-sleep-key'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -88,6 +88,33 @@ describe('an in-process stop of a pinned terminal', () => {
     const pinned = collectPinnedTerminalTabIds(store as never, WORKTREE_ID, list)
 
     expect(pinned.has(TAB_B_ID)).toBe(true)
+  })
+
+  it('reads a teammate tab’s pin from its saved layout when main’s index cannot name it', () => {
+    const list = TEAMMATE_LIST
+    const listWorkspaceId = listSleepWorkspaceId(WORKTREE_ID, list)
+    const store = {
+      getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local', TEAMMATE_HOMES_SESSION_PARTITION],
+      getWorkspaceSession: (hostId: string) =>
+        hostId === TEAMMATE_HOMES_SESSION_PARTITION
+          ? {
+              ...getDefaultWorkspaceSession(),
+              tabsByWorktree: { [listWorkspaceId]: [{ id: TAB_B_ID, isPinned: true }] },
+              terminalLayoutsByTabId: {
+                [TAB_B_ID]: {
+                  root: { type: 'leaf', leafId: LEAF_B },
+                  activeLeafId: LEAF_B,
+                  expandedLeafId: null,
+                  ptyIdsByLeafId: { [LEAF_B]: PTY_B }
+                }
+              }
+            }
+          : { ...getDefaultWorkspaceSession(), tabsByWorktree: {} }
+    }
+
+    // Main's surface index reads only execution-host partitions, so nothing else names the tab.
+    expect(savedTabOfPty(store as never, WORKTREE_ID, PTY_B, list)).toBe(TAB_B_ID)
   })
 
   it('stops a terminal main binds by tab even when no record names it', async () => {
