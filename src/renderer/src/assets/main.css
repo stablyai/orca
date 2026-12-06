@@ -1696,6 +1696,34 @@ body[data-modal-overlay-open]
   top: 0;
 }
 
+/* A tinted left sidebar is a different color from the frame, so the panel's rounded left corners would show untinted
+   frame patches against it. The sidebar's own-color shadow fills a corner-radius strip behind the panel's left edge;
+   the panel paints over all of it but the corners. Below the header row only when the tab strip sits on the frame,
+   so the strip's left end stays frame-colored. */
+[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted] {
+  box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
+}
+
+[data-shell-card]
+  :has(> [data-workspace-shell-content]:not([data-shell-card-top]))
+  [data-sidebar-content-shell][data-sidebar-tinted] {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% var(--app-header-height),
+    calc(100% + var(--shell-card-radius)) var(--app-header-height),
+    calc(100% + var(--shell-card-radius)) 100%,
+    0 100%
+  );
+}
+
+/* Material and theme backgrounds leave the panel transparent, so there are no corners to fill. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-sidebar-content-shell][data-sidebar-tinted] {
+  box-shadow: none;
+}
+
 /* Split gutters show the frame, not the card fill, so gaps between pane cards match the header row. */
 [data-shell-card] .tab-group-canvas {
   background-color: var(--shell-frame);
@@ -1805,11 +1833,12 @@ body[data-modal-overlay-open]
   padding-right: var(--tab-strip-gap);
 }
 
-/* The worktree-creation stand-in strip matches the real one: no fill or rules, one selected pill, flush left. */
+/* The worktree-creation stand-in strip matches the real one: no rules, one selected pill, flush left. It paints the
+   frame itself because its parents back it with bg-background, which a transparent strip would show instead. */
 [data-shell-card] [data-creation-tab-strip] {
   align-items: center;
   border-bottom: none;
-  background-color: transparent;
+  background-color: var(--shell-frame);
 }
 
 [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
