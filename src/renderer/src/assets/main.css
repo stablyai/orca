@@ -3395,9 +3395,16 @@ html.native-shell .app-layout {
   opacity: 0.9962;
 }
 
-.native-loader-spin[data-animation-offscreen] {
-  transform: none;
-  opacity: 1;
+/* Offload every Tailwind .animate-spin / .motion-safe:animate-spin loader (Loader2, LoaderCircle,
+   RefreshCw, ring spans) to the OS compositor on Stably Electron without wrapping each call site. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-native-loaders='1'] :is(.animate-spin, .motion-safe\:animate-spin) {
+    animation: none;
+    contain: layout paint style;
+    will-change: transform;
+    transform: scale(0.999, 0.997);
+    opacity: 0.9962;
+  }
 }
 
 /* Translucent ancestors (disabled buttons at opacity-50, Radix disabled items, dimmed send-target rows)
@@ -3410,10 +3417,30 @@ html.native-shell .app-layout {
     [data-agent-send-target='sending'],
     [data-agent-send-target='disabled']
   )
-  .native-loader-spin:not([data-animation-offscreen]) {
+  .native-loader-spin:not([data-animation-offscreen]),
+html[data-native-loaders='1']
+  :is(
+    button:disabled,
+    [aria-disabled='true'],
+    [data-disabled],
+    [data-agent-send-target='sending'],
+    [data-agent-send-target='disabled']
+  )
+  :is(.animate-spin, .motion-safe\:animate-spin):not([data-animation-offscreen]) {
   transform: none;
   opacity: 1;
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+}
+
+.native-loader-spin[data-animation-offscreen],
+html[data-native-loaders='1']
+  :is([data-animation-offscreen], [data-row-offscreen])
+  :is(.native-loader-spin, .animate-spin, .motion-safe\:animate-spin),
+html[data-native-loaders='1']
+  :is(.animate-spin, .motion-safe\:animate-spin)[data-animation-offscreen] {
+  animation: none;
+  transform: none;
+  opacity: 1;
 }
 
 .native-loader-grid-cell {
@@ -3483,7 +3510,8 @@ html.native-shell .app-layout {
     animation: none;
   }
   .native-loader-spin,
-  .native-loader-grid .native-loader-grid-cell {
+  .native-loader-grid .native-loader-grid-cell,
+  html[data-native-loaders='1'] :is(.animate-spin, .motion-safe\:animate-spin) {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;

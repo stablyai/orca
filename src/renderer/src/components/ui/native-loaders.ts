@@ -13,3 +13,11 @@ export function hasNativeLoaders(): boolean {
   const detected = window.api?.platform?.get?.()?.nativeLoaders
   return detectNativeLoaders(detected)
 }
+
+/** Mark the root element once at startup so main.css offloads all .animate-spin loaders to the OS compositor. */
+export function applyNativeLoadersToDocument(): void {
+  if (typeof document === 'undefined' || !hasNativeLoaders()) {
+    return
+  }
+  document.documentElement.dataset.nativeLoaders = '1'
+}
