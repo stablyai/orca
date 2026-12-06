@@ -24,7 +24,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
   prepareSentSessionRequest,
   type CapturedSentSessionRequest
@@ -50,19 +50,14 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  /** A waiting `check --wait` takes this mail, read before it was stored. */
+  takenByWaiter: boolean
   sentSessionRequest: CapturedSentSessionRequest | null
   mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
 }): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+  const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
-    params,
-    runtime,
-    db,
-    from,
-    to,
-    dispatchId,
-    messageRunId,
-    senderPaneKey,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
@@ -78,7 +73,7 @@ export function sendPointToPointMessage(args: {
     ? resolveProcessIncarnation()
     : undefined
   const commitMessage = (): {
-    receipt: unknown
+    receipt: object
     nudge: () => void
     notificationId?: string
     finishPublication?: (receipt: unknown) => Promise<unknown>
@@ -227,10 +222,21 @@ export function sendPointToPointMessage(args: {
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
-    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge, committed.notificationId)
-  } else {
-    committed.nudge()
+    // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
+    const interrupt = interruptWorkerTurnAndNudge(
+      db,
+      to,
+      committed.nudge,
+      (nudge) =>
+        runtime.interruptTerminalWorkerAndNudge(
+          { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
+          nudge
+        ),
+      committed.notificationId
+    )
+    return { ...committed, receipt: { ...committed.receipt, interrupt } }
   }
+  committed.nudge()
   return committed
 }
 

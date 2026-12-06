@@ -49,7 +49,7 @@ function searchedWorkspace(key: { source: string; externalId: string } | undefin
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
-      'Name the Slack workspace to search: `orca slack find --search "<words>" --workspace <name>` (`orca bot connectors` lists them).'
+      "Name the Slack workspace to search: `orca slack find --search '<words>' --workspace <name>` (`orca bot connectors` lists them)."
     )
   }
   return `slack:${workspace}:workspace`
@@ -319,6 +319,7 @@ export async function actAsBot(
 export const CONNECTOR_ACT_METHOD = defineMethod({
   name: 'connector.act',
   permission: 'workspace',
+  share: 'not-shared',
   params: ConnectorAct,
   handler: (params, context) => actAsBot(params, context)
 })

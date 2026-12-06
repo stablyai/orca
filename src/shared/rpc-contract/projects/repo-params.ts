@@ -48,7 +48,8 @@ export const RepoCloneCancellable = lazyZodSchema(() => RepoClone.extend(RepoClo
 export const RepoSetBaseRef = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
-    ref: requiredString('Missing base ref')
+    // A padded ref never resolves, so create would silently fall back to the default branch.
+    ref: requiredString('Missing base ref').pipe(z.string().trim().min(1, 'Missing base ref'))
   })
 )
 
@@ -169,6 +170,12 @@ export const ProjectGroupScanNested = lazyZodSchema(() =>
 
 export const ProjectGroupImportNested = lazyZodSchema(() =>
   z.discriminatedUnion('mode', [
+    z.object({
+      parentPath: requiredString('Missing parent path'),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      mode: z.literal('project')
+    }),
     z.object({
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),

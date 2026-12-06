@@ -16,6 +16,8 @@ import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
+import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
+import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
 
@@ -25,6 +27,7 @@ const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
     OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
 
 export class BotItemsStore extends BotItemsOwner {
+  private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
   private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
     this.transaction(write)
   )
@@ -49,6 +52,16 @@ export class BotItemsStore extends BotItemsOwner {
       hardenSqliteDatabaseFiles(path)
     }
     return new BotItemsStore(db, access === 'read-only')
+  }
+
+  /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */
+  needsYou(
+    botIds: readonly string[],
+    now: number,
+    legacyDays?: Readonly<Record<string, number | null>>,
+    people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
+  ) {
+    return this.needsYouCounts.read(botIds, now, legacyDays, people)
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

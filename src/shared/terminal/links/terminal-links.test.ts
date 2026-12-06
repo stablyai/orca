@@ -101,7 +101,47 @@ describe('terminal path helpers', () => {
       expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
         { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
       ])
+      expect(location('makefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'makefile', line: 2, column: null, displayText: 'makefile:2' }
+      ])
+      expect(location('GNUmakefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'GNUmakefile', line: 2, column: null, displayText: 'GNUmakefile:2' }
+      ])
+      expect(location('Containerfile:7 DL3008 warning: Pin versions in apt get install')).toEqual([
+        { pathText: 'Containerfile', line: 7, column: null, displayText: 'Containerfile:7' }
+      ])
+      expect(location('——▶ justfile:3:7')).toEqual([
+        { pathText: 'justfile', line: 3, column: 7, displayText: 'justfile:3:7' }
+      ])
+      expect(location('pkg/mod.py:1:0: C0114: Missing module docstring')).toEqual([
+        { pathText: 'pkg/mod.py', line: 1, column: null, displayText: 'pkg/mod.py:1:0' }
+      ])
+      expect(location('src/a.ts:0:0: Parsing error')).toEqual([
+        { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
+      ])
     })
+  })
+
+  it('reads the line from Python traceback frames', () => {
+    expect(readingsAt('  File "/home/u/app/main.py", line 42, in <module>', 12)).toEqual([
+      { pathText: '/home/u/app/main.py', line: 42, column: null }
+    ])
+    expect(readingsAt('  File "main.py", line 7, in run', 9)).toEqual([
+      { pathText: 'main.py', line: 7, column: null }
+    ])
+    expect(
+      readingsAt('  File "/home/u/my project/main.py", line 42, in <module>', 20)
+    ).toContainEqual({ pathText: '/home/u/my project/main.py', line: 42, column: null })
+    expect(
+      readingsAt('  File "C:\\Program Files\\Python311\\Lib\\json\\decoder.py", line 337', 12)
+    ).toContainEqual({
+      pathText: 'C:\\Program Files\\Python311\\Lib\\json\\decoder.py',
+      line: 337,
+      column: null
+    })
+    expect(readingsAt('see "src/a.py" for details', 7)).toEqual([
+      { pathText: 'src/a.py', line: null, column: null }
+    ])
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
@@ -230,6 +270,37 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    '\\\\attacker.example\\share\\file.txt',
+    '//attacker.example/share/file.txt',
+    '\\\\?\\UNC\\attacker.example\\share\\file.txt',
+    'file://attacker.example/share/file.txt',
+    'file:////attacker.example/share/file.txt'
+  ])('rejects external UNC OSC hyperlink %s when not matching allowedUncHost', (target) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: true,
+        allowUncHost: false,
+        allowedUncHost: 'fileserver'
+      })
+    ).toBeNull()
+  })
+
+  it.each([
+    '\\\\fileserver\\share\\file.ts',
+    'file://fileserver/share/file.ts',
+    '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',
+    'file://wsl.localhost/Ubuntu/home/dev/file.ts'
+  ])('allows workspace UNC and WSL OSC hyperlink %s', (target) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: true,
+        allowUncHost: false,
+        allowedUncHost: 'fileserver'
+      })
+    ).not.toBeNull()
+  })
+
+  it.each([
     ['docs/가이드.md와 docs/설치.md를 고쳤습니다', ['docs/가이드.md', 'docs/설치.md']],
     ['package.json에 스크립트를 추가했습니다', ['package.json']],
     ['见src/a.ts文件已改', ['src/a.ts']],
@@ -286,6 +357,20 @@ describe('terminal path helpers', () => {
       }
     ])
   })
+
+  it.each([
+    ['src/a.ts#L10C5', 'src/a.ts', 10, 5],
+    ['/tmp/a.ts#L10C5-L12', '/tmp/a.ts', 10, 5],
+    ['/tmp/a.ts#L10', '/tmp/a.ts', 10, null],
+    ['src/a.ts:10#L20C5', 'src/a.ts', 20, 5]
+  ])(
+    'reads the line and column of Markdown destination %s',
+    (destination, pathText, line, column) => {
+      expect(extractTerminalFileLinks(`[a.ts](${destination})`)).toMatchObject([
+        { pathText, line, column }
+      ])
+    }
+  )
 
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {

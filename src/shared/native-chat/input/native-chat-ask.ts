@@ -269,7 +269,8 @@ export function createPendingAskScanner(): {
     }
     if (isPendingNativeChatUserMessage(message)) {
       contributors = withoutPendingQueuedAnswers(contributors, message)
-      answerPending = contributors.length > 0
+      // A held steer may wait out a long turn: like its queue card, it leaves unquoted questions open.
+      answerPending = message.steers ? answerPending : contributors.length > 0
     }
     for (const block of message.blocks) {
       if (block.type === 'tool-call') {
