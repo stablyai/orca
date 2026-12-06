@@ -223,14 +223,23 @@ export class CodaHookService {
           detail: 'Remote coda settings.json changed during install; retry'
         }
       }
+      // A skipped malformed event is user data we did not install into, so the install is incomplete.
+      const incompleteEvents = [...edited.userOwnedEvents, ...edited.skippedMalformedEvents]
       return {
         agent: 'coda',
-        state: edited.userOwnedEvents.length > 0 ? 'partial' : 'installed',
+        state: incompleteEvents.length > 0 ? 'partial' : 'installed',
         configPath: remoteConfigPath,
         managedHooksPresent: true,
         detail:
-          edited.userOwnedEvents.length > 0
-            ? `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`
+          incompleteEvents.length > 0
+            ? [
+                edited.userOwnedEvents.length > 0 &&
+                  `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`,
+                edited.skippedMalformedEvents.length > 0 &&
+                  `Malformed events skipped: ${edited.skippedMalformedEvents.join(', ')}`
+              ]
+                .filter(Boolean)
+                .join('; ')
             : null
       }
     } catch (error) {

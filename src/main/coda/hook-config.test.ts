@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as NodeOs from 'node:os'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { applyCodaManagedHooks, parseCodaHooksTable, removeCodaManagedHooks } from './hook-config'
+import { codaHookService } from './hook-service'
+import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
+
+const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
+
+vi.mock('node:os', async () => {
+  const actual = await vi.importActual<typeof NodeOs>('node:os')
+  return { ...actual, homedir: homedirMock }
+})
 
 const managedCommand = 'node /home/alice/.orca/agent-hooks/coda-hook.sh'
 const userCommand = 'notify-send user-hook'
@@ -67,6 +80,51 @@ describe('removeCodaManagedHooks', () => {
   it('skips a malformed event without reporting a change', () => {
     const content = JSON.stringify({ hooks: { SessionStart: [{ hooks: null }] } })
     expect(removeCodaManagedHooks(content)).toEqual({ content: expect.any(String), changed: false })
+  })
+})
+
+describe('codaHookService.installRemote', () => {
+  let home: string
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'orca-coda-hooks-'))
+    mkdirSync(join(home, '.coda'), { recursive: true })
+    homedirMock.mockReturnValue(home)
+  })
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  it('reports partial when a malformed event is skipped instead of installed', async () => {
+    const remoteConfigPath = join(home, '.coda', 'settings.json')
+    const userGroup = { hooks: [{ command: userCommand }] }
+    writeFileSync(
+      remoteConfigPath,
+      JSON.stringify({
+        hooks: {
+          SessionStart: [userGroup, { hooks: null }]
+        }
+      })
+    )
+
+    const status = await codaHookService.installRemote(localDiskSftp(), home)
+
+    expect(status.state).toBe('partial')
+    expect(status.detail).toContain('Malformed events skipped: SessionStart')
+    // The malformed event is preserved verbatim; the valid user group keeps its handler.
+    const saved = JSON.parse(readFileSync(remoteConfigPath, 'utf-8'))
+    expect(saved.hooks.SessionStart).toEqual([userGroup, { hooks: null }])
+  })
+
+  it('reports installed when no event is skipped or user-owned', async () => {
+    const remoteConfigPath = join(home, '.coda', 'settings.json')
+    writeFileSync(remoteConfigPath, JSON.stringify({ theme: 'dark' }))
+
+    const status = await codaHookService.installRemote(localDiskSftp(), home)
+
+    expect(status.state).toBe('installed')
+    expect(status.detail).toBeNull()
   })
 })
 

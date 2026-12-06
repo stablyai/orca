@@ -34,23 +34,25 @@ export function applyCodaManagedHooks(
   content: string,
   events: readonly string[],
   managedCommand: string
-): { content: string; userOwnedEvents: string[] } {
+): { content: string; userOwnedEvents: string[]; skippedMalformedEvents: string[] } {
   let parsed: unknown
   try {
     parsed = JSON.parse(content)
   } catch {
-    return { content, userOwnedEvents: [] }
+    return { content, userOwnedEvents: [], skippedMalformedEvents: [] }
   }
   const record = asRecord(parsed)
   if (!record) {
-    return { content, userOwnedEvents: [] }
+    return { content, userOwnedEvents: [], skippedMalformedEvents: [] }
   }
   const hooks = asRecord(record.hooks) ?? {}
   const next: Record<string, unknown> = { ...hooks }
   const userOwnedEvents: string[] = []
+  const skippedMalformedEvents: string[] = []
   for (const event of events) {
     // Why: a malformed event is user data we can't interpret; replacing it would delete their hooks.
     if (hooks[event] !== undefined && parseGroups(hooks[event]) === null) {
+      skippedMalformedEvents.push(event)
       continue
     }
     const groups = parseGroups(hooks[event]) ?? []
@@ -74,7 +76,8 @@ export function applyCodaManagedHooks(
   }
   return {
     content: JSON.stringify({ ...record, hooks: next }, null, 2),
-    userOwnedEvents
+    userOwnedEvents,
+    skippedMalformedEvents
   }
 }
 

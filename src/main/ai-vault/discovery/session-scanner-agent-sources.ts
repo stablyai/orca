@@ -196,7 +196,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   coda: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(
-        options.codaSessionsDir ?? join(process.env.CODA_HOME?.trim() || join(homedir(), '.coda'), 'sessions'),
+        options.codaSessionsDir ??
+          join(process.env.CODA_HOME?.trim() || join(homedir(), '.coda'), 'sessions'),
         wslHomeDirs,
         ['.coda', 'sessions']
       ),
