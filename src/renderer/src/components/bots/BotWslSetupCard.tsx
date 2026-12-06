@@ -36,37 +36,36 @@ function SetupSteps({
   const t = useTranslate()
   const name = state.distro.name
   const stage = state.phase === 'finding-agents' ? 'finding-agents' : state.stage
+  const steps = botWslSetupStepStates(stage, state.distro.state === 'running')
   return (
     <ol className="mt-2 space-y-1 text-xs" aria-live="polite">
-      {botWslSetupStepStates(stage, state.distro.state === 'running').map(
-        ({ step, state: stepState }) => (
-          <li
-            key={step}
-            className={cn(
-              'flex items-start gap-2',
-              stepState === 'active' ? 'text-foreground' : 'text-muted-foreground',
-              stepState === 'pending' && 'opacity-70'
-            )}
-          >
-            <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-              {STEP_ICON[stepState]}
-            </span>
-            <span className="min-w-0">
-              {stepLabel(step, name, t)}
-              {step === 'installing-server' && stepState === 'active' ? (
-                <span className="block text-2xs text-muted-foreground">
-                  {state.phase === 'running' && state.wait
-                    ? state.wait
-                    : t(
-                        'bots.new.wslSetup.installingHint',
-                        'The first time also downloads its Linux Node runtime.'
-                      )}
-                </span>
-              ) : null}
-            </span>
-          </li>
-        )
-      )}
+      {steps.map(({ step, state: stepState }) => (
+        <li
+          key={step}
+          className={cn(
+            'flex items-start gap-2',
+            stepState === 'active' ? 'text-foreground' : 'text-muted-foreground',
+            stepState === 'pending' && 'opacity-70'
+          )}
+        >
+          <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+            {STEP_ICON[stepState]}
+          </span>
+          <span className="min-w-0">
+            {stepLabel(step, name, t)}
+            {step === 'installing-server' && stepState === 'active' ? (
+              <span className="block text-2xs text-muted-foreground">
+                {state.phase === 'running' && state.wait
+                  ? state.wait
+                  : t(
+                      'bots.new.wslSetup.installingHint',
+                      'The first time also downloads its Linux Node runtime.'
+                    )}
+              </span>
+            ) : null}
+          </span>
+        </li>
+      ))}
     </ol>
   )
 }
