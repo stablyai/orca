@@ -79,6 +79,7 @@ export async function executePtySpawn(
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
       : 0
+    const lossEpochBeforeProviderSpawn = ctx.deps.runtime?.getProviderEndpointLossEpoch?.()
     ctx.spawnTiming?.mark('options')
     const validateDispatch = (): void => {
       facts.validateDispatch?.()
@@ -250,7 +251,8 @@ export async function executePtySpawn(
         ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
           ctx.result.id,
           ctx.result.providerSequence,
-          sequenceBeforeProviderSpawn
+          sequenceBeforeProviderSpawn,
+          lossEpochBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
         continuedSnapshotSeq ??

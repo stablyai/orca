@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
+import { recordEndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
@@ -117,10 +118,22 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
+  /** Capture with the attach's start sequence so a loss landing mid-attach is ordered against it. */
+  getProviderEndpointLossEpoch(): number {
+    return this.providerEndpointLossEpoch
+  }
+
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
   notePtyEndpointLoss(ptyId: string): void {
     if (this.providerSequenceInitializedPtys.has(ptyId)) {
-      this.providerSequenceEndpointLossSeqByPtyId.set(ptyId, this.getPtyOutputSequence(ptyId))
+      this.providerSequenceEndpointLossByPtyId.set(
+        ptyId,
+        recordEndpointLoss(
+          this.providerSequenceEndpointLossByPtyId.get(ptyId),
+          this.getPtyOutputSequence(ptyId),
+          ++this.providerEndpointLossEpoch
+        )
+      )
     }
     this.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }

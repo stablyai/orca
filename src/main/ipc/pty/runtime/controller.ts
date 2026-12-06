@@ -16,8 +16,8 @@ import {
   retireRejectedPtyFromRuntimeController,
   stopAndWaitPtyFromRuntimeController
 } from './kill'
+import { attachPtyFromRuntimeController } from './runtime-controller-attach'
 import {
-  attachPtyFromRuntimeController,
   clearBufferFromRuntimeController,
   resetInputModesFromRuntimeController,
   confirmForegroundProcessFromRuntimeController,

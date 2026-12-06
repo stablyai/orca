@@ -54,6 +54,7 @@ export async function completePaneAdoption(
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const lossEpochBeforeAttach = runtime?.getProviderEndpointLossEpoch?.()
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -84,7 +85,8 @@ export async function completePaneAdoption(
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
           result.id,
           result.providerSequence,
-          beforeAttach
+          beforeAttach,
+          lossEpochBeforeAttach
         )
       : undefined
     ensureWslHookRelayForReattach(result, args.connectionId)
