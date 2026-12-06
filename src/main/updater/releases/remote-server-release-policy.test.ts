@@ -1,8 +1,15 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-const { netRequestMock } = vi.hoisted(() => ({ netRequestMock: vi.fn() }))
-vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
+  netFetchMock: vi.fn(),
+  netRequestMock: vi.fn()
+}))
+vi.mock('electron', () => ({ net: { fetch: netFetchMock, request: netRequestMock } }))
+vi.mock('./updater-release-api-token', () => ({
+  resolveReleaseApiToken: async () => null,
+  rejectReleaseApiToken: () => {}
+}))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
@@ -24,6 +31,7 @@ import {
   probeRemoteServerTagReadiness,
   type RemoteServerReleaseKind
 } from './updater-release-readiness'
+import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 11, 1)
@@ -333,7 +341,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
   it('passes exact asset and arch for app and server hosts, skips fetch on unsupported arch, and keeps archless hosts unchanged', async () => {
     const policy = { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 }
 
-    let seenServerOpts: { requiredAsset?: string; arch?: string } | undefined
+    let seenServerOpts: { requiredAsset?: string | readonly string[]; arch?: string } | undefined
     const serverResult = await resolveRemoteServerReleaseTarget(
       { currentVersion: '2.0.0', hostPlatform: 'linux', hostArch: 'x64', hostKind: 'server' },
       {},
@@ -348,7 +356,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     expect(seenServerOpts).toEqual({ requiredAsset: 'orca-server-linux-x64.tar.gz', arch: 'x64' })
     expect(serverResult).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
 
-    let seenAppOpts: { requiredAsset?: string; arch?: string } | undefined
+    let seenAppOpts: { requiredAsset?: string | readonly string[]; arch?: string } | undefined
     const appResult = await resolveRemoteServerReleaseTarget(
       { currentVersion: '2.0.0', hostPlatform: 'linux', hostArch: 'arm64', hostKind: 'app' },
       {},
@@ -363,7 +371,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     expect(seenAppOpts).toEqual({ requiredAsset: 'latest-linux-arm64.yml', arch: 'arm64' })
     expect(appResult).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
 
-    let seenArchlessOpts: { requiredAsset?: string; arch?: string } | undefined
+    let seenArchlessOpts: { requiredAsset?: string | readonly string[]; arch?: string } | undefined
     await resolveRemoteServerReleaseTarget(
       { currentVersion: '2.0.0', hostPlatform: 'linux', hostKind: 'app' },
       {},
@@ -375,7 +383,44 @@ describe('resolveRemoteServerReleaseTarget', () => {
         }
       }
     )
-    expect(seenArchlessOpts).toEqual({ requiredAsset: undefined, arch: undefined })
+    expect(seenArchlessOpts).toEqual({
+      requiredAsset: ['latest-linux.yml', 'latest-linux-arm64.yml'],
+      arch: undefined
+    })
+
+    // Legacy archless Windows hosts retain arm64-only releases during REST history fallback.
+    let seenArchlessWinAsset: string | readonly string[] | undefined
+    await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'win32', hostKind: 'app' },
+      {},
+      policy,
+      {
+        fetchReleaseTags: async (_cur, _max, opts) => {
+          seenArchlessWinAsset = opts?.requiredAsset
+          return { tags: ['v2.1.0'], state: 'ready' }
+        }
+      }
+    )
+    expect(seenArchlessWinAsset).toEqual(['latest.yml', 'latest-arm64.yml'])
+    netFetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          {
+            tag_name: 'v2.1.0',
+            published_at: new Date(NOW - 10 * DAY_MS).toISOString(),
+            assets: [{ name: 'latest-arm64.yml' }]
+          }
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+    const legacyWinRestBuilds = await listMainRepoReleaseBuildsUntil(
+      (builds) => builds.length > 0,
+      'win32',
+      undefined,
+      { requiredAsset: seenArchlessWinAsset }
+    )
+    expect(legacyWinRestBuilds.map((build) => build.tag)).toEqual(['v2.1.0'])
 
     const fetchReleaseTags = vi.fn(async () => ({ tags: ['v2.1.0'], state: 'ready' as const }))
     const fetchLatestStableTag = vi.fn(async () => ({ tag: 'v2.1.0' }))

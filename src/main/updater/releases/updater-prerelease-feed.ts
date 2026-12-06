@@ -49,8 +49,8 @@ export type FetchNewerReleaseTagOptions = {
   platform?: NodeJS.Platform
   /** Target CPU architecture for REST history fallback when checking a paired server. */
   arch?: string
-  /** Required asset name for REST history fallback (e.g. headless server checksums). */
-  requiredAsset?: string
+  /** Required asset name(s) for REST history fallback (e.g. exact manifest, tarball, or legacy union). */
+  requiredAsset?: string | readonly string[]
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
   skipDaemonProtocolHold?: boolean
   signal?: AbortSignal

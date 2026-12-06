@@ -221,7 +221,12 @@ export async function resolveRemoteServerReleaseTarget(
   if (releaseAssets === null) {
     return { kind: 'unsupported-platform' }
   }
-  const requiredAsset = releaseAssets.length === 1 ? releaseAssets[0] : undefined
+  const requiredAsset =
+    releaseAssets.length === 1
+      ? releaseAssets[0]
+      : releaseAssets.length > 1
+        ? releaseAssets
+        : undefined
   const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
     ? effectiveTeam.updateChannel === 'rc'
       ? 'prerelease'

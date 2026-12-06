@@ -112,7 +112,12 @@ export async function isPinnedInstallAllowedByDelay(options: {
   if (releaseAssets === null) {
     return false
   }
-  const requiredAsset = releaseAssets.length === 1 ? releaseAssets[0] : undefined
+  const requiredAsset =
+    releaseAssets.length === 1
+      ? releaseAssets[0]
+      : releaseAssets.length > 1
+        ? releaseAssets
+        : undefined
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: selection.includePrerelease,

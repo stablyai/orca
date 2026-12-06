@@ -112,7 +112,7 @@ export async function fetchOlderReleaseTags(
   options: {
     platform?: NodeJS.Platform
     arch?: string
-    requiredAsset?: string
+    requiredAsset?: string | readonly string[]
     signal?: AbortSignal
   } = {}
 ): Promise<DatedReleaseTag[] | null> {
@@ -121,7 +121,11 @@ export async function fetchOlderReleaseTags(
   }
   const targetPlatform = options.platform ?? process.platform
   const targetArch = options.platform ? options.arch : (options.arch ?? process.arch)
-  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
+  const requiredAssetKey =
+    typeof options.requiredAsset === 'string'
+      ? options.requiredAsset
+      : (options.requiredAsset?.join(',') ?? '')
+  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${requiredAssetKey}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
     if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
