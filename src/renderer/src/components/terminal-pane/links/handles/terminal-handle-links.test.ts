@@ -9,9 +9,15 @@ import {
 } from './terminal-handle-links'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
-vi.mock('@/lib/workspace/activation/workspace-surface-reveal', () => ({
-  revealWorkspaceSurface: () => {}
-}))
+vi.mock('@/lib/workspace/activation/workspace-surface-reveal', async (importOriginal) => {
+  // Keep the real reveal so the host selection it writes stays observable.
+  const actual =
+    await importOriginal<typeof import('@/lib/workspace/activation/workspace-surface-reveal')>()
+  return {
+    ...actual,
+    revealFloatingWorkspacePanel: () => {}
+  }
+})
 vi.mock('@/lib/workspace/tabs/activate-tab-and-focus-pane', () => ({
   activateTabAndFocusPane: () => {}
 }))
@@ -96,16 +102,33 @@ describe('findTerminalHandleTarget', () => {
 })
 
 describe('focusFoundTerminalHandle', () => {
-  function selectingStore(): {
+  function selectingStore(active?: { worktreeId: string; executionHostId: string }): {
     store: AppState
     selections: { worktreeId: string; executionHostId?: string }[]
+    events: string[]
   } {
     const selections: { worktreeId: string; executionHostId?: string }[] = []
+    const events: string[] = []
     const store = {
       ...stateWithTerminals(),
-      setActiveWorktree: (worktreeId: string, executionHostId?: string) => {
+      ...(active ? { activeWorktreeId: active.worktreeId } : {}),
+      ...(active ? { activeWorkspaceExecutionHostId: active.executionHostId } : {}),
+      setActiveWorktree: (
+        worktreeId: string,
+        executionHostId?: string,
+        _options?: { createdTabIds?: readonly string[] }
+      ) => {
         selections.push({ worktreeId, ...(executionHostId ? { executionHostId } : {}) })
+        events.push(`select:${worktreeId}@${executionHostId ?? 'none'}`)
+        store.activeWorktreeId = worktreeId
+        store.activeWorkspaceExecutionHostId = (executionHostId ?? null) as never
       },
+      markWorktreeVisited: () => {},
+      recordWorktreeVisit: (worktreeId: string) => {
+        events.push(`visit:${worktreeId}`)
+      },
+      revealWorktreeInSidebar: () => {},
+      isNavigatingHistory: false,
       setActiveTabType: () => {},
       setActiveTab: () => {},
       setActiveView: () => {},
@@ -115,7 +138,7 @@ describe('focusFoundTerminalHandle', () => {
       floatingWorkspacePanelOpen: false,
       setActiveWorktreePlaceholder: undefined
     } as unknown as AppState
-    return { store, selections }
+    return { store, selections, events }
   }
 
   it('selects the environment that owns the target terminal', () => {
@@ -124,6 +147,18 @@ describe('focusFoundTerminalHandle', () => {
     // The unfiltered first attempt from a local pane must find a remote terminal and select its host.
     expect(focusFoundTerminalHandle(store, REMOTE_HANDLE)).toBe(true)
     expect(selections).toEqual([{ worktreeId: WORKSPACE_ID, executionHostId: 'runtime:env-b' }])
+  })
+
+  it('switches to the target host before the reveal records the visit', () => {
+    // Same workspace id selected on the local host; the linked terminal lives on env-b.
+    const { store, events } = selectingStore({
+      worktreeId: WORKSPACE_ID,
+      executionHostId: 'local'
+    })
+
+    expect(focusFoundTerminalHandle(store, REMOTE_HANDLE)).toBe(true)
+    // The visit must be stamped against the host being opened, so the select precedes the stamp.
+    expect(events).toEqual(['select:repo::/work/ws@runtime:env-b', 'visit:repo::/work/ws'])
   })
 
   it('selects a local terminal from a remote source pane', () => {
@@ -145,5 +180,30 @@ describe('focusFoundTerminalHandle', () => {
 
     expect(focusFoundTerminalHandle(store, 'term_missing', null)).toBe(false)
     expect(selections).toEqual([])
+  })
+})
+
+describe('findTerminalHandleTarget for owner-less remote ids', () => {
+  it('never matches a legacy remote id as the local host in the unrestricted pass', () => {
+    const state = stateWithTerminals()
+    const ownerlessHandle = 'term_ownerless'
+    state.ptyIdsByTabId = {
+      ...state.ptyIdsByTabId,
+      'tab-local': [`remote:${ownerlessHandle}`]
+    }
+
+    expect(findTerminalHandleTarget(ownerlessHandle, state)).toBeNull()
+  })
+
+  it('still matches an owner-less remote id against its own source environment', () => {
+    const state = stateWithTerminals()
+    const ownerlessHandle = 'term_ownerless'
+    state.ptyIdsByTabId = {
+      ...state.ptyIdsByTabId,
+      'tab-local': [`remote:${ownerlessHandle}@@`]
+    }
+
+    // `remote:handle` names no environment, so only an unrestricted caller can place it.
+    expect(findTerminalHandleTarget(ownerlessHandle, state)).toBeNull()
   })
 })

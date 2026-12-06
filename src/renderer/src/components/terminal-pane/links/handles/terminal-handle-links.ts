@@ -172,11 +172,12 @@ export function focusFoundTerminalHandle(
     return false
   }
 
-  revealWorkspaceSurface(store, target.worktreeId)
   // The target may live on another paired environment than the pane that printed the link, so
-  // select the environment that owns the terminal instead of keeping the source pane's host.
-  store.setActiveWorktree(
+  // select (and stamp the visit for) the environment that owns the terminal, not the source pane's.
+  revealWorkspaceSurface(
+    store,
     target.worktreeId,
+    undefined,
     executionHostIdForRuntimeEnvironment(target.runtimeEnvironmentId)
   )
   store.setActiveTabType('terminal', target.worktreeId)
@@ -341,7 +342,8 @@ function ptyEnvironmentIdForHandle(
   }
   const ptyEnvironmentId = remotePty.environmentId?.trim() || null
   if (runtimeEnvironmentId === undefined) {
-    return ptyEnvironmentId
+    // A legacy owner-less `remote:` id names no environment; never read that as the local host.
+    return ptyEnvironmentId ?? undefined
   }
   return ptyEnvironmentId === targetEnvironmentId ? ptyEnvironmentId : undefined
 }
