@@ -9,24 +9,21 @@ import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-co
 import type * as Conflict from './wsl-host-ssh-orcad-conflict'
 
 const sharing = vi.hoisted((): { refuse: boolean } => ({ refuse: false }))
-// Only the paired-server lookup is faked: a refusal here means the distro's orcad is another server's.
-vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => {
-  const actual = await importOriginal<typeof Conflict>()
-  return {
-    ...actual,
-    wslHostSshManagedRefusal: async (
-      distro: string,
-      userDataPath: string,
-      readPublicKey: (distro: string) => Promise<string | null>
-    ) => {
-      if (!sharing.refuse) {
-        return actual.wslHostSshManagedRefusal(distro, userDataPath, readPublicKey)
-      }
-      await readPublicKey(distro)
-      return { ok: false, kind: 'ssh-managed', message: `${distro} is managed over SSH` }
-    }
+// The paired-server lookup is faked whole: the real one reads the environment store, whose worker
+// entry is a built .js file the plain node test pool can't load, so its failure would end the Add.
+vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => ({
+  ...(await importOriginal<typeof Conflict>()),
+  wslHostSshManagedRefusal: async (
+    distro: string,
+    _userDataPath: string,
+    readPublicKey: (distro: string) => Promise<string | null>
+  ) => {
+    await readPublicKey(distro)
+    return sharing.refuse
+      ? { ok: false, kind: 'ssh-managed', message: `${distro} is managed over SSH` }
+      : null
   }
-})
+}))
 
 const { registerWslHost } = await import('./wsl-host-registration')
 
