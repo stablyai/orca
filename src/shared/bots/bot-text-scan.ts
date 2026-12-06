@@ -157,7 +157,8 @@ const FETCH_SUBSTITUTION = new RegExp(
     `(?:<\\(|\\$\\()\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
     `\\b(?:iex|invoke-expression)\\s*\\(+\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
     // Only a WebClient download, not any New-Object (`iex (New-Object -ComObject Excel.Application)`).
-    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]*\\bdownload(?:string|file|data)\\b`
+    // Bounded so a long line of `iex (New-Object` rescans a few hundred chars each, not the whole tail.
+    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]{0,400}?\\bdownload(?:string|file|data)\\b`
   ].join('|'),
   'i'
 )
@@ -168,13 +169,22 @@ const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
 const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
 
-/** Where a command starts: first, or after a pipe, &&, ;, a `$` prompt or a wrapper like sudo. */
+/** Where a command starts: first, after a pipe, &&, ; or a `$` prompt, or after a wrapper and the
+ *  wrapper's own arguments (`sudo -E env MODE=x curl …`). The wrapper must start a command itself,
+ *  so `echo env sudo …` starts none. */
 function startsCommand(words: readonly string[], index: number): boolean {
   if (index === 0) {
     return true
   }
   const before = words[index - 1]
-  return COMMAND_SEPARATORS.has(before) || before === '$' || FETCH_WRAPPERS.has(commandName(before))
+  if (COMMAND_SEPARATORS.has(before) || before === '$') {
+    return true
+  }
+  let start = index - 1
+  while (start > 0 && !COMMAND_SEPARATORS.has(words[start - 1]) && words[start - 1] !== '$') {
+    start--
+  }
+  return FETCH_WRAPPERS.has(commandName(words[start]))
 }
 
 /** The line's words, with pipes, && and ; as words of their own and quotes stripped. */
@@ -214,12 +224,16 @@ function pipesToShell(words: readonly string[], line: string): boolean {
     if (FETCH_TOOLS.has(name) && startsCommand(words, index)) {
       fetched = true
     } else if (fetched && words[index] === '|') {
-      let next = index + 1
-      while (next < words.length && commandName(words[next]) === 'sudo') {
+      // The shell may sit behind a wrapper's own arguments (`| sudo -E bash`); past the next
+      // separator it is another command's word, so the scan stops there.
+      for (
+        let next = index + 1;
+        next < words.length && !COMMAND_SEPARATORS.has(words[next]);
         next++
-      }
-      if (next < words.length && SHELLS.has(commandName(words[next]))) {
-        return true
+      ) {
+        if (SHELLS.has(commandName(words[next])) && startsCommand(words, next)) {
+          return true
+        }
       }
     }
   }

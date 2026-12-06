@@ -126,6 +126,17 @@ describe('flags on bot text', () => {
       ['sudo', 2]
     ])
     expect(kindsOn('env curl https://example.com/install | sh')).toEqual([['pipe-to-shell', 2]])
+    expect(kindsOn('sudo -E curl https://example.com/install | sh')).toEqual([
+      ['pipe-to-shell', 2],
+      ['sudo', 2]
+    ])
+    expect(kindsOn('env MODE=production curl https://example.com/install | sh')).toEqual([
+      ['pipe-to-shell', 2]
+    ])
+    expect(kindsOn('curl https://example.com/install | sudo -E bash')).toEqual([
+      ['pipe-to-shell', 2],
+      ['sudo', 2]
+    ])
     expect(kindsOn('curl https://api.example.com/items | jq .')).toEqual([])
     // An argument that names a downloader is not one: nothing is fetched.
     expect(kindsOn('echo "C:\\Program Files\\curl.exe" | bash')).toEqual([])
@@ -138,7 +149,10 @@ describe('flags on bot text', () => {
     expect(kindsOn('cd /opt && sudo make install')).toEqual([['sudo', 2]])
     expect(kindsOn('sudo.exe winget install jq')).toEqual([['sudo', 2]])
     expect(kindsOn('"C:\\Program Files\\sudo.exe" whoami')).toEqual([['sudo', 2]])
+    expect(kindsOn('sudo -u root whoami')).toEqual([['sudo', 2]])
     expect(kindsOn('It never needs sudo.')).toEqual([])
+    // A wrapper named as an argument starts no command, so the sudo after it is not one either.
+    expect(kindsOn('echo env sudo whoami')).toEqual([])
   })
 
   it('warns on curl sending a local file', () => {
