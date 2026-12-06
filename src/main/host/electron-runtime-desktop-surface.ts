@@ -1,6 +1,10 @@
 import { BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
 import { isResourceWindowVisible } from '../window/visibility/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import {
+  isLinuxSessionLocked,
+  subscribeLinuxSessionLock
+} from '../notifications/linux-session-lock'
 import { showDesktopNotification } from '../notifications/desktop-notification'
 import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { electronRendererWindows } from './electron-renderer-windows'
@@ -48,13 +52,24 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   ...electronRendererWindows,
   holdDisplayAwake: () => holdPowerSaveBlocker('prevent-display-sleep'),
   readScreenState: () => {
+    if (isLinuxSessionLocked()) {
+      return 'locked'
+    }
     // The shortest display-sleep setting is a minute, so a shorter idle can't mean a sleeping display.
     const state = powerMonitor.getSystemIdleState(60)
     return state === 'locked' || state === 'idle' ? state : 'active'
   },
   onScreenLocked: (listener) => {
     powerMonitor.on('lock-screen', listener)
-    return () => powerMonitor.off('lock-screen', listener)
+    const unsubscribeLinuxLock = subscribeLinuxSessionLock((locked) => {
+      if (locked) {
+        listener()
+      }
+    })
+    return () => {
+      powerMonitor.off('lock-screen', listener)
+      unsubscribeLinuxLock()
+    }
   },
   isResourceViewVisible: (rendererId) => {
     const renderer = webContents.fromId(rendererId)

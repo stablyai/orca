@@ -16,6 +16,7 @@ import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import { subscribeLinuxSessionLock } from '../notifications/linux-session-lock'
 import {
   listCapableSharedControlSockets,
   startDesktopPresenceReporter
@@ -69,11 +70,19 @@ export function initializeMainProcessObservers(store: Store): void {
       powerMonitor.on('lock-screen', away)
       powerMonitor.on('resume', back)
       powerMonitor.on('unlock-screen', back)
+      const unsubscribeLinuxLock = subscribeLinuxSessionLock((locked) => {
+        if (locked) {
+          away()
+        } else {
+          back()
+        }
+      })
       return () => {
         powerMonitor.off('suspend', away)
         powerMonitor.off('lock-screen', away)
         powerMonitor.off('resume', back)
         powerMonitor.off('unlock-screen', back)
+        unsubscribeLinuxLock()
       }
     }
   })
