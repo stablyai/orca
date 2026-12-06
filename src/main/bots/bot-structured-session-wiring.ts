@@ -127,7 +127,11 @@ export function botStructuredSessionWiring(deps: {
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
-      projects: (botId) => botById(botId)?.skillProjects ?? null,
+      projects: (botId) => {
+        const bot = botById(botId)
+        const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
+        return ids.length > 0 ? ids : null
+      },
       launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
       listed: async (botId, projects, sessionId) => {
         const repos = deps.store().getRepos()
@@ -282,7 +286,8 @@ export function botStructuredSessionWiring(deps: {
       }
       try {
         const linked = await syncLinkedSkills(bot)
-        launchScans.set(record.sessionId, bot.skillProjects ?? null)
+        const ids = mergeBotEffectiveSkillRepoIds(bot, deps.store())
+        launchScans.set(record.sessionId, ids.length > 0 ? ids : null)
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {
