@@ -1,6 +1,7 @@
 export { isStaleLocalWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {
   resolveWorktreeRemovalMetadata,
+  registrationRemovalMetadata,
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 export {

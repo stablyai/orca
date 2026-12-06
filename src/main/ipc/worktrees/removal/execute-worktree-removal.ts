@@ -14,7 +14,7 @@ import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
 } from '../../../providers/ssh-host-not-served-error'
-import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import { registrationRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
   nativeWindowsMarkerMissing,
@@ -76,7 +76,12 @@ export async function executeWorktreeRemoval(
   const registeredWorktrees = hasLocalWorktreeGitOptions
     ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
     : await listGitWorktreesStrict(repo.path)
-  const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
+  const { removedMeta, assertCanRemoveRegistration } = registrationRemovalMetadata(
+    store,
+    { repoId, id: args.worktreeId },
+    removalHostId,
+    args.registrationOnly
+  )
   const removedPushTarget = removedMeta?.pushTarget
   const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
     repo.path,
@@ -155,6 +160,7 @@ export async function executeWorktreeRemoval(
       localWorktreeGitOptions,
       registeredWorktree,
       deleteBranch: deleteBranch && !args.registrationOnly,
+      assertCanRemoveRegistration,
       // Ordinary deletes of a missing checkout stop its sessions; unregistering must too.
       stopPtys: args.registrationOnly
         ? () =>

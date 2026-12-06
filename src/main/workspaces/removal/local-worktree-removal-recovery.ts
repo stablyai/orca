@@ -65,6 +65,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
 > & {
   /** Runs once the folder is proven missing, before Git forgets the checkout. */
   stopPtys?: () => Promise<void>
+  assertCanRemoveRegistration?: () => void
 }
 
 function preservedBranchResult(
@@ -161,17 +162,20 @@ export async function removeStaleLocalWorktreeRegistration(
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
   await args.stopPtys?.()
+  args.assertCanRemoveRegistration?.()
 
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await removeMissingWorktreeRegistration(
-      args.repoPath,
-      args.canonicalWorktreePath,
-      args.localWorktreeGitOptions
-    )
+    await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath, {
+      ...args.localWorktreeGitOptions,
+      assertCanRemoveRegistration: args.assertCanRemoveRegistration
+    })
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
+    if (error instanceof CheckoutIdentityRefusal) {
+      throw error
+    }
     removalError = error
   }
 
