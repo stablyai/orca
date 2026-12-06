@@ -58,6 +58,7 @@ const SETTINGS_NAV_TARGETS = [
   'servers',
   'mobile',
   'mobile-emulator',
+  'hour-tracking',
   'repo'
 ] as const
 

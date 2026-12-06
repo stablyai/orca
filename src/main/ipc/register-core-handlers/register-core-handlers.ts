@@ -37,6 +37,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
+import { registerWakaTimeHandlers } from '../wakatime'
 import { registerPluginHandlers } from '../plugins/plugins'
 import { registerUIHandlers, setTrustedUIRendererWebContentsId } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
@@ -147,6 +148,7 @@ export async function registerCoreHandlers(
       registerPluginHandlers(store, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
+    registerWakaTimeHandlers(store)
     const orcaAccount = lifecycleOptions.orcaAccount
     if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')

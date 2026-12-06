@@ -112,6 +112,9 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ['usage.'],
     async () => (await import('./host-management/usage-analytics')).USAGE_ANALYTICS_METHODS
   ),
+  group(['wakatime.'], async () => (await import('./wakatime/wakatime')).WAKATIME_METHODS, {
+    streamingNames: ['wakatime.subscribeStatus']
+  }),
   group(
     ['pairedServerAsks.'],
     async () =>

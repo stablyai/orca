@@ -38,6 +38,7 @@ import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-
 import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
+  projectHostWakaTimeSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
@@ -148,6 +149,7 @@ export class RuntimeClientSettingsController {
       // Resolved, so a phone can tell a reported value from an older host's absence.
       nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
+      wakatime: projectHostWakaTimeSettings('wakatime' in settings ? settings.wakatime : undefined),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
@@ -191,6 +193,10 @@ export class RuntimeClientSettingsController {
     // Nesting moves the worktree roots the base-directory watcher follows.
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
+    }
+    if (updates.wakatime !== undefined) {
+      const { wakatimeService } = await import('../../../wakatime/wakatime-service')
+      wakatimeService.reconcileSettings(updates.wakatime)
     }
     if (
       // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.

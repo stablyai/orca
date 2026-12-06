@@ -72,6 +72,9 @@ export async function attachOrcadRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
+  const { wakatimeService } = await import('../../wakatime/wakatime-service')
+  wakatimeService.initialize(store)
+  registerCleanup(() => wakatimeService.dispose())
   return relay
 }
 

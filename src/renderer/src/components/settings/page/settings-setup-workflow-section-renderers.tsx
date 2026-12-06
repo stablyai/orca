@@ -17,7 +17,46 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
+import { HourTrackingSettingsPane } from '../hour-tracking/HourTrackingSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+
+export function renderHourTrackingSettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element | null {
+  const { model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model, t)
+  return model.showDesktopOnlySettings ? (
+    <SettingsSection
+      id="hour-tracking"
+      title={t('hourTracking.settings.title', 'Hour Tracking')}
+      description={
+        serverName === null
+          ? t(
+              'hourTracking.settings.description',
+              'Track coding, terminal, agent, review, and browsing hours across your workspaces.'
+            )
+          : t(
+              'hourTracking.settings.serverDescription',
+              'Configure time tracking directly on {{host}}. Workspaces on {{host}} route there automatically without duplicating with this computer.',
+              { host: serverName }
+            )
+      }
+      searchEntries={navigation.getSectionSearchEntries('hour-tracking')}
+    >
+      {!view.isSectionMounted('hour-tracking') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <HourTrackingSettingsPane
+          key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
+      )}
+    </SettingsSection>
+  ) : null
+}
 
 export function renderOrcaAccountSettingsSection(
   context: SettingsRenderContext,
