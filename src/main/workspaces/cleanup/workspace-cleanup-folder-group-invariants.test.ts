@@ -67,7 +67,7 @@ function makeWorkspace(
 ): WorkspaceCleanupWorkspace {
   const { clean = true, pinned = false, ...rest } = overrides
   const rawRepo = { id: 'repo-1', path: '/tmp/repo-1', displayName: 'repo' }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal repo fixture with the fields read by getEffectiveHooks and ref construction.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal repo fixture with the fields read by getEffectiveHooksAsync and ref construction.
   const repo = rawRepo as WorkspaceCleanupWorkspace['repo']
   return {
     ref: {
