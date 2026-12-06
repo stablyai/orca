@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
+import { isForwardedShell } from '../../hosts/wsl-caller-distro'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -81,13 +83,13 @@ export function defaultPluginShotPath(dir: string, pluginKey: string, panelId: s
 
 /** The PNG lands on the machine that runs the CLI, also with --environment. */
 export function resolveLocalShotPath(ctx: HandlerContext, value: string): string {
-  if (process.env.ORCA_CLI_CWD) {
+  if (isForwardedShell()) {
     throw new RuntimeClientError(
       'invalid_environment',
       'orca plugin shot writes the PNG on the machine that runs it, but this shell forwards orca to the Orca host. Run it on the machine that should keep the image.'
     )
   }
-  return isAbsolute(value) ? value : resolve(ctx.cwd, value)
+  return resolveCallerFilePath(value, ctx.cwd)
 }
 
 function parseWidth(ctx: HandlerContext): number | undefined {

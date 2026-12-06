@@ -7,3 +7,8 @@ export function getWslCallerDistro(cwd = process.env.ORCA_CLI_CWD ?? ''): string
   }
   return process.env.ORCA_CLI_WSL_DISTRO?.trim() || parseWslUncPath(cwd)?.distro || null
 }
+
+/** A bridged shell on another machine; a WSL shell's bridge sets ORCA_CLI_CWD too, but its files are here. */
+export function isForwardedShell(): boolean {
+  return Boolean(process.env.ORCA_CLI_CWD) && !getWslCallerDistro()
+}

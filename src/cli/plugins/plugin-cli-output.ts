@@ -1,5 +1,6 @@
-import { isAbsolute, resolve } from 'node:path'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import type { HandlerContext } from '../dispatch/dispatch'
+import { isForwardedShell } from '../hosts/wsl-caller-distro'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { writeStdoutLine } from '../output/stdout-line'
@@ -27,11 +28,11 @@ export function resolveLocalPluginPath(
   command: string
 ): string {
   rejectRemoteSelectionFlags(ctx.flags, `orca plugin ${command}; it works on local files`)
-  if (process.env.ORCA_CLI_CWD) {
+  if (isForwardedShell()) {
     throw new RuntimeClientError(
       'invalid_environment',
       `orca plugin ${command} works on the files of the machine that runs it, but this shell forwards orca to the Orca host. Write and check the plugin files on this machine directly, or run the command on the Orca host.`
     )
   }
-  return isAbsolute(value) ? value : resolve(ctx.cwd, value)
+  return resolveCallerFilePath(value, ctx.cwd)
 }
