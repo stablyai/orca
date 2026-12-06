@@ -83,9 +83,16 @@ export async function endedAgentGroupProvenGone(
   return withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)
 }
 
-/** The client's hello names exactly this daemon start: launch nonce, pid and start time. */
-function speaksForDaemonStart(client: DaemonClient, daemon: RelayedPlacement['daemon']): boolean {
-  const identity = client.getDaemonIdentity()
+/**
+ * The client's hello names exactly this daemon start: launch nonce, pid and start time. A client
+ * can lose its daemon or reach another start during any wait, so this is read again, with nothing
+ * awaited after, wherever an answer about that start is acted on.
+ */
+export function speaksForDaemonStart(
+  client: DaemonClient | null,
+  daemon: RelayedPlacement['daemon']
+): boolean {
+  const identity = client?.getDaemonIdentity()
   return (
     process.platform !== 'win32' &&
     identity?.launchNonce === daemon.instance &&
@@ -124,11 +131,12 @@ export async function chatListsNoOtherWriter(
   const others = listed.relays.filter(
     (info) => info.chatKey === chatKey && info.relayId !== relayId
   )
-  return (
-    others.length === 0 ||
-    ((await withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)) &&
-      others.every(relayCanWriteNoMore))
-  )
+  if (others.length === 0) {
+    return true
+  }
+  const owned = await withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)
+  // The journal scan can outlast the client's hold on this start, and still name the old one.
+  return owned && speaksForDaemonStart(client, daemon) && others.every(relayCanWriteNoMore)
 }
 
 /** A listed relay that ended, that no app holds, with no process under its pid or in its group. */

@@ -29,7 +29,11 @@ export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-laun
 import { providerRelayRoute, withRelaySpawnAdmission } from './provider-relay-route'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import type { ProviderRelayProvenEnd } from './provider-relay-ended-agent-proof'
-import { provenRestartAdmitted } from './provider-relay-placed-records'
+import {
+  markProvenRestart,
+  offProvenStart,
+  provenRestartAdmitted
+} from './provider-relay-placed-records'
 import {
   forgetProviderRelayRunPlacement,
   noteProviderRelayRunPlacement
@@ -260,6 +264,9 @@ async function launchRelayed(
         chatKey
       )
       if (relay.only === 'reattach') {
+        // The start that follows asks again on its own: the chat's record carries this ask's
+        // admission to it, whatever the daemon lists for the old run by then.
+        await markProvenRestart(chatKey, proof.ended)
         return null
       }
       const client = await current()
@@ -267,8 +274,10 @@ async function launchRelayed(
       await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
       const prepared = await prepareProviderRelaySpawn(launch, client, installed.appVersion, relay)
       // Admitted on proof, not on a daemon's word: only under the daemon start that gave the proof,
-      // asked again now that the rest is ready. Refused, nothing starts in the app either.
-      if (proof.ended && !(await provenRestartAdmitted(client, chatKey, proof.ended))) {
+      // asked again now that the rest is ready. Off that start nothing starts, in the app either:
+      // read with nothing awaited before the spawn is sent, and again before a launch is handed back.
+      const admitted = !proof.ended || (await provenRestartAdmitted(client, chatKey, proof.ended))
+      if (!admitted || offProvenStart(client, proof.ended)) {
         throw new KeptProviderRelayUnreachableError(chatKey)
       }
       if (!prepared) {
@@ -285,6 +294,9 @@ async function launchRelayed(
         relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
       )
       if (!('relayId' in spawned)) {
+        if (offProvenStart(client, proof.ended)) {
+          throw new KeptProviderRelayUnreachableError(chatKey)
+        }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)
       }
@@ -302,6 +314,9 @@ async function launchRelayed(
       } catch {
         // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
         await endUnattachedProviderRelaySpawn(relay, channel, spawned, spawnedBy)
+        if (offProvenStart(client, proof.ended)) {
+          throw new KeptProviderRelayUnreachableError(chatKey)
+        }
         return null
       }
       track(

@@ -1,5 +1,8 @@
 import { PassThrough } from 'node:stream'
-import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
+import {
+  DaemonConnectionLostError,
+  DaemonRequestTimeoutError
+} from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 
@@ -34,6 +37,7 @@ export function createHostDaemonClient(
   let startedAtMs = 1
   let daemonPid = process.pid
   let identityLost = false
+  let dropAtNextSpawn = false
   let loseSpawnReply: 'registered' | 'registers-later' | null = null
   let lostSpawn: (() => Promise<unknown>) | null = null
   let heldList: { chatKey: string; reached: () => void; until: Promise<void> } | null = null
@@ -66,6 +70,11 @@ export function createHostDaemonClient(
     onConnectionClosed: () => () => {},
     onDisconnected: () => () => {},
     request: async (type: string, payload?: Record<string, unknown>) => {
+      if (type === 'relaySpawn' && dropAtNextSpawn) {
+        dropAtNextSpawn = false
+        identityLost = true
+        throw new DaemonConnectionLostError('Not connected')
+      }
       calls.push(type)
       switch (type) {
         case 'relaySpawn': {
@@ -166,6 +175,10 @@ export function createHostDaemonClient(
     /** The client has no authenticated daemon behind it any more. */
     setIdentityLost: (lost: boolean) => {
       identityLost = lost
+    },
+    /** The connection is gone when the next spawn is due: that request is never sent. */
+    dropConnectionAtNextSpawn: () => {
+      dropAtNextSpawn = true
     },
     /** The start time the daemon reports for itself, as a run records it. */
     setStartedAtMs: (next: number) => {

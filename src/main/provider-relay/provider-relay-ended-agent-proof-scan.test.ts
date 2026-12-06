@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DaemonProcessInspection from '../daemon/endpoint/identity/daemon-process-inspection'
-import { providerRelayRunLiveness } from './app-provider-relays'
+import {
+  KeptProviderRelayUnreachableError,
+  launchRelayedProviderProcess,
+  providerRelayRunLiveness
+} from './app-provider-relays'
 import { openTestDaemonOwnershipJournal } from './daemon-ownership-journal.test-fixture'
 import {
   cleanupEndedUnprovenRuns,
   endedUnprovenRun,
   goneAgent
 } from './provider-relay-ended-unproven-run.test-fixture'
+import { spawnTestRelay } from './provider-relay-host.test-fixture'
 
 // The scan that binds a daemon start to its ownership journal reads the daemon's command line
 // first. Here that read is counted, and held while a test says so.
@@ -103,5 +108,95 @@ describeUnix("the scan of a daemon start's ownership journal", () => {
     laterBy(6_000)
     await expect(ask(run)).resolves.toBe('kept')
     expect(commandLine.reads).toBe(2)
+  })
+})
+
+type Run = Awaited<ReturnType<typeof endedUnprovenRun>>
+
+// A scan can outlast the client's hold on the daemon start it is about, and still find that
+// start's record: its answer is acted on only while the client speaks for that start.
+describeUnix('a start admitted on proof whose journal scan ends after its last listing', () => {
+  /**
+   * A chat whose record says a start was admitted on proof, after the app reopened: its daemon
+   * dropped the ended run and lists nothing for the chat, so no scan has run for that start.
+   */
+  async function reopenedMarkedRun(name: string): Promise<Run> {
+    await journal.publish()
+    const run = await endedUnprovenRun(name, goneAgent())
+    run.record.lastRunPlacement = { ...run.placement, restartByProof: true }
+    run.proveCloses()
+    await run.host.close(run.relayId, undefined)
+    expect(run.host.list(undefined, [run.chatKey]).relays).toEqual([])
+    return run
+  }
+
+  /**
+   * The chat's start. While its spawn is prepared, an agent of the chat's registers and ends with
+   * its close unproven, so the listing at dispatch needs the scan, which is held. `prepared: null`
+   * is a preparation that hands the launch back to the caller. Answers once the scan is reached.
+   */
+  async function startHeldAtScan(run: Run, prepared: 'spawn' | null) {
+    const held = Promise.withResolvers<void>()
+    commandLine.reads = 0
+    const launching = launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: run.dir },
+      {
+        chatKey: run.chatKey,
+        markers: { agent: 'claude-code', markers: [] },
+        only: 'spawn',
+        beforeSpawn: async (spec) => {
+          run.leaveNextCloseUnproven()
+          const sibling = await spawnTestRelay(run.host, run.dir, run.chatKey)
+          await run.host.close(sibling, undefined)
+          commandLine.held = held.promise
+          return prepared === null ? null : spec
+        }
+      }
+    )
+    const settled = launching.then(
+      (launched) => ({ launched, error: null }),
+      (error: unknown) => ({ launched: null, error })
+    )
+    // The ask about the old run needed no scan: the first one is the dispatch listing's.
+    await vi.waitFor(() => expect(commandLine.reads).toBe(1))
+    return { settled, release: () => held.resolve() }
+  }
+
+  const spawnsOn = (run: Run): number => run.calls.filter((call) => call === 'relaySpawn').length
+
+  it.each<[string, (run: Run) => void, 'spawn' | null]>([
+    ['is no longer verified', (run) => run.setIdentityLost(true), 'spawn'],
+    ['answers as another daemon start', (run) => run.setInstance('another-start'), 'spawn'],
+    ['answers as a later start of the daemon', (run) => run.setStartedAtMs(1), 'spawn'],
+    ['is no longer verified, the launch due back', (run) => run.setIdentityLost(true), null],
+    ['answers as another daemon start, the launch due back', (run) => run.setInstance('x'), null]
+  ])('starts nothing, in the app either, when its daemon %s', async (_name, change, prepared) => {
+    const run = await reopenedMarkedRun('late-scan')
+    run.calls.length = 0
+    const { settled, release } = await startHeldAtScan(run, prepared)
+
+    change(run)
+    release()
+
+    // The scan still found the old start's record: the client no longer speaks for that start.
+    expect(await settled).toMatchObject({ error: expect.any(KeptProviderRelayUnreachableError) })
+    expect(commandLine.reads).toBe(1)
+    expect(spawnsOn(run)).toBe(0)
+  })
+
+  it('starts, or hands the launch back, when its daemon is still that start', async () => {
+    const spawned = await reopenedMarkedRun('late-scan-same')
+    spawned.calls.length = 0
+    const relayed = await startHeldAtScan(spawned, 'spawn')
+    relayed.release()
+    const outcome = await relayed.settled
+    expect(outcome.error).toBeNull()
+    expect(spawnsOn(spawned)).toBe(1)
+    await outcome.launched!.managed.close()
+
+    const back = await reopenedMarkedRun('late-scan-back')
+    const handed = await startHeldAtScan(back, null)
+    handed.release()
+    expect(await handed.settled).toEqual({ launched: null, error: null })
   })
 })

@@ -4,8 +4,8 @@ import {
   type AgentChatPermissionChoice
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type {
-  ClaudeStreamJsonConnection,
+import {
+  type ClaudeStreamJsonConnection,
   openClaudeStreamJsonConnection
 } from '../../../../claude/claude-stream-json-connection'
 import { claudeChatConnectionOpener } from '../../../../claude/relay/claude-kept-agent-connection'
@@ -128,8 +128,14 @@ async function restartedChat(
 
   const connections: ClaudeStreamJsonConnection[] = []
   opened = connections
-  /** `onNext`: runs once, as the next start begins and before it asks about the old run. */
-  const attempts: { count: number; onNext?: () => void } = { count: 0 }
+  /**
+   * `onNext`: runs once, as the next start begins and before it asks about the old run.
+   * `betweenAsks`: runs once, after the opener asked for a kept agent and found none, and before
+   * the Agent SDK's spawn asks again on its own.
+   */
+  const attempts: { count: number; onNext?: () => void; betweenAsks?: () => Promise<void> } = {
+    count: 0
+  }
   const launched: Launched[] = []
   /** A launch in this app, outside the daemon. None of these chats may make one. */
   const direct = vi.fn<typeof openClaudeStreamJsonConnection>(async () => {
@@ -137,7 +143,12 @@ async function restartedChat(
   })
   const open = options.appBound
     ? claudeChatConnectionOpener(SESSION, direct, options.appBound)
-    : claudeChatConnectionOpener(SESSION)
+    : claudeChatConnectionOpener(SESSION, async (launch, handlers) => {
+        const between = attempts.betweenAsks
+        attempts.betweenAsks = undefined
+        await between?.()
+        return openClaudeStreamJsonConnection(launch, handlers)
+      })
   // A look-around run's limits, from the launch resolution's own source for them.
   const readOnly = options.readOnly
     ? await claudeBotSessionOptions(
@@ -415,8 +426,8 @@ itUnix.each(AGENT_CHAT_PERMISSION_MODES)(
   30_000
 )
 
-// Claude has no read-only pick for a start: read-only is plan mode, which each turn carries and
-// the agent is told before the turn's message.
+// Plan mode is a mode of a turn, not a pick for a start and not Orca's read-only policy (the
+// look-around case below): each turn carries it, and the agent is told before the turn's message.
 itUnix(
   'a recovered start whose first message is in plan mode tells the new agent so before the message',
   async () => {
@@ -644,6 +655,67 @@ itUnix(
       expect(placed).toMatchObject({ kind: 'relayed' })
       expect(placed).not.toMatchObject({ relayId: run.relayId })
       expect(placed).not.toHaveProperty('restartByProof')
+    } finally {
+      clock.mockRestore()
+    }
+  },
+  60_000
+)
+
+// Claude's start asks twice: its opener for a kept agent, then the Agent SDK's spawn on its own.
+// The daemon can drop the ended run between the two (the first ask retries its close), and the
+// second ask then has only that daemon's word. The admission the first ask made on proof is on
+// the chat's record by then, so the start is still held to what that daemon lists for the chat.
+itUnix(
+  'a Retry starts no second agent when the daemon dropped the ended run between the opener ask and the spawn ask',
+  async () => {
+    const { current, run, given, attempts, sendRefused, retryRefused, retryAccepted, spawns } =
+      await restartedChat()
+    run.calls.length = 0
+
+    let listedBetween: unknown
+    let markedBetween: unknown
+    attempts.betweenAsks = async () => {
+      markedBetween = current.store.getRecord(SESSION)?.lastRunPlacement
+      // A close proves the ended run's tree closed after all: its daemon lists it no more.
+      run.proveCloses()
+      await run.host.close(run.relayId, undefined)
+      listedBetween = run.host.list(undefined, [SESSION]).relays
+    }
+    run.loseNextSpawnReply(true)
+    await sendRefused('the message')
+    expect(listedBetween).toEqual([])
+    expect(spawns()).toBe(1)
+    await run.registerLostSpawn()
+    const late = run.host.list(undefined, [SESSION]).relays.find((info) => info.exit === null)!
+    expect(late.attached).toBe(false)
+
+    // The app's own hold for the unanswered spawn is over, and the app restarted.
+    const realNow = Date.now
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 3 * 60_000)
+    try {
+      await current.crashRestartHostFromDisk()
+      await retryRefused()
+      expect(spawns()).toBe(1)
+      expect(given().join('')).toBe('')
+      expect(current.store.getRecord(SESSION)?.lastRunPlacement).toMatchObject({
+        relayId: run.relayId,
+        restartByProof: true
+      })
+
+      // The late agent is retired: the Retry starts the chat's one new agent.
+      await run.host.close(late.relayId, undefined)
+      expect(run.host.list(undefined, [SESSION]).relays).toEqual([])
+      await retryAccepted()
+      expect(spawns()).toBe(2)
+      const [ended, untaken, started] = given()
+      expect(ended + untaken).toBe('')
+      expect(times(started, 'the message')).toBe(1)
+      expect(current.store.getRecord(SESSION)?.lastRunPlacement).not.toHaveProperty(
+        'restartByProof'
+      )
+      // The opener's ask had left the admission on the record before the spawn asked.
+      expect(markedBetween).toMatchObject({ relayId: run.relayId, restartByProof: true })
     } finally {
       clock.mockRestore()
     }

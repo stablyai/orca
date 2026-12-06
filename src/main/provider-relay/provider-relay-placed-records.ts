@@ -3,8 +3,10 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import {
   chatListsNoOtherWriter,
+  speaksForDaemonStart,
   type ProviderRelayProvenEnd
 } from './provider-relay-ended-agent-proof'
+import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { currentPlacement } from './provider-relay-run-liveness'
 
 type Records = {
@@ -54,30 +56,68 @@ export function endProviderRelayPooledRunPart(sessionId: string, workload: strin
 /** How long a start admitted on proof waits for its daemon's listing just before it spawns. */
 const DISPATCH_LISTING_WAIT_MS = 3_000
 
+function restartByProofMarked(sessionId: string, ended: ProviderRelayProvenEnd): boolean {
+  const placement = providerRelayPlacedRunOf(sessionId)?.placement
+  return placement?.relayId === ended.relayId && placement.restartByProof === true
+}
+
 /**
- * The last check of a start admitted on proof, made when everything but the spawn is ready. First
- * the chat's record says, with the run it was admitted beside, that such a start was made: a later
- * start, in a later app too, then still asks that daemon start what it lists for the chat. Then
- * the client the spawn goes to must still speak for the daemon start that gave the proof, and
- * that start must still list nothing else for the chat that can write. False when the record
- * doesn't carry the mark afterwards (no host, a failed write, another run committed since), with
- * no daemon, another start, or no answer: the start is not made, in the app either.
+ * The chat's record says, with the run a start was admitted beside on proof, that such a start
+ * was made: a later ask, in a later app too, then still asks that daemon start what it lists for
+ * the chat, even once that start reports the run over. False when the record doesn't carry the
+ * mark afterwards (no host, a failed write, another run committed since).
+ */
+async function restartByProofRecorded(
+  sessionId: string,
+  ended: ProviderRelayProvenEnd
+): Promise<boolean> {
+  if (!restartByProofMarked(sessionId, ended)) {
+    await Promise.resolve(records?.markRestartByProof?.(sessionId, ended.relayId)).catch(() => {})
+  }
+  return restartByProofMarked(sessionId, ended)
+}
+
+/**
+ * An ask a proof admitted (`ended`) that starts nothing itself, before the start that follows it:
+ * the record carries the admission to that start's own ask. Refused when the record can't.
+ */
+export async function markProvenRestart(
+  sessionId: string,
+  ended: ProviderRelayProvenEnd | null
+): Promise<void> {
+  if (ended && !(await restartByProofRecorded(sessionId, ended))) {
+    throw new KeptProviderRelayUnreachableError(sessionId)
+  }
+}
+
+/**
+ * The last check of a start admitted on proof, made when everything but the spawn is ready. The
+ * chat's record carries the mark (`restartByProofRecorded`), the client the spawn goes to still speaks
+ * for the daemon start that gave the proof, and that start still lists nothing else for the chat
+ * that can write. With no mark, no daemon, another start, or no answer, the start is not made, in
+ * the app either.
  */
 export async function provenRestartAdmitted(
   destination: DaemonClient | null,
   sessionId: string,
   ended: ProviderRelayProvenEnd
 ): Promise<boolean> {
-  const marked = (): boolean => {
-    const placement = providerRelayPlacedRunOf(sessionId)?.placement
-    return placement?.relayId === ended.relayId && placement.restartByProof === true
-  }
-  if (!marked()) {
-    await Promise.resolve(records?.markRestartByProof?.(sessionId, ended.relayId)).catch(() => {})
-  }
   return (
-    marked() &&
+    (await restartByProofRecorded(sessionId, ended)) &&
     destination !== null &&
-    chatListsNoOtherWriter(destination, sessionId, ended, DISPATCH_LISTING_WAIT_MS)
+    (await chatListsNoOtherWriter(destination, sessionId, ended, DISPATCH_LISTING_WAIT_MS)) &&
+    restartByProofMarked(sessionId, ended)
   )
+}
+
+/**
+ * A start admitted on proof (`ended`) whose client no longer speaks for the daemon start that
+ * gave the proof. Read with nothing awaited before the spawn is sent, and before a launch is
+ * handed back to the app: off that start, neither happens.
+ */
+export function offProvenStart(
+  client: DaemonClient | null,
+  ended: ProviderRelayProvenEnd | null
+): boolean {
+  return ended !== null && !speaksForDaemonStart(client, ended.daemon)
 }

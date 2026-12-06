@@ -168,6 +168,10 @@ export async function createTestHost(options: {
     /** From now on the daemon's closes prove the whole tree closed. */
     proveCloses: () => {
       queue.length = 0
+    },
+    /** The daemon's next close ends the agent without proving its tree closed. */
+    leaveNextCloseUnproven: () => {
+      queue.unshift({ root: 'exited', tree: 'unverifiable' })
     }
   }
 }

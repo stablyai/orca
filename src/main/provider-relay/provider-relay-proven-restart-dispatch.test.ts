@@ -129,6 +129,13 @@ describeUnix('a start admitted on proof', () => {
     )
   })
 
+  it('starts nothing in the app when the connection is gone as the spawn is due', async () => {
+    const run = await provenRun('unsent')
+    // A request that was never sent started nothing: without the proof the caller launches itself.
+    run.dropConnectionAtNextSpawn()
+    await refused(run)
+  })
+
   it('may start in the app when the same daemon start only cannot relay it', async () => {
     const run = await provenRun('folder')
     // Still that start, still nothing else listed for the chat: the caller's own launch is due.
@@ -207,6 +214,41 @@ describeUnix('a start admitted on proof', () => {
     ).resolves.toBe('kept')
     await refused(run)
     expect(current.calls).toEqual([])
+    expect(run.record.lastRunPlacement).not.toHaveProperty('restartByProof')
+  })
+})
+
+// Claude's opener asks first for a kept agent only, and its SDK's spawn asks again on its own.
+describeUnix('an ask admitted on proof that starts nothing itself', () => {
+  it('marks the chat record before it returns, so the start that follows is held to it', async () => {
+    const run = await provenRun('opener')
+    await expect(run.launch('reattach')).resolves.toBeNull()
+    expect(run.record.lastRunPlacement).toMatchObject({
+      relayId: run.relayId,
+      restartByProof: true
+    })
+
+    // Before the spawn asks, its daemon drops the ended run and registers another agent of the
+    // chat's: that daemon's word for the old run alone no longer starts one beside it.
+    await daemonDropsEndedRun(run)
+    const other = await spawnTestRelay(run.host, run.dir, run.chatKey)
+    run.calls.length = 0
+    await refused(run)
+
+    await run.host.close(other, undefined)
+    await started(run)
+  })
+
+  it('is refused when the chat record cannot take the mark', async () => {
+    const run = await provenRun('opener-unmarked')
+    installProviderRelayRecords(null)
+    await expect(run.launch('reattach')).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  })
+
+  it('leaves no mark where the daemon itself reports the run over', async () => {
+    const run = await provenRun('opener-ordinary')
+    await daemonDropsEndedRun(run)
+    await expect(run.launch('reattach')).resolves.toBeNull()
     expect(run.record.lastRunPlacement).not.toHaveProperty('restartByProof')
   })
 })
