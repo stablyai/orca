@@ -135,10 +135,10 @@ it('keeps a paused person’s Continue as a card, with at most one automatic try
   // The person's card is a returned card, so the cut reads again: the sweep tries once, is paused,
   // and that host continue (no card) ends the cut.
   await rig!.host.usageLimitContinue.tick()
-  await eventually(async () => expect(await (await chat.reads()).pendingSubmissions()).toEqual([]))
+  // Counted once the cut has ended, so the sweep's one try (it may start late) is in it.
+  await ended(chat.reads)
   const tries = rig!.dispatch.mock.calls.length
   expect(tries).toBeLessThanOrEqual(2)
-  await ended(chat.reads)
   await allPaused(chat.reads)
   await rig!.crashRestartHostFromDisk()
   await ended(chat.reads)
