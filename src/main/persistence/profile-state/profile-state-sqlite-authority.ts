@@ -47,7 +47,8 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   constructor(
     private readonly databasePath: string,
-    private readonly profileId: string
+    private readonly profileId: string,
+    private readonly options: { verifyBootstrapReadIntegrity?: boolean } = {}
   ) {}
 
   retireForWorker(): ProfileStateWriterInitialization {
@@ -86,7 +87,9 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     rawJson: string
   ): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> | undefined {
     this.assertActive()
-    const opened = openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    const opened = openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, {
+      verifyIntegrity: this.options.verifyBootstrapReadIntegrity
+    })
     try {
       const snapshot = readAcceptedProfileStateParsedSnapshot(opened.db, rawJson)
       if (snapshot === undefined) {
@@ -104,7 +107,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       return this.createInitialState(0, undefined)
     }
     const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+      this.writableDatabase ??
+      openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, {
+        verifyIntegrity: this.options.verifyBootstrapReadIntegrity
+      })
     try {
       const snapshot = readProfileStateParsedSnapshot(opened.db)
       return this.createInitialState(
