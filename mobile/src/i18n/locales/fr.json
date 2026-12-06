@@ -2620,7 +2620,10 @@
       "updatedJustNow": "Mis à jour à l'instant",
       "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
-      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
+      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur",
+      "widgetAutomaticDesktop": "Mis à jour le plus récemment",
+      "widgetNoAgent": "Aucun",
+      "widgetResetsIn": "Réinitialisation dans {{duration}}"
     },
     "activeAgents": {
       "heading": "Actifs",

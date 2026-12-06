@@ -2540,7 +2540,10 @@
       "updatedJustNow": "刚刚更新",
       "pairComputer": "请先配对一台电脑，才能查看智能体账户使用情况",
       "addAccountsOnComputer": "请在电脑上 Orca 的“设置 → 账户”中添加账户",
-      "openComputerAccountsHint": "打开此电脑的账户"
+      "openComputerAccountsHint": "打开此电脑的账户",
+      "widgetAutomaticDesktop": "最近更新的",
+      "widgetNoAgent": "无",
+      "widgetResetsIn": "{{duration}}后重置"
     },
     "activeAgents": {
       "heading": "活跃",

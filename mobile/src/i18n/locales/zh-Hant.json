@@ -2552,7 +2552,10 @@
       "updatedJustNow": "剛剛更新",
       "pairComputer": "請先配對電腦，才能查看代理程式帳戶用量。",
       "addAccountsOnComputer": "請至桌面版的「設定」→「帳戶」新增帳戶。",
-      "openComputerAccountsHint": "開啟這台電腦的帳戶"
+      "openComputerAccountsHint": "開啟這台電腦的帳戶",
+      "widgetAutomaticDesktop": "最近更新的",
+      "widgetNoAgent": "無",
+      "widgetResetsIn": "{{duration}}後重設"
     },
     "activeAgents": {
       "heading": "進行中",
