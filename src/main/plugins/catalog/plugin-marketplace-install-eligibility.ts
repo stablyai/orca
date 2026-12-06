@@ -1,5 +1,8 @@
 import { isSamePluginSource } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { isSameCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import {
+  installedCatalogSource,
+  isSameCatalogSource
+} from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { join } from 'node:path'
 import { pluginCatalogReleaseError } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
@@ -10,7 +13,6 @@ import { pluginTreeHashMatches } from '../artifacts/plugin-content-integrity'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import { readInstalledCatalogOffer } from '../installation/plugin-install-provenance'
-import { marketplaceSourceId } from './plugin-marketplace-store'
 import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
@@ -108,7 +110,7 @@ export function withMarketplaceInstallEligibility<T>(
 
 /** Approval grants the installed bytes a configured catalog still lists, not its historical revision. */
 export function withInstalledMarketplaceEligibility(
-  marketplace: CatalogSnapshotReader,
+  marketplace: CatalogSnapshotReader & Pick<PluginMarketplaceService, 'listSources'>,
   userDataPath: string,
   pluginKey: string,
   write: (installed: PluginLockEntry) => void
@@ -122,13 +124,15 @@ export function withInstalledMarketplaceEligibility(
       return write(entry)
     }
     const installedSource = entry.source
-    const sourceId = marketplaceSourceId({
-      kind: 'git',
-      url: installedSource.marketplace.url,
-      ref: installedSource.marketplace.ref
-    })
-    return marketplace.withSourceSnapshot(sourceId, async () => {
-      const listing = await marketplace.findPlugin(sourceId, pluginKey)
+    const source = installedCatalogSource(
+      installedSource.marketplace,
+      await marketplace.listSources()
+    )
+    if (!source) {
+      throw new MarketplaceReviewRequiredError()
+    }
+    return marketplace.withSourceSnapshot(source.id, async () => {
+      const listing = await marketplace.findPlugin(source.id, pluginKey)
       const releases = listing?.releases ?? (listing?.release ? [listing.release] : null)
       let listed =
         listing &&
