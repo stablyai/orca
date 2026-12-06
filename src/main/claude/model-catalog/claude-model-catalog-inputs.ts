@@ -1,4 +1,8 @@
 import { join } from 'node:path'
+import {
+  endpointCatalogInputStamp,
+  type ClaudeCatalogEndpointProfile
+} from './claude-model-catalog-endpoint-profile'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
@@ -8,6 +12,8 @@ export async function claudeModelCatalogInputStamp(
   > & {
     configDir: string
     settings: string | null | undefined
+    /** The endpoint profile the listing runs on: another profile or model list is another listing. */
+    endpoint?: ClaudeCatalogEndpointProfile
   }
 ): Promise<string | undefined> {
   const settings = input.settings === undefined ? [] : [input.settings]
@@ -28,8 +34,9 @@ export async function claudeModelCatalogInputStamp(
   ) {
     return undefined
   }
-  return agentModelCatalogInputStamp({
-    ...input,
+  const { endpoint, ...stampInput } = input
+  const stamp = await agentModelCatalogInputStamp({
+    ...stampInput,
     configFiles: [
       join(input.configDir, 'settings.json'),
       // Gateway model discovery lists from this cache, which Claude Code rewrites on its own.
@@ -37,4 +44,5 @@ export async function claudeModelCatalogInputStamp(
     ],
     credentialFiles: [join(input.configDir, '.credentials.json')]
   })
+  return endpointCatalogInputStamp(stamp, endpoint)
 }

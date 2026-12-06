@@ -28,6 +28,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  account list              List managed agent accounts on this Orca host',
   '  account select            Select the account new agent launches use',
   '  account rm                Remove a managed agent account and its private data',
+  '  account profile add|list|rm  Manage endpoint profiles (API base URL and key)',
   '',
   'Skills:',
   '  skills installed          List installed skill selectors',

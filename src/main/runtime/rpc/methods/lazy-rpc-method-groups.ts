@@ -93,13 +93,23 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   group(
     ['accounts.'],
     async () => {
-      const [{ ACCOUNT_METHODS }, { ANTIGRAVITY_ACCOUNT_METHODS }, { USAGE_CREDENTIAL_METHODS }] =
-        await Promise.all([
-          import('./accounts/accounts'),
-          import('./accounts/antigravity-accounts'),
-          import('./accounts/usage-credentials')
-        ])
-      return [...ACCOUNT_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS, ...USAGE_CREDENTIAL_METHODS]
+      const [
+        { ACCOUNT_METHODS },
+        { ANTIGRAVITY_ACCOUNT_METHODS },
+        { USAGE_CREDENTIAL_METHODS },
+        { ENDPOINT_PROFILE_METHODS }
+      ] = await Promise.all([
+        import('./accounts/accounts'),
+        import('./accounts/antigravity-accounts'),
+        import('./accounts/usage-credentials'),
+        import('./accounts/endpoint-profiles')
+      ])
+      return [
+        ...ACCOUNT_METHODS,
+        ...ANTIGRAVITY_ACCOUNT_METHODS,
+        ...USAGE_CREDENTIAL_METHODS,
+        ...ENDPOINT_PROFILE_METHODS
+      ]
     },
     { streamingNames: ACCOUNT_STREAMING_METHOD_NAMES }
   ),

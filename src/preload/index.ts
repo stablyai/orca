@@ -92,6 +92,7 @@ import { opencodeGoCredentialsApi } from './api/agent-accounts/opencode-go-crede
 import { minimaxCredentialsApi } from './api/agent-accounts/minimax-credentials-bridge'
 import { zcodePlanCredentialsApi } from './api/agent-accounts/zcode-plan-credentials-bridge'
 import { deepseekCredentialsApi } from './api/agent-accounts/deepseek-credentials-bridge'
+import { endpointProfilesApi } from './api/agent-accounts/endpoint-profiles-bridge'
 import { grokAccountsApi } from './api/agent-accounts/grok-accounts-bridge'
 import { cursorAccountsApi } from './api/agent-accounts/cursor-accounts-bridge'
 import { copilotAccountsApi } from './api/agent-accounts/copilot-accounts-bridge'
@@ -211,6 +212,7 @@ const api = {
   minimaxCredentials: minimaxCredentialsApi,
   zcodePlanCredentials: zcodePlanCredentialsApi,
   deepseekCredentials: deepseekCredentialsApi,
+  endpointProfiles: endpointProfilesApi,
   grokAccounts: grokAccountsApi,
   cursorAccounts: cursorAccountsApi,
   copilotAccounts: copilotAccountsApi,
