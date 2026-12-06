@@ -9184,7 +9184,8 @@
           "c5a273a809": "Depuis {{value0}}",
           "80bffd32bf": "Importer des cookies",
           "bd7d68f138": "Depuis un fichier…",
-          "removeProfile": "Supprimer le profil"
+          "removeProfile": "Supprimer le profil",
+          "removeFailed": "Impossible de supprimer le profil « {{value0}} »."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Si l'import de cookies ne convient pas, Computer Use peut contrôler des apps locales et, le cas échéant, réutiliser des sessions de navigateur déjà connectées. Installez la skill Orca Computer Use ; macOS exige aussi des autorisations de confidentialité.",
