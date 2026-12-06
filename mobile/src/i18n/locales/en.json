@@ -1922,6 +1922,14 @@
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
         "planSwitch": "Switch to Plan mode"
+      },
+      "quickPrompts": {
+        "savePrompt": "Save prompt",
+        "openQuickCommands": "Open Quick Commands",
+        "preview": "Preview {{label}}",
+        "insert": "Insert {{label}}",
+        "insertAction": "Insert",
+        "editAction": "Edit"
       }
     },
     "hostOfflineBanner": {

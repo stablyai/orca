@@ -4,9 +4,9 @@ import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesRepo as quickCommandMatchesRepo } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
+import { quickCommandsForRepo } from './quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'
 import {
@@ -109,12 +109,8 @@ export function QuickCommandsSheet({
   }, [visible, client, repoId, opening])
 
   const scoped = useMemo(() => {
-    const matching = commands.filter((command) => quickCommandMatchesRepo(command, repoId))
-    return {
-      count: matching.length,
-      repo: matching.filter((command) => command.scope?.type === 'repo'),
-      global: matching.filter((command) => command.scope?.type !== 'repo')
-    }
+    const { repo, global } = quickCommandsForRepo(commands, repoId)
+    return { count: repo.length + global.length, repo, global }
   }, [commands, repoId])
   // Desktop's ranked search, run per section like its tab-bar menu.
   const repoCommands = useMemo(

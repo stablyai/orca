@@ -2,8 +2,10 @@ import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
   flattenTerminalQuickCommand,
+  getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
-  supportsTerminalAgentQuickCommand
+  supportsTerminalAgentQuickCommand,
+  terminalQuickCommandMatchesRepo
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -14,6 +16,17 @@ const MAX_QUICK_COMMAND_DISPLAY_PREVIEW_LENGTH = 240
 
 export function supportsMobileQuickCommands(capabilities: readonly string[] | undefined): boolean {
   return capabilities?.includes(TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY) === true
+}
+
+export function quickCommandsForRepo<T extends TerminalQuickCommand>(
+  commands: readonly T[],
+  repoId: string | null
+): { repo: T[]; global: T[] } {
+  const matching = commands.filter((command) => terminalQuickCommandMatchesRepo(command, repoId))
+  return {
+    repo: matching.filter((command) => getTerminalQuickCommandScope(command).type === 'repo'),
+    global: matching.filter((command) => getTerminalQuickCommandScope(command).type !== 'repo')
+  }
 }
 
 export type MobileQuickCommandLaunch = {

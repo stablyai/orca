@@ -1,6 +1,5 @@
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
 import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
@@ -31,7 +30,6 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   const t = useMobileTranslation()
   const {
     worktreeId,
-    isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
     client,
     worktreeName,
@@ -98,11 +96,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setQuickCommandsSheet(null)}
         client={client}
         hostId={hostId}
-        repoId={
-          isFolderWorkspaceRoute || isFloatingWorkspaceRoute
-            ? null
-            : getRepoIdFromWorktreeId(worktreeId) || null
-        }
+        repoId={controller.quickCommandsRepoId}
         repoName={worktreeName || null}
         agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}

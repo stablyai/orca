@@ -13,6 +13,7 @@ import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
+import { MobileSessionQuickPrompts } from './MobileSessionQuickPrompts'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
@@ -369,6 +370,7 @@ export function MobileSessionActiveContent(props: {
                     onOpenAccounts={chatAccounts.openAccounts}
                     accountSignIn={chatAccounts.accountSignIn}
                     onToast={controller.showToast}
+                    quickPrompts={<MobileSessionQuickPrompts controller={controller} />}
                   />
                 </MobileSessionBotIdentity>
               </MobileBotCardHostProvider>

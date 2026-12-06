@@ -1974,6 +1974,14 @@
         "permissionAgentSettings": "Configurações do {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}"
       },
+      "quickPrompts": {
+        "savePrompt": "Salvar prompt",
+        "openQuickCommands": "Abrir Comandos Rápidos",
+        "preview": "Ver {{label}}",
+        "insert": "Inserir {{label}}",
+        "insertAction": "Inserir",
+        "editAction": "Editar"
+      },
       "turnDiff": {
         "partial": "Diff parcial",
         "changed_one": "{{count}} arquivo alterado",
