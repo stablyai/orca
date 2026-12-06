@@ -3,8 +3,6 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { returnMessageToComposer } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
 import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
-import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -41,7 +39,7 @@ export type PendingCreationQueuedChatDelivery = {
     tabId: string | null,
     firstMessage: Promise<{ delivered: boolean }> | undefined
   ) => void
-  /** Sends them in order behind the first message; what the chat does not take goes to its composer. */
+  /** Sends them in order right after the first message, into its turn; what the chat does not take goes to its composer. */
   deliver: (args: {
     sessionId: string
     target: RuntimeClientTarget
@@ -157,14 +155,9 @@ export function capturePendingCreationQueuedChatMessages(
           handBack(inputs)
           return
         }
-        // Older hosts reject the queue request; there each message goes as a plain follow-up.
-        const queues = await structuredAgentSessionHostSupports(
-          target,
-          AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
-        ).catch(() => false)
         for (const [index, input] of inputs.entries()) {
           // A send that throws (too many skills) must not strand the messages behind it.
-          const sent = await sendWhenSlotFree(input, { sessionId, target, queues, isLive }).catch(
+          const sent = await sendWhenSlotFree(input, { sessionId, target, isLive }).catch(
             (error: unknown) => {
               console.error('worktree create: a queued message could not be sent', error)
               return null
@@ -199,7 +192,7 @@ export function capturePendingCreationQueuedChatMessages(
 /** The chat has one send slot; wait out whatever holds it rather than dropping the message. */
 async function sendWhenSlotFree(
   input: QueuedInput,
-  chat: { sessionId: string; target: RuntimeClientTarget; queues: boolean; isLive: () => boolean }
+  chat: { sessionId: string; target: RuntimeClientTarget; isLive: () => boolean }
 ): Promise<ReturnType<typeof sendStructuredAgentSessionMessage> | 'closed'> {
   const runtimeEnvironmentId = chat.target.kind === 'environment' ? chat.target.environmentId : null
   const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
@@ -213,7 +206,8 @@ async function sendWhenSlotFree(
       text: input.text,
       attachments: input.attachments,
       ...(input.skills?.length ? { skills: input.skills } : {}),
-      ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
+      // Written before the agent started, so it belongs to the opening turn: a plain send joins
+      // that turn now, where a queue request would hold it as a card until the turn ends.
       // Files dropped before the chat existed upload to its host first.
       ...(runtimeEnvironmentId
         ? {
