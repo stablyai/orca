@@ -1,4 +1,4 @@
-// Incident (perf/orchestration-db-off-main): a main-process profile showed the batched worker reads behind
+// Incident (#58290): a main-process profile showed the batched worker reads behind
 // session-worker lists and bot linked workers (`SELECT id, run_id, parent_id ... FROM tasks`, the
 // worker_dispatches batch, the listing join and observation facts) running synchronously on the
 // runtime's thread. This contract keeps them on the orchestration reader: for a file-backed database
