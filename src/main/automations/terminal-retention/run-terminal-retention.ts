@@ -21,8 +21,8 @@ export type RunTerminalRetentionDeps = {
   /** Close only this run's pane and PTY; preserve user-created splits. */
   closeRunTerminal: (run: AutomationRun) => Promise<boolean>
   runOwnsWorkspace: (run: AutomationRun) => boolean
-  /** Preserve the resumable tab; return false if another terminal is live or sleep fails. */
-  sleepRunWorkspace: (run: AutomationRun) => Promise<boolean>
+  /** Preserve the resumable tab; 'shared' when another live terminal refuses the sleep, 'failed' to retry. */
+  sleepRunWorkspace: (run: AutomationRun) => Promise<'slept' | 'shared' | 'failed'>
   /** Clear terminal references while preserving status, error and output; keepPane clears only the PTY. */
   forgetRunTerminal: (run: AutomationRun, keepPane?: boolean) => Promise<void>
   /** Serialize retention with dispatch to protect reused panes. */
@@ -103,11 +103,16 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
         }
         // Closing a completed run's own workspace would lose its resumable session.
         if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
-          if (await deps.sleepRunWorkspace(run)) {
+          const sleep = await deps.sleepRunWorkspace(run)
+          if (sleep === 'slept') {
             firstSeenAt.delete(run.id)
             releasedCount += 1
           }
-          continue
+          // Why: another live terminal (setup, default tab, a user's) refuses the sleep on every
+          // tick, so close only the run's pane as in a shared workspace instead of keeping it forever.
+          if (sleep !== 'shared') {
+            continue
+          }
         }
         if (await deps.closeRunTerminal(run)) {
           releasedCount += 1
