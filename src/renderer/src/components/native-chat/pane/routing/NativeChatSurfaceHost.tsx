@@ -19,6 +19,11 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import {
+  focusChatOwningGroup,
+  readGridViewPeers,
+  sameGridViewPeers
+} from './native-chat-surface-grid-view'
+import {
   assignNativeChatSurfaceSlots,
   EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE,
   type NativeChatSurfaceSlotState,
@@ -123,6 +128,7 @@ function resolveShownEntries(
       owner,
       isActive: options.isActive,
       isFocusedGroup: options.isActive && group.id === activeGroupId,
+      isFocusedSplit: options.isActive && group.id === activeGroupId,
       preparingHandoff: options.preparingHandoff,
       hasSplitGroups,
       handoffId: options.handoffId
@@ -139,8 +145,9 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = useAppStore((state) => state.focusGroup)
   const focusOwningGroup = useCallback(
-    (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
-    [focusGroup, worktreeId]
+    (targetGroupId: string) =>
+      focusChatOwningGroup(focusGroup, worktreeId, targetGroupId, isActive),
+    [focusGroup, isActive, worktreeId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff
@@ -161,7 +168,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       worktreeId={worktreeId}
       groupId={groupId}
       isVisible={isActive}
-      unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
+      unfocusedSplitGroup={entry.hasSplitGroups && !entry.isFocusedSplit}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
       onShown={takeChatPaneFlash}
@@ -204,6 +211,7 @@ function sameEntry(a: ShownNativeChatSurfaceEntry, b: ShownNativeChatSurfaceEntr
     a.owner === b.owner &&
     a.isActive === b.isActive &&
     a.isFocusedGroup === b.isFocusedGroup &&
+    a.isFocusedSplit === b.isFocusedSplit &&
     a.preparingHandoff === b.preparingHandoff &&
     a.hasSplitGroups === b.hasSplitGroups &&
     a.handoffId === b.handoffId
@@ -227,9 +235,11 @@ const EMPTY_ENTRIES: readonly ShownNativeChatSurfaceEntry[] = []
 export function createNativeChatSurfaceEntriesSelector(): (
   state: ReturnType<typeof useAppStore.getState>,
   activeWorktreeId: string | null,
-  isTerminalViewActive: boolean
+  isTerminalViewActive: boolean,
+  gridViewPeerIds?: readonly string[]
 ) => readonly ShownNativeChatSurfaceEntry[] {
   let cached: {
+    gridViewPeers: ReturnType<typeof readGridViewPeers>
     activeWorktreeId: string | null
     activeTabs: readonly Tab[]
     activeGroups: readonly TabGroup[]
@@ -246,7 +256,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
     entries: readonly ShownNativeChatSurfaceEntry[]
   } | null = null
 
-  return (state, activeWorktreeId, isTerminalViewActive) => {
+  return (state, activeWorktreeId, isTerminalViewActive, gridViewPeerIds) => {
     if (!isTerminalViewActive) {
       cached = null
       return EMPTY_ENTRIES
@@ -265,6 +275,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
     const handoffWorktreeId =
       pending?.chatInputHandedOff && pending.worktreeId ? pending.worktreeId : null
     const hasDistinctHandoff = Boolean(handoffWorktreeId && handoffWorktreeId !== activeWorktreeId)
+    const peers = readGridViewPeers(state, gridViewPeerIds, [activeWorktreeId, handoffWorktreeId])
     const handoffTabs = hasDistinctHandoff
       ? (state.unifiedTabsByWorktree[handoffWorktreeId!] ?? EMPTY_UNIFIED_TABS)
       : EMPTY_UNIFIED_TABS
@@ -286,6 +297,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
       cached.handoffTabs === handoffTabs &&
       cached.handoffGroups === handoffGroups &&
       cached.handoffActiveGroupId === handoffActiveGroupId &&
+      sameGridViewPeers(cached.gridViewPeers, peers) &&
       (!cached.needsOwnerInputs ||
         (cached.ownerInputs !== null &&
           sameStructuredAgentSessionOwnerInputs(cached.ownerInputs, state)))
@@ -334,10 +346,24 @@ export function createNativeChatSurfaceEntriesSelector(): (
       needsOwnerInputs ||= resolved.needsOwnerInputs
       handoffTabIndexes = resolved.tabIndexes
     }
+    for (const peer of peers) {
+      const resolved = resolveShownEntries(
+        state,
+        peer.worktreeId,
+        peer.tabs,
+        peer.groups,
+        peer.activeGroupId,
+        { isActive: true, preparingHandoff: false, handoffId: null }
+      )
+      // Why: a grid view cell beside the focused one shows its chats, but only the focused cell takes the keyboard.
+      nextEntries.push(...resolved.entries.map((entry) => ({ ...entry, isFocusedGroup: false })))
+      needsOwnerInputs ||= resolved.needsOwnerInputs
+    }
 
     const entries =
       cached && sameEntries(cached.entries, nextEntries) ? cached.entries : nextEntries
     cached = {
+      gridViewPeers: peers,
       activeWorktreeId,
       activeTabs,
       activeGroups,
@@ -364,14 +390,17 @@ export function createNativeChatSurfaceEntriesSelector(): (
  */
 export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId,
-  isTerminalViewActive
+  isTerminalViewActive,
+  gridViewPeerIds
 }: {
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
+  /** Grid view members on screen beside the active workspace; their chats show but never take the keyboard. */
+  gridViewPeerIds?: readonly string[]
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
   const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
+    selectEntries(state, activeWorktreeId, isTerminalViewActive, gridViewPeerIds)
   )
 
   const [heldSlots, setHeldSlots] = useState<{
