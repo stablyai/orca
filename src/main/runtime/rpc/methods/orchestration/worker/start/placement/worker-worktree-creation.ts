@@ -17,11 +17,13 @@ import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topolo
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
+import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
+  /** `id:<repoId>` once resolved, so a later rename cannot point creation at another repo. */
   repoSelector: string
-  /** Absent when the selector does not resolve here; creation then fails as before, unchecked by name. */
+  /** Absent when the selector does not resolve here and the start is unnamed; creation then fails as before. */
   repoId?: string
   parentWorktreeId?: string
   /** Set instead of `parentWorktreeId` when the caller is a folder workspace (a bot's home, say). */
@@ -39,37 +41,41 @@ type CreationTargetArgs = {
   callerWorktreeId: string
   crossStoreParent?: CrossStoreParentRef
   botOwner?: WorkspaceBotOwner
+  name?: string
+  allowDuplicate?: boolean
 }
 
 export async function resolveWorkerWorktreeCreationTarget(
   args: CreationTargetArgs
 ): Promise<WorkerWorktreeCreationTarget> {
   const target = await resolveCreationRepo(args)
-  const repoId = await args.runtime
-    .showRepo(target.repoSelector)
-    .then((repo) => repo.id)
-    .catch(() => undefined)
-  return repoId ? { ...target, repoId } : target
+  const lookup = () => args.runtime.showRepo(target.repoSelector).then((repo) => repo.id)
+  // A named start checks its name per repo, so it refuses here when the repo does not resolve.
+  const repoId =
+    args.name && !args.allowDuplicate
+      ? await refuseUnmatchedWorkerSelector({ flag: '--repo', value: target.repoSelector }, lookup)
+      : await lookup().catch(() => undefined)
+  return repoId ? { ...target, repoSelector: `id:${repoId}`, repoId } : target
 }
 
 async function resolveCreationRepo(
   args: CreationTargetArgs
 ): Promise<WorkerWorktreeCreationTarget> {
-  const { requestedWorktree, repo } = args
+  const { requestedWorktree, repo, crossStoreParent } = args
   const botOwner = args.botOwner ? { botOwner: { ...args.botOwner, how: 'created' as const } } : {}
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
     return { repoSelector: repo, ...botOwner }
   }
   // Its parent is on another machine, so the destination repo here is explicit.
-  if (requestedWorktree === 'new-child' && args.crossStoreParent) {
+  if (requestedWorktree === 'new-child' && crossStoreParent) {
     if (!repo) {
       throw new OrchestrationError(
         'invalid_argument',
         '--worktree new-child on a paired server needs --repo <selector> naming the repo there.'
       )
     }
-    return { repoSelector: repo, crossStoreParent: args.crossStoreParent, ...botOwner }
+    return { repoSelector: repo, crossStoreParent, ...botOwner }
   }
   const caller = parseWorkspaceKey(args.callerWorktreeId)
   if (caller?.type === 'folder') {
