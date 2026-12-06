@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import { nativeChatToolLineLabel } from './native-chat-tool-line-label'
+import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
+import { createToolInputDisplay } from './native-chat-tool-summary'
+import { nativeChatToolRunClauses } from './native-chat-tool-run-sentence'
+
+function row(name: string, input: unknown, state: 'running' | 'completed' = 'completed') {
+  return nativeChatToolLineLabel({ type: 'tool-call', name, input, state })
+}
+
+const steps = [
+  { status: 'done', title: 'build' },
+  { status: 'in_progress', title: 'flash the device' },
+  { status: 'pending', title: 'capture the settled shot' }
+]
+
+describe('Antigravity task rows', () => {
+  it('names the task and its state instead of the arguments', () => {
+    expect(row('manage_task', { Action: 'status', TaskId: 'a1/task-2824' })).toMatchObject({
+      verb: 'task',
+      target: 'task-2824'
+    })
+    expect(row('manage_task', { Action: 'list' })).toMatchObject({ verb: 'task', target: 'list' })
+    expect(
+      row('schedule', { DurationSeconds: 3, Prompt: 'capture the settled shot' })
+    ).toMatchObject({ verb: 'scheduled', target: 'capture the settled shot' })
+  })
+
+  it('names the in-progress step of a plan update', () => {
+    expect(row('update_steps', { steps })).toMatchObject({
+      verb: 'updatedPlan',
+      target: 'flash the device'
+    })
+    // Antigravity's transcript sends the list as JSON text.
+    expect(row('update_steps', { steps: JSON.stringify(steps) }).target).toBe('flash the device')
+  })
+
+  it('falls back to the first unfinished step, then to no step', () => {
+    const waiting = steps.map((step) =>
+      step.status === 'done' ? step : { ...step, status: 'pending' }
+    )
+    expect(row('update_steps', { steps: waiting }).target).toBe('flash the device')
+    const finished = steps.map((step) => ({ ...step, status: 'done' }))
+    expect(row('update_steps', { steps: finished }).target).toBe(
+      createToolInputDisplay({ steps: finished }).label
+    )
+  })
+
+  it('skips an untitled current step for the next titled one', () => {
+    const untitled = [
+      { status: 'done', title: 'a' },
+      { status: 'pending' },
+      { status: 'pending', title: 'c' }
+    ]
+    expect(row('update_steps', { steps: untitled }).target).toBe('c')
+  })
+
+  it('shows a prompt as written, not as an unwrapped shell command', () => {
+    expect(row('schedule', { Prompt: 'bash -lc "echo hi"' }).target).toBe('bash -lc "echo hi"')
+  })
+
+  it('clips a long target and title', () => {
+    const label = row('schedule', { Prompt: 'capture '.repeat(100) })
+    expect(label.target.length).toBeLessThanOrEqual(MAX_TOOL_PREVIEW_LENGTH)
+    expect(label.target.endsWith('…')).toBe(true)
+    expect(label.title).toBe(label.target)
+  })
+
+  it('reads a running plan or task as still in progress', () => {
+    expect(row('update_steps', { steps }, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: 'flash the device'
+    })
+    expect(
+      row('schedule', { DurationSeconds: 3, Prompt: 'capture the settled shot' }, 'running')
+    ).toMatchObject({ verb: 'scheduling', target: 'capture the settled shot' })
+    expect(
+      row('manage_task', { Action: 'status', TaskId: 'a1/task-2824' }, 'running')
+    ).toMatchObject({ verb: 'task', target: 'task-2824' })
+  })
+
+  it('does not read a failed call as a completed one', () => {
+    expect(
+      nativeChatToolLineLabel({
+        type: 'tool-call',
+        name: 'manage_task',
+        input: { Action: 'status', TaskId: 'a1/task-2824' },
+        state: 'failed'
+      }).verb
+    ).toBeNull()
+  })
+
+  it('counts task and schedule calls as tools, not plan updates', () => {
+    const calls = [
+      { name: 'manage_task', input: { Action: 'status', TaskId: 'task-1' } },
+      { name: 'manage_task', input: { Action: 'list' } },
+      { name: 'schedule', input: { Prompt: 'check again' } }
+    ]
+    expect(nativeChatToolRunClauses(calls)).toEqual([{ category: 'other', count: 3 }])
+  })
+
+  it('leaves todo_write rows as they were', () => {
+    expect(
+      row('todo_write', { todos: [{ content: 'build', status: 'in_progress' }] })
+    ).toMatchObject({ verb: null, target: '{"todos":["[…]"]}', title: '{"todos":["[…]"]}' })
+  })
+})
