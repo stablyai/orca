@@ -1,4 +1,5 @@
 import { isJiraMobileSetup } from '../../../../src/shared/work-items/jira-mobile-setup'
+import { translate } from '../../i18n/mobile-i18n'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { isDesktopBound, type BridgeVerdictHold } from './bridge-host-verdict-hold'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
@@ -6,9 +7,16 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
 export const BRIDGE_JIRA_SETUP_GRANT = 'jiraSetupDestination'
 
+function jiraSetupRefusalMessage(): string {
+  return translate(
+    'tasks.trackerAccount.destinationUnconfirmed',
+    "Couldn't confirm which computer saves this account. Reconnect, then try again."
+  )
+}
+
 export class BridgeJiraSetupRefusal extends Error {
   constructor() {
-    super('Could not verify the Jira setup destination.')
+    super(jiraSetupRefusalMessage())
   }
 }
 
@@ -18,7 +26,7 @@ export function bridgeJiraSetupRefusal(id: string): RpcResponse {
     ok: false,
     error: {
       code: 'jira_setup_destination_changed',
-      message: 'Could not verify the Jira setup destination.',
+      message: jiraSetupRefusalMessage(),
       data: { jiraSetup: 'not-dispatched' }
     }
   }

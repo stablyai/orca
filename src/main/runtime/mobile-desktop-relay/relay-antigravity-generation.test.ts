@@ -23,7 +23,8 @@ const mocks = vi.hoisted(() => ({
   openSocket: vi.fn()
 }))
 
-vi.mock('./relayed-phone-socket', () => ({
+vi.mock(import('./relayed-phone-socket'), async (importOriginal) => ({
+  ...(await importOriginal()),
   openRelayedPhoneSocket: mocks.openSocket
 }))
 
