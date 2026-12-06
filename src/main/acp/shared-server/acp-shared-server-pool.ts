@@ -16,6 +16,7 @@ import {
   type AcpSharedServerPoolConfig
 } from './acp-shared-server-start'
 import { AcpSharedServerRetirementGuard } from './acp-shared-server-retirement-guard'
+import { SharedServerSpecResolver } from './acp-shared-server-temp'
 import type * as serverTypes from './acp-shared-server-types'
 
 export type AcpSharedServerOpenInput = serverTypes.AcpSharedServerOpenInput
@@ -36,6 +37,7 @@ export class AcpSharedServerPool {
   private readonly guard = new AcpSharedServerRetirementGuard()
   private readonly retireUnsubscribers = new Set<() => void>()
   private readonly retiredStarts = new Set<Promise<unknown>>()
+  private readonly specResolver = new SharedServerSpecResolver()
   private readonly unprovenRelays = new Set<serverTypes.AcpUnprovenRelayOwner>()
   private closed = false
   readonly kept: AcpKeptServers
@@ -89,9 +91,8 @@ export class AcpSharedServerPool {
         }
         const loginRevision = readLoginRevision()
         this.guard.setOpenIdentity(open, currentAccountKey, loginRevision !== undefined)
-        const spec = await awaitWithAbort(
-          serverKey.resolveSharedServerOpenSpec(input, loginRevision, currentAccountKey),
-          input.signal
+        const spec = await this.specResolver.resolve(input.signal, (signal) =>
+          serverKey.resolveSharedServerOpenSpec(input, loginRevision, currentAccountKey, signal)
         )
         this.assertOpen(input)
         if (isRelayOwnershipEnabled(this.config.relayOwnership) && !this.config.spawnProcess) {
@@ -243,6 +244,7 @@ export class AcpSharedServerPool {
     this.retireUnsubscribers.clear()
     this.guard.wakeAll()
     await Promise.allSettled([
+      this.specResolver.closeAll(),
       ...[...this.starting.values()].map((entry) => entry.promise),
       ...this.retiredStarts
     ])
@@ -251,13 +253,8 @@ export class AcpSharedServerPool {
     )
   }
 
-  private tracked(): Set<AcpSharedServer> {
-    return new Set([
-      ...this.servers.values(),
-      ...this.guard.allGuarded(),
-      ...this.kept.allServers()
-    ])
-  }
+  private tracked = (): Set<AcpSharedServer> =>
+    new Set([...this.servers.values(), ...this.guard.allGuarded(), ...this.kept.allServers()])
 
   private trackUnproven(owner: serverTypes.AcpUnprovenRelayOwner): void {
     this.unprovenRelays.add(owner)
@@ -286,7 +283,6 @@ export class AcpSharedServerPool {
   private assertOpen(input: Pick<AcpSharedServerOpenInput, 'closedBeforeSpawn' | 'signal'>): void {
     serverKey.assertSharedServerPoolOpen(this.closed, input.closedBeforeSpawn, input.signal)
   }
-
   private attachForChat(
     server: AcpSharedServer,
     input: AcpSharedServerOpenInput,

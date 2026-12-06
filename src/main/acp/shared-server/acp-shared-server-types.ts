@@ -16,7 +16,11 @@ import type {
   Implementation,
   InitializeResponse
 } from '../generated/acp-protocol.generated'
-import type { AcpKeptLaunch, AcpLaunchSpec } from '../launch/acp-launch-contract'
+import type {
+  AcpKeptLaunch,
+  AcpLaunchSpec,
+  AcpSharedServerArgsResolver
+} from '../launch/acp-launch-contract'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { acpRelayFloorsBySession, AcpRelayTurns } from '../process/acp-relay-turns'
@@ -149,6 +153,8 @@ export type AcpSharedServerOpenInput = {
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  isolatedCwd?: boolean
   options: AcpAgentConnectionOptions
   version?: string
   accountKey?: string

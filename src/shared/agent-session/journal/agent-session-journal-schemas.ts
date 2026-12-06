@@ -15,7 +15,10 @@ import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
 import * as StatusRowSchemas from './agent-session-status-row-schemas'
-import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
+import {
+  AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
+  AgentJournalApprovalSubjectSchema
+} from './agent-session-journal-approval-subject-schema'
 import {
   AGENT_JOURNAL_PROMPT_INTENTS,
   type AgentJournalItemBody,
@@ -131,6 +134,7 @@ const Resolution = z.object({
       })
     )
     .optional(),
+  feedback: z.string().optional(),
   resolvedBy: z.string().nullable(),
   resolvedByDevice: z
     .discriminatedUnion('kind', [
@@ -139,12 +143,6 @@ const Resolution = z.object({
     ])
     .optional(),
   resolvedAt: z.number().nullable()
-})
-
-const ApprovalMatchedAskRule = z.object({
-  source: z.string(),
-  toolName: z.string(),
-  ruleContent: z.string().optional()
 })
 
 const MessageBody = z.object({
@@ -216,6 +214,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     matchedAskRule: ApprovalMatchedAskRule.optional(),
     subject: AgentJournalApprovalSubjectSchema.optional(),
     personOnly: z.literal(true).optional(),
+    declineFeedback: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution
@@ -254,7 +253,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
-    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional()
+    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
+    liveRetryShown: z.literal(true).optional()
   }),
   z.object({
     kind: z.literal('turn'),

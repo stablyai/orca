@@ -168,7 +168,7 @@ export function createRemoveWorktree(
       }
 
       if (removalResult?.replacementCheckoutAtPath) {
-        return keepReplaced(set, deleteStateKey)
+        return keepReplaced(set, deleteStateKey, removalResult)
       }
 
       const targetHostId = requiredExecutionHostId ?? hostId

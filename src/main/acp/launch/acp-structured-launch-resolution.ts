@@ -9,11 +9,8 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
-import { antigravityRelayOwnershipEnabled } from '../shared-server/acp-shared-server-start'
-
-export const acpSpecUsesRelay = (spec: AcpLaunchSpec): boolean =>
-  acpSpecRelays(spec) ||
-  (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
+import { acpSpecUsesRelay } from '../shared-server/acp-shared-server-start'
+export { acpSpecUsesRelay }
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -82,6 +79,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
     mcpServers?: McpServer[]
+    /** Whether this launch runs in a bot home (tracks Antigravity MCP scope even when empty). */
+    botScopedMcp?: true
     /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
     appBoundGrants?: true
     /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
@@ -287,7 +286,10 @@ export function acpStructuredLaunchPart(
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
     const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead, {
       agent: spec.agent,
-      dataDirectory: deps.dataDirectory
+      dataDirectory: deps.dataDirectory,
+      absoluteCommandsIn: spec.absoluteMcpCommands
+        ? { env: childEnvironmentView(launched.env, inherited, launched.envToDelete), cwd }
+        : undefined
     })
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
@@ -309,6 +311,7 @@ export function acpStructuredLaunchPart(
         fullAccess,
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
+        ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),

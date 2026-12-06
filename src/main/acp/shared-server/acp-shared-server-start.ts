@@ -9,8 +9,10 @@ import {
   launchProviderRelayFrontPin,
   refuseUnrelayedFront
 } from '../../provider-relay/provider-relay-front-pins'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpKeptAgent } from '../process/acp-kept-agent-state'
 import type { AcpKeptSession } from '../process/acp-kept-session'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   buildPooledSharedServerConfig,
@@ -34,6 +36,10 @@ export type AcpSharedServerPoolConfig = Pick<
 
 export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
   agent === 'antigravity' && process.platform !== 'win32' && providerRelayRouteInstalled()
+
+export const acpSpecUsesRelay = (spec: AcpLaunchSpec): boolean =>
+  acpSpecRelays(spec) ||
+  (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
 
 export const isRelayOwnershipEnabled = (
   relayOwnership: AcpSharedServerPoolConfig['relayOwnership']
@@ -117,7 +123,8 @@ export async function startAcpSharedServer(
           spec.launch,
           input.dataDirectory,
           input.agent,
-          input.logger
+          input.logger,
+          input.isolatedCwd
         )
       : undefined
   let server: AcpSharedServer | undefined

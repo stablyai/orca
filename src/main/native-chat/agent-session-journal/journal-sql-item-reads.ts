@@ -2,10 +2,10 @@ import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-b
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import type Database from '../../sqlite/sync-database'
 import {
-  readJournalHistoryItems,
+  readJournalHistoryItemsPage,
   readClaudeHistoryPrompts,
-  type JournalHistoryItem,
-  type JournalHistoryReadOptions,
+  type JournalHistoryItemsPage,
+  type JournalHistoryItemsPageRequest,
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
@@ -51,7 +51,7 @@ export type JournalSqlItemRead =
       limit: number
       outputs?: 'preview'
     }
-  | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
+  | ({ kind: 'history-items' } & JournalHistoryItemsPageRequest)
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
@@ -67,7 +67,7 @@ export type JournalSqlItemRead =
 
 export type JournalSqlItemReadResult =
   | { kind: 'items-by-kind'; items: AgentJournalRenderItem[]; nextOrdinal: number | null }
-  | { kind: 'history-items'; items: readonly JournalHistoryItem[] }
+  | ({ kind: 'history-items' } & JournalHistoryItemsPage)
   | { kind: 'claude-history-prompts'; prompts: readonly JournalHistoryPrompt[] }
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
@@ -117,18 +117,14 @@ export function readJournalDomainItems(
         AS removed`)
       return {
         kind: 'history-items',
-        items: readJournalHistoryItems(
+        ...readJournalHistoryItemsPage(
           {
             canonicalItemId: canonical,
             item: (itemId) => journalVisibleItem(db, prefix, itemId),
             presentationRemoved: (key) => Boolean(removed.get(...prefix, canonical(key))!.removed),
-            ...(operation.options?.includeOpeners
-              ? {
-                  turnsOpenedBy: (itemId: string) => journalDomainHistoryOpeners(db, prefix, itemId)
-                }
-              : {})
+            turnsOpenedBy: (itemId: string) => journalDomainHistoryOpeners(db, prefix, itemId)
           },
-          operation.itemIds
+          operation
         )
       }
     }

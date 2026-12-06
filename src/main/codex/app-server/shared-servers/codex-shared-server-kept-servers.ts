@@ -1,4 +1,5 @@
 import {
+  KeptProviderRelayEndedError,
   setProviderRelayRunPlacement,
   takeProviderRelayRunPlacement,
   type KeptProviderRelay
@@ -89,7 +90,17 @@ export class CodexKeptServers {
     }
     try {
       await server.ready
-    } catch {
+    } catch (error) {
+      if (error instanceof KeptProviderRelayEndedError) {
+        try {
+          const current = await codexPooledRunGate(sessionId)
+          if (!current) {
+            return { kind: 'ended' }
+          }
+        } catch {
+          return { kind: 'unreachable' }
+        }
+      }
       return { kind: 'unreachable' }
     }
     return { kind: 'server', server }

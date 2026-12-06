@@ -15,7 +15,7 @@ export abstract class PooledRelayKeep<L extends { handedOff: boolean }> {
   readonly endedChats = new Set<string>()
 
   protected abstract leases(): Iterable<L>
-  protected abstract exited(): boolean
+  protected abstract isExited(): boolean
   protected abstract chatKey(): string
   protected abstract keepsUnopenedWork(): boolean
   protected abstract readOpenWork(): Promise<Record<string, string[][]> | null>
@@ -40,7 +40,7 @@ export abstract class PooledRelayKeep<L extends { handedOff: boolean }> {
   }
 
   settleQuit(): void {
-    if (!providerRelayQuitting() || this.handedOff || this.exited()) {
+    if (!providerRelayQuitting() || this.handedOff || this.isExited()) {
       return
     }
     const leases = [...this.leases()]

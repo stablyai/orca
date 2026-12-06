@@ -1,18 +1,31 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { createContext, useCallback, useContext, useState, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
-  nativeChatTextAttachmentPaths,
-  chatTextAttachmentName
+  nativeChatAttachmentPaths,
+  chatTextAttachmentName,
+  isAbsoluteChatPath,
+  isChatAttachmentStorePath
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { NativeChatTextAttachmentPreview } from './NativeChatTextAttachmentPreview'
+import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import {
+  useNativeChatFileOpen,
+  useNativeChatLinkClick
+} from '../../links/actions/native-chat-link-click-context'
+import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
+import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
+import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-chat-attachment-click'
 
-export const NativeChatTextAttachmentOpener = createContext<
-  ((path: string, text?: string) => void) | null
->(null)
+/** Opens a chat attachment: a stored file or live paste in its preview, any other file as a chat file link. */
+export type NativeChatAttachmentOpen = {
+  canOpen: (path: string) => boolean
+  open: (path: string, text?: string) => void
+}
+
+export const NativeChatAttachmentOpener = createContext<NativeChatAttachmentOpen | null>(null)
 
 export function NativeChatTextAttachmentScope({
   enabled,
@@ -28,11 +41,17 @@ export function NativeChatTextAttachmentScope({
   )
 }
 
+function openAsChatFile(fileOpen: NativeChatFileOpener, path: string): void {
+  const href = createNativeChatFileHref(path, 'literal')
+  fileOpen.open(href, { destination: fileOpen.destinationFor(href) })
+}
+
 function StructuredAttachmentScope({ children }: { children: ReactNode }) {
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const context = imageOwner?.runtimeContext ?? null
   const visible = imageOwner?.isVisible ?? true
   const owner = JSON.stringify(context)
+  const fileOpen = useNativeChatFileOpen()
   const [selection, setSelection] = useState<{
     owner: string
     path: string
@@ -43,26 +62,38 @@ function StructuredAttachmentScope({ children }: { children: ReactNode }) {
     setSelection(null)
   }
   const selected = visible && selection?.owner === owner ? selection : null
-  const open = useCallback(
-    (path: string, text?: string) => {
-      if (visible) {
-        setSelection({ owner, path, text })
+  const opener = useMemo<NativeChatAttachmentOpen>(
+    () => ({
+      canOpen: (path) =>
+        isChatAttachmentStorePath(path)
+          ? context !== null
+          : Boolean(fileOpen && isAbsoluteChatPath(path)),
+      open: (path, text) => {
+        if (!visible) {
+          return
+        }
+        if (text !== undefined || isChatAttachmentStorePath(path)) {
+          setSelection({ owner, path, text })
+        } else if (fileOpen) {
+          openAsChatFile(fileOpen, path)
+        }
       }
-    },
-    [owner, visible]
+    }),
+    [context, fileOpen, owner, visible]
   )
   return (
-    <NativeChatTextAttachmentOpener.Provider value={open}>
+    <NativeChatAttachmentOpener.Provider value={opener}>
       {children}
       {selected ? (
-        <NativeChatTextAttachmentPreview
+        <NativeChatAttachmentPreview
           key={JSON.stringify([selected.path, context])}
           {...selected}
           target={context?.target ?? null}
+          runtimeContext={context}
           onClose={() => setSelection(null)}
         />
       ) : null}
-    </NativeChatTextAttachmentOpener.Provider>
+    </NativeChatAttachmentOpener.Provider>
   )
 }
 
@@ -76,7 +107,9 @@ function AttachmentButton({
   const t = useTranslate()
   useUiLanguageRevision()
   const [open, setOpen] = useState(false)
-  const opener = useContext(NativeChatTextAttachmentOpener)
+  const opener = useContext(NativeChatAttachmentOpener)
+  const fileOpen = useNativeChatFileOpen()
+  const onLinkClick = useNativeChatLinkClick()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
   const name = chatTextAttachmentName(
     path,
@@ -85,7 +118,27 @@ function AttachmentButton({
   if (open && !visible) {
     setOpen(false)
   }
-  const previewLabel = t('components.native-chat.attachment.preview', 'Preview attachment')
+  const stored = isChatAttachmentStorePath(path)
+  const openPreview = stored
+    ? opener
+      ? opener.canOpen(path)
+        ? () => opener.open(path)
+        : null
+      : () => setOpen(true)
+    : null
+  const openFile = !stored
+    ? opener?.canOpen(path)
+      ? () => opener.open(path)
+      : fileOpen
+        ? () => openAsChatFile(fileOpen, path)
+        : null
+    : null
+  const isHtmlPage = isChatAttachmentHtmlPage(path, onLinkClick)
+  const canOpen = Boolean(openPreview || openFile || isHtmlPage || (stored && onLinkClick))
+  const actionLabel =
+    openPreview && !isHtmlPage
+      ? t('components.native-chat.attachment.preview', 'Preview attachment')
+      : t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')
   return (
     <>
       <NativeChatFileCard
@@ -94,17 +147,32 @@ function AttachmentButton({
         name={name}
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={nativeChatFileType(path)}
-        action={{
-          label: previewLabel,
-          // The full name, which the card may truncate, alongside what a click does.
-          tooltip: `${previewLabel}: ${name}`,
-          onOpen: () => visible && (opener ? opener(path) : setOpen(true))
-        }}
+        action={
+          canOpen
+            ? {
+                label: actionLabel,
+                // The full name, which the card may truncate, alongside what a click does.
+                tooltip: `${actionLabel}: ${name}`,
+                onOpen: (event) => {
+                  if (!visible) {
+                    return
+                  }
+                  handleChatAttachmentClick(event, {
+                    path,
+                    onLinkClick,
+                    openPreview,
+                    openFile
+                  })
+                }
+              }
+            : null
+        }
       />
       {open && visible ? (
-        <NativeChatTextAttachmentPreview
+        <NativeChatAttachmentPreview
           path={path}
           target={runtimeContext?.target ?? null}
+          runtimeContext={runtimeContext}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -124,7 +192,7 @@ export function NativeChatTextAttachments({
   renderText: (text: string) => ReactNode
 }) {
   const paths = useMemo(
-    () => (structured ? nativeChatTextAttachmentPaths(content) : []),
+    () => (structured ? nativeChatAttachmentPaths(content) : []),
     [content, structured]
   )
   return (

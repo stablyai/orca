@@ -1,4 +1,8 @@
-import { KeptProviderRelayUnreachableError, type KeptProviderRelay } from './app-provider-relays'
+import {
+  KeptProviderRelayEndedError,
+  KeptProviderRelayUnreachableError,
+  type KeptProviderRelay
+} from './app-provider-relays'
 import { pooledRelayRunGate, type PooledRelayRun } from './provider-relay-pooled-runs'
 
 export type PooledRelayServer = {
@@ -10,6 +14,7 @@ export type PooledRelayServer = {
 /** Relayed shared servers by relay: attaches each kept relay once across all its chats. */
 export class PooledRelayServers<S extends PooledRelayServer, Spec> {
   private readonly byRelay = new Map<string, S>()
+  private readonly relayIds = new WeakMap<S, string>()
   private readonly handing = new Map<string, Promise<boolean>>()
   private readonly attaching = new Map<string, Promise<S>>()
 
@@ -19,18 +24,23 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     }
   ) {}
 
+  private bindRelay(relayId: string, server: S): void {
+    this.byRelay.set(relayId, server)
+    this.relayIds.set(server, relayId)
+  }
+
   noteAttached(relayId: string | undefined, server: S): void {
     if (relayId) {
-      this.byRelay.set(relayId, server)
+      this.bindRelay(relayId, server)
     }
   }
 
   forget(server: S): void {
-    for (const [relayId, held] of this.byRelay) {
-      if (held === server) {
-        this.byRelay.delete(relayId)
-      }
+    const relayId = this.relayIds.get(server)
+    if (relayId !== undefined && this.byRelay.get(relayId) === server) {
+      this.byRelay.delete(relayId)
     }
+    this.relayIds.delete(server)
   }
 
   holds(sessionId: string, relayId: string): boolean {
@@ -59,7 +69,17 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       }
       server = this.byRelay.get(run.relayId)
       if (!server || server.exited) {
-        server = await this.attachOnce(sessionId, spec, relay, run)
+        try {
+          server = await this.attachOnce(sessionId, spec, relay, run)
+        } catch (error) {
+          if (error instanceof KeptProviderRelayEndedError) {
+            const current = await pooledRelayRunGate(sessionId)
+            if (!current) {
+              return null
+            }
+          }
+          throw new KeptProviderRelayUnreachableError(sessionId)
+        }
       }
     }
     if (server.keep?.endedChats.has(sessionId) && !server.exited) {
@@ -67,7 +87,13 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     }
     try {
       await server.ready
-    } catch {
+    } catch (error) {
+      if (error instanceof KeptProviderRelayEndedError) {
+        const current = await pooledRelayRunGate(sessionId)
+        if (!current) {
+          return null
+        }
+      }
       throw new KeptProviderRelayUnreachableError(sessionId)
     }
     return server
@@ -84,14 +110,17 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       let started: S | Promise<S>
       try {
         started = this.host.reattach(spec, relay, run)
-      } catch {
+      } catch (error) {
+        if (error instanceof KeptProviderRelayEndedError) {
+          throw error
+        }
         throw new KeptProviderRelayUnreachableError(sessionId)
       }
       if (!(started instanceof Promise)) {
-        this.byRelay.set(run.relayId, started)
+        this.bindRelay(run.relayId, started)
         return started
       }
-      pending = started.then((s) => (this.byRelay.set(run.relayId, s), s))
+      pending = started.then((s) => (this.bindRelay(run.relayId, s), s))
       this.attaching.set(run.relayId, pending)
       const clearPending = (): void => {
         if (this.attaching.get(run.relayId) === pending) {
@@ -102,7 +131,10 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     }
     try {
       return await pending
-    } catch {
+    } catch (error) {
+      if (error instanceof KeptProviderRelayEndedError) {
+        throw error
+      }
       throw new KeptProviderRelayUnreachableError(sessionId)
     }
   }
