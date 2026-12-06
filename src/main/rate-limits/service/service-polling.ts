@@ -84,16 +84,14 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       copilot: this.state.copilot,
       zcode: this.state.zcode,
       muse: this.state.muse,
-      deepseek: this.state.deepseek
+      deepseek: this.state.deepseek,
+      'mistral-vibe': this.state.mistralVibe
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
       .filter(([provider]) => this.isProviderActiveForPolling(provider as ActiveRateLimitProvider))
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
-      .map(([provider, limits]) => ({
-        provider: provider as ActiveRateLimitProvider,
-        limits
-      }))
+      .map(([provider, limits]) => ({ provider: provider as ActiveRateLimitProvider, limits }))
   }
 
   /** When a provider's reading was last checked; Claude counts its last completed check. */

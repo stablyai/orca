@@ -11,6 +11,7 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { renderMistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
@@ -57,6 +58,7 @@ export function renderAccountsUsageSections(options: {
     matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries()) ? (
       <CopilotAccountsSection key="copilot" />
     ) : null,
+    renderMistralVibeAccountsSection(searchQuery, readsOwnerGrokCursor),
     matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
       <ZcodePlanAccountsSection
         key={`zcode:${accountOwnerKey}`}
