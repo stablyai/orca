@@ -135,13 +135,32 @@ describe('rich markdown round trip', () => {
     for (const markdown of [
       'See [docs].\n\n  [docs]: https://example.com/docs\n',
       '> See [q].\n>\n> [q]: https://example.com/q\n',
-      '- a\n  - b [r]\n\n    [r]: https://example.com/r\n'
+      '- a\n  - b [r]\n\n    [r]: https://example.com/r\n',
+      '> See [two lines].\n>\n> [two\n> lines]: https://example.com/q\n',
+      'See [a\\[b].\n\n  [a\\[b]: https://example.com/docs\n',
+      'See [docs].\r\r  [docs]: https://example.com/docs\r'
     ]) {
       expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('reference-links')
     }
     expect(getMarkdownRichModeUnsupportedReason('Note[^1].\n\n  [^1]: the note\n')).toBe(
       'footnotes'
     )
+  })
+
+  it('tells definitions from changelog prose behind a marker when the file is too large to parse', () => {
+    const filler = 'Lorem ipsum dolor sit amet.\n\n'.repeat(2_000)
+    for (const definition of [
+      '  [docs]: https://example.com/docs\n',
+      '> [q]: <https://example.com/a b> "Title"\n',
+      '> [q]:\n> https://example.com/q\n'
+    ]) {
+      expect(getMarkdownRichModeUnsupportedReason(filler + definition)).toBe('reference-links')
+    }
+    expect(
+      getMarkdownRichModeUnsupportedReason(
+        `${filler}- [Fixed]: crash on start\n- [Fixed]: Crash (#123) on start\n`
+      )
+    ).toBeNull()
   })
 
   it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {

@@ -8,6 +8,10 @@ import {
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { extractFrontMatter } from '../source-scanning/markdown-frontmatter'
 import {
+  hasMarkdownDefinitionLine,
+  type MarkdownDefinitionKind
+} from '../source-scanning/markdown-definition-line-scan'
+import {
   canRenderMarkdownAtSize,
   exceedsMarkdownRenderOverrideSizeLimit
 } from './markdown-rich-size-limit'
@@ -27,7 +31,7 @@ export type MarkdownRichModeUnsupportedReason =
 type UnsupportedMatch = {
   reason: MarkdownRichModeUnsupportedReason
   message: string
-  pattern: RegExp
+  definitionKind?: MarkdownDefinitionKind
 }
 
 export type MarkdownRichModeEligibility = {
@@ -43,6 +47,9 @@ export type MarkdownRichModeEligibilityDecision = {
 
 const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
+// Fall back when placeholder-protected HTML still fails round-trip to avoid silently corrupting source.
+const HTML_OR_JSX_PATTERN = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/
+
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {
     reason: 'html-or-jsx',
@@ -51,9 +58,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'auto.components.editor.markdown.rich.mode.57128b73e1',
         'Editable only in code mode because this file contains HTML, JSX, or MDX.'
       )
-    },
-    // Fall back when placeholder-protected HTML still fails round-trip to avoid silently corrupting source.
-    pattern: /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/
+    }
   },
   {
     reason: 'footnotes',
@@ -63,8 +68,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains footnotes.'
       )
     },
-    // Why: definitions may sit behind indentation, blockquote, or list-item markers.
-    pattern: /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[\^[^\]]+\]:\s+/m
+    definitionKind: 'footnote'
   },
   {
     reason: 'reference-links',
@@ -74,8 +78,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains reference-style links.'
       )
     },
-    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[[^\]]+\]:\s+\S+/m
+    definitionKind: 'reference'
   }
 ]
 
@@ -103,20 +106,17 @@ export function getMarkdownRichModeUnsupportedReason(
   const contentWithoutCode = stripMarkdownCode(body)
 
   // Only documents containing embedded HTML need a preservation proof.
-  const htmlMatcher = UNSUPPORTED_PATTERNS.find((m) => m.reason === 'html-or-jsx')
-  const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
+  const hasHtml = hasHtmlOrJsx(contentWithoutCode, HTML_OR_JSX_PATTERN)
+  const parserConfirms = body.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
-    if (matcher.reason === 'html-or-jsx') {
-      continue
-    }
-    if (!matcher.pattern.test(contentWithoutCode)) {
-      continue
-    }
+    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition when it can run.
     if (
-      matcher.reason === 'reference-links' &&
-      body.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS &&
-      !hasRichMarkdownReferenceDefinition(body)
+      !matcher.definitionKind ||
+      !hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms) ||
+      (matcher.reason === 'reference-links' &&
+        parserConfirms &&
+        !hasRichMarkdownReferenceDefinition(body))
     ) {
       continue
     }
@@ -124,14 +124,13 @@ export function getMarkdownRichModeUnsupportedReason(
   }
 
   if (hasHtml) {
-    const roundTripOutput =
-      body.length > FULL_ROUND_TRIP_MAX_CODE_UNITS
-        ? getLargeMarkdownRoundTripOutput(body, htmlMatcher!.pattern)
-        : getRichMarkdownRoundTripOutput(body)
+    const roundTripOutput = parserConfirms
+      ? getRichMarkdownRoundTripOutput(body)
+      : getLargeMarkdownRoundTripOutput(body, HTML_OR_JSX_PATTERN)
     if (roundTripOutput && preservesEmbeddedHtml(contentWithoutCode, roundTripOutput)) {
       return null
     }
-    return htmlMatcher!.reason
+    return 'html-or-jsx'
   }
 
   return null
