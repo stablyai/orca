@@ -210,6 +210,7 @@ function listBreak(
   structure: MarkdownStructure
 ): MarkdownTextChange[] | null {
   const line = lineAt(text, caret).text
+  // A marker alone is left as typed: the line break keeps it, as it would any text.
   const item = parseListItem(line)
   // An empty item has no paragraph for a line to go on with, but ended, it would leave the text
   // indented under it to whatever is above.

@@ -74,6 +74,14 @@ export const keepBackslashes = (code: string, table: boolean): string =>
 export const codeText = (text: string, table: boolean): string =>
   text.replace(new RegExp(`\\\\(${escapable(table)})`, 'g'), '$1')
 
+/** How many rules there are besides one of exactly the `length` characters at `from`. */
+export const rulesBesides = (nodes: readonly Nodes[], from: number, length: number): number =>
+  nodes.filter(
+    ({ type, position }) =>
+      type === 'thematicBreak' &&
+      !(position!.start.offset === from && position!.end.offset === from + length)
+  ).length
+
 /** How many tables, rows and cells there are, which a cut `\|` can break, and with `html` how many
  *  pieces of HTML, which code taken out of its span can turn into. */
 export const fixedParts = (nodes: readonly Nodes[], html: boolean): number =>

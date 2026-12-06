@@ -156,6 +156,16 @@ export function parseListItem(line: string): ListItem | null {
   }
 }
 
+const BARE_MARKER = /^[ \t]*(?:[-*+]|\d{1,9}[.)])$/
+
+/** The item a line opens, a marker alone on it included: that opens an empty item, whose text
+ *  would start at the line's end. */
+export function parseLineItem(line: string): ListItem | null {
+  const bare = BARE_MARKER.test(line)
+  const item = parseListItem(bare ? `${line} ` : line)
+  return item && bare ? { ...item, contentStart: line.length } : item
+}
+
 export type FencedBlock = {
   fence: Fence
   open: Line
@@ -212,16 +222,16 @@ export function* fencedLines(
     // Four columns past the text of the item holding it, a marker or fence is indented code, or
     // text going on with a paragraph.
     const holder = items.findLast((open) => open.contentColumn <= indent)?.contentColumn ?? 0
-    // A marker alone on its line opens an empty item, which holds the lines indented past it.
-    const bare = /^[ \t]*(?:[-*+]|\d{1,9}[.)])$/.test(line.text) ? ' ' : ''
-    const listed = blank || indent - holder >= 4 ? null : parseListItem(line.text + bare)
+    const listed = blank || indent - holder >= 4 ? null : parseLineItem(line.text)
+    // A checkbox alone is no task but the item's text, so its item is not empty.
+    const empty = (open: ListItem) =>
+      !open.task && /^[ \t]*$/.test(line.text.slice(open.contentStart))
     // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
     const item: ListItem | null =
       listed &&
       paragraph &&
       !items.some((open) => open.width === listed.width) &&
-      ((listed.ordered && listed.ordered.number !== 1) ||
-        /^[ \t]*$/.test(line.text.slice(listed.contentStart)))
+      ((listed.ordered && listed.ordered.number !== 1) || empty(listed))
         ? null
         : listed
     const fenceLike = openingFence(line.text)
@@ -233,7 +243,7 @@ export function* fencedLines(
     if (blank && bareItem && items.at(-1) === bareItem) {
       items.pop()
     }
-    bareItem = item && /^[ \t]*$/.test(line.text.slice(item.contentStart)) ? item : null
+    bareItem = item && empty(item) ? item : null
     while (
       !blank &&
       !lazy &&

@@ -8,7 +8,8 @@ import {
   keepBackslashes,
   linesOf,
   literalLines,
-  literalValues
+  literalValues,
+  rulesBesides
 } from './native-chat-markdown-literal-lines'
 import {
   caretPlace,
@@ -303,10 +304,11 @@ export function wrapEdit(
     }
     const open = pair.insert.slice(0, pair.selectionStart - pair.from)
     // Left empty, the pair must not take the text in: `~~~~` at a line's start opens a fence, and
-    // `**` above `---` makes the rule an underline. A `****` rule goes once its text is typed.
+    // `**` above `---` makes the rule an underline. A `****` rule of the pair alone goes once its
+    // text is typed; one that takes in text around it, as a lone `*` does, stays.
     const after = markdownNodes(applied(text, [pair]))
-    const rules = (list: readonly Nodes[]) => list.filter((n) => n.type === 'thematicBreak').length
-    const kept = literalValues(after) === literalValues(nodes) && rules(after) >= rules(nodes)
+    const rules = (list: readonly Nodes[]) => rulesBesides(list, pair.from, pair.insert.length)
+    const kept = literalValues(after) === literalValues(nodes) && rules(after) === rules(nodes)
     const pairs = [open, pair.insert.slice(open.length)] as const
     return kept && pairTakesHold(text, pair.from, pairs, STYLE_NODES[command]) ? pair : unchanged
   }

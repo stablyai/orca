@@ -57,6 +57,8 @@ describe('composer Markdown syntax', () => {
     const indented = styled('+\n\n    ```\n**b**')
     expect(indented.code).toEqual([])
     expect(indented.marks).toEqual(['strong:**b**'])
+    // A checkbox alone is the item's text, so the item holds what is indented under it.
+    expect(styled('- [ ]\n\n  ```\n  a\n **x**').marks).toEqual(['strong:**x**'])
   })
 
   it('resolves a reference in a block that ends in open HTML', () => {

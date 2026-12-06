@@ -124,6 +124,8 @@ describe('markdown formatting round trips', () => {
     expect(run('- a\n-\n- c', 'bold')).toBe('- **a**\n-\n- **c**')
     expect(run('1. a\n2.\n3. c', 'inlineCode')).toBe('1. `a`\n2.\n3. `c`')
     // Alone, the empty item gets the heading after its marker.
+    // An empty pair after a lone `*` would make a rule of both.
+    expect(applyEdit('text\n*', markdownFormatEdit('text\n*', 6, 6, 'bold'))).toBe('text\n*')
     const alone = markdownFormatEdit('- a\n\n-', 6, 6, 'heading1')
     expect(applyEdit('- a\n\n-', alone)).toBe('- a\n\n- # ')
     expect(alone.selectionStart).toBe(9)
