@@ -1,3 +1,4 @@
+import type { ChatTemporaryGitExpiry } from '../../../native-chat/conversation-files/native-chat-temporary-expiry'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -55,6 +56,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatVisuals?: {
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
+    temporaryGitExpiry?: () => ChatTemporaryGitExpiry
+    canRemoveTemporarySession?: (
+      sessionKey: string,
+      currentPath?: string
+    ) => boolean | null | Promise<boolean | null>
   }
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
   piManagedExtensionsEnabled?: () => boolean

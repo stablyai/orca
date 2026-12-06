@@ -12,10 +12,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
-import {
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
-} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { nativeChatVisualsInheritedEnvToDelete } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { acpListingDependsOnRelease, acpModelListingForRelease } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import {
@@ -148,8 +145,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 ...STRUCTURED_CHILD_ENV_TO_DELETE,
                 ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
                 ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
-                NATIVE_CHAT_SCRATCH_DIR_ENV,
-                LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+                ...nativeChatVisualsInheritedEnvToDelete(null)
               ]
             }
             // A version reader owns work too; retain admission until it drains after cancellation.
