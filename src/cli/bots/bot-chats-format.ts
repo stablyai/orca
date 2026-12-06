@@ -2,7 +2,7 @@
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
 import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
-import { ago, oneLine } from '../workspaces/worktree-ps-format'
+import { ago, oneLine, pendingApprovalLine } from '../workspaces/worktree-ps-format'
 
 export type BotChatsResult = { bot: string; chats: BotChatRow[] }
 
@@ -28,6 +28,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
     ].join('  '),
+    ...pendingApprovalLine(chat.pendingApproval, now),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : [])
   ].join('\n')

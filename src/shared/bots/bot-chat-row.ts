@@ -1,3 +1,4 @@
+import type { AgentPendingApproval } from '../agent-session/requests/prompts/agent-session-pending-approval'
 import type { BotHomeOf } from './bot-home-of'
 
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
@@ -20,6 +21,8 @@ export type BotChatRow = {
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
+  /** The approval this chat waits on a person for; absent when none, and from an older host. */
+  pendingApproval?: AgentPendingApproval
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */
