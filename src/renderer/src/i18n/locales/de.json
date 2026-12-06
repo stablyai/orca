@@ -9387,7 +9387,8 @@
           "c5a273a809": "Aus {{value0}}",
           "80bffd32bf": "Cookies importieren",
           "bd7d68f138": "Aus Datei…",
-          "removeProfile": "Profil entfernen"
+          "removeProfile": "Profil entfernen",
+          "removeFailed": "Profil „{{value0}}“ konnte nicht entfernt werden."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Falls der Cookie-Import nicht geeignet ist, kann Computer Use lokale Apps steuern und gegebenenfalls bestehende angemeldete Browser-Sitzungen nutzen. Den Orca Computer Use-Skill installieren; unter macOS sind zusätzlich Datenschutzberechtigungen erforderlich.",
