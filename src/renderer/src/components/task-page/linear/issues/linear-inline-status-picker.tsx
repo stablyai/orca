@@ -146,9 +146,6 @@ export function LinearInlineStatusPicker({
       )
         .then((result) => {
           if (result.ok === false) {
-            if (reqId !== reqRef.current) {
-              return
-            }
             toast.error(
               taskProviderErrorMessage(result) ||
                 translate('auto.components.TaskPage.6775c05483', 'Failed to update Linear state')
@@ -159,11 +156,9 @@ export function LinearInlineStatusPicker({
           useAppStore.getState().recordFeatureInteraction('linear-tasks')
         })
         .catch(() => {
-          if (reqId === reqRef.current) {
-            toast.error(
-              translate('auto.components.TaskPage.6775c05483', 'Failed to update Linear state')
-            )
-          }
+          toast.error(
+            translate('auto.components.TaskPage.6775c05483', 'Failed to update Linear state')
+          )
         })
         .finally(() => {
           if (reqId === reqRef.current) {

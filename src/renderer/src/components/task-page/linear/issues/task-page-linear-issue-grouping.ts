@@ -98,7 +98,7 @@ export function getLinearIssueGroup(
 } {
   if (groupBy === 'status') {
     return {
-      key: `status:${issue.state.name}`,
+      key: `status:${issue.state.type.toLowerCase()}:${issue.state.name}`,
       label: issue.state.name,
       state: issue.state
     }
@@ -159,7 +159,7 @@ export function groupLinearIssues(
       if (!SEED_EMPTY_STAGE_TYPES.has(normalizedType)) {
         continue
       }
-      const key = `status:${state.name}`
+      const key = `status:${normalizedType}:${state.name}`
       if (!sections.has(key)) {
         sections.set(key, {
           key,
@@ -172,11 +172,12 @@ export function groupLinearIssues(
     }
   }
 
-  const stateIdByName = new Map<string, string>()
+  const stateIdByStageAndName = new Map<string, string>()
   if (knownStates) {
     for (const s of knownStates) {
-      if (!stateIdByName.has(s.name)) {
-        stateIdByName.set(s.name, s.id)
+      const k = `${s.type.toLowerCase()}:${s.name}`
+      if (!stateIdByStageAndName.has(k)) {
+        stateIdByStageAndName.set(k, s.id)
       }
     }
   }
@@ -201,7 +202,9 @@ export function groupLinearIssues(
         label: group.label,
         issues: [issue],
         state: group.state,
-        stateId: group.state ? stateIdByName.get(group.state.name) : undefined,
+        stateId: group.state
+          ? stateIdByStageAndName.get(`${group.state.type.toLowerCase()}:${group.state.name}`)
+          : undefined,
         stateTeamIds: groupBy === 'status' && issue.team?.id ? [issue.team.id] : undefined,
         priority: group.priority,
         teamId: group.teamId,

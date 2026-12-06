@@ -232,7 +232,15 @@ export function TaskPageLinearIssueTable({
           sectionCollapsed = collapsed
           const activeQuickAdd = quickAdd?.key === row.key ? quickAdd : null
           const isQuickAddOpen = activeQuickAdd !== null && defaultTeam !== null
-          const rowTeam = availableTeams.find((team) => team.id === row.teamId) ?? defaultTeam
+          const rowTeam =
+            availableTeams.find((team) => team.id === row.teamId) ??
+            (row.stateTeamIds &&
+            row.stateTeamIds.length > 0 &&
+            defaultTeam &&
+            !row.stateTeamIds.includes(defaultTeam.id)
+              ? availableTeams.find((team) => row.stateTeamIds?.includes(team.id))
+              : undefined) ??
+            defaultTeam
           return (
             <React.Fragment key={row.key}>
               <div className="group/section flex h-9 w-full items-center justify-between gap-2 bg-muted/30 rail-page-row-gutter">

@@ -57,9 +57,6 @@ export function LinearInlinePriorityPicker({
         linearUpdateIssue(providerSettings, issue.id, { priority }, issue.workspaceId)
       )
         .then((result) => {
-          if (reqId !== reqRef.current) {
-            return
-          }
           if (result.ok === false) {
             toast.error(
               taskProviderErrorMessage(result) ||
@@ -74,14 +71,12 @@ export function LinearInlinePriorityPicker({
           useAppStore.getState().recordFeatureInteraction('linear-tasks')
         })
         .catch(() => {
-          if (reqId === reqRef.current) {
-            toast.error(
-              translate(
-                'auto.components.TaskPage.linearPriorityUpdateFailed',
-                'Failed to update priority'
-              )
+          toast.error(
+            translate(
+              'auto.components.TaskPage.linearPriorityUpdateFailed',
+              'Failed to update priority'
             )
-          }
+          )
         })
         .finally(() => {
           if (reqId === reqRef.current) {

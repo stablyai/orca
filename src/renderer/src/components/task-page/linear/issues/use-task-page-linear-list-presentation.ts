@@ -76,6 +76,7 @@ export function useTaskPageLinearListPresentation(model: TaskPageLinearListProje
             count: section.issues.length,
             state: section.state,
             stateId: section.stateId,
+            stateTeamIds: section.stateTeamIds,
             priority: section.priority,
             teamId: section.teamId,
             assigneeId: section.assigneeId
@@ -114,6 +115,7 @@ export type LinearIssueListRow =
       count: number
       state?: LinearIssue['state']
       stateId?: string
+      stateTeamIds?: string[]
       priority?: number
       teamId?: string
       assigneeId?: string

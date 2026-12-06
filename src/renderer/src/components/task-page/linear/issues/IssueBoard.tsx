@@ -219,17 +219,29 @@ export function TaskPageLinearIssueBoard({
               'None of the loaded issues match this stage filter.'
             )}
           </p>
-          {onResetStagePreset ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="mt-3"
-              onClick={onResetStagePreset}
-            >
-              {t('auto.components.TaskPage.linearShowAllIssues', 'Show all issues')}
-            </Button>
-          ) : null}
+          <div className="mt-3 flex items-center justify-center gap-2">
+            {onResetStagePreset ? (
+              <Button type="button" variant="outline" size="xs" onClick={onResetStagePreset}>
+                {t('auto.components.TaskPage.linearShowAllIssues', 'Show all issues')}
+              </Button>
+            ) : null}
+            {linearViewMode === 'board' &&
+            model.activeLinearIssueCanRequestMore &&
+            model.activeLinearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  model.ensureActiveLinearIssueLimit(
+                    model.activeLinearIssueLimit + LINEAR_ITEM_LIMIT
+                  )
+                }}
+              >
+                {t('auto.components.TaskPage.linearLoadMoreIssues', 'Load more issues')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : linearViewMode === 'board' ? (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -257,20 +269,16 @@ export function TaskPageLinearIssueBoard({
             showEmptyColumns={showEmptyColumns}
           />
           {!activeLinearIssueLoading &&
-          linearMode !== 'in-orca' &&
-          linearIssuesHasMore &&
-          model.linearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
+          model.activeLinearIssueCanRequestMore &&
+          model.activeLinearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
             <div className="flex flex-none items-center justify-center border-t border-border/60 px-3 py-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  setLinearIssueLimit((limit) =>
-                    Math.min(
-                      clampLinearIssueListLimit(limit + LINEAR_ITEM_LIMIT),
-                      LINEAR_ISSUE_LIST_MAX
-                    )
+                  model.ensureActiveLinearIssueLimit(
+                    model.activeLinearIssueLimit + LINEAR_ITEM_LIMIT
                   )
                 }}
               >

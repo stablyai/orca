@@ -160,9 +160,6 @@ export function LinearInlineAssigneePicker({
       )
         .then((result) => {
           if (result.ok === false) {
-            if (reqId !== reqRef.current) {
-              return
-            }
             toast.error(
               taskProviderErrorMessage(result) ||
                 translate(
@@ -176,14 +173,12 @@ export function LinearInlineAssigneePicker({
           useAppStore.getState().recordFeatureInteraction('linear-tasks')
         })
         .catch(() => {
-          if (reqId === reqRef.current) {
-            toast.error(
-              translate(
-                'auto.components.TaskPage.linearAssigneeUpdateFailed',
-                'Failed to update assignee'
-              )
+          toast.error(
+            translate(
+              'auto.components.TaskPage.linearAssigneeUpdateFailed',
+              'Failed to update assignee'
             )
-          }
+          )
         })
         .finally(() => {
           if (reqId === reqRef.current) {

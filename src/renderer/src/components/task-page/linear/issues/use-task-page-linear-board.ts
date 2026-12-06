@@ -246,8 +246,8 @@ export function findLinearWorkflowStateForStatus(
   states: LinearWorkflowState[],
   targetState: LinearIssue['state']
 ): LinearWorkflowState | undefined {
-  return (
-    states.find((state) => state.name === targetState.name && state.type === targetState.type) ??
-    states.find((state) => state.name === targetState.name)
+  const targetType = targetState.type.toLowerCase()
+  return states.find(
+    (state) => state.name === targetState.name && state.type.toLowerCase() === targetType
   )
 }

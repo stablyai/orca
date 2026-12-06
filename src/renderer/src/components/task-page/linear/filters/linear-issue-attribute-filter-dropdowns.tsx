@@ -3,6 +3,11 @@ import { CircleDot, Hand, SignalHigh, Tag, UserRound, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
+import {
+  pruneLinearAttributeFilter,
+  resolveLinearViewerMember
+} from './linear-issue-attribute-filter-prune'
 import {
   useTeamsLabels,
   useTeamsMembers,
@@ -73,7 +78,11 @@ export default function LinearIssueAttributeFilterDropdowns({
   render
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const viewer = useAppStore((s) => s.linearStatus.viewer)
+  const viewer = useAppStore((s) =>
+    s.linearStatusContextKey === getLinearRuntimeContextKey(s.settings)
+      ? s.linearStatus.viewer
+      : null
+  )
   const [openChip, setOpenChip] = useState<LinearIssueFilterSectionKey | null>(null)
   const [stateIdsTruncation, setStateIdsTruncation] = useState<LinearMetadataTruncationRecord>(null)
   const [labelIdsTruncation, setLabelIdsTruncation] = useState<LinearMetadataTruncationRecord>(null)
@@ -117,24 +126,18 @@ export default function LinearIssueAttributeFilterDropdowns({
     membersNeeded ? scopedWorkspaceId : null
   )
 
-  const viewerMember = useMemo(() => {
-    if (!viewer || members.data.length === 0) {
-      return null
-    }
-    const viewerEmail = viewer.email?.trim().toLowerCase()
-    const viewerName = viewer.displayName.trim().toLowerCase()
-    if (viewerEmail) {
-      const byEmail = members.data.find((m) => m.email?.trim().toLowerCase() === viewerEmail)
-      if (byEmail) {
-        return byEmail
-      }
-    }
-    return members.data.find((m) => m.displayName.trim().toLowerCase() === viewerName) ?? null
-  }, [members.data, viewer])
+  const viewerMember = useMemo(
+    () => resolveLinearViewerMember(viewer, members.data),
+    [members.data, viewer]
+  )
 
   const pruneTeamKeyRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!enabled || activeTeamIds.length === 0 || !scopedWorkspaceId || !teamsSettled) {
+    if (!enabled) {
+      pruneTeamKeyRef.current = null
+      return
+    }
+    if (activeTeamIds.length === 0 || !scopedWorkspaceId || !teamsSettled) {
       return
     }
     const statesReady = statesNeeded && !states.loading && !states.error && states.data.length > 0
@@ -149,22 +152,13 @@ export default function LinearIssueAttributeFilterDropdowns({
       return
     }
     pruneTeamKeyRef.current = pruneKey
-    const stateIds = statesReady ? new Set(states.data.map((s) => s.id)) : null
-    const labelIds = labelsReady ? new Set(labels.data.map((l) => l.id)) : null
-    const memberIds = membersReady ? new Set(members.data.map((m) => m.id)) : null
-    const next: LinearIssueAttributeFilter = {
-      ...value,
-      stateIds: stateIds ? value.stateIds.filter((id) => stateIds.has(id)) : value.stateIds,
-      labelIds: labelIds ? value.labelIds.filter((id) => labelIds.has(id)) : value.labelIds,
-      assignee:
-        memberIds && value.assignee?.kind === 'user' && !memberIds.has(value.assignee.id)
-          ? null
-          : value.assignee
-    }
-    const canonicalNext = canonicalizeLinearIssueAttributeFilter(next)
-    const canonicalValue = canonicalizeLinearIssueAttributeFilter(value)
-    if (JSON.stringify(canonicalNext) !== JSON.stringify(canonicalValue)) {
-      onChange(canonicalNext)
+    const pruned = pruneLinearAttributeFilter(value, {
+      stateIds: statesReady ? new Set(states.data.map((s) => s.id)) : null,
+      labelIds: labelsReady ? new Set(labels.data.map((l) => l.id)) : null,
+      memberIds: membersReady ? new Set(members.data.map((m) => m.id)) : null
+    })
+    if (pruned) {
+      onChange(pruned)
     }
   }, [
     enabled,
@@ -378,7 +372,7 @@ export default function LinearIssueAttributeFilterDropdowns({
         'priority',
         t('auto.components.TaskPage.linearFilterPriority', 'Priority'),
         SignalHigh,
-        false
+        true
       )}
       {renderFacetChip(
         'assignee',

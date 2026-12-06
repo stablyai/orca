@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react'
-import { Calendar, Gauge, LoaderCircle, UserRound, X } from 'lucide-react'
+import React, { useState } from 'react'
+import { Gauge, LoaderCircle, UserRound } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,6 +20,7 @@ import {
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controls'
 import type { LinearIssueEditController } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controller'
 import { LinearIssueLabelsProperty } from '@/components/task-page/linear/item-drawer/linear-item-drawer-labels-property'
+import { LinearItemDrawerDueDateProperty } from '@/components/task-page/linear/item-drawer/linear-item-drawer-due-date-property'
 
 const PROPERTY_ROW_CLASS =
   'flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-foreground transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-70'
@@ -35,8 +36,6 @@ function LinearIssuePropertiesPanel({
   const [statusOpen, setStatusOpen] = useState(false)
   const [priorityOpen, setPriorityOpen] = useState(false)
   const [assigneeOpen, setAssigneeOpen] = useState(false)
-  const [dueDateOpen, setDueDateOpen] = useState(false)
-  const dueDateInputId = useId()
   const {
     statePending,
     states,
@@ -247,74 +246,14 @@ function LinearIssuePropertiesPanel({
           </PopoverContent>
         </Popover>
 
-        <div className="group/due relative flex items-center">
-          <Popover open={dueDateOpen} onOpenChange={setDueDateOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                disabled={dueDatePending}
-                className={cn(PROPERTY_ROW_CLASS, localDueDate && 'pr-7')}
-                aria-busy={dueDatePending}
-              >
-                <Calendar className={PROPERTY_ICON_CLASS} />
-                <span
-                  className={cn(
-                    'min-w-0 flex-1 truncate',
-                    localDueDate ? 'font-medium' : 'text-muted-foreground'
-                  )}
-                >
-                  {localDueDate ??
-                    t('auto.components.LinearItemDrawer.dueDatePlaceholder', 'Set due date')}
-                </span>
-                <LinearEditChipAdornment pending={dueDatePending} />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent className="w-56" align="start">
-              <div className="space-y-2 p-3">
-                <label
-                  htmlFor={dueDateInputId}
-                  className="block text-2xs font-medium text-muted-foreground"
-                >
-                  {t('auto.components.LinearItemDrawer.dueDateLabel', 'Due date')}
-                </label>
-                <Input
-                  id={dueDateInputId}
-                  type="date"
-                  density="compact"
-                  value={localDueDate ?? ''}
-                  onChange={(event) => {
-                    setDueDateOpen(false)
-                    handleDueDateChange(event.target.value || null)
-                  }}
-                />
-                {localDueDate ? (
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    size="xs"
-                    className="w-full justify-start"
-                    onClick={() => {
-                      setDueDateOpen(false)
-                      handleDueDateChange(null)
-                    }}
-                  >
-                    {t('auto.components.LinearItemDrawer.ceeb8c6153', 'Clear')}
-                  </Button>
-                ) : null}
-              </div>
-            </PopoverContent>
-          </Popover>
-          {localDueDate ? (
-            <button
-              type="button"
-              onClick={() => handleDueDateChange(null)}
-              aria-label={t('auto.components.LinearItemDrawer.clearDueDate', 'Clear due date')}
-              className="absolute right-1.5 rounded p-0.5 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground group-hover/due:opacity-100 focus-visible:opacity-100"
-            >
-              <X className="size-3" />
-            </button>
-          ) : null}
-        </div>
+        <LinearItemDrawerDueDateProperty
+          localDueDate={localDueDate}
+          dueDatePending={dueDatePending}
+          handleDueDateChange={handleDueDateChange}
+          rowClassName={PROPERTY_ROW_CLASS}
+          iconClassName={PROPERTY_ICON_CLASS}
+          t={t}
+        />
 
         <Popover open={estimatePopoverOpen} onOpenChange={handleEstimatePopoverOpenChange}>
           <PopoverTrigger asChild>
