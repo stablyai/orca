@@ -11,9 +11,21 @@ export type NativeChatTaskChange = {
 }
 export type NativeChatTaskListTool = 'todowrite' | 'update_plan'
 
+function taskListFormat(name: string) {
+  switch (name.trim().toLowerCase()) {
+    case 'todowrite':
+      return { tool: 'todowrite', entries: 'todos', label: 'content' } as const
+    case 'update_plan':
+      return { tool: 'update_plan', entries: 'plan', label: 'step' } as const
+    case 'update_steps':
+      return { tool: 'update_plan', entries: 'steps', label: 'title' } as const
+    default:
+      return null
+  }
+}
+
 export function nativeChatTaskListTool(name: string): NativeChatTaskListTool | null {
-  const normalized = name.trim().toLowerCase()
-  return normalized === 'todowrite' || normalized === 'update_plan' ? normalized : null
+  return taskListFormat(name)?.tool ?? null
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -30,8 +42,8 @@ export function normalizeNativeChatTaskList(
   name: string,
   input: unknown
 ): NativeChatTaskList | null {
-  const tool = nativeChatTaskListTool(name)
-  if (!tool) {
+  const format = taskListFormat(name)
+  if (!format) {
     return null
   }
   if (typeof input === 'string') {
@@ -42,14 +54,15 @@ export function normalizeNativeChatTaskList(
     }
   }
   const value = record(input)
-  const entries = tool === 'todowrite' ? value?.todos : value?.plan
+  const { tool } = format
+  const entries = value?.[format.entries]
   if (!Array.isArray(entries)) {
     return null
   }
   const tasks: NativeChatTask[] = []
   for (const entry of entries) {
     const item = record(entry)
-    const content = nonemptyString(tool === 'todowrite' ? item?.content : item?.step)
+    const content = nonemptyString(item?.[format.label])
     if (!item || !content) {
       continue
     }

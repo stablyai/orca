@@ -6,7 +6,11 @@ import type { AcpSubagents } from './acp-subagents'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
-import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+import type {
+  PlanEntry,
+  SessionNotification,
+  SessionUpdate
+} from '../generated/acp-protocol.generated'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
@@ -72,6 +76,30 @@ export function acpSessionUpdate(
     handedOff && handedOff.tasks.length > 0
       ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
       : []
+  function planTasks(item: string, entries: PlanEntry[]): ProviderTimelineEvent[] {
+    return [
+      ...prefix,
+      {
+        type: 'item.update',
+        item,
+        body: {
+          kind: 'tool-call',
+          name: 'update_steps',
+          state: 'completed',
+          input: { steps: entries.map(({ content, status }) => ({ title: content, status })) }
+        },
+        ...join
+      }
+    ]
+  }
+  if (context.dialect.structuredPlanTasks) {
+    if (update.sessionUpdate === 'plan_update' && update.plan.type === 'items') {
+      return planTasks(`acp-plan:${update.plan.planId}`, update.plan.entries)
+    }
+    if (update.sessionUpdate === 'plan_removed') {
+      return planTasks(`acp-plan:${update.planId}`, [])
+    }
+  }
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
@@ -130,6 +158,9 @@ export function acpSessionUpdate(
       ]
     }
     case 'plan':
+      if (context.dialect.structuredPlanTasks) {
+        return planTasks(`plan:${turn ?? 'thread'}`, update.entries)
+      }
       return [
         ...prefix,
         {
