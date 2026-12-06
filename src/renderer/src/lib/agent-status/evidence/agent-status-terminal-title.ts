@@ -9,7 +9,11 @@ export function resolveAgentStatusTerminalTitle(
   payload: Pick<ParsedAgentStatusPayload, 'agentType' | 'state'>,
   currentTitle: string | undefined
 ): string | undefined {
-  const syntheticTitle = getSyntheticAgentTerminalTitle(payload.agentType, payload.state)
+  const syntheticTitle = getSyntheticAgentTerminalTitle(
+    payload.agentType,
+    payload.state,
+    currentTitle
+  )
   if (!syntheticTitle) {
     return currentTitle
   }

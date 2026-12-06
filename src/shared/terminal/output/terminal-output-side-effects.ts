@@ -16,7 +16,6 @@ import {
   extractAllOscTitles,
   extractAllOscTitleEntries
 } from '../../agent-status/title/osc-title-extraction'
-import type { ProgramActivityChange } from '../../agent-status/transport/agent-status-osc'
 
 import { placeProgramActivityAmongTitles } from '../../program-status/title-activity-order'
 import { createBellDetector } from './terminal-bell-detector'
@@ -29,6 +28,12 @@ import {
   type TerminalGitHubPRLink
 } from '../links/terminal-github-pr-link-detector'
 import { createOsc133CommandFinishedScanner } from './terminal-osc133-command-finished'
+import type {
+  TerminalTitleTracker,
+  TerminalTitleTrackerChunkOptions
+} from './terminal-title-tracker-contract'
+
+export type { TerminalTitleTracker } from './terminal-title-tracker-contract'
 
 /** Ms of title-less output after a working title before it is cleared. */
 export const STALE_WORKING_TITLE_TIMEOUT_MS = 3000
@@ -36,21 +41,11 @@ export const STALE_WORKING_TITLE_TIMEOUT_MS = 3000
 /** Provenance for title/idle facts; `staleWorkingTitleClear` marks facts synthesized by the 3s stale timer — not genuine task completions. */
 export type TerminalTitleFactMeta = {
   staleWorkingTitleClear?: boolean
+  namedCodexStatus?: 'idle' | 'working'
 }
 
 /** An idle edge's provenance plus the status the tracker classified, so readers need not re-read the title. */
 export type AgentIdleEdgeMeta = TerminalTitleFactMeta & { status?: AgentIdleStatus }
-
-type TerminalTitleTrackerChunkOptions = {
-  titleScanData?: string
-  /** Pre-extracted OSC titles from `titleScanData`; skips re-running `extractAllOscTitleEntries`. */
-  preScannedTitles?: readonly { title: string; end: number }[]
-  /** Pre-computed `data.includes('\x1b]')` check shared with the caller. */
-  containsOscIntroducer?: boolean
-  mode2031PendingSubscribe?: boolean
-  /** The chunk's OSC 7501 activity changes, offsets in `data`; applied in byte order with its titles. */
-  programActivity?: readonly ProgramActivityChange[]
-}
 
 export type TerminalTitleTrackerCallbacks = {
   /** Fired once per observed OSC title, in byte order — including the synthesized cleared title when the stale-working timer fires. */
@@ -72,29 +67,6 @@ export type TerminalTitleTrackerCallbacks = {
   onMode2031Subscribe?: () => void
   /** Report chunk-final withdrawal; gated views miss its bytes and would otherwise push theme replies into an unsubscribed shell (#9993). */
   onMode2031Unsubscribe?: () => void
-}
-
-export type TerminalTitleTracker = {
-  /** Feed one raw PTY chunk; titles are applied synchronously in byte order. */
-  handleChunk: (data: string, options?: TerminalTitleTrackerChunkOptions) => void
-  /** Parse fabricated spinner title/BEL frames statelessly so they cannot corrupt real cross-chunk escapes. */
-  applySyntheticTitleFrame: (frame: string) => void
-  /** Seed a mid-session tracker once without callbacks; observed/seeded live state wins. */
-  seedInitialTitle: (rawTitle: string) => void
-  /** The stream lost the program's OSC 7501 reports (a data gap): titles classify again. */
-  endProgramActivity: () => void
-  /** Restore the status consumed by the latest exit candidate when process evidence disproves it. */
-  restoreLastAgentExit: (confirmedStatus?: AgentStatus) => AgentStatus | null
-  /** The agent's end was proven elsewhere: its last status stops standing, silently. */
-  forgetAgentStatus: () => void
-  /** Last title surfaced through onTitle, after normalization. */
-  getLastNormalizedTitle: () => string | null
-  /** A thinning transport owns transient scans while bytes may be gapped. Keep title scans; reset transient carries when authority returns. */
-  setTransientFactScanningSuppressed: (suppressed: boolean) => void
-  /** Enable consumer-only bell, PR-link, and mode-2031 scans without resetting title state. */
-  setTransientSideEffectScanningEnabled: (enabled: boolean) => void
-  /** Cancel the stale-title timer and clear accumulated tracker state. */
-  dispose: () => void
 }
 
 export function createTerminalTitleTracker(
@@ -130,6 +102,7 @@ export function createTerminalTitleTracker(
   // Seed both title forms to match a tracker that observed the last live title.
   let lastEmittedTitle: string | null =
     options.initialTitle !== undefined ? normalizeTerminalTitle(options.initialTitle) : null
+  let lastNativeTitle = options.initialTitle ?? null
   let staleTitleTimer: ReturnType<typeof setTimeout> | null = null
   // Timer clears are provenance-tagged so silence cannot become a task completion.
   let applyingStaleWorkingTitleClear = false
@@ -159,7 +132,18 @@ export function createTerminalTitleTracker(
     }
   }
 
-  function applyObservedTitle(rawTitle: string): void {
+  // The next native repaint can repeat the name without any activity marker.
+  let namedCodexTitle: { raw: string; status: 'idle' | 'working' } | null = null
+
+  function applyObservedTitle(rawTitle: string, namedCodexStatus?: 'idle' | 'working'): void {
+    if (namedCodexStatus) {
+      if (namedCodexTitle?.raw === rawTitle && namedCodexTitle.status === namedCodexStatus) {
+        return
+      }
+      namedCodexTitle = { raw: rawTitle, status: namedCodexStatus }
+    } else if (namedCodexTitle?.raw !== rawTitle) {
+      namedCodexTitle = null
+    }
     // Why: cursor-agent re-emits its bare native title mid-turn; passing it through would stomp Orca's synthesized spinner state.
     if (isCursorNativeAgentTitle(rawTitle)) {
       if (shouldSuppressCursorNativeTitle(lastEmittedTitle)) {
@@ -171,11 +155,13 @@ export function createTerminalTitleTracker(
       return
     }
     lastEmittedTitle = normalizeTerminalTitle(rawTitle)
-    onTitle?.(lastEmittedTitle, rawTitle)
-    agentTracker?.handleTitle(rawTitle)
+    const status = namedCodexTitle?.status
+    onTitle?.(lastEmittedTitle, rawTitle, status ? { namedCodexStatus: status } : undefined)
+    agentTracker?.handleTitle(rawTitle, status)
   }
 
   function applyProgramActivity(activity: AgentStatus | null): void {
+    namedCodexTitle = null
     agentTracker?.handleProgramActivity(activity)
     onProgramActivity?.(activity)
   }
@@ -212,6 +198,7 @@ export function createTerminalTitleTracker(
       clearStaleTitleTimer()
       titles.forEach((entry, index) => {
         applyActivityBefore(index)
+        lastNativeTitle = entry.title
         applyObservedTitle(entry.title)
       })
     }
@@ -266,13 +253,13 @@ export function createTerminalTitleTracker(
     }
   }
 
-  function applySyntheticTitleFrame(frame: string): void {
+  function applySyntheticTitleFrame(frame: string, namedCodexStatus?: 'idle' | 'working'): void {
     // Stateless parsing cannot mint/swallow bells around a real split OSC.
     const titles = extractAllOscTitles(frame)
     if (titles.length > 0) {
       clearStaleTitleTimer()
       for (const title of titles) {
-        applyObservedTitle(title)
+        applyObservedTitle(title, namedCodexStatus)
       }
     }
     // Use a fresh bell detector for the permission BEL outside the fabricated title.
@@ -294,6 +281,7 @@ export function createTerminalTitleTracker(
       if (lastEmittedTitle !== null || !rawTitle) {
         return
       }
+      lastNativeTitle = rawTitle
       lastEmittedTitle = normalizeTerminalTitle(rawTitle)
       // Cursor’s literal seeds identity only; null status would make the next real frame look like an exit.
       if (!isCursorNativeAgentTitle(rawTitle)) {
@@ -304,8 +292,11 @@ export function createTerminalTitleTracker(
       return agentTracker?.restoreLastExit(confirmedStatus) ?? null
     },
     forgetAgentStatus(): void {
+      lastNativeTitle = null
+      namedCodexTitle = null
       agentTracker?.forgetStatus()
     },
+    getLastNativeTitle: () => lastNativeTitle,
     getLastNormalizedTitle: () => lastEmittedTitle,
     setTransientFactScanningSuppressed(suppressed: boolean): void {
       if (suppressed === transientFactScanningSuppressed) {
