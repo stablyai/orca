@@ -9,7 +9,7 @@ export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
 // main.css paints built-in strips deeper (--tab-contrast-mix), over the frame.
 export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
-const UNFOCUSED_ACTIVE_PILL_MIX = { light: 75, dark: 60 } as const
+const UNFOCUSED_ACTIVE_PILL_MIX = { light: 35, dark: 30 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
 const DARK_UNFOCUSED_STRIP_CARD_MIX = 55
 // Keep in sync with --color-pill-active-fg-unfocused-group in main.css (82% foreground = 18% fill).

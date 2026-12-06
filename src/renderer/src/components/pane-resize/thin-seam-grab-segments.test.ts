@@ -14,6 +14,11 @@ describe('getThinSeamGrabSegments', () => {
     expect(getThinSeamGrabSegments(seam, [row], 7)).toEqual([{ top: 37, height: 363 }])
   })
 
+  it('never grows a segment past the seam for a row that starts below it', () => {
+    const belowRow = { top: 600, bottom: 636, left: 301, right: 600 }
+    expect(getThinSeamGrabSegments(seam, [belowRow], 7)).toEqual([{ top: 0, height: 400 }])
+  })
+
   it('cuts every row of nested groups and merges overlapping gaps', () => {
     const rows = [
       { top: 300, bottom: 336, left: 304, right: 600 },
