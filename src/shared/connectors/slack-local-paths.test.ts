@@ -608,5 +608,43 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('unmatched `\n\n[ov.conf](file:///Users/ada/ov.conf) `sample`')).toBe(
       'unmatched `\n\n`~/ov.conf` `sample`'
     )
+    // Encoded backticks inside existing code spans/fences stay encoded so they cannot terminate them.
+    expect(redactLocalPaths('`[cfg](file:///Users/ada/a%60b.conf)`')).toBe('`cfg (~/a%60b.conf)`')
+    expect(redactLocalPaths('``[cfg](file:///Users/ada/a%60%60b.conf)``')).toBe(
+      '``cfg (~/a%60%60b.conf)``'
+    )
+    expect(redactLocalPaths('```\n[cfg](file:///Users/ada/a%60%60%60b.conf)\n```')).toBe(
+      '```\ncfg (~/a%60%60%60b.conf)\n```'
+    )
+    expect(redactLocalPaths('`file:///Users/ada/a%60b.conf`')).toBe('`~/a%60b.conf`')
+    expect(redactLocalPaths('`file:///tmp/a%60b.log`')).toBe('`a%60b.log`')
   })
+
+  it.each([
+    ['[report.pdf](/Users/Ada Lovelace/report.pdf)', '`~/report.pdf`'],
+    ['[report.pdf](/Users/Ada Lovelace (Admin)/report.pdf)', '`~/report.pdf`'],
+    ['[x](/Users/ada /tmp/secret.txt)', 'x (`~ secret.txt`)'],
+    ['[x](file:///Users/ada/a%20/tmp/f.txt)', 'x (`~/a%20/tmp/f.txt`)'],
+    ['<file:///Users/ada/a%20/tmp/f.txt|x>', 'x (`~/a%20/tmp/f.txt`)'],
+    ['file:///Users/ada/a%20/tmp/f.txt', '~/a%20/tmp/f.txt'],
+    [
+      '[](file:///Users/ada/My%20Docs/(draft)/tmp/report.txt)',
+      '`~/My Docs/(draft)/tmp/report.txt`'
+    ],
+    ['<file:///Users/ada/My%20Docs/(draft)/tmp/report.txt>', '`~/My Docs/(draft)/tmp/report.txt`'],
+    [
+      '[](file:///Users/ada/My%20Docs/a%20(draft)/tmp/report.txt)',
+      '`~/My Docs/a%20(draft)/tmp/report.txt`'
+    ],
+    ['see /Users/ada and (note)/tmp/secret.txt', 'see ~ and (note)secret.txt'],
+    ['[x](https://x.dev/r)/tmp/secret.txt', '[x](https://x.dev/r)secret.txt'],
+    ['copy ~/a /tmp/f.txt', 'copy ~/a f.txt']
+  ])(
+    'preserves folded home components across repeated passes without weakening non-home redaction %#',
+    (input, expected) => {
+      const once = redactLocalPaths(input)
+      expect(once).toBe(expected)
+      expect(redactLocalPaths(once)).toBe(expected)
+    }
+  )
 })

@@ -4,12 +4,14 @@ import { findCodeRanges, type CodeRange } from './markdown-code-ranges'
 import {
   escapedAt,
   isMarkdownEscape,
+  isPathContinuation,
   markdownReferenceEnd,
   remoteUrlEnd,
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
   displayPathOf,
+  escapeCodeBackticks,
   escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
   formatLocalReference,
@@ -46,48 +48,81 @@ const HOME_PREFIX = new RegExp(String.raw`^${HOME}${END}`, 'u')
 const DECODED_SEGMENT = String.raw`[^\\/]+`
 const DECODED_HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${DECODED_SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${DECODED_SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${DECODED_SEGMENT})`
 const DECODED_HOME_PREFIX = new RegExp(String.raw`^${DECODED_HOME}(?=[\\/]|$)`, 'u')
+// Raw link targets allow internal spaces in profile names (e.g. "Ada Lovelace") without swallowing a trailing space before another path.
+const LINK_SEGMENT = String.raw`[^\\/\s](?:[^\\/]*[^\\/\s])?`
+const LINK_HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${LINK_SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${LINK_SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${LINK_SEGMENT})`
+const LINK_HOME_PREFIX = new RegExp(String.raw`^${LINK_HOME}(?=[\\/]|$)`, 'u')
 const WSL_HOME_PREFIX =
   /^\/\/wsl(?:\$|\.localhost)[\\/][^\\/]+[\\/](?:home[\\/][^\\/]+|root|mnt[\\/][A-Za-z][\\/]Users[\\/][^\\/]+)(?=[\\/]|$)/i
+const ROOT_AFTER_SPACE = new RegExp(
+  String.raw`([ \t]+)(?=(?:\([^()\r\n]{0,256}\))?(?:${ROOT}|${FILE_SCHEME}\/\/))`,
+  'gu'
+)
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
-function parseTarget(raw: string): { target: string; bracketed: boolean } {
+function targetOf(raw: string): string {
   const trimmed = raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^)]*\))$/, '')
-  const bracketed = trimmed.startsWith('<') && trimmed.endsWith('>')
-  return { target: bracketed ? trimmed.slice(1, -1) : trimmed, bracketed }
+  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
-function homePrefixOf(decoded: string, allowSpacedProfile: boolean): string | undefined {
-  return (
-    (allowSpacedProfile ? DECODED_HOME_PREFIX : HOME_PREFIX).exec(decoded)?.[0] ??
-    WSL_HOME_PREFIX.exec(decoded)?.[0]
+function encodeWhitespaceBeforeRoot(path: string): string {
+  return path.replace(ROOT_AFTER_SPACE, (spaces) =>
+    spaces.replace(/ /g, '%20').replace(/\t/g, '%09')
   )
 }
 
+function homePrefixOf(decoded: string, mode: 'bare' | 'link' | 'fileUrl'): string | undefined {
+  if (mode === 'fileUrl') {
+    return DECODED_HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
+  }
+  if (mode === 'link') {
+    return (
+      LINK_HOME_PREFIX.exec(decoded)?.[0] ??
+      HOME_PREFIX.exec(decoded)?.[0] ??
+      WSL_HOME_PREFIX.exec(decoded)?.[0]
+    )
+  }
+  return HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
+}
+
 /** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
-function foldHomePath(target: string, allowSpacedProfile = false): string | null {
+function foldHomePath(
+  target: string,
+  options?: { allowSpacedProfile?: boolean; inCode?: boolean }
+): string | null {
   const isFileUrl = FILE_URL_PREFIX.test(target)
   const { path: decoded, suffix } = isFileUrl
     ? splitFileUrlParts(target)
     : { path: target, suffix: '' }
-  const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
+  const mode = isFileUrl ? 'fileUrl' : options?.allowSpacedProfile ? 'link' : 'bare'
+  const home = homePrefixOf(decoded, mode)
   if (home === undefined) {
     return null
   }
   const rest = decoded.slice(home.length)
   const folded = (/^[\\/]*$/.test(rest) ? '~' : `~${rest}`) + suffix
-  return isFileUrl ? escapeDisplayLineBreaks(folded) : folded
+  if (!isFileUrl) {
+    return folded
+  }
+  const escaped = encodeWhitespaceBeforeRoot(escapeDisplayLineBreaks(folded))
+  return options?.inCode ? escapeCodeBackticks(escaped) : escaped
 }
 
 /** A non-home local path's file name; a bare home folder is `~`. Never empty. */
-function nameOf(path: string, allowSpacedProfile = false): string {
+function nameOf(
+  path: string,
+  options?: { allowSpacedProfile?: boolean; inCode?: boolean }
+): string {
   const isFileUrl = FILE_URL_PREFIX.test(path)
   const local = isFileUrl ? displayPathOf(path) : path
   const decoded = isFileUrl ? splitFileUrlParts(path).path : path
-  const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
+  const mode = isFileUrl ? 'fileUrl' : options?.allowSpacedProfile ? 'link' : 'bare'
+  const home = homePrefixOf(decoded, mode)
   if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
     return '~'
   }
-  return local.split(/[\\/]+/).findLast(Boolean) ?? '~'
+  const name = local.split(/[\\/]+/).findLast(Boolean) ?? '~'
+  return isFileUrl && options?.inCode ? escapeCodeBackticks(name) : name
 }
 
 function isLocal(target: string): boolean {
@@ -113,42 +148,46 @@ function localReferenceText(
   const mdTarget = groups.image ?? groups.link
   if (mdTarget !== undefined) {
     const isImage = groups.image !== undefined
-    const { target, bracketed } = parseTarget(mdTarget)
+    const target = targetOf(mdTarget)
     const text = (isImage ? groups.alt : groups.label) ?? ''
     if (escaped) {
       return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
     }
-    const home = foldHomePath(target, bracketed)
+    const isFileUrl = FILE_URL_PREFIX.test(target)
+    const home = foldHomePath(target, { allowSpacedProfile: true, inCode })
     if (home !== null) {
-      const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
+      const safePath = !isFileUrl && /\s/.test(home) ? redactLocalPaths(home) : home
       return formatLocalReference(safePath, redactLocalPaths(text), {
         rawTarget: target,
         wrapCode: !inCode
       })
     }
     if (isLocal(target)) {
-      return redactLocalPaths(text).trim() || nameOf(target, bracketed)
+      return redactLocalPaths(text).trim() || nameOf(target, { allowSpacedProfile: true, inCode })
     }
-    if (FILE_URL_PREFIX.test(target) && !inCode) {
-      return formatLocalReference(redactLocalPaths(displayPathOf(target)), redactLocalPaths(text), {
-        rawTarget: target
-      })
+    if (isFileUrl && !inCode) {
+      return formatLocalReference(
+        encodeWhitespaceBeforeRoot(displayPathOf(target)),
+        redactLocalPaths(text),
+        { rawTarget: target }
+      )
     }
     return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
   }
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
     const label = groups.slackLabel === undefined ? undefined : redactLocalPaths(groups.slackLabel)
-    const home = foldHomePath(target, true)
+    const isFileUrl = FILE_URL_PREFIX.test(target)
+    const home = foldHomePath(target, { allowSpacedProfile: true, inCode })
     if (home !== null) {
-      const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
+      const safePath = !isFileUrl && /\s/.test(home) ? redactLocalPaths(home) : home
       return formatLocalReference(safePath, label, { rawTarget: target, wrapCode: !inCode })
     }
     if (isLocal(target)) {
-      return label?.trim() || nameOf(target, true)
+      return label?.trim() || nameOf(target, { allowSpacedProfile: true, inCode })
     }
-    if (FILE_URL_PREFIX.test(target) && !inCode) {
-      return formatLocalReference(redactLocalPaths(displayPathOf(target)), label, {
+    if (isFileUrl && !inCode) {
+      return formatLocalReference(encodeWhitespaceBeforeRoot(displayPathOf(target)), label, {
         rawTarget: target
       })
     }
@@ -157,11 +196,11 @@ function localReferenceText(
   if (groups.bareFile !== undefined) {
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
     const url = whole.slice(0, whole.length - trailing.length)
-    const home = foldHomePath(url)
+    const home = foldHomePath(url, { inCode })
     if (home !== null) {
       return home + trailing
     }
-    return isLocal(url) ? nameOf(url) + trailing : whole
+    return isLocal(url) ? nameOf(url, { inCode }) + trailing : whole
   }
   if (groups.bare !== undefined) {
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
@@ -224,6 +263,9 @@ export function redactLocalPaths(text: string): string {
       scan.lastIndex = remoteUrlEnd(text, scan.lastIndex)
       continue
     }
+    if (groups.bare !== undefined && isPathContinuation(text, match.index)) {
+      continue
+    }
     let end = scan.lastIndex
     if (
       (groups.bare !== undefined || groups.bareFile !== undefined) &&
@@ -236,7 +278,10 @@ export function redactLocalPaths(text: string): string {
     }
     const whole = text.slice(match.index, end)
     const needsCodeCheck =
-      groups.image !== undefined || groups.link !== undefined || groups.slack !== undefined
+      groups.image !== undefined ||
+      groups.link !== undefined ||
+      groups.slack !== undefined ||
+      groups.bareFile !== undefined
     const replacement = localReferenceText(whole, groups, {
       inCode: needsCodeCheck ? isInCode(match.index) : false,
       escaped: escapedAt(text, match.index)

@@ -166,3 +166,47 @@ export function escapedAt(text: string, index: number): boolean {
   }
   return backslashes % 2 !== 0
 }
+
+const PATH_CONTINUATION_BREAK = /[\n\r<>'"`|=;,]/
+
+/** True when a `/...` root immediately continues an earlier path segment (e.g. `~/My Docs/(draft)/tmp/f.txt`). */
+export function isPathContinuation(text: string, start: number): boolean {
+  if (start === 0 || (text[start] !== '/' && text[start] !== '\\')) {
+    return false
+  }
+  const prev = text[start - 1]!
+  if (/\s/.test(prev) || /[([{<>'"`|=;,]/.test(prev)) {
+    return false
+  }
+  let pos = start - 1
+  if (prev === ')') {
+    let depth = 0
+    while (pos >= 0 && text[pos] !== '\n' && text[pos] !== '\r') {
+      if (text[pos] === ')') {
+        depth++
+      } else if (text[pos] === '(') {
+        depth--
+        if (depth === 0) {
+          break
+        }
+      }
+      pos--
+    }
+    if (depth !== 0 || pos <= 0 || text[pos - 1] === ']') {
+      return false
+    }
+    pos--
+  } else if (prev === ']' || prev === '}') {
+    return false
+  }
+  while (pos >= 0 && !PATH_CONTINUATION_BREAK.test(text[pos]!)) {
+    if (text[pos] === '/' || text[pos] === '\\') {
+      return true
+    }
+    if (/\s/.test(text[pos]!)) {
+      return false
+    }
+    pos--
+  }
+  return false
+}

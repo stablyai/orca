@@ -27,6 +27,11 @@ export function escapeDisplayLineBreaks(path: string): string {
   return path.replace(/\r/g, '%0D').replace(/\n/g, '%0A')
 }
 
+/** Keeps decoded backticks encoded when inserting into an existing code span or fenced block. */
+export function escapeCodeBackticks(path: string): string {
+  return path.replace(/`/g, '%60')
+}
+
 /** Fully decoded filesystem path from a `file://` URL, used for root classification. */
 export function decodedPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
