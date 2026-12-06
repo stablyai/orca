@@ -11,6 +11,7 @@ import { Label } from '../../../ui/label'
 import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
+import type { AccountsPanePaused } from '../account-pause-button'
 import { SavedAccountList } from '../provider-account-list'
 import { AntigravitySavedAccountCard } from './AntigravitySavedAccountCard'
 
@@ -30,6 +31,7 @@ export function AntigravityAgyAccountRows({
   reorder,
   renamingAccountIds,
   onRename,
+  pausedAccounts,
   signIn
 }: {
   state: AntigravityAccountState | null
@@ -40,6 +42,7 @@ export function AntigravityAgyAccountRows({
   reorder?: (accountIds: string[]) => void
   renamingAccountIds?: ReadonlySet<string>
   onRename?: (account: AntigravityAccountSummary) => void
+  pausedAccounts?: AccountsPanePaused
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
 }): React.JSX.Element {
@@ -332,6 +335,10 @@ export function AntigravityAgyAccountRows({
               account={account}
               orderHandle={orderHandle}
               active={active}
+              paused={pausedAccounts?.isPaused('antigravity', account.id) === true}
+              onTogglePause={
+                pausedAccounts ? () => pausedAccounts.toggle('antigravity', account.id) : undefined
+              }
               adc={adc}
               expiredTag={expiredTag}
               expired={expired}

@@ -34,7 +34,10 @@ import {
 import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAfter,
+  readPausedAccountIds
+} from '../../../../shared/settings/host-owned-settings'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type {
@@ -153,9 +156,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           .map(([key]) => key)
           .sort()
           .join(',')
+        const paused = JSON.stringify([...readPausedAccountIds(current, provider)].sort())
         const agySignIn =
           provider === 'antigravity' ? `:${antigravityChatSignIn.get().revision}` : ''
-        return `${accountSources.accountWitness(provider)}:${activeCooldowns}${agySignIn}`
+        return `${accountSources.accountWitness(provider)}:${activeCooldowns}:${paused}${agySignIn}`
       },
       isAccountMutationIdle: (provider) =>
         provider === 'antigravity'

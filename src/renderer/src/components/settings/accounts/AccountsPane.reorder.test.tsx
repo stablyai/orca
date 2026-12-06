@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
@@ -85,16 +85,20 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
       </TooltipProvider>
     )
     const grips = () => screen.queryAllByRole('button', { name: /^Reorder / })
+    const pauseButtons = () => screen.queryAllByRole('button', { name: /^(Pause|Resume)$/ })
     const { rerender } = render(pane(settings))
     await screen.findByText('second@example.test')
     expect(grips()).toHaveLength(0)
+    expect(pauseButtons()).toHaveLength(0)
 
     const enabled = { ...settings, automaticAccountSwitching: true }
     rerender(pane(enabled))
     expect(grips()).toHaveLength(2)
+    expect(pauseButtons()).toHaveLength(2)
 
     rerender(pane({ ...enabled, automaticAccountSwitching: false }))
     expect(grips()).toHaveLength(0)
+    expect(pauseButtons()).toHaveLength(0)
   }
 )
 
@@ -232,5 +236,75 @@ it.each([
       expect(toggle.getAttribute('aria-checked')).toBe(expectedSwitch === 'on' ? 'true' : 'false')
     }
     expect(screen.queryAllByRole('button', { name: /^Reorder / })).toHaveLength(expectedGrips)
+    // Older hosts omit pausedAccounts from hostSettingWrites so the pause control stays hidden.
+    expect(screen.queryAllByRole('button', { name: /^(Pause|Resume)$/ })).toHaveLength(0)
   }
 )
+
+it('allows manually selecting a paused account without resuming it', async () => {
+  const select = vi.fn(async ({ accountId }: { accountId: string }) => ({
+    accounts: [
+      {
+        id: 'first',
+        email: 'first@example.test',
+        authMethod: 'subscription-oauth',
+        managedAuthRuntime: 'host',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ],
+    activeAccountId: accountId
+  }))
+  const updateSettingsOrThrow = vi.fn()
+  useAppStore.setState({ settingsSearchQuery: 'Claude' })
+  vi.stubGlobal('api', {
+    claudeAccounts: {
+      list: async () => ({
+        accounts: [
+          {
+            id: 'first',
+            email: 'first@example.test',
+            authMethod: 'subscription-oauth',
+            managedAuthRuntime: 'host',
+            createdAt: 1,
+            updatedAt: 1,
+            lastAuthenticatedAt: 1
+          }
+        ],
+        activeAccountId: null
+      }),
+      select
+    },
+    codexAccounts: {
+      getPendingLoginUrl: async () => null,
+      onPendingLoginUrlChanged: () => () => {},
+      list: async () => ({ accounts: [], activeAccountId: null })
+    },
+    codexConfigSync: { status: async () => ({ state: 'idle' }) },
+    runtime: {
+      call: async () => ({ ok: true, result: { accounts: [], activeAccountId: null } }),
+      subscribe: async () => ({ unsubscribe: () => {} })
+    }
+  })
+  const settings: GlobalSettings = {
+    ...getDefaultSettings('/fixture'),
+    automaticAccountSwitching: true,
+    pausedAccounts: { claude: ['first'] }
+  }
+  render(
+    <TooltipProvider>
+      <AccountsPane
+        settings={settings}
+        updateSettings={() => {}}
+        updateSettingsOrThrow={updateSettingsOrThrow}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+      />
+    </TooltipProvider>
+  )
+  const cardButton = (await screen.findByText('first@example.test')).closest('button')!
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+  fireEvent.click(cardButton)
+  expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
+  expect(updateSettingsOrThrow).not.toHaveBeenCalled()
+})

@@ -9,7 +9,9 @@ import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
+  readPausedAccountIds,
   restoreAutomaticAccountSwitchProviderMap,
+  samePausedAccountIds,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
@@ -45,7 +47,10 @@ export type AutomaticAccountSwitchRequest = {
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
-    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+    | 'automaticAccountSwitching'
+    | 'accountCooldowns'
+    | 'automaticAccountSwitchHandledCuts'
+    | 'pausedAccounts'
   > &
   Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
 export type AccountSwitchStatePatch = Pick<
@@ -92,6 +97,7 @@ export function sameAutomaticSwitchSettings(
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
+    samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
@@ -127,7 +133,8 @@ export async function switchAccountAfterLimit(
   const selection = claude ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
   const id = selection(settings).host
   const accounts = (claude ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  if (!accounts.some((account) => account.id !== id)) {
+  const paused = readPausedAccountIds(settings, provider)
+  if (!accounts.some((account) => account.id !== id && !paused.has(account.id))) {
     return
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)

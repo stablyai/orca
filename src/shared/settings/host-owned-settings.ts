@@ -27,18 +27,28 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
   Record<AutomaticAccountSwitchProvider, string[]>
 >
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
+export type PausedAccounts = Partial<Record<AutomaticAccountSwitchProvider, string[]>>
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
   accountCooldowns?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
+  pausedAccounts?: PausedAccounts
   // Read-only upgrade floor from pre-cooldown settings.json; never written.
   automaticAccountSwitchHistory?: Partial<
     Record<AutomaticAccountSwitchProvider, { through?: unknown }>
   >
 }
 export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+export const PausedAccountsSchema = lazyZodSchema(() =>
+  z.object({
+    claude: z.array(z.string()).optional(),
+    codex: z.array(z.string()).optional(),
+    antigravity: z.array(z.string()).optional()
+  } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
+)
+export const PausedAccountsUpdateSchema = lazyZodSchema(() => PausedAccountsSchema.strict())
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 const MAX_HANDLED_SWITCH_CUTS = 64
 
@@ -92,6 +102,46 @@ export function readAutomaticAccountSwitchHandledCuts(
 ): Set<string> {
   const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
+}
+export function readPausedAccountIds(
+  settings: Pick<AutomaticAccountSwitchSettings, 'pausedAccounts'>,
+  provider: AutomaticAccountSwitchProvider
+): Set<string> {
+  const raw = settings.pausedAccounts?.[provider]
+  return new Set(
+    Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.length > 0) : []
+  )
+}
+export function normalizePausedAccounts(raw: unknown): PausedAccounts {
+  if (!raw || typeof raw !== 'object') {
+    return {}
+  }
+  const result: PausedAccounts = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (
+      (key === 'claude' || key === 'codex' || key === 'antigravity') &&
+      Array.isArray(value)
+    ) {
+      const ids = [
+        ...new Set(value.filter((v): v is string => typeof v === 'string' && v.length > 0))
+      ]
+      if (ids.length > 0) {
+        result[key] = ids
+      }
+    }
+  }
+  return result
+}
+export function samePausedAccountIds(
+  left: readonly string[] | undefined,
+  right: readonly string[] | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  const a = left ?? []
+  const b = right ?? []
+  return a.length === b.length && a.every((id, index) => id === b[index])
 }
 export function restoreAutomaticAccountSwitchProviderMap<T>(
   current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
@@ -158,6 +208,7 @@ const HostOwnedSettingsSchema = z.object({
   experimentalRustTerminalHost: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
+  pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
@@ -199,6 +250,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   experimentalRustTerminalHost: false,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
+  pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
@@ -298,7 +350,8 @@ export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
     z.union([z.boolean(), z.null().transform(() => false)]).optional()
   ),
   experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
-  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional())
+  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),
+  pausedAccounts: lazyZodSchema(() => PausedAccountsUpdateSchema.optional())
 }
 
 /** A host's reported value, or undefined when an older host neither reports nor accepts the key. */

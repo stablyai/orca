@@ -51,6 +51,7 @@ import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
+import { usePausedAccounts } from './account-pause-button'
 import { useAccountsPaneRoster } from './use-accounts-pane-roster'
 import {
   AutomaticAccountSwitchingSetting,
@@ -151,6 +152,13 @@ export function AccountsPane({
   )
   const automaticSwitching = useAutomaticAccountSwitching({
     available: accountOrder !== undefined && !wslHostDistro,
+    environmentId: scopeEnvironmentId,
+    settings,
+    updateSettingsOrThrow
+  })
+  const pausedAccounts = usePausedAccounts({
+    available: accountOrder !== undefined && !wslHostDistro,
+    enabled: automaticSwitching?.enabled === true,
     environmentId: scopeEnvironmentId,
     settings,
     updateSettingsOrThrow
@@ -268,6 +276,7 @@ export function AccountsPane({
       ...accountOrder,
       save: automaticSwitching?.enabled ? accountOrder.save : undefined
     },
+    pausedAccounts: pausedAccounts ?? undefined,
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
@@ -361,6 +370,7 @@ export function AccountsPane({
         owner={accountOwner}
         accountSwitchingEnabled={accountOrder !== undefined}
         reorderEnabled={automaticSwitching?.enabled === true}
+        pausedAccounts={pausedAccounts ?? undefined}
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
         ownerPlatform={accountOwnerPlatform}
