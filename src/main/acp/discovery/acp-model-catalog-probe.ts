@@ -176,10 +176,10 @@ export function createAcpModelCatalogProbe(
               try {
                 assertStructuredAgentResolutionCurrent(operation)
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const args = [
-                  ...prefixArgs,
-                  ...(folderArgs && folder ? await folderArgs(folder.path, base, env) : base)
-                ]
+                const auth = { env, antigravityChatAuth }
+                const listed =
+                  folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base
+                const args = [...prefixArgs, ...listed]
                 assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
@@ -224,7 +224,7 @@ export function createAcpModelCatalogProbe(
                           }
                         : undefined,
                       gate.onSession(started),
-                      { env, antigravityChatAuth }
+                      auth
                     ),
                   run
                 )

@@ -147,8 +147,14 @@ export function journalClaudeMessage(
     messageBody ??
     ordinaryFailure
   const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
+  const finalText =
+    body?.kind === 'message'
+      ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('')
+      : undefined
   const streamed =
-    body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
+    body && envelope.role === 'assistant'
+      ? ctx.streamedBlocks.reconcile({ ...envelope, text: finalText })
+      : null
   const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
   ctx.streamedText.forget(agentJournalItemKey(identity))
   if (streamed?.retired) {
@@ -168,10 +174,13 @@ export function journalClaudeMessage(
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
-        ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
-          ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
-          ctx.sink.appendTombstone(identity, { lifecycle: true })
-        })
+        ctx.streamedBlocks.holdUnplaced(
+          { ...envelope, messageId: envelope.messageId, text: finalText },
+          (row) => {
+            ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
+            ctx.sink.appendTombstone(identity, { lifecycle: true })
+          }
+        )
       }
     }
     changed = true
