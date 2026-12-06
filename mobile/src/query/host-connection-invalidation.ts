@@ -30,11 +30,19 @@ export function retainHostConnectionInvalidation(
     gate.observe(client.getState())
     const stop = client.onStateChange((state) => {
       if (gate.observe(state)) {
-        // Marks the host's queries stale and refetches only the observed ones; joins reads already in flight.
+        const queryKey = hostScopeKey(hostId)
         void queryClient.invalidateQueries(
-          { queryKey: hostScopeKey(hostId), predicate: refetchesOnConnect },
+          { queryKey, predicate: (query) => refetchesOnConnect(query) && !query.meta?.abortable },
           { cancelRefetch: false }
         )
+        for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
+          if (refetchesOnConnect(query) && query.meta?.abortable === true) {
+            const match = { queryKey: query.queryKey, exact: true }
+            void queryClient.cancelQueries(match).then(() => {
+              return queryClient.refetchQueries({ ...match, type: 'active' })
+            })
+          }
+        }
       }
     })
     watch = { holders: 0, stop }

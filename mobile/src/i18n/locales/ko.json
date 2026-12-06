@@ -5688,6 +5688,10 @@
       "permission": "확인 필요"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "모든 워크스페이스를 불러오지 못했습니다",
+      "workspaceTooLarge": "워크스페이스가 너무 커서 불러올 수 없습니다.",
+      "loadedOfTotal": "{{totalCount}}개 중 {{enumerated}}개를 불러왔습니다",
+      "moreAffected": "외 {{count}}개",
       "checkHost": "컴퓨터가 절전 모드가 아니며 Orca가 실행 중인지 확인하세요.",
       "empty": "워크스페이스가 없습니다.",
       "tapPlusToStart": "+를 눌러 시작하세요",

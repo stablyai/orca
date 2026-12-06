@@ -5678,6 +5678,10 @@
       "permission": "Dikkat gerekiyor"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "Tüm çalışma alanları yüklenemedi",
+      "workspaceTooLarge": "Bir çalışma alanı yüklenemeyecek kadar büyük.",
+      "loadedOfTotal": "{{totalCount}} çalışma alanından {{enumerated}} tanesi yüklendi",
+      "moreAffected": "ve {{count}} tane daha",
       "checkHost": "Bilgisayarınızın uyanık ve Orca'nın çalışır durumda olduğunu kontrol edin",
       "empty": "Çalışma alanı yok",
       "tapPlusToStart": "Başlatmak için + simgesine dokunun",

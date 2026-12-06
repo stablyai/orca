@@ -2,11 +2,13 @@ import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/rep
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { dropRepeatedWorktreeRows } from './repeated-worktree-rows'
 import { isCurrentWorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { WorktreeInventoryOutcome } from '../../../../shared/worktree/catalog/worktree-catalog-coverage'
 
 const resultByObservation = new WeakMap<WorktreeCatalogObservation, RuntimeWorktreeScanResult>()
 const observationByResult = new WeakMap<RuntimeWorktreeScanResult, WorktreeCatalogObservation>()
 const listingByResult = new WeakMap<RuntimeWorktreeScanResult, RuntimeWorktreeScanResult>()
 const lineagePrunedObservations = new WeakSet<WorktreeCatalogObservation>()
+const inventoryByResult = new WeakMap<RuntimeWorktreeScanResult, WorktreeInventoryOutcome>()
 
 /** One stable runtime result per owner observation, so listing projections and git-run identity follow it. */
 export function runtimeResultForObservation(
@@ -32,11 +34,39 @@ export function rememberRuntimeWorktreeListing(
   result: RuntimeWorktreeScanResult,
   listing: RuntimeWorktreeScanResult
 ): void {
+  const inventory = inventoryByResult.get(result)
+  if (inventory) {
+    inventoryByResult.set(listing, inventory)
+  }
   const observation = observationByResult.get(result)
   if (observation) {
     listingByResult.set(result, listing)
+    const source = resultByObservation.get(observation)
+    if (source && source !== result) {
+      listingByResult.set(source, listing)
+    }
     observationByResult.set(listing, observation)
   }
+}
+
+/** One successful owner observation can be returned by several reads with different authority. */
+export function withRuntimeWorktreeInventory(
+  result: RuntimeWorktreeScanResult,
+  inventory: WorktreeInventoryOutcome
+): RuntimeWorktreeScanResult {
+  const read = { ...result }
+  const observation = observationByResult.get(result)
+  if (observation) {
+    observationByResult.set(read, observation)
+  }
+  inventoryByResult.set(read, inventory)
+  return read
+}
+
+export function runtimeWorktreeInventory(
+  result: RuntimeWorktreeScanResult
+): WorktreeInventoryOutcome {
+  return inventoryByResult.get(result) ?? 'unobserved'
 }
 
 export function runtimeWorktreeListingFor(

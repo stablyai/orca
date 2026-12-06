@@ -32,6 +32,8 @@ import {
 } from '../../../workspaces/removal/worktree-removal-listing'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import type { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
+import { runtimeWorktreeInventory } from './runtime-worktree-catalog-read'
+import type { WorktreeInventoryOutcome } from '../../../../shared/worktree/catalog/worktree-catalog-coverage'
 
 type RepoWorktreeRowStore = Pick<
   RuntimeStore,
@@ -121,6 +123,7 @@ export function listStoredWorktreeRowsForRepo(
 export type RepoWorktreeRowsScan = {
   ok: boolean
   worktrees: GitWorktreeInfo[]
+  inventory?: WorktreeInventoryOutcome
 } & WorktreeRemovalWitnessScan
 
 /** The scan half of `resolveRepoWorktreeRows`: slow, and the only part that awaits. */
@@ -136,14 +139,16 @@ export async function scanRepoWorktreeRows(
       ? pendingWorktreeRemovals.snapshotForRepo(repo.id)
       : undefined
   const scanGeneration = getLocalWorktreeScanGeneration(repo.id)
-  const rawScan = await withTimeout<RuntimeWorktreeScanResult | null>(
-    deps.scanRepo(repo, projectRuntimeByRepoId).catch(() => null),
+  const rawScan = await withTimeout<RuntimeWorktreeScanResult | 'rejected' | null>(
+    deps.scanRepo(repo, projectRuntimeByRepoId).catch(() => 'rejected'),
     RESOLVED_WORKTREE_REPO_TIMEOUT_MS,
     null
   )
   // Transient failures, rejections, and timeouts restore last-known rows; confirmed true-empty stays empty.
   const scan: RuntimeWorktreeScanResult =
-    rawScan && (rawScan.ok || rawScan.trueEmpty || rawScan.worktrees.length > 0)
+    rawScan &&
+    rawScan !== 'rejected' &&
+    (rawScan.ok || rawScan.trueEmpty || rawScan.worktrees.length > 0)
       ? rawScan
       : {
           ok: false,
@@ -158,7 +163,13 @@ export async function scanRepoWorktreeRows(
   if (lineage) {
     pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, lineage)
   }
-  return { ok: scan.ok, worktrees: gitWorktrees, removals, projectedRemovals: removals }
+  const inventory =
+    rawScan === null
+      ? 'timed-out-cached'
+      : rawScan === 'rejected'
+        ? 'rejected'
+        : runtimeWorktreeInventory(rawScan)
+  return { ok: scan.ok, worktrees: gitWorktrees, removals, projectedRemovals: removals, inventory }
 }
 
 /** The join half: a repo's rows from a scan and the metadata as it is now. Synchronous. */
@@ -309,9 +320,15 @@ export async function resolveRepoWorktreeRows(
   metaById: Record<string, WorktreeMeta>,
   projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
   repoOwnerCount = deps.store.getRepos().filter((candidate) => candidate.id === repo.id).length
-): Promise<RepoWorktreeRow[]> {
+): Promise<{ rows: RepoWorktreeRow[]; inventory: WorktreeInventoryOutcome }> {
   const scan = isFolderRepo(repo)
     ? null
     : await scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount)
-  return joinRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount)
+  const rows = joinRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount)
+  const inventory = scan
+    ? (scan.inventory ?? 'unobserved')
+    : getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      ? 'current'
+      : 'last-stored'
+  return { rows, inventory }
 }

@@ -1,7 +1,14 @@
 import * as z from 'zod'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import {
+  legacyWorktreeListing,
+  type HostedWorktreeListing
+} from './hosted-worktree-catalog-listing'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRead } from './worktree-catalog-operations'
+import { worktreeCatalogRowSchema } from './worktree-catalog-reply-schema'
 
 // Why: worktree.ps silently truncates at 200; use a high cap so large hosts don't drop workspaces.
 export const WORKTREE_PS_FULL_LIMIT = 10_000
@@ -27,26 +34,14 @@ export type WorktreeCatalogFetchResult =
 
 const snapshotIdSchema = z.string().min(1).max(128)
 
-/** The id every reader keys a catalog row by; consumers validate their own projections of the rest. */
-export function isWorktreeCatalogRow(row: unknown): row is Worktree {
-  return (
-    typeof row === 'object' &&
-    row !== null &&
-    'worktreeId' in row &&
-    typeof row.worktreeId === 'string'
-  )
-}
-
-const catalogRowSchema = z.custom<Worktree>(isWorktreeCatalogRow)
-
 // One unreadable row fails the whole reply: dropping it would shift later deltas' base indexes.
 const catalogReplySchema = z.looseObject({
-  worktrees: z.array(catalogRowSchema).optional().catch(undefined),
+  worktrees: z.array(worktreeCatalogRowSchema).optional().catch(undefined),
   snapshotId: snapshotIdSchema.optional().catch(undefined),
   unchanged: z.boolean().optional().catch(undefined),
   baseSnapshotId: snapshotIdSchema.optional().catch(undefined),
   rowsFromBase: z
-    .array(z.union([z.number(), catalogRowSchema]))
+    .array(z.union([z.number(), worktreeCatalogRowSchema]))
     .optional()
     .catch(undefined)
 })
@@ -87,14 +82,28 @@ export type WorktreeCatalogSnapshotParams = {
 /** Sends one catalog read with the snapshot fields; the refusal code is the host's, or request_failed. */
 export type WorktreeCatalogRequest = (
   client: RpcClient,
-  snapshot: WorktreeCatalogSnapshotParams
+  snapshot: WorktreeCatalogSnapshotParams,
+  options?: SendRequestOptions
 ) => Promise<{ accepted: true; value: unknown } | { accepted: false; code: string }>
 
-const desktopCatalogRequest: WorktreeCatalogRequest = async (client, snapshot) => {
-  const reply = await worktreeCatalogRead.request(client, {
-    limit: WORKTREE_PS_FULL_LIMIT,
-    ...snapshot
-  })
+type HostedLegacyRead = {
+  beforeSend: (params: unknown) => void
+  onReply: (raw: RpcResponse, params: unknown) => void
+}
+
+const desktopCatalogRequest = async (
+  client: RpcClient,
+  snapshot: WorktreeCatalogSnapshotParams,
+  options?: SendRequestOptions,
+  hosted?: HostedLegacyRead
+): ReturnType<WorktreeCatalogRequest> => {
+  const params = { limit: WORKTREE_PS_FULL_LIMIT, ...snapshot }
+  const readOptions = hosted ? { ...options, beforeSend: () => hosted.beforeSend(params) } : options
+  hosted?.beforeSend(params)
+  const reply = readOptions
+    ? await worktreeCatalogRead.request(client, params, readOptions)
+    : await worktreeCatalogRead.request(client, params)
+  hosted?.onReply(reply, params)
   const catalog = worktreeCatalogRead.interpret(reply)
   if (catalog.accepted) {
     return { accepted: true, value: catalog.value }
@@ -224,7 +233,28 @@ export class WorktreeCatalogSnapshotClient {
   }
 }
 
-export type WorktreeCatalogSnapshot = { snapshotId: string | null; worktrees: Worktree[] }
+export type WorktreeCatalogSnapshot = {
+  snapshotId: string | null
+  worktrees: Worktree[]
+  listing?: HostedWorktreeListing
+  paged?: { connection: string; runtimeId: string; scope: string }
+  legacy?: { connection: string; authority: string; scope: string }
+  storedScope?: string
+  history?: {
+    identity: string
+    scope: string
+    updatedAt: number
+    worktrees: Worktree[]
+    listing: HostedWorktreeListing
+  }
+  revokeHistory?: string
+}
+
+export function catalogDisplayRows(
+  snapshot: WorktreeCatalogSnapshot | undefined
+): Worktree[] | undefined {
+  return snapshot?.worktrees
+}
 
 /** The catalog an admitted reply describes on top of `held`; null when it can't be rebuilt from it. */
 function applyWorktreeCatalogAdmission(
@@ -249,7 +279,10 @@ function applyWorktreeCatalogAdmission(
 
 /** A catalog read refused by the host, or a reply no catalog can be built from; `code` is shown verbatim (STA-3123). */
 export class WorktreeCatalogReadError extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    readonly retryable?: boolean
+  ) {
     super(`worktree catalog read failed: ${code}`)
   }
 }
@@ -260,22 +293,31 @@ export class WorktreeCatalogReadError extends Error {
  */
 export async function readWorktreeCatalogSnapshot(
   client: RpcClient,
-  held: WorktreeCatalogSnapshot | undefined
+  held: WorktreeCatalogSnapshot | undefined,
+  options?: SendRequestOptions,
+  hosted?: HostedLegacyRead
 ): Promise<WorktreeCatalogSnapshot> {
   let base = held?.snapshotId ? held : null
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const requestedSnapshotId = base?.snapshotId ?? null
-    const catalog = await desktopCatalogRequest(client, {
-      afterSnapshotId: requestedSnapshotId,
-      acceptRowDelta: true
-    })
+    const catalog = await desktopCatalogRequest(
+      client,
+      {
+        afterSnapshotId: requestedSnapshotId,
+        acceptRowDelta: true
+      },
+      options,
+      hosted
+    )
     if (!catalog.accepted) {
       throw new WorktreeCatalogReadError(catalog.code)
     }
     const admission = admitWorktreeCatalogResponse(catalog.value, requestedSnapshotId)
     const next = applyWorktreeCatalogAdmission(base, admission)
     if (next) {
-      return next
+      return hosted && admission.kind !== 'unchanged'
+        ? { ...next, listing: legacyWorktreeListing(catalog.value, next.worktrees.length) }
+        : next
     }
     if (admission.kind !== 'delta') {
       break
@@ -286,7 +328,10 @@ export async function readWorktreeCatalogSnapshot(
 }
 
 // Null when an index falls outside the base; the caller then asks for a full catalog.
-function rebuildFromBase(rowsFromBase: (number | Worktree)[], base: Worktree[]): Worktree[] | null {
+export function rebuildFromBase(
+  rowsFromBase: (number | Worktree)[],
+  base: Worktree[]
+): Worktree[] | null {
   const rows: Worktree[] = []
   for (const entry of rowsFromBase) {
     if (typeof entry !== 'number') {

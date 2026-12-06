@@ -5678,6 +5678,10 @@
       "working": "In Arbeit"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "Nicht alle Arbeitsbereiche konnten geladen werden",
+      "workspaceTooLarge": "Ein Arbeitsbereich ist zu groß zum Laden.",
+      "loadedOfTotal": "{{enumerated}} von {{totalCount}} geladen",
+      "moreAffected": "und {{count}} weitere",
       "checkHost": "Prüfen, ob der Computer wach ist und Orca läuft",
       "empty": "Keine Arbeitsbereiche",
       "tapPlusToStart": "Auf + tippen, um einen zu starten",

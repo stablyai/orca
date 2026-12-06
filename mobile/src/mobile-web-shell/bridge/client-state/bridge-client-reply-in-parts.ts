@@ -5,6 +5,7 @@ import {
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import { projectMobileRpcRequestParams } from '../../../transport/rpc/mobile-rpc-request-projection'
+import { hasWorktreePsPage } from '../../../../../src/shared/worktree/catalog/worktree-catalog-pages'
 import { readMobileStagedReply } from '../../../transport/rpc/rpc-staged-reply-read'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -115,7 +116,7 @@ export function createBridgeReplyInParts(
 
   return {
     sendRequest: (method, params, options) =>
-      desktopAnswersInParts && METHODS_READ_IN_PARTS.has(method)
+      desktopAnswersInParts && METHODS_READ_IN_PARTS.has(method) && !hasWorktreePsPage(params)
         ? sendInParts(method, params, options)
         : send(method, params, options),
     connectionChanged: () => {

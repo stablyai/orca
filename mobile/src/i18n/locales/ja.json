@@ -5662,6 +5662,10 @@
       "working": "作業中"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "すべてのワークスペースを読み込めませんでした",
+      "workspaceTooLarge": "大きすぎて読み込めないワークスペースがあります。",
+      "loadedOfTotal": "{{totalCount}} 件中 {{enumerated}} 件を読み込みました",
+      "moreAffected": "ほか {{count}} 件",
       "checkHost": "コンピュータがスリープしておらず、Orca が起動していることを確認してください。",
       "empty": "ワークスペースがありません",
       "tapPlusToStart": "+ をタップして作成",

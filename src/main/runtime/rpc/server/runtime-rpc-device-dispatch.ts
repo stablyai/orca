@@ -27,14 +27,14 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
-import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { delegatedDevicesContext } from './pairing/delegated-devices-context'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { RuntimeRpcBotShareDevices } from './runtime-rpc-bot-share-devices'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
-import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
+import { runtimeRpcDeviceReply } from './runtime-rpc-reply-size-limit'
+import { WorktreeCatalogPageStore } from '../workspace-client-views/worktree-catalog-pages'
 import {
   effectiveStagedReplyCapabilities,
   RuntimeRpcStagedReplies,
@@ -60,6 +60,8 @@ type PairedDeviceContext = Pick<
 
 export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
   protected readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
+  // Paged worktree.ps cursors for this server instance's paired phones; freed on close and stop.
+  protected worktreeCatalogPages = new WorktreeCatalogPageStore()
   private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
     () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null
   )
@@ -149,14 +151,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
     },
-    paired: Pick<
-      RpcDispatchStreamingOptions,
-      | 'updateClientCapabilities'
-      | 'deviceSelf'
-      | 'mobileRelayHosts'
-      | 'peerDesktops'
-      | 'delegatedMobileDevices'
-    > = {}
+    paired: PairedDeviceContext = {}
   ): Promise<void> {
     const { principal, callerScope } = device
 
@@ -169,25 +164,31 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
-    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const mobile = device.scope === 'mobile'
+    const relayed = mobile && device.parentDeviceId !== undefined
     const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
-
-    // Older pairings lack scope metadata; stamp authenticated scope on status.get.
-    const boundedReply = limitRuntimeRpcReplySize(
-      request.id,
-      reply,
-      (id, code, message) => this.buildError(id, code, message),
-      device.stager
-        ? device.stager(caps, relayed, abortRegistration?.signal, ws)
-        : this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
-    )
-    const replyForRequest =
-      request.method === 'status.get'
-        ? (response: string): boolean =>
-            boundedReply(injectDeviceScope(response, device.scope, device.connectionCapabilities))
-        : boundedReply
-
     const socketConnectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
+    const ownsCatalogPages =
+      mobile && !!authenticatedSocket && !!socketConnectionId && !relayed && !device.view
+
+    const replyForRequest = runtimeRpcDeviceReply({
+      request,
+      reply,
+      scope: device.scope,
+      connectionCapabilities: device.connectionCapabilities,
+      worktreeCatalogPages: ownsCatalogPages ? this.worktreeCatalogPages : undefined,
+      buildError: (id, code, message) => this.buildError(id, code, message),
+      stager: () =>
+        device.stager
+          ? device.stager(caps, relayed, abortRegistration?.signal, ws)
+          : this.stagedReplies.stagerFor(
+              caps,
+              request.id,
+              device.deviceId,
+              abortRegistration?.signal
+            )
+    })
+
     const channel = this.openRequestBinaryChannel(
       request,
       socketConnectionId,
@@ -208,7 +209,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         device.view && answer.ok
           ? { ...answer, result: homeAnswerToView(answer.result, device.view) }
           : answer
-      const whole = replyForRequest(JSON.stringify(response))
+      const whole = replyForRequest.send(JSON.stringify(response))
       if (!whole || !response.ok || !response.streaming || isEndResult(response.result)) {
         channel?.release()
       }
@@ -236,6 +237,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
         ...paired,
         signal,
+        // Only a paired phone's own socket may hold page cursors: no relayed parent, no teammate view.
+        ...replyForRequest.context,
         sendBinary: channel?.sendBinary ?? sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
           this.registerBinaryStreamHandler(connectionId, streamId, handler),
@@ -243,6 +246,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
           this.registerBinaryMessageHandler(connectionId, handler)
       })
     } finally {
+      replyForRequest.dispose?.()
       abortRegistration?.dispose()
       this.releaseLongPoll(longPoll, device.deviceId)
     }

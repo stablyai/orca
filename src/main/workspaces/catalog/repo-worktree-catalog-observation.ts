@@ -77,6 +77,7 @@ export type WorktreeCatalogRead = {
   observation: WorktreeCatalogObservation | null
   /** Invalidations kept overtaking scans; callers must not treat these rows as authoritative. */
   superseded: boolean
+  unverifiedReuse?: true
 }
 
 /**

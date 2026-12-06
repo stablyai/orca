@@ -41,6 +41,7 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+import { readHostMachineWithin } from '../../../runtime/hosts/platform-probe/runtime-host-machine'
 
 withTeamSharingOn()
 
@@ -101,6 +102,8 @@ function hostWindow() {
 }
 
 it('leaves normal paired-server connect, getStatus, call and subscribe byte-identical', async () => {
+  // Compare both status replies after the shared hardware probe settles.
+  await readHostMachineWithin(15_000)
   const serverDataPath = mkdtempSync(join(tmpdir(), 'paired-parity-server-'))
   const clientDataPath = mkdtempSync(join(tmpdir(), 'paired-parity-client-'))
   const pairedRuntime = new OrcaRuntimeService()

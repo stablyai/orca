@@ -1297,6 +1297,10 @@
       "permission": "Needs attention"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "Couldn't load all workspaces",
+      "workspaceTooLarge": "A workspace is too large to load.",
+      "loadedOfTotal": "Loaded {{enumerated}} of {{totalCount}}",
+      "moreAffected": "and {{count}} more",
       "checkHost": "Check that your computer is awake and Orca is running",
       "loadFailed": "Couldn’t load workspaces",
       "pairingRefused": "Pairing was refused",

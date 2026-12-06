@@ -1,6 +1,7 @@
 import { useHostQuery } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { catalogDisplayRows } from '../worktree/catalog/worktree-catalog-snapshot-client'
 import {
   HOST_LIST_TARGET,
   hostWorktreeCatalogQuery,
@@ -23,5 +24,5 @@ export function useHostWorktreeRows(
     HOST_LIST_TARGET,
     NO_HOST_LIST_INPUT
   )
-  return data?.worktrees ?? NO_ROWS
+  return catalogDisplayRows(data) ?? NO_ROWS
 }

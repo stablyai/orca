@@ -29,6 +29,7 @@ import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-shar
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
 import { eraseRpcMethods, isStreamingMethod, type RpcResponse } from '../core'
+import { fencedRpcRequestId } from './runtime-rpc-worktree-page-wire'
 import { errorResponse } from '../responses/rpc-response'
 import {
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
@@ -284,19 +285,10 @@ export class RuntimeRpcState {
 
   /** The answer to a message that arrived while admission is fenced; never dispatched. */
   protected idleStopRefusal(rawMessage: string): RpcResponse {
-    let id = 'unknown'
-    try {
-      const parsed: unknown = JSON.parse(rawMessage)
-      if (
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        'id' in parsed &&
-        typeof parsed.id === 'string' &&
-        parsed.id.length > 0
-      ) {
-        id = parsed.id
-      }
-    } catch {}
+    const { id, pageIdTooLong } = fencedRpcRequestId(rawMessage)
+    if (pageIdTooLong) {
+      return errorResponse(id, { runtimeId: '' }, 'request_id_too_long', 'Request id too long.')
+    }
     if (this.candidateFenced) {
       // No runtime id: a client waiting on a restart must not read this build as the new server yet.
       return errorResponse(

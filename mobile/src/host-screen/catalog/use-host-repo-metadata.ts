@@ -33,6 +33,8 @@ function desktopSectionRepo(
     displayName: repo.displayName,
     path: repo.path ?? repo.id,
     executionHostId: getRepoExecutionHostId(repo),
+    projectGroupId: repo.projectGroupId,
+    hiddenAt: repo.hiddenAt,
     ...(repo.badgeColor ? { badgeColor: repo.badgeColor } : {}),
     ...(repoIcon ? { repoIcon } : {})
   }

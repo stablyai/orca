@@ -29,6 +29,7 @@ export function HostWorkspaceListStates(
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
+    inlineCatalogFeedback?: boolean
   }
 ) {
   const t = useMobileTranslation()
@@ -89,6 +90,9 @@ export function HostWorkspaceListStates(
     )
   }
   if (state === 'catalog-error') {
+    if (props.inlineCatalogFeedback) {
+      return null
+    }
     return (
       <MobileStateView
         icon={CircleAlert}

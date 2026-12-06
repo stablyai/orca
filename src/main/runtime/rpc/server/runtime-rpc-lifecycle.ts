@@ -308,6 +308,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         }
         this.abortWebSocketDispatches(socket.ws)
         this.stagedReplies.dropSocket(socket.ws)
+        this.worktreeCatalogPages.releaseConnection(socket.connectionId)
         this.mobileDesktopRelay?.closePhoneConnection(socket.connectionId)
         this.binaryChannels.closeSocket(socket.connectionId)
         // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.

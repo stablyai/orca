@@ -1,4 +1,5 @@
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import type { ResolvedRepoInventory } from './runtime-worktree-inventory-coverage'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
@@ -8,6 +9,7 @@ import {
 export type ResolvedWorktreeSnapshot = {
   worktrees: ResolvedWorktree[]
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
+  inventory?: ResolvedRepoInventory
 }
 
 type ResolvedCache = ResolvedWorktreeSnapshot & {

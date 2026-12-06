@@ -10,7 +10,13 @@ import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/wo
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-row-resolution'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
-import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
+import {
+  rememberRuntimeWorktreeListing,
+  runtimeResultForObservation,
+  runtimeWorktreeInventory,
+  runtimeWorktreeListingFor,
+  withRuntimeWorktreeInventory
+} from './runtime-worktree-catalog-read'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
 
 const repo: Repo = {
@@ -140,6 +146,28 @@ describe('scanRepoWorktreeRows transient failure fallback', () => {
 })
 
 describe('runtimeResultForObservation', () => {
+  it('keeps the projected listing reachable from its cached observation without promoting it', () => {
+    const observation: WorktreeCatalogObservation = {
+      startedAt: 1,
+      completedAt: 2,
+      generation: 0,
+      revision: 0,
+      adminFingerprint: null,
+      startedBy: 'runtime',
+      witness: undefined,
+      confirmedAt: 2,
+      outcome: { kind: 'rows', worktrees: [checkout('/work/orca', 'refs/heads/main', true)] }
+    }
+    const cached = runtimeResultForObservation(observation)
+    const admittedRead = withRuntimeWorktreeInventory(cached, 'current')
+    const listing = { ...admittedRead, worktrees: [] }
+    rememberRuntimeWorktreeListing(admittedRead, listing)
+
+    expect(runtimeWorktreeListingFor(runtimeResultForObservation(observation))).toBe(listing)
+    expect(runtimeWorktreeInventory(cached)).toBe('unobserved')
+    expect(runtimeWorktreeInventory(listing)).toBe('current')
+  })
+
   it('distinguishes confirmed true-empty from transient failed observations', () => {
     const base: Omit<WorktreeCatalogObservation, 'outcome'> = {
       startedAt: 1,

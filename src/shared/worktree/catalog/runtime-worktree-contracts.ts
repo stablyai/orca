@@ -242,6 +242,8 @@ export type RuntimeWorktreePsResult = {
   worktrees: RuntimeWorktreePsSummary[]
   totalCount: number
   truncated: boolean
+  /** Only requested by the hosted catalog pager. */
+  coverage?: WorktreeCatalogCoverage
   /** Absent from hosts that predate the field; treat that scope as unverifiable. */
   hostScope?: RuntimeListingHostScope
   /** This host's store identity, so a reader of several hosts can join their cross-machine parents.
@@ -265,3 +267,4 @@ export type RuntimeWorktreeListResult = {
   /** Absent from hosts that predate the field; treat that scope as unverifiable. */
   hostScope?: RuntimeListingHostScope
 }
+import type { WorktreeCatalogCoverage } from './worktree-catalog-coverage'
