@@ -22,6 +22,7 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { useNativeChatComposerBoldChord } from './use-native-chat-composer-bold-chord'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -123,32 +124,10 @@ export function NativeChatComposerField({
     editorDraftRef.current = value
     onDraftChange(value, input)
   })
-  // Why: Cmd/Ctrl+B bolds selected text; with no selection it still toggles the sidebar.
-  const boldChordOwned = useRef(false)
-  const ownBoldChord = (owned: boolean): void => {
-    if (boldChordOwned.current !== owned) {
-      boldChordOwned.current = owned
-      window.api.ui.setMarkdownEditorFocused(owned)
-    }
-  }
-  useLayoutEffect(
-    () => () => {
-      if (boldChordOwned.current) {
-        window.api.ui.setMarkdownEditorFocused(false)
-      }
-    },
-    []
+  const { onSelect: editorSelect, onFocus: editorFocus } = useNativeChatComposerBoldChord(
+    textareaRef,
+    onTextareaSelect
   )
-  const editorSelect = useLatestHandler((input: Parameters<typeof onTextareaSelect>[0]) => {
-    ownBoldChord(input.selectionStart !== input.selectionEnd)
-    onTextareaSelect(input)
-  })
-  const editorFocus = useLatestHandler(() => {
-    const input = textareaRef.current
-    if (input) {
-      ownBoldChord(input.selectionStart !== input.selectionEnd)
-    }
-  })
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
   const placeholderSuggestion =

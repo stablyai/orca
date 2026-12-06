@@ -4,7 +4,6 @@ import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
 } from '../../drafts/native-chat-composer-draft-memory'
-import { applyNativeChatPromptTextChange } from './native-chat-prompt-text-change'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
@@ -267,7 +266,7 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
-            applyTextChange: (change) => applyNativeChatPromptTextChange(editor, change),
+            applyTextChange: (change) => applyPromptTextChanges(editor, change),
             // Pastes and dictation come through here; each undoes on its own.
             insertText: (text) =>
               pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text))),

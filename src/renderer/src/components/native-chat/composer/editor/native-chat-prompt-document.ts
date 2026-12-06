@@ -19,6 +19,7 @@ import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { NativeChatTextChange } from './native-chat-markdown-list-lines'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -289,12 +290,28 @@ export function pastePromptContent(view: EditorView, content: ProseMirrorNode): 
   view.dispatch(tr.setMeta('uiEvent', 'paste'))
 }
 
+/** List shortcuts pass `edits` in walk order. Equal starts keep the earlier edit first, so a number
+ *  rewrite lands before the indent inserted at the same column. */
+function asMarkdownTextEdit(edit: MarkdownTextEdit | NativeChatTextChange): MarkdownTextEdit {
+  if ('changes' in edit) {
+    return edit
+  }
+  return {
+    changes: edit.edits
+      .map((item, index) => ({ item, index }))
+      .toSorted((a, b) => a.item.from - b.item.from || b.index - a.index)
+      .map(({ item }) => item),
+    selection: { start: edit.selection.from, end: edit.selection.to }
+  }
+}
+
 /** Replaces prompt-text ranges and sets the selection as one undo step. False, changing nothing,
  *  when a range edge falls inside a pill's text. */
 export function applyPromptTextChanges(
   editor: Editor,
-  { changes, selection }: MarkdownTextEdit
+  edit: MarkdownTextEdit | NativeChatTextChange
 ): boolean {
+  const { changes, selection } = asMarkdownTextEdit(edit)
   const { doc } = editor.state
   const edges = changes.flatMap((change) => [change.from, change.to])
   const before = promptTextPositions(doc, edges, 'before')
