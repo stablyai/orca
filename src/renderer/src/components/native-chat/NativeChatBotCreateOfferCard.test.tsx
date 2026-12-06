@@ -373,6 +373,12 @@ it.each(['offline', 'older', 'replaced'] as const)(
     const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
     expect(create.disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' }).disabled).toBe(false)
+    // The host itself turns red and slashed, and says why.
+    const hint = screen.getByText(
+      mode === 'older' ? 'Update Orca on Studio server' : 'Can’t reach Studio server'
+    )
+    expect(hint.parentElement?.className).toContain('text-destructive')
+    expect(hint.parentElement?.querySelector('.lucide-server-off')).not.toBeNull()
     fireEvent.click(create)
     expect(
       calls.some(
