@@ -391,19 +391,28 @@ jobs:
         id: chromium
         background: true
         if: steps.test-scope.outputs.should_run != 'false'
-        timeout-minutes: 10
+        # Three bounded downloads, then the apt helper's own mirror fallback, all inside this step.
+        timeout-minutes: 25
         working-directory: .
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            timeout 180 node_modules/.bin/playwright install --only-shell chromium && break
-            [ "$attempt" = 3 ] && exit 1
+            timeout 150 node_modules/.bin/playwright install --only-shell chromium && break
+            if [ "$attempt" = 3 ]; then
+              echo '::error::Headless Chromium download failed three times'
+              exit 1
+            fi
             echo "::warning::Chromium download attempt $attempt failed"
             sleep 10
           done
           # Apt only when the image lacks a library, through the repo's bounded apt path; the list is Playwright's for Ubuntu 24.04.
-          shell_bin=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell | head -n 1)
-          if ldd "$shell_bin" | grep 'not found'; then
+          shell_bin=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | sort -V | tail -n 1)
+          if [ -z "$shell_bin" ]; then
+            echo '::error::Installed headless Chromium binary not found under ~/.cache/ms-playwright'
+            exit 1
+          fi
+          libraries=$(ldd "$shell_bin")
+          if grep 'not found' <<< "$libraries"; then
             bash .github/scripts/install-ubuntu-apt-packages.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
           fi
 

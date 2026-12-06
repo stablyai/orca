@@ -39,9 +39,9 @@ test('the phone terminal hidden live field receives Android keyboard text in ord
   expect((await field.boundingBox())?.width).toBeGreaterThan(0)
   await page.keyboard.press('Backspace')
   await expect(field).toHaveValue('ab')
-  const received = await page.evaluate(
-    () => (globalThis as unknown as { liveInputTexts: string[] }).liveInputTexts
+  // A commit's last input event still reports composing; the field's compositionend reports the commit.
+  const commits = await page.evaluate(
+    () => (globalThis as unknown as { liveInputCommits: string[] }).liveInputCommits
   )
-  expect(received.at(-2)).toBe('abc')
-  expect(received.at(-1)).toBe('ab')
+  expect(commits).toEqual(['a', 'ab', 'abc', 'ab'])
 })

@@ -7,9 +7,9 @@ import { createLiveInputCapture } from '../terminal/session/input-controls/live-
 import { PhoneHiddenLiveField } from './MobileSessionLiveInputField'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
-// Every text the field reports, in order, as the session's live-input mirror receives it.
-const received: string[] = []
-Object.assign(globalThis, { liveInputTexts: received })
+// Every text the field commits, in order: the session holds composing text until its commit.
+const committed: string[] = []
+Object.assign(globalThis, { liveInputCommits: committed })
 
 const liveInputCapture = createLiveInputCapture()
 const liveInputRef: { current: TextInputInstance | null } = { current: null }
@@ -28,7 +28,9 @@ type LiveFieldController = Pick<
 
 // Like the session: the field echoes what it reported, which keeps it a controlled input.
 const handleLiveInputChange: LiveFieldController['handleLiveInputChange'] = ({ nativeEvent }) => {
-  received.push(nativeEvent.text)
+  if (nativeEvent.isComposing !== true) {
+    committed.push(nativeEvent.text)
+  }
   liveInputCapture.set(nativeEvent.text)
 }
 
