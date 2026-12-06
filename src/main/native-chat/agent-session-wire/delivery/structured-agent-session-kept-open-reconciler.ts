@@ -61,12 +61,12 @@ export class StructuredAgentSessionKeptOpens {
 
   constructor(private readonly input: StructuredAgentSessionKeptOpensInput) {
     // A start asks fresh; a gone run the host held settles inside that start, before it spawns.
-    installProviderRelayRunGate(async (chatKey) => {
+    installProviderRelayRunGate(async (chatKey, purpose) => {
       const record = input.record(chatKey)
       if (!record) {
         return 'gone'
       }
-      const verdict = await providerRelayRunLiveness(record, { fresh: true })
+      const verdict = await providerRelayRunLiveness(record, { fresh: true, ...purpose })
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
       } else if (verdict === 'kept') {
@@ -240,7 +240,7 @@ export class StructuredAgentSessionKeptOpens {
           this.waitingOn.delete(id)
           return
         }
-        const verdict = await providerRelayRunLiveness(record, { fresh: true })
+        const verdict = await providerRelayRunLiveness(record, { fresh: true, restart: true })
         if (verdict === 'gone') {
           await this.settleSerialized(id)
         } else if (verdict === 'kept') {
