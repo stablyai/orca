@@ -60,9 +60,10 @@ describe('system media player output parsers', () => {
     expect(parseWindowsPausedAppIds(null)).toEqual([])
   })
 
-  it('reads only Playing player names from playerctl status output', () => {
-    const output = 'spotify\tPlaying\nfirefox.instance_1\tPaused\nvlc\tPlaying\nbad name\tPlaying\n'
-    expect(parsePlayerctlPlayingNames(output)).toEqual(['spotify', 'vlc'])
+  it('reads only Playing player instances from playerctl status output', () => {
+    const output =
+      'spotify\tPlaying\nfirefox.instance_1\tPaused\nfirefox.instance_2\tPlaying\nbad name\tPlaying\n'
+    expect(parsePlayerctlPlayingNames(output)).toEqual(['spotify', 'firefox.instance_2'])
     expect(parsePlayerctlPlayingNames(null)).toEqual([])
   })
 })

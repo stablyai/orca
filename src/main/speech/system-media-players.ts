@@ -166,7 +166,7 @@ export function isMprisPlaying(playbackStatusReply: string | null): boolean {
   return /variant\s+string "Playing"/.test(playbackStatusReply ?? '')
 }
 
-/** Player names currently Playing from `playerctl --all-players --format '{{playerName}}\t{{status}}' status`. */
+/** Player instances currently Playing from `playerctl --all-players --format '{{playerInstance}}\t{{status}}' status`. */
 export function parsePlayerctlPlayingNames(output: string | null): string[] {
   const names = new Set<string>()
   for (const line of (output ?? '').split(/\r?\n/)) {
@@ -187,7 +187,7 @@ async function pauseViaPlayerctl(): Promise<string[]> {
   const statusOutput = await run('playerctl', [
     '--all-players',
     '--format',
-    '{{playerName}}\t{{status}}',
+    '{{playerInstance}}\t{{status}}',
     'status'
   ])
   const playing = parsePlayerctlPlayingNames(statusOutput)
