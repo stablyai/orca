@@ -585,7 +585,8 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開"
+      "resumeSending": "キュー内のメッセージの送信を再開",
+      "sendAll": "すべて送信"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -805,7 +806,15 @@
       "workedFor": "{{value0}} で完了",
       "working": "処理中…",
       "workingFor": "{{value0}} 処理中",
-      "compacting": "コンテキストを圧縮中…"
+      "compacting": "コンテキストを圧縮中…",
+      "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "レート制限中 · {{duration}}後に再試行",
+      "rateLimitedRetryingAttempts": "レート制限中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "レート制限中 · 再試行中",
+      "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
+      "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",
@@ -2409,7 +2418,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "ファイル一覧に戻る",
-      "chooseWorkspaceFile": "このワークスペース内のファイルを選択してください。",
       "discard": "破棄",
       "discardMessage": "未保存の編集内容は失われます。",
       "discardMessageSaving": "進行中の保存は完了しない可能性があります。未保存の編集内容は失われます。",
@@ -8499,5 +8507,19 @@
     "hostUnavailable": "そのコンピューターに接続できません",
     "cloneAccessFailed": "このリポジトリが見つからないか、非公開です。{{host}} で {{service}} にサインインしてから再試行してください。",
     "cloneFailedLine": "{{name}} をクローンできませんでした。"
+  },
+  "queueBatch": {
+    "changed": "キューが変更されました。最新のメッセージを確認してから、もう一度お試しください。",
+    "command": "キュー内のスラッシュコマンドは単独で送信してください。",
+    "editing": "キュー内のメッセージの編集を終えてから、送信してください。",
+    "held": "キュー内に送信が保留されているメッセージがあります。そのメッセージは単独で送信してください。",
+    "incomplete": "すべてのメッセージを送信するには、キュー全体を読み込む必要があります。",
+    "limits": "キュー内のメッセージは、1 件のメッセージとして送信できる上限を超えています。",
+    "prompt": "保留中のリクエストに回答してから、キュー内のメッセージを送信してください。",
+    "separate": "キュー内に個別に送信する必要があるメッセージがあります。",
+    "settings": "キュー内のメッセージで異なる設定が使われています。",
+    "stopping": "Agent が停止してから、キュー内のメッセージを送信してください。",
+    "unavailable": "会話の準備ができてから、キュー内のメッセージを送信してください。",
+    "working": "Agent の処理が終わってから、キュー内のメッセージを送信してください。"
   }
 }

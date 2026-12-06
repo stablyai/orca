@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import {
-  resolveAvailableWindowsTerminalShell,
-  WINDOWS_GIT_BASH_SHELL
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
 } from '../../../shared/shell/launch/windows-terminal-shell'
 
 type GitBashPathOptions = {
@@ -240,7 +240,7 @@ export function resolveCachedWindowsTerminalShell(
   shell: string | undefined,
   platform: NodeJS.Platform = process.platform
 ): string | undefined {
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   return resolveAvailableWindowsTerminalShell(shell, readCachedGitBashAvailability()) ?? shell
@@ -252,7 +252,7 @@ export async function resolveEffectiveWindowsTerminalShellAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<string | undefined> {
   const platform = options.platform ?? process.platform
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   const available = await isGitBashAvailableAsync(options)
@@ -318,7 +318,7 @@ export function resolveWindowsGitBashShellPath(
   if (!trimmed) {
     return null
   }
-  if (trimmed === WINDOWS_GIT_BASH_SHELL) {
+  if (isWindowsGitBashShell(trimmed)) {
     return resolveGitBashPath(options)
   }
 
