@@ -130,6 +130,35 @@ describe('a worker waiting on its own background task', () => {
     }
   }
 
+  const reportDeps = () => ({ getDb: () => db, isWaitingForMail: () => false, notify: () => {} })
+  const localTarget = () => ({
+    kind: 'local' as const,
+    dispatch: db.getDispatchContextById(dispatchId)!
+  })
+
+  /** The worker's lead starts a turn, as its working edge records it. */
+  function startTurn(): void {
+    observeWorker(db, localTarget(), { presence: 'working', newTurn: true }, reportDeps())
+  }
+
+  /** The worker reports, stamped with the test clock (SQLite stamps the real one). */
+  function workerSends(type: 'status' | 'worker_done', subject: string): void {
+    const { id } = db.insertMessage({
+      from: `dispatch:${dispatchId}`,
+      to: `run:${runId}`,
+      subject,
+      body: subject,
+      type,
+      runId
+    })
+    db.db
+      .prepare('UPDATE messages SET created_at = ? WHERE id = ?')
+      .run(new Date(Date.now()).toISOString().replace('T', ' ').slice(0, 19), id)
+  }
+
+  const quietReports = () =>
+    escalations().filter((m) => m.subject === 'Worker went quiet waiting on its background task')
+
   function escalations(): { subject: string; body: string }[] {
     return db.db
       .prepare(
@@ -140,8 +169,11 @@ describe('a worker waiting on its own background task', () => {
       .map((message) => ({ subject: String(message.subject), body: String(message.body) }))
   }
 
-  it('records passive background-wait presence and view activity without waking the coordinator while the child task runs', () => {
+  it('records passive background-wait presence and view activity, and wakes the coordinator once, 30 minutes after its report', () => {
     const orca = startOrca()
+    // The turn told its coordinator what it waits on as it ended: that delays the notice to 30 minutes.
+    startTurn()
+    workerSends('status', 'Soak running; I will report when it ends.')
     row = heldRow(TURN_END)
     orca.observe({ kind: 'observed', paneKey: PANE, workspace: null, phase: 'working', at: 0 })
 
@@ -179,7 +211,7 @@ describe('a worker waiting on its own background task', () => {
       })
     ).toBe('done')
 
-    // Past 20 min and 120 min, and across a restart, a live child task never wakes the coordinator.
+    // At 20 minutes, and across a restart, the report still covers the wait.
     advanceTo(TURN_END + 20 * MINUTE)
     expect(escalations()).toEqual([])
 
@@ -199,7 +231,8 @@ describe('a worker waiting on its own background task', () => {
     })
     expect(escalations()).toEqual([])
 
-    // An interactive prompt mid-wait still escalates immediately, then returning to the wait stays quiet.
+    // An interactive prompt mid-wait still escalates immediately; back in the same wait, its one
+    // quiet-wait notice follows at its due.
     row = {
       ...heldRow(TURN_END),
       state: 'waiting',
@@ -241,7 +274,10 @@ describe('a worker waiting on its own background task', () => {
       presence: 'resting',
       fence: `background:${TURN_END}`
     })
-    expect(escalations().map((m) => m.subject)).toEqual(['Worker is waiting on a prompt'])
+    expect(escalations().map((m) => m.subject)).toEqual([
+      'Worker is waiting on a prompt',
+      'Worker went quiet waiting on its background task'
+    ])
   })
 
   it('clears the recorded wait across a restart when the row already moved to a new turn', () => {
@@ -339,9 +375,7 @@ describe('a worker waiting on its own background task', () => {
     )
     advanceTo(TURN_END + 120 * MINUTE)
     expect(errors()).toHaveLength(1)
-    expect(
-      escalations().filter((m) => m.subject === 'Worker is still waiting on its background task')
-    ).toEqual([])
+    expect(quietReports()).toEqual([])
 
     // The lead's next turn, still under the live task, is work again.
     row = leadWorkingRow(TURN_END + 121 * MINUTE)

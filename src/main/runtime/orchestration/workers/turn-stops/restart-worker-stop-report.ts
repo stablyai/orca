@@ -29,8 +29,9 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
-  armBackgroundWait?: (dispatchId: string) => void
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
+   *  `personDecides`: a chat whose restart offer waits on a person, who alone tells its coordinator. */
+  armBackgroundWait?: (dispatchId: string, personDecides: boolean) => void
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -263,9 +264,11 @@ export async function reportWorkerStopsAcrossRestart(
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
-    if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
+    const decided = !session || (awaitingDecision && !awaitingDecision.has(session))
+    // Only an offer read as waiting on a person silences a wait's notice; unread offers do not.
+    deps.armBackgroundWait?.(dispatchId, Boolean(session && awaitingDecision?.has(session)))
+    if (decided) {
       visit(dispatchId, () => {
         // An escalation that goes out only now promises a continue too.
         if (!reconsiderWorkerRest(db, dispatchId, deps.reportDeps) && pendingGone) {
