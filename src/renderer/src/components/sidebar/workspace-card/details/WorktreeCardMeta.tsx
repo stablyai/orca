@@ -106,7 +106,7 @@ export function WorktreeCardDetailsHover({
       ((!issue && !linearIssue && !jiraIssue && !review) ||
         // A stored review that is not the live one stays listed beside it.
         (attachments[0].type !== 'issue' &&
-          getUnstoredLiveReviewRow(attachments, review) !== null)))
+          getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null)))
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 

@@ -89,7 +89,7 @@ export function WorktreeCardLinkedItemsSection({
   )
   // Why: the title shows the live review, so the list keeps it beside the stored links.
   const liveRow = showItems
-    ? getUnstoredLiveReviewRow(getWorkspaceAttachments(workspace), review)
+    ? getUnstoredLiveReviewRow(getWorkspaceAttachments(workspace), review, referenceDetails)
     : null
   const reviewRows = rows.filter((row) => row.item.type !== 'issue')
   const groups = [

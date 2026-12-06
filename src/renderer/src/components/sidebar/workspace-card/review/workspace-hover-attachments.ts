@@ -170,9 +170,15 @@ function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | nu
 
 /** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
 export function isStoredLinkForReview(
-  item: WorkspaceAttachment,
-  review: WorktreeCardPrDisplay
+  storedItem: WorkspaceAttachment,
+  review: WorktreeCardPrDisplay,
+  details?: WorkspaceReferenceDetailsMap
 ): boolean {
+  // Why: a link saved without a URL matches any repository's PR of that number; the review it
+  // loaded names its repository, so compare that instead.
+  const loaded = storedItem.url ? undefined : details?.[getWorkspaceAttachmentKey(storedItem)]
+  const loadedUrl = loaded?.review?.url || loaded?.url
+  const item = loadedUrl ? { ...storedItem, url: loadedUrl } : storedItem
   if (matchWorkspaceReferenceReview(item, review)) {
     return true
   }
@@ -184,10 +190,11 @@ export function isStoredLinkForReview(
 /** The card's live review as a hover row when no stored link names it, so both stay reachable. */
 export function getUnstoredLiveReviewRow(
   items: readonly WorkspaceAttachment[],
-  review: WorktreeCardPrDisplay | null | undefined
+  review: WorktreeCardPrDisplay | null | undefined,
+  details?: WorkspaceReferenceDetailsMap
 ): WorkspaceLinkedItemRow | null {
   const item = review ? liveReviewItem(review) : null
-  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review))) {
+  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review, details))) {
     return null
   }
   return {

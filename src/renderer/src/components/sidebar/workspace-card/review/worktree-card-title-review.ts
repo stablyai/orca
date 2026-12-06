@@ -19,7 +19,7 @@ export function getWorktreeCardTitleReview(
   const item = reviewItems[0]
   // Why: a stored link outlives its merged PR when the branch opens another; the hover card
   // shows the branch's current review then, so the icon must not keep the old one.
-  if (cardReview?.url && !isStoredLinkForReview(item, cardReview)) {
+  if (cardReview?.url && !isStoredLinkForReview(item, cardReview, details)) {
     return cardReview
   }
   const review = workspaceReferenceReview(item, details?.[getWorkspaceAttachmentKey(item)])
