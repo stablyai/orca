@@ -1,5 +1,4 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
@@ -18,6 +17,7 @@ import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
+import { HostAccountMutationQueue } from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -64,11 +64,11 @@ function killLoginProcessTree(
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
-  private readonly mutationQueue = new Map<string, Promise<void>>()
-  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+    return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
@@ -89,6 +89,7 @@ export class CodexAccountService {
     private readonly runtimeHome: CodexRuntimeHomeService,
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
+    this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -264,15 +265,9 @@ export class CodexAccountService {
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    if (!this.accountMutationIdle()) {
-      return Promise.resolve(undefined)
-    }
-    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
-    const selected = this.serializeMutation(() =>
-      this.selection.select(accountId, { runtime: 'host' }, check)
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
     )
-    const tail = this.mutationQueue.get('accounts')
-    return selected
   }
 
   consumeRateLimitResetCredit(

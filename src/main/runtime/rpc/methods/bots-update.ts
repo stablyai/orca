@@ -8,26 +8,35 @@ import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
-  if (members !== undefined || added !== undefined || permissionMode !== undefined) {
+  const u = params.updates
+  if (
+    u.members !== undefined ||
+    u.addMembers !== undefined ||
+    u.permissionMode !== undefined ||
+    u.projectId !== undefined ||
+    u.projectSecretGrants !== undefined
+  ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
+  const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+  const updates = normalizeBotProjectUpdate(existing?.projectId, params.updates)
   // Taking GitHub off and on again drops the bot's chosen repositories, and so widens them. Checked on
   // the bot as saved, in the host's update queue, so it can't race the owner choosing them.
   const bot = await context.runtime.bots.update(
     params.botId,
     params.updates.github === undefined
-      ? params.updates
+      ? updates
       : (saved) => {
           if (saved.github?.repos) {
             ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
           }
-          return params.updates
+          return updates
         }
   )
   if (params.updates.skillProjects !== undefined) {

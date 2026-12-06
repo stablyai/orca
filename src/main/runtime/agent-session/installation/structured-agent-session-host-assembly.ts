@@ -75,11 +75,21 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const nameProvider = (record: AgentSessionRecord): void => void providerNaming.push(record)
+  const isToolFree = (sessionId: string): boolean =>
+    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const nameProvider = (record: AgentSessionRecord): void => {
+    if (!isToolFree(record.sessionId)) {
+      void providerNaming.push(record)
+    }
+  }
   host = new StructuredAgentSessionHost({
     store,
     adapter,
-    nameProviderConversation: (record) => void providerNaming.push(record, true),
+    nameProviderConversation: (record) => {
+      if (!isToolFree(record.sessionId)) {
+        void providerNaming.push(record, true)
+      }
+    },
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
@@ -117,13 +127,14 @@ export async function installOnJournal(
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
+    ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
-    toolFreeSession: (sessionId) => toolFreeSession(deps.readOnlySession?.(sessionId) ?? null),
+    toolFreeSession: isToolFree,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })

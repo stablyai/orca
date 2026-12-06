@@ -5,7 +5,7 @@ import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
-import { isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
+import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
@@ -212,11 +212,13 @@ export function botGroupTurnReplyText(
   return said ? `${said}\n\n${answer}` : answer
 }
 
-/** A turn's rows as the room draws them on desktop and mobile: its answer to a member's request
- *  closes them, unless its own words already said it. */
+/** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,
+ *  and by its answer to a member's request, unless the shown words already say it. `journalMessages`
+ *  is the unfolded transcript, so prose that was folded away is not drawn again. */
 export function withBotGroupTurnAnswer(
   messages: NativeChatMessage[],
-  turn: Pick<BotGroupTurn, 'operationId' | 'answer'>
+  turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
+  journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
   const words = messages
     .flatMap((message) =>
@@ -225,13 +227,21 @@ export function withBotGroupTurnAnswer(
         : []
     )
     .join('\n')
-  return turn.answer?.trim() && !holdsAnswer(words, turn.answer)
+  const reply =
+    turn.reply &&
+    !journalMessages.some(
+      (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
+    )
+      ? turn.reply
+      : undefined
+  const text = botGroupTurnReplyText(reply, turn.answer)
+  return text?.trim() && !holdsAnswer(words, text)
     ? [
         ...messages,
         {
           id: `${turn.operationId}:answer`,
           role: 'assistant',
-          blocks: [{ type: 'text', text: turn.answer }],
+          blocks: [{ type: 'text', text }],
           timestamp: null,
           source: 'transcript'
         }

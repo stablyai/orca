@@ -82,8 +82,8 @@ orca orchestration worker-stop --dispatch <dispatchId>
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
-# retry placement is explicit — --retry-of does not inherit --on/worktree:
-orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --worktree current --agent codex
+# --retry-of reuses the failed worker's workspace unless --worktree is passed (repeat --on for another computer):
+orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent codex
 ```
 
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:

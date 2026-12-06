@@ -200,6 +200,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    projectId,
     removeMember,
     removeMembers,
     addMembers,
@@ -221,6 +222,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.github = repos ? { ...github, repos } : github
   } else if (githubRepos) {
     throw new Error('Connect GitHub to this bot before choosing its repositories.')
+  }
+  if (projectId === null) {
+    delete next.projectId
+  } else if (projectId !== undefined) {
+    next.projectId = projectId
   }
   if (
     bot.generatedOverMascot &&

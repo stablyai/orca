@@ -1,0 +1,46 @@
+---
+title: Multi-repo projects & task folders
+---
+
+Group related repositories and non-Git folders into a single **Multi-Repo Project** so every workspace, agent, terminal, and Source Control panel spans all of them together.
+
+## Creating a multi-repo project
+
+You can create a multi-repo project in two ways:
+
+1. **Add a parent folder containing nested repositories** — choose **Add project** and select a non-Git parent folder (for example `~/code/acme-platform` containing `api/`, `web/`, `infra/`, and loose files like `AGENTS.md` or `docker-compose.yml`). Orca scans for nested Git repositories (including top-level child repos ignored by a root `.gitignore`) and creates a **Multi-Repo Project** anchored to that parent folder.
+2. **Add members to an existing project** — open **Project Settings → Repositories & folders** and click **Add** to link existing repositories, add repositories or plain folders from disk, or re-scan a folder anchor for newly cloned repositories.
+
+## Coordinated worktrees (Task Folders)
+
+When you create a new workspace in a Multi-Repo Project, Orca materializes a **Task Folder** containing an isolated Git worktree on the same branch for every Git member:
+
+- **Plain-folder-rooted projects** create a fresh task directory (for example `checkout-flow/`) with aligned member worktrees (`checkout-flow/api`, `checkout-flow/web`, `checkout-flow/infra`) and symlink loose root files (`AGENTS.md`, `docker-compose.yml`, etc.) from the parent folder without duplicating or mutating parent files.
+- **Git-rooted projects** create the anchor worktree plus companion worktrees for every additional Git member and symlinks for non-Git folder members.
+- Agents and terminals open at the shared task root so they can read, search, and edit across every member repository in one session.
+- Deleting the workspace cleanly removes every member worktree and symlink (and prunes Orca-created branches when safe) without touching the parent folder's original files.
+
+## Per-member remotes & base branches
+
+Different repositories in a multi-repo project often track different remotes or default branches (for example `origin/main`, `upstream/develop`, or `origin/master`).
+
+- **Project defaults**: In **Project Settings → Repositories & folders**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
+- **Per-workspace overrides**: In the **New workspace** modal, expand **Member base branches** to override the starting branch for any individual member before creating the workspace.
+
+## Unified Source Control & PR rollup
+
+For any local multi-repo Task Folder, the right-sidebar **Source Control** panel shows all member repositories together:
+
+- Filter across **All repos** or focus an individual member repository.
+- Inspect inline diffs, exclude specific repositories from batch actions, or commit and push repositories individually or in one batch.
+- Use the **PR rollup badge** (`2/3 PRs`) in the Source Control bar to view aggregated CI check status (passing, running, failing) across all member branches, open any PR directly, or click **Create PR** for members without one yet.
+
+## MCP servers & secrets
+
+Multi-repo projects inherit global MCP servers configured for **All workspaces** in **Settings → MCP servers**. Open **Project Settings → MCP servers** to see which global servers are **Inherited**, override individual servers for this project (**Off here** / **Project override**), or jump straight to **Manage global**.
+
+Project-wide environment variables and host-bound secrets configured in [**Project Settings → Secrets & environment**](/docs/model/secrets-and-environment) are injected into every terminal, agent, and hook launched inside the project's workspaces.
+
+## Upgrading folder-scan project groups
+
+Existing folder-backed sidebar groups created by scanning a parent folder are upgraded cleanly into Multi-Repo Projects — preserving open workspace tabs, diff comments, hook trust, and workspace lineage — while plain visual sidebar folders remain lightweight groupings for unrelated projects.

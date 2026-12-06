@@ -182,4 +182,60 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
     generic.openPrompt('send-1', 1)
     expect(boundaryItems(run(generic, frames))).toHaveLength(0)
   })
+
+  it('emits a reply boundary before a wakeup tool call after a user/system wakeup message, while keeping concurrent completions from splitting pre-tool narration', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      numbersMessages: true
+    })
+    translator.openPrompt('send-1', 1)
+
+    // A background task settling between pre-tool narration and that step's own tool call must not split it.
+    const concurrent = run(translator, [
+      update({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bg',
+        name: 'run_command',
+        kind: 'execute',
+        title: 'orca worktree rm old',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'orca worktree rm old', WaitMsBeforeAsync: 500 }
+      }),
+      text('Checking now...'),
+      usage(900),
+      callDone('bg', 'run_command'),
+      call('real', 'read_file'),
+      callDone('real', 'read_file')
+    ])
+    expect(boundaryItems(concurrent)).toHaveLength(0)
+
+    // After a completed reply, an injected wakeup message (user_message_chunk) followed by a tool call emits a reply boundary.
+    const userChunkWakeup = run(translator, [
+      text('Answer emitted while background task still runs.'),
+      usage(1000),
+      update({
+        sessionUpdate: 'user_message_chunk',
+        content: { type: 'text', text: '<SYSTEM_MESSAGE>' }
+      }),
+      call('check', 'manage_task'),
+      callDone('check', 'manage_task'),
+      text('NO_REPLY'),
+      usage(1200)
+    ])
+    const boundaryIdx = userChunkWakeup.findIndex(
+      (event) =>
+        event.type === 'item.update' &&
+        event.body.kind === 'status' &&
+        isAgentSessionReplyBoundaryFrame(event.body.providerFrame)
+    )
+    const wakeupToolIdx = userChunkWakeup.findIndex(
+      (event) =>
+        event.type === 'item.open' &&
+        event.body.kind === 'tool-call' &&
+        event.body.callId === 'check'
+    )
+    expect(boundaryIdx).toBeGreaterThan(-1)
+    expect(boundaryIdx).toBeLessThan(wakeupToolIdx)
+  })
 })

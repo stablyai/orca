@@ -6,7 +6,6 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
-import { getWslHostsExperimentalSearchEntry } from '../wsl/hosts/wsl-hosts-experimental-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
@@ -266,13 +265,20 @@ export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boole
 export function getOptInOnlyExperimentVisibility(
   settings:
     | Partial<
-        Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'experimentalTerminalAttention'>
+        Pick<
+          GlobalSettings,
+          | 'experimentalAgentDashboardPopout'
+          | 'experimentalAgentDashboardEverEnabled'
+          | 'experimentalTerminalAttention'
+        >
       >
     | null
     | undefined
 ): OptInOnlyExperimentVisibility {
   return {
-    agentDashboard: settings?.experimentalAgentDashboardPopout === true,
+    agentDashboard:
+      settings?.experimentalAgentDashboardPopout === true ||
+      settings?.experimentalAgentDashboardEverEnabled === true,
     terminalAttention: settings?.experimentalTerminalAttention === true
   }
 }
@@ -291,13 +297,7 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
 export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
-  return [
-    ...getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-      isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
-    ),
-    // Index WSL toggles only on Windows desktops that expose them.
-    ...(typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts
-      ? [getWslHostsExperimentalSearchEntry()]
-      : [])
-  ]
+  return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
+    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+  )
 }

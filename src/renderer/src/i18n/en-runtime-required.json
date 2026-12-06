@@ -30,6 +30,10 @@
       }
     }
   },
+  "activityInbox": {
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
+  },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
     "auggieProduct": "Auggie",
@@ -84,6 +88,8 @@
       "openCodeWslDatabaseUnsupported": "{{label}} sessions inside WSL can't be searched from Windows yet.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
+      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
       "scanTimedOut": "Session scan timed out after {{seconds}}s — the machine may be busy. Refresh to try again.",
       "scanTimedOutOnSshHost": "Session scan timed out after {{seconds}}s on this SSH host. Refresh to try again.",
       "scannerBusy": "Too many session scans in flight. Wait a moment, then refresh.",
@@ -1508,6 +1514,8 @@
       "orMore_one": "{{names}} or {{count}} other",
       "orMore_other": "{{names}} or {{count}} others",
       "unnamed": {
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
@@ -1516,12 +1524,16 @@
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces",
         "people": "{{count}} people",
         "people_one": "{{count}} person",
         "people_other": "{{count}} people",
         "slackChannel": "{{count}} Slack channels",
         "slackChannel_one": "a Slack channel",
-        "slackChannel_other": "{{count}} Slack channels"
+        "slackChannel_other": "{{count}} Slack channels",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces"
       }
     },
     "extraAgentArgs": {
@@ -3589,6 +3601,11 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} on {{machine}}"
+    }
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
@@ -3921,6 +3938,24 @@
         "missingHost": "Proxy URL must include a host.",
         "tooLong": "Proxy URL is too long.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
+      }
+    },
+    "project": {
+      "header": {
+        "folderCount_one": "{{count}} folder",
+        "folderCount_other": "{{count}} folders",
+        "repoCount_one": "{{count}} repository",
+        "repoCount_other": "{{count}} repositories"
+      },
+      "hub": {
+        "memberCount_one": "{{count}} member",
+        "memberCount_other": "{{count}} members",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets"
+      },
+      "members": {
+        "refreshAdded_one": "Added {{count}} repository from folder",
+        "refreshAdded_other": "Added {{count}} repositories from folder"
       }
     },
     "repository": {

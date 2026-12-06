@@ -832,7 +832,15 @@
       "workedFor": "Trabajó durante {{value0}}",
       "working": "Trabajando…",
       "workingFor": "Trabajando durante {{value0}}",
-      "compacting": "Compactando el contexto…"
+      "compacting": "Compactando el contexto…",
+      "rateLimitedRetryingInAttempts": "Límite de solicitudes · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Límite de solicitudes · reintentando en {{duration}}",
+      "rateLimitedRetryingAttempts": "Límite de solicitudes · reintentando ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Límite de solicitudes · reintentando",
+      "serverBusyRetryingInAttempts": "Servidor ocupado · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Servidor ocupado · reintentando en {{duration}}",
+      "serverBusyRetryingAttempts": "Servidor ocupado · reintentando ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Servidor ocupado · reintentando"
     },
     "usageLimit": {
       "reached": "{{agent}} alcanzó su límite de uso.",
@@ -2477,7 +2485,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Volver a los archivos",
-      "chooseWorkspaceFile": "Elige un archivo dentro de este espacio de trabajo.",
       "discard": "Descartar",
       "discardMessage": "Se perderán los cambios sin guardar.",
       "discardMessageSaving": "Es posible que el guardado en curso no termine. Se perderán los cambios no guardados.",
@@ -5685,7 +5692,8 @@
       "trustFailed": "No se pudo marcar el script de configuración como de confianza."
     },
     "worktreeCreateRetry": {
-      "createFailed": "No se pudo crear el espacio de trabajo"
+      "createFailed": "No se pudo crear el espacio de trabajo",
+      "hostBusy": "Este host está ocupado. Vuelve a intentarlo en breve."
     },
     "jiraConnect": {
       "title": "Conectar Jira",

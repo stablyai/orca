@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { loadWindowsNativeRegistry } from './windows-native-registry'
 
 // cmd.exe writes its own messages to pipes in the OEM code page; these are the OEM pages TextDecoder supports.
+// Western pages (437, 850) have no TextDecoder, so their non-ASCII bytes decode as UTF-8 replacement text.
 const OEM_CODE_PAGE_ENCODINGS: Record<string, string> = {
   '866': 'ibm866',
   '874': 'windows-874',
@@ -14,6 +15,11 @@ const OEM_CODE_PAGE_ENCODINGS: Record<string, string> = {
 
 let windowsOemDecoder: TextDecoder | null | undefined
 
+export function textDecoderForOemCodePage(codePage: unknown): TextDecoder | null {
+  const encoding = typeof codePage === 'string' ? OEM_CODE_PAGE_ENCODINGS[codePage] : undefined
+  return encoding ? new TextDecoder(encoding) : null
+}
+
 function readWindowsOemDecoder(): TextDecoder | null {
   if (windowsOemDecoder === undefined) {
     windowsOemDecoder = null
@@ -23,8 +29,7 @@ function readWindowsOemDecoder(): TextDecoder | null {
         registry.HK.LM,
         'SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage'
       )?.OEMCP?.value
-      const encoding = typeof codePage === 'string' ? OEM_CODE_PAGE_ENCODINGS[codePage] : undefined
-      windowsOemDecoder = encoding ? new TextDecoder(encoding) : null
+      windowsOemDecoder = textDecoderForOemCodePage(codePage)
     } catch {
       // No registry addon (server slots) or no ICU support for the page: decode as UTF-8.
     }
