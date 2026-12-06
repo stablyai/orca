@@ -217,7 +217,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       collapsedGroups: new Set(['repo:repo-a', 'host:local'])
     })
 
-    expect(rows.some((r) => r.type === 'header')).toBe(false)
+    expect(rows.some((r) => r.type === 'header' && r.repo?.id === 'repo-a')).toBe(true)
     expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual(['a-normal'])
   })
 

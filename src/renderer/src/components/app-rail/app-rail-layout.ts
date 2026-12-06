@@ -1,4 +1,4 @@
-import { isSetWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
@@ -12,7 +12,7 @@ type AppRailSettingsState = { settings: Pick<GlobalSettings, 'experimentalAppRai
 
 export function selectAppRailVisible(state: AppRailSettingsState): boolean {
   // Set windows (project and bot) keep a scoped sidebar without the app-wide navigation rail.
-  return !isSetWindow() && state.settings?.experimentalAppRail === true
+  return isMainWindow() && state.settings?.experimentalAppRail === true
 }
 
 export function selectAppRailWidth(state: AppRailSettingsState): number {

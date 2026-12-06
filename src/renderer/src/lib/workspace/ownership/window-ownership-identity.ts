@@ -30,6 +30,10 @@ export function isBotWindow(): boolean {
   return currentWindowKind() === 'bot'
 }
 
+export function isWorkspaceWindow(): boolean {
+  return currentWindowKind() === 'workspace'
+}
+
 /** Project and bot windows hold a set of workspaces with a scoped sidebar. */
 export function isSetWindow(): boolean {
   const kind = currentWindowKind()
@@ -40,8 +44,14 @@ export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
 }
 
-/** Workspace and tab windows draw one workspace: no sidebar, rail or status bar. */
+/** Workspace and tab windows scope their sidebar to one workspace (plus its child lineage) and omit the status bar. */
 export function isSingleWorkspaceWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'workspace' || kind === 'tab'
+}
+
+/** True for any popped-out full window (project, bot, workspace, or tab). */
+export function isSecondaryAppWindow(): boolean {
+  const kind = currentWindowKind()
+  return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
 }

@@ -4339,12 +4339,6 @@
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes."
     }
   },
-  "window": {
-    "ownership": {
-      "tabCount_one": "{{count}} tab",
-      "tabCount_other": "{{count}} tabs"
-    }
-  },
   "workspace": {
     "links": {
       "linkedCount_one": "{{count}} linked",

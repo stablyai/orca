@@ -14,6 +14,7 @@ import {
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveLineageRootsFromParents,
+  resolveWindowClaimMembershipRoots,
   resolveWorkspaceMembershipRoots,
   type ProjectRef
 } from './project-membership-roots'
@@ -243,22 +244,41 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('6. W4/W8: parent popped out as a workspace leaves child with A’s owner', () => {
+  it('6. parent popped out as a workspace carries its descendants even when project A is also popped out', () => {
     const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
+    const otherA = wt('repoA::/o', 'repoA', { instanceId: 'oa' })
     const childB = wt('repoB::/c', 'repoB', { instanceId: 'cb' })
-    const rows = [parentA, childB]
-    const roots = resolveWorkspaceMembershipRoots({
-      rows,
-      lineageById: { [childB.id]: lineageEdge(childB, parentA) }
-    })
-    const [idParent, idChild] = [wsId(parentA.id), wsId(childB.id)]
+    const rows = [parentA, otherA, childB]
+    const lineageById = { [childB.id]: lineageEdge(childB, parentA) }
+    const [idParent, idOther, idChild] = [wsId(parentA.id), wsId(otherA.id), wsId(childB.id)]
 
     const parentInWs = assignWindowClaim([], 'win-parent', wsClaim(parentA.id, 'pa'))
     expect(hasProjectClaim(parentInWs.windows)).toBe(false)
-    checkState(parentInWs.windows, rows, roots, { [idParent]: 'win-parent', [idChild]: 'main' })
+    const rootsWs = resolveWindowClaimMembershipRoots({ rows, lineageById }, parentInWs.windows)
+    checkState(parentInWs.windows, rows, rootsWs, {
+      [idParent]: 'win-parent',
+      [idOther]: 'main',
+      [idChild]: 'win-parent'
+    })
 
     const withProjA = assignWindowClaim(parentInWs.windows, 'win-a', projClaim('repoA'))
-    checkState(withProjA.windows, rows, roots, { [idParent]: 'win-parent', [idChild]: 'win-a' })
+    const rootsBoth = resolveWindowClaimMembershipRoots({ rows, lineageById }, withProjA.windows)
+    checkState(withProjA.windows, rows, rootsBoth, {
+      [idParent]: 'win-parent',
+      [idOther]: 'win-a',
+      [idChild]: 'win-parent'
+    })
+
+    const closedParent = releaseWindowClaims(withProjA.windows, 'win-parent')
+    const rootsAfterClose = resolveWindowClaimMembershipRoots(
+      { rows, lineageById },
+      closedParent.windows
+    )
+    checkState(closedParent.windows, rows, rootsAfterClose, {
+      [idParent]: 'win-a',
+      [idOther]: 'win-a',
+      [idChild]: 'win-a'
+    })
   })
 
   it('7. W6: re-parent changes root; re-sorting changes nothing (I6) and archived parents carry edges', () => {
@@ -773,6 +793,56 @@ describe('window-ownership pure model', () => {
       [wsId('repoA::/work', 'ssh:build-box')]: 'win-proj',
       [wsId('repoA::/a1')]: 'win-ws',
       [wsId(FLOATING_TERMINAL_WORKTREE_ID)]: 'win-ws'
+    })
+  })
+
+  it('lineage-rooted workspace claims carry child and cross-repo descendants and nest child claims', () => {
+    const parent = wt('repoA::/parent', 'repoA', { instanceId: 'inst-p' })
+    const childA = wt('repoA::/child-a', 'repoA', { instanceId: 'inst-ca' })
+    const childB = wt('repoB::/child-b', 'repoB', { instanceId: 'inst-cb' })
+    const grand = wt('repoB::/grand', 'repoB', { instanceId: 'inst-g' })
+    const rows = [parent, childA, childB, grand]
+    const lineageById = {
+      [childA.id]: lineageEdge(childA, parent),
+      [childB.id]: lineageEdge(childB, parent),
+      [grand.id]: lineageEdge(grand, childB)
+    }
+
+    const parentOut = assignWindowClaim([], 'win-parent', wsClaim(parent.id, 'inst-p'))
+    const roots1 = resolveWindowClaimMembershipRoots({ rows, lineageById }, parentOut.windows)
+    checkState(parentOut.windows, rows, roots1, {
+      [wsId(parent.id)]: 'win-parent',
+      [wsId(childA.id)]: 'win-parent',
+      [wsId(childB.id)]: 'win-parent',
+      [wsId(grand.id)]: 'win-parent'
+    })
+
+    const childOut = assignWindowClaim(
+      parentOut.windows,
+      'win-child',
+      wsClaim(childB.id, 'inst-cb')
+    )
+    const roots2 = resolveWindowClaimMembershipRoots({ rows, lineageById }, childOut.windows)
+    checkState(childOut.windows, rows, roots2, {
+      [wsId(parent.id)]: 'win-parent',
+      [wsId(childA.id)]: 'win-parent',
+      [wsId(childB.id)]: 'win-child',
+      [wsId(grand.id)]: 'win-child'
+    })
+    expect(
+      parentWindowKeyOfClaim(wsClaim(childB.id, 'inst-cb'), childOut.windows, roots2, 'win-child')
+    ).toBe('win-parent')
+
+    const recreatedRows = [{ ...parent, instanceId: 'inst-new' }, childA, childB, grand]
+    const staleRoots = resolveWindowClaimMembershipRoots(
+      { rows: recreatedRows, lineageById },
+      parentOut.windows
+    )
+    checkState(parentOut.windows, recreatedRows, staleRoots, {
+      [wsId(parent.id)]: 'main',
+      [wsId(childA.id)]: 'main',
+      [wsId(childB.id)]: 'main',
+      [wsId(grand.id)]: 'main'
     })
   })
 })

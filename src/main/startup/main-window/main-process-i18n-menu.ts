@@ -135,7 +135,6 @@ function buildWindowMenuState(): AppWindowMenuState {
   const ownership = state.core.runtime?.windowOwnership
   const canMoveWorkspaceToNewWindow = canMoveFocusedWorkspaceToNewWindow()
   const canMoveBackToMainWindow = canMoveFocusedWindowBackToMain()
-  const canReopenClosedWindow = ownership?.hasLastClosedWindow() === true
 
   const listResult = ownership?.listWindows()
   const mainEntry = listResult?.windows.find((w) => w.windowKey === MAIN_WINDOW_KEY)
@@ -209,10 +208,6 @@ function buildWindowMenuState(): AppWindowMenuState {
         return
       }
       void currentOwnership.release(currentFocused.windowKey)
-    },
-    canReopenClosedWindow,
-    onReopenClosedWindow: () => {
-      void state.core.runtime?.windowOwnership.reopenLastClosedWindow()
     },
     mainWindowFocused,
     onFocusMainWindow: () => {

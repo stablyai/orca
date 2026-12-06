@@ -6,12 +6,13 @@ import {
   BellOff,
   BellRing,
   Copy,
+  LogIn,
   Pause,
   Pencil,
   Play,
   Settings,
+  SquareArrowOutUpRight,
   Trash2,
-  Undo2,
   UserPlus
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -87,7 +88,7 @@ export function BotRowWindowMenuItems({
           {t('sidebar.windowMenu.showWindow', 'Show Window')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={handleMoveBack}>
-          <Undo2 className="size-3.5" />
+          <LogIn className="size-3.5 rotate-180" />
           {t('bots.windowMenu.moveBackToMainWindow', 'Move back to main window')}
         </ContextMenuItem>
         <ContextMenuSeparator />
@@ -125,7 +126,7 @@ export function BotRowWindowMenuItems({
   return (
     <>
       <ContextMenuItem disabled={offline} onSelect={handleOpenInNewWindow}>
-        <AppWindow className="size-3.5" />
+        <SquareArrowOutUpRight className="size-3.5" />
         {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
       </ContextMenuItem>
       <ContextMenuSeparator />

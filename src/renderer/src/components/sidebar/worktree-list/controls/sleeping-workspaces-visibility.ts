@@ -1,4 +1,7 @@
-import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findOnScreenActiveWorktreeOption } from '../navigation/mounted-row-reveal'
@@ -60,7 +63,7 @@ export function clearSidebarFiltersKeepingActiveRow(): void {
   keepActiveRowInView(true, () => {
     const state = useAppStore.getState()
     clearSidebarFilters(selectSidebarFilterState(state), state, {
-      ignoreProjectAndHost: isProjectWindow()
+      ignoreProjectAndHost: isProjectWindow() || isSingleWorkspaceWindow()
     })
   })
 }

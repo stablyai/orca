@@ -179,14 +179,18 @@ export function assertOwnershipInvariants(
     const owner = ownerOf(desired, identity)
     expect(owner.length).toBeGreaterThan(0)
     const rootProject = roots.projectByIdentity.get(identity) ?? null
+    const enclosingAnchor = roots.enclosingClaimAnchorByIdentity?.get(identity) ?? null
     const claimCovers = (claim: WindowClaim): boolean => {
       if (claim.kind === 'workspace') {
-        return (
-          wsId(claim.workspaceKey, claim.hostId) === identity &&
-          (claim.instanceId === undefined ||
+        const claimIdentity = wsId(claim.workspaceKey, claim.hostId)
+        if (claimIdentity === identity) {
+          return (
+            claim.instanceId === undefined ||
             row.instanceId === undefined ||
-            claim.instanceId === row.instanceId)
-        )
+            claim.instanceId === row.instanceId
+          )
+        }
+        return enclosingAnchor !== null && enclosingAnchor === claimIdentity
       }
       return (
         claim.kind === 'project' &&

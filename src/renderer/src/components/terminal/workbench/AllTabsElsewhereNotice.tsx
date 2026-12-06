@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useMoveBackAction } from '@/app-shell/chrome/single-workspace-window-chrome'
+import { useMoveBackAction } from '@/app-shell/chrome/window-move-back-action'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
   focusWindowByKey,

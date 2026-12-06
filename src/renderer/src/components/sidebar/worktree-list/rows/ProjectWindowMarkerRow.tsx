@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
-import { AlertCircle, ArrowLeft, ArrowUpRight, CheckCircle2, FolderTree } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, CheckCircle2, FolderTree, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
@@ -310,7 +310,7 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
           {t('sidebar.windowMenu.showWindow', 'Show Window')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={handleMoveBack}>
-          <ArrowLeft className="size-3.5" />
+          <LogIn className="size-3.5 rotate-180" />
           {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
         </ContextMenuItem>
       </ContextMenuContent>

@@ -6,14 +6,8 @@ import {
   type WindowClaimMutationResult
 } from '../../../shared/window-ownership/window-claim-mutations'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
-import type {
-  ClosedWindowRecord,
-  WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   MAIN_WINDOW_KEY,
-  cloneWindowClaim,
-  isFloatingTerminalWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
   type WindowClaims,
@@ -265,34 +259,4 @@ export function persistedParentOf(
   return primary.kind === 'group'
     ? state.applied.get(workspaceIdentityOf(primary.hostId, primary.workspaceKey))
     : parentWindowKeyOfClaim(primary, state.currentWindowClaims(), roots, windowKey)
-}
-
-/** Reopen Closed Window's record; a tab window's keeps its tabs in order (its groups may merge away). */
-export function closedWindowRecordOf(
-  claims: readonly WindowClaim[],
-  bounds: WindowBoundsRect | null,
-  windowKey?: string,
-  tabIds?: readonly string[]
-): ClosedWindowRecord | null {
-  // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
-  const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
-  const primary = persistentClaims[0]
-  if (
-    !primary ||
-    persistentClaims.some((claim) => claim.kind === 'bot') ||
-    (primary.kind === 'group' && !tabIds?.length)
-  ) {
-    return null
-  }
-  const kind = primary.kind === 'group' ? 'tab' : primary.kind
-  if (kind === 'bot') {
-    return null
-  }
-  return {
-    ...(windowKey ? { windowKey } : {}),
-    kind,
-    claims: persistentClaims.map(cloneWindowClaim),
-    bounds,
-    ...(primary.kind === 'group' && tabIds ? { tabIds: [...tabIds] } : {})
-  }
 }

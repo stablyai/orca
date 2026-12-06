@@ -93,7 +93,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     await waitForSessionReady(projectPage)
     await expect(
       projectPage.locator(
-        `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+        `[data-scoped-window-sidebar][data-project-window-repo-id="${repoA.repoId}"]`
       )
     ).toBeVisible({ timeout: 20_000 })
 
@@ -105,10 +105,12 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     const workspacePage = await findPageByWindowKey(currentApp, workspaceWindowKey)
     await workspacePage.waitForLoadState('domcontentloaded')
     await waitForSessionReady(workspacePage)
-    await expect(workspacePage.getByTestId('workspace-window-move-back')).toBeVisible({
+    await expect(workspacePage.getByTestId('titlebar-move-back')).toBeVisible({
       timeout: 20_000
     })
-    await expect(workspacePage.locator('[data-sidebar-header-actions]')).toHaveCount(0)
+    await expect(workspacePage.locator('[data-scoped-window-sidebar]')).toBeVisible({
+      timeout: 20_000
+    })
 
     await assertNothingShownTwice(currentApp, 3, 'after popping out project and workspace')
 
@@ -134,10 +136,13 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
 
     // 3. Create a worktree in the project window and check it joins that window.
     const createdName = 'mw-proj-child'
-    const projectHeader = projectPage.locator(
-      `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+    const projectSidebar = projectPage.locator(
+      `[data-scoped-window-sidebar][data-project-window-repo-id="${repoA.repoId}"]`
     )
-    await projectHeader.getByRole('button', { name: /New workspace in/i }).click()
+    const createBtn = projectSidebar.getByRole('button', {
+      name: /Create workspace for|New workspace in/i
+    })
+    await createBtn.first().click({ force: true })
     const createDialog = projectPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     await expect(createDialog).toBeVisible({ timeout: 15_000 })
     await createDialog.getByPlaceholder(/Type a name/i).fill(createdName)
@@ -250,7 +255,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     await waitForSessionReady(restoredProjectPage)
     await expect(
       restoredProjectPage.locator(
-        `[data-project-window-header][data-project-window-repo-id="${repoA.repoId}"]`
+        `[data-scoped-window-sidebar][data-project-window-repo-id="${repoA.repoId}"]`
       )
     ).toBeVisible({ timeout: 20_000 })
 
@@ -332,7 +337,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     const wsPage = await findPageByWindowKey(currentApp, wsWindowKey)
     await wsPage.waitForLoadState('domcontentloaded')
     await waitForSessionReady(wsPage)
-    await expect(wsPage.getByTestId('workspace-window-move-back')).toBeVisible({ timeout: 20_000 })
+    await expect(wsPage.getByTestId('titlebar-move-back')).toBeVisible({ timeout: 20_000 })
 
     // Build a 3-tab strip [tabA, tabB, tabC] in one group inside the workspace window.
     const tabA = await createTerminalTabAndEcho(wsPage, wt1, 'mw-t3-a0', '-ok')
@@ -441,7 +446,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       count: 100,
       intervalMs: 40
     })
-    await wsPage.getByTestId('workspace-window-move-back').click()
+    await wsPage.getByTestId('titlebar-move-back').click()
     const ownershipAfterWsBack = await assertNothingShownTwice(
       currentApp,
       2,
@@ -751,7 +756,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     const popoutPage = await findPageByWindowKey(currentApp, popoutWindowKey)
     await popoutPage.waitForLoadState('domcontentloaded')
     await waitForSessionReady(popoutPage)
-    await expect(popoutPage.getByTestId('workspace-window-move-back')).toBeVisible({
+    await expect(popoutPage.getByTestId('titlebar-move-back')).toBeVisible({
       timeout: 20_000
     })
 
@@ -832,7 +837,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     await assertNothingShownTwice(currentApp, 2, 'before moving wt1 back to main')
 
     // 8. Move wt1 back to main via the workspace window's "Move back" button.
-    await popoutPage.getByTestId('workspace-window-move-back').click()
+    await popoutPage.getByTestId('titlebar-move-back').click()
     await waitForWebContentsDestroyed(currentApp, popoutGuestWcId)
     const ownershipBackInMain = await assertNothingShownTwice(
       currentApp,

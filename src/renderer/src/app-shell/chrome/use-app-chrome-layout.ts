@@ -8,8 +8,7 @@ import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-lef
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   isBotWindow,
-  isSingleWorkspaceWindow,
-  isTabWindow
+  isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -35,7 +34,7 @@ export function useAppChromeLayout() {
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
-  const sidebarOpen = !workspaceWindowMode && savedSidebarOpen && !listHiddenByRailPage
+  const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
@@ -81,32 +80,19 @@ export function useAppChromeLayout() {
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
     activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
-  // Activity/Space own full pages and hide the workspace sidebar; workspace windows have no sidebar.
+  // Activity/Space own full pages and hide the workspace sidebar; popped-out windows show a scoped sidebar.
   const showSidebar =
-    !workspaceWindowMode &&
-    activeView !== 'settings' &&
-    activeView !== 'activity' &&
-    activeView !== 'space'
+    activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
-    !workspaceWindowMode &&
-    !workspaceChromeActive &&
-    !creationLayoutActive &&
-    showSidebar &&
-    sidebarOpen
-  // With the sidebar hidden, a bot window shows the slim workspace header instead of floating controls.
-  const showsSlimWorkspaceHeader =
-    (workspaceWindowMode && !isTabWindow()) || (botWindowMode && !sidebarOpen)
+    !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen
   // Creation retains sidebar chrome; workspaceChromeActive gates the workspace tabs.
-  const leftTitlebarChromeLayout =
-    workspaceWindowMode || showsSlimWorkspaceHeader
-      ? { shouldMount: false, isFloating: false }
-      : resolveLeftTitlebarChromeLayout({
-          workspaceChromeActive,
-          stackedSidebarOpen,
-          creationLayoutActive,
-          sidebarOpen
-        })
+  const leftTitlebarChromeLayout = resolveLeftTitlebarChromeLayout({
+    workspaceChromeActive,
+    stackedSidebarOpen,
+    creationLayoutActive,
+    sidebarOpen
+  })
 
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
@@ -135,7 +121,6 @@ export function useAppChromeLayout() {
     isFullScreen,
     settings?.showTitlebarAppName,
     showSidebar,
-    showsSlimWorkspaceHeader,
     leftTitlebarChromeLayout.isFloating,
     sidebarOpen
   ])
@@ -147,12 +132,9 @@ export function useAppChromeLayout() {
     appRailVisible,
     botWindowMode,
     // Tab strips start right of the rail, so they only reserve the header's overhang past it.
-    collapsedSidebarHeaderWidth:
-      workspaceWindowMode || showsSlimWorkspaceHeader
-        ? 0
-        : appRailVisible
-          ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
-          : collapsedSidebarHeaderWidth,
+    collapsedSidebarHeaderWidth: appRailVisible
+      ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
+      : collapsedSidebarHeaderWidth,
     creationLayoutActive,
     hasActiveWorktree,
     isFullScreen,
@@ -163,7 +145,6 @@ export function useAppChromeLayout() {
     rightSidebarTab,
     shouldMountTerminalWorkbench,
     showSidebar,
-    showsSlimWorkspaceHeader,
     // Keep the pending composer in the same viewport as the workspace it hands off to.
     showRightSidebarControls: canShowRightSidebarForView(activeView),
     showTitlebarAppName: settings?.showTitlebarAppName !== false,

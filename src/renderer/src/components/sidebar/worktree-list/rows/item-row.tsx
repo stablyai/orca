@@ -19,6 +19,11 @@ import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import {
+  currentWindowWorkspaceRef,
+  isTabWindow,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
 
@@ -75,11 +80,35 @@ export function renderWorktreeItemRow(
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
       ctx.nativeLineageDropTargetIdentity === worktreeIdentity)
-  const windowMarkerOwnerKey = getWorkspaceMarkerWindowKey(
+  const resolvedHostId = getWorktreeExecutionHostId(
+    itemRow.worktree,
+    itemRow.repo,
+    ctx.defaultHostId
+  )
+  const rawWindowMarkerOwnerKey = getWorkspaceMarkerWindowKey(
     itemRow.worktree.id,
-    getWorktreeExecutionHostId(itemRow.worktree, itemRow.repo, ctx.defaultHostId),
+    resolvedHostId,
     ctx.ownershipIndex
   )
+  // In a tab window, suppress "Main Window" / parent-owner markers on its own workspace and children that still live with it.
+  const windowMarkerOwnerKey = (() => {
+    if (!rawWindowMarkerOwnerKey || !isTabWindow()) {
+      return rawWindowMarkerOwnerKey
+    }
+    const tabRef = currentWindowWorkspaceRef(ctx.ownershipIndex.snapshot)
+    if (!tabRef) {
+      return null
+    }
+    if (tabRef.workspaceKey === itemRow.worktree.id && tabRef.hostId === resolvedHostId) {
+      return null
+    }
+    const parentOwnerKey = ownerWindowKeyOfWorkspace(
+      tabRef.workspaceKey,
+      tabRef.hostId,
+      ctx.ownershipIndex.snapshot
+    )
+    return rawWindowMarkerOwnerKey === parentOwnerKey ? null : rawWindowMarkerOwnerKey
+  })()
   const isWindowMarker = windowMarkerOwnerKey !== null
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)

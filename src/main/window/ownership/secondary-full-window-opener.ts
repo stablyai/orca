@@ -8,13 +8,7 @@ import {
   minimumSizeForAppWindowKind,
   type SecondaryAppWindowKind
 } from '../window-list/window-list-types'
-
-const DEFAULT_SECONDARY_SIZE: Record<SecondaryAppWindowKind, { width: number; height: number }> = {
-  project: { width: 1200, height: 800 },
-  bot: { width: 1100, height: 760 },
-  workspace: { width: 1000, height: 720 },
-  tab: { width: 800, height: 600 }
-}
+import { DEFAULT_SECONDARY_WINDOW_SIZE } from './secondary-window-initial-bounds'
 
 export function safeWindowBoundsOf(window: BrowserWindow): WindowBoundsRect | null {
   if (window.isDestroyed()) {
@@ -75,7 +69,7 @@ export function createSecondaryFullWindowOpener(deps: {
     readonly showOnReady: boolean
   }): BrowserWindow => {
     const minimum = minimumSizeForAppWindowKind(params.kind)
-    const defaults = DEFAULT_SECONDARY_SIZE[params.kind]
+    const defaults = DEFAULT_SECONDARY_WINDOW_SIZE[params.kind]
     const trimmedTitle = params.title?.trim()
     const resolvedTitle = trimmedTitle
       ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })

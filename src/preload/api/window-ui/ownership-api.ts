@@ -5,7 +5,6 @@ import type {
 } from '../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
-  ClaimResult,
   OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
@@ -37,7 +36,6 @@ export type WindowOwnershipApi = {
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
-  reopenLastClosed: (expectedWindowKey?: string) => Promise<ClaimResult | null>
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   replyReleased: (response: OwnershipReleaseResponse) => void

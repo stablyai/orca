@@ -20,10 +20,8 @@ import {
   folderWorkspaceKey,
   type WorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hasCatalogBot, isCatalogBotHome } from './runtime-window-ownership-bot-catalog'
-import { closedWindowRecordOf } from './window-group-ownership'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { workspacesInDiff } from './window-ownership-validation'
@@ -326,7 +324,6 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     expect(h.holders.get('pty-home')).toBe(MAIN_WINDOW_KEY)
     expect(h.holders.get('pty-w1')).toBe(MAIN_WINDOW_KEY)
     expect(h.holders.get('pty-w2')).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.hasLastClosedWindow()).toBe(false)
   })
 
   it('2. a failed target window leaves claims, owners, PTY holders and frames unchanged', async () => {
@@ -515,70 +512,6 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     expect(h.service.ownerOf(WS_MAIN_ID)).toBe(projClaim.windowKey)
     expect(h.holders.get('pty-proj')).toBe(projClaim.windowKey)
     expect(h.service.claimsSnapshot().claims.map((c) => c.windowKey)).toEqual([projClaim.windowKey])
-  })
-
-  it('5. bot windows are never recorded for Reopen Closed Window across release, close, and unregister', async () => {
-    const BOT_HOME = folderWorkspaceKey('bot-home-no-reopen')
-    const BOT_HOME_ID = workspaceIdentityOf(HOST, BOT_HOME)
-    const BOT_CLAIM: BotWindowClaim = {
-      kind: 'bot',
-      hostId: HOST,
-      homeWorkspaceKey: BOT_HOME,
-      botId: 'bot-no-reopen'
-    }
-    const bounds = { x: 40, y: 50, width: 1100, height: 760 }
-
-    expect(closedWindowRecordOf([BOT_CLAIM], bounds, 'win-bot')).toBeNull()
-    expect(
-      closedWindowRecordOf(
-        [
-          { kind: 'workspace', hostId: HOST, workspaceKey: FLOATING_TERMINAL_WORKTREE_ID },
-          BOT_CLAIM
-        ],
-        bounds,
-        'win-bot'
-      )
-    ).toBeNull()
-
-    const h = createBotHarness({
-      rows: [makeRow(BOT_HOME, { repoId: 'folder-group:bots' }), makeRow(WS_MAIN)],
-      bots: [{ botId: 'bot-no-reopen', homeWorkspaceKey: BOT_HOME, name: 'No Reopen Bot' }]
-    })
-
-    // Close via handleWindowClosing
-    const open1 = await h.service.claim(BOT_CLAIM, 'new-window', { cause: 'user' })
-    expect(open1.ok).toBe(true)
-    if (!open1.ok) {
-      return
-    }
-    await h.service.handleWindowClosing(open1.windowKey, bounds)
-    expect(h.service.ownerOf(BOT_HOME_ID)).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.hasLastClosedWindow()).toBe(false)
-    expect(await h.service.reopenLastClosedWindow()).toBeNull()
-
-    // Close via handleWindowUnregistered
-    const open2 = await h.service.claim(BOT_CLAIM, 'new-window', { cause: 'user' })
-    expect(open2.ok).toBe(true)
-    if (!open2.ok) {
-      return
-    }
-    await h.service.handleWindowUnregistered(open2.windowKey, bounds)
-    expect(h.service.ownerOf(BOT_HOME_ID)).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.hasLastClosedWindow()).toBe(false)
-    expect(await h.service.reopenLastClosedWindow()).toBeNull()
-
-    // Close via release
-    const open3 = await h.service.claim(BOT_CLAIM, 'new-window', { cause: 'user' })
-    expect(open3.ok).toBe(true)
-    if (!open3.ok) {
-      return
-    }
-    await h.service.release(open3.windowKey)
-    expect(h.service.ownerOf(BOT_HOME_ID)).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.hasLastClosedWindow()).toBe(false)
-    expect(
-      await h.service.reopenLastClosedWindow({ expectedWindowKey: open3.windowKey })
-    ).toBeNull()
   })
 
   it('6. a new worker created or re-parented under a popped-out bot joins the bot window and focusSecondaryTabOwner skips main', async () => {

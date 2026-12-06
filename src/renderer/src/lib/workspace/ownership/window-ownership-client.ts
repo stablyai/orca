@@ -17,9 +17,11 @@ import {
   isBotWindow,
   isMainWindow,
   isProjectWindow,
+  isSecondaryAppWindow,
   isSetWindow,
   isSingleWorkspaceWindow,
-  isTabWindow
+  isTabWindow,
+  isWorkspaceWindow
 } from './window-ownership-identity'
 import {
   ownerWindowKeyOfAgentSession as resolveAgentSessionOwnerKey,
@@ -29,6 +31,7 @@ import {
   workspaceIdentityForRenderer,
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
+import { resolveWindowSidebarScope } from './window-sidebar-scope'
 
 export {
   currentWindowKey,
@@ -36,9 +39,11 @@ export {
   isBotWindow,
   isMainWindow,
   isProjectWindow,
+  isSecondaryAppWindow,
   isSetWindow,
   isSingleWorkspaceWindow,
   isTabWindow,
+  isWorkspaceWindow,
   workspaceIdentityForRenderer,
   workspaceRefForRenderer
 }
@@ -159,19 +164,11 @@ export function useCurrentWindowBotClaim(): BotWindowClaim | null {
 export function currentWindowProjectScope(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): ProjectWindowScope | undefined {
-  if (!isProjectWindow()) {
-    return undefined
-  }
-  const claim = currentWindowProjectClaim(snapshot)
-  return claim
-    ? {
-        kind: 'project',
-        windowKey: currentWindowKey(),
-        hostId: claim.hostId,
-        repoId: claim.repoId,
-        snapshot
-      }
-    : { kind: 'pending' }
+  return resolveWindowSidebarScope(
+    snapshot,
+    primaryClaimForCurrentWindow(snapshot),
+    currentWindowWorkspaceRef(snapshot)
+  )
 }
 
 export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {

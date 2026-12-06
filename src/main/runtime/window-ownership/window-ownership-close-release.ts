@@ -1,9 +1,5 @@
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
-import {
-  MAIN_WINDOW_KEY,
-  cloneWindowClaim,
-  type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -48,10 +44,7 @@ export async function runReleaseWindowClaims(params: {
     return
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
-  const isBotWindow = claims.some((claim) => claim.kind === 'bot')
-  const closedItem = closesWindow ? cloneWindowClaim(claims[0]) : undefined
-  const boundsBeforeClose = closesWindow && !isBotWindow ? ports.windows.getBounds(windowKey) : null
-  // Reopen a closed main window and wait until its renderer is subscribed so Move back never leaves zero windows or drops the toast (F1/F8).
+  // Reopen a closed main window and wait until its renderer is subscribed so Move back never leaves zero windows (F1/F8).
   if (
     closesWindow &&
     !state.frozenForQuit &&
@@ -68,19 +61,13 @@ export async function runReleaseWindowClaims(params: {
       console.warn('[window-ownership] Failed to reopen main window before release:', error)
     }
   }
-  const committed = await executeClaimMutationReconcile({
+  await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
-    quiesceTimeoutMs,
-    ...(closedItem ? { closedItem, closingFromWindowKey: windowKey } : {})
+    quiesceTimeoutMs
   })
-  // Only record lastClosedWindow after commit succeeds so a failed release never points Reopen at a live window (F6).
-  // Bot windows are never recorded for Reopen Closed Window.
-  if (committed && closesWindow && !state.frozenForQuit && !isBotWindow) {
-    state.rememberClosedWindow(claims, boundsBeforeClose, windowKey)
-  }
 }
 
 export async function runWindowClosedTransfer(params: {
@@ -92,7 +79,7 @@ export async function runWindowClosedTransfer(params: {
   readonly skipQuiesce: boolean
   readonly groups?: WindowGroupOwnership
 }): Promise<void> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, skipQuiesce } = params
+  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce } = params
   const claims = state.claimsByWindow.get(windowKey)
   if (state.frozenForQuit || !claims || claims.length === 0) {
     return
@@ -102,25 +89,15 @@ export async function runWindowClosedTransfer(params: {
     await params.groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce)
     return
   }
-  const isBotWindow = claims.some((claim) => claim.kind === 'bot')
-  const closedItem = cloneWindowClaim(claims[0])
-  const resolvedBounds =
-    skipQuiesce || isBotWindow ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
-  const committed = await executeClaimMutationReconcile({
+  await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey),
     reason: 'window-closed',
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true,
-    closedItem,
-    closingFromWindowKey: windowKey
+    skipCloseWindows: true
   })
-  // Bot windows are never recorded for Reopen Closed Window.
-  if (committed && !state.frozenForQuit && !isBotWindow) {
-    state.rememberClosedWindow(claims, resolvedBounds, windowKey)
-  }
 }
 
 export async function runGuardedWindowClosing(params: {

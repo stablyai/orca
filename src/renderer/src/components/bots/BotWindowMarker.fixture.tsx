@@ -129,7 +129,6 @@ function stubDesktopOwnershipBridge(): void {
     launchAgent: async () => ({ ok: true }),
     onLaunchAgent: () => () => {},
     replyLaunchAgentResult: () => {},
-    reopenLastClosed: async () => null,
     onRelease: () => () => {},
     onReleaseAborted: () => () => {},
     replyReleased: () => {}

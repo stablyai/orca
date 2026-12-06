@@ -113,7 +113,7 @@ export function desiredOwners(
     return desired
   }
 
-  const { projectByIdentity, botHomeByIdentity } = membershipRoots
+  const { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity } = membershipRoots
   const seenIdentities = new Set<WorkspaceIdentity>()
 
   for (const row of workspaces) {
@@ -145,7 +145,20 @@ export function desiredOwners(
       continue
     }
 
-    if (botOwnerByHome.size > 0) {
+    const enclosingAnchor = enclosingClaimAnchorByIdentity?.get(identity)
+    if (enclosingAnchor !== undefined) {
+      // K1: a bot claim on the anchor itself beats any conflicting workspace claim on that home.
+      const ancestorBotOwner = botOwnerByHome.get(enclosingAnchor)
+      if (ancestorBotOwner !== undefined) {
+        desired.set(identity, ancestorBotOwner)
+        continue
+      }
+      const ancestorWsOwner = workspaceClaimsByIdentity.get(enclosingAnchor)?.windowKey
+      if (ancestorWsOwner !== undefined) {
+        desired.set(identity, ancestorWsOwner)
+        continue
+      }
+    } else if (botOwnerByHome.size > 0) {
       const botHome = botHomeByIdentity.get(identity)
       const botOwner = botHome !== undefined ? botOwnerByHome.get(botHome) : undefined
       if (botOwner !== undefined) {
@@ -185,7 +198,7 @@ export function desiredOwners(
   return desired
 }
 
-/** Ordering hint for P4 persistence: the enclosing bot or project window of a nested workspace claim, else undefined. */
+/** Ordering hint for P4 persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
   windowClaims: readonly WindowClaims[],
@@ -196,10 +209,11 @@ export function parentWindowKeyOfClaim(
     return undefined
   }
   const wsIdentity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
-  const { projectByIdentity, botHomeByIdentity } = membershipRoots
+  const { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity } = membershipRoots
 
-  const targetBotHome = botHomeByIdentity.get(wsIdentity)
-  if (targetBotHome !== undefined) {
+  const enclosingAnchor = enclosingClaimAnchorByIdentity?.get(wsIdentity)
+  if (enclosingAnchor !== undefined) {
+    let fallbackWsOwner: string | undefined
     for (const entry of windowClaims) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
         continue
@@ -207,9 +221,36 @@ export function parentWindowKeyOfClaim(
       for (const candidate of entry.claims) {
         if (
           candidate.kind === 'bot' &&
-          workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === targetBotHome
+          workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === enclosingAnchor
         ) {
           return entry.windowKey
+        }
+        if (
+          fallbackWsOwner === undefined &&
+          candidate.kind === 'workspace' &&
+          workspaceIdentityOf(candidate.hostId, candidate.workspaceKey) === enclosingAnchor
+        ) {
+          fallbackWsOwner = entry.windowKey
+        }
+      }
+    }
+    if (fallbackWsOwner !== undefined) {
+      return fallbackWsOwner
+    }
+  } else {
+    const targetBotHome = botHomeByIdentity.get(wsIdentity)
+    if (targetBotHome !== undefined) {
+      for (const entry of windowClaims) {
+        if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
+          continue
+        }
+        for (const candidate of entry.claims) {
+          if (
+            candidate.kind === 'bot' &&
+            workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === targetBotHome
+          ) {
+            return entry.windowKey
+          }
         }
       }
     }

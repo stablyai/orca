@@ -100,7 +100,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       launchAgent: () => Promise.resolve({ ok: false, code: 'owner_unavailable' }),
       onLaunchAgent: () => () => {},
       replyLaunchAgentResult: () => {},
-      reopenLastClosed: () => Promise.resolve(null),
       onRelease: () => () => {},
       onReleaseAborted: () => () => {},
       replyReleased: () => {}

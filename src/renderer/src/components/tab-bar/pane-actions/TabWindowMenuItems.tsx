@@ -1,4 +1,4 @@
-import { AppWindow, ExternalLink } from 'lucide-react'
+import { AppWindow, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   ContextMenuItem,
@@ -105,7 +105,7 @@ export function TabWindowMenuItems({
             )
           }
         >
-          <ExternalLink className="size-3.5 shrink-0" />
+          <SquareArrowOutUpRight className="size-3.5 shrink-0" />
           {isGroup
             ? t('tabWindow.moveGroupToNewWindow', 'Move Group to New Window')
             : t('tabWindow.moveToNewWindow', 'Move to New Window')}

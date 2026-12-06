@@ -19,7 +19,7 @@ import { labeledAppMenuRole } from './labeled-app-menu-role'
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
 export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
-export const WINDOW_MENU_REOPEN_CLOSED_ID = 'window.reopenClosedWindow'
+export const WINDOW_MENU_MOVE_BACK_ACCELERATOR = 'CmdOrCtrl+Alt+Shift+M'
 
 export function windowMenuEntryId(windowKey: string): string {
   return `window.entry.${windowKey}`
@@ -39,8 +39,6 @@ export type AppWindowMenuState = {
   readonly onMoveTabToNewWindow: () => void
   readonly canMoveBackToMainWindow: boolean
   readonly onMoveBackToMainWindow: () => void
-  readonly canReopenClosedWindow: boolean
-  readonly onReopenClosedWindow: () => void
   readonly mainWindowFocused: boolean
   readonly onFocusMainWindow: () => void
   readonly secondaryWindows: readonly AppWindowMenuItemState[]
@@ -78,14 +76,9 @@ export function createAppWindowMenu(
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
         label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+        accelerator: WINDOW_MENU_MOVE_BACK_ACCELERATOR,
         enabled: state.canMoveBackToMainWindow,
         click: () => state.onMoveBackToMainWindow()
-      },
-      {
-        id: WINDOW_MENU_REOPEN_CLOSED_ID,
-        label: translateMain('menu.reopenClosedWindow', 'Reopen Closed Window'),
-        enabled: state.canReopenClosedWindow,
-        click: () => state.onReopenClosedWindow()
       },
       { type: 'separator' },
       {
@@ -186,10 +179,10 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   readonly focusedWindowKind: string | null
 }): boolean {
   const { ownership, focusedWindowKey, focusedWindowKind } = params
-  if (!ownership || !focusedWindowKey || focusedWindowKind === 'workspace') {
+  if (!ownership || !focusedWindowKey) {
     return false
   }
-  if (focusedWindowKind !== 'bot') {
+  if (focusedWindowKind !== 'bot' && focusedWindowKind !== 'workspace') {
     return true
   }
   const active = ownership.activeWorkspaceOf(focusedWindowKey)
@@ -199,10 +192,17 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   const primary = ownership
     .claimsSnapshot()
     .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
-  return !(
+  if (
     primary?.kind === 'bot' &&
     primary.hostId === active.hostId &&
     primary.homeWorkspaceKey === active.workspaceKey
+  ) {
+    return false
+  }
+  return !(
+    primary?.kind === 'workspace' &&
+    primary.hostId === active.hostId &&
+    primary.workspaceKey === active.workspaceKey
   )
 }
 /** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
@@ -228,12 +228,11 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   const {
     ownership,
     focusedWindowKey,
-    focusedWindowKind,
     resolveBotForWorkspace,
     onRemoteFolderWorkspace,
     sendMoveFailed
   } = params
-  if (!ownership || !focusedWindowKey || focusedWindowKind === 'workspace') {
+  if (!ownership || !focusedWindowKey) {
     return false
   }
   const activeWorkspace = ownership.activeWorkspaceOf(focusedWindowKey)
@@ -245,11 +244,14 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     .claimsSnapshot?.()
     .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
   if (
-    primaryClaim?.kind === 'bot' &&
-    primaryClaim.hostId === activeWorkspace.hostId &&
-    primaryClaim.homeWorkspaceKey === activeWorkspace.workspaceKey
+    (primaryClaim?.kind === 'bot' &&
+      primaryClaim.hostId === activeWorkspace.hostId &&
+      primaryClaim.homeWorkspaceKey === activeWorkspace.workspaceKey) ||
+    (primaryClaim?.kind === 'workspace' &&
+      primaryClaim.hostId === activeWorkspace.hostId &&
+      primaryClaim.workspaceKey === activeWorkspace.workspaceKey)
   ) {
-    // Already viewing this bot's home inside its own bot window.
+    // Already viewing this window's own primary workspace.
     return false
   }
   // Main does not hold paired-host bot folder IDs; let the focused renderer classify remote folder homes.

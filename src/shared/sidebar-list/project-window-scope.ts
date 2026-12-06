@@ -25,6 +25,14 @@ export type ProjectWindowScope =
       readonly repoId: string
       readonly snapshot: WindowOwnershipSnapshot
     }
+  | {
+      readonly kind: 'workspace' | 'tab'
+      readonly windowKey: string
+      readonly hostId: ExecutionHostId
+      readonly workspaceKey: string
+      readonly repoId: string | null
+      readonly snapshot: WindowOwnershipSnapshot
+    }
 
 const EMPTY_ANCESTOR_MAP: ReadonlyMap<string, Worktree> = new Map()
 
@@ -96,7 +104,7 @@ export function filterCollapsedGroupsForProjectWindow(
   return next
 }
 
-/** Omit redundant project/host section headers in a single-project window and keep cross-project badges visible. */
+/** Omit host/all headers in a scoped window while keeping the compact main-sidebar repo header row. */
 export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   rows: readonly TRow[],
   scope: ProjectWindowScope
@@ -109,10 +117,15 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     if (row.type === 'host-header') {
       continue
     }
-    if (row.type === 'header' && (row.repo !== undefined || row.key === ALL_GROUP_KEY)) {
+    if (row.type === 'header' && row.key === ALL_GROUP_KEY) {
       continue
     }
-    if (row.type === 'item' && row.worktree.repoId !== scope.repoId && !row.showProjectName) {
+    if (
+      row.type === 'item' &&
+      scope.repoId !== null &&
+      row.worktree.repoId !== scope.repoId &&
+      !row.showProjectName
+    ) {
       filtered.push({ ...row, showProjectName: true })
       continue
     }
@@ -121,7 +134,7 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   return filtered
 }
 
-/** Scope repo-keyed notice maps to the single (hostId, repoId) claimed by a project window. */
+/** Scope repo-keyed notice maps to the single (hostId, repoId) claimed by a scoped window. */
 export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo: Repo }>(
   map: ReadonlyMap<string, T> | undefined,
   scope: ProjectWindowScope | undefined
@@ -132,7 +145,7 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   if (!scope) {
     return map
   }
-  if (scope.kind === 'pending') {
+  if (scope.kind === 'pending' || !scope.repoId) {
     return new Map()
   }
   const next = new Map<string, T>()
@@ -144,12 +157,12 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   return next
 }
 
-/** Filter repos to the exact (hostId, repoId) claimed by a project window. */
+/** Filter repos to the exact (hostId, repoId) claimed by a scoped window. */
 export function filterReposForProjectWindow(
   repos: readonly Repo[],
   scope: ProjectWindowScope
 ): Repo[] {
-  if (scope.kind === 'pending') {
+  if (scope.kind === 'pending' || !scope.repoId) {
     return []
   }
   return repos.filter(
@@ -157,7 +170,28 @@ export function filterReposForProjectWindow(
   )
 }
 
-/** Scope worktrees, ancestors, filters, and forced IDs for a project-window sidebar from O1's ownership map alone. */
+function collectTabSubtreeIds(
+  rootWorkspaceKey: string,
+  allWorktrees: readonly Worktree[],
+  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>
+): Set<string> {
+  const included = new Set<string>([rootWorkspaceKey])
+  for (const worktree of allWorktrees) {
+    let cursor: string | null = worktree.id
+    const seen = new Set<string>()
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === rootWorkspaceKey) {
+        included.add(worktree.id)
+        break
+      }
+      seen.add(cursor)
+      cursor = worktreeLineageById?.[cursor]?.parentWorktreeId ?? null
+    }
+  }
+  return included
+}
+
+/** Scope worktrees, ancestors, filters, and forced IDs for a scoped window sidebar (project, workspace, or tab). */
 export function scopeWorktreesForProjectWindow(args: {
   readonly scope: ProjectWindowScope | undefined
   readonly allWorktrees: readonly Worktree[]
@@ -166,6 +200,9 @@ export function scopeWorktreesForProjectWindow(args: {
   readonly defaultHostId: ExecutionHostId
   readonly filters?: WorkspaceRowFilters
   readonly forcedVisibleWorktreeIds?: readonly string[]
+  readonly worktreeLineageById?: Readonly<
+    Record<string, { readonly parentWorktreeId?: string | null }>
+  >
 }): {
   readonly scopedWorktrees: Worktree[]
   readonly scopedAncestorByIdentity: ReadonlyMap<string, Worktree>
@@ -189,24 +226,38 @@ export function scopeWorktreesForProjectWindow(args: {
       forcedVisibleWorktreeIds: args.forcedVisibleWorktreeIds ? [] : undefined
     }
   }
-  const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
-  const scopedWorktrees = allWorktrees.filter((worktree) =>
-    isWorkspaceInProjectWindow(
-      worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
-      scope,
-      childWindowKeys
-    )
-  )
+  // Project and lineage-rooted workspace windows scope strictly from O1's ownership map; tab windows scope by workspace lineage.
+  const matchesScope =
+    scope.kind === 'tab'
+      ? (() => {
+          const subtreeIds = collectTabSubtreeIds(
+            scope.workspaceKey,
+            allWorktrees,
+            args.worktreeLineageById
+          )
+          return (worktree: Worktree) => {
+            const resolvedHostId = getWorktreeExecutionHostId(
+              worktree,
+              repoOf(worktree),
+              defaultHostId
+            )
+            return resolvedHostId === scope.hostId && subtreeIds.has(worktree.id)
+          }
+        })()
+      : (() => {
+          const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
+          return (worktree: Worktree) =>
+            isWorkspaceInProjectWindow(
+              worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
+              scope,
+              childWindowKeys
+            )
+        })()
+  const scopedWorktrees = allWorktrees.filter(matchesScope)
   const scopedAncestorByIdentity = new Map<string, Worktree>()
   if (ancestorByIdentity) {
     for (const [key, row] of ancestorByIdentity) {
-      if (
-        isWorkspaceInProjectWindow(
-          worktreeOwnershipIdentity(row, repoOf, defaultHostId),
-          scope,
-          childWindowKeys
-        )
-      ) {
+      if (matchesScope(row)) {
         scopedAncestorByIdentity.set(key, row)
       }
     }

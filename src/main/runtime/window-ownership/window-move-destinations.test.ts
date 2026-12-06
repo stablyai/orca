@@ -14,8 +14,6 @@ import {
 import type { Worktree } from '../../../shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { runReopenLastClosedWindow } from './window-ownership-reopen'
-import { WindowOwnershipState } from './window-ownership-state'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -310,50 +308,5 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     }
     unsub()
     expect(structuralChanges).toBe(0)
-  })
-
-  it('reopenLastClosedWindow restores every claim of the closed window with saved bounds', async () => {
-    const h = createHarness([makeRow(WS_1), makeRow(WS_2)])
-    const ws1Claim = { kind: 'workspace' as const, hostId: HOST, workspaceKey: WS_1 }
-    const ws2Claim = { kind: 'workspace' as const, hostId: HOST, workspaceKey: WS_2 }
-
-    const opened = await h.service.claim(ws1Claim, 'new-window', { cause: 'user', select: true })
-    expect(opened.ok).toBe(true)
-    if (!opened.ok) {
-      throw new Error('expected pop-out to succeed')
-    }
-    const savedBounds = { x: 140, y: 160, width: 960, height: 700 }
-    await h.service.handleWindowClosing(opened.windowKey, savedBounds)
-    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.hasLastClosedWindow()).toBe(true)
-
-    const reopened = await h.service.reopenLastClosedWindow()
-    expect(reopened?.ok).toBe(true)
-    expect(h.service.hasLastClosedWindow()).toBe(false)
-    if (reopened?.ok) {
-      expect(h.service.ownerOf(ID_1)).toBe(reopened.windowKey)
-      expect(
-        h.openedBounds.find((entry) => entry.windowKey === reopened.windowKey)?.bounds
-      ).toEqual(savedBounds)
-    }
-
-    // Prove multi-claim closed window records restore every claim, not only claims[0].
-    const multiState = new WindowOwnershipState()
-    multiState.rememberClosedWindow([ws1Claim, ws2Claim], savedBounds)
-    const hMulti = createHarness([makeRow(WS_1), makeRow(WS_2)])
-    const reopenedMulti = await runReopenLastClosedWindow({
-      state: multiState,
-      groups: hMulti.service.groups,
-      claim: (item, target, bounds) =>
-        hMulti.service.claim(item, target, {
-          cause: 'user',
-          select: true,
-          ...(bounds !== undefined ? { bounds } : {})
-        })
-    })
-    expect(reopenedMulti?.ok).toBe(true)
-    expect(multiState.lastClosedWindow).toBeNull()
-    expect(hMulti.service.ownerOf(ID_1)).not.toBe(MAIN_WINDOW_KEY)
-    expect(hMulti.service.ownerOf(ID_2)).not.toBe(MAIN_WINDOW_KEY)
   })
 })

@@ -22,7 +22,6 @@ import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
-import { WorkspaceWindowHeader } from './chrome/WorkspaceWindowHeader'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -201,8 +200,7 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  const roundContentLeftCorners =
-    !layout.workspaceWindowMode && layout.showSidebar && layout.sidebarOpen
+  const roundContentLeftCorners = layout.showSidebar && layout.sidebarOpen
   const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
   const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
     roundContentLeftCorners && leftSidebarBackdropColor
@@ -222,169 +220,146 @@ export function AppWorkspaceShell(props: {
       )}
     >
       <div
-        className={
-          layout.workspaceWindowMode || layout.showsSlimWorkspaceHeader
-            ? 'flex flex-col flex-1 min-h-0 overflow-hidden'
-            : 'flex flex-row flex-1 min-h-0 overflow-hidden'
-        }
+        className="flex flex-row flex-1 min-h-0 overflow-hidden"
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
       >
-        {/* A workspace window, or a bot window with its sidebar hidden, shows the slim top header. */}
-        {layout.showsSlimWorkspaceHeader ? <WorkspaceWindowHeader layout={layout} /> : null}
-        <div
-          className={
-            layout.workspaceWindowMode || layout.showsSlimWorkspaceHeader
-              ? 'flex flex-row flex-1 min-h-0 overflow-hidden'
-              : 'contents'
-          }
-        >
-          {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
-          <div className="flex flex-col flex-1 min-w-0 min-h-0">
-            {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
-            {!layout.workspaceWindowMode &&
-            !layout.showsSlimWorkspaceHeader &&
-            !layout.leftTitlebarChromeLayout.shouldMount ? (
-              <div className="titlebar">
-                <div
-                  className="flex items-center shrink-0 mr-2"
-                  // Why: a rail page lays the left segment out as Workspaces does for the saved state, so Back/Forward
-                  // keep their x across the switch; untinted, because the list itself is not on screen.
-                  style={
-                    layout.listHiddenByRailPage && layout.savedSidebarOpen
-                      ? {
-                          width: APP_RAIL_WIDTH + layout.sidebarWidth,
-                          alignSelf: 'stretch',
-                          marginRight: 0
-                        }
-                      : undefined
-                  }
-                >
-                  {titlebarLeftControls}
-                </div>
-                {titlebarMainStrip}
-              </div>
-            ) : null}
-            <div
-              className={`flex flex-row flex-1 min-h-0 overflow-hidden${
-                roundContentLeftCorners ? ' workspace-shell-row-rounded-left' : ''
-              }`}
-              style={workspaceShellRowStyle}
-            >
-              {!layout.workspaceWindowMode ? (
-                <AppShellLeftColumn
-                  layout={layout}
-                  titlebarLeftControls={titlebarLeftControls}
-                  rail={
-                    <AppRail
-                      listVisible={layout.showSidebar && layout.sidebarOpen}
-                      style={layout.leftSidebarStyle}
-                    />
-                  }
-                  list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
-                />
-              ) : null}
+        {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
+        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+          {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
+          {!layout.leftTitlebarChromeLayout.shouldMount ? (
+            <div className="titlebar">
               <div
-                className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-                  roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
-                }`}
-                data-workspace-shell-content=""
+                className="flex items-center shrink-0 mr-2"
+                // Why: a rail page lays the left segment out as Workspaces does for the saved state, so Back/Forward
+                // keep their x across the switch; untinted, because the list itself is not on screen.
+                style={
+                  layout.listHiddenByRailPage && layout.savedSidebarOpen
+                    ? {
+                        width: APP_RAIL_WIDTH + layout.sidebarWidth,
+                        alignSelf: 'stretch',
+                        marginRight: 0
+                      }
+                    : undefined
+                }
               >
-                {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
-                {layout.stackedSidebarOpen ? (
-                  <div className="titlebar">{titlebarMainStrip}</div>
-                ) : null}
-                {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
-                <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
-                  {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
-                  {!layout.workspaceWindowMode &&
-                    !layout.showsSlimWorkspaceHeader &&
-                    showsFloatingRightSidebarToggle(layout) && (
-                      <div
-                        className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
-                        style={
-                          {
-                            // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
-                            right: 'var(--window-controls-width)',
-                            WebkitAppRegion: 'no-drag'
-                          } as React.CSSProperties
-                        }
-                      >
-                        <RightSidebarToggle />
-                      </div>
-                    )}
+                {titlebarLeftControls}
+              </div>
+              {titlebarMainStrip}
+            </div>
+          ) : null}
+          <div
+            className={`flex flex-row flex-1 min-h-0 overflow-hidden${
+              roundContentLeftCorners ? ' workspace-shell-row-rounded-left' : ''
+            }`}
+            style={workspaceShellRowStyle}
+          >
+            <AppShellLeftColumn
+              layout={layout}
+              titlebarLeftControls={titlebarLeftControls}
+              rail={
+                <AppRail
+                  listVisible={layout.showSidebar && layout.sidebarOpen}
+                  style={layout.leftSidebarStyle}
+                />
+              }
+              list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
+            />
+            <div
+              className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
+                roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
+              }`}
+              data-workspace-shell-content=""
+            >
+              {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
+              {layout.stackedSidebarOpen ? (
+                <div className="titlebar">{titlebarMainStrip}</div>
+              ) : null}
+              {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
+              <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
+                {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
+                {showsFloatingRightSidebarToggle(layout) && (
                   <div
-                    ref={pageColumnRef}
-                    data-app-page-column=""
-                    className="relative flex flex-1 min-w-0 min-h-0 flex-col"
+                    className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
+                    style={
+                      {
+                        // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
+                        right: 'var(--window-controls-width)',
+                        WebkitAppRegion: 'no-drag'
+                      } as React.CSSProperties
+                    }
                   >
-                    {layout.shouldMountTerminalWorkbench ? (
-                      <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
-                        <Suspense fallback={null}>
-                          <RecoverableRenderErrorBoundary
-                            boundaryId="terminal.workbench"
-                            surface="terminal-workbench"
-                            resetKey="terminal"
-                            title={t(
-                              'auto.App.5a9519aef0',
-                              'The workspace workbench hit an error.'
-                            )}
-                            description={t(
-                              'auto.App.98d4ea2823',
-                              'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
-                            )}
-                          >
-                            <Terminal />
-                          </RecoverableRenderErrorBoundary>
-                        </Suspense>
-                      </TerminalWorkbenchContainer>
-                    ) : null}
-                    <Suspense fallback={null}>
-                      <RecoverableRenderErrorBoundary
-                        boundaryId={`page.${layout.activeView}`}
-                        surface="page"
-                        resetKey={layout.activeView}
-                        title={t('auto.App.b7a714db1e', 'This page hit an error.')}
-                        description={t(
-                          'auto.App.03a14f6b5b',
-                          'Retry the page or navigate to another Orca surface.'
-                        )}
-                      >
-                        <ActivePage layout={layout} />
-                      </RecoverableRenderErrorBoundary>
-                    </Suspense>
-                    <SharedBotPendingPage />
+                    <RightSidebarToggle />
                   </div>
-                  {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
-                    <MemoFloatingTerminalToggleButton
-                      open={floatingWorkspace.open}
-                      onToggle={toggleFloatingWorkspace}
-                    />
+                )}
+                <div
+                  ref={pageColumnRef}
+                  data-app-page-column=""
+                  className="relative flex flex-1 min-w-0 min-h-0 flex-col"
+                >
+                  {layout.shouldMountTerminalWorkbench ? (
+                    <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
+                      <Suspense fallback={null}>
+                        <RecoverableRenderErrorBoundary
+                          boundaryId="terminal.workbench"
+                          surface="terminal-workbench"
+                          resetKey="terminal"
+                          title={t('auto.App.5a9519aef0', 'The workspace workbench hit an error.')}
+                          description={t(
+                            'auto.App.98d4ea2823',
+                            'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
+                          )}
+                        >
+                          <Terminal />
+                        </RecoverableRenderErrorBoundary>
+                      </Suspense>
+                    </TerminalWorkbenchContainer>
                   ) : null}
+                  <Suspense fallback={null}>
+                    <RecoverableRenderErrorBoundary
+                      boundaryId={`page.${layout.activeView}`}
+                      surface="page"
+                      resetKey={layout.activeView}
+                      title={t('auto.App.b7a714db1e', 'This page hit an error.')}
+                      description={t(
+                        'auto.App.03a14f6b5b',
+                        'Retry the page or navigate to another Orca surface.'
+                      )}
+                    >
+                      <ActivePage layout={layout} />
+                    </RecoverableRenderErrorBoundary>
+                  </Suspense>
+                  <SharedBotPendingPage />
                 </div>
+                {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
+                  <MemoFloatingTerminalToggleButton
+                    open={floatingWorkspace.open}
+                    onToggle={toggleFloatingWorkspace}
+                  />
+                ) : null}
               </div>
             </div>
           </div>
-          {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
-          {layout.showRightSidebarControls ? (
-            <RecoverableRenderErrorBoundary
-              boundaryId="right-sidebar"
-              surface="right-sidebar"
-              resetKey={
-                layout.rightSidebarTab === 'explorer'
-                  ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
-                  : layout.rightSidebarTab
-              }
-              title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
-              description={t(
-                'auto.App.8d1e160ed1',
-                'Retry the sidebar or switch tabs to reload this surface.'
-              )}
-            >
-              <RightSidebar />
-            </RecoverableRenderErrorBoundary>
-          ) : null}
         </div>
+        {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
+        {layout.showRightSidebarControls ? (
+          <RecoverableRenderErrorBoundary
+            boundaryId="right-sidebar"
+            surface="right-sidebar"
+            resetKey={
+              layout.rightSidebarTab === 'explorer'
+                ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
+                : layout.rightSidebarTab
+            }
+            title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
+            description={t(
+              'auto.App.8d1e160ed1',
+              'Retry the sidebar or switch tabs to reload this surface.'
+            )}
+          >
+            <RightSidebar />
+          </RecoverableRenderErrorBoundary>
+        ) : null}
       </div>
     </RecoverableRenderErrorBoundary>
   )

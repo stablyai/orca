@@ -63,26 +63,42 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
         scope: projectWindowScope,
         allWorktrees: rawVisibleWorktrees,
         repoOf,
-        defaultHostId
+        defaultHostId,
+        worktreeLineageById: args.worktreeLineageById
       }).scopedWorktrees,
-    [projectWindowScope, rawVisibleWorktrees, repoOf, defaultHostId]
+    [projectWindowScope, rawVisibleWorktrees, repoOf, defaultHostId, args.worktreeLineageById]
   )
   const scopedRepos = useMemo(
     () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
     [projectWindowScope, repos]
   )
+  const scopedFolderWorkspaces = useMemo(() => {
+    if (!projectWindowScope) {
+      return folderWorkspaces
+    }
+    if (
+      (projectWindowScope.kind === 'workspace' || projectWindowScope.kind === 'tab') &&
+      projectWindowScope.workspaceKey.startsWith('folder:')
+    ) {
+      const folderId = projectWindowScope.workspaceKey.slice('folder:'.length)
+      return folderWorkspaces.filter((item) => item.id === folderId)
+    }
+    return EMPTY_FOLDER_WORKSPACES
+  }, [folderWorkspaces, projectWindowScope])
   const visibleScope = useSidebarHostVisibleScope({
     filterState: effectiveFilterState,
     defaultHostId,
     repos: scopedRepos,
     projectGroups: projectWindowScope ? EMPTY_PROJECT_GROUPS : args.projectGroups,
-    folderWorkspaces: projectWindowScope ? EMPTY_FOLDER_WORKSPACES : folderWorkspaces,
+    folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities
   })
+  const isSingleWorkspaceScope =
+    projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
     repos,
-    visibleReposForRows: visibleScope.visibleReposForRows,
+    visibleReposForRows: isSingleWorkspaceScope ? [] : visibleScope.visibleReposForRows,
     detectedWorktreesByRepo: args.detectedWorktreesByRepo,
     filterRepoIds: effectiveFilterState.filterRepoIds
   })
@@ -110,7 +126,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     effectiveCollapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
     projectGrouping: args.projectGrouping,
-    visibleReposForRows: projectWindowScope ? [] : visibleScope.visibleReposForRows,
+    visibleReposForRows: visibleScope.visibleReposForRows,
     visibleProjectGroupsForRows: visibleScope.visibleProjectGroupsForRows,
     visibleFolderWorkspacesForRows: visibleScope.visibleFolderWorkspacesForRows,
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,

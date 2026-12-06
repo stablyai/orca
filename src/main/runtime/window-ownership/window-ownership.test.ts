@@ -140,8 +140,7 @@ function createFakeHarness(options?: {
           windowKey,
           from: notice.fromWindowKey,
           to: notice.toWindowKey,
-          reason: notice.reason,
-          ...(notice.closedItem ? { closedItem: notice.closedItem } : {})
+          reason: notice.reason
         })
       },
       sendMoveFailed: (windowKey, notice) => {
@@ -401,12 +400,6 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(h.service.ownerOf(ID_1)).toBe(projectWin)
     expect(h.service.ownerOf(ID_2)).toBe(projectWin)
     expect(h.holders.get('pty-1')).toBe(projectWin)
-
-    // Last closed window is remembered for Reopen Closed Window.
-    const reopened = h.service.takeLastClosedWindow()
-    expect(reopened?.kind).toBe('workspace')
-    expect(reopened?.bounds).toEqual({ x: 10, y: 20, width: 800, height: 600 })
-    expect(h.service.takeLastClosedWindow()).toBeNull()
   })
 
   it('6. restore reserves claims before first snapshot and drops claims of windows that did not open', async () => {

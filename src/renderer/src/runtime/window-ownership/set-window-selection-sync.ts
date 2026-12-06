@@ -3,9 +3,11 @@ import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-v
 import {
   currentWindowBotClaim,
   currentWindowKey,
+  currentWindowWorkspaceRef,
   isBotWindow,
   isSetWindow,
   isWorkspaceOwnedByThisWindow,
+  isWorkspaceWindow,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -66,14 +68,16 @@ function pickOwnedWorktree(
 }
 
 /**
- * Keep a set window (project or bot) pointed at a workspace it owns on boot or when the active workspace moves out / is deleted.
- * For a bot window, defaults to the bot's home (preserving Home Chat) and validates remote/shared bots once their host answers (R5).
+ * Keep a set window (project, bot, or lineage-rooted workspace) pointed at a workspace it owns on boot or when
+ * the active workspace moves out / is deleted. Bot windows default to the bot's home; workspace windows default to
+ * their primary claimed workspace so child workers remain clickable while the root is the fallback.
  */
 export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
-  if (!isSetWindow()) {
+  if (!isSetWindow() && !isWorkspaceWindow()) {
     return
   }
   const botWindow = isBotWindow()
+  const workspaceWindow = isWorkspaceWindow()
   let syncing = false
   let releasedMissingBotKey: string | null = null
   const requestedHomeFetchKeys = new Set<string>()
@@ -146,6 +150,25 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         }
       }
 
+      if (workspaceWindow) {
+        if (state.activeView !== 'terminal') {
+          state.setActiveView('terminal')
+        }
+        const rootRef = currentWindowWorkspaceRef()
+        if (
+          rootRef &&
+          isWorkspaceOwnedByThisWindow(rootRef.workspaceKey, rootRef.hostId) &&
+          state.getKnownWorktreeById(rootRef.workspaceKey, rootRef.hostId)
+        ) {
+          activateAndRevealWorkspace(rootRef.workspaceKey, {
+            executionHostId: rootRef.hostId,
+            revealInSidebar: false,
+            fromOwnerRouting: true
+          })
+          return
+        }
+      }
+
       const successor = pickOwnedWorktree(state, activeId)
       if (successor) {
         activateAndRevealWorkspace(successor.id, {
@@ -166,8 +189,10 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
         next.activeWorktreeId !== prev.activeWorktreeId ||
+        (workspaceWindow && next.activeView !== prev.activeView) ||
         selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
-        (botWindow && selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)))
+        ((botWindow || workspaceWindow) &&
+          selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)))
     ) {
       reconcile()
     }

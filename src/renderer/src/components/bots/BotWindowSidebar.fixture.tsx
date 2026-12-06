@@ -2,10 +2,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
-import { WorkspaceWindowHeader } from '@/app-shell/chrome/WorkspaceWindowHeader'
-import type { SingleWorkspaceHeaderLayout } from '@/app-shell/chrome/single-workspace-window-chrome'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -347,63 +344,4 @@ export const sharedReadOnly = botSidebarFixture({
   }),
   sharedOwnerName: 'Alice Chen',
   openActionsMenu: true
-})
-
-const SLIM_LAYOUT: SingleWorkspaceHeaderLayout = {
-  isFullScreen: false,
-  showRightSidebarControls: true,
-  rightSidebarOpen: false
-}
-
-export const slimHeader = defineFixture({
-  width: 760,
-  store: {
-    activeWorktreeId: 'repo-orca::/eprime-settings-border',
-    activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
-    worktreesByRepo: {
-      'repo-orca': [
-        makeWorktree({
-          id: 'repo-orca::/eprime-settings-border',
-          repoId: 'repo-orca',
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          path: '/eprime-settings-border',
-          displayName: 'eprime-settings-border'
-        })
-      ]
-    }
-  },
-  setup: () => {
-    const bot = makeBot()
-    stubBots([bot])
-    const ownership = window.api.ownership
-    if (ownership) {
-      Reflect.set(window.api, 'ownership', {
-        ...ownership,
-        windowKey: 'win-bot-2',
-        windowKind: 'bot'
-      })
-    }
-    setWindowOwnershipSnapshot({
-      claims: [
-        {
-          windowKey: 'win-bot-2',
-          windowNumber: 2,
-          claims: [
-            {
-              kind: 'bot',
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              homeWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
-              botId: bot.id
-            }
-          ]
-        }
-      ],
-      ownerByWorkspace: {}
-    })
-  },
-  render: () => (
-    <div className="flex flex-col border border-border bg-background">
-      <WorkspaceWindowHeader layout={SLIM_LAYOUT} />
-    </div>
-  )
 })

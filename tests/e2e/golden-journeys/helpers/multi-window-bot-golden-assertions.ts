@@ -28,7 +28,7 @@ export async function waitForBotWindowPage(
   await page.waitForLoadState('domcontentloaded')
   await waitForSessionReady(page)
   await expect(
-    page.locator(`[data-bot-window-header][data-bot-window-bot-id="${botId}"]`)
+    page.locator(`[data-bot-window-sidebar][data-bot-window-bot-id="${botId}"]`)
   ).toBeVisible({ timeout: 25_000 })
   return page
 }
