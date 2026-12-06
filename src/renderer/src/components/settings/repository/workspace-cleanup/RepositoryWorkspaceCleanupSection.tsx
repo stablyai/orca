@@ -72,7 +72,8 @@ export function RepositoryWorkspaceCleanupSection({
         mode: 'custom',
         rules: serializeWorkspaceCleanupRulesForHost(
           workspaceCleanupPolicy.rules,
-          supportsBotWorkspaces
+          supportsBotWorkspaces,
+          hostRules.supportsDiscardLocalChanges
         )
       } as RepoWorkspaceCleanupPolicy
     }

@@ -121,6 +121,12 @@ export async function buildWorkspaceCleanupCandidate(args: {
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,
       checkedAt: gitEvidence.checkedAt,
+      ...(worktree.branch.startsWith('refs/heads/') && worktree.head
+        ? { localBranch: { ref: worktree.branch, head: worktree.head } }
+        : {}),
+      ...(worktree.branch === 'HEAD' && /^[0-9a-f]{40}$/.test(worktree.head)
+        ? { detachedHead: worktree.head }
+        : {}),
       ...(gitEvidence.dirtyFileCount !== undefined
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
@@ -193,9 +199,13 @@ export function buildWorkspaceCleanupLocalContext(
 
 export function isWorkspaceInactiveForCleanup(
   workspace: Pick<Worktree, 'isArchived' | 'lastActivityAt'>,
-  scannedAt: number
+  scannedAt: number,
+  minimumIdleMs?: number
 ): boolean {
-  return isWorkspaceOldForCleanup(workspace, scannedAt)
+  return (
+    isWorkspaceOldForCleanup(workspace, scannedAt) ||
+    (minimumIdleMs !== undefined && scannedAt - workspace.lastActivityAt >= minimumIdleMs)
+  )
 }
 
 export function getWorkspaceCleanupInactivityReasonsForWorkspace(

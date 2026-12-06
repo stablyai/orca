@@ -173,9 +173,10 @@ export async function recoverPartialLocalWorktreeRemoval(
   // Release watcher handles before recursively finishing Git’s partial removal; abort if closing fails.
   await args.closeWatcher(args.canonicalWorktreePath)
   throwIfSignalAborted(args.signal)
-  await args.beforeLeftoverDelete?.()
   const verifiedMarkerOptions = await assertRemainingMarkerBelongsToRepoWorktree(args, leftover)
   if (verifiedMarkerOptions) {
+    await args.beforeLeftoverDelete?.()
+    throwIfSignalAborted(args.signal)
     try {
       // Markerless admissions never recursively delete files; remove an empty directory only and leave non-empty folders intact.
       if (args.forbidAnyMarker && verifiedMarkerOptions.forbidAnyMarker) {

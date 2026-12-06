@@ -14,7 +14,12 @@ export type WorkspaceCleanupRules = {
   merged: { enabled: boolean }
   /** Days counted from the workspace's last activity. */
   unchanged: { enabled: boolean; afterDays: number }
-  inactive: { enabled: boolean; afterDays: number; action: WorkspaceCleanupInactiveAction }
+  inactive: {
+    enabled: boolean
+    afterDays: number
+    action: WorkspaceCleanupInactiveAction
+    discardLocalChanges?: boolean
+  }
   automationRuns: { enabled: boolean }
   orchestrationWorkers: { enabled: boolean }
   keepWhen: WorkspaceCleanupKeepWhen
@@ -75,7 +80,7 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     botWorkspaces: { enabled: true },
     merged: { enabled: false },
     unchanged: { enabled: false, afterDays: 1 },
-    inactive: { enabled: false, afterDays: 30, action: 'archive' },
+    inactive: { enabled: false, afterDays: 30, action: 'archive', discardLocalChanges: false },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
     keepWhen: 'any-local-files'
@@ -133,7 +138,8 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
       afterDays: normalizeDays(inactive.afterDays, defaults.inactive.afterDays),
       action: includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, inactive.action)
         ? inactive.action
-        : defaults.inactive.action
+        : defaults.inactive.action,
+      discardLocalChanges: inactive.discardLocalChanges === true
     },
     automationRuns: {
       enabled: normalizeEnabled(automationRuns.enabled, defaults.automationRuns.enabled)
@@ -153,14 +159,21 @@ export function mergeWorkspaceCleanupRulesInput(
   incoming: unknown
 ): WorkspaceCleanupRules {
   const normalized = normalizeWorkspaceCleanupRules(incoming)
-  if (
-    existing !== undefined &&
-    isRecord(incoming) &&
-    (!Object.hasOwn(incoming, 'botWorkspaces') || incoming.botWorkspaces === undefined)
-  ) {
-    return { ...normalized, botWorkspaces: { enabled: existing.botWorkspaces.enabled } }
+  if (existing === undefined || !isRecord(incoming)) {
+    return normalized
   }
-  return normalized
+  return {
+    ...normalized,
+    botWorkspaces:
+      incoming.botWorkspaces === undefined ? existing.botWorkspaces : normalized.botWorkspaces,
+    inactive: {
+      ...normalized.inactive,
+      discardLocalChanges:
+        readRule(incoming, 'inactive').discardLocalChanges === undefined
+          ? existing.inactive.discardLocalChanges === true
+          : normalized.inactive.discardLocalChanges
+    }
+  }
 }
 
 export function normalizeRepoWorkspaceCleanupPolicy(
