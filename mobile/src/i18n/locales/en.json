@@ -236,6 +236,31 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "hostChatSettings": {
+      "autoNameFooter": "The chat’s agent names it from its first message.",
+      "autoNameTitle": "Name chats automatically",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "idleCompactionFooter": "Compacts a large idle Claude chat before its prompt cache expires, so your next message uses less of your limit.",
+      "idleCompactionTitle": "Compact idle Claude chats",
+      "idleStopFooter": "Ends a chat’s agent after it sits idle this long, to free memory. The chat stays; your next message starts the agent again.",
+      "idleStopNever": "Never",
+      "idleStopTitle": "Stop idle agents after",
+      "loading": "Loading…",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "offline": "Connect to this computer to change its chat settings.",
+      "queueFollowUpsFooter": "Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn.",
+      "queueFollowUpsTitle": "Queue follow-ups",
+      "sectionFooter": "Naming, usage limits and idle agents are set on each computer and apply on every device.",
+      "sectionTitle": "On your computers",
+      "thisComputer": "this computer",
+      "title": "Chats on {{name}}",
+      "unsupported": "Update Orca on this computer to change its chat settings here.",
+      "usageLimitFooter": "When a usage limit resets, Orca tells the chat to continue where it left off.",
+      "usageLimitTitle": "Continue after a usage limit",
+      "writeFailed": "This computer didn’t save the change. Try again."
     }
   },
   "common": {

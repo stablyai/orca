@@ -23,6 +23,7 @@ import {
   StackedRow
 } from './native-chat-text-controls'
 import { NativeChatTextPreview } from './native-chat-text-preview'
+import { HostChatSettingsSection } from './host-chat-settings-section'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -145,6 +146,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             }
           />
         </SettingsSection>
+
+        <HostChatSettingsSection />
 
         {stored ? (
           <SettingsSection>
