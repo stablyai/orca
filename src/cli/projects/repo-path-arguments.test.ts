@@ -45,6 +45,16 @@ describe('resolveRepoPathArgument from a legacy WSL shell', () => {
     )
   })
 
+  it('leaves a drive-relative path to Windows', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
+
+    // Windows reads `C:notes` against the drive's own directory, never against the distro mount.
+    expect(resolveRepoPathArgument('C:notes', 'C:\\proj', false)).toBe(
+      resolve('C:\\proj', 'C:notes')
+    )
+  })
+
   it('leaves a relative path under a network share to the native resolver', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
