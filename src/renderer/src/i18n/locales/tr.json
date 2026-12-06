@@ -10290,7 +10290,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} reposunun rengini kullan",
           "useRepoIcon": "{{value0}} repo simgesini kullan",
-          "fde066a63b": "PNG yüklemeleri 256KB veya daha küçük olmalıdır.",
           "cc1286e263": "Favicon",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "PNG Yükle",

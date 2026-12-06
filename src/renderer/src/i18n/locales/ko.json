@@ -9433,7 +9433,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} 저장소 색상 사용",
           "useRepoIcon": "{{value0}} 저장소 아이콘 사용",
-          "fde066a63b": "PNG 업로드는 256KB 이하여야 합니다.",
           "cc1286e263": "파비콘",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "PNG 업로드",
