@@ -4790,7 +4790,8 @@
           "16a9f0446a": "Nenhuma configuração do Ghostty encontrada para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "configurações",
-          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>"
+          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -5697,7 +5698,15 @@
             "e4d3288a81": "Tema Claro",
             "3fdccf0277": "Espaçamento Interno Vertical",
             "651c993c32": "Família de Fonte",
-            "64f6b4fdf6": "Foco Segue o Mouse"
+            "64f6b4fdf6": "Foco Segue o Mouse",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla a linha divisória entre painéis no modo claro.",
+            "9c32726f47": "Controla a linha divisória entre painéis no modo escuro.",
+            "f637a7dee9": "espessura",
+            "e58d4040d0": "Espessura da linha divisória entre painéis.",
+            "9ae234eae2": "Espessura do Divisor",
+            "88f3d1cec0": "Cor do Divisor no Modo Escuro",
+            "18a9f63aff": "Cor do Divisor no Modo Claro"
           },
           "windows": {
             "search": {
@@ -6981,17 +6990,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "não lido",
-            "f10d307468": "conclusão",
-            "5f067ba0f9": "agente",
-            "7695fd30e9": "notificação",
-            "8facf10138": "sino",
-            "edc49480a1": "painel",
-            "268e99d957": "destaque",
-            "01567f19ca": "atenção",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
-            "9e4ddf776d": "Atenção do terminal",
             "agentHibernation": {
               "agent": "agente",
               "agents": "agentes",
@@ -7482,9 +7480,6 @@
           "9f30095d49": "Permissões do Agente"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantém um destaque visível no nível do painel após eventos de sino do terminal ou conclusão de agente, até que você interaja com esse painel. Experimental enquanto ajustamos o sinal.",
-          "ec897e8d89": "Atenção do terminal",
-          "88b7613afb": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
           "agentHibernation": {
             "copy": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre. O modo de suspensão do agente preserva as opções de inicialização de agentes iniciados pelo Orca. Agentes iniciados manualmente podem ser retomados com seus padrões atuais do Orca. Experimental enquanto ajustamos o modelo de segurança.",
             "description": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre.",
@@ -7666,7 +7661,9 @@
           "d9c0df9673": "Altura de Linha",
           "bb4ac88514": "Peso da Fonte",
           "5ae74b7796": "Tipografia do Terminal",
-          "a157b95a08": "Família de Fonte"
+          "a157b95a08": "Família de Fonte",
+          "a14a427ae4": "Espessura da linha divisória entre painéis.",
+          "835aad4f9d": "Espessura do Divisor"
         },
         "CommitMessageAiPane": {
           "ad66ff886d": "Padrões da IA de Controle de Versão",
@@ -8791,7 +8788,12 @@
           "2318e07c68": "Modo do Tema",
           "3d91303d0d": "Tema Claro",
           "44a006ab99": "Tema Escuro",
-          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro."
+          "5e0c24b5c8": "Controla a linha divisória entre painéis no modo claro.",
+          "cbe56a0f79": "Controla a linha divisória entre painéis no modo escuro.",
+          "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro.",
+          "43afde3df7": "Cor do Divisor no Modo Claro",
+          "3a05b51211": "Cor do Divisor no Modo Escuro"
         },
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",
@@ -11220,7 +11222,6 @@
           "noOtherAccess": "Nenhum outro acesso",
           "replacesShortcut": "{{value0}} ({{value1}}) substitui seu atalho para {{value2}}.",
           "updatesKeepApproval": "Atualizações só perguntam de novo por novo acesso",
-          "fullAccessUpdates": "Atualizações podem mudar o código sem perguntar",
           "editsFileTypes": "Abre e edita arquivos {{value0}} no Orca. Pode ler os arquivos que abre.",
           "install": "Instalar e ativar",
           "keepOff": "Manter desativado",
@@ -23674,10 +23675,13 @@
       "settings": "Configurações do chat",
       "textAttachmentPreview": {
         "copiedContents": "Conteúdo copiado",
-        "textAttachment": "Anexo de texto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar conteúdo",
         "saveFile": "Salvar arquivo",
+        "tooLargeToCopy": "Grande demais para copiar",
+        "moreActions": "Mais ações",
+        "openInOrcaBrowser": "Abrir no navegador do Orca",
+        "openInSystemBrowser": "Abrir no navegador do sistema",
+        "openInEditor": "Abrir no editor",
         "copyTooLarge": "Este arquivo é grande demais para copiar. Salve-o em vez disso.",
         "exportError": "Não foi possível exportar o anexo. Tente novamente.",
         "unreadableReply": "Resposta do anexo ilegível. Tente novamente.",
@@ -24044,7 +24048,10 @@
         "gcloudProject": "Projeto {{project}}",
         "otherWaysMenu": "Outras formas de entrar…",
         "useGcloudLogin": "Usar seu login do gcloud",
-        "otherWaysLabel": "Outras formas de entrar"
+        "otherWaysLabel": "Outras formas de entrar",
+        "useGateway": "Usar gateway configurado",
+        "gatewayFound": "Configurado para o Antigravity neste host",
+        "askGateway": "Usar o gateway Antigravity configurado em vez disso?"
       },
       "pairedServerAsk": {
         "always": "Sempre permitir {{server}}",
@@ -26350,7 +26357,9 @@
       "openSwitcherAria": "Abrir detalhes do Antigravity e alternador de contas",
       "lastReadAgo": "Última leitura {{time}}",
       "notReadYet": "Ainda não lido",
-      "notReadYetHint": "Atualiza quando esta conta está ativa"
+      "notReadYetHint": "Atualiza quando esta conta está ativa",
+      "gateway": "Gateway configurado",
+      "gatewayOption": "Seu gateway Antigravity configurado"
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",

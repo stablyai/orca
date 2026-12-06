@@ -8,6 +8,7 @@ type PaneSplitTreeProps = {
   onRatioChange: (path: string[], ratio: number) => void
   onResizeStart: () => void
   gutter?: boolean
+  avoidTabRows?: boolean
   maximizedLeafId?: string | null
 }
 
@@ -24,6 +25,7 @@ function SplitNode({
   onRatioChange,
   onResizeStart,
   gutter,
+  avoidTabRows,
   maximizedLeafId
 }: PaneSplitTreeProps & { path: string[] }): React.JSX.Element {
   if (layout.type === 'leaf') {
@@ -52,6 +54,7 @@ function SplitNode({
           onRatioChange={onRatioChange}
           onResizeStart={onResizeStart}
           gutter={gutter}
+          avoidTabRows={avoidTabRows}
           maximizedLeafId={maximizedLeafId}
         />
       </div>
@@ -59,6 +62,8 @@ function SplitNode({
         <ResizeHandle
           direction={layout.direction}
           gutter={gutter}
+          avoidTabRows={horizontal && avoidTabRows}
+          layoutKey={layout.second}
           onResizeStart={onResizeStart}
           onRatioChange={(nextRatio) => onRatioChange(path, nextRatio)}
         />
@@ -77,6 +82,7 @@ function SplitNode({
           onRatioChange={onRatioChange}
           onResizeStart={onResizeStart}
           gutter={gutter}
+          avoidTabRows={avoidTabRows}
           maximizedLeafId={maximizedLeafId}
         />
       </div>

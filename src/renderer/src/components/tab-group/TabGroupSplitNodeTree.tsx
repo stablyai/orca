@@ -39,6 +39,7 @@ export function TabGroupSplitNodeTree({
     <PaneSplitTree
       layout={layout}
       gutter
+      avoidTabRows={tabStrip === 'attached' && isWorktreeActive}
       onResizeStart={() => recordFeatureInteraction('terminal-panes')}
       onRatioChange={(path, ratio) =>
         ORCA_LAYOUT_OWNER_IS_MAIN
@@ -54,6 +55,7 @@ export function TabGroupSplitNodeTree({
             isVisible={isWorktreeActive}
             isFocused={isWorktreeActive && groupId === focusedGroupId}
             hasSplitGroups={hasSplitGroups}
+            isTopEdge={edges.top}
             tabStrip={tabStrip}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
             reserveClosedExplorerToggleSpace={

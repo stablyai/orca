@@ -285,6 +285,7 @@
   --tab-strip-gap: 6px;
   --tab-strip-inset: 6px;
   --pill-height: 26px;
+  --split-tab-strip-height: 36px;
   --strip-unfocused-actions-opacity: 0.6;
   --pane-card-header-height: 24px;
   /* How far a split divider's invisible grab area reaches past its visible line. */
@@ -452,21 +453,29 @@
   --split-divider-hover-line-mix: 85%;
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
-  /* Active tab pills mix `--foreground` into `--tab-bar`; app themes lower the mix when needed (tab-contrast-mix.ts). */
-  --tab-contrast-mix: 10%;
+  /* Active tab pills mix `--foreground` into `--tab-bar`, else the frame the strip sits on (not --card); app themes lower the mix when needed (tab-contrast-mix.ts). */
+  --tab-contrast-mix: 14%;
+  /* What the active pill mixes into: a theme's --tab-bar, else the frame the strip sits on. Plugin themes, whose
+     tab text is validated over --card, set this to var(--tab-bar, var(--card)) (document-theme.ts). */
+  --tab-active-base: var(--tab-bar, var(--shell-frame));
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
-    var(--tab-bar, var(--card))
+    var(--tab-active-base)
   );
   /* One app canvas behind the tab strips, the seams between groups and the pane cards. */
   --app-canvas: var(--tab-bar, var(--sidebar));
+  /* Pane toolbars (browser address row, emulator bar): the pane content color (bg-background), so they read as part of the pane. */
+  --pane-header: var(--tab-bar, var(--background));
   /* A filled field on a strip-colored pane toolbar (address bar); one step off the canvas. */
   --toolbar-field: color-mix(in srgb, black 6%, var(--app-canvas));
   --pill-hover-mix: 5%;
-  --pill-active-unfocused-mix: 65%;
+  /* The short rule between two unselected tabs. */
+  --tab-strip-divider: var(--worktree-sidebar-border);
+  /* Low so only the focused group's selected tab reads as strongly selected. */
+  --pill-active-unfocused-mix: 35%;
   /* Mix base for the selected pill in an unfocused group. */
-  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-active-base));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
@@ -620,20 +629,18 @@
   --split-divider-hover: #a1a1aa;
   --split-divider-hover-line-mix: 100%;
   --split-divider-hover-band-mix: 14%;
-  --tab-contrast-mix: 14%;
+  --tab-contrast-mix: 20%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
-    var(--tab-bar, var(--card))
+    var(--tab-active-base)
   );
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
   --pill-hover-mix: 6%;
-  --pill-active-unfocused-mix: 40%;
-  --strip-bg-unfocused-group: color-mix(
-    in srgb,
-    var(--tab-bar, var(--card)) 55%,
-    var(--background)
-  );
+  /* The sidebar border (7% white) nearly vanishes on the dark frame. */
+  --tab-strip-divider: rgb(255 255 255 / 0.16);
+  --pill-active-unfocused-mix: 30%;
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
@@ -1702,23 +1709,17 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
   isolation: isolate;
-  border-bottom-left-radius: var(--shell-card-radius);
-  border-bottom-right-radius: var(--shell-card-radius);
+  border-left: 1px solid var(--sidebar-border);
+  border-radius: 0;
 }
 
-/* A titlebar above means the column itself starts at the panel's top edge; clip pages to its top corners too. */
-[data-shell-card] [data-workspace-shell-content][data-shell-card-top] {
-  border-top-left-radius: var(--shell-card-radius);
-  border-top-right-radius: var(--shell-card-radius);
-}
-
-/* The canvas fill starts below the header row, so the top tab strips sit on the frame. */
+/* The canvas fill starts below the header row, so tab strips sit on the softer --shell-frame color. */
 [data-shell-card] [data-workspace-shell-content]::before {
   content: '';
   position: absolute;
   inset: var(--app-header-height) 0 0;
   z-index: -1;
-  border-radius: var(--shell-card-radius);
+  border-radius: 0;
   background-color: var(--app-canvas);
   pointer-events: none;
 }
@@ -1727,35 +1728,7 @@ body[data-modal-overlay-open]
   top: 0;
 }
 
-/* A tinted left sidebar is a different color from the frame, so the panel's rounded left corners would show untinted
-   frame patches against it. The sidebar's own-color shadow fills a corner-radius strip behind the panel's left edge;
-   the panel paints over all of it but the corners. Below the header row only when the tab strip sits on the frame,
-   so the strip's left end stays frame-colored. */
-[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted] {
-  box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
-}
-
-[data-shell-card]
-  :has(> [data-workspace-shell-content]:not([data-shell-card-top]))
-  [data-sidebar-content-shell][data-sidebar-tinted] {
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% var(--app-header-height),
-    calc(100% + var(--shell-card-radius)) var(--app-header-height),
-    calc(100% + var(--shell-card-radius)) 100%,
-    0 100%
-  );
-}
-
-/* Material and theme backgrounds leave the panel transparent, so there are no corners to fill. */
-:root:is([data-window-material], [data-theme-background])
-  [data-shell-card]
-  [data-sidebar-content-shell][data-sidebar-tinted] {
-  box-shadow: none;
-}
-
-/* Split gutters show the frame, not the card fill, so gaps between pane cards match the header row. */
+/* Tab group strips sit on --shell-frame so they match the sidebar chrome instead of high-contrast --app-canvas. */
 [data-shell-card] .tab-group-canvas {
   background-color: var(--shell-frame);
 }
@@ -1778,16 +1751,15 @@ body[data-modal-overlay-open]
   border-left: none;
 }
 
-/* The right sidebar's header strip sits on the frame; its panel fills the card's right end with no border. */
+/* The right sidebar's header strip and activity icons sit on the frame; below them its panel
+   (RightSidebarPanelCard) keeps its --sidebar fill, so its content has a surface. */
 [data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
   background-color: transparent;
 }
 
-[data-shell-card] [data-right-sidebar-panel-card] {
-  margin-left: 0;
-  background-color: var(--shell-frame);
-  border-color: transparent;
-  border-radius: 0;
+/* The open sidebar reaches the window's right edge instead of sitting inside the frame's right inset. */
+[data-shell-card] [data-right-sidebar-open] {
+  margin-right: calc(-1 * var(--shell-card-inset));
 }
 
 /* Settings: the nav sidebar sits on the frame and the page body is the card, so the card's left corners round
@@ -1846,29 +1818,25 @@ body[data-modal-overlay-open]
   )::after {
   content: '';
   position: absolute;
-  top: 11px;
-  bottom: 11px;
+  top: 6px;
+  bottom: 6px;
   right: calc(-0.5 * var(--tab-strip-gap) - 0.5px);
   width: 1px;
   pointer-events: none;
-  background-color: var(--worktree-sidebar-border);
+  background-color: var(--tab-strip-divider);
 }
 
-/* The first tab lines up with its pane's left edge. Zeroing the inset (not just the padding) keeps a docked tab's
-   sticky offset at that edge too; the right side keeps its gap before the + button. */
-[data-shell-card] [data-tab-group-strip-id] :is(.terminal-tab-strip, .pl-tab-strip-inset) {
-  --tab-strip-inset: 0px;
+/* Like .tab-group-canvas: the creation stand-in sits on the frame, as a real tab group does, so the swap to the
+   created workspace does not flash a different backdrop. */
+[data-shell-card] [data-creation-surface] {
+  background-color: var(--shell-frame);
 }
 
-[data-shell-card] [data-tab-group-strip-id] .terminal-tab-strip {
-  padding-right: var(--tab-strip-gap);
-}
-
-/* The worktree-creation stand-in strip matches the real one: no rules, one selected pill, flush left. It paints the
-   frame itself because its parents back it with bg-background, which a transparent strip would show instead. */
+/* The worktree-creation stand-in strip matches the real one: one selected pill, vertically centered and indented. */
 [data-shell-card] [data-creation-tab-strip] {
   align-items: center;
-  border-bottom: none;
+  padding-left: var(--tab-strip-inset);
+  border-bottom: 1px solid var(--sidebar-border);
   background-color: var(--shell-frame);
 }
 
@@ -1951,7 +1919,8 @@ html.native-shell .app-layout {
   content: '';
   position: absolute;
   border-radius: 1px;
-  background: var(--split-divider);
+  /* Set only when Settings changed the divider color from its default (use-split-divider-setting.ts). */
+  background: var(--split-divider-setting, var(--split-divider));
   transition: background 100ms ease;
 }
 
@@ -1991,17 +1960,23 @@ html.native-shell .app-layout {
   background-color: var(--app-canvas);
 }
 
-/* The whole gutter between cards is the grab area, with no resting line. */
+/* Tab group splits draw a 1px line (pre-E′ thin seam). The invisible grab area reaches into one neighbor: right of a
+   vertical line (the left pane's scrollbar is on its right edge) and above a horizontal line (the lower group's tab
+   strip sits below it). */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
-  width: var(--card-gutter);
+  width: 1px;
 }
 
 .tab-group-split-resize-handle.is-gutter.is-horizontal {
-  height: var(--card-gutter);
+  height: 1px;
 }
 
-.tab-group-split-resize-handle.is-gutter > .tab-group-split-grab {
-  inset: 0;
+.tab-group-split-resize-handle.is-gutter.is-vertical > .tab-group-split-grab {
+  inset: 0 calc(-1 * var(--divider-grab-reach)) 0 0;
+}
+
+.tab-group-split-resize-handle.is-gutter.is-horizontal > .tab-group-split-grab {
+  inset: calc(-1 * var(--divider-grab-reach)) 0 0 0;
 }
 
 .tab-group-split-grab {
@@ -2031,9 +2006,15 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* The right sidebar handle sits on the pane-card gap before its card; center the band in that gap. */
+/* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). It uses the
+   section-divider color: --sidebar-border (7% white in dark) disappears against the frame. */
+[data-shell-card] [data-right-sidebar-open] > :first-child {
+  border-left: 1px solid var(--worktree-sidebar-section-divider);
+}
+
+/* The right sidebar handle sits on that 1px left border; center the band on the line. */
 .panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
-  left: calc(var(--pane-card-gap) / 2);
+  left: 0;
 }
 
 .panel-drag-handle.is-horizontal > .panel-drag-handle-band {
@@ -2047,7 +2028,7 @@ html.native-shell .app-layout {
 .panel-drag-handle-band::before {
   content: '';
   position: absolute;
-  background-color: var(--split-divider);
+  background-color: var(--split-divider-setting, var(--split-divider));
   transition:
     background-color 120ms ease,
     opacity 120ms ease,
@@ -2071,13 +2052,22 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Card edges paint the resting lines beside the right sidebar gap and card gutters; reveal the handle line only when active. */
-.panel-drag-handle:is(.is-edge-left, .is-gutter) > .panel-drag-handle-band::before {
-  background-color: color-mix(
-    in srgb,
-    var(--split-divider-hover) var(--split-divider-hover-line-mix),
-    var(--card)
-  );
+/* Tab group splits show the pre-E′ divider line at rest (the Settings divider color when changed from its default);
+   the right sidebar draws its own 1px border-left. */
+.panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
+  background-color: var(--split-divider-setting, var(--split-divider));
+  opacity: 1;
+}
+
+/* Forced colors reset the seam's themed fill to Canvas, which matches the groups; keep the line visible. */
+@media (forced-colors: active) {
+  .panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}
+
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
   opacity: 0;
 }
 

@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
@@ -120,6 +120,15 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
   }
 }
 
+/** `loadHooks` off the main thread's sync fs: a missing or unreadable file is no hooks either way. */
+export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  try {
+    return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
 }
@@ -130,6 +139,13 @@ export function getEffectiveHooks(
 ): OrcaHooks | null {
   const hooksRoot = worktreePath ?? repo.path
   return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
+}
+
+export async function getEffectiveHooksAsync(
+  repo: WorkspaceHookOwner,
+  worktreePath?: string
+): Promise<OrcaHooks | null> {
+  return getEffectiveHooksFromConfig(repo, await loadHooksAsync(worktreePath ?? repo.path))
 }
 
 export function getSetupCommandSource(

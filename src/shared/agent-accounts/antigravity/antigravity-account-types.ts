@@ -9,6 +9,8 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   subject: string | null
   authMethod: string
   createdAt: number
@@ -130,6 +132,14 @@ export type AntigravityAccountSelectResult = AntigravityAccountState & {
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
   wslDistro?: string | null
+}
+
+/** Result of renaming a saved Antigravity account without probing native credentials or chat backends. */
+export type AntigravityAccountRenameResult = {
+  accountId: string
+  displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 /** Older hosts return only the accepted flow's id. */
