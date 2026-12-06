@@ -7,8 +7,7 @@ import { compareAgentJournalItems } from '../../shared/agent-session/journal/age
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalTurnLifecycle
+  AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
@@ -61,7 +60,6 @@ export type AntigravityJournalTurn = {
   userTextLength: number
   userTextEmpty: boolean
   hasNonText: boolean
-  turnOutcomeUnsettled: boolean
   importedOnly: boolean
   hasAssistText: boolean
   assistTextDigest: string | null
@@ -127,8 +125,8 @@ function antigravityAssistantsMatch(
 
 /**
  * Computes the kept turn prefix. Rewinds start at the first prompt mismatch or transcript
- * shortfall; assistant-text drift alone only backs up across a trailing unsettled or
- * imported-only suffix and never sacrifices any later native turn.
+ * shortfall; assistant-text drift alone only backs up across a trailing imported-only
+ * suffix and never sacrifices any native turn (settled or unsettled).
  */
 export function findAntigravityReconcileMatchedPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
@@ -146,22 +144,15 @@ export function findAntigravityReconcileMatchedPrefix(
   let rewindTo = matchedPrefix
   while (candidate > 0) {
     const turn = journalTurns[candidate - 1]!
-    if (!turn.turnOutcomeUnsettled && !turn.importedOnly) {
+    if (!turn.importedOnly) {
       break
     }
     if (!antigravityAssistantsMatch(turn, transcriptTurns[candidate - 1]!)) {
       rewindTo = candidate - 1
     }
-    if (!turn.importedOnly) {
-      break
-    }
     candidate--
   }
   return rewindTo
-}
-
-export function isAntigravityTurnUnsettled(turn: AgentJournalTurnLifecycle | null): boolean {
-  return turn !== null && (turn.state !== 'completed' || turn.outcome !== 'success')
 }
 
 export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {

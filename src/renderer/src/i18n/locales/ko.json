@@ -707,6 +707,7 @@
         "conflicts": "충돌"
       },
       "conflict": "{{binding}}이(가) {{titles}}와(과) 충돌합니다.",
+      "dashboardOff": "대시보드 꺼짐",
       "groups": {
         "agents": "에이전트",
         "browser": "브라우저",
@@ -785,7 +786,6 @@
       "710343e374": "포맷터 명령"
     },
     "groupHooks": {
-      "title": "프로젝트 설정 > {{name}}",
       "example": "예시: 각 저장소에 워크트리 만들기 (이 컴퓨터에서만)",
       "useExample": "이 예시 사용",
       "description": "워크스페이스를 만들 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 이 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
@@ -2071,7 +2071,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -6716,11 +6717,7 @@
           "a32bef9516": "스캔 중지",
           "2f8298f3c3": "스캔 중지",
           "8db50afe1a": "폴더에서 저장소 가져오기",
-          "fb33359f69": "이 저장소들을 그룹으로 묶을까요?",
-          "d75170194e": "이 프로젝트들이 함께 속한 경우(모노레포이거나 단순히 관련된 저장소 모음) 이 옵션을 선택하세요. Orca가 그룹으로 묶고 상위 폴더에서 작업할 수 있게 합니다.",
-          "39d51212cc": "그룹 이름",
           "aa0247680d": "별도로 가져오기",
-          "a0bc4d1f8e": "예, 그룹으로 가져오기",
           "24eda6c8b2": "스캔 중... {{value0}}",
           "6149d5203f": "선택된 저장소가 없습니다. 대신 상위 폴더를 열면 Git 기능 없이 편집기, 터미널, 검색을 사용할 수 있습니다.",
           "e52454b7f6": "폴더로 열기",
@@ -7453,14 +7450,7 @@
           "bff3bdd00c": "워크스페이스 이름 바꾸기",
           "8df295a78d": "워크스페이스 이름을 바꾸지 못했습니다."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "기본적으로 숨겨지는 워크트리",
-          "8db4e19a26": "이 설정은 Orca에서 만든 워크트리를 숨기지 않습니다.",
-          "ec1e6a10fb": "다른 워크트리는 사이드바가 예기치 않게 복잡해지지 않도록 기본적으로 숨겨집니다.",
-          "1c68c9cf77": "소스를 활성화해 현재와 앞으로 생성되는 모든 워크트리를 표시하거나 아래에서 개별 워크트리를 표시하세요."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "소스를 활성화하지 않고 하나만 표시합니다.",
           "showWorktree": "{{value1}}의 {{value0}} 표시"
         },
         "WorktreeVisibilityDialog": {
@@ -7468,22 +7458,19 @@
           "a3f19c07d2": "확인 중…",
           "b8d24e61f5": "이 저장소의 워크트리를 나열할 수 없습니다.",
           "c5e70a93b1": "다시 시도",
-          "7d21c5e848": "숨겨진 워크트리({{value0}})",
           "2f80cd4b97": "표시 중…",
           "e64b81d3a9": "표시",
           "d40d436fc2": "워크트리 표시 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
           "unsupportedHost": "이 호스트는 소스별 워크트리 표시 설정을 지원하지 않습니다. 이 설정을 변경하려면 호스트의 Orca를 업데이트하세요.",
           "search": "숨겨진 워크트리 검색",
           "noMatches": "일치하는 워크트리가 없습니다",
-          "allShown": "발견된 모든 워크트리가 표시 중입니다",
           "noneFound": "Orca 외부 워크트리를 찾지 못했습니다",
-          "tryDifferentSearch": "다른 이름이나 경로를 시도하세요.",
-          "disableSource": "소스를 비활성화하면 워크트리를 개별적으로 관리할 수 있습니다.",
-          "appearWhenDetected": "Orca가 새 워크트리를 발견하면 여기에 표시됩니다.",
           "openGlobalSettings": "전역 설정",
-          "globalSettingsSources": "다음 소스에는 여기에서 재정의할 수 있는 전역 설정이 있습니다:",
           "searchHiddenPlaceholder_one": "워크트리 {{count}}개 검색…",
-          "searchHiddenPlaceholder_other": "워크트리 {{count}}개 검색…"
+          "searchHiddenPlaceholder_other": "워크트리 {{count}}개 검색…",
+          "hiddenCount": "{{count}}개 숨김",
+          "showAllFrom": "{{value0}}의 모든 항목 표시",
+          "sourceOptions": "{{value0}} 옵션"
         },
         "WorktreeVisibilitySourceList": {
           "claude": "Claude Code",
@@ -7503,12 +7490,9 @@
           "worktreeRoot": "워크트리 루트",
           "add": "추가",
           "rootHelp": "Orca는 이 폴더 아래의 워크트리를 인식합니다.",
-          "visibility": "{{value0}} 표시 설정",
           "show": "표시",
           "hide": "숨김",
           "overridingGlobal": "전역 설정 재정의 중: {{value0}}",
-          "projectOnly": "이 프로젝트에만 추가되었습니다.",
-          "useGlobalFor": "{{value0}}에 전역 설정 사용",
           "useGlobal": "전역 설정 사용"
         },
         "add": {
@@ -7760,7 +7744,6 @@
           "addRemoteServerDetail": "SSH 없이 다른 컴퓨터의 Orca에 연결합니다.",
           "addRemoteHostDetail": "SSH 호스트 또는 Orca 서버",
           "addWslHost": "WSL 배포판 추가",
-          "addWslHostDetail": "WSL 2 배포판 안에서 Orca 서버를 실행합니다. 실험적.",
           "addRemoteHostDetailWithWsl": "SSH 호스트, Orca 서버 또는 WSL 배포판",
           "turnOnWslHosts": "켜기"
         },
@@ -8073,8 +8056,6 @@
           "idle": "유휴",
           "failed": "시작 실패",
           "kind": "WSL 배포판",
-          "turnedOff": "WSL 호스트는 설정 → 실험적에서 꺼져 있습니다",
-          "turnedOffShort": "설정 → 실험적에서 꺼짐",
           "serverFilesMissing": "이 Orca 빌드에서는 WSL 호스트를 실행할 수 없습니다(서버 파일 누락).",
           "serverFilesMissingShort": "이 빌드에서는 WSL 호스트를 실행할 수 없음",
           "removalPending": "제거가 완료되지 않음",
@@ -9546,7 +9527,6 @@
           "hostStateWorkspaceWindowClosed": "워크스페이스 창이 닫혔습니다.",
           "07deadaa00": "표시 이름",
           "41ccd99b57": "프로젝트 런타임",
-          "04eebebbea": "프로젝트 제거",
           "38df44846b": "기본 워크트리 기준 참조",
           "077dc18a4a": "전역 설정 사용",
           "5ff7788414": "워크트리 위치",
@@ -9705,7 +9685,6 @@
           "unusedLinkExpires": "사용하지 않은 링크는 {{time}}에 만료됩니다"
         },
         "Settings": {
-          "3bf149e873": "프로젝트 설정 > {{value0}}",
           "075341c763": "아직 구체화되고 있는 새로운 기능입니다. 한번 시도해 보세요.",
           "8b017f2506": "실험적",
           "499c1cd7f9": "문제 해결을 위한 낮은 수준의 호환성 설정입니다.",
@@ -13774,18 +13753,15 @@
         "wslHostsExperimental": {
           "toggleLabel": "WSL 배포판을 호스트로 전환",
           "title": "호스트로 사용할 WSL 배포판",
-          "description": "WSL 2 배포판 안에서 Orca 서버를 실행해 Git, 파일, 터미널이 Linux에서 네이티브로 실행됩니다.",
           "keywordWsl": "wsl",
           "keywordLinux": "리눅스",
           "keywordDistro": "배포판"
         },
         "wslHosts": {
           "title": "WSL 호스트",
-          "experimental": "실험적",
           "description": "Orca는 각 배포판 안에서 서버를 실행합니다. 중지된 배포판을 시작하려면 시작을 클릭하거나, 터미널을 열거나, 여기서 연결하세요.",
           "add": "WSL 배포판 추가",
           "connect": "연결",
-          "turnOn": "실험 기능 열기",
           "forceUpdate": "강제 업데이트",
           "chip": "WSL",
           "notStartedAsWslHost": "SSH 호스트가 이 서버를 시작했기 때문에 프로젝트를 여기로 옮길 수 없습니다. 해결하려면 WSL 호스트로 다시 시작하세요.",
@@ -21012,7 +20988,15 @@
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
         "toggleDetails": "턴 세부 정보 전환",
-        "compacting": "컨텍스트 압축 중…"
+        "compacting": "컨텍스트 압축 중…",
+        "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+        "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+        "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+        "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "서버 혼잡 · 재시도 중"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",
@@ -26170,7 +26154,6 @@
       "reviews": "리뷰",
       "tasks": "이슈 및 작업",
       "openItem": "{{label}} 열기",
-      "open": "링크 열기",
       "unlinkItem": "{{label}} 연결 해제",
       "unlink": "워크스페이스에서 연결 해제",
       "details": "워크스페이스 세부 정보",

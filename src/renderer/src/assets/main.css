@@ -124,6 +124,7 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
+  --color-shell-frame: var(--shell-frame);
   --color-worktree-sidebar-foreground: var(--worktree-sidebar-foreground);
   --color-worktree-sidebar-accent: var(--worktree-sidebar-accent);
   --color-worktree-sidebar-accent-foreground: var(--worktree-sidebar-accent-foreground);
@@ -278,6 +279,12 @@
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
   --app-header-height: 36px;
+  /* The app-rail shell: header row, rail, list, right sidebar, gutter and status bar share the sidebar color;
+     the panes sit on a rounded canvas below the header row. */
+  --shell-frame: var(--worktree-sidebar);
+  /* Matches the pane card radius so a pane in a card corner follows the same arc. */
+  --shell-card-radius: var(--radius-md);
+  --shell-card-inset: 6px;
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
@@ -400,7 +407,7 @@
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.28);
-  --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
+  --terminal-pane-title-on-dark-button-fg: rgb(255 255 255 / 0.5);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
@@ -410,7 +417,7 @@
   --terminal-pane-title-on-light-active-fg: rgb(24 24 27 / 0.6);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.34);
-  --terminal-pane-title-on-light-button-fg: rgb(24 24 27);
+  --terminal-pane-title-on-light-button-fg: rgb(24 24 27 / 0.5);
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
@@ -569,7 +576,7 @@
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.28);
-  --terminal-pane-title-on-dark-button-fg: rgb(255 255 255);
+  --terminal-pane-title-on-dark-button-fg: rgb(255 255 255 / 0.5);
   --terminal-pane-title-on-dark-button-hover-fg: rgb(255 255 255);
   --terminal-pane-title-on-dark-input-bg: rgb(255 255 255 / 0.04);
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
@@ -579,7 +586,7 @@
   --terminal-pane-title-on-light-active-fg: rgb(24 24 27 / 0.6);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.34);
-  --terminal-pane-title-on-light-button-fg: rgb(24 24 27);
+  --terminal-pane-title-on-light-button-fg: rgb(24 24 27 / 0.5);
   --terminal-pane-title-on-light-button-hover-fg: rgb(24 24 27);
   --terminal-pane-title-on-light-input-bg: rgb(24 24 27 / 0.05);
   --terminal-pane-title-on-light-separator: rgb(24 24 27 / 0.1);
@@ -1654,27 +1661,196 @@ body[data-modal-overlay-open]
   border-left: var(--sidebar-seam-border, none);
 }
 
-/* Move the low-contrast seam border onto the rounded content panel so it follows the left arc without doubling. */
-.workspace-shell-content-rounded-left .workspace-sidebar-seam {
+/* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
+   the frame color; the pane canvas is one rounded panel on it, below the header row. */
+.app-shell-frame[data-shell-card] {
+  padding-right: var(--shell-card-inset);
+  background-color: var(--shell-frame);
+}
+
+[data-shell-card] [data-workspace-shell-content] {
+  position: relative;
+  isolation: isolate;
+  border-bottom-left-radius: var(--shell-card-radius);
+  border-bottom-right-radius: var(--shell-card-radius);
+}
+
+/* A titlebar above means the column itself starts at the panel's top edge; clip pages to its top corners too. */
+[data-shell-card] [data-workspace-shell-content][data-shell-card-top] {
+  border-top-left-radius: var(--shell-card-radius);
+  border-top-right-radius: var(--shell-card-radius);
+}
+
+/* The canvas fill starts below the header row, so the top tab strips sit on the frame. */
+[data-shell-card] [data-workspace-shell-content]::before {
+  content: '';
+  position: absolute;
+  inset: var(--app-header-height) 0 0;
+  z-index: -1;
+  border-radius: var(--shell-card-radius);
+  background-color: var(--app-canvas);
+  pointer-events: none;
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-top]::before {
+  top: 0;
+}
+
+/* A tinted left sidebar is a different color from the frame, so the panel's rounded left corners would show untinted
+   frame patches against it. The sidebar's own-color shadow fills a corner-radius strip behind the panel's left edge;
+   the panel paints over all of it but the corners. Below the header row only when the tab strip sits on the frame,
+   so the strip's left end stays frame-colored. */
+[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted] {
+  box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
+}
+
+[data-shell-card]
+  :has(> [data-workspace-shell-content]:not([data-shell-card-top]))
+  [data-sidebar-content-shell][data-sidebar-tinted] {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% var(--app-header-height),
+    calc(100% + var(--shell-card-radius)) var(--app-header-height),
+    calc(100% + var(--shell-card-radius)) 100%,
+    0 100%
+  );
+}
+
+/* Material and theme backgrounds leave the panel transparent, so there are no corners to fill. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-sidebar-content-shell][data-sidebar-tinted] {
+  box-shadow: none;
+}
+
+/* Split gutters show the frame, not the card fill, so gaps between pane cards match the header row. */
+[data-shell-card] .tab-group-canvas {
+  background-color: var(--shell-frame);
+}
+
+/* Header-row chrome sits on the frame. The docked left header keeps its own --worktree-sidebar fill: that is the
+   frame color, except under a tinted sidebar, whose tint is scoped to the left column and must reach its header. */
+[data-shell-card] :is(.titlebar, .titlebar-left-floating) {
+  background: transparent;
+}
+
+[data-shell-card] .titlebar {
+  border-bottom: none;
+}
+
+[data-shell-card] .titlebar-left-floating {
+  border-right: none;
+}
+
+[data-shell-card] .workspace-sidebar-seam {
   border-left: none;
 }
 
-/* Round the workspace content panel's left corners against the open left sidebar; outer edges stay flush.
-   The radius matches the pane card's so the clip never cuts a corner card's outline. */
-.workspace-shell-row-rounded-left {
-  background-color: var(--workspace-left-corner-backdrop, var(--worktree-sidebar));
+/* The right sidebar's header strip sits on the frame; its panel fills the card's right end with no border. */
+[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
+  background-color: transparent;
 }
 
-.workspace-shell-content-rounded-left {
-  border-top-left-radius: var(--radius-md);
-  border-bottom-left-radius: var(--radius-md);
-  border-left: var(--sidebar-seam-border, none);
+[data-shell-card] [data-right-sidebar-panel-card] {
+  margin-left: 0;
+  background-color: var(--shell-frame);
+  border-color: transparent;
+  border-radius: 0;
+}
+
+/* Settings: the nav sidebar sits on the frame and the page body is the card, so the card's left corners round
+   where it meets the sidebar instead of hiding under the sidebar's frame-colored fill. */
+[data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
+  background-color: var(--worktree-sidebar);
+}
+
+[data-shell-card] [data-settings-sidebar] {
+  border-right: none;
+}
+
+[data-shell-card] [data-settings-card] {
+  overflow: hidden;
+  border-top-left-radius: var(--shell-card-radius);
+  border-bottom-left-radius: var(--shell-card-radius);
   background-color: var(--background);
 }
 
-:root:is([data-window-material], [data-theme-background])
-  :is(.workspace-shell-row-rounded-left, .workspace-shell-content-rounded-left) {
+/* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
+   canvas panel paint nothing there. The chrome that otherwise borrows the frame's fill paints it itself, and the
+   inset shadow fills the frame's right padding. */
+:root:is([data-window-material], [data-theme-background]) .app-shell-frame[data-shell-card] {
   background-color: transparent;
+  box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content]::before {
+  background-color: transparent;
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  :is(
+    .titlebar,
+    .titlebar-left-floating,
+    [data-tab-group-strip-id],
+    :has(> [data-right-sidebar-panel-card]),
+    .side-activity-bar-windows-inset
+  ) {
+  background-color: var(--shell-frame);
+}
+
+/* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
+   ::before is the docked tab's backing; [data-active-tab-dock] marks the selected slot. */
+:where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot] {
+  position: relative;
+}
+
+[data-shell-card]
+  [data-tab-group-strip-id]
+  [data-tab-strip-slot]:not([data-active-tab-dock], :hover):has(
+    + [data-tab-strip-slot]:not([data-active-tab-dock], :hover)
+  )::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  right: calc(-0.5 * var(--tab-strip-gap) - 0.5px);
+  width: 1px;
+  pointer-events: none;
+  background-color: var(--worktree-sidebar-border);
+}
+
+/* The first tab lines up with its pane's left edge. Zeroing the inset (not just the padding) keeps a docked tab's
+   sticky offset at that edge too; the right side keeps its gap before the + button. */
+[data-shell-card] [data-tab-group-strip-id] :is(.terminal-tab-strip, .pl-tab-strip-inset) {
+  --tab-strip-inset: 0px;
+}
+
+[data-shell-card] [data-tab-group-strip-id] .terminal-tab-strip {
+  padding-right: var(--tab-strip-gap);
+}
+
+/* The worktree-creation stand-in strip matches the real one: no rules, one selected pill, flush left. It paints the
+   frame itself because its parents back it with bg-background, which a transparent strip would show instead. */
+[data-shell-card] [data-creation-tab-strip] {
+  align-items: center;
+  border-bottom: none;
+  background-color: var(--shell-frame);
+}
+
+[data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
+  height: var(--pill-height);
+  border-right: none;
+  border-radius: var(--radius-md);
+  background-color: var(--color-pill-active-bg);
+}
+
+/* The strip sits on the frame here, so a docked tab's backing must be frame-colored too. */
+[data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
+  --tab-dock-fill: var(--shell-frame);
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
@@ -1913,6 +2089,31 @@ html.native-shell .app-layout {
 .panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
   height: 2px;
+}
+
+/* Sidebar edges resize without a highlight; only the cursor changes. */
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band,
+.panel-drag-handle.is-edge-left:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band {
+  background-color: transparent;
+}
+
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before,
+.panel-drag-handle.is-edge-left:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band::before {
+  opacity: 0;
 }
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
@@ -3061,17 +3262,17 @@ html.native-shell .app-layout {
   animation: native-chat-quiet-turn-leave 580ms linear forwards;
 }
 
-/* The gap that closes with it: a row's own (gap-5), or the transcript's between rows. */
+/* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
 .native-chat-quiet-turn-leave[data-gap='above'] {
-  --native-chat-quiet-leave-top: -1.25rem;
+  --native-chat-quiet-leave-top: -1rem;
 }
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
-  --native-chat-quiet-leave-bottom: -1.25rem;
+  --native-chat-quiet-leave-bottom: -1rem;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
-  --native-chat-quiet-leave-top: calc(-20px * var(--chat-estimated-spacing-scale, 1));
+  --native-chat-quiet-leave-top: calc(-16px * var(--chat-estimated-spacing-scale, 1));
 }
 
 /* Why CanvasText: plugin path icons opt out of forced-color adjustment, so name the system text color. */

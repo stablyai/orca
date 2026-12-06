@@ -24,7 +24,6 @@ import {
 import {
   captureOptimisticJournalSnapshot,
   classifyAntigravityTurnOwnership,
-  isAntigravityTurnUnsettled,
   isForeignAntigravityMessage,
   maxJournalPosition,
   positionOfJournalItem,
@@ -142,7 +141,8 @@ export async function readAntigravityJournalView(input: {
             const ownLegacyStep =
               parsedId?.provider === 'legacy' &&
               parsedId.agent === 'antigravity' &&
-              parsedId.sessionId === input.providerSessionId
+              parsedId.sessionId === input.providerSessionId &&
+              parsedId.recordId.startsWith('step:')
             if (ownLegacyStep && body.kind === 'message') {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
@@ -158,7 +158,6 @@ export async function readAntigravityJournalView(input: {
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
-                unsettled: isAntigravityTurnUnsettled(turn),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })

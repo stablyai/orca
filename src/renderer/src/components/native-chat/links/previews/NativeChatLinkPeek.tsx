@@ -1,7 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { NativeChatGitHubPeekBody, resolveGitHubPeekLink } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
@@ -16,7 +15,6 @@ export function NativeChatLinkPeek({
   githubFallback,
   githubFailedFallback,
   retryKey,
-  overPopover = false,
   side = 'top',
   children
 }: {
@@ -34,8 +32,6 @@ export function NativeChatLinkPeek({
    *  card's Retry is out of Tab's reach, as everything in a hover card is. Shown beside Retry and
    *  announced with the failure. Lowercase. */
   retryKey?: string
-  /** The link sits in a popover: its card opens above it rather than under it. */
-  overPopover?: boolean
   children: ReactNode
 }): ReactNode {
   const { githubRepo, githubRoutingAuthorityKey, webPreviews } =
@@ -88,7 +84,7 @@ export function NativeChatLinkPeek({
     return children
   }
   return (
-    <LinkPeekCard body={body} side={side} retryKey={retryKey} overPopover={overPopover}>
+    <LinkPeekCard body={body} side={side} retryKey={retryKey}>
       {children}
     </LinkPeekCard>
   )
@@ -98,13 +94,11 @@ function LinkPeekCard({
   body,
   side,
   retryKey,
-  overPopover,
   children
 }: {
   body: ReactNode
   side: 'top' | 'bottom' | 'left'
   retryKey: string | undefined
-  overPopover: boolean
   children: ReactNode
 }): ReactNode {
   const t = useTranslate()
@@ -262,11 +256,7 @@ function LinkPeekCard({
         align="start"
         sideOffset={CARD_OFFSET}
         collisionPadding={WINDOW_MARGIN}
-        className={cn(
-          'flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col',
-          // Over the popover the link is listed in (popovers sit at 60).
-          overPopover && 'z-[70]'
-        )}
+        className="flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col"
       >
         <div className="scrollbar-sleek min-h-0 overflow-y-auto">
           <LinkPeekRetryContext value={retryContext}>{body}</LinkPeekRetryContext>

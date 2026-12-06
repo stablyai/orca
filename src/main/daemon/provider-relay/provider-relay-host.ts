@@ -152,7 +152,8 @@ export class ProviderRelayHost {
       tree: reaper(managed.child, {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
+        supervised: managed.supervised,
+        windowsRootExit: managed.exitPromise
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
@@ -216,7 +217,10 @@ export class ProviderRelayHost {
       if (relay.attachedClientId !== null) {
         this.cap.forget(relay)
       }
-      return attached
+      // Echoed only by a daemon that stamped it on this attach's pieces.
+      return stream.attachmentId === undefined
+        ? attached
+        : { ...attached, attachmentId: stream.attachmentId }
     } finally {
       // An ended relay with nothing left to ack is done once a client has seen its outcome.
       this.removeIfFinished(relay)

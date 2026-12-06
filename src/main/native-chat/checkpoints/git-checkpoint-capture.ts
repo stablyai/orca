@@ -34,6 +34,7 @@ import {
   StaleCaptureIndexError
 } from './git-checkpoint-capture-index'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
+import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
@@ -230,14 +231,11 @@ async function captureOnce(
     const commitOid = (
       await runCheckpointGit(
         target,
-        [
-          'commit-tree',
-          treeOid,
-          ...(headExists ? ['-p', head ?? 'HEAD'] : []),
-          '-m',
-          `orca checkpoint ref=${checkpointRef}`
-        ],
-        { env: commitEnv }
+        ['commit-tree', treeOid, ...(headExists ? ['-p', head ?? 'HEAD'] : [])],
+        {
+          env: commitEnv,
+          stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
+        }
       )
     ).stdout.trim()
     if (!commitOid) {
@@ -274,7 +272,12 @@ export async function captureGitCheckpoint(
   }
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
-    const commitOid = await captureHeadCheckpoint(target, checkpointRef, cleanHead)
+    const commitOid = await captureHeadCheckpoint(
+      target,
+      checkpointRef,
+      cleanHead.head,
+      cleanHead.lfsFilters
+    )
     const gitCommonDir = await resolveLocalGitCommonDir(target.cwd)
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return { commitOid, gitCommonDir }

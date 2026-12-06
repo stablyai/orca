@@ -13,6 +13,9 @@ export function RightSidebarPanelCard({
 }): React.JSX.Element {
   return (
     <div
+      // The app-rail shell restyles it as the card's right end (main.css [data-shell-card]).
+      data-right-sidebar-panel-card=""
+      data-activity-bar-position={activityBarPosition}
       className={cn(
         'ml-pane-card-gap flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar',
         // Keep the 1px border box so nothing shifts; light needs a faint edge where canvas matches fill.
