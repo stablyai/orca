@@ -1,0 +1,167 @@
+import type React from 'react'
+import { useEffect, useRef, useState } from 'react'
+
+/** Hover intent before the edge opens the rail, so sweeping the pointer past the window edge does nothing. */
+export const PEEK_OPEN_DELAY_MS = 90
+/** Grace after the pointer leaves, so overshooting the rail by a few pixels does not slam it shut. */
+export const PEEK_HIDE_DELAY_MS = 320
+
+export type AppRailAutoHide = {
+  /** The auto-hidden rail is floated back over the content. */
+  peeking: boolean
+  lipHandlers: Pick<React.HTMLAttributes<HTMLElement>, 'onPointerEnter' | 'onPointerLeave'>
+  navHandlers: Pick<
+    React.HTMLAttributes<HTMLElement>,
+    'onPointerEnter' | 'onPointerLeave' | 'onFocusCapture' | 'onBlurCapture'
+  >
+}
+
+function keyboardFocusIn(rail: HTMLElement): boolean {
+  const active = document.activeElement
+  return active instanceof HTMLElement && rail.contains(active) && active.matches(':focus-visible')
+}
+
+// Why aria-expanded, not data-state: the rail's menu triggers are also tooltip triggers, and Radix lets the tooltip's
+// data-state overwrite the menu's, so an open menu's trigger reads data-state="closed".
+function railMenuOpen(rail: HTMLElement): boolean {
+  return rail.querySelector('[aria-haspopup][aria-expanded="true"]') !== null
+}
+
+/**
+ * Dock-style auto-hide for the rail: the left-edge lip opens it after a short hover intent, keyboard focus opens it
+ * at once, and it hides once the pointer has left, no menu opened from the rail is still open, and keyboard focus has
+ * moved elsewhere. Off, it reports never peeking and does nothing.
+ */
+export function useAppRailAutoHide(
+  autoHide: boolean,
+  railRef: React.RefObject<HTMLElement | null>
+): AppRailAutoHide {
+  const [peeking, setPeeking] = useState(false)
+  const pointerInsideRef = useRef(false)
+  const openTimerRef = useRef<number | null>(null)
+  const hideTimerRef = useRef<number | null>(null)
+
+  // Turning auto-hide on from the rail itself keeps the rail out under the pointer; it then hides like a peek once
+  // its menu closes and the pointer leaves. Turning it off docks the rail, so there is nothing to peek.
+  const [prevAutoHide, setPrevAutoHide] = useState(autoHide)
+  if (prevAutoHide !== autoHide) {
+    setPrevAutoHide(autoHide)
+    setPeeking(autoHide)
+  }
+
+  const clearTimer = (timerRef: React.RefObject<number | null>): void => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  const hide = (rail: HTMLElement): void => {
+    // A control the pointer clicked keeps focus after the rail slides away; drop it so nothing focused sits off-screen.
+    const active = document.activeElement
+    if (active instanceof HTMLElement && rail.contains(active)) {
+      active.blur()
+    }
+    setPeeking(false)
+  }
+
+  const scheduleHide = (): void => {
+    clearTimer(hideTimerRef)
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null
+      const rail = railRef.current
+      // :hover too, because a rail that slid in under a still pointer may not have had its pointerenter yet.
+      if (!rail || pointerInsideRef.current || rail.matches(':hover')) {
+        return
+      }
+      // Menus close by many paths, so re-check on the same grace instead of hooking each one.
+      if (railMenuOpen(rail) || keyboardFocusIn(rail)) {
+        scheduleHide()
+        return
+      }
+      hide(rail)
+    }, PEEK_HIDE_DELAY_MS)
+  }
+
+  useEffect(() => {
+    if (!autoHide) {
+      pointerInsideRef.current = false
+    }
+    return () => {
+      clearTimer(openTimerRef)
+      clearTimer(hideTimerRef)
+    }
+  }, [autoHide])
+
+  // A peek that opened with the pointer elsewhere (keyboard focus, or turning auto-hide on) still needs a hide check.
+  useEffect(() => {
+    if (autoHide && peeking && !pointerInsideRef.current) {
+      scheduleHide()
+    }
+    // scheduleHide reads refs only; re-running it on its identity would restart the grace every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoHide, peeking])
+
+  if (!autoHide) {
+    return { peeking: false, lipHandlers: {}, navHandlers: {} }
+  }
+
+  const pointerLeft = (): void => {
+    pointerInsideRef.current = false
+    if (peeking) {
+      scheduleHide()
+    }
+  }
+
+  return {
+    peeking,
+    lipHandlers: {
+      onPointerEnter: (event) => {
+        // A drag (text selection, pane or list resize) that crosses the edge is not a request for the rail.
+        if (event.buttons !== 0) {
+          return
+        }
+        // The edge counts as the rail: the rail slides in under a resting pointer, and hover on a moving element only
+        // updates on the next pointer move, so until then the lip is where the pointer is known to be.
+        pointerInsideRef.current = true
+        clearTimer(hideTimerRef)
+        clearTimer(openTimerRef)
+        openTimerRef.current = window.setTimeout(() => {
+          openTimerRef.current = null
+          setPeeking(true)
+        }, PEEK_OPEN_DELAY_MS)
+      },
+      // Fires on the first move after the peek makes the lip inert: onto the rail (whose enter follows and cancels
+      // the hide) or away from it.
+      onPointerLeave: () => {
+        clearTimer(openTimerRef)
+        pointerLeft()
+      }
+    },
+    navHandlers: {
+      onPointerEnter: () => {
+        pointerInsideRef.current = true
+        clearTimer(hideTimerRef)
+      },
+      onPointerLeave: pointerLeft,
+      onFocusCapture: (event) => {
+        // Only keyboard focus (Tab, F6, roving) pulls the rail out; programmatic focus recovery after a click does not.
+        // React also bubbles focus from portaled menus and dialogs opened from the rail; those must not pull it out.
+        const target = event.target
+        if (
+          target instanceof HTMLElement &&
+          railRef.current?.contains(target) &&
+          target.matches(':focus-visible')
+        ) {
+          clearTimer(hideTimerRef)
+          setPeeking(true)
+        }
+      },
+      onBlurCapture: () => {
+        if (peeking && !pointerInsideRef.current) {
+          scheduleHide()
+        }
+      }
+    }
+  }
+}

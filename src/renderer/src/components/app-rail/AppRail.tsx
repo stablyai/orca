@@ -1,11 +1,22 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Blocks, BookOpen, CalendarClock, Files, Layers, List, Smartphone } from 'lucide-react'
+import {
+  Blocks,
+  BookOpen,
+  CalendarClock,
+  Files,
+  Layers,
+  List,
+  PanelLeftDashed,
+  Smartphone
+} from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
+import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { AppRailFrame } from './AppRailFrame'
+import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
 import {
   decodeRailListState,
@@ -54,6 +65,7 @@ export function AppRail({
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
+  const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
   const listRegionPresent = useWorkspaceListRegionPresent()
@@ -261,6 +273,18 @@ export function AppRail({
     shown: shownDestinationSet.has(id),
     onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
   }))
+  // The Dock's "Turn Hiding On": a rail setting, so it sits below the page rows in the same menu.
+  customizeRows.push({
+    id: 'autoHide',
+    label: t('appRail.autoHide', 'Auto-hide rail'),
+    icon: <PanelLeftDashed className="size-3.5" aria-hidden />,
+    shown: autoHide,
+    separatorBefore: true,
+    onToggle: () => {
+      trackAppRailAutoHideToggled(!autoHide, 'customize_menu')
+      void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
+    }
+  })
   const openSettings = (): void => useAppStore.getState().openSettingsPage()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -299,11 +323,7 @@ export function AppRail({
   }
 
   return (
-    <nav
-      aria-label={navigationLabel}
-      className="flex min-h-0 w-10 flex-1 shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
-      style={style}
-    >
+    <AppRailFrame autoHide={autoHide} label={navigationLabel} style={style}>
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}
@@ -394,6 +414,6 @@ export function AppRail({
         {/* Rendered outside the account menu so Send Feedback's dialog survives the menu closing. */}
         {help.dialog}
       </div>
-    </nav>
+    </AppRailFrame>
   )
 }
