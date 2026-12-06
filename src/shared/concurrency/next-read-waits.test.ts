@@ -6,7 +6,7 @@ describe('NextReadWaits', () => {
     vi.useRealTimers()
   })
 
-  it('detaches timed-out waiters from later and current queues so stalled reads do not leak', async () => {
+  it('detaches timed-out waiters from later and current queues', async () => {
     vi.useFakeTimers()
     const waits = new NextReadWaits(100)
 
@@ -32,7 +32,7 @@ describe('NextReadWaits', () => {
     expect(waits.listing()).toBe(false)
   })
 
-  it('detaches a waiter queued in later after reading() promotes it to current and it times out', async () => {
+  it('detaches a promoted later waiter when it times out in current', async () => {
     vi.useFakeTimers()
     const waits = new NextReadWaits(50)
 
@@ -51,7 +51,7 @@ describe('NextReadWaits', () => {
     expect(waits.listing()).toBe(false)
   })
 
-  it('resolves current waiters on listed() without disturbing later waiters, and drains all on idle()', async () => {
+  it('resolves current waiters on listed() and drains remaining waiters on idle()', async () => {
     vi.useFakeTimers()
     const waits = new NextReadWaits(1000)
     const listed = waits.reading()
