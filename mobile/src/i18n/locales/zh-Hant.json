@@ -5206,7 +5206,6 @@
       "mergeRequestMergeMessage": "選擇此合併請求的合併方式。",
       "mergeRequestTitle": "合併請求",
       "pullRequestMergeMessage": "選擇此 PR 的合併方式。",
-      "retryLoadingIssues": "重新嘗試從 {{source}} 載入議題",
       "retrying": "正在重試…",
       "sourceFallback": "{{repo}} 的偏好議題來源 upstream 無法使用，已改用 origin。",
       "subIssueDataUnavailable": "你的權杖無法取得子議題資料。",

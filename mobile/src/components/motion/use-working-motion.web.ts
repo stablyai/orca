@@ -43,8 +43,20 @@ const SWEEP_TIMING: KeyframeAnimationOptions = {
   easing: 'cubic-bezier(0.45, 0, 0.55, 1)'
 }
 
-export function useWorkingRingRotation(active: boolean): WorkingMotion<never> {
-  return { ref: useElementLoop(active, SPIN, SPIN_TIMING), style: undefined }
+const SPIN_TIMINGS = new Map<number, KeyframeAnimationOptions>([[1000, SPIN_TIMING]])
+
+// One options object per period, so the loop's effect doesn't restart on every render.
+function spinTiming(periodMs: number): KeyframeAnimationOptions {
+  let timing = SPIN_TIMINGS.get(periodMs)
+  if (timing === undefined) {
+    timing = { duration: periodMs, easing: 'linear' }
+    SPIN_TIMINGS.set(periodMs, timing)
+  }
+  return timing
+}
+
+export function useWorkingRingRotation(active: boolean, periodMs = 1000): WorkingMotion<never> {
+  return { ref: useElementLoop(active, SPIN, spinTiming(periodMs)), style: undefined }
 }
 
 export function useWorkingPulse(active: boolean): WorkingMotion<never> {

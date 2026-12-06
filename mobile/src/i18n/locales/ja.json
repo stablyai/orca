@@ -5137,7 +5137,6 @@
       "mergeRequestMergeMessage": "この MR のマージ方法を選択してください。",
       "mergeRequestTitle": "MR をマージ",
       "pullRequestMergeMessage": "この PR のマージ方法を選択してください。",
-      "retryLoadingIssues": "{{source}} からの Issue の読み込みを再試行",
       "retrying": "再試行中…",
       "sourceFallback": "{{repo}} では優先する Issue ソースの upstream が利用できません。origin を使用します。",
       "subIssueDataUnavailable": "トークンではサブ Issue データを利用できません。",

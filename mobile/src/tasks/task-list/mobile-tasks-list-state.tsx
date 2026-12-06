@@ -6,9 +6,11 @@ import {
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
+  MobileOfflineState
 } from '../../components/feedback/MobileStateView'
+import { View } from '../../ui/primitives'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { Spinner } from '../../ui/components/Progress'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
@@ -51,9 +53,8 @@ export function renderMobileTasksListState(
   const { t } = model
   if (model.loading) {
     return (
-      <MobileStateView
-        loading
-        title={t('tasks.listState.loading', 'Loading tasks…')}
+      <MobileTasksLoadingState
+        label={t('tasks.listState.loading', 'Loading tasks…')}
         bottomInset={bottomBarHeight}
       />
     )
@@ -80,7 +81,11 @@ export function renderMobileTasksListState(
       />
     )
   }
-  return <MobileStateView icon={Inbox} title={model.emptyLabel} bottomInset={bottomBarHeight} />
+  return (
+    <View className="flex-1" style={{ paddingBottom: bottomBarHeight }}>
+      <EmptyState icon={Inbox} title={model.emptyLabel} />
+    </View>
+  )
 }
 
 /** Before Tasks knows the host supports it: offline, a failed probe, an old desktop, or still checking. */
@@ -112,11 +117,19 @@ export function renderMobileTasksSupportState(
     )
   }
   return (
-    <MobileStateView
-      loading
-      title={t('tasks.listState.loading', 'Loading tasks…')}
+    <MobileTasksLoadingState
+      label={t('tasks.listState.loading', 'Loading tasks…')}
       bottomInset={bottomBarHeight}
     />
+  )
+}
+
+// Paper Progress: the 20 spinner naming what loads, centred where the list will be.
+function MobileTasksLoadingState({ label, bottomInset }: { label: string; bottomInset: number }) {
+  return (
+    <View className="flex-1 items-center justify-center" style={{ paddingBottom: bottomInset }}>
+      <Spinner label={label} />
+    </View>
   )
 }
 

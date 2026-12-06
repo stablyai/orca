@@ -5280,7 +5280,6 @@
     "legacySurface": {
       "sourceFallback": "Preferred issue source upstream is unavailable for {{repo}}. Using origin.",
       "loadIssuesFailed": "Couldn't load issues from {{source}}.",
-      "retryLoadingIssues": "Retry loading issues from {{source}}",
       "retrying": "Retrying...",
       "subIssueDataUnavailable": "Sub-issue data is unavailable for your token.",
       "mergeMethodTitle": "Merge method",

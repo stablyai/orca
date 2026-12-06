@@ -1,12 +1,7 @@
 import type { ProviderViewProjectionModel } from '../project-board/use-mobile-tasks-provider-view-projection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../theme/themed-styles'
-import {
-  composerInputStylesSheet,
-  groupFieldStylesSheet
-} from '../../components/composer-input/composer-input-styles'
-import { stylesSheet } from '../mobile-tasks-legacy-styles'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { classifyConnection } from '../../transport/connection/connection-health'
 import { providerEmptyLabel } from '../task-list/mobile-task-view-options'
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
@@ -14,9 +9,7 @@ import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-prese
 export function useMobileTasksConnectionPresentation(model: ProviderViewProjectionModel) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const uiColors = useUiColors()
   const {
     appliedGithubProjectSearch,
     connState,
@@ -65,9 +58,7 @@ export function useMobileTasksConnectionPresentation(model: ProviderViewProjecti
   return {
     ...model,
     colors,
-    composerInputStyles,
-    groupFieldStyles,
-    styles,
+    uiColors,
     t,
     headerVerdict,
     emptyLabel,

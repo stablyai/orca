@@ -5221,7 +5221,6 @@
       "mergeRequestMergeMessage": "Auswählen, wie dieser Merge Request gemergt werden soll.",
       "mergeRequestTitle": "Merge Request mergen?",
       "pullRequestMergeMessage": "Auswählen, wie dieser Pull Request gemergt werden soll.",
-      "retryLoadingIssues": "Issues aus {{source}} erneut laden",
       "retrying": "Erneuter Versuch…",
       "sourceFallback": "Die bevorzugte Issue-Quelle upstream ist für {{repo}} nicht verfügbar. Stattdessen wird origin verwendet.",
       "subIssueDataUnavailable": "Daten zu untergeordneten Issues sind für diesen Token nicht verfügbar.",

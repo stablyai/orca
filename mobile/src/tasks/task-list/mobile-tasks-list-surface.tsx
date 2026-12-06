@@ -5,15 +5,20 @@ import { renderMobileTasksGitHubProjectList } from '../project-board/mobile-task
 import { renderMobileTasksLinearList } from '../providers/linear/mobile-tasks-linear-list'
 import { renderMobileTasksProviderItemList } from './mobile-tasks-provider-item-list'
 import { JiraConnectPrompt } from '../providers/JiraConnectPrompt'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { View } from '../../ui/primitives'
+import { EmptyState } from '../../ui/components/EmptyState'
 import { renderMobileTasksSupportState } from './mobile-tasks-list-state'
+
+function LinearLogo({ size, color }: { size?: number; color?: string }) {
+  return <TaskProviderLogo provider="linear" size={size} color={color ?? ''} />
+}
 
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
-  const { t, colors } = model
+  const { t } = model
   const {
     githubMode,
     linearConnected,
@@ -64,30 +69,31 @@ export function renderMobileTasksListSurface(
       }}
     />
   ) : provider === 'linear' && !linearConnected ? (
-    <MobileStateView
-      iconElement={<TaskProviderLogo provider="linear" size={24} color={colors.textMuted} />}
-      title={t('tasks.listSurface.connectLinearTitle', 'Connect your Linear account')}
-      message={t(
-        'tasks.listSurface.connectLinearMessage',
-        'Browse and start work on your assigned Linear issues directly from Tasks.'
-      )}
-      action={
-        taskUiReady
-          ? {
-              label: t('tasks.listSurface.connectLinearButton', 'Connect Linear'),
-              onPress: () => {
-                setError('')
-                setLinearApiKeyDraft('')
-                setLinearConnectState('idle')
-                setLinearConnectError('')
-                bindLinearAccountHost()
-                setShowLinearConnect(true)
+    <View className="flex-1" style={{ paddingBottom: bottomBarHeight }}>
+      <EmptyState
+        icon={LinearLogo}
+        title={t('tasks.listSurface.connectLinearTitle', 'Connect your Linear account')}
+        body={t(
+          'tasks.listSurface.connectLinearMessage',
+          'Browse and start work on your assigned Linear issues directly from Tasks.'
+        )}
+        action={
+          taskUiReady
+            ? {
+                label: t('tasks.listSurface.connectLinearButton', 'Connect Linear'),
+                onPress: () => {
+                  setError('')
+                  setLinearApiKeyDraft('')
+                  setLinearConnectState('idle')
+                  setLinearConnectError('')
+                  bindLinearAccountHost()
+                  setShowLinearConnect(true)
+                }
               }
-            }
-          : null
-      }
-      bottomInset={bottomBarHeight}
-    />
+            : undefined
+        }
+      />
+    </View>
   ) : provider === 'github' && githubMode === 'project' ? (
     renderMobileTasksGitHubProjectList(model, colorScheme, bottomBarHeight)
   ) : (

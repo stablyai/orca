@@ -1,17 +1,23 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { SHOW_MOBILE_PROJECT_METADATA_EDITORS } from '../task-list/mobile-tasks-options'
 import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
-import { View, Text, ActivityIndicator, Pressable } from 'react-native'
-import { pressedStyle } from '../../theme/mobile-theme'
-import { Check } from 'lucide-react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { TextField } from '../../components/composer-input/TextField'
+import { TextField } from '../../ui/components/TextField'
+import { Button } from '../../ui/components/Button'
+import { MobileTaskListHeader } from '../task-list/mobile-task-row'
+import {
+  DetailChipRow,
+  DetailErrorText,
+  DetailLoading,
+  DetailMutedText,
+  DetailToggleChip
+} from '../item-detail/mobile-tasks-detail-parts'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 
 export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentationModel) {
   const {
-    colors,
-    styles,
     t,
     mutateProjectRowMetadata,
     projectAvailableLabels,
@@ -25,33 +31,31 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
     return null
   }
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
-    <View style={styles.detailSection}>
-      <View style={styles.detailSectionHeader}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.labels', 'Labels')}
-        </Text>
-        <Text style={styles.detailSectionMeta}>
-          {(projectRowDetail?.provider === 'github'
-            ? projectRowDetail.labels
-            : projectRowItem.content.labels.map((label) => label.name)
-          ).length || t('tasks.projectMetadataEditors.none', 'None')}
-        </Text>
+    <View className="gap-2">
+      <View className="-mx-4">
+        <MobileTaskListHeader
+          first={false}
+          title={t('tasks.projectMetadataEditors.labels', 'Labels')}
+          trailing={String(
+            (projectRowDetail?.provider === 'github'
+              ? projectRowDetail.labels
+              : projectRowItem.content.labels.map((label) => label.name)
+            ).length || t('tasks.projectMetadataEditors.none', 'None')
+          )}
+        />
       </View>
       {projectLabelsLoading ? (
-        <View style={styles.detailLoadingInline}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-          <Text style={styles.detailMuted}>
-            {t('tasks.projectMetadataEditors.loadingLabels', 'Loading labels...')}
-          </Text>
-        </View>
+        <DetailLoading
+          label={t('tasks.projectMetadataEditors.loadingLabels', 'Loading labels...')}
+        />
       ) : projectLabelsError ? (
-        <Text style={styles.detailError}>{projectLabelsError}</Text>
+        <DetailErrorText>{projectLabelsError}</DetailErrorText>
       ) : projectAvailableLabels.length === 0 ? (
-        <Text style={styles.detailMuted}>
+        <DetailMutedText>
           {t('tasks.projectMetadataEditors.noLabels', 'No labels in this repository.')}
-        </Text>
+        </DetailMutedText>
       ) : (
-        <View style={styles.chipRow}>
+        <DetailChipRow>
           {[
             ...new Set([
               ...projectAvailableLabels,
@@ -66,13 +70,10 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
                 : projectRowItem.content.labels.map((entry) => entry.name)
             ).includes(label)
             return (
-              <Pressable
+              <DetailToggleChip
                 key={label}
-                style={({ pressed }) => [
-                  styles.detailChip,
-                  selected ? styles.detailChipSelected : undefined,
-                  pressed && pressedStyle
-                ]}
+                label={label}
+                selected={selected}
                 disabled={projectMutating}
                 onPress={() =>
                   void mutateProjectRowMetadata(
@@ -80,15 +81,10 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
                     selected ? { removeLabels: [label] } : { addLabels: [label] }
                   )
                 }
-              >
-                <View style={styles.issueTypeChipContent}>
-                  {selected ? <Check size={12} color={colors.accentBlue} /> : null}
-                  <Text style={styles.detailChipText}>{label}</Text>
-                </View>
-              </Pressable>
+              />
             )
           })}
-        </View>
+        </DetailChipRow>
       )}
     </View>
   ) : null
@@ -96,8 +92,6 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
 
 export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresentationModel) {
   const {
-    colors,
-    styles,
     t,
     mutateProjectRowMetadata,
     projectAssignableUsers,
@@ -111,36 +105,34 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
     return null
   }
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
-    <View style={styles.detailSection}>
-      <View style={styles.detailSectionHeader}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.assignees', 'Assignees')}
-        </Text>
-        <Text style={styles.detailSectionMeta}>
-          {(projectRowDetail?.provider === 'github'
-            ? projectRowDetail.assignees
-            : projectRowItem.content.assignees.map((assignee) => assignee.login)
-          ).length || t('tasks.projectMetadataEditors.none', 'None')}
-        </Text>
+    <View className="gap-2">
+      <View className="-mx-4">
+        <MobileTaskListHeader
+          first={false}
+          title={t('tasks.projectMetadataEditors.assignees', 'Assignees')}
+          trailing={String(
+            (projectRowDetail?.provider === 'github'
+              ? projectRowDetail.assignees
+              : projectRowItem.content.assignees.map((assignee) => assignee.login)
+            ).length || t('tasks.projectMetadataEditors.none', 'None')
+          )}
+        />
       </View>
       {projectAssignableUsersLoading ? (
-        <View style={styles.detailLoadingInline}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-          <Text style={styles.detailMuted}>
-            {t('tasks.projectMetadataEditors.loadingAssignees', 'Loading assignees...')}
-          </Text>
-        </View>
+        <DetailLoading
+          label={t('tasks.projectMetadataEditors.loadingAssignees', 'Loading assignees...')}
+        />
       ) : projectAssignableUsersError ? (
-        <Text style={styles.detailError}>{projectAssignableUsersError}</Text>
+        <DetailErrorText>{projectAssignableUsersError}</DetailErrorText>
       ) : projectAssignableUsers.length === 0 ? (
-        <Text style={styles.detailMuted}>
+        <DetailMutedText>
           {t(
             'tasks.projectMetadataEditors.noAssignableUsers',
             'No assignable users found for this repository.'
           )}
-        </Text>
+        </DetailMutedText>
       ) : (
-        <View style={styles.chipRow}>
+        <DetailChipRow>
           {[
             ...new Map(
               [
@@ -162,13 +154,10 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
                 : projectRowItem.content.assignees.map((assignee) => assignee.login)
             ).includes(user.login)
             return (
-              <Pressable
+              <DetailToggleChip
                 key={user.login}
-                style={({ pressed }) => [
-                  styles.detailChip,
-                  selected ? styles.detailChipSelected : undefined,
-                  pressed && pressedStyle
-                ]}
+                label={user.login}
+                selected={selected}
                 disabled={projectMutating}
                 onPress={() =>
                   void mutateProjectRowMetadata(
@@ -176,15 +165,10 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
                     selected ? { removeAssignees: [user.login] } : { addAssignees: [user.login] }
                   )
                 }
-              >
-                <View style={styles.issueTypeChipContent}>
-                  {selected ? <Check size={12} color={colors.accentBlue} /> : null}
-                  <Text style={styles.detailChipText}>{user.login}</Text>
-                </View>
-              </Pressable>
+              />
             )
           })}
-        </View>
+        </DetailChipRow>
       )}
     </View>
   ) : null
@@ -192,7 +176,6 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
 
 export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentationModel) {
   const {
-    styles,
     t,
     mutateProjectRowIssueOrPr,
     projectBodyDraft,
@@ -208,33 +191,39 @@ export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentat
   }
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
     <>
-      <View style={styles.detailSection}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.title', 'Title')}
-        </Text>
+      <View className="gap-2">
+        <View className="-mx-4">
+          <MobileTaskListHeader
+            first={false}
+            title={t('tasks.projectMetadataEditors.title', 'Title')}
+          />
+        </View>
         <TextField
           value={projectTitleDraft}
           onChangeText={setProjectTitleDraft}
-          placeholder={t('tasks.projectMetadataEditors.title', 'Title')}
+          label={t('tasks.projectMetadataEditors.title', 'Title')}
         />
-        <Pressable
-          style={({ pressed }) => [styles.inlineSaveButton, pressed && pressedStyle]}
-          disabled={projectMutating || projectTitleDraft.trim() === projectRowItem.content.title}
-          onPress={() =>
-            void mutateProjectRowIssueOrPr(projectRowItem, {
-              title: projectTitleDraft.trim()
-            })
-          }
-        >
-          <Text style={styles.inlineSaveText}>
-            {t('tasks.projectMetadataEditors.saveTitle', 'Save title')}
-          </Text>
-        </Pressable>
+        <View className="items-start">
+          <Button
+            size="sm"
+            variant="secondary"
+            label={t('tasks.projectMetadataEditors.saveTitle', 'Save title')}
+            disabled={projectMutating || projectTitleDraft.trim() === projectRowItem.content.title}
+            onPress={() =>
+              void mutateProjectRowIssueOrPr(projectRowItem, {
+                title: projectTitleDraft.trim()
+              })
+            }
+          />
+        </View>
       </View>
-      <View style={styles.detailSection}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.description', 'Description')}
-        </Text>
+      <View className="gap-2">
+        <View className="-mx-4">
+          <MobileTaskListHeader
+            first={false}
+            title={t('tasks.projectMetadataEditors.description', 'Description')}
+          />
+        </View>
         <MessageBox
           value={projectBodyDraft}
           onChangeText={setProjectBodyDraft}
@@ -265,16 +254,22 @@ export function renderMobileTasksProjectIssueMetadata(model: ConnectionPresentat
     </>
   ) : (
     <>
-      <View style={styles.detailSection}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.title', 'Title')}
-        </Text>
-        <Text style={styles.detailLine}>{projectRowItem.content.title}</Text>
+      <View className="gap-2">
+        <View className="-mx-4">
+          <MobileTaskListHeader
+            first={false}
+            title={t('tasks.projectMetadataEditors.title', 'Title')}
+          />
+        </View>
+        <Text>{projectRowItem.content.title}</Text>
       </View>
-      <View style={styles.detailSection}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectMetadataEditors.description', 'Description')}
-        </Text>
+      <View className="gap-2">
+        <View className="-mx-4">
+          <MobileTaskListHeader
+            first={false}
+            title={t('tasks.projectMetadataEditors.description', 'Description')}
+          />
+        </View>
         <MobileMarkdown
           content={projectBodyDraft}
           autoLoadRemoteImages

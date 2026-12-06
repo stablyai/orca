@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { Text, type StyleProp, type TextStyle } from 'react-native'
-import { ListGroup } from '../../components/list/ListGroup'
+import { View } from '../../ui/primitives'
+import { DetailErrorText } from './mobile-tasks-detail-parts'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { hostUpdateRefusal } from '../../host-update-notice/host-update-refusals'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -49,25 +49,21 @@ export function TasksGitHubUpdateNotice(props: {
     t('tasks.github.repositoryServer', 'the server running this repository')
   )
   return (
-    <ListGroup>
+    <View>
       <HostUpdateNotice
         variant="row"
         {...(desktop ? { computer: true } : serverName ? { serverName } : {})}
         feature={t('tasks.github.needsNewerOrca', 'Editing GitHub items needs a newer version.')}
       />
-    </ListGroup>
+    </View>
   )
 }
 
 /** A task field's error line, or the update notice when the host is too old for it. */
-export function TasksErrorText(props: {
-  message: string
-  model: ConnectionPresentationModel
-  style: StyleProp<TextStyle>
-}) {
+export function TasksErrorText(props: { message: string; model: ConnectionPresentationModel }) {
   return isTasksGitHubUpdateRefusal(props.message) ? (
     <TasksGitHubUpdateNotice message={props.message} model={props.model} />
   ) : (
-    <Text style={props.style}>{props.message}</Text>
+    <DetailErrorText>{props.message}</DetailErrorText>
   )
 }

@@ -1,7 +1,14 @@
+import type { DetailCommentRenderersModel } from './detail-comment-renderer-types'
+import { renderCommentReactions } from './mobile-tasks-detail-parts'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
-import { Pressable, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { ReactNode } from 'react'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
@@ -12,17 +19,15 @@ import {
   detailCommentGroupCount,
   detailCommentGroupId,
   detailCommentGroupRoot,
-  isResolvedDetailCommentGroup,
-  renderCommentReactions
+  isResolvedDetailCommentGroup
 } from './mobile-tasks-item-comments'
-import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { formatUpdatedAt } from './mobile-tasks-item-mapping'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
 
-export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsModel) {
-  const styles = useThemedStyles(stylesSheet)
+export function useMobileTasksDetailCommentRenderers(
+  model: TaskCreateActionsModel
+): DetailCommentRenderersModel {
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const {
     actionItem,
@@ -42,7 +47,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
     disabled?: boolean
   }): ReactNode => (
     <MessageBox
-      style={styles.stackedInput}
       value={args.value}
       onChangeText={args.onChangeText}
       placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
@@ -59,46 +63,61 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
   ): ReactNode => (
     <View
       key={String(comment.id)}
-      style={[
-        styles.commentBlock,
-        options.nested && styles.commentReplyBlock,
-        comment.isResolved && styles.commentResolvedBlock
-      ]}
+      className={cn(
+        'gap-0.5 pt-2',
+        options.nested && 'ml-3 pl-2',
+        comment.isResolved && 'opacity-50'
+      )}
     >
+      {/* A hairline over each comment; a reply also hangs off a hairline rule on its left. */}
+      <View
+        className="absolute top-0 right-0 left-0 bg-separator"
+        style={{ height: StyleSheet.hairlineWidth }}
+      />
+      {options.nested ? (
+        <View
+          className="absolute top-0 bottom-0 left-0 bg-separator"
+          style={{ width: StyleSheet.hairlineWidth }}
+        />
+      ) : null}
       {comment.path ? (
         // Only a review comment says where it sits; a plain comment needs no label.
-        <Text style={styles.commentSource} numberOfLines={1}>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
           {commentSourceLabel(comment)}
         </Text>
       ) : null}
-      <Text style={styles.commentMeta}>
-        <Text style={styles.commentAuthor}>{commentAuthor(comment)}</Text>
+      <Text variant="footnote" tone="muted">
+        <Text variant="footnote" weight="semibold">
+          {commentAuthor(comment)}
+        </Text>
         {formatUpdatedAt(comment.createdAt ?? '')
           ? ` · ${formatUpdatedAt(comment.createdAt ?? '')}`
           : ''}
       </Text>
       <MobileMarkdown content={comment.body} autoLoadRemoteImages />
-      {renderCommentReactions(styles, comment)}
+      {renderCommentReactions(comment)}
       {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
       actionItem?.provider === 'github' &&
       detailPayload?.provider === 'github' ? (
-        <View style={styles.commentControls}>
+        <View className="mt-2 gap-1">
           {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
           actionItem?.provider === 'github' &&
           detailPayload?.provider === 'github' ? (
             <>
               {actionItem.source.type === 'pr' && comment.threadId ? (
-                <Pressable
-                  style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
-                  disabled={mutatingStatus}
-                  onPress={() => void toggleGitHubReviewThread(actionItem, comment)}
-                >
-                  <Text style={styles.inlineSaveText}>
-                    {comment.isResolved
-                      ? t('tasks.detailCommentRenderers.reopenThread', 'Reopen thread')
-                      : t('tasks.detailCommentRenderers.resolveThread', 'Resolve thread')}
-                  </Text>
-                </Pressable>
+                <View className="items-start">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    label={
+                      comment.isResolved
+                        ? t('tasks.detailCommentRenderers.reopenThread', 'Reopen thread')
+                        : t('tasks.detailCommentRenderers.resolveThread', 'Resolve thread')
+                    }
+                    disabled={mutatingStatus}
+                    onPress={() => void toggleGitHubReviewThread(actionItem, comment)}
+                  />
+                </View>
               ) : null}
               <MessageBox
                 value={itemReplyDrafts[String(comment.id)] ?? ''}
@@ -135,7 +154,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       return (
         <Pressable
           key={id}
-          style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
           onPress={() =>
             setExpandedResolvedCommentGroups((current) => {
               const next = new Set(current)
@@ -144,32 +162,39 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
             })
           }
         >
-          <Text style={styles.resolvedCommentTitle} numberOfLines={1}>
-            {group.kind === 'thread'
-              ? t(
-                  'tasks.detailCommentRenderers.resolvedThreadBy',
-                  'Resolved thread by {{author}}',
-                  {
-                    author: commentAuthor(root)
-                  }
-                )
-              : t(
-                  'tasks.detailCommentRenderers.resolvedCommentBy',
-                  'Resolved comment by {{author}}',
-                  {
-                    author: commentAuthor(root)
-                  }
-                )}
-          </Text>
-          <Text style={styles.detailSectionMeta}>
-            {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}
-          </Text>
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-row items-center gap-2 rounded-md px-3 py-2"
+              style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+            >
+              <Text variant="subhead" tone="muted" numberOfLines={1} className="min-w-0 flex-1">
+                {group.kind === 'thread'
+                  ? t(
+                      'tasks.detailCommentRenderers.resolvedThreadBy',
+                      'Resolved thread by {{author}}',
+                      {
+                        author: commentAuthor(root)
+                      }
+                    )
+                  : t(
+                      'tasks.detailCommentRenderers.resolvedCommentBy',
+                      'Resolved comment by {{author}}',
+                      {
+                        author: commentAuthor(root)
+                      }
+                    )}
+              </Text>
+              <Text variant="footnote" tone="brand">
+                {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       )
     }
 
     return (
-      <View key={id} style={styles.commentThreadGroup}>
+      <View key={id} className="gap-1">
         {group.kind === 'thread'
           ? [
               renderDetailComment(group.root),
@@ -186,5 +211,3 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
     renderDetailCommentGroup
   }
 }
-
-export type DetailCommentRenderersModel = ReturnType<typeof useMobileTasksDetailCommentRenderers>

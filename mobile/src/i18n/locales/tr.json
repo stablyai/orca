@@ -5157,7 +5157,6 @@
       "mergeRequestMergeMessage": "Bu merge request'in nasıl merge edileceğini seçin.",
       "mergeRequestTitle": "Merge Request",
       "pullRequestMergeMessage": "Bu pull request'in nasıl merge edileceğini seçin.",
-      "retryLoadingIssues": "{{source}} kaynağından sorunları yüklemeyi yeniden dene",
       "retrying": "Yeniden deneniyor…",
       "sourceFallback": "{{repo}} için tercih edilen sorun kaynağı upstream kullanılamıyor. origin kullanılıyor.",
       "subIssueDataUnavailable": "Belirtecinizle alt sorun verilerine erişilemiyor.",

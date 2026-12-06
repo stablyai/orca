@@ -1,31 +1,23 @@
 import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { SheetField, SheetForm } from '../../ui/components/sheet-form'
+import { DisclosureHeader, SheetSelectField } from '../item-detail/mobile-tasks-detail-parts'
 import { MobileWorkspaceNameInput } from '../../components/rename/MobileWorkspaceNameInput'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { workspaceAgentLabel } from '../../new-workspace/creation/workspace-agent-selection'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { AutoHeight } from '../../components/motion/AutoHeight'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  SectionHeader,
-  ListRow
-} from '../../components/list/ListGroup'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import { workspaceAgentIconId } from '../mobile-tasks-project-workspace-types'
-import { newWorktreeFormStylesSheet } from '../../new-workspace/creation/forms/new-worktree-form-styles'
 import { NewWorkspaceSshConnectionField } from '../../new-workspace/creation/forms/NewWorkspaceSshConnectionField'
-import type { MobileColorScheme } from '../../theme/mobile-theme'
 
-export function renderMobileTasksWorkspaceCreateDrawer(
-  model: ConnectionPresentationModel,
-  colorScheme: MobileColorScheme
-) {
+export function renderMobileTasksWorkspaceCreateDrawer(model: ConnectionPresentationModel) {
   const {
     connectWorkspaceSshRepo,
     createWorkspace,
@@ -53,7 +45,6 @@ export function renderMobileTasksWorkspaceCreateDrawer(
     workspaceCreateTargetRepo,
     workspaceNameDraft
   } = model
-  const styles = newWorktreeFormStylesSheet.resolve(colorScheme)
   const closeDrawer = () => setWorkspaceCreateDraft(null)
   const repositoryTitle = t('tasks.workspaceCreateDrawer.repository', 'Repository')
   const agentTitle = t('tasks.workspaceCreateDrawer.agent', 'Agent')
@@ -72,144 +63,144 @@ export function renderMobileTasksWorkspaceCreateDrawer(
       onClose={closeDrawer}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
     >
-      {workspaceCreateDraft ? (
-        <View>
-          <View style={styles.header}>
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        {workspaceCreateDraft ? (
+          <View>
             <SheetHeader
+              kind="form"
               title={t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')}
-              subtitle={workspaceCreateDraft.item.title}
-              leading={{ label: t('common.cancel', 'Cancel'), onPress: closeDrawer }}
+              cancel={{ label: t('common.cancel', 'Cancel'), onPress: closeDrawer }}
             />
-          </View>
-
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
-            <ListRow
-              key="repository"
-              title={repositoryTitle}
-              value={repositoryValue}
-              leading={
-                workspaceCreateTargetRepo ? (
-                  <View
-                    style={[
-                      styles.repoDot,
-                      { backgroundColor: getRepoBadgeColor(workspaceCreateTargetRepo) }
-                    ]}
-                  />
-                ) : null
-              }
-              picker={workspaceCreateCanPickRepo}
-              onPress={
-                workspaceCreateCanPickRepo
-                  ? () => setShowWorkspaceCreateRepoPicker(true)
-                  : undefined
-              }
-              accessibilityLabel={`${repositoryTitle}, ${repositoryValue}`}
-            />
-            <ListRow
-              key="agent"
-              title={agentTitle}
-              value={agentValue}
-              leading={
-                <MobileAgentIcon agentId={workspaceAgentIconId(resolvedWorkspaceAgent)} size={20} />
-              }
-              picker
-              disabled={workspaceCreateRequiresSshConnection}
-              onPress={() => setShowWorkspaceAgentPicker(true)}
-              accessibilityLabel={`${agentTitle}, ${agentValue}`}
-            />
-          </ListGroup>
-
-          {workspaceCreateTargetConnectionId ? (
-            <NewWorkspaceSshConnectionField
-              repoName={
-                workspaceCreateTargetRepo?.displayName ??
-                t('tasks.workspaceCreateDrawer.remoteRepository', 'Remote repository')
-              }
-              sshGate={workspaceCreateSshGate}
-              onConnect={() => void connectWorkspaceSshRepo()}
-            />
-          ) : null}
-
-          <SectionHeader title={t('tasks.workspaceCreateDrawer.nameSection', 'Workspace name')} />
-          <MobileWorkspaceNameInput
-            value={workspaceNameDraft}
-            onChangeText={handleWorkspaceNameDraftChange}
-            shouldAutoFocus={taskUiReady && workspaceCreateDraft !== null}
-          />
-
-          <SectionHeader
-            title={t('tasks.workspaceCreateDrawer.advanced', 'Advanced')}
-            expanded={showWorkspaceAdvanced}
-            onToggle={() => setShowWorkspaceAdvanced((current) => !current)}
-          />
-          <AutoHeight>
-            {showWorkspaceAdvanced ? (
-              <ListGroup>
-                <ListRow
-                  key="startFrom"
-                  title={t('tasks.workspaceCreateDrawer.startFrom', 'Start from')}
-                  value={
-                    (workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : null) ??
-                    t('tasks.workspaceCreateDrawer.defaultBranch', 'Default branch')
-                  }
-                  picker
-                  onPress={() => {
-                    setWorkspaceBaseBranchQuery(
-                      workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : ''
-                    )
-                    setShowWorkspaceBaseBranchPicker(true)
-                  }}
-                />
-              </ListGroup>
-            ) : null}
-          </AutoHeight>
-
-          {workspaceCreateTargetRepo ? null : (
-            <Text style={styles.error}>
-              {workspaceCreateDraft.item.provider === 'linear'
-                ? t(
-                    'tasks.workspaceCreateDrawer.addRepository',
-                    'Add a Git repository before creating a Linear workspace.'
-                  )
-                : t('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')}
+            <Text variant="footnote" tone="muted" numberOfLines={2} className="px-4 text-center">
+              {workspaceCreateDraft.item.title}
             </Text>
-          )}
 
-          <View style={styles.footer}>
-            <SheetPrimaryButton
-              label={
-                workspaceAgentDetectionPending
-                  ? t('tasks.workspaceCreateDrawer.detectingAgents', 'Detecting agents...')
-                  : workspaceCreateRequiresSshConnection
-                    ? t('tasks.workspaceCreateDrawer.connectRepositoryAction', 'Connect repository')
-                    : t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')
-              }
-              busy={creating}
-              disabled={
-                !workspaceCreateTargetRepo ||
-                workspaceCreateRequiresSshConnection ||
-                workspaceAgentDetectionPending
-              }
-              onPress={() => {
-                void createWorkspace(
-                  workspaceCreateDraft.item,
-                  workspaceCreateDraft.repoIdOverride,
-                  undefined,
-                  resolvedWorkspaceAgent,
-                  workspaceNameDraft.trim(),
-                  undefined,
-                  workspaceBaseBranch?.refName,
-                  workspaceBranchNameOverride &&
-                    workspaceNameDraft.trim() === workspaceBranchAutoName
-                    ? workspaceBranchNameOverride
-                    : undefined,
-                  undefined
-                )
-              }}
-            />
+            <SheetForm>
+              <SheetSelectField
+                label={repositoryTitle}
+                value={repositoryValue}
+                leading={
+                  workspaceCreateTargetRepo ? (
+                    // The repo's own badge colour.
+                    <View
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: getRepoBadgeColor(workspaceCreateTargetRepo) }}
+                    />
+                  ) : undefined
+                }
+                disabled={!workspaceCreateCanPickRepo}
+                onPress={() => setShowWorkspaceCreateRepoPicker(true)}
+              />
+              <SheetSelectField
+                label={agentTitle}
+                value={agentValue}
+                leading={
+                  <MobileAgentIcon
+                    agentId={workspaceAgentIconId(resolvedWorkspaceAgent)}
+                    size={20}
+                  />
+                }
+                disabled={workspaceCreateRequiresSshConnection}
+                onPress={() => setShowWorkspaceAgentPicker(true)}
+              />
+
+              {workspaceCreateTargetConnectionId ? (
+                <NewWorkspaceSshConnectionField
+                  repoName={
+                    workspaceCreateTargetRepo?.displayName ??
+                    t('tasks.workspaceCreateDrawer.remoteRepository', 'Remote repository')
+                  }
+                  sshGate={workspaceCreateSshGate}
+                  onConnect={() => void connectWorkspaceSshRepo()}
+                />
+              ) : null}
+
+              <SheetField label={t('tasks.workspaceCreateDrawer.nameSection', 'Workspace name')}>
+                <MobileWorkspaceNameInput
+                  value={workspaceNameDraft}
+                  onChangeText={handleWorkspaceNameDraftChange}
+                  shouldAutoFocus={taskUiReady && workspaceCreateDraft !== null}
+                />
+              </SheetField>
+
+              <View>
+                <DisclosureHeader
+                  title={t('tasks.workspaceCreateDrawer.advanced', 'Advanced')}
+                  expanded={showWorkspaceAdvanced}
+                  onToggle={() => setShowWorkspaceAdvanced((current) => !current)}
+                />
+                <AutoHeight>
+                  {showWorkspaceAdvanced ? (
+                    <SheetSelectField
+                      label={t('tasks.workspaceCreateDrawer.startFrom', 'Start from')}
+                      value={
+                        (workspaceBaseBranch
+                          ? branchRefLabel(workspaceBaseBranch.refName)
+                          : null) ??
+                        t('tasks.workspaceCreateDrawer.defaultBranch', 'Default branch')
+                      }
+                      onPress={() => {
+                        setWorkspaceBaseBranchQuery(
+                          workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : ''
+                        )
+                        setShowWorkspaceBaseBranchPicker(true)
+                      }}
+                    />
+                  ) : null}
+                </AutoHeight>
+              </View>
+
+              {workspaceCreateTargetRepo ? null : (
+                <Text variant="footnote" tone="danger">
+                  {workspaceCreateDraft.item.provider === 'linear'
+                    ? t(
+                        'tasks.workspaceCreateDrawer.addRepository',
+                        'Add a Git repository before creating a Linear workspace.'
+                      )
+                    : t('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')}
+                </Text>
+              )}
+
+              <Button
+                size="lg"
+                label={
+                  workspaceAgentDetectionPending
+                    ? t('tasks.workspaceCreateDrawer.detectingAgents', 'Detecting agents...')
+                    : workspaceCreateRequiresSshConnection
+                      ? t(
+                          'tasks.workspaceCreateDrawer.connectRepositoryAction',
+                          'Connect repository'
+                        )
+                      : t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')
+                }
+                loading={creating}
+                disabled={
+                  !workspaceCreateTargetRepo ||
+                  workspaceCreateRequiresSshConnection ||
+                  workspaceAgentDetectionPending
+                }
+                onPress={() => {
+                  void createWorkspace(
+                    workspaceCreateDraft.item,
+                    workspaceCreateDraft.repoIdOverride,
+                    undefined,
+                    resolvedWorkspaceAgent,
+                    workspaceNameDraft.trim(),
+                    undefined,
+                    workspaceBaseBranch?.refName,
+                    workspaceBranchNameOverride &&
+                      workspaceNameDraft.trim() === workspaceBranchAutoName
+                      ? workspaceBranchNameOverride
+                      : undefined,
+                    undefined
+                  )
+                }}
+              />
+            </SheetForm>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </BottomDrawer>
   )
 }

@@ -5294,7 +5294,6 @@
       "mergeRequestMergeMessage": "Escolha como fazer merge deste merge request.",
       "mergeRequestTitle": "Merge Request",
       "pullRequestMergeMessage": "Escolha como fazer merge deste pull request.",
-      "retryLoadingIssues": "Tentar carregar novamente as issues de {{source}}",
       "retrying": "Tentando novamente…",
       "sourceFallback": "A origem de issues preferida, upstream, está indisponível para {{repo}}. Usando origin.",
       "subIssueDataUnavailable": "Os dados de sub-issue não estão disponíveis para o seu token.",

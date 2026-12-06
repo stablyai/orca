@@ -5230,7 +5230,6 @@
       "mergeRequestMergeMessage": "이 MR의 병합 방식을 선택하세요.",
       "mergeRequestTitle": "머지 리퀘스트",
       "pullRequestMergeMessage": "이 PR의 병합 방식을 선택하세요.",
-      "retryLoadingIssues": "{{source}}에서 이슈 로드 다시 시도",
       "retrying": "다시 시도 중…",
       "sourceFallback": "{{repo}}에서 선택한 이슈 소스인 upstream을 사용할 수 없습니다. origin을 사용합니다.",
       "subIssueDataUnavailable": "현재 토큰으로는 하위 이슈 데이터를 조회할 수 없습니다.",
