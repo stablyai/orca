@@ -107,8 +107,9 @@ export class BotLookAroundStore {
 
   constructor(
     private readonly io: LookAroundStoreIo,
-    /** Clients re-read Up next on this. */
-    private readonly onChange: () => void
+    /** Clients re-read Up next on this; `runSessions`, the sessions that became or stopped being a
+     *  look's or a tidy-up's run, the only change a bot's chats depend on. */
+    private readonly onChange: (runSessions: ReadonlySet<string>) => void
   ) {}
 
   private all(): Map<string, BotLookState> {
@@ -184,7 +185,7 @@ export class BotLookAroundStore {
       this.all().set(botId, state)
       this.runOwners = null
       this.save()
-      this.onChange()
+      this.onChange(changedRunSessions(before, state))
     }
     return result
   }
@@ -214,4 +215,18 @@ export class BotLookAroundStore {
       })
       .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
   }
+}
+
+function runSessionsOf(state: BotLookState): Set<string> {
+  return new Set([
+    ...backgroundRunSessionIds(state),
+    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : [])
+  ])
+}
+
+/** The sessions in one state's looks and tidy-ups but not the other's. */
+function changedRunSessions(before: BotLookState, after: BotLookState): Set<string> {
+  const was = runSessionsOf(before)
+  const is = runSessionsOf(after)
+  return new Set([...was, ...is].filter((id) => !was.has(id) || !is.has(id)))
 }
