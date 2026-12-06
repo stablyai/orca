@@ -37,6 +37,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca.",
       '--refresh-usage requests fresh usage from the local Orca runtime for the full list or with --agent claude or --agent codex.',
+      'Slow usage probes continue after the command returns the latest available readings. Check the usage timestamps for freshness.',
       '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
     ],
     examples: [

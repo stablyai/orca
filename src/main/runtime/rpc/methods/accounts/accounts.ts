@@ -32,6 +32,7 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
+const CLI_FORCED_USAGE_WAIT_MS = 45_000
 
 const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
@@ -165,12 +166,25 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.list',
     ...notShared('workspace'),
     params: ListAccountsParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, caller }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
       } else if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile(params.displayedAccounts)
+        const refresh = runtime.refreshAccountsForMobile(params.displayedAccounts)
+        if (caller?.kind === 'local-cli') {
+          // Slow probes keep updating the cache after this call returns its snapshot.
+          const failure = await withTimeout(
+            refresh.catch((error: unknown) => ({ error })),
+            CLI_FORCED_USAGE_WAIT_MS,
+            undefined
+          )
+          if (failure) {
+            throw failure.error
+          }
+        } else {
+          await refresh
+        }
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(
