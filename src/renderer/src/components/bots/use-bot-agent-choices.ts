@@ -8,7 +8,13 @@ import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
 } from '../agent/launch-menu/new-tab-agent-menu-model'
-import { botAgentChoices, readyBotDefaultAgent } from '../../../../shared/bots/bot-agent-choices'
+import {
+  botAgentChoices,
+  botAgentUnavailableHere,
+  readyBotDefaultAgent,
+  rowsKeepingBotAgent
+} from '../../../../shared/bots/bot-agent-choices'
+import type { ChatUnavailableReason } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
 export type BotAgentMenu = {
@@ -19,13 +25,8 @@ export type BotAgentMenu = {
   defaultAgent: BotAgent | undefined
 }
 
-/** The host's agent menu, for the bot agent picker, and the agents a bot can be set to there. */
-export function useBotAgentMenu(
-  hostId: ExecutionHostId,
-  open: boolean,
-  current?: BotAgent,
-  installedOnly = false
-): BotAgentMenu {
+/** The host's agent menu as a bot's folder workspace there sees it, and the host's agent preferences. */
+function useBotHostAgentMenuObservation(hostId: ExecutionHostId, open: boolean) {
   // A bot lives in a folder workspace on its host.
   const home = useMemo<AgentMenuRowsTarget>(
     () => ({ workspace: { kind: 'folder', executionHostId: hostId } }),
@@ -37,9 +38,17 @@ export function useBotAgentMenu(
       ? { kind: 'runtime', environmentId: target.environmentId }
       : target
   }, [hostId])
-  const { model, preferences } = useAgentMenuObservation(home, open, detection, {
-    offerAgentSetup: true
-  })
+  return useAgentMenuObservation(home, open, detection, { offerAgentSetup: true })
+}
+
+/** The host's agent menu, for the bot agent picker, and the agents a bot can be set to there. */
+export function useBotAgentMenu(
+  hostId: ExecutionHostId,
+  open: boolean,
+  current?: BotAgent,
+  installedOnly = false
+): BotAgentMenu {
+  const { model, preferences } = useBotHostAgentMenuObservation(hostId, open)
   const hostDefault = preferences.defaultTuiAgent
   return {
     model,
@@ -50,6 +59,29 @@ export function useBotAgentMenu(
         : hostDefault && isBotAgent(hostDefault)
           ? hostDefault
           : undefined
+  }
+}
+
+export type BotSettingsAgentMenu = Pick<BotAgentMenu, 'model' | 'choices'> & {
+  /** Why the bot's own agent can't run here as it is now; none while it can or the menu loads. */
+  unavailable: ChatUnavailableReason | 'off' | undefined
+}
+
+/** An existing bot's Settings picker: only the agents enabled in Agent settings and installed on the
+ *  host, not the chats that would install one first. The bot's own agent is always offered, with a
+ *  row of its own when the host has none, so the picker never hides or empties around it. */
+export function useBotSettingsAgentMenu(
+  hostId: ExecutionHostId,
+  current: BotAgent
+): BotSettingsAgentMenu {
+  const { model: hostModel, preferences } = useBotHostAgentMenuObservation(hostId, true)
+  return {
+    model:
+      hostModel.state === 'settled'
+        ? { ...hostModel, rows: [...rowsKeepingBotAgent(hostModel.rows, current, hostId)] }
+        : hostModel,
+    choices: botAgentChoices(hostModel, current, true),
+    unavailable: botAgentUnavailableHere(current, hostModel, preferences.disabledTuiAgents)
   }
 }
 

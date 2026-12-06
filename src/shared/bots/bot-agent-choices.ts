@@ -1,5 +1,6 @@
 // Which agents a bot can run on a host, and whether each can start; the desktop's New bot and the
 // host's own answer to a phone read it the same way.
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import {
   agentMenuRowReady,
   agentMenuRowSupportsChat,
@@ -190,4 +191,31 @@ export function botAgentsNotRunnable(
     }
   }
   return unavailable
+}
+
+/** An existing bot's Settings rows: the host's, plus a chat row for the bot's own agent when the host
+ *  offers it none (turned off, or no chat here), so the picker still shows what the bot is set to.
+ *  The row claims no install: the picker places that agent after the ones that run here and says
+ *  why it can't run (`botAgentUnavailableHere`). */
+export function rowsKeepingBotAgent(
+  rows: readonly NewTabAgentMenuRow[],
+  agent: BotAgent,
+  executionHostId: ExecutionHostId
+): readonly NewTabAgentMenuRow[] {
+  return rows.some((row) => row.agent === agent && agentMenuRowSupportsChat(row))
+    ? rows
+    : [...rows, { kind: 'chat', agent, executionHostId }]
+}
+
+/** Why the bot's own agent can't run here as it is now: turned off in Agent settings, or its agent
+ *  row's reason (an install-first chat counts as not installed); none while it can or the menu loads. */
+export function botAgentUnavailableHere(
+  agent: BotAgent,
+  model: BotAgentMenuModel,
+  disabled: readonly string[] | null | undefined
+): ChatUnavailableReason | 'off' | undefined {
+  if (model.state === 'loading') {
+    return undefined
+  }
+  return disabled?.includes(agent) ? 'off' : botAgentsNotRunnable(model)[agent]
 }
