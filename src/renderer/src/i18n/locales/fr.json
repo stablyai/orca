@@ -27096,9 +27096,6 @@
     }
   },
   "updates": {
-    "releaseNotReady": {
-      "title": "Pas encore de MàJ"
-    },
     "installOnQuit": {
       "title": "Mise à jour prête à être installée",
       "summary": "Quittez Orca. Rouvrez-le après l’installation.",
