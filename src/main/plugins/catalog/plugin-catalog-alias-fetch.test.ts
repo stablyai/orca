@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginMarketplaceEntry } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { pluginGitSupportsBlobFetch } from '../../../shared/plugins/installation/plugin-git-arguments'
 import type * as GitRepository from '../installation/plugin-git-repository'
@@ -15,6 +15,8 @@ import { fetchPluginMarketplace } from './plugin-marketplace-fetch'
 import { marketplaceSourceId } from './plugin-marketplace-store'
 
 const reads = vi.hoisted((): boolean[] => [])
+/** Blob fetches on the blobless pass: one for the index, then one per fetch round. */
+const fetches = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('../installation/plugin-git-repository', async (importOriginal) => {
   const actual = await importOriginal<typeof GitRepository>()
@@ -26,7 +28,17 @@ vi.mock('../installation/plugin-git-repository', async (importOriginal) => {
     readPluginGitCommit: ((input, read) =>
       actual.readPluginGitCommit(input, (repository, commit, blobFetcher) => {
         reads.push(blobFetcher !== undefined)
-        return read(repository, commit, blobFetcher)
+        const counted: GitRepository.PluginGitObjectFetcher | undefined = blobFetcher && {
+          fetchObjects: (objects) => {
+            fetches.count++
+            return blobFetcher.fetchObjects(objects)
+          },
+          fetchBlobsUpTo: (objects, maxBytes) => {
+            fetches.count++
+            return blobFetcher.fetchBlobsUpTo(objects, maxBytes)
+          }
+        }
+        return read(repository, commit, counted)
       })) satisfies typeof actual.readPluginGitCommit
   }
 })
@@ -44,6 +56,7 @@ let server: string
 
 beforeEach(async () => {
   reads.length = 0
+  fetches.count = 0
   for (const key of ENV_KEYS) {
     savedEnv.set(key, process.env[key])
   }
@@ -149,6 +162,50 @@ it.skipIf(!BLOB_FETCH)(
   },
   120_000
 )
+
+const VALID = pngImageBytes(256, 256, 16 * KIB, 7)
+const WRONG = pngImageBytes(256, 256, 16 * KIB, 8)
+
+const FAILING: { case: string; bytes: Buffer | undefined; stale: boolean }[] = [
+  { case: 'a stale size', bytes: VALID, stale: true },
+  { case: 'a missing path', bytes: undefined, stale: false },
+  { case: 'the wrong bytes', bytes: WRONG, stale: false }
+]
+
+describe.skipIf(!BLOB_FETCH)('declarations of one icon whose first 127 paths fail', () => {
+  // Why 120 s: each test commits and clones a catalog over the SSH test server.
+  it.each(FAILING)(
+    'reads every alias path in one round when they fail with $case',
+    async ({ bytes, stale }) => {
+      const files = new Map<string, Buffer>()
+      const source = { kind: 'git' as const, url: 'https://example.invalid/p.git', ref: 'main' }
+      const plugins = Array.from({ length: ALIASES }, (_, alias) => {
+        const path = `a${alias}/icon.png`
+        const valid = catalogImageFixture(path, VALID)
+        const last = alias === ALIASES - 1
+        const fileBytes = last ? VALID : bytes
+        if (fileBytes) {
+          files.set(path, fileBytes)
+        }
+        const icon = !last && stale ? { ...valid, width: 512, height: 512 } : valid
+        return catalogEntryFixture(`acme.a${alias}`, source, { icon })
+      })
+      commitCatalog(plugins, files)
+
+      const fetched = await fetchCatalog()
+
+      expect(reads).toEqual([true])
+      // One fetch for the index and one round for every alias, not one round per failing alias.
+      expect(fetches.count).toBe(2)
+      const icons = fetched.marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images?.icon)
+      expect(icons.map((icon) => icon !== undefined)).toEqual(
+        Array.from({ length: ALIASES }, (_, alias) => alias === ALIASES - 1)
+      )
+      expect(fetched.images).toEqual([VALID])
+    },
+    120_000
+  )
+})
 
 // Why 120 s: the control commits and fully downloads about 100 MiB over the SSH test server.
 it.skipIf(!BLOB_FETCH)(

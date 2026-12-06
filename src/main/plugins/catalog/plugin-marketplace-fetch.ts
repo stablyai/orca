@@ -198,7 +198,6 @@ async function extractBatchedMarketplaceImages(
   for (;;) {
     const missing = new Map<string, number>()
     const expectedHashes = new Map<string, string>()
-    const queuedHashes = new Set<string>()
     const readBlob = async (
       path: string,
       maxBytes: number,
@@ -206,15 +205,11 @@ async function extractBatchedMarketplaceImages(
     ): Promise<Buffer | null> => {
       const file = state.files.get(path)
       if (file === undefined || (file && !file.bytes && file.size <= maxBytes)) {
-        // Why once per hash: the next pass reuses the bytes one path loads for every other path
-        // declaring them, so queuing each alias would only list, fetch and count them again.
-        if (expectedSha256 && queuedHashes.has(expectedSha256) && !missing.has(path)) {
-          return null
-        }
+        // Why every alias path, not one per hash: an early declaration of the bytes can fail on its
+        // own, and the loader reads and counts each Git object once however many paths name it.
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
         if (expectedSha256) {
           expectedHashes.set(path, expectedSha256)
-          queuedHashes.add(expectedSha256)
         }
         return null
       }
