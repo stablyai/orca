@@ -249,7 +249,7 @@ fn send_reply(
             Ok(reply) => {
                 bytes.clear();
                 serde_json::to_writer(&mut *bytes, &reply)?;
-                return write_reply(bytes, writer);
+                return write_reply(bytes, writer, id, || "database");
             }
             Err(error) => Err(error.into()),
         }
@@ -286,8 +286,19 @@ fn send_reply(
 
     bytes.clear();
     serde_json::to_writer(&mut *bytes, &reply)?;
+    write_reply(bytes, writer, id, || {
+        reply["type"].as_str().unwrap_or("unknown")
+    })
+}
+
+fn write_reply<'a>(
+    bytes: &mut Vec<u8>,
+    writer: &Mutex<impl Write>,
+    id: i64,
+    reply_type: impl FnOnce() -> &'a str,
+) -> io::Result<()> {
     if bytes.len() > JOURNAL_READER_REPLY_BYTE_LIMIT {
-        let reply_type = reply["type"].as_str().unwrap_or("unknown");
+        let reply_type = reply_type();
         let oversized = json!({
             "type": "failed",
             "id": id,
@@ -298,10 +309,6 @@ fn send_reply(
         });
         *bytes = serde_json::to_vec(&oversized)?;
     }
-    write_reply(bytes, writer)
-}
-
-fn write_reply(bytes: &mut Vec<u8>, writer: &Mutex<impl Write>) -> io::Result<()> {
     bytes.push(b'\n');
     let mut writer = writer
         .lock()
