@@ -25,6 +25,7 @@ import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
 import { retireRemovedHostStamps } from './worktree-purge-state'
 import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
+import { workspaceSurvivingHosts } from './host-twin-purge-scopes'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from './removed-workspace-unsaved-files'
@@ -157,6 +158,26 @@ export function createPurgeStaleRuntimeHostState(
               survivingRestoredSessionOwners = { ...survivingRestoredSessionOwners }
             }
             delete survivingRestoredSessionOwners[workspaceKey]
+          }
+
+          // Why: a survivor whose folder row has not hydrated would otherwise save its kept surfaces into the local partition.
+          const removedHostIds = new Set([...removed].map(toRuntimeExecutionHostId))
+          for (const { id, hostId } of removedWorktreeTargets) {
+            if (
+              !hostId ||
+              parseWorkspaceKey(id)?.type !== 'folder' ||
+              survivingRestoredSessionOwners[id] ||
+              folderWorkspaces.some((folder) => folderWorkspaceKey(folder.id) === id)
+            ) {
+              continue
+            }
+            const survivors = workspaceSurvivingHosts(s, id, removedHostIds)
+            if (survivors.length === 1 && parseExecutionHostId(survivors[0])?.kind === 'runtime') {
+              survivingRestoredSessionOwners = {
+                ...survivingRestoredSessionOwners,
+                [id]: survivors[0]
+              }
+            }
           }
 
           // Why: legacy rows predate host stamps; every owner record must agree no host survives before an unhosted row is retired.

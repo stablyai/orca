@@ -846,6 +846,11 @@ describe('purgeStaleRuntimeHostState', () => {
       expect(after.openFiles.map((f) => f.id)).toEqual(['file-b-missing'])
       expect(after.activeWorktreeId).toBe(FOLDER_KEY)
       expect(after.activeWorkspaceExecutionHostId).toBe(HOST_B)
+      // The next save must keep the survivor's folder session in its own partition.
+      const payload = buildWorkspaceSessionPayload(after)
+      const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, after)
+      const owners = snapshots.filter((snap) => snap.state.tabsByWorktree[FOLDER_KEY]?.length)
+      expect(owners.map((snap) => snap.hostId)).toEqual([HOST_B])
     }
   })
 })

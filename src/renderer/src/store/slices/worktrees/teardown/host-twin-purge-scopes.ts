@@ -181,6 +181,15 @@ export function workspacePublishingHosts(s: AppState, workspaceId: string): Exec
   return resolvePurgedPublishers(s, workspaceId, new Set()).survivors
 }
 
+/** Hosts outside the purge that publish this id or, for a folder, still hold its surfaces. */
+export function workspaceSurvivingHosts(
+  s: AppState,
+  workspaceId: string,
+  purgedHosts: ReadonlySet<ExecutionHostId>
+): ExecutionHostId[] {
+  return resolvePurgedPublishers(s, workspaceId, purgedHosts).survivors
+}
+
 /** Per attributed host, its twin ids with the hosts that still publish them. */
 export type HostTwinPurgeScopes = Map<ExecutionHostId, Map<string, ExecutionHostId[]>>
 
