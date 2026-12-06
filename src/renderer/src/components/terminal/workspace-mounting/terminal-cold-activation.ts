@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import {
+  applyBackgroundMountTabRestriction,
   canAdmitTerminalTabsForStartup,
   canDeferColdActivationTabsForHost,
   planColdActivationTabDeferral,
@@ -214,13 +215,35 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
     // Why: the other grid view members are on screen too, so they mount every tab now instead of
-    // keeping a hidden worktree's targeted background mounts.
+    // keeping a hidden worktree's targeted background mounts. As in the active workspace, unbound
+    // saved tabs still wait until shown (#39166).
     for (const workspaceId of visibleWorkspaceIds) {
       if (workspaceId === renderedActiveWorktreeId) {
         continue
       }
+      const memberTabs = tabsByWorktree[workspaceId] ?? []
+      const shownTabIds = collectImmediateActivationTerminalTabIds({
+        worktreeId: workspaceId,
+        worktreeTabs: memberTabs,
+        worktreeGroups: groupsByWorktree[workspaceId] ?? [],
+        unifiedTabs: storeState.unifiedTabsByWorktree[workspaceId] ?? [],
+        activeTabId: null,
+        rememberedActiveTabId: activeTabIdByWorktree[workspaceId],
+        activeTabType: undefined,
+        activityTerminalPortals,
+        pendingStartupByTabId
+      })
+      const mountTabIds = memberTabs
+        .filter((tab) => shownTabIds.has(tab.id) || !isUnboundRestoredTerminalTab(tab, storeState))
+        .map((tab) => tab.id)
+      // Before marking it mounted: an unrestricted mounted worktree is never narrowed afterwards.
+      applyBackgroundMountTabRestriction(
+        backgroundMountTabIdsByWorktreeRef.current,
+        mountedWorktreeIdsRef.current,
+        workspaceId,
+        mountTabIds.length === memberTabs.length ? undefined : mountTabIds
+      )
       mountedWorktreeIdsRef.current.add(workspaceId)
-      backgroundMountTabIdsByWorktreeRef.current.delete(workspaceId)
       activationDeferredMountTabIdsByWorktreeRef.current.delete(workspaceId)
     }
   } else {
