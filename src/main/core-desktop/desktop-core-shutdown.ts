@@ -56,6 +56,8 @@ function stopPluginsAndSessions(
   core.stopTeamPolicyRefresh = null
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
+  core.stopRemoteToolHookBridge?.()
+  core.stopRemoteToolHookBridge = null
   if (core.runtime) {
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }

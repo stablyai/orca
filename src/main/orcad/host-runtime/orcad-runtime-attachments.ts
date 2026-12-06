@@ -46,6 +46,9 @@ export async function attachOrcadRuntimeServices(args: {
   const { installAgentTurnWorktreeActivity } =
     await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
   registerCleanup(installAgentTurnWorktreeActivity())
+  const { installOrcadRemoteToolHookRelay } =
+    await import('../../agent-hooks/runtime/orcad-remote-tool-hook-relay')
+  registerCleanup(installOrcadRemoteToolHookRelay(runtime))
 
   args.attachAccounts()
   const { wireGitHubIssueLinkTitleFill } =
