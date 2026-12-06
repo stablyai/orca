@@ -19,18 +19,33 @@ const SKIPPED = new Set([
   'inlineMath'
 ])
 
-type MarkdownNode = {
+export type MarkdownNode = {
   type: string
   value?: string
   data?: { hName?: string; hProperties?: Record<string, string> }
   children?: MarkdownNode[]
 }
 
-function linkifyStoryIds(node: MarkdownNode): void {
+const RAW_OPEN = /^<(a|code)\b[^>]*[^/>]>$|^<(a|code)>$/i
+const RAW_CLOSE = /^<\/(a|code)\s*>$/i
+
+/** Inline raw HTML arrives as html, text, html siblings, so text between `<a>` or `<code>` and its close is skipped here. */
+export function linkifyStoryIds(node: MarkdownNode): void {
   if (SKIPPED.has(node.type) || !node.children) {
     return
   }
+  let rawDepth = 0
   node.children = node.children.flatMap((child): MarkdownNode[] => {
+    if (child.type === 'html' && child.value !== undefined) {
+      if (RAW_OPEN.test(child.value.trim())) {
+        rawDepth += 1
+      } else if (RAW_CLOSE.test(child.value.trim())) {
+        rawDepth = Math.max(0, rawDepth - 1)
+      }
+    }
+    if (rawDepth > 0) {
+      return [child]
+    }
     if (child.type !== 'text' || child.value === undefined || child.data) {
       linkifyStoryIds(child)
       return [child]
