@@ -133,6 +133,56 @@ describe('terminal path helpers', () => {
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
+    it.each([
+      ['src/foo.ts(12,5): error TS2322: no', 'src/foo.ts', 12, 5, 'src/foo.ts(12,5)'],
+      ['C:\\proj\\a.cs(10,5): error CS1002: ;', 'C:\\proj\\a.cs', 10, 5, 'C:\\proj\\a.cs(10,5)'],
+      [
+        'app/(shop)/page.tsx(3,1): error TS1005',
+        'app/(shop)/page.tsx',
+        3,
+        1,
+        'app/(shop)/page.tsx(3,1)'
+      ],
+      ['./src/foo.c(7) : warning C4100', './src/foo.c', 7, null, './src/foo.c(7)']
+    ])(
+      'links the tsc and MSBuild location in %j',
+      (lineText, pathText, line, column, displayText) => {
+        expect(extractTerminalFileLinks(lineText)).toEqual([
+          { pathText, line, column, startIndex: 0, endIndex: displayText.length, displayText }
+        ])
+      }
+    )
+
+    it.each([
+      ['see src/a.ts(12).', 'src/a.ts(12)', 12, null],
+      ['src/foo.ts(12,5), next', 'src/foo.ts(12,5)', 12, 5],
+      ['src/foo.ts(12); next', 'src/foo.ts(12)', 12, null],
+      ['"src/foo.ts(12,5)"', 'src/foo.ts(12,5)', 12, 5],
+      ['{src/foo.ts(12,5)}', 'src/foo.ts(12,5)', 12, 5],
+      ['src/foo.ts(012,05): error', 'src/foo.ts(012,05)', 12, 5]
+    ])('reads the location before punctuation in %j', (lineText, displayText, line, column) => {
+      expect(extractTerminalFileLinks(lineText)).toEqual([
+        expect.objectContaining({ displayText, line, column })
+      ])
+    })
+
+    it('does not read an all-zero line or column as a location', () => {
+      const links = extractTerminalFileLinks('src/foo.ts(00,5) and src/bar.ts(3,000)')
+      expect(links.filter((link) => link.line !== null || link.column !== null)).toEqual([])
+    })
+
+    it('keeps the path before a closing wrapper that is followed by a location', () => {
+      const { links } = extractTerminalFileLinkReadings('(see src/a.ts)/b.ts(3)')
+      expect(links.map((link) => link.pathText)).toEqual(['src/a.ts'])
+    })
+
+    it('reads the location after a path with a space', () => {
+      const { guesses } = extractTerminalFileLinkReadings('src/my folder/foo.ts(12,5): error')
+      expect(guesses).toContainEqual(
+        expect.objectContaining({ pathText: 'src/my folder/foo.ts', line: 12, column: 5 })
+      )
+    })
+
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([
         '/tmp/报告.html'
