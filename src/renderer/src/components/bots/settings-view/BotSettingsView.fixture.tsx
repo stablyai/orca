@@ -237,6 +237,8 @@ function linkedLinear(): void {
 
 export const root = at('panel', null)
 export const rootNarrow = at('panel', null, 260)
+export const rootOwnModel = at('panel', null, 380, { ...builder, launch: { model: 'opus' } })
+export const model = at('panel', 'model')
 export const rootPage = at('page', null, 900)
 export const agent = at('panel', 'agent')
 export const permissions = at('panel', 'permissions')
