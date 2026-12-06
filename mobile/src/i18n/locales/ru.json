@@ -647,6 +647,7 @@
       "speed": "Скорость",
       "standard": "Стандартный",
       "thinking": "Обдумывание",
+      "noEffortLevels": "Нет доступных уровней усилия",
       "toggleOption": "Переключить {{value0}}",
       "ultra": "Предельный",
       "xhigh": "Очень высокий",
@@ -860,6 +861,7 @@
       "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
       "interruptedAfter": "Прервано через {{value0}}",
       "minutesSeconds": "{{minutes}} мин {{seconds}} с",
+      "waitingFor": "Ожидание ответа от {{agent}}…",
       "queueAfterStop": "Добавить сообщение в очередь для обработки после остановки",
       "responding": "Агент отвечает",
       "seconds_few": "{{count}} с",
@@ -904,6 +906,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",
+      "imageCountLimit": "В одном сообщении можно прикрепить до {{max}} изображений. Удалите другие изображения или разделите снимок экрана.",
       "disconnected": "Не удалось прикрепить (нет соединения)",
       "imageTooLarge": "Изображение слишком большое для прикрепления",
       "permissionDenied": "Нет доступа к фото"

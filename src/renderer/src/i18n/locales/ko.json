@@ -1738,7 +1738,9 @@
     "taskSearchRetry": "다시 시도",
     "goToWebsite": "{{value0}}(으)로 이동",
     "websiteBadge": "웹사이트",
-    "openWebsiteInNewTab": "새 브라우저 탭에서 열기"
+    "openWebsiteInNewTab": "새 브라우저 탭에서 열기",
+    "noMatches": "일치하는 결과 없음",
+    "loadingResults": "검색 결과 불러오는 중"
   },
   "auto": {
     "App": {
@@ -1964,6 +1966,7 @@
           "removeProjectFailed": "프로젝트를 삭제하지 못했습니다.",
           "wslFilesystemBoundaryTitle": "이 프로젝트는 Windows 드라이브에 저장되어 있습니다.",
           "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
+          "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
           "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
           "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버가 유지했습니다",
@@ -20842,6 +20845,8 @@
         "chooseInAgentPicker": "에이전트 선택기에서 선택…",
         "searchModels": "모델 검색…",
         "noModelsMatch": "검색어와 일치하는 모델이 없습니다.",
+        "noEffortLevels": "사용 가능한 추론 수준 없음",
+        "notSet": "설정 안 됨",
         "toggleOption": "{{value0}} 전환",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "에이전트에 전송됨 — 확인되지 않음",
@@ -21043,6 +21048,7 @@
         "responding": "에이전트가 응답 중입니다.",
         "working": "작업 중…",
         "stopping": "중지하는 중…",
+        "waitingFor": "{{agent}} 응답 대기 중…",
         "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
         "sendAfterStop": "중지 후에 실행할 메시지 보내기",
         "thinking": "생각 중",
@@ -21495,6 +21501,7 @@
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
+        "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
         "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다."
@@ -21609,6 +21616,9 @@
       "visualShareImagesLeftOut": "일부 이미지는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
+      "promptSuggestion": {
+        "accept": "추천 문구 사용"
+      },
       "resumeCommand": {
         "description": "에이전트 세션 기록 열기",
         "argumentHint": "[검색]",
@@ -23868,6 +23878,7 @@
       "markdownOpenFailed": "Markdown 파일을 열지 못했습니다.",
       "fileDuplicateFailed": "'{{name}}'을(를) 복제하지 못했습니다.",
       "fileCreateFailed": "'{{name}}'을(를) 만들지 못했습니다.",
+      "undoCreateKeptContent": "만든 후에 내용이 추가되어 실행을 취소해도 '{{name}}' 항목은 삭제되지 않았습니다.",
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
@@ -27376,6 +27387,7 @@
     "noModels": "검색과 일치하는 모델이 없습니다.",
     "argumentsTerminalHint": "터미널(CLI) 실행에만 적용",
     "searchAgentModels": "{{agent}} 모델 검색…",
+    "searchAllModelsAndAgents": "모든 모델과 에이전트 검색",
     "moreModelsWithCount": "모델 더 보기 ({{total}})",
     "select": "에이전트 선택",
     "promptPlaceholder": "프롬프트 추가(선택사항): 스킬은 /, 파일은 @",
@@ -31788,5 +31800,10 @@
     "stopping": "에이전트가 중지된 뒤 대기 중인 메시지를 보내세요.",
     "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
     "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+    }
   }
 }

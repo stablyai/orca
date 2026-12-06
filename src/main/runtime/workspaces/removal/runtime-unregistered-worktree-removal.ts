@@ -1,4 +1,5 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { cleanupCompanionMembersForWorktree } from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -113,6 +114,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           })
         }
         clearFailedWorktreeRemovalRecord(target.id)
+        invalidateSparseCheckoutState(repo.path, target.path)
         await args.finishRemoval()
         finalized = true
       }
@@ -145,6 +147,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           })
         }
         clearFailedWorktreeRemovalRecord(target.id)
+        invalidateSparseCheckoutState(repo.path, target.path)
         await args.finishRemoval()
       }
     } finally {
@@ -176,6 +179,7 @@ async function deleteUnregisteredDirectory(
       await cleanupPushTarget(args)
     } finally {
       clearFailedWorktreeRemovalRecord(args.target.id)
+      invalidateSparseCheckoutState(args.repo.path, args.target.path)
       await args.finishRemoval()
     }
   } finally {

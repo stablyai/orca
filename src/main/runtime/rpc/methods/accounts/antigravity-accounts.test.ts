@@ -143,6 +143,50 @@ it('a person switching the host login dismisses the quota stops up to that switc
   expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
+it('reconciles paused Antigravity IDs against live host accounts on remove and list', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const orphans = Array.from({ length: 100 }, (_, i) => `orphan-${i}`)
+  let settings: { pausedAccounts?: { antigravity?: string[]; claude?: string[] } } = {
+    pausedAccounts: { antigravity: [host.a, host.b, ...orphans], claude: ['c1'] }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove/list only read and update pausedAccounts on the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => settings,
+      updateSettings: (patch: typeof settings) => {
+        settings = {
+          ...settings,
+          pausedAccounts: { ...settings.pausedAccounts, ...patch.pausedAccounts }
+        }
+      }
+    }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list || 'stream' in remove) {
+    throw new Error('list/remove streams')
+  }
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a, host.b], claude: ['c1'] })
+  await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
+
+  // Empty read-only replies (e.g. inaccessible vault) do not erase paused Antigravity IDs.
+  const readCurrent = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityReadCurrent'
+  )!
+  if ('stream' in readCurrent) {
+    throw new Error('readCurrent streams')
+  }
+  agy.set('host', harness(credential('empty')).service)
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
+  await readCurrent.handler({ runtime: 'host' }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
+})
+
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
   const host = await accounts()
   agy.set('host', host.service)
