@@ -275,7 +275,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (!store?.getRecord(sessionId)) {
         return null
       }
-      const { record, applied } = await store.setUserConversationName(sessionId, name, write)
+      let { record, applied } = await store.setUserConversationName(sessionId, name, write)
       if (applied) {
         forget(sessionId)
       }
@@ -287,13 +287,16 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         if (keepsAutomaticGeneration(deps.getSettings(), record)) {
           work.run(record, false)
         } else {
-          await seedReleasedStructuredChatName(
+          const seeded = await seedReleasedStructuredChatName(
             store,
             record,
             deps.readJournalFirstPrompt,
             () => generationStillCurrent(store, record),
-            (seeded) => refresh(seeded.location.workspaceId, seeded.sessionId)
+            (seeded) => work.rebaseDesiredRecord(record, seeded)
           )
+          if (seeded) {
+            record = seeded
+          }
         }
       }
       return { name: record.conversationName ?? null, applied }
