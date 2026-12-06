@@ -89,15 +89,22 @@ export async function stageAntigravitySessionMigration(
   }
   const brainSnaps: { path: string; snap: string }[] = []
   const copyBrain = async (id: string) => {
+    assertCurrent?.()
     const srcBrain = join(srcDir, 'brain', id)
     const destBrain = join(slotDir, 'brain', id)
+    await fs.rm(destBrain, { recursive: true, force: true })
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent?.()
       const before = await snapTree(srcBrain, assertCurrent)
       if (before === null) {
-        return false
+        if (attempt === 0) {
+          return false
+        }
+        throw new Error(BUSY_ERR)
       }
-      await fs.rm(destBrain, { recursive: true, force: true })
+      if (attempt > 0) {
+        await fs.rm(destBrain, { recursive: true, force: true })
+      }
       await copyPath(srcBrain, destBrain, {
         recursive: true,
         force: true,
@@ -175,8 +182,12 @@ export async function stageAntigravitySessionMigration(
       }
       if (!gone && (await snapDb(srcDir, convId)) === before) {
         if (move) {
-          await fs.rm(marker, { force: true })
-          await fs.writeFile(marker, '', { flag: 'wx', mode: 0o600 })
+          const markerTmp = `${marker}.${tag}`
+          await fs.writeFile(markerTmp, '', { flag: 'wx', mode: 0o600 })
+          await fs.rename(markerTmp, marker).catch(async (e) => {
+            await fs.rm(markerTmp, { force: true }).catch(() => undefined)
+            throw e
+          })
         }
         const present = new Set(staged.map((f) => f.sfx))
         for (const sfx of DB_SFX) {
@@ -224,13 +235,21 @@ export async function stageAntigravitySessionMigration(
         await fs.rm(marker, { force: true }).catch(() => undefined)
         if ((await snapDb(srcDir, convId)) === dbResult.snap) {
           const [mainDb, ...sidecars] = dbResult.files
+          let mainRemoved = false
           if (mainDb) {
-            await fs.rm(mainDb, { force: true }).catch(() => undefined)
+            try {
+              await fs.rm(mainDb, { force: true })
+              mainRemoved = true
+            } catch {
+              mainRemoved = false
+            }
           }
-          await Promise.all(sidecars.map((p) => fs.rm(p, { force: true }).catch(() => undefined)))
-          for (const b of brainsToRemove) {
-            if ((await snapTree(b.path)) === b.snap) {
-              await fs.rm(b.path, { recursive: true, force: true }).catch(() => undefined)
+          if (mainRemoved) {
+            await Promise.all(sidecars.map((p) => fs.rm(p, { force: true }).catch(() => undefined)))
+            for (const b of brainsToRemove) {
+              if ((await snapTree(b.path)) === b.snap) {
+                await fs.rm(b.path, { recursive: true, force: true }).catch(() => undefined)
+              }
             }
           }
         }
