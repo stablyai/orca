@@ -21282,6 +21282,9 @@
       "visualShareImagesLeftOut": "一部の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
       "visualLoading": "ビジュアライゼーションを読み込み中",
       "visualOpenInNewTab": "新しいタブで開く",
+      "promptSuggestion": {
+        "accept": "候補を使用"
+      },
       "resumeCommand": {
         "description": "Agent セッション履歴を開く",
         "argumentHint": "[検索]",
