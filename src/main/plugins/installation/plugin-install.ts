@@ -10,8 +10,7 @@ import {
 import {
   isAllowedPluginGitUrl,
   PLUGIN_COMMIT_PATTERN,
-  pluginInstallSourceSchema,
-  type PluginLockEntry
+  pluginInstallSourceSchema
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
@@ -31,11 +30,8 @@ import {
   gitUrlPluginPublisher,
   localPluginPublisher
 } from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import {
-  isSameGitRepository,
-  splitQualifiedPluginKey
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
+import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 
 export type { PluginInstallResult } from './plugin-install-staging'
@@ -302,26 +298,4 @@ export async function rollbackInstalledPlugin(input: {
       resolvedCommit: provenance.resolvedCommit
     }
   })
-}
-
-/** Publisher of an existing install from the same source, so reinstalling keeps its key. */
-export async function installedPublisherFor(
-  pluginsDir: string,
-  sameSource: (source: PluginLockEntry['source']) => boolean
-): Promise<string | null> {
-  const entries = Object.values((await readPluginLockfile(pluginsDir)).plugins)
-  const entry = entries.find((candidate) => sameSource(candidate.source))
-  return entry ? (splitQualifiedPluginKey(entry.pluginKey)?.publisher ?? null) : null
-}
-
-export async function declaredPublisher(rootDir: string): Promise<string | undefined> {
-  try {
-    const raw: unknown = JSON.parse(await readPluginManifestText(rootDir))
-    const publisher =
-      typeof raw === 'object' && raw !== null && 'publisher' in raw ? raw.publisher : undefined
-    return typeof publisher === 'string' ? publisher : undefined
-  } catch {
-    // Why undefined: staging reports the unreadable manifest with its real error.
-    return undefined
-  }
 }

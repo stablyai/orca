@@ -11,12 +11,8 @@ import {
 import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import { checkoutPluginGitSource } from './plugin-git-repository'
-import {
-  declaredPublisher,
-  installedPublisherFor,
-  installPluginFromLocalPath,
-  type PluginInstallResult
-} from './plugin-install'
+import { installPluginFromLocalPath, type PluginInstallResult } from './plugin-install'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
 import { serializePluginMutation } from './plugin-mutation-queue'
 
