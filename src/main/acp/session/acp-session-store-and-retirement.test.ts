@@ -9,7 +9,11 @@ import {
 } from '../launch/acp-structured-launch-preparation'
 import { acpChildLaunchAccountKey } from './acp-child-relay-open-work'
 import type { AcpStructuredChild } from './children/acp-structured-child'
-import { AcpUnpooledLoginTracker } from './start/acp-unpooled-login-tracker'
+import {
+  AcpUnpooledLoginTracker,
+  disposeAcpUnpooledLoginTracker,
+  ensureAcpUnpooledLoginTracker
+} from './start/acp-unpooled-login-tracker'
 
 describe('ACP per-chat session store hooks and unpooled login retirement', () => {
   it('prepares session store, refreshes queued direct-login launches without duplicating args, and releases on cancel', async () => {
@@ -123,10 +127,9 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
     const listeners = new Set<(scope: AcpSharedServerRetireScope) => void>()
     const retire = (scope: AcpSharedServerRetireScope) => listeners.forEach((fn) => fn(scope))
     const sessions = new Map<string, AcpStructuredChild>()
+    type TrackerChildren = ConstructorParameters<typeof AcpUnpooledLoginTracker>[0]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker reads only sessions map
-    const children = { sessions } as unknown as ConstructorParameters<
-      typeof AcpUnpooledLoginTracker
-    >[0]
+    const children = { sessions } as unknown as TrackerChildren
     const tracker = new AcpUnpooledLoginTracker(children, (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -140,9 +143,7 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
         onExit: (fn: () => void) => exits.push(fn)
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker uses only onExit and identity
-      const connection = rawConnection as unknown as Parameters<
-        AcpUnpooledLoginTracker['track']
-      >[1]
+      const connection = rawConnection as unknown as Parameters<AcpUnpooledLoginTracker['track']>[1]
       const rawChild = { sessionId, connection, lane: {}, turns: {} }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: helper reads only these fields
       const child = rawChild as unknown as AcpStructuredChild
@@ -193,6 +194,15 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
     expect(apiKey.child.loginInvalidated).toBeUndefined()
 
     tracker.dispose()
+    expect(listeners.size).toBe(0)
+
+    // Disposed children never resubscribe if an in-flight start resumes after shutdown.
+    const subscribe = (listener: (scope: AcpSharedServerRetireScope) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+    disposeAcpUnpooledLoginTracker(children)
+    expect(ensureAcpUnpooledLoginTracker(children, subscribe)).toBeUndefined()
     expect(listeners.size).toBe(0)
   })
 })

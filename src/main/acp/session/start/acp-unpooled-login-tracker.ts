@@ -4,6 +4,8 @@ import { matchesSharedServerRetireIdentity } from '../../shared-server/acp-share
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
+export type AcpUnpooledLoginChildren = { sessions: { size: number } }
+
 type TrackedUnpooledLogin = {
   connection: AcpStructuredConnection
   accountKey: string | undefined
@@ -11,7 +13,8 @@ type TrackedUnpooledLogin = {
   retired: boolean
 }
 
-const trackersByChildren = new WeakMap<object, AcpUnpooledLoginTracker>()
+const trackersByChildren = new WeakMap<AcpUnpooledLoginChildren, AcpUnpooledLoginTracker>()
+const disposedChildren = new WeakSet<AcpUnpooledLoginChildren>()
 
 export class AcpUnpooledLoginTracker {
   private readonly tracked = new Map<string, TrackedUnpooledLogin>()
@@ -68,7 +71,7 @@ export function ensureAcpUnpooledLoginTracker(
   children: Pick<AcpStructuredChildren, 'sessions'>,
   subscribe?: (listener: (scope: AcpSharedServerRetireScope) => void) => () => void
 ): AcpUnpooledLoginTracker | undefined {
-  if (!subscribe) {
+  if (!subscribe || disposedChildren.has(children)) {
     return undefined
   }
   let tracker = trackersByChildren.get(children)
@@ -79,7 +82,8 @@ export function ensureAcpUnpooledLoginTracker(
   return tracker
 }
 
-export function disposeAcpUnpooledLoginTracker(children: object): void {
+export function disposeAcpUnpooledLoginTracker(children: AcpUnpooledLoginChildren): void {
+  disposedChildren.add(children)
   const tracker = trackersByChildren.get(children)
   if (tracker) {
     trackersByChildren.delete(children)

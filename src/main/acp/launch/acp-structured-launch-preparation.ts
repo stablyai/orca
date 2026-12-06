@@ -186,8 +186,7 @@ export async function currentAcpLaunchAccount<
       current != null &&
       prepared !== undefined &&
       !('foreign' in prepared) &&
-      (current !== prepared.target ||
-        (prepared.key !== current && account?.target?.() === current))
+      (current !== prepared.target || (prepared.key !== current && account?.target?.() === current))
     const needsPrepare =
       canPrepare && (options?.force === true || accountChanged || directLoginChanged)
     const needsStoreRefresh = Boolean(
@@ -214,9 +213,10 @@ export async function currentAcpLaunchAccount<
         next = { ...next, preparedAccount: again }
       }
     }
-    return needsStoreRefresh
-      ? await applyAcpSessionStore(next, closedBeforeSpawn, failBeforeSpawn)
-      : next
+    if (needsStoreRefresh) {
+      return await applyAcpSessionStore(next, closedBeforeSpawn, failBeforeSpawn)
+    }
+    return next
   } catch (error) {
     void launch.release?.().catch(() => undefined)
     throw error

@@ -38,13 +38,11 @@ export async function startAcpStructuredSession(
   graceMs: () => number,
   sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
-  const unpooledLogins = sharedServers
-    ? undefined
-    : ensureAcpUnpooledLoginTracker(children, deps.spec.launchAccount?.onSharedServersRetire)
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
   let releaseSpawnWindow: (() => void) | undefined
+  let unpooledLogins: ReturnType<typeof ensureAcpUnpooledLoginTracker>
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
@@ -82,20 +80,26 @@ export async function startAcpStructuredSession(
           ...(accountKey === undefined ? {} : { key: accountKey }),
           ...(login ? { prepared: login } : {})
         })
-        if (!connection.shared && unpooledLogins) {
-          const directRev = account?.directLoginRevision?.()
-          const hasDirectLogin = accountKey === '' && directRev !== undefined
-          const retiredBeforeTrack =
-            hasDirectLogin &&
-            launch.preparedDirectLoginRevision !== undefined &&
-            directRev !== launch.preparedDirectLoginRevision
-          unpooledLogins.track(
-            sessionId,
-            connection,
-            accountKey,
-            hasDirectLogin,
-            retiredBeforeTrack
+        if (!connection.shared && !sharedServers && !attempt.signal.aborted) {
+          unpooledLogins = ensureAcpUnpooledLoginTracker(
+            children,
+            deps.spec.launchAccount?.onSharedServersRetire
           )
+          if (unpooledLogins) {
+            const directRev = account?.directLoginRevision?.()
+            const hasDirectLogin = accountKey === '' && directRev !== undefined
+            const retiredBeforeTrack =
+              hasDirectLogin &&
+              launch.preparedDirectLoginRevision !== undefined &&
+              directRev !== launch.preparedDirectLoginRevision
+            unpooledLogins.track(
+              sessionId,
+              connection,
+              accountKey,
+              hasDirectLogin,
+              retiredBeforeTrack
+            )
+          }
         }
       },
       onExit: (session) => {
