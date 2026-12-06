@@ -104,6 +104,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.

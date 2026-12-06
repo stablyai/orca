@@ -318,7 +318,7 @@ export class StructuredAgentSessionHost {
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
-  subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
+  subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
   settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded

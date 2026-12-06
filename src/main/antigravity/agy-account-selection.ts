@@ -2,10 +2,12 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
+import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
-  accounts: readonly { id: string; email: string | null }[]
+  accounts: readonly { id: string; email: string | null; displayName?: string }[]
 }
 type Process = { onExit(listener: () => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
@@ -21,6 +23,7 @@ export class AgyAccountSelection {
   private selected: string | null | undefined
   private revision = 0
   private emails = new Map<string, string>()
+  private labels = new Map<string, string>()
   private savedIds = new Set<string>()
   private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
@@ -57,6 +60,12 @@ export class AgyAccountSelection {
     }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
+    )
+    this.labels = new Map(
+      vault.accounts.flatMap((account) => {
+        const label = getOptionalEmailAccountInlineLabel(account, '')
+        return label ? [[account.id, label]] : []
+      })
     )
     const before = this.selected
     this.selected = vault.selectedAccountId
@@ -151,6 +160,11 @@ export class AgyAccountSelection {
     return this.emails.get(key) ?? null
   }
 
+  /** The saved account's custom display name, falling back to its email. */
+  label(key: string): string | null {
+    return this.labels.get(key) ?? null
+  }
+
   /** Saved emails indexed by account id for the given keys. */
   emailsFor(keys: Iterable<string>): Record<string, string> {
     const out: Record<string, string> = {}
@@ -158,6 +172,18 @@ export class AgyAccountSelection {
       const email = key === NONE ? null : this.email(key)
       if (email) {
         out[key] = email
+      }
+    }
+    return out
+  }
+
+  /** Saved display labels (alias or email) indexed by account id for the given keys. */
+  labelsFor(keys: Iterable<string>): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const key of keys) {
+      const label = key === NONE ? null : this.label(key)
+      if (label) {
+        out[key] = label
       }
     }
     return out

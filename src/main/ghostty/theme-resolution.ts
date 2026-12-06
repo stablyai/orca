@@ -21,7 +21,8 @@ const THEME_COLOR_KEYS = new Set([
   'cursor-text',
   'selection-background',
   'selection-foreground',
-  'bold-color'
+  'bold-color',
+  'split-divider-color'
 ])
 
 function userThemeDirs(home: string, plat: NodeJS.Platform): string[] {
