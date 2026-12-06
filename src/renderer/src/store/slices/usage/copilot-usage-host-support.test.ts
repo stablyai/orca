@@ -49,8 +49,15 @@ describe('withCopilotHostSupport', () => {
     await expect(api.getScanState()).rejects.toThrow('Connection lost')
   })
 
-  it('leaves the local backend untouched', () => {
-    const local = apiRejecting(new Error('This usage operation is not supported.'))
-    expect(withCopilotHostSupport({ kind: 'local' }, local)).toBe(local)
+  it('maps unsupported refusals on a local-shaped target (web + unpaired env)', async () => {
+    const api = withCopilotHostSupport(
+      { kind: 'local' },
+      apiRejecting(new Error('This usage operation is not supported.'))
+    )
+    await expect(api.getScanState()).resolves.toMatchObject({
+      enabled: false,
+      hostUnsupported: true,
+      lastScanError: null
+    })
   })
 })

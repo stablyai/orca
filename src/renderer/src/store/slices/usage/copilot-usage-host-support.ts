@@ -30,14 +30,14 @@ type CopilotScanStateApi = {
 /**
  * Older remotes still advertise usage.analytics.v1, so the capability cannot gate Copilot without
  * hiding every provider. Map their unsupported-operation refusal to an absent provider instead.
+ *
+ * Wrap every target, including `local`: web clients with no selected environment still RPC through
+ * the local-shaped API to a paired runtime that may reject Copilot usage.
  */
 export function withCopilotHostSupport<Api extends CopilotScanStateApi>(
-  target: RuntimeClientTarget,
+  _target: RuntimeClientTarget,
   api: Api
 ): Api {
-  if (target.kind === 'local') {
-    return api
-  }
   const absentOnUnsupported = (error: unknown): CopilotUsageScanState => {
     if (isUnsupportedUsageOperationError(error)) {
       return copilotUsageHostUnsupportedState()

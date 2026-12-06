@@ -54,15 +54,22 @@ export async function parseCopilotUsageDatabase(
     let hasDeferredClaims = false
     for (const row of iterateCopilotUsageRows(db)) {
       const parsed = parseCopilotUsageRow(row)
-      if (!parsed || seenEventKeys.has(parsed.eventKey)) {
+      if (!parsed) {
         continue
       }
-      seenEventKeys.add(parsed.eventKey)
-      if (options.claimEventKey && !options.claimEventKey(parsed.eventKey)) {
+      // Stable event_ids dedupe across stores; row-id fallbacks stay local to this database.
+      const ownershipKey = parsed.eventKey.startsWith('event:')
+        ? parsed.eventKey
+        : `db:${dbPath}:${parsed.eventKey}`
+      if (seenEventKeys.has(ownershipKey)) {
+        continue
+      }
+      seenEventKeys.add(ownershipKey)
+      if (options.claimEventKey && !options.claimEventKey(ownershipKey)) {
         hasDeferredClaims = true
         continue
       }
-      ownedEventKeys.push(parsed.eventKey)
+      ownedEventKeys.push(ownershipKey)
       const attributed = attributeUsageEvent(parsed, resolveWorktree)
       if (attributed) {
         events.push(attributed)
@@ -172,6 +179,12 @@ export async function scanCopilotUsageDatabases(
           }
         })
       } catch (error) {
+        // Release claims from the failed parse so another WSL store can still count those events.
+        for (const [eventKey, owner] of eventOwnerByKey) {
+          if (owner === info.path) {
+            eventOwnerByKey.delete(eventKey)
+          }
+        }
         handleStoreFailure(candidate, error)
         continue
       }

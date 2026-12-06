@@ -139,7 +139,11 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) },
-    { name: 'Copilot', message: usageFailureMessage(copilotFailure, t) }
+    // Unsupported hosts omit Copilot from Overview; keep a stale transport failure from resurfacing.
+    {
+      name: 'Copilot',
+      message: copilotScanState?.hostUnsupported ? null : usageFailureMessage(copilotFailure, t)
+    }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {

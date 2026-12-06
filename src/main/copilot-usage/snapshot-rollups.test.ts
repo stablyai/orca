@@ -97,6 +97,7 @@ describe('copilot snapshot rollups', () => {
       ],
       []
     )
-    expect(rows[0]?.estimatedCostUsd).not.toBeNull()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.estimatedCostUsd).toBeCloseTo(0.1, 5)
   })
 })
