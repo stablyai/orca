@@ -20,6 +20,7 @@ import {
   structuredAgentSessionIdOfTab
 } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from './terminal-command-state'
+import { getCachedUnifiedTerminalTabForWorktree } from '@/components/terminal-pane/controller/tab-state/terminal-unified-tab-lookup'
 import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
 import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
@@ -149,6 +150,22 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         .setTabCustomTitle(tabId, title, recordInteraction === false ? { recordInteraction } : {})
     })
   )
+
+  if (window.api.ui.onSetTabViewMode) {
+    unsubs.push(
+      window.api.ui.onSetTabViewMode(({ worktreeId, tabId, viewMode }) => {
+        const store = useAppStore.getState()
+        const terminalTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
+        const unifiedTabId =
+          getCachedUnifiedTerminalTabForWorktree(
+            store.unifiedTabsByWorktree,
+            worktreeId,
+            terminalTabId
+          )?.id ?? terminalTabId
+        store.setTabViewMode(unifiedTabId, viewMode)
+      })
+    )
+  }
 
   // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
   if (window.api.ui.onSetPaneTitle) {

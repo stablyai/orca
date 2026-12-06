@@ -34,3 +34,13 @@ export const sessionTabActivate = bindDeferredRpcOperation(
     read: rpcResultVariant('session-tab-activated', sessionWriteUnreadReplySchema)
   })
 )
+
+export const sessionTabSetProps = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'session.tabs-set-tab-props',
+    method: 'session.tabs.setTabProps',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('session-tab-props-set', sessionWriteUnreadReplySchema)
+  })
+)

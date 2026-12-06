@@ -1,5 +1,5 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
-import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
+import type { UiCommandEventExtensions } from './ui-command-event-extensions'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -312,4 +312,4 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & UiCommandEventExtensions
