@@ -22,7 +22,7 @@ import {
   getWorkspaceCleanupMissingFailure,
   getWorkspaceCleanupRepoScanFailure,
   hasValidWorkspaceCleanupUnverifiedConsent,
-  hasWorkspaceCleanupRiskEscalated
+  getWorkspaceCleanupRiskEscalationMessage
 } from './workspace-cleanup-preflight-failures'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
@@ -290,16 +290,11 @@ export function evaluateWorkspaceCleanupPreflight(
       )
     )
   }
-  const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        )
-      )
-    }
+  const escalation =
+    target.approvedCandidate &&
+    getWorkspaceCleanupRiskEscalationMessage(candidate, target.approvedCandidate)
+  if (escalation) {
+    return failure(escalation)
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

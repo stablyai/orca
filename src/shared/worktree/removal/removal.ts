@@ -26,6 +26,10 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
 
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 
+// Every other removal path may delete files, which a registration-only removal promises to keep.
+export const REGISTRATION_ONLY_REMOVAL_REFUSAL =
+  'Orca can only unregister a missing branch checkout that Git still lists, so it removed nothing.'
+
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
 // Keep force hints and classifiers together so recommended actions remain visible (#11960).

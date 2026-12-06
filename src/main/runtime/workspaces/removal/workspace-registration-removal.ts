@@ -1,6 +1,9 @@
 import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import type {
+  RemoveManagedWorktreeOptions,
+  RuntimeWorktreeRemovalTarget
+} from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeTeardownRuntime } from './worktree-teardown'
@@ -24,6 +27,7 @@ import {
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { REGISTRATION_ONLY_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
@@ -50,8 +54,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId,
   removalHostId,
   repo,
-  force = false,
-  archive
+  options
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
   store: RuntimeStore
@@ -59,10 +62,17 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
   repo?: Repo
-  force?: boolean
-  /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
-  archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
+  options: Pick<
+    RemoveManagedWorktreeOptions,
+    'force' | 'registrationOnly' | 'runHooks' | 'allowFailedArchiveHook'
+  >
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
+  // Same opt-in as worktree removal: archive runs only when the caller asked for hooks.
+  const { force = false, runHooks = false, allowFailedArchiveHook = false } = options
+  // These routes have no Git registration of their own to remove.
+  if (options.registrationOnly && (!repo || isFolderRepo(repo))) {
+    throw new Error(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+  }
   if (!repo) {
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
@@ -143,13 +153,13 @@ export async function removeOrphanOrFolderWorktree({
     worktreeId: removalTarget.id,
     displayName: existingMeta?.displayName ?? repo.displayName,
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
-    runArchive: archive.runHooks,
-    allowFailure: archive.allowFailedArchiveHook,
+    runArchive: runHooks,
+    allowFailure: allowFailedArchiveHook,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
   const archiveSkipped =
-    !archive.runHooks &&
+    !runHooks &&
     isRepoOnCatalogHost(repo) &&
     !(await blockedWslDistroForPath(repo.path)) &&
     Boolean(getEffectiveHooks(repo)?.scripts.archive)

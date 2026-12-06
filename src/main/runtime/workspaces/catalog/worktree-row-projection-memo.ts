@@ -28,6 +28,7 @@ function sameGit(a: GitWorktreeInfo, b: GitWorktreeInfo): boolean {
     a.isBare === b.isBare &&
     a.isSparse === b.isSparse &&
     a.isMainWorktree === b.isMainWorktree &&
+    a.prunable === b.prunable &&
     a.removalError === b.removalError &&
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded

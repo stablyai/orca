@@ -13,6 +13,7 @@ import {
   FileDiff,
   FileLock,
   FilePen,
+  FolderX,
   GitPullRequest,
   Loader,
   Pin,
@@ -52,7 +53,8 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'git-unknown': CircleHelp,
   'archive-unavailable': Archive,
   'archive-script': Archive,
-  removing: Loader
+  removing: Loader,
+  'checkout-missing': FolderX
 }
 
 // Why a container query: the settings pane is 320px at the minimum window, too narrow for four

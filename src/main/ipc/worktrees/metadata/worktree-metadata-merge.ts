@@ -57,6 +57,7 @@ export function mergeWorktree(
     isBare: git.isBare,
     ...(git.isSparse === true ? { isSparse: true } : {}),
     isMainWorktree: git.isMainWorktree,
+    ...(git.prunable ? { prunable: true } : {}),
     ...(git.removalError ? { removalError: git.removalError } : {}),
     ...(git.removing ? { removing: true } : {}),
     ...(git.removalRecorded ? { removalRecorded: true } : {}),

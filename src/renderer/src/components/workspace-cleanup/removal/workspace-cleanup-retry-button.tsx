@@ -90,11 +90,17 @@ export function WorkspaceCleanupRetryButton({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t(
-              'components.workspace.cleanup.confirm.retryDescription',
-              'This permanently deletes {{name}} and its local files.',
-              { name: getWorkspaceCleanupCandidateAccessibleName(candidate, t) }
-            )}
+            {candidate.git.checkoutMissing
+              ? t(
+                  'components.workspace.cleanup.confirm.retryRegistrationDescription',
+                  'This removes {{name}} and its Git registration. Its files and branch are kept.',
+                  { name: getWorkspaceCleanupCandidateAccessibleName(candidate, t) }
+                )
+              : t(
+                  'components.workspace.cleanup.confirm.retryDescription',
+                  'This permanently deletes {{name}} and its local files.',
+                  { name: getWorkspaceCleanupCandidateAccessibleName(candidate, t) }
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -108,7 +114,16 @@ export function WorkspaceCleanupRetryButton({
                 onConfirm(candidate)
               }}
             >
-              {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
+              {candidate.git.checkoutMissing
+                ? t(
+                    'components.workspace.cleanup.confirm.removeRegistrations',
+                    'Remove registrations',
+                    {
+                      count: 1,
+                      defaultValue_one: 'Remove registration'
+                    }
+                  )
+                : t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
             </Button>
           </DialogClose>
         </DialogFooter>

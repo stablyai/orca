@@ -3,7 +3,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
+import {
+  assertWorktreeUnlockedForRemoval,
+  REGISTRATION_ONLY_REMOVAL_REFUSAL
+} from '../../../../shared/worktree/removal/removal'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -22,7 +25,10 @@ import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/remova
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
-import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import {
+  assertRegistrationOnlyTarget,
+  removeStaleLocalWorktreeRegistration
+} from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
@@ -36,7 +42,10 @@ import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import { rememberPreservedBranchCleanupTarget } from './preserved-branch-cleanup'
-import { removeDeletedCheckoutMetadataAndTransientState } from './worktree-removal-ownership'
+import {
+  removeDeletedCheckoutMetadataAndTransientState,
+  stopPtysForDestructiveWorktreeRemoval
+} from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
@@ -53,6 +62,9 @@ export async function executeWorktreeRemoval(
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   if (isFolderRepo(repo)) {
+    if (args.registrationOnly) {
+      throw new Error(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+    }
     return removeFolderWorkspace(context, args, repo, repoId, removalHostId)
   }
   assertRemovalHostMatchesRepoRow(repo, repoId, removalHostId)
@@ -77,6 +89,9 @@ export async function executeWorktreeRemoval(
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
     ])
+  }
+  if (args.registrationOnly) {
+    await assertRegistrationOnlyTarget(registeredWorktree, localWorktreeGitOptions)
   }
   if (
     await retryFailedRemovalUnlessRegistered(
@@ -124,20 +139,29 @@ export async function executeWorktreeRemoval(
 
   // Stale registrations have no checkout to archive; missing cwd must not block metadata cleanup.
   if (
-    !usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
-    ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-      (args.force === true &&
-        process.platform === 'win32' &&
-        (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
-        removedMeta &&
-        (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions))))
+    args.registrationOnly ||
+    (!usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
+      ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
+        (args.force === true &&
+          process.platform === 'win32' &&
+          (isWindowsAbsolutePathLike(canonicalWorktreePath) ||
+            !!localWorktreeGitOptions.wslDistro) &&
+          removedMeta &&
+          (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))))
   ) {
     const removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath,
       repoPath: repo.path,
       localWorktreeGitOptions,
       registeredWorktree,
-      deleteBranch
+      deleteBranch: deleteBranch && !args.registrationOnly,
+      // Ordinary deletes of a missing checkout stop its sessions; unregistering must too.
+      stopPtys: args.registrationOnly
+        ? () =>
+            stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+              allowUnverifiedStop: args.allowUnverifiedPtyStop
+            })
+        : undefined
     })
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
@@ -155,11 +179,14 @@ export async function executeWorktreeRemoval(
     )
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
-    await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
-      force: args.force,
-      deleteBranch,
-      hostId: removalHostId
-    })
+    // Companion checkouts are other folders on disk, which a registration-only removal keeps.
+    if (!args.registrationOnly) {
+      await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+        force: args.force,
+        deleteBranch,
+        hostId: removalHostId
+      })
+    }
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,

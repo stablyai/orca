@@ -50,12 +50,14 @@ export function countWorkspaceCleanupDirtyFiles(
   return status.didHitLimit ? null : new Set(status.entries.map((entry) => entry.path)).size
 }
 
-export function createEmptyWorkspaceCleanupGitEvidence(): WorkspaceCleanupGitEvidence {
+export function createEmptyWorkspaceCleanupGitEvidence(
+  checkedAt: number | null = null
+): WorkspaceCleanupGitEvidence {
   return {
     clean: null,
     upstreamAhead: null,
     upstreamBehind: null,
-    checkedAt: null,
+    checkedAt,
     atRiskLocalFiles: null,
     blockers: []
   }

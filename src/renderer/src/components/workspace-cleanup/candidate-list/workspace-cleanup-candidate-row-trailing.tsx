@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateAccessibleName } from './workspace-cleanup-host-label'
+import { getRemoveRegistrationLabel } from './workspace-cleanup-candidate-labels'
 
 type CandidateRowTrailingProps = {
   candidate: WorkspaceCleanupCandidate
@@ -85,10 +86,11 @@ export function CandidateRowTrailing({
         {selectable ? (
           <RowIconAction
             icon={Trash2}
-            tooltip={t(
-              'auto.components.workspace.cleanup.WorkspaceCleanupDialog.9cc26c019d',
-              'Remove'
-            )}
+            tooltip={
+              candidate.git.checkoutMissing
+                ? getRemoveRegistrationLabel(t)
+                : t('auto.components.workspace.cleanup.WorkspaceCleanupDialog.9cc26c019d', 'Remove')
+            }
             ariaLabel={t(
               'auto.components.workspace.cleanup.WorkspaceCleanupDialog.3828408538',
               'Remove {{value0}}',

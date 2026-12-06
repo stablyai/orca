@@ -103,6 +103,7 @@ async function requestWorktreeRemoval(
       worktreeId,
       hostId,
       force,
+      ...(options?.registrationOnly ? { registrationOnly: true } : {}),
       ...(options?.approvedNestedWorktrees
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
@@ -121,6 +122,8 @@ async function requestWorktreeRemoval(
       worktree: toRuntimeWorktreeSelector(worktreeId),
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
+      // An older host strips registrationOnly; keeping the branch still holds there.
+      ...(options?.registrationOnly ? { registrationOnly: true, deleteBranch: false } : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       // Send waiver only when true; older hosts silently strip unknown params at this version boundary.
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),

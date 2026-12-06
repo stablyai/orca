@@ -12,6 +12,7 @@ import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/work
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'
+import { getRemoveRegistrationLabel } from '../candidate-list/workspace-cleanup-candidate-labels'
 
 const COLLAPSED_ROW_COUNT = 5
 // A section only collapses when it is long enough that "Show more" hides a meaningful stretch.
@@ -21,14 +22,20 @@ export function splitWorkspaceCleanupConfirmSections(
   candidates: readonly WorkspaceCleanupCandidate[]
 ): {
   localFiles: WorkspaceCleanupCandidate[]
+  missingCheckouts: WorkspaceCleanupCandidate[]
   nothingLocal: WorkspaceCleanupCandidate[]
 } {
   const localFiles: WorkspaceCleanupCandidate[] = []
+  const missingCheckouts: WorkspaceCleanupCandidate[] = []
   const nothingLocal: WorkspaceCleanupCandidate[] = []
   for (const candidate of candidates) {
-    ;(needsWorkspaceCleanupRemovalApproval(candidate) ? localFiles : nothingLocal).push(candidate)
+    if (candidate.git.checkoutMissing) {
+      missingCheckouts.push(candidate)
+    } else {
+      ;(needsWorkspaceCleanupRemovalApproval(candidate) ? localFiles : nothingLocal).push(candidate)
+    }
   }
-  return { localFiles, nothingLocal }
+  return { localFiles, missingCheckouts, nothingLocal }
 }
 
 export function WorkspaceCleanupConfirmStep({
@@ -49,13 +56,24 @@ export function WorkspaceCleanupConfirmStep({
   const backButton = useRef<HTMLButtonElement>(null)
   const sections = useMemo(() => splitWorkspaceCleanupConfirmSections(candidates), [candidates])
   useLayoutEffect(() => backButton.current?.focus(), [])
+  // Unregistering keeps files, so a batch of only missing checkouts must not read as a delete.
+  const registrationOnly =
+    candidates.length > 0 && sections.missingCheckouts.length === candidates.length
   return (
     <>
       <WorkspaceCleanupDialogHeader
-        title={t('components.workspace.cleanup.confirm.title', 'Delete {{count}} workspaces?', {
-          count: candidates.length,
-          defaultValue_one: 'Delete {{count}} workspace?'
-        })}
+        title={
+          registrationOnly
+            ? t(
+                'components.workspace.cleanup.confirm.removeRegistrationsTitle',
+                'Remove {{count}} missing checkouts?',
+                { count: candidates.length, defaultValue_one: 'Remove {{count}} missing checkout?' }
+              )
+            : t('components.workspace.cleanup.confirm.title', 'Delete {{count}} workspaces?', {
+                count: candidates.length,
+                defaultValue_one: 'Delete {{count}} workspace?'
+              })
+        }
         onClose={onClose}
       />
       <ScrollArea className="min-h-0 flex-1">
@@ -67,6 +85,13 @@ export function WorkspaceCleanupConfirmStep({
             )}
             warning
             rows={sections.localFiles}
+            now={now}
+          />
+        ) : null}
+        {sections.missingCheckouts.length > 0 ? (
+          <ConfirmSection
+            title={getRemoveRegistrationLabel(t)}
+            rows={sections.missingCheckouts}
             now={now}
           />
         ) : null}
@@ -83,7 +108,16 @@ export function WorkspaceCleanupConfirmStep({
           {t('components.workspace.cleanup.confirm.back', 'Back')}
         </Button>
         <Button variant="destructive" disabled={candidates.length === 0} onClick={onConfirm}>
-          {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
+          {registrationOnly
+            ? t(
+                'components.workspace.cleanup.confirm.removeRegistrations',
+                'Remove registrations',
+                {
+                  count: candidates.length,
+                  defaultValue_one: 'Remove registration'
+                }
+              )
+            : t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
         </Button>
       </DialogFooter>
     </>

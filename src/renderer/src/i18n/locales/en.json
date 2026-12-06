@@ -3151,6 +3151,7 @@
           "cleanup": {
             "9d6e531da6": "Workspace no longer exists.",
             "changedSinceConfirmation": "Workspace changed after confirmation. Refresh to review it before removing.",
+            "checkoutMissingUnconfirmed": "Orca could not confirm the checkout is still missing, so nothing was removed. Refresh to review it.",
             "hostCollision": "Error: this workspace exists on multiple hosts at the same path",
             "hostUnresolved": "Orca cannot tell which host owns this workspace. Refresh projects and review it again.",
             "gitStatusUnavailable": "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list.",
@@ -24609,7 +24610,13 @@
           "back": "Back",
           "deletePermanently": "Delete permanently",
           "retryDescription": "This permanently deletes {{name}} and its local files.",
-          "showMore": "Show {{count}} more"
+          "showMore": "Show {{count}} more",
+          "removeRegistration": "Remove registration (files and branch kept)",
+          "removeRegistrationsTitle_one": "Remove {{count}} missing checkout?",
+          "removeRegistrationsTitle_other": "Remove {{count}} missing checkouts?",
+          "removeRegistrations_one": "Remove registration",
+          "removeRegistrations_other": "Remove registrations",
+          "retryRegistrationDescription": "This removes {{name}} and its Git registration. Its files and branch are kept."
         },
         "review": {
           "title": "Review workspaces",
@@ -24628,7 +24635,8 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "checkoutMissing": "Checkout missing"
         },
         "group": {
           "empty": "No workspaces here.",
@@ -25238,7 +25246,8 @@
           "botWorkActive": "Bot work still active",
           "botWorkspaceShared": "Still needed by a bot",
           "botStorageUnverified": "Couldn't verify bot state",
-          "openPr": "Pull request still open"
+          "openPr": "Pull request still open",
+          "checkoutMissing": "Checkout missing"
         },
         "trigger": {
           "startup": "On startup",

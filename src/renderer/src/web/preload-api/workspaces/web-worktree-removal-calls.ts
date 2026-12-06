@@ -24,7 +24,8 @@ export function createWebWorktreeRemovalCalls(): Pick<
       force,
       approvedNestedWorktrees,
       allowUnverifiedPtyStop,
-      skipArchive
+      skipArchive,
+      registrationOnly
     }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
@@ -33,6 +34,8 @@ export function createWebWorktreeRemovalCalls(): Pick<
           worktree: toRuntimeWorktreeSelector(worktreeId),
           ...(hostId ? { hostId } : {}),
           force,
+          // An older host strips registrationOnly; keeping the branch still holds there.
+          ...(registrationOnly ? { registrationOnly: true, deleteBranch: false } : {}),
           ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),
           // Forward Force Delete waiver or paired clients stay wedged (#11960).
           allowUnverifiedPtyStop,

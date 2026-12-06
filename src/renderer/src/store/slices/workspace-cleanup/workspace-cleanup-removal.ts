@@ -134,6 +134,7 @@ export async function removeWorkspaceCleanupCandidates(
       // preserved-branch warnings would stack one toast per removed row.
       {
         suppressPreservedBranchToast: true,
+        ...(candidate.git.checkoutMissing ? { registrationOnly: true } : {}),
         assertBeforeDispatch: () =>
           assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),

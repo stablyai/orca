@@ -5,6 +5,7 @@ import type { WorkspaceCleanupGroup } from '../../../../../shared/workspace-clea
 import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
+  getCheckoutMissingLabel,
   getUncommittedChangesLabel,
   getUnpushedCommitsLabel
 } from './workspace-cleanup-candidate-labels'
@@ -78,6 +79,9 @@ export function getWorkspaceCleanupRowNotice(
 ): WorkspaceCleanupRowNotice | null {
   if (group === 'cannot-delete') {
     return { tone: 'plain', text: getCannotDeleteText(candidate, t) }
+  }
+  if (candidate.git.checkoutMissing) {
+    return { tone: 'plain', text: getCheckoutMissingLabel(t) }
   }
   const parts = getLocalFileParts(candidate, t)
   return parts.length > 0 ? { tone: 'warning', text: parts.join(' · ') } : null

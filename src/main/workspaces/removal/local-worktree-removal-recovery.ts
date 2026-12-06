@@ -2,7 +2,8 @@ import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
-  CheckoutIdentityRefusal
+  CheckoutIdentityRefusal,
+  REGISTRATION_ONLY_REMOVAL_REFUSAL
 } from '../../../shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
@@ -19,6 +20,8 @@ import {
   removeMissingWorktreeRegistration
 } from '../../git/worktrees/removal/worktree-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
+import { isAlreadyRemovedWorktreePath } from '../../ipc/worktrees/removal/worktree-removal-filesystem'
 import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import {
@@ -59,7 +62,10 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'onTrashed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
->
+> & {
+  /** Runs once the folder is proven missing, before Git forgets the checkout. */
+  stopPtys?: () => Promise<void>
+}
 
 function preservedBranchResult(
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
@@ -109,6 +115,39 @@ export function staleExistingWorktreeGuidance(worktreePath: string): string {
   return `Worktree at ${worktreePath} still exists on disk without a valid .git link. Run 'git worktree repair', or 'git worktree prune' if the folder is no longer a worktree.`
 }
 
+/**
+ * Unregistering deletes Git's admin dir, which may hold a detached checkout's only HEAD. Native
+ * Windows Git lists a WSL-authored checkout's POSIX path as prunable because it cannot see it.
+ */
+export function canUnregisterMissingCheckout(
+  worktree: Pick<GitWorktreeInfo, 'path' | 'branch' | 'isMainWorktree'>,
+  localWorktreeGitOptions: GitWorktreeExecOptions
+): boolean {
+  const nativeWindowsGit = process.platform === 'win32' && !localWorktreeGitOptions.wslDistro
+  return (
+    !worktree.isMainWorktree &&
+    Boolean(worktree.branch) &&
+    !(nativeWindowsGit && isForeignLink(worktree.path, false))
+  )
+}
+
+export async function assertRegistrationOnlyTarget(
+  registeredWorktree: GitWorktreeInfo | null,
+  localWorktreeGitOptions: GitWorktreeExecOptions
+): Promise<void> {
+  if (
+    !registeredWorktree ||
+    !canUnregisterMissingCheckout(registeredWorktree, localWorktreeGitOptions)
+  ) {
+    throw new Error(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+  }
+  if (!(await isAlreadyRemovedWorktreePath(registeredWorktree.path, localWorktreeGitOptions))) {
+    throw new Error(
+      `Orca could not confirm the checkout at ${registeredWorktree.path} is still missing, so it removed nothing. Refresh to review it before removing.`
+    )
+  }
+}
+
 export async function removeStaleLocalWorktreeRegistration(
   args: StaleLocalWorktreeRegistrationArgs
 ): Promise<RemoveWorktreeResult> {
@@ -121,6 +160,7 @@ export async function removeStaleLocalWorktreeRegistration(
   if (!(await isWorktreePathMissing(args.canonicalWorktreePath, access.statPath))) {
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
+  await args.stopPtys?.()
 
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown

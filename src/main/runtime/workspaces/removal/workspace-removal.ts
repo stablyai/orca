@@ -132,8 +132,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
-          archive: { runHooks, allowFailedArchiveHook }
+          options
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
@@ -156,6 +155,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        if (options.registrationOnly) {
+          await mods.assertRegistrationOnlyTarget(registeredWorktree, localWorktreeGitOptions)
+        }
         if (
           await this.retryFailedRemoval(
             route,
@@ -201,20 +203,27 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         const canonicalWorktreePath = registeredWorktree.path
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
+        const stopPtys = (): Promise<void> =>
+          this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
+            allowUnverifiedStop: allowUnverifiedPtyStop
+          })
         if (
-          await mods.isStaleLocalWorktreeRegistration(
+          options.registrationOnly ||
+          (await mods.isStaleLocalWorktreeRegistration(
             registeredWorktree,
             force,
             removedMeta,
             localWorktreeGitOptions
-          )
+          ))
         ) {
           const removalResult = await mods.removeStaleLocalWorktreeRegistration({
             canonicalWorktreePath,
             repoPath: repo!.path,
             localWorktreeGitOptions,
             registeredWorktree,
-            deleteBranch
+            deleteBranch: deleteBranch && !options.registrationOnly,
+            // Ordinary deletes of a missing checkout stop its sessions; unregistering must too.
+            stopPtys: options.registrationOnly ? stopPtys : undefined
           })
           await mods.cleanupUnusedWorktreePushTargetRemote(
             repo!.path,
@@ -251,10 +260,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           isArchive: Boolean(options.archive),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-          stopPtys: () =>
-            this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
-              allowUnverifiedStop: allowUnverifiedPtyStop
-            }),
+          stopPtys,
           beforeCheckoutDelete: mods.archiveMarkStep(
             options,
             store,

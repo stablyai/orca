@@ -4,6 +4,8 @@ import type { ConfirmedUnsavedDiscards } from './removed-workspace-unsaved-files
 import type { NestedWorktreeRemovalApproval } from '../../../../../../shared/worktree/removal/nested-removal'
 
 export type RemoveWorktreeOptions = {
+  /** Unregister a checkout whose folder is gone, keeping its files and branch. */
+  registrationOnly?: boolean
   /** Renderer-only admission check after hook trust, immediately before destructive dispatch. */
   assertBeforeDispatch?: () => void
   approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]

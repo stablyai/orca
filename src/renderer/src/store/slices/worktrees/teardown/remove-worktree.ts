@@ -89,16 +89,17 @@ export function createRemoveWorktree(
     }))
 
     try {
-      // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
-      const skipArchive = policy.forgetLocalOnly
-        ? true
-        : (await ensureHooksConfirmed(
-            get,
-            getRepoIdFromWorktreeId(worktreeId),
-            'archive',
-            hostId,
-            removalRoute?.runtimeEnvironmentId
-          )) === 'skip'
+      // forget-local and registration-only removals run no archive hook; read current trust so concurrent same-repo deletes share one approval.
+      const skipArchive =
+        policy.forgetLocalOnly || policy.options?.registrationOnly
+          ? true
+          : (await ensureHooksConfirmed(
+              get,
+              getRepoIdFromWorktreeId(worktreeId),
+              'archive',
+              hostId,
+              removalRoute?.runtimeEnvironmentId
+            )) === 'skip'
 
       const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
         get,
