@@ -14,6 +14,17 @@ export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
 /** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
+/** Longest client attach ID honored; a longer or non-string one is ignored, as an older daemon would. */
+const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
+
+/** The client's attach ID when usable; anything else attaches untagged, exactly as before. */
+export function relayAttachmentTag(value: unknown): { attachmentId?: string } {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= RELAY_ATTACHMENT_ID_MAX_CHARS
+    ? { attachmentId: value }
+    : {}
+}
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
 function pieceEnd(line: string, offset: number): number {
@@ -31,6 +42,8 @@ export type ProviderRelayStream = {
     readonly writableNeedDrain?: boolean
   }
   framing?: DaemonStreamFraming
+  /** The client's ID for this attach, stamped on every line piece it is sent (STA-19116). */
+  attachmentId?: string
 }
 
 export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
@@ -225,7 +238,11 @@ export class ProviderRelayAttachment {
     if (this.released || socket.destroyed) {
       return
     }
-    const payload = more ? { seq, more: true as const } : { seq }
+    const payload = {
+      seq,
+      ...(more ? { more: true as const } : {}),
+      ...(this.stream.attachmentId === undefined ? {} : { attachmentId: this.stream.attachmentId })
+    }
     const frame =
       framing === BINARY_STREAM_FRAMING
         ? encodeBinaryRelayLineFrame(this.relayId, event, payload, piece)

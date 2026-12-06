@@ -9,6 +9,7 @@ import {
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayHost } from './provider-relay-host'
+import { relayAttachmentTag } from './provider-relay-attachment'
 import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
@@ -65,7 +66,11 @@ export function answerProviderRelayRequest(
       }
       return relays.attach(
         clientId,
-        { socket: client.streamSocket, framing: client.streamFraming },
+        {
+          socket: client.streamSocket,
+          framing: client.streamFraming,
+          ...relayAttachmentTag(payload.attachmentId)
+        },
         relayId,
         payload.fromSeq,
         payload.policy,

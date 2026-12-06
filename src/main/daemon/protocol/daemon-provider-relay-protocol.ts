@@ -330,6 +330,12 @@ export type ProviderRelayAttachResult = {
   savedThrough?: number
   /** The keep spec's `note`, from the app that spawned this agent. */
   launchNote?: string
+  /**
+   * The request's `attachmentId`, echoed when this daemon stamps it on every line piece of this
+   * attach (`payload.attachmentId`), so a client can drop a superseded attach's stray pieces.
+   * Absent from older daemons, whose pieces carry no ID.
+   */
+  attachmentId?: string
 }
 
 export type ProviderRelayInfo = {
