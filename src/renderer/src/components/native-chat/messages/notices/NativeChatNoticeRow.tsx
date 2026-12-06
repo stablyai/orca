@@ -50,7 +50,8 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { readerUsageLimitResetWords, signInChangeKind } from './agent-session-reader-reset-words'
+import { readerUsageLimitResetWords } from './agent-session-reader-reset-words'
+import { nativeChatNoticeFactSurface } from './native-chat-notice-fact-surface'
 import {
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish
@@ -259,28 +260,7 @@ export function NativeChatNoticeRow({
   // Reword only text fully described by its fact; other host text may carry command advice.
   const factWordsName =
     failure?.kind === 'sessionRestoredWithHistory' ? (hostAgentName ?? agentName) : agentName
-  const factSurface =
-    failure &&
-    [
-      'notSignedIn',
-      'savedConversationMissing',
-      'claudeBackgroundSessionOwned',
-      'pluginInputRequired',
-      'modelUnavailable',
-      'providerUnavailable',
-      'providerSafetyStopped',
-      'providerResponseFailed',
-      'sessionRestoredWithHistory'
-    ].includes(failure.kind)
-      ? (['row', 'rejection'] as const).find(
-          (surface) =>
-            block.text ===
-            agentSessionFailureSentence(failure, surface, { agentName: factWordsName })
-        )
-      : // Its fact says it all, so its words never depend on matching clock-dependent host text.
-        failure && signInChangeKind(failure.kind)
-        ? 'row'
-        : undefined
+  const factSurface = nativeChatNoticeFactSurface(block.text, failure, factWordsName)
   // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
   const wslMissingSurface =
     failure?.kind === 'cliMissing' && wslDistro
