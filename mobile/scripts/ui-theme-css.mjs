@@ -38,10 +38,14 @@ export function buildUiThemeCss(platform) {
   const weights = Object.entries(fontWeights).map(
     ([name, value]) => `--font-weight-${name}: ${value[platform]};`
   )
-  const text = Object.entries(textStyles).flatMap(([name, style]) => [
-    `--text-${name}: ${style.fontSize}px;`,
-    `--text-${name}--line-height: ${style.lineHeight}px;`
-  ])
+  // Literal sizes, not theme variables: react-native-css reads a line height that comes through
+  // var() as a unitless multiple of the font size.
+  const textUtilities = Object.entries(textStyles)
+    .map(
+      ([name, style]) =>
+        `@utility text-${name} {\n  font-size: ${style.fontSize}px;\n  line-height: ${style.lineHeight}px;\n}`
+    )
+    .join('\n')
   const radius = Object.entries(radii).map(([name, value]) => `--radius-${name}: ${value}px;`)
   const mono = platform === 'web' ? CSS_CODE_FONT_STACK : 'Menlo'
 
@@ -53,7 +57,6 @@ export function buildUiThemeCss(platform) {
         '--color-*: initial;',
         ...colorVars(lightColors),
         '--text-*: initial;',
-        ...text,
         '--font-weight-*: initial;',
         ...weights,
         '--radius-*: initial;',
@@ -94,6 +97,7 @@ export function buildUiThemeCss(platform) {
     lightRoot,
     darkRoot,
     utilities,
+    textUtilities,
     ''
   ].join('\n\n')
 }
