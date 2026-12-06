@@ -334,14 +334,19 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         groups={[
           [
             {
-              label: t('pullRequest.screens.unresolved', 'Unresolved'),
-              status: String(unresolved.length),
+              // Paper's Menu has no count slot, so the count rides in the label.
+              label: t('pullRequest.screens.filterWithCount', '{{label}} ({{count}})', {
+                label: t('pullRequest.screens.unresolved', 'Unresolved'),
+                count: unresolved.length
+              }),
               checked: filter === 'unresolved',
               onPress: () => pickFilter('unresolved')
             },
             {
-              label: t('pullRequest.screens.all', 'All'),
-              status: String(groups.length),
+              label: t('pullRequest.screens.filterWithCount', '{{label}} ({{count}})', {
+                label: t('pullRequest.screens.all', 'All'),
+                count: groups.length
+              }),
               checked: filter === 'all',
               onPress: () => pickFilter('all')
             }
