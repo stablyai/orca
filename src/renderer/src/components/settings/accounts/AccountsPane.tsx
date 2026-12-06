@@ -257,7 +257,7 @@ export function AccountsPane({
       fetchSettings,
       recordFeatureInteraction
     })
-  const model: AccountsPaneSectionModel = {
+  const baseModel: AccountsPaneSectionModel = {
     settings,
     accountOrder: accountOrder && {
       ...accountOrder,
@@ -321,13 +321,13 @@ export function AccountsPane({
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
-  const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(model, {
+  const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(baseModel, {
     isCurrentAccountOwner,
     wslHostDistro,
     codexSectionShown,
     roster
   })
-  model.usageActions = usageActions
+  const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)

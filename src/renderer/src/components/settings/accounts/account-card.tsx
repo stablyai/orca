@@ -144,7 +144,9 @@ export function AccountCard({
             usage && actions && '@max-[420px]:justify-between'
           )}
         >
-          {usage ? <div className="flex shrink-0 items-center gap-1.5">{usage}</div> : null}
+          {usage ? (
+            <div className="flex shrink-0 items-center gap-1.5 empty:hidden">{usage}</div>
+          ) : null}
           {actions ? (
             <div className="flex shrink-0 items-center justify-end gap-0.5">{actions}</div>
           ) : null}

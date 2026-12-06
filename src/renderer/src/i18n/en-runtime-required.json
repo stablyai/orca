@@ -28,6 +28,10 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again."
       }
+    },
+    "usage": {
+      "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
+      "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
     }
   },
   "activityInbox": {
