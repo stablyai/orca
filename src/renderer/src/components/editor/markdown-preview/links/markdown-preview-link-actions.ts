@@ -14,10 +14,8 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
-import {
-  fileUrlToAbsolutePath,
-  resolveMarkdownPreviewHref
-} from '../../markdown/link-routing/markdown-preview-links'
+import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import { showRefusedMarkdownFileLinkToast } from '../../markdown/link-routing/markdown-refused-file-link-toast'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
@@ -141,16 +139,14 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  const classifiedFileTarget =
-    classified?.kind === 'markdown' || classified?.kind === 'file' ? classified : null
-  const absolutePath = classifiedFileTarget?.absolutePath ?? fileUrlToAbsolutePath(target)
-  if (!absolutePath) {
+  // Why: the resolver refuses file links it cannot name (e.g. a bare `:30`); never retry the raw URL.
+  if (classified?.kind !== 'markdown' && classified?.kind !== 'file') {
+    showRefusedMarkdownFileLinkToast(href, filePath)
     return
   }
+  const { absolutePath } = classified
   const lineTarget =
-    classifiedFileTarget?.line !== undefined
-      ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : null
+    classified.line !== undefined ? { line: classified.line, column: classified.column } : null
   const anchor = target.hash ? target.hash.slice(1) : null
 
   // Why: same-file anchors need no ownership resolution.

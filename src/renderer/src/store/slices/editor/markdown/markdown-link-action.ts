@@ -12,6 +12,7 @@ import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routi
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { showRefusedMarkdownFileLinkToast } from '@/components/editor/markdown/link-routing/markdown-refused-file-link-toast'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
@@ -74,7 +75,14 @@ export function createMarkdownLinkAction(
         connectionId: sourceConnectionId
       }
       const target = resolveMarkdownLinkTarget(rawHref, ctx.sourceFilePath, ctx.worktreeRoot)
-      if (!target || target.kind === 'anchor') {
+      if (!target) {
+        // Why: a link the resolver refused names no file; explain it only when the href exists.
+        if (rawHref) {
+          showRefusedMarkdownFileLinkToast(rawHref, ctx.sourceFilePath)
+        }
+        return
+      }
+      if (target.kind === 'anchor') {
         return
       }
       if (target.kind === 'external') {

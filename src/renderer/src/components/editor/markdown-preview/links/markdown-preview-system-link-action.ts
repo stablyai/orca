@@ -14,8 +14,8 @@ import {
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { showRefusedMarkdownFileLinkToast } from '../../markdown/link-routing/markdown-refused-file-link-toast'
 import {
-  fileUrlToAbsolutePath,
   getMarkdownPreviewLinkTarget,
   isMarkdownPreviewSystemBrowserModifier
 } from '../../markdown/link-routing/markdown-preview-links'
@@ -63,11 +63,16 @@ export function handleMarkdownPreviewSystemLinkClick({
   }
   const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
+  // Why: the guard must precede the ssh/runtime branch, or a refused `:30` still reaches the
+  // remote host as the raw URL. The resolver refuses file links it cannot name.
+  if (!classified) {
+    showRefusedMarkdownFileLinkToast(href, filePath)
+    return true
+  }
   if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+    // Why: no raw-URL fallback; an unnamed link was already refused above.
     const absolutePath =
-      classified?.kind === 'markdown' || classified?.kind === 'file'
-        ? classified.absolutePath
-        : fileUrlToAbsolutePath(parsed)
+      classified.kind === 'markdown' || classified.kind === 'file' ? classified.absolutePath : null
     if (!absolutePath) {
       return true
     }
@@ -93,8 +98,8 @@ export function handleMarkdownPreviewSystemLinkClick({
     return true
   }
   if (
-    classified?.kind === 'markdown' ||
-    (classified?.kind === 'file' && classified.line !== undefined)
+    classified.kind === 'markdown' ||
+    (classified.kind === 'file' && classified.line !== undefined)
   ) {
     const cleanUri = absolutePathToFileUri(classified.absolutePath)
     // A click is a user act: it may start the link's stopped WSL distro.
