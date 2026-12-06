@@ -101,6 +101,18 @@ export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
   return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
 }
 
+/** Something linked will move the item on: a worker that may still be working, or a wait still on. */
+export function botItemHasWake(item: Pick<BotItem, 'links'>): boolean {
+  return item.links.some(
+    (link) =>
+      (link.kind === 'dispatch' && isLiveBotItemWorker(link.state)) ||
+      (link.kind === 'automation' && link.active)
+  )
+}
+
+/** A Waiting item nothing linked will wake counts as idle once untouched this long. */
+export const BOT_ITEM_WAITING_IDLE_MS = 24 * 60 * 60_000
+
 export type BotItemPullRequest =
   | {
       shown: true

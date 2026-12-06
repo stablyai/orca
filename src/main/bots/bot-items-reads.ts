@@ -35,6 +35,8 @@ export type BotItemListQuery = {
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
+  /** False: no per-status counts, for a caller that only wants the items. */
+  counts?: false
 }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
@@ -157,9 +159,11 @@ export class BotItemsReads extends BotItemsTables {
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
-    for (const row of this.db
-      .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
-      .all(...scopeArgs)) {
+    for (const row of query.counts === false
+      ? []
+      : this.db
+          .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
+          .all(...scopeArgs)) {
       counts[statusOf(row.status)] = Number(row.count ?? 0)
     }
     // Named items are looked up by uid (CROSS JOIN keeps that order), not found in the bot's scan.

@@ -1,6 +1,6 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import type { BotItem } from '../../shared/bots/bot-items'
+import { BOT_ITEM_WAITING_IDLE_MS, type BotItem } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
@@ -23,6 +23,8 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     cursor?: { at: number; number: number }
   ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
   views: (items: readonly R[]) => Promise<Shown[]>
+  /** The numbers of these items an active PR watch will wake the bot for. */
+  prWatched?: (items: readonly R[]) => Promise<readonly number[]>
   workers: () => Promise<BotWorkerSummary[]>
 }
 
@@ -62,7 +64,16 @@ export function createBotActiveWorkReader() {
         reads.items('waiting', WORKING_READ),
         reads.workers()
       ])
-      const items = await reads.views([...needsYou, ...working.items, ...waiting.items])
+      // Only a Waiting item untouched a day can be idle, so only those need the PR-watch read.
+      const dayOld = waiting.items.filter(
+        ({ lastActivityAt }) => lastActivityAt <= startedAt - BOT_ITEM_WAITING_IDLE_MS
+      )
+      const [items, watched] = await Promise.all([
+        reads.views([...needsYou, ...working.items, ...waiting.items]),
+        // Null when it failed: then no Waiting item is idle, and none is known, so what the note
+        // said of them stays said.
+        dayOld.length > 0 ? (reads.prWatched?.(dayOld).catch(() => null) ?? []) : []
+      ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
@@ -70,7 +81,10 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        workingItemNumbers: new Set(working.items.map(({ number }) => number))
+        prWatched: new Set(watched ?? waiting.items.map(({ number }) => number)),
+        lookItemNumbers: new Set(
+          [...working.items, ...(watched ? waiting.items : [])].map(({ number }) => number)
+        )
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }
@@ -118,6 +132,12 @@ export function readBotActiveWork(
         .store()
         .list({ botId, statuses: [status], ...people, limit, ...(cursor ? { cursor } : {}) }),
     views: (items) => runtime.botItems.views(items),
+    prWatched: async (items) => {
+      const watched = new Set(
+        await runtime.botItems.store().prWatchedItemUids(items.map(({ uid }) => uid))
+      )
+      return items.flatMap(({ uid, number }) => (watched.has(uid) ? [number] : []))
+    },
     workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : [])
   })
 }

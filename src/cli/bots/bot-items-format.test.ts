@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { formatBotItemShow, formatBotItemWrite } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -81,4 +81,11 @@ describe('formatBotItemShow', () => {
       '  2 earlier links; --json lists them all'
     )
   })
+})
+
+it("prints the host's warning on its own line after the write", () => {
+  const warning = 'Warning: no wait or worker is linked to this item.'
+  expect(formatBotItemWrite({ item: { ...item, status: 'waiting' }, eventId: 'e4', warning })).toBe(
+    `item 7 · Waiting · Header polish · Home Chat\n${warning}`
+  )
 })

@@ -8,6 +8,7 @@ type BotItemsDispatchLinkBehavior = 'neutral' | 'write' | 'add' | 'link' | 'link
 
 const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Reads
+  prWatchedItemUids: 'neutral',
   get: 'neutral',
   getStatus: 'neutral',
   byNumber: 'neutral',

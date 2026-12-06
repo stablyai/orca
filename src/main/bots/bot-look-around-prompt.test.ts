@@ -18,6 +18,13 @@ it('keeps item and chat titles on one quoted line inside the facts fence', () =>
   )
 })
 
+it('says a Waiting idle item waits with nothing linked to wake it', () => {
+  const facts = lookAroundIdleItemFacts([makeTestBotItem(9, { status: 'waiting' })])
+  expect(facts).toContain(
+    'Item 9 "Item 9" has been Waiting over a day with nothing linked to wake it. Owning chat: "Home Chat".'
+  )
+})
+
 describe('the look prompt on Windows', () => {
   const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
