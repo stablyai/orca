@@ -143,13 +143,14 @@ it('a person switching the host login dismisses the quota stops up to that switc
   expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
-it('removing a paused host Antigravity account prunes its paused ID while keeping other paused accounts', async () => {
+it('reconciles paused Antigravity IDs against live host accounts on remove and list', async () => {
   const host = await accounts()
   agy.set('host', host.service)
+  const orphans = Array.from({ length: 100 }, (_, i) => `orphan-${i}`)
   let settings: { pausedAccounts?: { antigravity?: string[]; claude?: string[] } } = {
-    pausedAccounts: { antigravity: [host.b, 'other'], claude: ['c1'] }
+    pausedAccounts: { antigravity: [host.a, host.b, ...orphans], claude: ['c1'] }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove only reads and updates pausedAccounts on the runtime store.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove/list only read and update pausedAccounts on the runtime store.
   const runtime = {
     requireStore: () => ({
       getSettings: () => settings,
@@ -162,11 +163,16 @@ it('removing a paused host Antigravity account prunes its paused ID while keepin
     }),
     onAntigravityAccountSwitched: async () => ({})
   } as unknown as RpcContext['runtime']
-  if ('stream' in remove) {
-    throw new Error('remove streams')
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list || 'stream' in remove) {
+    throw new Error('list/remove streams')
   }
+  await list.handler({ target: { runtime: 'host' } }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a, host.b], claude: ['c1'] })
   await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
-  expect(settings.pausedAccounts).toEqual({ antigravity: ['other'], claude: ['c1'] })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
 })
 
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
