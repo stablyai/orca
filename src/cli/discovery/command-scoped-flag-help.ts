@@ -12,6 +12,10 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
+// bot item list's --here is the calling chat, so this one is scoped to its two commands.
+const THIS_COMPUTER_WINDOW_HELP =
+  '--here                 With --environment, ask only the Orca window on this computer'
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
@@ -25,6 +29,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item comment': { text: "--text <text>          The comment's text" },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'worktree activate': { here: THIS_COMPUTER_WINDOW_HELP },
+  'terminal switch': { here: THIS_COMPUTER_WINDOW_HELP },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

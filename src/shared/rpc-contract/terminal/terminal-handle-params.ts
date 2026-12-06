@@ -76,7 +76,7 @@ export const TerminalViewClaudeAgent = lazyZodSchema(() =>
 export const TerminalReveal = lazyZodSchema(() =>
   z.object({
     worktreeId: requiredString('Missing worktree id').pipe(z.string().max(1024)),
-    tabId: requiredString('Missing tab id').pipe(z.string().max(128)),
+    tabId: requiredString('Missing tab id').pipe(z.string().max(128)).optional(),
     leafId: requiredString('Missing leaf id').pipe(z.string().max(128)).optional(),
     executionHostId: OptionalExecutionHostId
   })
