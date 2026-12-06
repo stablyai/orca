@@ -1,8 +1,10 @@
 import React, { useEffect, useId } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
+import { ChevronDown, Plus, Server } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHome, openBotHomeTab, updateBot } from '@/lib/bot-catalog'
+import { openBotHome, openBotHomeTab, startBotSession, updateBot } from '@/lib/bot-catalog'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -45,6 +47,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
+import { startAndOpenBotChat } from './bot-session-open'
 
 type BotRowFold = {
   folded: boolean
@@ -131,6 +134,36 @@ export function BotRow({
           }
         }}
         age={age}
+        nameAction={
+          offline || shared ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-inset"
+                  size="icon-xs"
+                  aria-label={t(
+                    'components.native-chat.slashCommandDescriptions.newChat',
+                    'Start a new chat'
+                  )}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    startAndOpenBotChat(
+                      bot,
+                      () => startBotSession(bot, { agent: bot.agent }),
+                      (error) => toast.error(botErrorMessage(error))
+                    )
+                  }}
+                >
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {t('components.native-chat.slashCommandDescriptions.newChat', 'Start a new chat')}
+              </TooltipContent>
+            </Tooltip>
+          )
+        }
         line={
           // Time by the name, Up next count under it; both end where the fold strip starts.
           line || description || fold || upNextNew > 0 || hostPill || offline ? (
