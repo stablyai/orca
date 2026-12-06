@@ -149,8 +149,8 @@ async function restoreReplacementSelection(
   const { spec } = launch
   const recorded = spec.conversationBackend?.recordedSelection?.(launch.resume?.cursor) ?? {}
   // Any takeover at this start whose resolved reason is sign-in class: a sign-in change's own, or one
-  // that is no drop-unlisted reason itself (an MCP migration, restore-failed, restore-failed-catch-up)
-  // over a chain whose newest drop-unlisted reason is a sign-in change's (acpResolveReplacementReason).
+  // that doesn't set the reason (the MCP migration, restore-failed, restore-failed-catch-up) over a
+  // chain whose newest drop-unlisted reason is a sign-in change's (acpResolveReplacementReason).
   const replacing =
     started.kind === 'new' &&
     takeover !== null &&

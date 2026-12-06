@@ -128,20 +128,27 @@ it('ends the cut at once when its automatic continue is paused, and stays ended 
   expect(rig!.dispatch).toHaveBeenCalledTimes(1)
 })
 
-it('keeps a paused person’s Continue as a card, with at most one automatic try after it', async () => {
+it('keeps a paused person’s Continue as a card, with one automatic try after it', async () => {
   const chat = await dueChat()
   await chat.clickContinue()
   await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(1))
   // The person's card is a returned card, so the cut reads again: the sweep tries once, is paused,
-  // and that host continue (no card) ends the cut.
+  // and that host continue (no card) ends the cut. The sweep runs only once the card is kept, so
+  // it isn't left to the next scheduled pass.
+  await eventually(async () => {
+    const { journal } = await rig!.host.conversation(SESSION)
+    expect(await journal.queuedMessages.list()).toEqual([
+      expect.objectContaining({ state: 'returned' })
+    ])
+    expect(await (await chat.reads()).pendingSubmissions()).toEqual([])
+  })
   await rig!.host.usageLimitContinue.tick()
-  // Counted once the cut has ended, so the sweep's one try (it may start late) is in it.
+  await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(2))
   await ended(chat.reads)
-  const tries = rig!.dispatch.mock.calls.length
-  expect(tries).toBeLessThanOrEqual(2)
+  expect(rig!.dispatch).toHaveBeenCalledTimes(2)
   await allPaused(chat.reads)
   await rig!.crashRestartHostFromDisk()
   await ended(chat.reads)
   await rig!.host.usageLimitContinue.tick()
-  expect(rig!.dispatch).toHaveBeenCalledTimes(tries)
+  expect(rig!.dispatch).toHaveBeenCalledTimes(2)
 })

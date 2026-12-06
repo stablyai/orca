@@ -22,6 +22,7 @@ import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../../turns/acp-message-execution-options'
+import * as replacement from '../../options/acp-replacement-selection'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import { acpPoisonedSessionItemId } from './acp-session-reopen-failure'
 import {
@@ -589,13 +590,9 @@ describe('an Antigravity chat open', () => {
       model: 'gemini-4-carbon'
     })
     // The owed model is written back to the new session before the first prompt.
-    expect(opened.frames.map(({ method }) => method)).toEqual([
-      'initialize',
-      'session/resume',
-      'session/new',
-      'session/set_model',
-      'session/prompt'
-    ])
+    expect(opened.frames.map(({ method }) => method).join()).toBe(
+      'initialize,session/resume,session/new,session/set_model,session/prompt'
+    )
     expect(opened.options.replacementNotice).toBe(true)
   })
 
@@ -606,7 +603,23 @@ describe('an Antigravity chat open', () => {
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
     })
     expect(opened.link?.replaces).toMatchObject({ reason: 'mcp-servers-changed' })
-    await expect(sendSaved(opened.options)).resolves.toBeDefined()
+    await sendSaved(opened.options)
+    // The listed model is what this send asks for and what runs, read back before admission.
+    expect(opened.options.replacementSend?.written).toEqual({ model: 'gemini-4-carbon' })
+    expect(opened.options.read().current.model).toBe('gemini-4-carbon')
+    const lane = { apply: () => {}, translator: {} }
+    const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options: opened.options, lane }
+    expect(replacement.confirmReplacementSelection(session)).toBe(true)
+    // Its dispatch accepted, nothing is owed any more.
+    await replacement.settleReplacementDispatch(
+      session,
+      true,
+      Promise.resolve({ state: 'accepted' })
+    )
+    expect([opened.options.intendedModel, opened.options.replacementIntent]).toEqual([
+      null,
+      undefined
+    ])
   })
 
   it.each([
