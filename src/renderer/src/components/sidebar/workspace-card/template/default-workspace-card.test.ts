@@ -122,4 +122,43 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  it('replaces TitleStatus with WindowMarkerBadge in the trailing slot on popped-out workspace rows', () => {
+    for (const style of ['classic', 'compact', 'new', 'v2']) {
+      const baseFacts = {
+        ws: { kind: 'git', title: 'feat-popout', name: 'feat-popout', branch: 'feat-popout' },
+        repo: { id: 'r', name: 'orca', ssh: false },
+        options: { style, show: allShown, detailsRow: true },
+        links: { count: 0 },
+        ports: { count: 0 },
+        host: { kind: 'local' }
+      }
+
+      const poppedDrawn = flatten(
+        compiled.render({ ...baseFacts, place: { windowMarkerLabel: 'Window 2' } }, null).content
+      )
+      const badge = poppedDrawn.find(({ node }) => node.el === 'WindowMarkerBadge')
+      expect(badge, `${style} popped`).toBeDefined()
+      expect(
+        badge?.ancestors.some((ancestor) => ancestor.el === 'Row' && ancestor.props.push === true),
+        `${style} badge in trailing slot`
+      ).toBe(true)
+      expect(
+        poppedDrawn.some(({ node }) => node.el === 'TitleStatus'),
+        `${style} replaces TitleStatus`
+      ).toBe(false)
+
+      const ownedDrawn = flatten(
+        compiled.render({ ...baseFacts, place: { windowMarkerLabel: null } }, null).content
+      )
+      expect(
+        ownedDrawn.some(({ node }) => node.el === 'WindowMarkerBadge'),
+        `${style} owned has no badge`
+      ).toBe(false)
+      expect(
+        ownedDrawn.some(({ node }) => node.el === 'TitleStatus'),
+        `${style} owned TitleStatus`
+      ).toBe(style === 'new' || style === 'v2')
+    }
+  })
 })

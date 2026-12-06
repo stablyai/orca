@@ -140,7 +140,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
         !card.isRuntimeDisconnected
           ? card.runtimeHostLabel
           : null,
-      windowMarkerLabel: card.windowMarkerLabel ?? null
+      windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },
     options: {
       style: card.newCardStyleV2

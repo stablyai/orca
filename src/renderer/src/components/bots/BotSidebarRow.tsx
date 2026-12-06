@@ -30,7 +30,7 @@ export type BotSidebarRowProps = {
   name: string
   /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
-  /** A window ownership pill rendered right after the name on popped-out bot marker rows. */
+  /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
   windowBadge?: React.ReactNode
   /** Set when this row is a marker for a bot owned by another window. */
   windowMarkerKey?: string | null
@@ -84,16 +84,22 @@ export function BotSidebarRowPicture({
   picture,
   pictureClassName,
   pictureStyle,
-  mark
+  mark,
+  windowMarker = false
 }: {
   picture: React.ReactNode
   pictureClassName?: string
   pictureStyle?: React.CSSProperties
   mark: React.ReactNode
+  windowMarker?: boolean
 }): React.JSX.Element {
   return (
     <span className="relative mr-2 shrink-0">
-      <span className={cn('flex', pictureClassName)} style={pictureStyle}>
+      <span
+        data-window-marker-avatar={windowMarker ? '' : undefined}
+        className={cn('flex', pictureClassName)}
+        style={pictureStyle}
+      >
         {picture}
       </span>
       {mark}
@@ -168,15 +174,13 @@ export function BotSidebarRow({
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row',
             isWindowMarker
-              ? !isMultiSelected
-                ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-                : 'text-worktree-sidebar-foreground/80'
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
             isActive &&
               isMultiSelected &&
               selection?.isBatchSelection &&
               'ring-1 ring-worktree-sidebar-ring/35',
-            dimmed && 'opacity-60'
+            dimmed && !isWindowMarker && 'opacity-60'
           )}
           onClick={(event) => {
             if (!renaming && event.detail <= 1 && selection?.onSelectionGesture(event)) {
@@ -209,6 +213,7 @@ export function BotSidebarRow({
             picture={avatar}
             pictureStyle={botAvatarBadgeCutout(badge)}
             mark={<BotAvatarStatusBadge {...badge} />}
+            windowMarker={isWindowMarker}
           />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.
               The trigger runs to the row's end, fold toggle included, so the card always opens past
@@ -234,8 +239,8 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
-                      showUnreadEmphasis={isUnread}
-                      dimReadTitle
+                      showUnreadEmphasis={!isWindowMarker && isUnread}
+                      dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
                       onEditingChange={(editing) => {
@@ -255,9 +260,10 @@ export function BotSidebarRow({
                       }}
                     />
                     {nameMark}
-                    {windowBadge}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
-                    {age ? (
+                    {windowBadge ? (
+                      <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
+                    ) : age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
                         {age}
                       </span>
@@ -265,7 +271,8 @@ export function BotSidebarRow({
                   </div>
                   {line}
                 </div>
-                {trailing ?? (status === 'working' ? <BotRowWorkingMark /> : null)}
+                {trailing ??
+                  (!isWindowMarker && status === 'working' ? <BotRowWorkingMark /> : null)}
               </div>
             }
           >

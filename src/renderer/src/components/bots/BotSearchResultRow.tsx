@@ -3,7 +3,10 @@ import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/a
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import {
+  WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
+  WindowMarkerBadge
+} from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -90,10 +93,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
     <button
       type="button"
       data-bot-search-result={entry.id}
+      data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
         WORKTREE_CARD_SURFACE_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
-        'worktree-sidebar-card-hover flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
+        markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
+        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -127,7 +132,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       }}
     >
       {entry.kind === 'bot' ? (
-        <BotResultPicture bot={entry.bot} home={entry.home} />
+        <BotResultPicture
+          bot={entry.bot}
+          home={entry.home}
+          windowMarker={Boolean(markerWindowKey)}
+        />
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
@@ -149,7 +158,9 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             <Marked text={name} ranges={nameRanges} />
           </span>
           {markerWindowKey ? (
-            <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+            <span className="ml-auto flex shrink-0 items-center">
+              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+            </span>
           ) : null}
         </span>
         {paused || detail ? (
@@ -158,13 +169,25 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             {paused && detail ? ' · ' : null}
             {detail}
           </span>
+        ) : markerWindowKey ? (
+          <span className="truncate text-xs leading-4 italic text-muted-foreground">
+            {t('sidebar.windowMarker.inAnotherWindow', 'In another window')}
+          </span>
         ) : null}
       </span>
     </button>
   )
 })
 
-function BotResultPicture({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
+function BotResultPicture({
+  bot,
+  home,
+  windowMarker = false
+}: {
+  bot: Bot
+  home: FolderWorkspace
+  windowMarker?: boolean
+}): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
   const status = foldBotStatus(useWorktreeActivityStatus(folderWorkspaceKey(home.id)), bot.paused)
   const badge = {
@@ -172,12 +195,19 @@ function BotResultPicture({ bot, home }: { bot: Bot; home: FolderWorkspace }): R
     sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
   }
   return (
-    <span className={cn('relative mr-2 shrink-0', (bot.paused || offline) && 'opacity-60')}>
-      <BotAvatar
-        bot={bot}
-        className="size-8 rounded-md text-sm"
-        style={botAvatarBadgeCutout(badge)}
-      />
+    <span
+      className={cn(
+        'relative mr-2 shrink-0',
+        !windowMarker && (bot.paused || offline) && 'opacity-60'
+      )}
+    >
+      <span data-window-marker-avatar={windowMarker ? '' : undefined} className="flex">
+        <BotAvatar
+          bot={bot}
+          className="size-8 rounded-md text-sm"
+          style={botAvatarBadgeCutout(badge)}
+        />
+      </span>
       <BotAvatarStatusBadge {...badge} />
     </span>
   )

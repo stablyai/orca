@@ -82,10 +82,6 @@
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
                 },
                 {
-                  "el": "WindowMarkerBadge",
-                  "when": "vars.hasWindowMarker"
-                },
-                {
                   "el": "RenameError",
                   "when": "ws.hasRenameError && !ws.isRenaming"
                 },
@@ -117,7 +113,7 @@
                 },
                 {
                   "el": "Row",
-                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
+                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle || vars.hasWindowMarker",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
                   "children": [
                     {
@@ -127,7 +123,7 @@
                         "keep": true,
                         "align": "center",
                         "gap": "sm",
-                        "inset": "=vars.newStyle ? 'hair' : 'end'"
+                        "inset": "=vars.newStyle || vars.hasWindowMarker ? 'hair' : 'end'"
                       },
                       "children": [{ "el": "Indicators" }]
                     },
@@ -144,15 +140,20 @@
                     },
                     {
                       "el": "Row",
-                      "when": "vars.newStyle",
+                      "when": "vars.newStyle || vars.hasWindowMarker",
                       "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.metaRowTrailing && vars.titlePr"
+                          "when": "vars.newStyle && !vars.metaRowTrailing && vars.titlePr"
                         },
                         {
-                          "el": "TitleStatus"
+                          "el": "TitleStatus",
+                          "when": "vars.newStyle && !vars.hasWindowMarker"
+                        },
+                        {
+                          "el": "WindowMarkerBadge",
+                          "when": "vars.hasWindowMarker"
                         }
                       ]
                     }

@@ -12,7 +12,10 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import {
+  WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
+  WindowMarkerBadge
+} from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -266,7 +269,8 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
           data-project-window-repo-id={row.repoId}
           data-window-number={row.windowNumber}
           className={cn(
-            'mx-1 flex min-h-8 cursor-pointer flex-col justify-center gap-1 rounded-lg border border-dashed border-worktree-sidebar-border/80 py-1.5 pr-2 text-left text-worktree-sidebar-foreground/80 transition-colors hover:border-solid hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring'
+            'mx-1 flex min-h-8 cursor-pointer flex-col justify-center gap-1 rounded-lg border border-transparent py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+            WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
           )}
           style={{ paddingLeft: Math.max(8, paddingLeft - 4) }}
           onClick={handleFocusWindow}
@@ -278,7 +282,10 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
           }}
         >
           <div className="flex min-w-0 items-center gap-1.5">
-            <div className="flex size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground">
+            <div
+              data-window-marker-avatar=""
+              className="flex size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground"
+            >
               {row.repo?.badgeColor ? (
                 <RepoMark repo={row.repo} size="md" />
               ) : row.repo ? (
@@ -298,8 +305,8 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
                   · {row.hostContextLabel}
                 </span>
               ) : null}
-              <WindowMarkerBadge windowKey={row.windowKey} variant="icon" />
             </div>
+            <WindowMarkerBadge windowKey={row.windowKey} variant="icon" />
           </div>
           <ProjectWindowAggregateStatus worktreeRefs={row.worktreeRefs} />
         </div>
