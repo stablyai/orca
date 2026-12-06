@@ -109,11 +109,14 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
           }
         )
       : ''
-  const spokenNames = folded.shownSenders
-    .map((sender) => foldedMailSenderLabel(sender, sender.name, fallback))
-    .join(', ')
-    .concat(folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : '')
-
+  const senderNames = (
+    <FoldedMailSenderNames
+      senders={folded.shownSenders}
+      worktreeId={worktreeId}
+      target={target}
+      fallback={fallback}
+    />
+  )
   return (
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
@@ -139,7 +142,12 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
       }
       kind={null}
       lead={lead}
-      spokenNames={spokenNames}
+      spokenNames={
+        <>
+          {senderNames}
+          {folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : null}
+        </>
+      }
       wideNames={!folded.singleSender}
       names={(spoken) => (
         <span
@@ -147,17 +155,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
           className="min-w-0 truncate"
           data-testid="folded-mail-names"
         >
-          {folded.shownSenders.map((shown, index) => (
-            <Fragment key={shown.party.address}>
-              {index > 0 ? ', ' : null}
-              <FoldedMailSenderText
-                sender={shown}
-                worktreeId={worktreeId}
-                target={target}
-                fallback={fallback}
-              />
-            </Fragment>
-          ))}
+          {senderNames}
           {folded.overflowSenderCount > 0 ? (
             <span className="font-normal text-chat-foreground-faint">
               {` +${folded.overflowSenderCount}`}
@@ -213,6 +211,35 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
     />
   )
 })
+
+/** Shown senders' live names, comma-joined; drawn and spoken alike so both follow a rename. */
+function FoldedMailSenderNames({
+  senders,
+  worktreeId,
+  target,
+  fallback
+}: {
+  senders: readonly AgentMessageSender[]
+  worktreeId: string | null
+  target?: RuntimeClientTarget
+  fallback: string
+}): React.JSX.Element {
+  return (
+    <>
+      {senders.map((sender, index) => (
+        <Fragment key={sender.party.address}>
+          {index > 0 ? ', ' : null}
+          <FoldedMailSenderText
+            sender={sender}
+            worktreeId={worktreeId}
+            target={target}
+            fallback={fallback}
+          />
+        </Fragment>
+      ))}
+    </>
+  )
+}
 
 function FoldedMailSenderText({
   sender,
