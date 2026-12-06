@@ -35,6 +35,7 @@ import {
   WorktreeCardConflictBadge,
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
+import { WorktreeCardCachedChanges } from '../metadata/WorktreeCardCachedChanges'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
@@ -272,6 +273,9 @@ export const CARD_IDENTITY_PARTS = {
   ),
   FolderPath: part([], (_props, _children, { worktree }) => (
     <WorktreeCardFolderPath path={worktree.path} />
+  )),
+  WorkingTreeChanges: part([], (_props, _children, { worktree, repo }) => (
+    <WorktreeCardCachedChanges worktree={worktree} repo={repo} />
   )),
   DetachedHead: part(['hasHoverDetails'], (props, _children, card) =>
     card.detachedHeadDisplay ? (
