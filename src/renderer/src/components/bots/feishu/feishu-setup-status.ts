@@ -16,7 +16,7 @@ export function feishuSetupStatus(
     case 'disconnect-failed':
       return t(
         'bots.feishu.disconnectFailed',
-        'The listener has stopped. Disconnect again to release this app.'
+        'Disconnect did not finish. Try again to stop the listener and release this app.'
       )
     case 'credentials-required':
       return t(

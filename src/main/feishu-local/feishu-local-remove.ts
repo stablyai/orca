@@ -30,8 +30,8 @@ export async function removeFeishuLocal(context: RemovalContext, bot: string): P
     return
   }
   const removal = connection
-    .clearReactions()
-    .then(() => connection.stop())
+    .stop()
+    .then(() => connection.clearReactions())
     .then(async () => {
       await context.inbox.remove(context.scope, bot, connection.binding.account)
       context.failedRemovals.delete(bot)

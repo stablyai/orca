@@ -5,11 +5,10 @@ import type { FeishuTransport } from './feishu-transport'
 export async function clearConnectionReactions(
   transport: Promise<FeishuTransport> | undefined,
   inbox: FeishuStore,
-  account: string,
-  signal: AbortSignal
+  account: string
 ): Promise<void> {
   const api = transport ? await transport.catch(() => undefined) : undefined
-  if (!api || signal.aborted) {
+  if (!api) {
     return
   }
   if (await clearFeishuAckReactions(api, inbox, account, Number.MAX_SAFE_INTEGER, 32, true)) {
