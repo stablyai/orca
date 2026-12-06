@@ -26,3 +26,9 @@ it('keeps TOML front matter comments out of the preview headings and slugs', () 
   expect(tocIds(document.toc)).toEqual(['real-heading'])
   expect(tocIds(buildMarkdownTableOfContents(markdown))).toEqual(['real-heading'])
 })
+
+it('takes the id and title of an inline HTML heading from its rendered text', () => {
+  const [item] = buildMarkdownTableOfContents('## Press <kbd>Ctrl</kbd>+<kbd>K</kbd>\n')
+
+  expect({ id: item?.id, title: item?.title }).toEqual({ id: 'press-ctrlk', title: 'Press Ctrl+K' })
+})

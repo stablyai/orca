@@ -29,6 +29,11 @@ function matchingTitle(value: string): string {
   )
 }
 
+// Raw HTML tags render as their source text here, which the displayed title leaves out.
+function itemMatchingTitle(item: MarkdownTocItem): string {
+  return matchingTitle(item.richEditorTitle ?? item.title)
+}
+
 export function findRichMarkdownTocHeadingTarget(
   container: ParentNode,
   items: readonly MarkdownTocItem[],
@@ -39,9 +44,9 @@ export function findRichMarkdownTocHeadingTarget(
     return undefined
   }
 
-  const title = matchingTitle(target.title)
+  const title = itemMatchingTitle(target)
   const sameTitleIndex = items
-    .filter((item) => matchingTitle(item.title) === title)
+    .filter((item) => itemMatchingTitle(item) === title)
     .findIndex((item) => item.id === target.id)
   let remaining = Math.max(0, sameTitleIndex)
   for (const candidate of container.querySelectorAll<HTMLElement>(
