@@ -56,7 +56,7 @@ export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
   }, [repos, key])
 }
 
-// Why: icons and emoji sit on a faint fill with a hairline edge so they read as a mark like letters do.
+// Why: icons sit on a faint fill with a hairline edge so they read as a mark like letters do.
 const GLYPH_FILL_PERCENT = 16
 const GLYPH_BORDER_PERCENT = 25
 
@@ -87,8 +87,9 @@ export function RepoMarkView({
 }): React.JSX.Element {
   const sizes = MARK_SIZES[size]
   const repoIcon = appearance.icon
-  // Letters and pictures fill the mark; icons and emoji sit inset on a tile.
+  // Letters and pictures fill the mark; icons sit inset on a tile; emoji sit inset with no tile.
   const fills = repoIcon.type === 'letters' || repoIcon.type === 'image'
+  const tiled = !fills && repoIcon.type !== 'emoji'
   const glyphSize = fills ? 'size-full' : sizes.icon
   return (
     <span
@@ -98,7 +99,7 @@ export function RepoMarkView({
         sizes.box,
         className
       )}
-      style={fills ? undefined : glyphTileStyle(appearance.color)}
+      style={tiled ? glyphTileStyle(appearance.color) : undefined}
     >
       <RepoIconGlyph
         repoIcon={repoIcon}
