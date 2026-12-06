@@ -1,5 +1,9 @@
 import React from 'react'
-import { CodexResetCredits, CodexResetConfirmation } from './CodexResetCredits'
+import {
+  CodexResetActionButton,
+  CodexResetCredits,
+  CodexResetConfirmation
+} from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,6 +18,7 @@ import {
   isUnavailableInactiveUsage
 } from '../usage/InlineProviderUsage'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
+import { canOfferReset } from '../usage/usage-row-actions'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
@@ -30,6 +35,7 @@ type CodexSwitcherProps = {
   ownerUsage: OwnerUsageRateLimits
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
+  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -56,6 +62,7 @@ function CodexSwitcherForOwner({
   ownerUsage,
   asSubmenu = false,
   triggerContent,
+  renderTriggerContent,
   owner
 }: CodexSwitcherProps & { owner: AccountOwner }): React.JSX.Element {
   const t = useTranslate()
@@ -78,7 +85,9 @@ function CodexSwitcherForOwner({
     openSettingsTarget,
     providerAccountHostLabel,
     reauthenticatingAccountId,
+    resetBlocked,
     resetConfirmOpen,
+    resetFailed,
     rosterKnown,
     resetCreditCount,
     resetCreditExpiry,
@@ -88,7 +97,7 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner)
+  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -181,11 +190,40 @@ function CodexSwitcherForOwner({
     ) : null
   }
 
+  const showRowReset =
+    resetCreditCount !== null &&
+    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+  const rowResetAction = showRowReset ? (
+    <CodexResetActionButton
+      resetCreditCount={resetCreditCount}
+      isRedeemingReset={isRedeemingReset}
+      resetFailed={resetFailed}
+      disabled={resetBlocked}
+      onReset={handleResetMenuSelect}
+      stopRowEvents
+    />
+  ) : null
+  const confirmAccountLabel = providerAccountHostLabel
+    ? selectedGroup?.targets.find((target) => target.id === confirmedResetAccountId)?.label
+    : activeTarget?.label
+
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
       asSubmenu={asSubmenu}
-      triggerContent={triggerContent}
+      triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
+      dialog={
+        <CodexResetConfirmation
+          open={resetConfirmOpen}
+          onOpenChange={setResetConfirmOpen}
+          skipFutureResetConfirm={skipFutureResetConfirm}
+          onSkipChange={setSkipFutureResetConfirm}
+          isRedeemingReset={isRedeemingReset}
+          onConfirm={handleConfirmReset}
+          accountLabel={confirmAccountLabel}
+          hostLabel={providerAccountHostLabel}
+        />
+      }
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.ba55303942',
         'Open Codex details and account switcher'
@@ -216,6 +254,7 @@ function CodexSwitcherForOwner({
             resetCreditExpiry={resetCreditExpiry}
             canRedeemReset={canRedeemReset}
             isRedeemingReset={isRedeemingReset}
+            resetFailed={resetFailed}
             onReset={handleResetMenuSelect}
             renderAction={(action) => (
               <DropdownMenuItem
@@ -244,22 +283,6 @@ function CodexSwitcherForOwner({
       open={open}
       onOpenChange={handleOpenChange}
     >
-      <CodexResetConfirmation
-        open={resetConfirmOpen}
-        onOpenChange={setResetConfirmOpen}
-        skipFutureResetConfirm={skipFutureResetConfirm}
-        onSkipChange={setSkipFutureResetConfirm}
-        isRedeemingReset={isRedeemingReset}
-        onConfirm={handleConfirmReset}
-        {...(providerAccountHostLabel
-          ? {
-              accountLabel: selectedGroup?.targets.find(
-                (target) => target.id === confirmedResetAccountId
-              )?.label,
-              hostLabel: providerAccountHostLabel
-            }
-          : {})}
-      />
       {/* Why: restarting sessions onto a login that needs signing in again would break them. */}
       {open && !signInRequired && displayedCodex.status !== 'fetching' ? (
         <CodexRestartStatusPrompt />

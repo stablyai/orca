@@ -41,7 +41,8 @@ const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsStat
 export function useCodexSwitcherController(
   codex: ProviderRateLimits,
   ownerUsage: OwnerUsageRateLimits,
-  owner: AccountOwner
+  owner: AccountOwner,
+  checkHostSupport = false
 ) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -232,7 +233,7 @@ export function useCodexSwitcherController(
     codex,
     activeRuntimeEnvironmentId,
     hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    open,
+    open || checkHostSupport,
     wslHostDistro === null && codexTarget.runtime !== 'wsl'
   )
 

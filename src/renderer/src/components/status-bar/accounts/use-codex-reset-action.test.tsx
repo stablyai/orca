@@ -6,7 +6,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 const mocks = vi.hoisted(() => {
   let resolveWrite: (() => void) | null = null
   return {
-    consume: vi.fn(async () => {}),
+    consume: vi.fn(async () => 'reset' as const),
     updateSettings: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -97,5 +97,33 @@ describe('useCodexResetAction', () => {
     act(() => result.current.handleResetMenuSelect())
     await act(() => result.current.handleConfirmReset())
     expect(mocks.consume).toHaveBeenCalledOnce()
+  })
+
+  it('surfaces a failed spend as retryable without re-confirming and clears on offer change', async () => {
+    mocks.consume.mockRejectedValueOnce(new Error('network down'))
+    const { result, rerender } = renderHook(
+      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      { initialProps: { limits: codex(2) } }
+    )
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetFailed).toBe(true)
+    expect(result.current.resetConfirmOpen).toBe(false)
+
+    // Retry re-invokes spend directly without reopening confirmation.
+    await act(async () => {
+      result.current.handleResetMenuSelect()
+      await Promise.resolve()
+    })
+    expect(result.current.resetConfirmOpen).toBe(false)
+    expect(mocks.consume).toHaveBeenCalledTimes(2)
+    expect(result.current.resetFailed).toBe(false)
+
+    mocks.consume.mockRejectedValueOnce(new Error('network down'))
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetFailed).toBe(true)
+    rerender({ limits: codex(1) })
+    expect(result.current.resetFailed).toBe(false)
   })
 })

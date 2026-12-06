@@ -194,6 +194,7 @@ it.each([
       rateLimits: createEmptyRateLimitState({ codexTarget: target }),
       consumeCodexRateLimitResetCredit: async () => {
         credits -= 1
+        return 'reset'
       }
     })
     const offer = {
@@ -219,6 +220,7 @@ it('rejects a stale desktop reset confirmation after the global target changes t
   useAppStore.setState({
     consumeCodexRateLimitResetCredit: async () => {
       credits -= 1
+      return 'reset'
     }
   })
   const offer = {

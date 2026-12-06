@@ -10,14 +10,85 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { rowActionStopProps } from '../usage/UsageRefreshButton'
+
+export function CodexResetActionButton({
+  resetCreditCount,
+  isRedeemingReset,
+  resetFailed = false,
+  disabled = false,
+  onReset,
+  stopRowEvents = false,
+  wrapTrigger
+}: {
+  resetCreditCount: number
+  isRedeemingReset: boolean
+  resetFailed?: boolean
+  disabled?: boolean
+  onReset: () => void
+  stopRowEvents?: boolean
+  wrapTrigger?: (button: React.ReactElement) => React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = isRedeemingReset
+    ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
+    : resetFailed
+      ? t('auto.components.status.bar.StatusBar.retryReset', 'Retry')
+      : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Use reset')
+  const tooltip = resetFailed
+    ? t(
+        'auto.components.status.bar.StatusBar.retryResetTooltip',
+        "Reset didn't finish. Retry won't use a second credit"
+      )
+    : t(
+        'auto.components.status.bar.StatusBar.useResetTooltip',
+        'Uses 1 of {{count}} reset credits',
+        { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
+      )
+  const button = (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={disabled || isRedeemingReset}
+      {...rowActionStopProps(stopRowEvents)}
+      onClick={(event) => {
+        if (stopRowEvents) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        onReset()
+      }}
+    >
+      {isRedeemingReset ? (
+        <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+      ) : null}
+      {label}
+    </Button>
+  )
+  const trigger = wrapTrigger ? wrapTrigger(button) : button
+  if (isRedeemingReset) {
+    return <>{trigger}</>
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
 
 export function CodexResetCredits({
   resetCreditCount,
   resetCreditExpiry,
   canRedeemReset,
   isRedeemingReset,
+  resetFailed = false,
   onReset,
   renderAction,
   unsupportedRuntime
@@ -26,19 +97,12 @@ export function CodexResetCredits({
   resetCreditExpiry: string | null
   canRedeemReset: boolean
   isRedeemingReset: boolean
+  resetFailed?: boolean
   onReset: () => void
-  renderAction?: (action: React.ReactNode) => React.ReactNode
+  renderAction?: (action: React.ReactElement) => React.ReactNode
   unsupportedRuntime?: 'wsl'
 }): React.JSX.Element {
   const t = useTranslate()
-  const action = (
-    <Button variant="outline" size="xs" disabled={isRedeemingReset} onClick={onReset}>
-      {isRedeemingReset ? <Loader2 className="size-3.5 animate-spin" /> : null}
-      {isRedeemingReset
-        ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-        : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
-    </Button>
-  )
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0 text-2xs text-muted-foreground">
@@ -61,7 +125,15 @@ export function CodexResetCredits({
             )}
         {resetCreditExpiry ? <div>{resetCreditExpiry}</div> : null}
       </div>
-      {canRedeemReset ? (renderAction ? renderAction(action) : action) : null}
+      {canRedeemReset ? (
+        <CodexResetActionButton
+          resetCreditCount={resetCreditCount}
+          isRedeemingReset={isRedeemingReset}
+          resetFailed={resetFailed}
+          onReset={onReset}
+          wrapTrigger={renderAction}
+        />
+      ) : null}
     </div>
   )
 }
@@ -93,6 +165,7 @@ export function CodexResetConfirmation({
       <DialogContent
         className="z-[80] sm:max-w-[420px]"
         overlayClassName="z-[80]"
+        initialFocus="cancel"
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       >
         <DialogHeader>
@@ -126,7 +199,7 @@ export function CodexResetConfirmation({
           <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
         </label>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => onOpenChange(false)}>
             {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
           </Button>
           <Button onClick={() => void onConfirm()} disabled={isRedeemingReset}>
@@ -137,7 +210,7 @@ export function CodexResetConfirmation({
             )}
             {isRedeemingReset
               ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-              : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
+              : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Use reset')}
           </Button>
         </DialogFooter>
       </DialogContent>

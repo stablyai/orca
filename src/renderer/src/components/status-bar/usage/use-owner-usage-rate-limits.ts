@@ -15,9 +15,11 @@ import {
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import type {
+  ProviderRateLimits,
   RateLimitState,
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
 import {
@@ -34,6 +36,19 @@ import { useWslOwnerUsage } from './use-wsl-owner-usage'
 // Why: accounts.list({refreshUsage}) waits for the host's provider fetches.
 const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 30_000
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+
+function isExplicitRemoteProvider(
+  provider: ProviderRateLimits['provider']
+): provider is ExplicitUsageRefreshProvider {
+  return (
+    provider === 'grok' ||
+    provider === 'cursor' ||
+    provider === 'copilot' ||
+    provider === 'opencode-go' ||
+    provider === 'zcode' ||
+    provider === 'deepseek'
+  )
+}
 
 /** A remote host (SSH-managed server or paired Orca) that owns the shown usage. */
 export type RemoteUsageOwner = {
@@ -68,7 +83,10 @@ export type OwnerUsageRateLimits = {
   remoteUnreachable?: boolean
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
-    | ((displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>)
+    | ((
+        displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+        refreshProvider?: ProviderRateLimits['provider']
+      ) => Promise<void>)
     | null
 }
 
@@ -123,16 +141,25 @@ export function useAccountOwnerUsage(
   const owned = useSyncExternalStore(subscribe, read, read)
 
   const refreshRemote = useCallback(
-    async (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => {
+    async (
+      displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+      refreshProvider?: ProviderRateLimits['provider']
+    ) => {
       if (!ownerId) {
         return
       }
       const startedOn = currentOwnerAccountsStream(ownerId)
+      const explicitProvider =
+        refreshProvider && isExplicitRemoteProvider(refreshProvider) ? refreshProvider : undefined
       try {
         const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
           { kind: 'environment', environmentId: ownerId },
           'accounts.list',
-          { refreshUsage: true, ...(displayedAccounts?.length ? { displayedAccounts } : {}) },
+          {
+            refreshUsage: true,
+            ...(explicitProvider ? { refreshProvider: explicitProvider } : {}),
+            ...(displayedAccounts?.length ? { displayedAccounts } : {})
+          },
           { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
         )
         // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.

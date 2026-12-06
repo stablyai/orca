@@ -15,11 +15,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import { getCodexResetProjection } from './codex-switcher-projection'
 
-async function redeemLoggingFailure(run: () => Promise<void>): Promise<void> {
+async function runResetAttempt(run: () => Promise<unknown>): Promise<boolean> {
   try {
     await run()
-  } catch (error) {
-    console.error('Failed to redeem Codex rate-limit reset from status bar:', error)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -35,6 +36,7 @@ export function useCodexResetAction(
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [skipFutureResetConfirm, setSkipFutureResetConfirm] = useState(false)
   const [isRedeemingReset, setIsRedeemingReset] = useState(false)
+  const [resetFailed, setResetFailed] = useState(false)
   const [hostSupport, setHostSupport] = useState<{
     environmentId: string
     supported: boolean
@@ -84,13 +86,14 @@ export function useCodexResetAction(
 
   const confirmedOfferKey = useRef<string | null>(null)
   useLayoutEffect(() => {
+    setResetFailed(false)
     if (confirmedOfferKey.current !== null && confirmedOfferKey.current !== offerKey) {
       confirmedOfferKey.current = null
       resetConfirmationRevision.current += 1
       setResetConfirmOpen(false)
       setSkipFutureResetConfirm(false)
     }
-  }, [offerKey])
+  }, [offerKey, hostEnvironmentId])
 
   useEffect(() => {
     if (!enabled || !menuOpen || !hostEnvironmentId) {
@@ -120,12 +123,14 @@ export function useCodexResetAction(
       return
     }
     setIsRedeemingReset(true)
-    await redeemLoggingFailure(() =>
+    setResetFailed(false)
+    const succeeded = await runResetAttempt(() =>
       hostEnvironmentId
         ? consumeHostCodexResetCredit(hostEnvironmentId, scope)
         : consumeLocalResetCredit()
     )
     if (mountedRef.current) {
+      setResetFailed(!succeeded)
       setIsRedeemingReset(false)
     }
   }
@@ -136,6 +141,7 @@ export function useCodexResetAction(
     }
     if (
       skipResetConfirm ||
+      resetFailed ||
       (hostEnvironmentId !== null && hasUnansweredHostCodexReset(hostEnvironmentId))
     ) {
       void redeem(hostScope)
@@ -164,11 +170,9 @@ export function useCodexResetAction(
     if (revision !== resetConfirmationRevision.current || !canRedeemCurrentReset()) {
       return
     }
+    setResetConfirmOpen(false)
+    setSkipFutureResetConfirm(false)
     await redeem(confirmedScope)
-    if (mountedRef.current) {
-      setResetConfirmOpen(false)
-      setSkipFutureResetConfirm(false)
-    }
   }
 
   const redeemable = hostEnvironmentId
@@ -183,7 +187,9 @@ export function useCodexResetAction(
     handleConfirmReset,
     handleResetMenuSelect,
     isRedeemingReset,
+    resetBlocked,
     resetConfirmOpen: resetConfirmOpen && !resetBlocked,
+    resetFailed,
     setResetConfirmOpen,
     setSkipFutureResetConfirm,
     skipFutureResetConfirm
