@@ -23,6 +23,8 @@ export function createHoverPreviewCache<T>({
   load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
+  /** Forgets every answer, in flight or settled: `read` returns null and the next load asks again. */
+  clear: () => void
 } {
   const entries = new Map<string, Entry<T>>()
   let totalBytes = 0
@@ -48,6 +50,10 @@ export function createHoverPreviewCache<T>({
       } else if (entry) {
         entry.expired = true
       }
+    },
+    clear: () => {
+      entries.clear()
+      totalBytes = 0
     },
     load: (key, fetch, accepts) => {
       const cached = entries.get(key)

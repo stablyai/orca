@@ -24,6 +24,7 @@ import { workspaceCleanupApi } from './api/workspaces/workspace-cleanup-bridge'
 import { workspaceSpaceApi } from './api/workspaces/workspace-space-bridge'
 import { workspacePortsApi } from './api/workspaces/workspace-ports-bridge'
 import { linkPreviewApi } from './api/link-preview/link-preview-bridge'
+import { shortcutApi } from './api/shortcut/shortcut-bridge'
 import { ptyApi } from './api/terminal/pty-bridge'
 import { feedbackApi } from './api/diagnostics/feedback-bridge'
 import { crashReportsApi } from './api/diagnostics/crash-reports-bridge'
@@ -138,6 +139,7 @@ const api = {
   workspaceSpace: workspaceSpaceApi,
   workspacePorts: workspacePortsApi,
   linkPreview: linkPreviewApi,
+  shortcut: shortcutApi,
   pty: ptyApi,
   feedback: feedbackApi,
   crashReports: crashReportsApi,

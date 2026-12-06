@@ -13,6 +13,7 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   bitbucket: 'integrations-bitbucket',
   azuredevops: 'integrations-azure-devops',
   gitea: 'integrations-gitea',
+  shortcut: 'integrations-shortcut',
   jira: JIRA_INTEGRATION_SECTION_ID,
   linear: LINEAR_INTEGRATION_SECTION_ID
 } as const
@@ -173,6 +174,43 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword(
         'auto.components.settings.integrations.search.2ec2bd328c',
         'api token'
+      )
+    ]
+  },
+  {
+    targetSectionId: INTEGRATION_SETTING_TARGET_IDS.shortcut,
+    title: translate(
+      'components.settings.integrations.search.shortcutTitle',
+      'Shortcut integration'
+    ),
+    description: translate(
+      'components.settings.integrations.search.shortcutDescription',
+      'Connect Shortcut with an API token to preview story links and ids in chat.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.integrations.search.shortcutKeyword',
+        'shortcut'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.integrations.search.c450244ad7',
+        'integration'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.integrations.search.2ec2bd328c',
+        'api token'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.integrations.search.shortcutStoryKeyword',
+        'story'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.integrations.search.3c3d3d8ffa',
+        'connect'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.integrations.search.a626990bd2',
+        'disconnect'
       )
     ]
   },
