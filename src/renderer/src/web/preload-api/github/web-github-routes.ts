@@ -25,6 +25,7 @@ export type WebGitHubRouteKey =
   | 'updatePRState'
   | 'requestPRReviewers'
   | 'removePRReviewers'
+  | 'submitPRReview'
   | 'updateIssue'
   | 'addIssueComment'
   | 'addPRReviewCommentReply'
@@ -78,6 +79,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.updatePRState'
   | 'github.requestPRReviewers'
   | 'github.removePRReviewers'
+  | 'github.submitPRReview'
   | 'github.updateIssue'
   | 'github.addIssueComment'
   | 'github.addPRReviewCommentReply'
@@ -131,6 +133,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   updatePRState: 'github.updatePRState',
   requestPRReviewers: 'github.requestPRReviewers',
   removePRReviewers: 'github.removePRReviewers',
+  submitPRReview: 'github.submitPRReview',
   updateIssue: 'github.updateIssue',
   addIssueComment: 'github.addIssueComment',
   addPRReviewCommentReply: 'github.addPRReviewCommentReply',
