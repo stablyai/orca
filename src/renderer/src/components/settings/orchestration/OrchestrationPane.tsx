@@ -24,6 +24,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { OrchestrationNoticesSetting } from './OrchestrationNoticesSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -155,6 +156,7 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
+        <OrchestrationNoticesSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}
