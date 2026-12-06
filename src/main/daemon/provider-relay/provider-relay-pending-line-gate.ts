@@ -2,7 +2,6 @@ import {
   leadingJsonEnvelope,
   type LeadingProperty
 } from '../../../shared/json-stream/json-rpc-record-prefix'
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 
 /**
  * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
@@ -60,85 +59,19 @@ export const MAX_EXTENSION_UI_CHARS = 4 * 1024 * 1024
 
 export const isExtensionUiKey = (key: string): boolean => key.startsWith('e:')
 
-export class ExtensionUiDialogState {
-  private readonly keys = new Set<string>()
-  private chars = 0
-  /** Seq-only handles for >4 MiB dialogs so answers and `agent_end` still suppress spool replay. */
-  private oversized: Map<string, ProviderRelayRecord> | null = null
-
-  get hasAny(): boolean {
-    return this.keys.size > 0 || (this.oversized?.size ?? 0) > 0
+export function pruneExtensionUiDialogs(
+  dialogKeys: Iterable<string>,
+  overBudget: () => boolean,
+  evict: (key: string) => void
+): void {
+  if (!overBudget()) {
+    return
   }
-
-  recordHeld(key: string, lineLength: number): void {
-    this.keys.add(key)
-    this.chars += lineLength
-  }
-
-  deleteHeld(key: string, lineLength: number): void {
-    this.keys.delete(key)
-    this.chars -= lineLength
-  }
-
-  getOversized(key: string): ProviderRelayRecord | undefined {
-    return this.oversized?.get(key)
-  }
-
-  deleteOversized(key: string): ProviderRelayRecord | undefined {
-    const entry = this.oversized?.get(key)
-    if (entry) {
-      this.oversized?.delete(key)
-    }
-    return entry
-  }
-
-  trackOversized(
-    key: string,
-    seq: number,
-    onEvict: (oldestKey: string, oldestSeq: number) => void
-  ): void {
-    const oversized = (this.oversized ??= new Map())
-    while (oversized.size >= MAX_EXTENSION_UI_DIALOGS) {
-      const oldest = oversized.entries().next().value
-      if (!oldest) {
-        break
-      }
-      oversized.delete(oldest[0])
-      onEvict(oldest[0], oldest[1].seq)
-    }
-    oversized.set(key, { seq, line: '' })
-  }
-
-  pruneFor(incomingChars: number, evict: (key: string) => void): void {
-    const overBudget = (): boolean =>
-      this.keys.size >= MAX_EXTENSION_UI_DIALOGS ||
-      this.chars + incomingChars > MAX_EXTENSION_UI_CHARS
+  for (const key of dialogKeys) {
+    evict(key)
     if (!overBudget()) {
       return
     }
-    for (const key of this.keys) {
-      evict(key)
-      if (!overBudget()) {
-        return
-      }
-    }
-  }
-
-  sweepAll(evict: (key: string) => void): void {
-    for (const key of this.keys) {
-      evict(key)
-    }
-    if (this.oversized) {
-      for (const key of this.oversized.keys()) {
-        evict(key)
-      }
-    }
-  }
-
-  clear(): void {
-    this.keys.clear()
-    this.chars = 0
-    this.oversized?.clear()
   }
 }
 
