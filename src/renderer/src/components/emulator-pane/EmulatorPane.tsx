@@ -42,7 +42,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     wsUrl,
     streamKey,
     isLive,
-    visualOrientation
+    visualOrientation,
+    syncVisualOrientation
   } = useEmulatorPaneSession({
     worktreeId,
     tabId: tab?.id,
@@ -126,6 +127,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
             onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onDeviceOrientation={syncVisualOrientation}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

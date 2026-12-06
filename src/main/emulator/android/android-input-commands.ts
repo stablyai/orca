@@ -1,6 +1,7 @@
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { parseWmSize } from './adb-devices'
 import {
   androidButtonKeycode,
   normalizedToDevicePixels,
@@ -117,6 +118,13 @@ export async function androidRotate(
     ),
     'adb rotate'
   )
+  // Only the size probe is best-effort: a failed `wm size` must not block the rotation the user
+  // asked for now that the device is already locked, so fall back to a portrait-natural offset.
+  const probe = await runner(sdk.adb, androidShellArgs(serial, ['wm', 'size']))
+  const baseSize = probe.code === 0 ? parseWmSize(probe.stdout) : null
+  // user_rotation counts from the panel's natural orientation, and DisplayRotation.configure
+  // makes a landscape panel's portrait ROTATION_270, so portrait-natural codes shift by three.
+  const naturalOffset = baseSize && baseSize.width > baseSize.height ? 3 : 0
   ensureAdbOk(
     await runner(
       sdk.adb,
@@ -125,7 +133,7 @@ export async function androidRotate(
         'put',
         'system',
         'user_rotation',
-        String(orientationToRotation(orientation))
+        String((orientationToRotation(orientation) + naturalOffset) % 4)
       ])
     ),
     'adb rotate'
