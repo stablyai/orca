@@ -80,7 +80,6 @@ it('keeps the ownership refusal when the WSL-hosts router sends the folder to ho
 
 it('keeps the .git marker fallback when the folder Git runs in WSL', async () => {
   // Host Git's ownership check doesn't bind the distro's Git that will actually run here.
-  setLocalGitRuntimeRouter(() => 'Ubuntu')
   vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
   expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
     isRepo: true,
