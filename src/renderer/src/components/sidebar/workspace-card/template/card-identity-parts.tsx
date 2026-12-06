@@ -92,6 +92,38 @@ function CardTitle({
   )
 }
 
+function CardRepoTitle({
+  props,
+  card
+}: {
+  props: Readonly<Record<string, unknown>>
+  card: Card
+}): React.JSX.Element {
+  const t = useTranslate()
+  const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const showUnreadEmphasis = card.showUnreadEmphasis || rolledUpUnread
+  return (
+    <span
+      className={cn(
+        'block min-w-0 truncate text-[13px] leading-5',
+        showUnreadEmphasis
+          ? 'font-semibold text-foreground'
+          : props.dimWhenRead === true && !card.isActiveSurface
+            ? 'font-normal text-foreground/80'
+            : 'font-normal text-foreground'
+      )}
+    >
+      {/* Why: visible text alone misses the unread state for assistive tech. */}
+      {showUnreadEmphasis && (
+        <span className="sr-only">
+          {t('auto.components.sidebar.WorktreeTitleInlineRename.2f42ae024f', 'Unread:')}
+        </span>
+      )}
+      {card.repo?.displayName ?? ''}
+    </span>
+  )
+}
+
 function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
   const { repo } = card
   if (!repo?.connectionId) {
@@ -203,6 +235,9 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
+  )),
+  RepoTitle: part(['dimWhenRead'], (props, _children, card) => (
+    <CardRepoTitle props={props} card={card} />
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),

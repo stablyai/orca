@@ -60,12 +60,16 @@ const opensHoverCard = (node: Drawn): boolean =>
   node.el === 'DetailsHover' || (node.el === 'Indicators' && node.props.hover === 'meta')
 
 const compiled = compileCardTemplate(DEFAULT_WORKSPACE_CARD_TEMPLATE, recordingRegistry())
-const allShown = Object.fromEntries(
-  ['status', 'branch', 'issue', 'linearIssue', 'jiraIssue', 'pr', 'comment', 'ports'].map((key) => [
-    key,
-    true
-  ])
-)
+const allShown = {
+  ...Object.fromEntries(
+    ['status', 'branch', 'issue', 'linearIssue', 'jiraIssue', 'pr', 'comment', 'ports'].map(
+      (key) => [key, true]
+    )
+  ),
+  project: false,
+  displayName: true,
+  icon: true
+}
 
 describe('default workspace card', () => {
   // The auto-name error lives in the row's hover card, so its mark must sit inside that card's trigger,
@@ -121,5 +125,31 @@ describe('default workspace card', () => {
         ).toBe(!hideRepoBadge)
       }
     }
+  })
+
+  // Hiding the display name leaves the repo name in the title row; renaming must still mount its editor.
+  it('swaps the repo-name fallback for the rename editor while renaming', () => {
+    const facts = {
+      ws: { kind: 'git', title: 'taniwha', name: 'taniwha', branch: 'b', identity: 'b' },
+      repo: { id: 'r', name: 'orca', ssh: false },
+      options: {
+        style: 'classic',
+        show: { ...allShown, project: true, displayName: false },
+        detailsRow: true
+      },
+      links: { count: 0 },
+      ports: { count: 0 },
+      place: {},
+      host: { kind: 'local' }
+    }
+    const read = flatten(compiled.render(facts, null).content)
+    expect(read.some(({ node }) => node.el === 'RepoTitle')).toBe(true)
+    expect(read.some(({ node }) => node.el === 'Title')).toBe(false)
+
+    const editing = flatten(
+      compiled.render({ ...facts, ws: { ...facts.ws, isRenaming: true } }, null).content
+    )
+    expect(editing.some(({ node }) => node.el === 'Title')).toBe(true)
+    expect(editing.some(({ node }) => node.el === 'RepoTitle')).toBe(false)
   })
 })

@@ -86,6 +86,7 @@ export function normalizeLoadedUiState(
   const expandedCardPropsMigrated = parsed.ui?._expandedWorktreeCardPropertiesDefaulted === true
   const jiraIssueCardPropDefaulted = parsed.ui?._jiraIssueWorktreeCardPropertyDefaulted === true
   const hostCardPropDefaulted = parsed.ui?._hostWorktreeCardPropertyDefaulted === true
+  const projectCardPropDefaulted = parsed.ui?._projectWorktreeCardPropertyDefaulted === true
   const hadExperimentOn = readDeprecatedExperimentFlag(parsed)
   const deliberateUncheck =
     hadExperimentOn && Array.isArray(rawCardProps) && !rawCardProps.includes('inline-agents')
@@ -103,10 +104,11 @@ export function normalizeLoadedUiState(
       return undefined
     }
     if (hasDefaultedCompactPreset) {
-      // Only legacy presets need rewriting; returning a current one would save on every load.
-      return isCurrentCompactWorktreeCardProperties(rawCardProps)
-        ? undefined
-        : getWorktreeCardModeProperties('Compact')
+      // Profiles saved before the icon property keep Compact's title icon once; later unchecks survive.
+      if (isCurrentCompactWorktreeCardProperties(rawCardProps) || projectCardPropDefaulted) {
+        return undefined
+      }
+      return getWorktreeCardModeProperties('Compact')
     }
     const candidate = needsInlineAgentsMigration
       ? [...rawCardProps, 'inline-agents' as const]
@@ -135,7 +137,17 @@ export function normalizeLoadedUiState(
       hostCardPropDefaulted || jiraCandidate.includes('host')
         ? jiraCandidate
         : [...jiraCandidate, 'host' as const]
-    const normalized = normalizeWorktreeCardProperties(hostCandidate)
+    // Compact cards get the icon (and name) but not the extra project line.
+    const identityBackfill = loadedCompactWorktreeCards
+      ? (['display-name', 'icon'] as const)
+      : (['project', 'display-name', 'icon'] as const)
+    const projectCandidate = projectCardPropDefaulted
+      ? hostCandidate
+      : [
+          ...hostCandidate,
+          ...identityBackfill.filter((property) => !hostCandidate.includes(property))
+        ]
+    const normalized = normalizeWorktreeCardProperties(projectCandidate)
     const changed =
       normalized.length !== rawCardProps.length ||
       normalized.some((property, index) => property !== rawCardProps[index])
@@ -146,7 +158,8 @@ export function normalizeLoadedUiState(
     !inlineAgentsMigrated ||
     !expandedCardPropsMigrated ||
     !jiraIssueCardPropDefaulted ||
-    !hostCardPropDefaulted
+    !hostCardPropDefaulted ||
+    !projectCardPropDefaulted
   ) {
     markNeedsSave()
   }

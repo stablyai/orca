@@ -20,13 +20,25 @@ export const DEFAULT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
   'ports',
   // Default cards keep agent activity inline; Compact omits the extra row.
   'inline-agents',
-  'host'
+  'host',
+  'project',
+  'display-name',
+  'icon'
 ]
 
-// Compact metadata stays opt-in through Show properties.
-export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
-const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'unread']
+// Compact metadata stays opt-in through Show properties; the title icon is identity, not metadata.
+export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'icon']
+const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread',
+  'icon'
+]
 
+const LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
+const LEGACY_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread'
+]
 const LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION: WorktreeCardProperty[] = [
   'status',
   'automation'
@@ -53,7 +65,10 @@ export const WORKTREE_CARD_PROPERTIES = [
   'comment',
   'ports',
   'inline-agents',
-  'host'
+  'host',
+  'project',
+  'display-name',
+  'icon'
 ] as const satisfies readonly WorktreeCardProperty[]
 
 export function normalizeWorktreeCardProperties(
@@ -103,6 +118,8 @@ export function isDefaultedCompactWorktreeCardProperties(
 ): boolean {
   return (
     isCurrentCompactWorktreeCardProperties(properties) ||
+    matchesWorktreeCardProperties(properties, LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(properties, LEGACY_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES) ||
     matchesWorktreeCardProperties(
       properties,
       LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION

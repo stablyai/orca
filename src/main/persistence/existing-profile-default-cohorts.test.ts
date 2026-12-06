@@ -120,6 +120,70 @@ describe('existing-profile default cohorts', () => {
     expect(reopened.getSettings().terminalMacOptionAsAlt).toBe('true')
   })
 
+  it('backfills the Compact title icon once and keeps a later uncheck', async () => {
+    writeDataFile({
+      ...legacyProfile({ compactWorktreeCards: true }),
+      ui: { worktreeCardProperties: ['status', 'unread'], _worktreeCardModeDefaulted: true }
+    })
+    const migrated = createStore()
+    expect(migrated.getUI().worktreeCardProperties).toContain('icon')
+    expect(migrated.getUI().worktreeCardProperties).not.toContain('project')
+    await migrated.flushAsync()
+    await closeTestStores()
+
+    const unchecked = createStore()
+    unchecked.updateUI({ worktreeCardProperties: ['status', 'unread'] })
+    await unchecked.flushAsync()
+    await closeTestStores()
+
+    expect(createStore().getUI().worktreeCardProperties).toEqual(['status', 'unread'])
+  })
+
+  it('backfills the project, display name and icon once and keeps a later project uncheck', async () => {
+    writeDataFile({
+      ...legacyProfile({ compactWorktreeCards: false }),
+      ui: {
+        worktreeCardProperties: ['status', 'unread', 'pr'],
+        _worktreeCardModeDefaulted: true,
+        _inlineAgentsDefaultedForAllUsers: true,
+        _expandedWorktreeCardPropertiesDefaulted: true,
+        _jiraIssueWorktreeCardPropertyDefaulted: true,
+        _hostWorktreeCardPropertyDefaulted: true
+      }
+    })
+    const migrated = createStore()
+    const migratedProperties = migrated.getUI().worktreeCardProperties
+    expect(migratedProperties).toEqual(expect.arrayContaining(['project', 'display-name', 'icon']))
+    await migrated.flushAsync()
+    await closeTestStores()
+
+    const unchecked = createStore()
+    unchecked.updateUI({
+      worktreeCardProperties: migratedProperties.filter((property) => property !== 'project')
+    })
+    await unchecked.flushAsync()
+    await closeTestStores()
+
+    expect(createStore().getUI().worktreeCardProperties).not.toContain('project')
+  })
+
+  it('keeps a customised Compact card free of the project line', async () => {
+    writeDataFile({
+      ...legacyProfile({ compactWorktreeCards: true }),
+      ui: {
+        worktreeCardProperties: ['status', 'unread', 'ports'],
+        _worktreeCardModeDefaulted: false,
+        _inlineAgentsDefaultedForAllUsers: true,
+        _expandedWorktreeCardPropertiesDefaulted: true,
+        _jiraIssueWorktreeCardPropertyDefaulted: true,
+        _hostWorktreeCardPropertyDefaulted: true
+      }
+    })
+    const properties = createStore().getUI().worktreeCardProperties
+    expect(properties).toEqual(expect.arrayContaining(['display-name', 'icon']))
+    expect(properties).not.toContain('project')
+  })
+
   it('keeps Activity Center coupled to App rail on settings updates', () => {
     const store = createStore()
     store.updateSettings({ experimentalAppRail: false })
