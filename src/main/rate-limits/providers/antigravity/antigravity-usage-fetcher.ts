@@ -48,6 +48,9 @@ import {
   projectAntigravityUsageLimits,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
+import { scrubProxyCredentialsFromText } from '../../../../shared/agent-accounts/antigravity/antigravity-account-proxy'
+import { applyAntigravityAccountProxyEnv } from '../../../antigravity/antigravity-account-proxy-env'
+import type { AntigravityIsolatedProbeAccount } from '../../../antigravity/native-account-usage-reading'
 import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   antigravitySpawnFailureMessage,
@@ -75,6 +78,8 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
   networkProxySettings?: NetworkProxySettings
+  /** Per-account isolated probe home and Fail-Closed proxy binding. */
+  isolatedAccount?: AntigravityIsolatedProbeAccount | null
 }
 
 type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> & {
@@ -104,7 +109,7 @@ export async function fetchAntigravityRateLimits(
     result = await readAntigravityUsage(options, target)
   } catch (error) {
     result = failed(
-      antigravitySpawnFailureMessage(error),
+      scrubProxyCredentialsFromText(antigravitySpawnFailureMessage(error)),
       'cli-unavailable',
       (options.now ?? Date.now)()
     )
@@ -127,6 +132,10 @@ async function readAntigravityUsage(
   }
   if (options.signal?.aborted) {
     return cancelled(now())
+  }
+  // Fail closed BEFORE spawning agy or wsl.exe when the account's dedicated proxy is invalid.
+  if (options.isolatedAccount?.proxy?.kind === 'invalid') {
+    return failed(options.isolatedAccount.proxy.message, 'network', now())
   }
   const command = antigravityCommandName()
   const wslLabel = `WSL (${wsl?.wslDistro ?? 'default distro'})`
@@ -162,13 +171,30 @@ async function readAntigravityUsage(
     if (wslBlocked) {
       return wslBlocked
     }
+    let wslEnv: Record<string, string> = { ...ANTIGRAVITY_PROBE_ENV }
+    if (options.isolatedAccount?.proxy?.kind === 'configured') {
+      try {
+        wslEnv = applyAntigravityAccountProxyEnv(
+          wslEnv,
+          [],
+          options.isolatedAccount.proxy,
+          'linux'
+        ).env
+      } catch (error) {
+        return failed(
+          scrubProxyCredentialsFromText(error instanceof Error ? error.message : String(error)),
+          'network',
+          now()
+        )
+      }
+    }
     run = (args, timeoutMs) =>
       runWsl({
         distro: wslDistro,
         loginPath: 'preferred',
         program: command,
         args,
-        env: ANTIGRAVITY_PROBE_ENV,
+        env: wslEnv,
         timeoutMs,
         maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
         signal: options.signal
@@ -268,7 +294,14 @@ async function readAntigravityUsage(
     return timedOut(now())
   }
   if (!reading) {
-    return buildMissingAntigravityReadingResult(result, now())
+    return buildMissingAntigravityReadingResult(
+      {
+        ...result,
+        stdout: scrubProxyCredentialsFromText(result.stdout),
+        stderr: scrubProxyCredentialsFromText(result.stderr)
+      },
+      now()
+    )
   }
 
   if (reading.buckets.length === 0) {

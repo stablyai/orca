@@ -10,7 +10,10 @@ import {
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAppStore } from '@/store/index'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY
+} from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
@@ -51,6 +54,8 @@ import {
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
+import { AntigravityAccountProxyDialog } from './AntigravityAccountProxyDialog'
+import { runAntigravityAccountProxySave } from './antigravity-account-proxy-runner'
 
 export function AntigravityAccountsSection({
   owner,
@@ -76,6 +81,8 @@ export function AntigravityAccountsSection({
   const [error, setError] = useState<AntigravityAccountError | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [proxyTarget, setProxyTarget] = useState<AntigravityAccountSummary | null>(null)
+  const [savingProxy, setSavingProxy] = useState(false)
   const mounted = useRef(true)
   // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
   const reads = useRef({ issued: 0, applied: 0 })
@@ -89,6 +96,11 @@ export function AntigravityAccountsSection({
     reorderEnabled && state && state.accounts.length > 1 ? environmentId : null,
     ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY
   )
+  const remoteCanProxy = useRuntimeEnvironmentCapability(
+    environmentId,
+    ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY
+  )
+  const canConfigureProxy = ownerKind === 'local' || remoteCanProxy
   const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
   const runtime = target.runtime
   const wslDistro = target.wslDistro ?? null
@@ -166,6 +178,22 @@ export function AntigravityAccountsSection({
       setRenamingAccountIds
     })
   }
+
+  const handleSaveProxy = (
+    account: AntigravityAccountSummary,
+    proxyUrl: string | null,
+    proxyBypassRules: string | null
+  ): Promise<void> =>
+    runAntigravityAccountProxySave({
+      owner,
+      target,
+      accountId: account.id,
+      proxyUrl,
+      proxyBypassRules,
+      mounted,
+      setState,
+      setSavingProxy
+    })
 
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
@@ -315,6 +343,12 @@ export function AntigravityAccountsSection({
           }
         }}
       />
+      <AntigravityAccountProxyDialog
+        account={proxyTarget}
+        saving={savingProxy}
+        onClose={() => setProxyTarget(null)}
+        onSave={handleSaveProxy}
+      />
       <SettingsGroup
         title={logoTitle(t('accounts.antigravity.title', 'Antigravity'))}
         description={description}
@@ -355,6 +389,7 @@ export function AntigravityAccountsSection({
           }
           renamingAccountIds={renamingAccountIds}
           onRename={setRenameTarget}
+          onConfigureProxy={canConfigureProxy ? setProxyTarget : undefined}
           {...(signInControls ? { signIn: signInControls } : {})}
         />
         {chats ? (

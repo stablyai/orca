@@ -166,6 +166,9 @@ export function useAntigravityChatSignInControls(props: {
       act(() => startAntigravityChatSignIn(owner, action === 'retry' ? view.retryIntent : action)),
     /** Signs agy in to another Google account; the host saves both logins. */
     addAccount: () => act(() => startAntigravityChatSignIn(owner, 'changeAccount')),
+    /** Re-authenticates one saved account in place on its isolated profile and bound proxy. */
+    reauthAccount: (accountId: string) =>
+      act(() => startAntigravityChatSignIn(owner, 'changeAccount', { reauthAccountId: accountId })),
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
     send: (pasted: string, refused: (message: string) => void) =>
       act(async () => {

@@ -228,7 +228,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   )
 
   launchAccountKey = (id: string) =>
-    relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
+    relayWork.acpChildLaunchAccountKey(
+      this.children.sessions.get(id),
+      this.deps.spec.launchAccount,
+      id,
+      this.deps.resolveSessionAccountTarget?.(id)
+    )
 
   permissionModeRequiresAcquisition: NonNullable<
     SessionAdapter['permissionModeRequiresAcquisition']
@@ -246,11 +251,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
     const s = this.live(input.sessionId)
-    if (s.fence !== input.fence) {
-      return
+    if (s.fence === input.fence) {
+      await perm.applyAcpPermissionModeWithDeferral(
+        s,
+        input.mode,
+        this.writeBound(s),
+        perm.acpDeferredPermissionHooks(s, this.deps)
+      )
     }
-    const hooks = perm.acpDeferredPermissionHooks(s, this.deps)
-    await perm.applyAcpPermissionModeWithDeferral(s, input.mode, this.writeBound(s), hooks)
   }
 
   answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
@@ -287,17 +295,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
-  steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
-    // One mail at a time: the host keeps later mail until a held steer settles.
-    return childState.isAcpReadySession(session) &&
-      session.turns.running &&
-      session.turns.steersMail &&
-      !session.turns.holdsSteers &&
-      !this.preparingMail.get(session)
-      ? 'inject'
-      : 'queue'
-  }
+  steeringMode: SessionAdapter['steeringMode'] = (sessionId) =>
+    relayWork.acpChildSteeringMode(this.children.sessions.get(sessionId), (s) =>
+      Boolean(this.preparingMail.get(s))
+    )
 
   confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
     relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))
@@ -309,18 +310,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation
 
-  holdsLiveProviderProcess = (sessionId: string, generation: string): boolean => {
-    const session = this.children.sessions.get(sessionId)
-    return session?.acquisitionGeneration === generation && !session.connection.exited
-  }
+  holdsLiveProviderProcess = (sessionId: string, generation: string): boolean =>
+    relayWork.acpChildHoldsLiveProcess(this.children.sessions, sessionId, generation)
 
-  acknowledgeSessionRelease = (sessionId: string): void => {
-    const s = this.children.sessions.get(sessionId)
-    if (s?.ended) {
-      trackAcpBackgroundWrite(this.children.pendingBackgroundWrites, s.resumeCursorWrite)
-      this.children.sessions.delete(sessionId)
-    }
-  }
+  acknowledgeSessionRelease = (sessionId: string): void =>
+    relayWork.acpChildAcknowledgeRelease(
+      this.children.sessions,
+      this.children.pendingBackgroundWrites,
+      sessionId
+    )
 
   // Until startup opens the session, the host retains responsibility for held sends.
   heldSends = (sessionId: string): ReadonlySet<string> | undefined =>

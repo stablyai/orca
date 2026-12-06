@@ -37,6 +37,8 @@ import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -89,6 +91,25 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    botAntigravityAccountChanged: (bot) => {
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        return
+      }
+      const botWorkspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+      for (const id of host.loadedSessionIds()) {
+        const record = host.deps.store.getRecord(id)
+        if (
+          record &&
+          record.provider === 'antigravity' &&
+          record.location.workspaceId === botWorkspaceId
+        ) {
+          void host.releaseIdleSession(id, true).catch((error: unknown) => {
+            console.warn('[bots] an idle Antigravity chat kept its previous pinned account:', error)
+          })
+        }
+      }
+    },
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),

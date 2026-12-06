@@ -1,5 +1,5 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
+import type { AdmittedMessage } from '../acquisition/structured-agent-session-attach-context'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
@@ -232,6 +232,8 @@ export type StructuredAgentSessionHostDeps = {
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string
+    /** True when this session is pinned to a specific account (e.g. a Bot pin) and must never participate in host-wide auto-switch. */
+    isSessionAccountPinned?: (record: AgentSessionRecord) => boolean
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
@@ -404,16 +406,8 @@ export type StructuredAgentSessionConversationDelivery = {
   ) => Promise<void>
 }
 
-/** A message a session took, as its host admitted it. */
-export type AdmittedMessage = {
-  sessionId: string
-  workspaceId: string
-  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
-  clientMessageId: string
-  body: AgentJournalMessageItem
-  /** Sent into the running turn rather than opening one. */
-  joinsRunningTurn: boolean
-}
-
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
-export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+export type {
+  AdmittedMessage,
+  StructuredAgentSessionAttachContext
+} from '../acquisition/structured-agent-session-attach-context'

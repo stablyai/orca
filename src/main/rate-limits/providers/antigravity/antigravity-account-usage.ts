@@ -12,6 +12,7 @@ import {
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
   seedAntigravityCachedUsage,
+  type AntigravityIsolatedProbeAccount,
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
@@ -31,7 +32,8 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,
     limits: ProviderRateLimits,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    isolatedProbeAccount?: AntigravityIsolatedProbeAccount | null
   ): Promise<AntigravityUsageRecordResult | null>
   seedCachedUsage(
     target: RateLimitRuntimeTarget,
@@ -78,10 +80,11 @@ export function createAntigravityAccountUsageRecorderForService(
         'parallel',
         signal
       )) ?? { accounts: [], login: null },
-    finish: async (target, before, limits, signal) =>
+    finish: async (target, before, limits, signal, isolatedProbeAccount) =>
       // Never block usage completion behind an unanswered Keychain prompt; null preserves existing accounts.
       (await service.runPromptFreeUsageOp(
-        (deps) => recordAntigravityUsageReading(deps, target, before, limits, signal),
+        (deps) =>
+          recordAntigravityUsageReading(deps, target, before, limits, signal, isolatedProbeAccount),
         'skip',
         signal
       )) ?? null,
@@ -113,7 +116,7 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         signal
       )
     },
-    async finish(target, before, limits, signal) {
+    async finish(target, before, limits, signal, isolatedProbeAccount) {
       if (signal?.aborted) {
         return null
       }
@@ -129,7 +132,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         before,
         limits,
-        signal
+        signal,
+        isolatedProbeAccount
       )
     },
     async seedCachedUsage(target, accountId, limits) {

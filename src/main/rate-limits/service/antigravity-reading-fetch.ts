@@ -8,6 +8,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityIsolatedProbeAccount } from '../../antigravity/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
@@ -98,6 +99,7 @@ export function fetchAntigravityReadingForTarget(options: {
   target: LocalAccountRuntimeTarget
   targetKey: string
   networkProxySettings?: NetworkProxySettings
+  isolatedAccount?: AntigravityIsolatedProbeAccount | null
   isStillValid: () => boolean
 }): Promise<ProviderRateLimits | null> {
   return import('../providers/antigravity/antigravity-usage-fetcher')
@@ -106,7 +108,8 @@ export function fetchAntigravityReadingForTarget(options: {
         ? fetchAntigravityRateLimits({
             signal: options.signal,
             target: options.target,
-            networkProxySettings: options.networkProxySettings
+            networkProxySettings: options.networkProxySettings,
+            isolatedAccount: options.isolatedAccount
           })
         : null
     )
@@ -119,4 +122,37 @@ export function fetchAntigravityReadingForTarget(options: {
       status: 'error',
       usageMetadata: { authProvenance: options.targetKey }
     }))
+}
+
+export async function finishAntigravityAccountAttribution<TResult>(
+  finish: () => Promise<TResult>
+): Promise<TResult | null> {
+  try {
+    return await finish()
+  } catch {
+    return null
+  }
+}
+
+export function resolveAttributedAntigravityReading(
+  limits: ProviderRateLimits,
+  target: RateLimitRuntimeTarget,
+  finish: {
+    switched?: boolean
+    account?: { id: string | null; email: string | null } | null
+  } | null
+): { kind: 'switched' } | { kind: 'limits'; limits: ProviderRateLimits } {
+  if (!finish) {
+    return { kind: 'limits', limits }
+  }
+  if (finish.switched) {
+    return { kind: 'switched' }
+  }
+  if (!finish.account) {
+    return { kind: 'limits', limits }
+  }
+  return {
+    kind: 'limits',
+    limits: stampAttributedAntigravityReading(limits, target, finish.account)
+  }
 }

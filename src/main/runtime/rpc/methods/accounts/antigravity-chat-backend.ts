@@ -185,6 +185,23 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
   }
 }
 
+/** Retires pooled shared servers and releases idle chats currently running on one host account
+ *  (used by proxy updates, re-auth, and account removal without disturbing other accounts). */
+export function releaseIdleAgyChatsForAccount(accountId: string): void {
+  retireAgySharedServers({ accountKey: accountId })
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  for (const id of host.loadedSessionIds()) {
+    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+      void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
+        console.warn('[antigravity] an idle chat kept the previous account configuration:', error)
+      })
+    }
+  }
+}
+
 /** Retires pooled shared servers and idle chats still pinned to a removed host account without
  *  disturbing chats or servers already running on the selected account. */
 export function evictRemovedAgyAccount<T>(
@@ -196,17 +213,6 @@ export function evictRemovedAgyAccount<T>(
     return state
   }
   AGY_HOST_SELECTION.noteRemoved(accountId)
-  retireAgySharedServers({ accountKey: accountId })
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return state
-  }
-  for (const id of host.loadedSessionIds()) {
-    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
-      void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
-        console.warn('[antigravity] an idle chat kept the removed account:', error)
-      })
-    }
-  }
+  releaseIdleAgyChatsForAccount(accountId)
   return state
 }

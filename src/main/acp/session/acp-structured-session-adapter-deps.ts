@@ -58,6 +58,8 @@ export type AcpStructuredSessionAdapterDeps = {
     fence: number
     handle: AgentSessionProviderHandle
   }) => Promise<void>
+  /** Optional session-scoped account target (e.g. Bot-pinned Antigravity account ID); null follows host selection. */
+  resolveSessionAccountTarget?: (sessionId: string) => string | null
   logger?: StructuredAgentSessionLogger
   now?: () => number
   mintGeneration?: () => string

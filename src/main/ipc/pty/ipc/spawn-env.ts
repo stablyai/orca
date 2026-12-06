@@ -13,7 +13,11 @@ import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority
 import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import {
+  prepareAntigravityAccountForLaunch,
+  resolveAntigravityPtyProxyForLaunch
+} from '../../../antigravity/native-account-launch'
+import { applyAntigravityAccountProxyEnv } from '../../../antigravity/antigravity-account-proxy-env'
 
 export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
@@ -132,4 +136,31 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     env: ctx.spawnEnv ?? ctx.baseEnv,
     envToDelete: args.envToDelete
   })
+  const antigravityAccountProxy = await resolveAntigravityPtyProxyForLaunch({
+    launchAgent: args.launchAgent,
+    command: args.command ?? args.launchConfig?.agentCommand,
+    connectionId: args.connectionId,
+    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
+    wslDistro:
+      ctx.codexSelectionTarget.runtime === 'wsl' ? ctx.codexSelectionTarget.wslDistro : null,
+    env: ctx.spawnEnv ?? ctx.baseEnv,
+    envToDelete: args.envToDelete
+  })
+  if (antigravityAccountProxy) {
+    const targetEnv = ctx.spawnEnv ?? ctx.baseEnv ?? {}
+    const proxied = applyAntigravityAccountProxyEnv(
+      targetEnv,
+      ctx.combinedEnvToDelete ?? args.envToDelete ?? [],
+      antigravityAccountProxy,
+      process.platform
+    )
+    if (ctx.spawnEnv) {
+      ctx.spawnEnv = proxied.env
+    } else {
+      ctx.baseEnv = proxied.env
+    }
+    if (proxied.envToDelete.length > 0) {
+      ctx.combinedEnvToDelete = proxied.envToDelete
+    }
+  }
 }

@@ -365,8 +365,8 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
     )
 
     expect(host.getNative()).toBe(credential('b'))
-    expect(order).toEqual(['retire', 'changed'])
-    expect(retired).toEqual(['all'])
+    expect(order).toEqual(['retire', 'retire', 'changed'])
+    expect(retired).toEqual(['host-shared', { accountKey: host.b }])
     expect(switchedCalls).toEqual([{ from: null, to: host.b, repair: true }])
     expect(refreshChange).toHaveBeenCalledWith({ runtime: 'host' }, { outgoingAccountId: null })
     expect(patchSettings).not.toHaveBeenCalled()
@@ -402,7 +402,7 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
       )
     ).rejects.toThrow('transient keychain failure')
     expect(savedHost.getNative()).toBe(credential('b'))
-    expect(retired).toEqual(['all'])
+    expect(retired).toEqual(['host-shared'])
 
     order.length = 0
     retired.length = 0
@@ -410,8 +410,8 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
       { target: { runtime: 'host' }, accountId: savedHost.b },
       { ...context, runtime }
     )
-    expect(order).toEqual(['retire', 'changed'])
-    expect(retired).toEqual(['all'])
+    expect(order).toEqual(['retire', 'retire', 'changed'])
+    expect(retired).toEqual(['host-shared', { accountKey: savedHost.b }])
     expect(switchedCalls).toEqual([{ from: savedHost.a, to: savedHost.b, repair: true }])
   } finally {
     stopChanged()

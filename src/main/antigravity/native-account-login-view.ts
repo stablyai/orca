@@ -1,4 +1,10 @@
-import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import {
+  antigravityAccountState,
+  projectAntigravityAccountProxySummary,
+  type AntigravityLoginView
+} from './native-account-state-projection'
+
+export { antigravityAccountState, projectAntigravityAccountProxySummary, type AntigravityLoginView }
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -9,8 +15,7 @@ import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
-  StoredAntigravityAccount,
-  VerifiedAntigravityLogin
+  StoredAntigravityAccount
 } from './native-account-store'
 
 /** A keychain item's revision, whose `fingerprint` changes whenever its login is rewritten, or
@@ -18,8 +23,6 @@ import type {
 export type AntigravityQuietRead =
   | AntigravityKeychainRevision
   | { credential: AntigravityNativeCredential | null }
-
-export type AntigravityLoginView = Omit<VerifiedAntigravityLogin, 'fingerprint'>
 
 /** What one restore read of agy's login itself, until it wrote one. */
 export type AntigravityLoginEvidence = { login?: AntigravityNativeCredential | null }
@@ -87,6 +90,11 @@ export function refreshSavedAntigravityLogin(
     owner.updatedAt = now
     owner.usage ??= account.usage
     owner.displayName ??= account.displayName
+    if (!owner.proxyUrl && !owner.proxyInvalid && (account.proxyUrl || account.proxyInvalid)) {
+      owner.proxyUrl = account.proxyUrl
+      owner.proxyBypassRules = account.proxyBypassRules
+      owner.proxyInvalid = account.proxyInvalid
+    }
     vault.accounts = vault.accounts.filter((entry) => entry !== account)
     if (vault.selectedAccountId === account.id) {
       vault.selectedAccountId = owner.id
@@ -298,47 +306,5 @@ export class AntigravityLoginReader {
       ...(current.refreshToken ? {} : { cannotRefresh: true as const }),
       expiryRead: true
     }
-  }
-}
-
-/** `unread`: agy is signed in, but which account isn't known without reading its login. */
-export function antigravityAccountState(
-  vault: AntigravityAccountVault,
-  login: AntigravityLoginView | 'unread' | null,
-  restoresSelectionAtLaunch: boolean,
-  now: number
-): AntigravityAccountState {
-  const known = login === 'unread' ? null : login
-  const activeAccountId =
-    known?.accountId && vault.accounts.some((entry) => entry.id === known.accountId)
-      ? known.accountId
-      : null
-  return {
-    accounts: vault.accounts.map((account) => {
-      const { credentials: _credentials, usage: _usage, ...summary } = account
-      return summary
-    }),
-    activeAccountId,
-    selectedAccountId: vault.selectedAccountId,
-    ...(restoresSelectionAtLaunch ? { restoresSelectionAtLaunch: true as const } : {}),
-    currentAccount:
-      login === 'unread'
-        ? { email: null, subject: null, authMethod: '', identityKnown: false, unread: true }
-        : known
-          ? {
-              email: known.email,
-              subject: known.subject,
-              authMethod: known.authMethod,
-              identityKnown: known.subject !== null,
-              ...(known.expiresAt === undefined
-                ? {}
-                : known.expiresAt <= now
-                  ? { expiredAt: known.expiresAt }
-                  : { expiresIn: known.expiresAt - now }),
-              ...(known.expiresAt !== undefined && known.cannotRefresh
-                ? { cannotRefresh: true as const }
-                : {})
-            }
-          : null
   }
 }

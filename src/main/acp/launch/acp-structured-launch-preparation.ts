@@ -13,6 +13,71 @@ import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
+import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+/** Applies account-scoped env/args/home overrides from `preparedAccount` immutably onto `launch`. */
+export function applyPreparedAccountToLaunch<
+  Launch extends {
+    env: Record<string, string>
+    envToDelete?: readonly string[]
+    args?: string[]
+    accountHome?: AgentSessionAccountHome
+    preparedAccount?: AcpPreparedAccount
+  }
+>(launch: Launch, prepared: AcpPreparedAccount | undefined): Launch {
+  if (!prepared) {
+    return launch
+  }
+  if ('foreign' in prepared) {
+    return { ...launch, preparedAccount: prepared }
+  }
+  const hasPatch =
+    prepared.envPatch !== undefined ||
+    prepared.envToDeletePatch !== undefined ||
+    prepared.argsOverride !== undefined ||
+    prepared.accountHomeOverride !== undefined
+  if (!hasPatch) {
+    return { ...launch, preparedAccount: prepared }
+  }
+  const nextEnv: Record<string, string> = { ...launch.env }
+  const nextDelete = new Set<string>(launch.envToDelete ?? [])
+  const isWin = process.platform === 'win32'
+  if (prepared.envToDeletePatch?.length) {
+    const dropUpper = isWin ? new Set(prepared.envToDeletePatch.map((k) => k.toUpperCase())) : null
+    for (const key of Object.keys(nextEnv)) {
+      if (dropUpper ? dropUpper.has(key.toUpperCase()) : prepared.envToDeletePatch.includes(key)) {
+        delete nextEnv[key]
+      }
+    }
+    for (const key of prepared.envToDeletePatch) {
+      nextDelete.add(key)
+    }
+  }
+  if (prepared.envPatch) {
+    const patchKeys = Object.keys(prepared.envPatch)
+    if (isWin) {
+      const patchUpper = new Set(patchKeys.map((k) => k.toUpperCase()))
+      for (const existing of Object.keys(nextEnv)) {
+        if (patchUpper.has(existing.toUpperCase()) && !(existing in prepared.envPatch)) {
+          delete nextEnv[existing]
+          nextDelete.add(existing)
+        }
+      }
+    }
+    for (const key of patchKeys) {
+      nextDelete.delete(key)
+      nextEnv[key] = prepared.envPatch[key]!
+    }
+  }
+  return {
+    ...launch,
+    env: nextEnv,
+    envToDelete: [...nextDelete],
+    ...(prepared.argsOverride ? { args: [...prepared.argsOverride] } : {}),
+    ...(prepared.accountHomeOverride ? { accountHome: prepared.accountHomeOverride } : {}),
+    preparedAccount: prepared
+  }
+}
 
 export function prepareAcpStructuredLaunch(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch'>,
@@ -85,7 +150,7 @@ export async function prepareAcpLaunch<
       if (preparedAccount === 'keptOnly') {
         return { ...launch, kept: 'only' }
       }
-      return preparedAccount ? { ...launch, preparedAccount } : launch
+      return applyPreparedAccountToLaunch(launch, preparedAccount ?? undefined)
     }
     return kept !== launch.kept ? { ...launch, kept } : launch
   } catch (error) {
@@ -96,10 +161,8 @@ export async function prepareAcpLaunch<
 function preparationFailureFor(closedBeforeSpawn: () => void) {
   return (error: unknown): never => {
     closedBeforeSpawn()
-    // An account that can't sign in says so, as the agent itself would.
-    throw error instanceof AgentSessionAcquisitionRefusal && error.reason === 'notSignedIn'
-      ? error
-      : launchPreparationFailure(error)
+    // An explicit refusal (missing pinned account, invalid proxy, not signed in) surfaces directly.
+    throw error instanceof AgentSessionAcquisitionRefusal ? error : launchPreparationFailure(error)
   }
 }
 
@@ -109,18 +172,32 @@ export async function currentAcpLaunchAccount<
   Launch extends Pick<
     AcpStructuredLaunch,
     'spec' | 'env' | 'antigravityChatAuth' | 'preparedAccount' | 'release'
-  > & { envToDelete?: readonly string[] }
->(launch: Launch, closedBeforeSpawn: () => void, options?: { force?: boolean }): Promise<Launch> {
+  > & {
+    envToDelete?: readonly string[]
+    args?: string[]
+    accountHome?: AgentSessionAccountHome
+  }
+>(
+  launch: Launch,
+  closedBeforeSpawn: () => void,
+  options?: { force?: boolean; sessionId?: string; pinnedAccountId?: string | null }
+): Promise<Launch> {
   const prepared = launch.preparedAccount
-  const current = launch.spec.launchAccount?.current()
+  const current =
+    options?.pinnedAccountId !== undefined && options.pinnedAccountId !== null
+      ? options.pinnedAccountId
+      : launch.spec.launchAccount?.current(options?.sessionId)
+  const target =
+    options?.pinnedAccountId !== undefined && options.pinnedAccountId !== null
+      ? options.pinnedAccountId
+      : launch.spec.launchAccount?.target?.(options?.sessionId)
   const { prepare } = launch.spec.account
   if (!prepared || 'foreign' in prepared || !prepare) {
     return launch
   }
   const alreadyCurrent =
     current == null ||
-    (current === prepared.target &&
-      (prepared.key === current || launch.spec.launchAccount?.target?.() !== current))
+    (current === prepared.target && (prepared.key === current || target !== current))
   if (!options?.force && alreadyCurrent) {
     return launch
   }
@@ -135,7 +212,7 @@ export async function currentAcpLaunchAccount<
     return preparationFailureFor(closedBeforeSpawn)(error)
   })
   closedBeforeSpawn()
-  return again ? { ...launch, preparedAccount: again } : launch
+  return applyPreparedAccountToLaunch(launch, again ?? undefined)
 }
 
 /** Releases the launch's files once the child exits, or at once when it never spawned. */

@@ -7,6 +7,8 @@ import {
 import { agentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isAntigravityIsolatedProfileHomePath } from './antigravity-isolated-profile'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
 
 /** agy keeps terminal conversations here; the host's `agy acp` reads and writes the same store. */
@@ -21,9 +23,13 @@ function isAgyHome(path: string): boolean {
 }
 
 const directories = directoryTranscriptImport({
-  // Orca's managed Antigravity server keeps a separate home that never holds these conversations.
+  // Host agy uses antigravity-cli; Phase-2 isolated profile homes use antigravity-acp.
   conversationStore: ({ accountHomePath }) =>
-    isAgyHome(accountHomePath) ? join(accountHomePath, AGY_CONVERSATION_FOLDER) : null,
+    isAgyHome(accountHomePath)
+      ? join(accountHomePath, AGY_CONVERSATION_FOLDER)
+      : isAntigravityIsolatedProfileHomePath(accountHomePath)
+        ? join(accountHomePath, ANTIGRAVITY_ACP_HOME)
+        : null,
   // Only the host's own agy can open them, so an adopted chat pins agy's home and runs `agy acp`;
   // a missing, outdated or signed-out agy then fails the chat's start like any host chat.
   // HOME (Git Bash, MSYS) can differ from the USERPROFILE home agy itself uses on Windows.

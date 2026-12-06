@@ -3,6 +3,18 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  resolveStoredAntigravityAccountProxy,
+  type ResolvedAntigravityAccountProxy
+} from './antigravity-account-proxy-env'
+import {
+  antigravityIsolatedProfileDir,
+  hydrateAntigravityUsageProbeHome
+} from './antigravity-isolated-profile'
+import {
+  persistAntigravityUsageReading,
+  seedAntigravityCachedUsageWithActive
+} from './native-account-usage-persistence'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -14,9 +26,7 @@ import {
   antigravityCredentialLoginKey,
   antigravityOAuthGrant,
   buildAntigravityAccountUsageList,
-  isSameAntigravityLogin,
-  storedAntigravityReading,
-  withStoredAntigravityReading
+  isSameAntigravityLogin
 } from './native-account-usage-schema'
 
 export {
@@ -41,9 +51,17 @@ export type AntigravityUsageLoginToken = (
     }
 ) & { oauthGrant?: string }
 
+export type AntigravityIsolatedProbeAccount = {
+  accountId: string
+  /** Materialized isolated probe home (<profileDir>/usage-home) for host runtime; null for WSL or invalid proxy. */
+  usageHomePath: string | null
+  proxy: ResolvedAntigravityAccountProxy | null
+}
+
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
   login: AntigravityUsageLoginToken | null
+  isolatedProbeAccount?: AntigravityIsolatedProbeAccount | null
 }
 
 export type AntigravityUsageRecordResult = {
@@ -63,6 +81,9 @@ export type AntigravityUsageReadDeps = {
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
   matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+  /** Optional host state directory for materializing isolated `<profileDir>/usage-home`. */
+  stateDirectory?: () => string | null
+  syncRefreshedCredential?: (accountId: string, contents: string) => Promise<boolean>
 }
 
 export async function resolvePromptFreeLogin(
@@ -144,9 +165,42 @@ export async function readAntigravityUsageSnapshot(
     persistVerified,
     signal
   )
+  const probeAccountId = activeAccountId ?? vault.selectedAccountId
+  const probeAccount = probeAccountId
+    ? vault.accounts.find((entry) => entry.id === probeAccountId)
+    : undefined
+  let isolatedProbeAccount: AntigravityIsolatedProbeAccount | null = null
+  if (probeAccount) {
+    const proxy = resolveStoredAntigravityAccountProxy(probeAccount)
+    let usageHomePath: string | null = null
+    if (target.runtime === 'host' && proxy?.kind !== 'invalid') {
+      const stateDir = deps.stateDirectory?.() ?? null
+      if (stateDir) {
+        try {
+          const hydrated = await hydrateAntigravityUsageProbeHome({
+            profileDir: antigravityIsolatedProfileDir(stateDir, probeAccount.id),
+            account: probeAccount,
+            parseCredential: deps.parseCredential,
+            syncRefreshedCredential: deps.syncRefreshedCredential
+              ? (id, contents) => deps.syncRefreshedCredential!(id, contents).then(() => undefined)
+              : undefined
+          })
+          usageHomePath = hydrated.usageHomePath
+        } catch {
+          usageHomePath = null
+        }
+      }
+    }
+    isolatedProbeAccount = {
+      accountId: probeAccount.id,
+      usageHomePath,
+      proxy
+    }
+  }
   return {
     accounts: buildAntigravityAccountUsageList(vault, target, activeAccountId),
-    login
+    login,
+    isolatedProbeAccount
   }
 }
 
@@ -155,7 +209,8 @@ export async function recordAntigravityUsageReading(
   target: RateLimitRuntimeTarget,
   before: AntigravityUsageLoginToken,
   limits: ProviderRateLimits,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  isolatedProbeAccount?: AntigravityIsolatedProbeAccount | null
 ): Promise<AntigravityUsageRecordResult> {
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
@@ -214,24 +269,14 @@ export async function recordAntigravityUsageReading(
     }
   }
 
-  let finalVault = vault
-  if (account?.id && limits.status === 'ok') {
-    const accountId = account.id
-    const stampedAccount = account
-    const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
-    finalVault = await runWrite(async () => {
-      const latest = await deps.store.read()
-      const saved = latest.accounts.find((entry) => entry.id === accountId)
-      if (saved) {
-        saved.usage = withStoredAntigravityReading(saved, target, {
-          ...limits,
-          usageMetadata: { ...limits.usageMetadata, account: stampedAccount }
-        })
-        await deps.store.write(latest)
-      }
-      return latest
-    })
-  }
+  const finalVault = await persistAntigravityUsageReading(
+    deps,
+    vault,
+    target,
+    limits,
+    account,
+    isolatedProbeAccount
+  )
   return {
     switched: false,
     account,
@@ -245,25 +290,8 @@ export async function seedAntigravityCachedUsage(
   accountId: string,
   limits: ProviderRateLimits
 ): Promise<AntigravityAccountUsage[]> {
-  const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
-  const vault = await runWrite(async () => {
-    const latest = await deps.store.read()
-    if (limits.status === 'ok') {
-      const saved = latest.accounts.find((entry) => entry.id === accountId)
-      const existing = saved ? storedAntigravityReading(saved, target) : null
-      if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
-        saved.usage = withStoredAntigravityReading(saved, target, {
-          ...limits,
-          usageMetadata: {
-            ...limits.usageMetadata,
-            account: { id: saved.id, email: saved.email }
-          }
-        })
-        await deps.store.write(latest)
-      }
-    }
-    return latest
+  return seedAntigravityCachedUsageWithActive(deps, target, accountId, limits, async (vault) => {
+    const { activeAccountId } = await resolvePromptFreeLogin(deps, vault, false)
+    return activeAccountId
   })
-  const { activeAccountId } = await resolvePromptFreeLogin(deps, vault, false)
-  return buildAntigravityAccountUsageList(vault, target, activeAccountId)
 }

@@ -1,5 +1,4 @@
 // Tracks retired and stopping shared ACP servers per launch key until real root exit is proven.
-import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpSharedServerRetireScope } from '../launch/acp-launch-contract'
 import {
   matchesSharedServerRetireIdentity,
@@ -7,10 +6,12 @@ import {
 } from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import { awaitWithAbort } from './acp-shared-server-process'
+import { waitForRetiredAcpServerChange } from './acp-shared-server-retirement-wait'
 
 export type ActiveSharedServerOpen = {
   accountKey: string | undefined
   hasLoginRevision: boolean
+  isolatedProfile: boolean
   refreshing: boolean
   retired: boolean
 }
@@ -23,10 +24,15 @@ export class AcpSharedServerRetirementGuard {
   private readonly stopping = new Map<AcpSharedServer, Promise<boolean>>()
   private readonly activeOpens = new Set<ActiveSharedServerOpen>()
 
-  beginOpen(accountKey: string | undefined, hasLoginRevision: boolean): ActiveSharedServerOpen {
+  beginOpen(
+    accountKey: string | undefined,
+    hasLoginRevision: boolean,
+    isolatedProfile = false
+  ): ActiveSharedServerOpen {
     const open: ActiveSharedServerOpen = {
       accountKey,
       hasLoginRevision,
+      isolatedProfile,
       refreshing: false,
       retired: false
     }
@@ -42,10 +48,12 @@ export class AcpSharedServerRetirementGuard {
     open: ActiveSharedServerOpen,
     accountKey: string | undefined,
     hasLoginRevision: boolean,
-    refreshing = false
+    refreshing = false,
+    isolatedProfile = open.isolatedProfile
   ): void {
     open.accountKey = accountKey
     open.hasLoginRevision = hasLoginRevision
+    open.isolatedProfile = isolatedProfile
     open.refreshing = refreshing
     open.retired = false
   }
@@ -53,10 +61,12 @@ export class AcpSharedServerRetirementGuard {
   setOpenIdentity(
     open: ActiveSharedServerOpen,
     accountKey: string | undefined,
-    hasLoginRevision: boolean
+    hasLoginRevision: boolean,
+    isolatedProfile = open.isolatedProfile
   ): void {
     open.accountKey = accountKey
     open.hasLoginRevision = hasLoginRevision
+    open.isolatedProfile = isolatedProfile
     open.refreshing = false
   }
 
@@ -65,33 +75,55 @@ export class AcpSharedServerRetirementGuard {
       if (
         !open.retired &&
         (open.refreshing ||
-          matchesSharedServerRetireIdentity(open.accountKey, open.hasLoginRevision, scope))
+          matchesSharedServerRetireIdentity(
+            open.accountKey,
+            open.hasLoginRevision,
+            scope,
+            open.isolatedProfile
+          ))
       ) {
         open.retired = true
       }
     }
   }
 
-  /** Refreshes `accountKey` on retry, repeating if another retirement lands mid-refresh. */
-  async refreshOpenAccount(
+  /** Refreshes `accountKey` (and optional launch env/args) on retry, repeating if another retirement lands mid-refresh. */
+  async refreshOpen<T extends { accountKey: string | undefined; isolatedProfile?: boolean }>(
     open: ActiveSharedServerOpen,
-    accountKey: string | undefined,
+    current: T,
     readLoginRevision: () => number | undefined,
-    refreshAccountKey: (() => Promise<string | undefined>) | undefined,
+    refresh: (() => Promise<T>) | undefined,
     assertOpen: () => void,
     signal?: AbortSignal
-  ): Promise<string | undefined> {
-    if (!refreshAccountKey) {
-      this.resetOpen(open, accountKey, readLoginRevision() !== undefined)
-      return accountKey
+  ): Promise<T> {
+    if (!refresh) {
+      this.resetOpen(
+        open,
+        current.accountKey,
+        readLoginRevision() !== undefined,
+        false,
+        current.isolatedProfile ?? open.isolatedProfile
+      )
+      return current
     }
-    let next = accountKey
+    let next = current
     for (;;) {
-      this.resetOpen(open, next, readLoginRevision() !== undefined, true)
-      next = await awaitWithAbort(refreshAccountKey(), signal)
+      this.resetOpen(
+        open,
+        next.accountKey,
+        readLoginRevision() !== undefined,
+        true,
+        next.isolatedProfile ?? open.isolatedProfile
+      )
+      next = await awaitWithAbort(refresh(), signal)
       assertOpen()
       if (!open.retired) {
-        this.setOpenIdentity(open, next, readLoginRevision() !== undefined)
+        this.setOpenIdentity(
+          open,
+          next.accountKey,
+          readLoginRevision() !== undefined,
+          next.isolatedProfile ?? open.isolatedProfile
+        )
         return next
       }
     }
@@ -256,54 +288,18 @@ export class AcpSharedServerRetirementGuard {
           this.clearExited(server)
           continue
         }
-        await this.waitForServerChange(server, isPoolClosed, signal)
+        await waitForRetiredAcpServerChange(
+          this.retired,
+          this.failedStops,
+          this.retiredWaiters,
+          server,
+          isPoolClosed,
+          signal
+        )
         assertOpen()
         return true
       }
     }
-  }
-
-  private waitForServerChange(
-    server: AcpSharedServer,
-    isPoolClosed: () => boolean,
-    signal?: AbortSignal
-  ): Promise<void> {
-    if (
-      !this.retired.has(server) ||
-      server.exited ||
-      !server.hasActiveLeases ||
-      this.failedStops.has(server) ||
-      isPoolClosed()
-    ) {
-      return Promise.resolve()
-    }
-    if (signal?.aborted) {
-      return Promise.reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-    }
-    return new Promise<void>((resolve, reject) => {
-      let waiters = this.retiredWaiters.get(server)
-      if (!waiters) {
-        waiters = new Set()
-        this.retiredWaiters.set(server, waiters)
-      }
-      const cleanup = (): void => {
-        signal?.removeEventListener('abort', onAbort)
-        waiters.delete(onWake)
-        if (waiters.size === 0) {
-          this.retiredWaiters.delete(server)
-        }
-      }
-      const onWake = (): void => {
-        cleanup()
-        resolve()
-      }
-      const onAbort = (): void => {
-        cleanup()
-        reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-      }
-      waiters.add(onWake)
-      signal?.addEventListener('abort', onAbort, { once: true })
-    })
   }
 
   private wakeWaiters(server: AcpSharedServer): void {

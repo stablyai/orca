@@ -9,10 +9,6 @@ import {
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
-import {
-  DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
-  resolveConfiguredOrSystemProxyEnv
-} from '../../../network/system-proxy-child-env'
 import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
@@ -20,15 +16,16 @@ import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-  ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS
 } from './antigravity-usage-command'
+import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
+import { scrubProxyCredentialsFromText } from '../../../../shared/agent-accounts/antigravity/antigravity-account-proxy'
+import type { AntigravityIsolatedProbeAccount } from '../../../antigravity/native-account-usage-reading'
 import {
-  ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON,
-  ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON,
-  stderrShowsInteractiveSignIn
-} from './antigravity-usage-error'
+  buildIsolatedUsageProbeEnv,
+  resolveAntigravityProbeAttemptEnvs
+} from './antigravity-usage-probe-env'
 import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
 
 const MAX_CACHED_HOST_VERSIONS = 16
@@ -222,25 +219,30 @@ export async function prepareHostAntigravityRunner(
     resolveCommand?: typeof resolveCommandOnLocalPath
     runCommand?: typeof runProcess
     networkProxySettings?: NetworkProxySettings
+    isolatedAccount?: AntigravityIsolatedProbeAccount | null
     signal?: AbortSignal
     now?: () => number
   }
 ): Promise<HostAntigravityRunner | null> {
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
-  // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
-  const env = buildAntigravityHostProbeEnv(
+  // Resolve host `agy` binary FIRST against real host USERPROFILE/HOME/PATH before any home override.
+  const hostEnv = buildAntigravityHostProbeEnv(
     await (options.resolveEnvironment ?? hostShellEnvironment)(),
     platform
   )
   const program = await resolveAntigravityHostProgram(command, {
     platform,
-    env,
+    env: hostEnv,
     resolveCommand: options.resolveCommand
   })
   if (!program) {
     return null
   }
+  const isolated = options.isolatedAccount ?? null
+  const env = isolated?.usageHomePath
+    ? buildIsolatedUsageProbeEnv(hostEnv, isolated.usageHomePath, platform)
+    : hostEnv
   const runCommand = options.runCommand ?? runProcess
   const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv: NodeJS.ProcessEnv) =>
     runCommand({
@@ -251,30 +253,23 @@ export async function prepareHostAntigravityRunner(
       maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
       signal: options.signal
     })
-  // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
+  // agy is a Go CLI that reads only proxy env vars; per-account proxy is strictly fail-closed with zero fallbacks.
   const run: HostAntigravityRunner['run'] = async (args, timeoutMs) => {
     const deadline = now() + timeoutMs
-    const resolveTimeoutMs = Math.min(
-      DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
-      Math.max(0, timeoutMs)
-    )
-    const resolved = await resolveConfiguredOrSystemProxyEnv(env, {
-      settings: options.networkProxySettings,
-      targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
+    const envResolution = await resolveAntigravityProbeAttemptEnvs({
+      env,
+      isolated,
+      networkProxySettings: options.networkProxySettings,
       platform,
       signal: options.signal,
-      resolveTimeoutMs
+      timeoutMs
     })
-    if (options.signal?.aborted) {
-      return emptyProbeResult()
+    if (envResolution.kind === 'error') {
+      return emptyProbeResult(
+        envResolution.proxyError ? { proxyError: envResolution.proxyError } : {}
+      )
     }
-    if (resolved.source === 'unsupported-system-proxy') {
-      return emptyProbeResult({ proxyError: ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON })
-    }
-    if (resolved.source === 'conflicting-system-proxy') {
-      return emptyProbeResult({ proxyError: ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON })
-    }
-    const attempts = [resolved.env ?? env, ...resolved.fallbackEnvs]
+    const attempts = envResolution.attempts
     let result = emptyProbeResult({ timedOut: true })
     let sawModelTurn = false
     for (let i = 0; i < attempts.length; i += 1) {
@@ -283,6 +278,9 @@ export async function prepareHostAntigravityRunner(
         break
       }
       result = await runWithEnv(args, remainingMs, attempts[i]!)
+      if (result.stderr) {
+        result = { ...result, stderr: scrubProxyCredentialsFromText(result.stderr) }
+      }
       if (stdoutShowsModelTurn(result.stdout)) {
         sawModelTurn = true
       }
@@ -302,13 +300,13 @@ export async function prepareHostAntigravityRunner(
     return sawModelTurn ? { ...result, sawModelTurn: true } : result
   }
   return {
-    homePath: resolveAntigravityHostHome(env, platform),
+    homePath: isolated?.usageHomePath ?? resolveAntigravityHostHome(env, platform),
     env,
     platform,
     run,
     verifyVersion: () =>
       verifyHostAntigravityVersion(program, runCommand, () =>
-        runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
+        runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, hostEnv)
       )
   }
 }

@@ -139,6 +139,7 @@ export async function executeAntigravityTargetUsageRead(
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
+      isolatedAccount: beforeSnapshot?.isolatedProbeAccount ?? null,
       isStillValid: () => !isAborted() && !timeoutSignal.aborted
     }),
     combinedSignal
@@ -157,9 +158,18 @@ export async function executeAntigravityTargetUsageRead(
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
+    const isolatedProbeAccount = beforeSnapshot.isolatedProbeAccount
     finish =
       (await raceDeadline(
-        ctx.recorder.finish(ctx.target, beforeSnapshot.login, rawReading, combinedSignal),
+        isolatedProbeAccount
+          ? ctx.recorder.finish(
+              ctx.target,
+              beforeSnapshot.login,
+              rawReading,
+              combinedSignal,
+              isolatedProbeAccount
+            )
+          : ctx.recorder.finish(ctx.target, beforeSnapshot.login, rawReading, combinedSignal),
         combinedSignal
       )) ?? null
   } catch (error) {

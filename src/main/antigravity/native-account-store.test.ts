@@ -755,3 +755,75 @@ it("reports a switch as soon as agy's login is written, even when the check afte
   await expect(h.service.selectAccount(b, switched)).rejects.toThrow()
   expect(switched).toHaveBeenCalledTimes(1)
 })
+
+describe('per-account proxy persistence and fail-closed vault sanitization', () => {
+  it('encrypts proxy credentials at rest, redacts summary projections, and fails closed on tampered proxyUrl', async () => {
+    const h = harness(credential('alpha', 1), { keychain: true })
+    const path = join(dir, 'proxy-vault')
+    const store = () => createEncryptedAntigravityAccountStore(path)
+    const reopen = () =>
+      new AntigravityAccountService(store(), h.backend, Date.now, h.lookupIdentity)
+    const service = reopen()
+    const alpha = (await service.addCurrentAccount()).activeAccountId!
+    vi.mocked(h.backend.read).mockClear()
+
+    // Set proxy with credentials + bypass rules without prompting keychain.
+    const secretPass = 'super_secret_proxy_pw'
+    const saved = await service.setAccountProxy(
+      alpha,
+      `socks5h://proxyuser:${secretPass}@10.20.30.40:1080`,
+      '.corp.local, 10.0.0.0/8'
+    )
+    expect(h.backend.read).not.toHaveBeenCalled()
+    expect(saved).toEqual({
+      accountId: alpha,
+      proxyDisplay: 'socks5h://***:***@10.20.30.40:1080',
+      proxyHasCredentials: true,
+      proxyBypassRules: '.corp.local;10.0.0.0/8'
+    })
+
+    // Raw vault file on disk never stores plaintext proxy credentials.
+    const rawDisk = readFileSync(path, 'utf8')
+    expect(rawDisk).not.toContain(secretPass)
+    expect(rawDisk).not.toContain('proxyuser')
+
+    // Round-trip restart preserves decrypted proxyUrl in vault, while summary projection strips plaintext.
+    const restarted = reopen()
+    const launchCred = await restarted.readAccountLaunchCredential(alpha)
+    expect(launchCred?.proxy).toEqual({
+      kind: 'configured',
+      proxyUrl: `socks5h://proxyuser:${secretPass}@10.20.30.40:1080`,
+      bypassRules: ['.corp.local', '10.0.0.0/8'],
+      redacted: 'socks5h://***:***@10.20.30.40:1080'
+    })
+    const listed = await restarted.listAccounts()
+    const summary = listed.accounts.find((entry) => entry.id === alpha)!
+    expect(summary.proxyDisplay).toBe('socks5h://***:***@10.20.30.40:1080')
+    expect(summary.proxyHasCredentials).toBe(true)
+    expect(summary.proxyBypassRules).toBe('.corp.local;10.0.0.0/8')
+    expect('proxyUrl' in summary).toBe(false)
+    expect(JSON.stringify(listed)).not.toContain(secretPass)
+
+    // Tampered/corrupted proxyUrl in vault does NOT silently degrade to direct; loads with proxyInvalid: true.
+    const rawVault = await store().read()
+    await store().write({
+      ...rawVault,
+      accounts: rawVault.accounts.map((account) =>
+        account.id === alpha ? { ...account, proxyUrl: 'socks4://1.2.3.4:1080' } : account
+      )
+    })
+    const corruptedLaunch = await restarted.readAccountLaunchCredential(alpha)
+    expect(corruptedLaunch?.proxy?.kind).toBe('invalid')
+    const corruptedList = await restarted.listAccounts()
+    expect(corruptedList.accounts.find((entry) => entry.id === alpha)?.proxyInvalid).toBe(true)
+
+    // Clearing the proxy repairs proxyInvalid cleanly.
+    const cleared = await restarted.setAccountProxy(alpha, null, null)
+    expect(cleared).toEqual({
+      accountId: alpha,
+      proxyDisplay: null,
+      proxyBypassRules: null
+    })
+    expect((await restarted.readAccountLaunchCredential(alpha))?.proxy).toBeNull()
+  })
+})

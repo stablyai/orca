@@ -133,10 +133,26 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       shellEnvironmentRevision: hostShellEnvironmentRevision,
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
-    const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const resolvePinnedAntigravityAccountId = (record: AgentSessionRecord): string | null => {
+      if (record.provider !== 'antigravity') {
+        return null
+      }
+      const bot = this.bots
+        .list()
+        .find((entry) => `folder:${entry.folderWorkspaceId}` === record.location.workspaceId)
+      return bot?.antigravityAccountId ?? null
+    }
+    const isSessionAccountPinned = (record: AgentSessionRecord): boolean =>
+      resolvePinnedAntigravityAccountId(record) !== null
+    const accountSources = withSavedAccounts(
+      sources,
+      () => settings().antigravityChatAuth,
+      resolvePinnedAntigravityAccountId
+    )
     return {
       isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
       isAccountSwitchingEnabled: () => true,
+      isSessionAccountPinned,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
@@ -189,7 +205,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               }),
             launchEnvironment: (value) =>
               resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
-            now: Date.now
+            now: Date.now,
+            isSessionAccountPinned
           })
         }
         const selection = this.accounts.hostAccountSelection(provider)

@@ -137,20 +137,28 @@ export function selectAcpHostAccountHomeForCatalog(
   shellEnv: Readonly<Record<string, string>>,
   stateDirectory: string,
   settings: AcpHostBackendSettings,
-  now = Date.now()
+  now = Date.now(),
+  pinnedAntigravityAccountId?: string | null
 ): Promise<AgentSessionAccountHome | null> {
   const key = JSON.stringify([
     stateDirectory,
     settings,
     spec.hostBackend?.selectionRevision?.(),
     shellEnv.PATH ?? shellEnv.Path,
-    shellEnv.HOME ?? shellEnv.USERPROFILE
+    shellEnv.HOME ?? shellEnv.USERPROFILE,
+    pinnedAntigravityAccountId ?? null
   ])
   const remembered = catalogSelections.get(spec.agent)
   if (remembered?.key === key && now - remembered.at < CATALOG_SELECTION_MS) {
     return remembered.home
   }
-  const home = selectAcpHostAccountHome(spec, shellEnv, stateDirectory, settings)
+  const home = selectAcpHostAccountHome(
+    spec,
+    shellEnv,
+    stateDirectory,
+    settings,
+    pinnedAntigravityAccountId !== undefined ? { pinnedAntigravityAccountId } : {}
+  )
   catalogSelections.set(spec.agent, { key, at: now, home })
   return home
 }
@@ -215,7 +223,11 @@ export async function findHostProgram(
 }
 
 /** `startsProgram`: someone is using the agent, so answering may start its program. */
-export type AcpHostQuestion = { startsProgram?: boolean; inherited?: NodeJS.ProcessEnv }
+export type AcpHostQuestion = {
+  startsProgram?: boolean
+  inherited?: NodeJS.ProcessEnv
+  pinnedAntigravityAccountId?: string | null
+}
 
 /** What the host backend weighs for a new chat; its command is bare when nothing resolves. */
 export async function acpHostBackendInput(
@@ -223,7 +235,11 @@ export async function acpHostBackendInput(
   shellEnv: Readonly<Record<string, string>>,
   stateDirectory: string,
   settings: AcpHostBackendSettings,
-  { startsProgram = false, inherited = process.env }: AcpHostQuestion = {}
+  {
+    startsProgram = false,
+    inherited = process.env,
+    pinnedAntigravityAccountId
+  }: AcpHostQuestion = {}
 ): Promise<AcpHostBackendInput | null> {
   const backend = spec.hostBackend
   if (!backend) {
@@ -250,7 +266,8 @@ export async function acpHostBackendInput(
     stateDirectory,
     shellEnv,
     settings,
-    startsProgram
+    startsProgram,
+    ...(pinnedAntigravityAccountId !== undefined ? { pinnedAntigravityAccountId } : {})
   }
 }
 

@@ -12,6 +12,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY,
   ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
@@ -173,22 +174,49 @@ async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {
   }
 }
 
+export type AntigravityChatSignInStartOptions = {
+  intent?: AntigravityChatSignInIntent
+  reauthAccountId?: string
+  proxyUrl?: string | null
+  proxyBypassRules?: string | null
+}
+
 export async function callAntigravityChatSignIn<TResult>(
   owner: RuntimeClientTarget,
   action: 'Start' | 'Cancel' | 'Complete',
-  params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
+  params?: { flowId: string; callbackUrl?: string } | AntigravityChatSignInStartOptions
 ): Promise<RuntimeRpcSuccess<TResult>> {
   await assertChatSignInHost(owner)
+  const startParams = action === 'Start' && params && !('flowId' in params) ? params : undefined
+  const usesProxyOrReauth = Boolean(
+    startParams &&
+    (startParams.reauthAccountId !== undefined ||
+      startParams.proxyUrl !== undefined ||
+      startParams.proxyBypassRules !== undefined)
+  )
   return callRuntimeRpcResponse(owner, `accounts.antigravityChatSignIn${action}`, params, {
     // Adding an account first saves agy's current login, which may wait on a keychain dialog.
     timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
     ...(action === 'Start'
       ? {
-          paramsForStatus: (status) =>
-            owner.kind === 'local' ||
-            status?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY)
+          paramsForStatus: (status) => {
+            if (owner.kind === 'local') {
+              return params
+            }
+            if (usesProxyOrReauth) {
+              if (!status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY)) {
+                throw new Error(
+                  'Update Orca on this host to re-authenticate or bind a per-account Antigravity proxy.'
+                )
+              }
+              return params
+            }
+            return status?.capabilities?.includes(
+              ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY
+            )
               ? params
               : undefined
+          }
         }
       : {})
   })

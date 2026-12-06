@@ -23,6 +23,11 @@ export const ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY =
 // Why separate: older hosts reject a switch that says what to do with running agy terminals.
 export const ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY =
   'accounts.antigravity-running-terminals.v1' as const
+export const ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY = 'accounts.antigravity-proxy.v1' as const
+export const ANTIGRAVITY_ACCOUNT_ISOLATION_RUNTIME_CAPABILITY =
+  'accounts.antigravity-isolation.v1' as const
+export const BOT_ANTIGRAVITY_ACCOUNT_PIN_RUNTIME_CAPABILITY =
+  'bots.antigravity-account-pin.v1' as const
 export const DATA_ACCOUNT_RUNTIME_CAPABILITY = 'accounts.managed-data-profiles.v1' as const
 // Why separate: hosts with these accounts may still refuse a phone's switch between them.
 export const PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY =
@@ -49,6 +54,9 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ANTIGRAVITY_CHAT_AUTH_DETECT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_LOGIN_CHANGES_RUNTIME_CAPABILITY,
   ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ACCOUNT_PROXY_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ACCOUNT_ISOLATION_RUNTIME_CAPABILITY,
+  BOT_ANTIGRAVITY_ACCOUNT_PIN_RUNTIME_CAPABILITY,
   DATA_ACCOUNT_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
   CODEX_RESET_CREDIT_RUNTIME_CAPABILITY,

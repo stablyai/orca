@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { scrubProxyCredentialsFromText } from '../../shared/agent-accounts/antigravity/antigravity-account-proxy'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
 import { agyLoginFailure } from './antigravity-sign-in-failure'
@@ -31,12 +32,18 @@ type Flow = {
 
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
-  agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  agy(
+    signal: AbortSignal
+  ): Promise<{ command: string; env: Record<string, string>; args?: readonly string[] }>
+  /** Optional verification/save step before publishing `signedIn` (throws to transition flow to `failed`). */
+  verifyAndSave?: (intent: accountTypes.AntigravityChatSignInIntent) => Promise<void>
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
   beforeSignedIn?: () => void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
+  /** Best-effort cleanup of any staging directory created for this flow. */
+  cleanup?: () => Promise<void> | void
 }
 
 let active: Flow | null = null
@@ -123,6 +130,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
+      await host.verifyAndSave?.(current.intent)
       host.beforeSignedIn?.()
       publish(current, { phase: 'signedIn' }, 'signedIn')
       await host.signedIn(current.intent)
@@ -134,12 +142,16 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       console.warn('[antigravity] agy sign-in failed:', error)
       publish(current, {
         phase: 'failed',
-        error: error instanceof Error && error.message ? error.message : agyLoginFailure('')
+        error:
+          error instanceof Error && error.message
+            ? scrubProxyCredentialsFromText(error.message)
+            : agyLoginFailure('')
       })
     }
   } finally {
     clearTimeout(deadline)
     current.ended.abort()
+    await Promise.resolve(host.cleanup?.()).catch(() => undefined)
     if (active === current) {
       active = null
     }
@@ -149,10 +161,15 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
 /** Runs `agy acp --login` to its end: null when it signed in, else what to tell the person. */
 async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<string | null> {
   const { signal } = current.ended
-  const { command, env } = await host.agy(signal)
+  const { command, env, args } = await host.agy(signal)
   signal.throwIfAborted()
   current.hostOpenedBrowser = agyOpensHostBrowser(env)
-  const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
+  const agy = spawnProcess({
+    program: command,
+    args: args ? [...args] : ['acp', '--login'],
+    env,
+    stdio: 'pipe'
+  })
   current.agy = agy
   let tail = ''
   let pending = ''
@@ -178,7 +195,7 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
       agy.once('error', reject)
       agy.once('close', resolve)
     })
-    return code === 0 ? null : agyLoginFailure(tail)
+    return code === 0 ? null : agyLoginFailure(scrubProxyCredentialsFromText(tail))
   } finally {
     signal.removeEventListener('abort', stop)
   }

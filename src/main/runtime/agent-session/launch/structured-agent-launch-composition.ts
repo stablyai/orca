@@ -38,6 +38,7 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionPinnedAntigravityAccount?: (record: AgentSessionRecord) => string | null
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -105,6 +106,8 @@ export type StructuredAgentLaunchBasis = {
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
+  /** Pinned saved Antigravity account ID for a Bot session; null follows host selection. */
+  pinnedAntigravityAccountId?: string | null
 }
 
 export type StructuredLaunchRequest = {
@@ -242,7 +245,8 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
-    toolFree
+    toolFree,
+    pinnedAntigravityAccountId: sources.resolveSessionPinnedAntigravityAccount?.(record) ?? null
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
@@ -316,6 +320,11 @@ export function structuredAgentLaunchSources(
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.resolveSessionPinnedAntigravityAccount
+      ? {
+          resolveSessionPinnedAntigravityAccount: deps.resolveSessionPinnedAntigravityAccount
+        }
+      : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

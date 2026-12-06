@@ -9,6 +9,11 @@ import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import { credentialFileExists } from '../../../credentials/credential-file-io'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath
+} from '../../../antigravity/native-account-host'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
@@ -20,9 +25,20 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.addMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.antigravityAccountId !== undefined
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (typeof u.antigravityAccountId === 'string') {
+    if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
+      throw new Error('Antigravity account was not found.')
+    }
+    const service = await getAntigravityAccountService({ runtime: 'host' })
+    const found = await service.readAccountLaunchCredential(u.antigravityAccountId)
+    if (!found) {
+      throw new Error('Antigravity account was not found.')
+    }
   }
   const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
   const bot = await context.runtime.bots.update(

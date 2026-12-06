@@ -15,6 +15,7 @@ import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
+import { antigravityIsolatedProfileDir } from '../../antigravity/antigravity-isolated-profile'
 
 type ScriptedServer = { pid: number; agent: AcpScriptedAgent; process: AcpSharedServerProcess }
 
@@ -172,5 +173,115 @@ it('retires only matching accountKey or off-account shared servers, marks busy l
   })
   expect(sawForeignSpec).toBe(true)
   expect(await foreign.close()).toBe(true)
+  await pool.closeAll()
+})
+
+it('runs isolated per-account profiles concurrently, spares them on host-shared retire, and applies refreshed launch env/args via refreshLaunch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-acp-isolated-pool-'))
+  dirs.push(root)
+  const spawned: { server: ScriptedServer; launch: ProviderProcessLaunch }[] = []
+  const pool = new AcpSharedServerPool({
+    idleStopMs: 60_000,
+    spawnProcess: (launch: ProviderProcessLaunch) => {
+      const server = createScriptedServer(62_000 + spawned.length)
+      spawned.push({ server, launch })
+      return server.process
+    }
+  })
+  pool.watchRetire(onAgySharedServersRetire)
+
+  const profileA = antigravityIsolatedProfileDir(root, 'acct-a')
+  const profileB = antigravityIsolatedProfileDir(root, 'acct-b')
+
+  // 1. Account A and Account B run concurrently on distinct isolated profiles and proxies.
+  const leaseA = await pool.open({
+    agent: 'antigravity',
+    dataDirectory: root,
+    accountKey: 'acct-a',
+    launch: {
+      command: 'agy',
+      args: ['acp', '--gemini-dir', profileA, '--app-data-dir', 'antigravity-acp'],
+      cwd: root,
+      env: { HOME: root, HTTP_PROXY: 'http://10.0.0.1:8080', HTTPS_PROXY: 'http://10.0.0.1:8080' }
+    },
+    options: {}
+  })
+  const leaseB = await pool.open({
+    agent: 'antigravity',
+    dataDirectory: root,
+    accountKey: 'acct-b',
+    launch: {
+      command: 'agy',
+      args: ['acp', '--gemini-dir', profileB, '--app-data-dir', 'antigravity-acp'],
+      cwd: root,
+      env: { HOME: root, HTTP_PROXY: 'http://10.0.0.2:8080', HTTPS_PROXY: 'http://10.0.0.2:8080' }
+    },
+    options: {}
+  })
+  const legacyHost = await pool.open({
+    agent: 'antigravity',
+    dataDirectory: root,
+    accountKey: 'acct-a',
+    launch: {
+      command: 'agy',
+      args: ['acp'],
+      cwd: root,
+      env: { HOME: root }
+    },
+    options: {}
+  })
+  expect(leaseA.pid).not.toBe(leaseB.pid)
+  expect(leaseA.pid).not.toBe(legacyHost.pid)
+  expect(await legacyHost.close()).toBe(true)
+
+  // 2. Retiring 'host-shared' stops ONLY the legacy ~/.gemini server and leaves BOTH isolated profiles live.
+  retireAgySharedServers('host-shared')
+  await vi.waitFor(() => expect(spawned[2]!.server.process.rootVerdict).toBe('exited'))
+  expect(spawned[0]!.server.process.rootVerdict).toBe('live')
+  expect(spawned[1]!.server.process.rootVerdict).toBe('live')
+  expect(leaseA.sharedServerLoginInvalidated).toBe(false)
+  expect(leaseB.sharedServerLoginInvalidated).toBe(false)
+
+  // 3. Retiring { accountKey: 'acct-a' } (e.g. proxy update) drains A while leaving B completely live.
+  retireAgySharedServers({ accountKey: 'acct-a' })
+  expect(leaseA.sharedServerLoginInvalidated).toBe(true)
+  expect(leaseB.sharedServerLoginInvalidated).toBe(false)
+  expect(await leaseA.close()).toBe(true)
+  await vi.waitFor(() => expect(spawned[0]!.server.process.rootVerdict).toBe('exited'))
+  expect(spawned[1]!.server.process.rootVerdict).toBe('live')
+
+  // 4. Mid-open retirement retries via refreshLaunch and spawns with the refreshed proxy env and args.
+  const refreshedLease = await pool.open({
+    agent: 'antigravity',
+    dataDirectory: root,
+    accountKey: 'acct-a',
+    launch: {
+      command: 'agy',
+      args: ['acp', '--gemini-dir', profileA, '--app-data-dir', 'antigravity-acp'],
+      cwd: root,
+      env: { HOME: root, HTTP_PROXY: 'http://10.0.0.1:8080' }
+    },
+    refreshLaunch: async () => ({
+      accountKey: 'acct-a',
+      isolatedProfile: true,
+      launch: {
+        command: 'agy',
+        args: ['acp', '--gemini-dir', profileA, '--app-data-dir', 'antigravity-acp'],
+        cwd: root,
+        env: { HOME: root, HTTP_PROXY: 'socks5h://10.0.0.9:1080' }
+      }
+    }),
+    onServerSpawned: (server) => {
+      if (server.spec.launch.env?.HTTP_PROXY === 'http://10.0.0.1:8080') {
+        retireAgySharedServers({ accountKey: 'acct-a' })
+      }
+    },
+    options: {}
+  })
+  expect(spawned.at(-1)!.launch.env?.HTTP_PROXY).toBe('socks5h://10.0.0.9:1080')
+  expect(refreshedLease.pid).toBe(spawned.at(-1)!.server.pid)
+
+  expect(await refreshedLease.close()).toBe(true)
+  expect(await leaseB.close()).toBe(true)
   await pool.closeAll()
 })

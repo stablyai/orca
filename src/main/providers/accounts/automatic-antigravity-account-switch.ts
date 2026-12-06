@@ -1,5 +1,3 @@
-import { accountsAfterInOrder } from '../../../shared/agent-accounts/next-account-in-order'
-import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -16,6 +14,10 @@ import {
   pickAgySwitchCandidate,
   type AgyQuotaGroup
 } from '../../antigravity/agy-quota-group'
+import {
+  collectEligibleAntigravityBackups,
+  resolveExpectedIsolatedAgyHome
+} from './automatic-antigravity-switch-snapshot'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import {
   antigravitySignInHoldsNativeLogin,
@@ -28,14 +30,13 @@ import {
   AntigravitySelectionSuperseded,
   isDefinitePrePublishFailure
 } from '../../antigravity/native-account-selection-commit'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
-import { antigravityOAuthGrant } from '../../antigravity/native-account-usage-schema'
 import {
   usageLimitCutLaunch,
   sameAccountHome
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agySignsInWithPersonalGoogle,
   antigravityHostAccountHome
@@ -68,6 +69,8 @@ export async function switchAntigravityAfterLimit(
     launchEnvironment: (settings: AccountSwitchSettings) => Promise<NodeJS.ProcessEnv>
     now: () => number
     service?: Awaited<ReturnType<typeof getAntigravityAccountService>>
+    isSessionAccountPinned?: (record: AgentSessionRecord) => boolean
+    stateDirectory?: () => string | null
   }
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -82,6 +85,9 @@ export async function switchAntigravityAfterLimit(
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const eligibleCuts = input.cuts.flatMap((trigger) => {
+    if (deps.isSessionAccountPinned?.(trigger.record) === true) {
+      return []
+    }
     const parsed = parseEligibleAgySwitchCut(trigger, after, now, handled, {
       cutId: automaticSwitchCutIdentity(trigger.id, trigger.cut),
       isCurrent: input.isCurrent,
@@ -109,43 +115,9 @@ export async function switchAntigravityAfterLimit(
     antigravityChatSignIn.get().revision === signIn &&
     hostShellEnvironmentRevision() === environmentRevision
 
-  const snapshot = await service.runPromptFreeUsageOp(async (readDeps) => {
-    const vault = await readDeps.store.read()
-    const sourceAccount =
-      !vault.pendingAutomaticSelection && vault.selectedAccountId && vault.accounts.length > 1
-        ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
-        : undefined
-    if (!sourceAccount) {
-      return undefined
-    }
-    let sourceGrant: string | undefined
-    try {
-      sourceGrant = antigravityOAuthGrant(readDeps.parseCredential(sourceAccount.credentials))
-    } catch {
-      return undefined
-    }
-    const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-    const backups: {
-      account: AntigravityAccountVault['accounts'][number]
-      parsed: ReturnType<typeof readDeps.parseCredential>
-    }[] = []
-    for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
-      if (sourceAccount.subject && sourceAccount.subject === account.subject) {
-        continue
-      }
-      try {
-        const parsed = readDeps.parseCredential(account.credentials)
-        const grant = antigravityOAuthGrant(parsed)
-        if (
-          isAgyCredentialSignedIn(parsed, now) &&
-          !(sourceGrant && grant && sourceGrant === grant)
-        ) {
-          backups.push({ account, parsed })
-        }
-      } catch {}
-    }
-    return backups.length > 0 ? { selectedAccountId: vault.selectedAccountId!, backups } : undefined
-  })
+  const snapshot = await service.runPromptFreeUsageOp(async (readDeps) =>
+    collectEligibleAntigravityBackups(await readDeps.store.read(), readDeps.parseCredential, now)
+  )
   if (!snapshot || !stillValid()) {
     return undefined
   }
@@ -155,6 +127,10 @@ export async function switchAntigravityAfterLimit(
   }
   const homePath = resolveAntigravityHostHome(env, process.platform)
   const expectedHome = antigravityHostAccountHome(homePath)
+  const expectedIsolatedHome = resolveExpectedIsolatedAgyHome(
+    snapshot.selectedAccountId,
+    deps.stateDirectory
+  )
   const candidateByGroup = new Map<AgyQuotaGroup, { accountId: string; label: string } | null>()
   const pickCandidate = (group: AgyQuotaGroup) => {
     if (candidateByGroup.has(group)) {
@@ -174,9 +150,12 @@ export async function switchAntigravityAfterLimit(
 
   for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
     const { cut, home } = trigger
+    const matchesSelectedHome =
+      sameAccountHome(home, expectedHome) ||
+      (expectedIsolatedHome !== null && sameAccountHome(home, expectedIsolatedHome))
     if (
       source !== snapshot.selectedAccountId ||
-      !sameAccountHome(home, expectedHome) ||
+      !matchesSelectedHome ||
       !input.isCurrent(trigger)
     ) {
       continue

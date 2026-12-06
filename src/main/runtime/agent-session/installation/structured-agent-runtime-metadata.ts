@@ -107,9 +107,13 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     // New chats and their model catalog prefer a compatible host program, which a chat's account
     // home then pins; reads such as Orca's own sign-in keep the agent's account.
     resolveAccountHome: async (
-      { launchEnv, purpose, permissionMode },
-      { stateDirectory, hostLaunchEnvironment, hostSettings }
+      { launchEnv, location, purpose, permissionMode },
+      { stateDirectory, hostLaunchEnvironment, hostSettings, resolvePinnedAntigravityAccountId }
     ) => {
+      const pinnedAntigravityAccountId =
+        spec.agent === 'antigravity'
+          ? (resolvePinnedAntigravityAccountId?.(location) ?? null)
+          : null
       // A host program without the chat's permission mode never takes it; `own` sets none.
       const host =
         spec.hostBackend &&
@@ -120,10 +124,18 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
           ? await hostLaunchEnvironment(spec.agent)
               .then((env) =>
                 purpose === 'catalog'
-                  ? selectAcpHostAccountHomeForCatalog(spec, env, stateDirectory, hostSettings())
+                  ? selectAcpHostAccountHomeForCatalog(
+                      spec,
+                      env,
+                      stateDirectory,
+                      hostSettings(),
+                      Date.now(),
+                      pinnedAntigravityAccountId
+                    )
                   : // A chat starting is someone using the agent, so its program may be asked.
                     selectAcpHostAccountHome(spec, env, stateDirectory, hostSettings(), {
-                      startsProgram: true
+                      startsProgram: true,
+                      pinnedAntigravityAccountId
                     })
               )
               .catch(() => null)

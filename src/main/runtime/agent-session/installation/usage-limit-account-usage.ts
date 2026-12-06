@@ -8,6 +8,7 @@ import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -162,10 +163,12 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 export function withSavedAccounts(
   sources: ReturnType<typeof usageLimitAccountSources>,
-  readAntigravityChatAuth: () => unknown
+  readAntigravityChatAuth: () => unknown,
+  resolvePinnedAntigravityAccountId?: (record: AgentSessionRecord) => string | null
 ) {
   const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
-    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
+    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' }),
+    resolvePinnedAccountId: resolvePinnedAntigravityAccountId
   })
   return {
     ...sources,

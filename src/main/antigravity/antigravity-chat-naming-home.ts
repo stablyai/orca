@@ -19,18 +19,114 @@ import {
   scrubAgyOrcaHomeEnvironment
 } from './antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { credentialFileExists } from '../credentials/credential-file-io'
+import { applyAntigravityAccountProxyEnv } from './antigravity-account-proxy-env'
+import {
+  antigravityAccountIdFromIsolatedHome,
+  antigravityIsolatedFileStorageEnv,
+  hydrateAntigravityIsolatedProfile,
+  isAntigravityIsolatedProfileHome
+} from './antigravity-isolated-profile'
+import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
+import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 
-/** A naming run for a chat on agy's own home or one Orca owns, signed in as that chat is. */
+function isolatedNamingAccount(
+  chatHome: AgentSessionAccountHome,
+  folder: string
+): AcpAccountBinding {
+  return {
+    pin: { accountHomeVariable: 'GEMINI_HOME' },
+    resolve: async () => ({ variable: 'GEMINI_HOME', path: folder }),
+    environment: (_home, env) => ({ ...env, ...antigravityIsolatedFileStorageEnv(folder) }),
+    prepare: async (env, config, assertCurrent, _purpose, envToDelete) => {
+      if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
+        throw new Error('Antigravity account vault is not available for naming.')
+      }
+      const service = await getAntigravityAccountService({ runtime: 'host' })
+      let accountId = antigravityAccountIdFromIsolatedHome(chatHome)
+      if (!accountId) {
+        const vault = await service.readVaultAccounts()
+        accountId = antigravityAccountIdFromIsolatedHome(chatHome, vault.accounts)
+      }
+      const launchCred = accountId ? await service.readAccountLaunchCredential(accountId) : null
+      if (!launchCred) {
+        throw new Error('Antigravity account is no longer saved.')
+      }
+      // Enforce Fail-Closed proxy before hydrating or launching the ephemeral naming process.
+      const proxied = applyAntigravityAccountProxyEnv(
+        env,
+        envToDelete ?? [],
+        launchCred.proxy,
+        process.platform
+      )
+      await hydrateAntigravityIsolatedProfile({
+        profileDir: folder,
+        account: launchCred.account,
+        auth: resolveAntigravityChatAuthConfig(config),
+        env,
+        role: 'naming',
+        assertCurrent
+      })
+      const envPatch: Record<string, string> = {
+        ...antigravityIsolatedFileStorageEnv(folder)
+      }
+      if (launchCred.proxy) {
+        for (const key of [
+          'HTTP_PROXY',
+          'http_proxy',
+          'HTTPS_PROXY',
+          'https_proxy',
+          'ALL_PROXY',
+          'all_proxy',
+          'NO_PROXY',
+          'no_proxy'
+        ]) {
+          if (proxied.env[key] !== undefined) {
+            envPatch[key] = proxied.env[key]!
+          }
+        }
+      }
+      const deletedKeys = Object.keys(env).filter((key) => !(key in proxied.env))
+      const envToDeletePatch = [...new Set([...deletedKeys, ...proxied.envToDelete])].filter(
+        (key) => !(key in envPatch)
+      )
+      return {
+        key: launchCred.account.id,
+        target: launchCred.account.id,
+        envPatch,
+        ...(envToDeletePatch.length > 0 ? { envToDeletePatch } : {})
+      }
+    }
+  }
+}
+
+/** A naming run for a chat on agy's own home, an isolated profile home, or one Orca owns. */
 export function antigravityChatNamingHome(
   orcaHomeSpec: AcpLaunchSpec,
   chatHome: AgentSessionAccountHome,
   folder: string
 ): AcpTextTaskHome | null {
   const onAgyHome = isAntigravityHostAccountHome(chatHome)
-  if (!onAgyHome && !antigravityOrcaHomeFolder(chatHome)) {
+  const onIsolatedHome = isAntigravityIsolatedProfileHome(chatHome)
+  if (!onAgyHome && !onIsolatedHome && !antigravityOrcaHomeFolder(chatHome)) {
     return null
   }
   const home = { variable: 'GEMINI_HOME', path: folder }
+  if (onIsolatedHome) {
+    return {
+      home,
+      spec: {
+        ...orcaHomeSpec,
+        env: { ...orcaHomeSpec.env, ...antigravityIsolatedFileStorageEnv(folder) },
+        scrubEnvironment: scrubAgyOrcaHomeEnvironment,
+        sharedServer: undefined,
+        sharedToolProcess: undefined,
+        account: isolatedNamingAccount(chatHome, folder),
+        args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
+      },
+      admits: async () => credentialFileExists(getAntigravityAccountVaultPath())
+    }
+  }
   return {
     home,
     spec: {

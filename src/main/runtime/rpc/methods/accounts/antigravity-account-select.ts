@@ -77,7 +77,7 @@ export async function applyAntigravityAccountSelection(
       if (target.runtime === 'host') {
         if (switched.wroteNative) {
           AGY_HOST_SELECTION.notePendingRepair(accountId, from)
-          retireAgySharedServers('all')
+          retireAgySharedServers('host-shared')
         }
         forgetAgyLogin(runtime)
         if (guard) {
@@ -97,9 +97,11 @@ export async function applyAntigravityAccountSelection(
   const pendingRepair = target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId)
   const repairingHost = target.runtime === 'host' && (repairedSameSelection || pendingRepair)
   if (target.runtime === 'host' && (repairingHost || switched.previous !== undefined)) {
-    // Retire pooled servers BEFORE notifying selection listeners so idle chats on drained pre-repair
-    // servers (including B-labelled ones) release in the single selection sweep without duplicate scans.
-    retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId })
+    // Retire ONLY legacy ~/.gemini shared servers (and repairing target); never terminate isolated Bot servers.
+    retireAgySharedServers('host-shared')
+    if (repairingHost) {
+      retireAgySharedServers({ accountKey: accountId })
+    }
   }
   const verified =
     target.runtime === 'host'

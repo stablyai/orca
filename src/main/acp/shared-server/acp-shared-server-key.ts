@@ -27,6 +27,7 @@ import type {
 } from './acp-shared-server-types'
 
 import { resolveRelativeSharedServerArgs } from './acp-shared-server-temp'
+import { isAntigravityIsolatedProfileHomePath } from '../../antigravity/antigravity-isolated-profile'
 
 export { AcpSharedServerIdleTimers, withSharedServerTempDirectory } from './acp-shared-server-temp'
 
@@ -42,6 +43,31 @@ export type AcpSharedServerSpec = {
   launch: ProviderProcessLaunch
   accountKey?: string
   loginRevision?: number
+  isolatedProfile?: boolean
+}
+
+function geminiDirFromArgs(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!
+    const value = /^--?gemini[-_]dir$/.test(arg)
+      ? args[i + 1]
+      : /^--?gemini[-_]dir=(.+)$/.exec(arg)?.[1]
+    if (value) {
+      return value
+    }
+  }
+  return undefined
+}
+
+export function isLaunchIsolatedProfile(
+  launch: Pick<ProviderProcessLaunch, 'args'>,
+  explicit?: boolean
+): boolean {
+  if (explicit !== undefined) {
+    return explicit
+  }
+  const dir = geminiDirFromArgs(launch.args)
+  return dir !== undefined && isAntigravityIsolatedProfileHomePath(dir)
 }
 
 /** Stats only the executable binary (and any absolute prefix-arg scripts), never directories like --gemini-dir. */
@@ -94,6 +120,7 @@ export async function acpSharedServerSpec(input: {
   signal?: AbortSignal
   version?: string
   accountKey?: string
+  isolatedProfile?: boolean
   authSignature?: string
   loginRevision?: number
   sharedToolProvider?: string
@@ -149,10 +176,12 @@ export async function acpSharedServerSpec(input: {
       })
     )
     .digest('hex')
+  const isolatedProfile = isLaunchIsolatedProfile({ args }, input.isolatedProfile)
   return {
     key,
     ...(input.accountKey === undefined ? {} : { accountKey: input.accountKey }),
     ...(input.loginRevision === undefined ? {} : { loginRevision: input.loginRevision }),
+    ...(isolatedProfile ? { isolatedProfile: true } : {}),
     launch: {
       command: launch.command,
       args,
@@ -182,13 +211,17 @@ export function assertSharedServerPoolOpen(
 export function matchesSharedServerRetireIdentity(
   accountKey: string | undefined,
   hasLoginRevision: boolean,
-  scope: AcpSharedServerRetireScope
+  scope: AcpSharedServerRetireScope,
+  isolatedProfile = false
 ): boolean {
   if (scope === 'direct') {
     return hasLoginRevision
   }
   if (scope === 'all') {
     return accountKey !== undefined || hasLoginRevision
+  }
+  if (scope === 'host-shared') {
+    return !isolatedProfile && (accountKey !== undefined || hasLoginRevision)
   }
   if ('accountKey' in scope) {
     return accountKey === scope.accountKey
@@ -201,7 +234,12 @@ export function matchesSharedServerRetireScope(
   spec: AcpSharedServerSpec,
   scope: AcpSharedServerRetireScope
 ): boolean {
-  return matchesSharedServerRetireIdentity(spec.accountKey, spec.loginRevision !== undefined, scope)
+  return matchesSharedServerRetireIdentity(
+    spec.accountKey,
+    spec.loginRevision !== undefined,
+    scope,
+    spec.isolatedProfile === true
+  )
 }
 
 /** Resolves a pool open input into its deterministic shared-server spec and key. */
@@ -219,6 +257,7 @@ export function resolveSharedServerOpenSpec(
     signal: signal ?? input.signal,
     version: input.version,
     accountKey,
+    isolatedProfile: input.isolatedProfile,
     authSignature: input.authSignature,
     loginRevision,
     sharedToolProvider: input.sharedToolProvider,
