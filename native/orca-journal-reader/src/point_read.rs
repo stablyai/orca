@@ -1,4 +1,4 @@
-use crate::database_read::req_str;
+use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -46,6 +46,64 @@ pub fn read_point(conn: &Connection, request: &Value) -> Result<Value, ReadError
             | "accepted-send-unopened"
             | "running-turn"
             | "provider-turn-in-namespace"
+            | "item"
+            | "item-detail"
+            | "submission-body"
+            | "items-by-kind"
+            | "history-items"
+            | "claude-history-prompts"
+            | "context-usage"
+            | "thread-goal-source"
+            | "claude-snapshot"
+            | "named-turn"
+            | "message-options"
+            | "latest-prompt"
+            | "outgrown-child"
+            | "history-source-items"
+            | "saved-content"
+            | "fork-boundary"
+            | "fork-marker-group"
+            | "projected-stop-notes"
+            | "acp-history"
+            | "acp-history-rows"
+            | "acp-history-items"
+            | "rewind-target"
+            | "rewind-cut"
+            | "continuation-context"
+            | "continuation-excerpts"
+            | "continuation-spill"
+            | "restart-cut"
+            | "conversation-outline"
+            | "input-read"
+            | "mail-observation"
+            | "find-rows"
+            | "find-texts"
+            | "naming-prompt"
+            | "automation-run"
+            | "bot-memory-sources"
+            | "automation-result-notes"
+            | "operation-window"
+            | "turn-attribution"
+            | "prompt-item"
+            | "latest-task-list"
+            | "run-mentions"
+            | "turn-ran-since"
+            | "ended-turn-count"
+            | "send-fingerprints"
+            | "operation-sent"
+            | "accepted-send-of-row"
+            | "first-submitted-prompt"
+            | "queue"
+            | "generation"
+            | "request-failure"
+            | "running-request"
+            | "work"
+            | "observer"
+            | "status-indicators"
+            | "status-state"
+            | "usage-limit-cut"
+            | "usage-limit-cut-bounded"
+            | "orca-stop-cut"
     ) {
         return Err(ReadError::Unsupported);
     }
@@ -418,6 +476,203 @@ impl Point<'_> {
                 }
                 json!({ "kind": kind, "provenance": provenance })
             }
+            "item" => {
+                let item_id = req_str(operation, "itemId")?;
+                crate::point_items::read_item(conn, self.session, self.epoch, item_id)?
+            }
+            "item-detail" => {
+                let item_id = req_str(operation, "itemId")?;
+                crate::point_items::read_item_detail(conn, self.session, self.epoch, item_id)?
+            }
+            "submission-body" => {
+                let message_id = req_str(operation, "clientMessageId")?;
+                let family = operation["family"].as_bool() == Some(true);
+                crate::point_items::read_submission_body(
+                    conn,
+                    self.session,
+                    self.epoch,
+                    message_id,
+                    family,
+                )?
+            }
+            "items-by-kind" => {
+                crate::point_items::read_items_by_kind(conn, self.session, self.epoch, operation)?
+            }
+            "history-items" => {
+                crate::point_items::read_history_items(conn, self.session, self.epoch, operation)?
+            }
+            "claude-history-prompts" => crate::point_items::read_claude_history_prompts(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "context-usage" => {
+                crate::point_items::read_context_usage(conn, self.session, self.epoch)?
+            }
+            "thread-goal-source" => {
+                crate::point_items::read_thread_goal_source(conn, self.session, self.epoch)?
+            }
+            "claude-snapshot" => {
+                crate::point_items::read_claude_snapshot(conn, self.session, self.epoch)?
+            }
+            "named-turn" => {
+                let turn_id = req_str(operation, "turnId")?;
+                crate::point_items::read_named_turn(conn, self.session, self.epoch, turn_id)?
+            }
+            "message-options" => {
+                let client_message_id = req_str(operation, "clientMessageId")?;
+                crate::point_items::read_message_options(
+                    conn,
+                    self.session,
+                    self.epoch,
+                    client_message_id,
+                )?
+            }
+            "latest-prompt" => {
+                crate::point_items::read_latest_prompt(conn, self.session, self.epoch)?
+            }
+            "outgrown-child" => crate::point_items::read_outgrown_child(
+                conn,
+                self.session,
+                self.epoch,
+                &operation["input"],
+            )?,
+            "history-source-items" => crate::point_items::read_history_source_items(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "saved-content" => {
+                crate::point_items::read_saved_content(conn, self.session, self.epoch)?
+            }
+            "fork-boundary" => {
+                crate::point_items::read_fork_boundary(conn, self.session, self.epoch, operation)?
+            }
+            "fork-marker-group" => crate::point_items::read_fork_marker_group(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "projected-stop-notes" => crate::point_items::read_projected_stop_notes(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "acp-history" => {
+                crate::point_items::read_acp_history(conn, self.session, self.epoch, operation)?
+            }
+            "acp-history-rows" => crate::point_items::read_acp_history_rows(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "acp-history-items" => crate::point_items::read_acp_history_items(
+                conn,
+                self.session,
+                self.epoch,
+                operation,
+            )?,
+            "rewind-target" => {
+                let item_id = req_str(operation, "itemId")?;
+                crate::point_items::read_rewind_target(conn, self.session, self.epoch, item_id)?
+            }
+            "rewind-cut" => crate::point_items::read_rewind_cut(
+                conn,
+                self.session,
+                self.epoch,
+                &operation["target"],
+            )?,
+            "continuation-context" | "continuation-excerpts" | "continuation-spill" => {
+                crate::point_continuation::read_continuation(
+                    conn,
+                    self.session,
+                    self.epoch,
+                    kind,
+                    operation,
+                )?
+            }
+            "restart-cut" => {
+                crate::point_continuation::read_restart_cut(conn, self.session, self.epoch)?
+            }
+            "conversation-outline" => crate::point_outline::read_conversation_outline(
+                conn,
+                self.session,
+                self.epoch,
+                req_i64(operation, "budgetBytes")?,
+            )?,
+            "input-read" => crate::point_inputs::read_input(
+                conn,
+                self.session,
+                self.epoch,
+                &operation["operation"],
+            )?,
+            "queue" => {
+                if operation["operation"]["kind"].as_str() == Some("eligible-input-card") {
+                    crate::point_status_ctx::read_queue_eligible_input_card(
+                        conn,
+                        self.session,
+                        self.epoch,
+                        &operation["operation"],
+                    )?
+                } else {
+                    crate::point_inputs::read_queue_basic(
+                        conn,
+                        self.session,
+                        self.epoch,
+                        &operation["operation"],
+                    )?
+                }
+            }
+            "mail-observation" => crate::point_inputs::read_mail_observation(
+                conn,
+                self.session,
+                self.epoch,
+                &operation["attempt"],
+            )?,
+            "find-rows"
+            | "find-texts"
+            | "naming-prompt"
+            | "automation-run"
+            | "bot-memory-sources"
+            | "automation-result-notes"
+            | "operation-window"
+            | "turn-attribution"
+            | "prompt-item"
+            | "latest-task-list"
+            | "run-mentions"
+            | "turn-ran-since"
+            | "ended-turn-count"
+            | "send-fingerprints"
+            | "operation-sent"
+            | "accepted-send-of-row"
+            | "first-submitted-prompt" => crate::point_consumers::read_consumer_or_find(
+                conn,
+                self.session,
+                self.epoch,
+                kind,
+                operation,
+            )?,
+            "generation"
+            | "request-failure"
+            | "running-request"
+            | "work"
+            | "observer"
+            | "status-indicators"
+            | "status-state"
+            | "usage-limit-cut"
+            | "usage-limit-cut-bounded"
+            | "orca-stop-cut" => crate::point_status_ctx::read_status_or_work(
+                conn,
+                self.session,
+                self.epoch,
+                kind,
+                operation,
+            )?,
             _ => return Err(ReadError::Unsupported),
         };
         Ok(result)

@@ -1,4 +1,18 @@
 import { constants, zstdCompressSync } from 'node:zlib'
+import { POINT_ITEM_OPERATIONS, seedPointItems } from './journal-reader-point-items-fixtures.mjs'
+import {
+  POINT_CONT_OPERATIONS,
+  seedPointContinuation
+} from './journal-reader-point-cont-fixtures.mjs'
+import { POINT_INPUT_OPERATIONS, seedPointInputs } from './journal-reader-point-inputs-fixtures.mjs'
+import {
+  POINT_CONSUMER_OPERATIONS,
+  seedPointConsumers
+} from './journal-reader-point-consumers-fixtures.mjs'
+import {
+  POINT_STATUS_OPERATIONS,
+  seedPointStatus
+} from './journal-reader-point-status-fixtures.mjs'
 
 export function seedPointReads(db) {
   db.exec(`
@@ -101,6 +115,11 @@ export function seedPointReads(db) {
   insert.run(81, 'stored-tool', JSON.stringify(stored), blob, null)
   insert.run(82, 'unreadable-tool', JSON.stringify(stored), Buffer.from([2]), null)
   insert.run(83, 'too-large-tool', JSON.stringify(plain), null, 'x'.repeat(512 * 1024))
+  seedPointItems(db)
+  seedPointContinuation(db)
+  seedPointInputs(db)
+  seedPointConsumers(db)
+  seedPointStatus(db)
 }
 
 const point = (kind, fields = {}, sessionId = 'sess-a') => ({
@@ -151,5 +170,10 @@ export const POINT_OPERATIONS = [
   point('turn-removed', { turnId: 'removed-turn' }),
   point('turn-removed', { turnId: 'absent' }),
   point('submission', { clientMessageId: 'msg-1' }),
-  point('submission', { clientMessageId: 'absent' })
+  point('submission', { clientMessageId: 'absent' }),
+  ...POINT_ITEM_OPERATIONS,
+  ...POINT_CONT_OPERATIONS,
+  ...POINT_INPUT_OPERATIONS,
+  ...POINT_CONSUMER_OPERATIONS,
+  ...POINT_STATUS_OPERATIONS
 ]

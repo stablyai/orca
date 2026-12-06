@@ -5,7 +5,23 @@ mod database_read;
 #[cfg(unix)]
 mod ipc;
 #[cfg(unix)]
+mod journal_item;
+#[cfg(unix)]
+mod journal_rules;
+#[cfg(unix)]
+mod point_consumers;
+#[cfg(unix)]
+mod point_continuation;
+#[cfg(unix)]
+mod point_inputs;
+#[cfg(unix)]
+mod point_items;
+#[cfg(unix)]
+mod point_outline;
+#[cfg(unix)]
 mod point_read;
+#[cfg(unix)]
+mod point_status_ctx;
 #[cfg(unix)]
 mod pr_watch;
 #[cfg(unix)]
