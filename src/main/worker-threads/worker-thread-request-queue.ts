@@ -21,6 +21,8 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   onUnavailable: (error: unknown) => void
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
+  /** With awaitRetirement: workers still exiting that a fresh one may run beside (default 0). */
+  retiringSpawnAllowance?: number
 }
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
@@ -63,7 +65,8 @@ export class WorkerThreadRequestQueue<
       onExit: (code) => this.onWorkerExit(code),
       isIdle: () => !this.active && this.queue.length === 0,
       onUnavailable: options.onUnavailable,
-      awaitRetirement: options.awaitRetirement
+      awaitRetirement: options.awaitRetirement,
+      retiringSpawnAllowance: options.retiringSpawnAllowance
     })
   }
 
@@ -291,7 +294,7 @@ export class WorkerThreadRequestQueue<
     const failure = this.host.spawnFailure
     const paused =
       failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
-    const reason = this.host.isRetiring
+    const reason = this.host.blockedByRetirement
       ? 'previous worker still exiting'
       : paused
         ? failure.message

@@ -82,8 +82,11 @@ export class OrchestrationReaderClient {
         maxQueuedCalls: MAX_QUEUED_READS,
         describeFull: (request) => `too many waiting reads, ${request.read} refused`
       },
-      // A timed-out read can still be inside SQLite; never start a second thread beside it.
+      // A timed-out read can still be inside SQLite, and its thread cannot exit until SQLite returns.
+      // One fresh thread may read beside it so a single stuck read does not refuse every read
+      // (worker-list, receipts, connector polls) until it ends; a second stuck one refuses again.
       awaitRetirement: true,
+      retiringSpawnAllowance: 1,
       createUnavailableError: (message) => new Error(`orchestration read failed: ${message}`),
       describeTimeout: (ms) => `the orchestration reader timed out after ${ms}ms`,
       describeExit: (code) => `the orchestration reader exited with code ${code}`,
