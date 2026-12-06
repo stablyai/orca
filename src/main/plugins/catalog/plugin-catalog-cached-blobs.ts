@@ -32,6 +32,19 @@ export async function reuseCachedCatalogBlobs(input: {
   }
   let reusedBytes = 0
   const remaining = new Map<string, number>()
+  // Why by hash: a catalog can list one image under many paths; each alias shares one cache read,
+  // one buffer and one SHA-1 instead of holding a copy per path.
+  const cachedByHash = new Map<string, Promise<{ bytes: Buffer; object: string } | null>>()
+  const readCached = (sha256: string): Promise<{ bytes: Buffer; object: string } | null> => {
+    let cached = cachedByHash.get(sha256)
+    if (!cached) {
+      cached = imageCache
+        .get(sha256)
+        .then((hit) => (hit ? { bytes: hit.bytes, object: gitBlobSha1(hit.bytes) } : null))
+      cachedByHash.set(sha256, cached)
+    }
+    return cached
+  }
   const entries = [...pending]
   for (let index = 0; index < entries.length; index += CACHE_READ_BATCH_SIZE) {
     const batch = entries.slice(index, index + CACHE_READ_BATCH_SIZE)
@@ -42,7 +55,7 @@ export async function reuseCachedCatalogBlobs(input: {
         if (!object || !sha256 || retainedBytes >= input.maxRetainedBytes) {
           return { path, maxBytes, object, cached: null }
         }
-        return { path, maxBytes, object, cached: await imageCache.get(sha256) }
+        return { path, maxBytes, object, cached: await readCached(sha256) }
       })
     )
     let hitRoundCap = false
@@ -52,7 +65,7 @@ export async function reuseCachedCatalogBlobs(input: {
         cached &&
         cached.bytes.byteLength <= maxBytes &&
         retainedBytes + cached.bytes.byteLength <= input.maxRetainedBytes &&
-        gitBlobSha1(cached.bytes) === object
+        cached.object === object
       ) {
         files.set(path, { size: cached.bytes.byteLength, bytes: cached.bytes })
         listed.set(path, { object, size: cached.bytes.byteLength })

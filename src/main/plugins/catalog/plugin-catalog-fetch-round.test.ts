@@ -72,6 +72,49 @@ describe('reuseCachedCatalogBlobs', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('reads a warm image once and shares one buffer across all of its alias paths', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-cached-blobs-'))
+    try {
+      const cache = new PluginImageCache(dir)
+      const png = makePng(128, 128)
+      const digest = sha256Hex(png)
+      expect(await cache.put(png)).toBe(digest)
+      let cacheReads = 0
+      const get = cache.get.bind(cache)
+      cache.get = (sha256) => {
+        cacheReads++
+        return get(sha256)
+      }
+      // Why past one lookup batch: aliases in later batches must reuse the same read too.
+      const paths = Array.from({ length: 40 }, (_, index) => `assets/alias-${index}.png`)
+      const files = new Map<string, { size: number; bytes: Buffer | null } | null>()
+      const reusedImages = new Set<Buffer>()
+      const { remaining } = await reuseCachedCatalogBlobs({
+        pending: new Map(paths.map((path) => [path, 1024])),
+        objects: new Map(paths.map((path) => [path, gitBlobSha1(png)])),
+        local: new Set<string>(),
+        files,
+        listed: new Map(),
+        expectedHashes: new Map(paths.map((path) => [path, digest])),
+        imageCache: cache,
+        reusedImages,
+        maxRetainedBytes: 1024 * 1024,
+        maxRoundBytes: 1024 * 1024
+      })
+
+      expect(cacheReads).toBe(1)
+      expect(remaining.size).toBe(0)
+      expect(reusedImages.size).toBe(1)
+      const [shared] = reusedImages
+      for (const path of paths) {
+        expect(files.get(path)?.bytes).toBe(shared)
+      }
+      expect(shared).toEqual(png)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('selectCatalogFetchRound', () => {
