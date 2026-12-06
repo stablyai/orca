@@ -376,15 +376,14 @@
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
 4 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
-6 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
+5 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 6 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
 1 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 3 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 4 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 1 src/main/daemon/executable-host/macos/macos-daemon-bundle.ts
-3 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
-5 src/main/daemon/executable-host/macos/macos-retired-daemon-recovery.ts
+2 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
@@ -398,15 +397,15 @@
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
-10 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
+5 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
 16 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 1 src/main/daemon/launch/daemon-protocol-cleanup.ts
-12 src/main/daemon/launch/daemon-replacement-preflight.ts
+11 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
-8 src/main/daemon/launch/daemon-stale-kill.ts
+4 src/main/daemon/launch/daemon-stale-kill.ts
 4 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
@@ -421,7 +420,7 @@
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
-7 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
+4 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
 5 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
 4 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
