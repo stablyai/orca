@@ -1,19 +1,21 @@
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { deliverAppendSystemPromptInstructions } from '../acp/launch/acp-instructions'
+import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
-// Qoder CLI CN keeps its sessions under `~/.qoder-cn`; `-r/--resume` reopens by id and
-// `-c/--continue` reopens the most recent one.
+// Qoder CLI CN keeps sessions under `$QODERCN_CONFIG_DIR` (default `~/.qoder-cn`); Session History
+// does not scan `qoder-cn` rows yet, while `resumeAgents` still guards terminal resumes.
 const QODER_CN_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: ['qoder-cn'],
+  rowAgents: [],
+  resumeAgents: ['qoder-cn'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) =>
     resumeInvocationFromOptions(args, {
@@ -22,44 +24,98 @@ const QODER_CN_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
-function parseQoderCnModels(stdout: string): AgentSessionModelOption[] {
-  return stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && line !== 'MODEL')
-    .map((line) => ({
-      id: line,
-      label: line,
-      isDefault: line === 'Auto',
-      efforts: []
-    }))
+const PARENTHESIZED_MODEL_LINE = /^(.*\S)\s+\(([^()\s]+)\)$/
+const HEADER_RULE = /^-+$/
+const TRAILING_PUNCTUATION = /[:.,;]$/
+
+function parseQoderCnModelLine(rawLine: string): { id: string; label: string } | null {
+  const line = stripAnsiEscapeSequences(rawLine).trim()
+  if (!line || line === 'MODEL' || HEADER_RULE.test(line)) {
+    return null
+  }
+  const match = PARENTHESIZED_MODEL_LINE.exec(line)
+  if (match) {
+    const label = match[1].trim()
+    const id = match[2]
+    return id.startsWith('-') || id.endsWith('…') ? null : { id, label }
+  }
+  if (
+    /\s/.test(line) ||
+    line.startsWith('-') ||
+    line.endsWith('…') ||
+    TRAILING_PUNCTUATION.test(line)
+  ) {
+    return null
+  }
+  return { id: line, label: line }
+}
+
+/** Parses `qoderclicn --list-models` rows (`Display Name (model-id)` or bare `model-id`). */
+export function parseQoderCnModelListing(stdout: string): AgentSessionModelOption[] {
+  const models = new Map<string, AgentSessionModelOption>()
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const parsed = parseQoderCnModelLine(rawLine)
+    if (!parsed || models.has(parsed.id)) {
+      continue
+    }
+    models.set(parsed.id, {
+      id: parsed.id,
+      label: parsed.label,
+      isDefault: parsed.id.toLowerCase() === 'auto',
+      efforts: [],
+      // `--list-models` omits reasoning effort options; live chats establish them.
+      effortsKnown: false
+    })
+  }
+  return [...models.values()]
+}
+
+function resolveQoderCnConfigDirForEnv(
+  env: Readonly<Record<string, string>>,
+  homePath: string
+): string {
+  const configured = env.QODERCN_CONFIG_DIR?.trim()
+  return configured ? configured : join(homePath, '.qoder-cn')
+}
+
+export function qoderCnInstallDirectories(
+  homePath: string,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  if (platform === 'win32') {
+    return [
+      win32.join(homePath, '.qoder-cn', 'bin', 'qoderclicn'),
+      win32.join(homePath, '.qoder-cn', 'bin'),
+      win32.join(homePath, '.qoder-cn', 'entry')
+    ]
+  }
+  return [
+    posix.join(homePath, '.local', 'bin'),
+    posix.join(homePath, '.qoder-cn', 'bin'),
+    posix.join(homePath, '.qoder-cn', 'entry')
+  ]
 }
 
 export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'qoder-cn',
   command: 'qoderclicn',
-  // The terminal agent's Command setting runs the TUI; chats always use the `--acp` server.
-  ignoreAgentCommandSetting: true,
   args: () => ['--acp'],
   env: {},
   dialect: GENERIC_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
-  account: directoryAccountBinding('QODER_CN_HOME', (homePath) => join(homePath, '.qoder-cn')),
-  installDirectories: ({ homePath }) => [
-    join(homePath, '.qoder-cn', 'bin', 'qoderclicn'),
-    join(homePath, '.qoder-cn', 'entry')
-  ],
+  account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath) => join(homePath, '.qoder-cn')),
+  installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),
   modelDiscovery: {
     kind: 'command',
     args: ['--list-models'],
-    parse: parseQoderCnModels,
+    parse: parseQoderCnModelListing,
     listingNamesConfiguredModel: false
   },
-  modelConfigFiles: ({ homePath }) => [join(homePath, '.qoder-cn', 'settings.json')],
-  // Qoder CLI CN accepts `--append-system-prompt=<file>` like OMP does.
-  instructions: deliverAppendSystemPromptInstructions,
-  // Its ACP server rejects non-absolute stdio MCP commands (e.g. Orca's `npx browse`),
-  // so resolve them or leave the tool out.
+  modelConfigFiles: ({ env, homePath }) => [
+    join(resolveQoderCnConfigDirForEnv(env, homePath), 'settings.json')
+  ],
+  instructions: deliverAppendSystemPromptFileInstructions,
+  // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.
   absoluteMcpCommands: true,
   transcriptImport: null,
   sessionHistory: QODER_CN_SESSION_HISTORY
