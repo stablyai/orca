@@ -187,6 +187,13 @@ export async function parseSessionCandidate(
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
     }
     // Keep workspace-derived locations out of the transcript cache so rescans can correct them.
+    if (
+      session?.agent === 'antigravity' &&
+      session.cwd === null &&
+      candidate.file.antigravityScopeCwd
+    ) {
+      session = { ...session, cwd: candidate.file.antigravityScopeCwd }
+    }
     if (session?.agent === 'cursor' && session.cwd === null) {
       const cwd = await readCursorDesktopProjectCwd(session.filePath, signal)
       if (cwd) {

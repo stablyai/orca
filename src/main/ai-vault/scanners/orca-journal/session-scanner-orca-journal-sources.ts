@@ -13,6 +13,7 @@ import type {
   SessionFileDiscovery
 } from '../../session-scanner-types'
 import { scopeOnlyScan } from '../../scope/session-scope-cwd'
+import { antigravityConversationIdFromTranscriptPath } from '../antigravity/session-scanner-antigravity-paths'
 import type { OrcaJournalDiscoveryRow } from './orca-journal-sqlite-protocol'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
 
@@ -94,8 +95,36 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-/** Discover local journal-backed chats lacking a searchable native transcript, without reading bodies. */
-export async function orcaJournalDiscoveries(
+/** Fill scoped ACP transcripts' missing cwd from an unambiguous durable chat, with no second row. */
+function withAntigravityScopeCwds(
+  discoveries: readonly SessionFileDiscovery[],
+  rows: readonly OrcaJournalDiscoveryRow[],
+  brainDir: string
+): SessionFileDiscovery[] {
+  const cwdById = new Map<string, string | null>()
+  for (const { agent, nativeId, cwd } of rows) {
+    if (agent === 'antigravity' && nativeId) {
+      cwdById.set(nativeId, !cwdById.has(nativeId) || cwdById.get(nativeId) === cwd ? cwd : null)
+    }
+  }
+  const withCwd = (file: FileWithMtime): FileWithMtime => {
+    const id = antigravityConversationIdFromTranscriptPath(file.path)
+    const cwd = id ? cwdById.get(id) : null
+    return cwd ? { ...file, antigravityScopeCwd: cwd } : file
+  }
+  return discoveries.map((discovery) =>
+    discovery.agent === 'antigravity' && discovery.rootDir === brainDir
+      ? {
+          ...discovery,
+          files: discovery.files.map(withCwd),
+          ...(discovery.scopeFiles ? { scopeFiles: discovery.scopeFiles.map(withCwd) } : {})
+        }
+      : discovery
+  )
+}
+
+/** Add local journal-backed chats lacking a searchable native transcript, without reading bodies. */
+export async function withOrcaJournalDiscoveries(
   options: AiVaultScanOptions,
   limitPerAgent: number,
   issues: AiVaultScanIssue[],
@@ -103,7 +132,7 @@ export async function orcaJournalDiscoveries(
 ): Promise<SessionFileDiscovery[]> {
   const dbPath = options.orcaJournalDbPath
   if (!dbPath || !(await fileExists(dbPath))) {
-    return []
+    return [...nativeDiscoveries]
   }
   const { indexByAgent, exhaustiveByAgent } = nativeSearchableCoverage(
     nativeDiscoveries,
@@ -145,7 +174,10 @@ export async function orcaJournalDiscoveries(
     modifiedAt: new Date(row.mtimeMs).toISOString(),
     sizeBytes: row.lastSequence
   })
-  const discoveries: SessionFileDiscovery[] = []
+  const discoveries =
+    scopeOnly && options.antigravityChatBrainDir
+      ? withAntigravityScopeCwds(nativeDiscoveries, rawRows, options.antigravityChatBrainDir)
+      : [...nativeDiscoveries]
   for (const [agent, agentRows] of byAgent) {
     agentRows.sort((left, right) => right.mtimeMs - left.mtimeMs)
     const files = (limited ? agentRows.slice(0, limitPerAgent) : agentRows).map(toFile)

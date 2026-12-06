@@ -50,8 +50,6 @@ import {
 import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
 import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import Database from '../../../sqlite/sync-database'
-import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
-import { ensureJournalTextTailTable } from '../../../native-chat/agent-session-journal/database/journal-text-tail-schema'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SessionSearchDirectoryListings } from '../../../ai-vault-search/discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
@@ -64,7 +62,10 @@ import {
 import { SessionSearchStore } from '../../../ai-vault-search/storage/session-search-store'
 import { validateAiVaultSessionDeleteTarget } from '../../deletion/session-delete-target'
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
-import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
+import {
+  isolatedScanRoots,
+  writeAntigravityTranscript
+} from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
 import {
   finalizeUnprojectedSearchResponse,
@@ -75,23 +76,7 @@ import {
 } from '../../structured-sessions/structured-session-ownership'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
-
-type SeedMessage = {
-  itemId: string
-  ordinal: number
-  role: 'user' | 'assistant'
-  text: string
-  createdAt?: number
-  tailText?: string
-}
-
-type SeedChat = {
-  record: AgentSessionRecord
-  lastActivityAt: number
-  lastSequence: number
-  messages: readonly SeedMessage[]
-  forgotten?: boolean
-}
+import { seedJournalDb } from './session-scanner-orca-journal-db.test-fixture'
 
 function acpHandle(agent: 'devin' | 'cursor', nativeId: string): AgentSessionProviderHandle {
   return { transport: 'acp', agent, nativeId }
@@ -129,68 +114,6 @@ function makeRecord(overrides: {
         handle
       }
     ]
-  }
-}
-
-function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void {
-  const db = new Database(dbPath)
-  try {
-    db.exec(JOURNAL_DOMAIN_SCHEMA_001)
-    ensureJournalTextTailTable(db)
-    for (const chat of chats) {
-      const { sessionId } = chat.record
-      const workspaceId = chat.record.location.workspaceId
-      db.prepare('INSERT INTO agent_session_records(session_id, record_json) VALUES (?, ?)').run(
-        sessionId,
-        JSON.stringify(chat.record)
-      )
-      db.prepare(
-        `INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence, last_activity_at)
-         VALUES (?, ?, 'epoch-1', ?, 1, ?)`
-      ).run(sessionId, workspaceId, chat.lastSequence, chat.lastActivityAt)
-      if (chat.forgotten) {
-        db.prepare('INSERT INTO agent_session_store_meta(key, value) VALUES (?, ?)').run(
-          `journal.forgotten-chat:${sessionId}`,
-          '{}'
-        )
-      }
-      for (const message of chat.messages) {
-        const observedAt = message.createdAt ?? chat.lastActivityAt
-        const payload = {
-          itemId: message.itemId,
-          revision: 1,
-          sequence: message.ordinal,
-          observedAt,
-          body: {
-            kind: 'message',
-            role: message.role,
-            blocks: [{ type: 'text', text: message.text }]
-          }
-        }
-        db.prepare(
-          `INSERT INTO journal_items(
-             session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
-             owner_fence, hidden, root, kind, message_role, payload_json
-           ) VALUES (?, 'epoch-1', ?, ?, 1, ?, 0, 1, 0, 1, 'message', ?, ?)`
-        ).run(
-          sessionId,
-          message.itemId,
-          message.ordinal,
-          message.ordinal,
-          message.role,
-          JSON.stringify(payload)
-        )
-        if (message.tailText) {
-          db.prepare(
-            `INSERT INTO journal_text_tail(
-               session_id, epoch, item_id, seq, text, saved_chars, folded_chars, saved_hash, skeleton
-             ) VALUES (?, 'epoch-1', ?, 2, ?, 0, 0, '', '')`
-          ).run(sessionId, message.itemId, message.tailText)
-        }
-      }
-    }
-  } finally {
-    db.close()
   }
 }
 
@@ -356,6 +279,76 @@ describe('Orca journal session scanner & search indexing', () => {
     const afterForget = projectStructuredAiVaultSessions(unscoped, OPENS_EVERY_STRUCTURED_CHAT)
     expect(afterForget.sessions.map((session) => session.structuredSession?.sessionId)).toEqual([
       devinFolder.sessionId
+    ])
+  })
+
+  it('recovers closed Antigravity chats from their Orca workspace when the native transcript has no cwd', async () => {
+    const roots = isolatedScanRoots(root)
+    const worktreePath = join(root, 'project', 'main')
+    const siblingPath = join(root, 'project', 'feature')
+    const nativeId = '032199e5-dead-4eef-b001-000000000011'
+    const brainDir = join(root, 'antigravity-acp', 'brain')
+    const record = makeRecord({
+      sessionId: '032199e5-dead-4eef-b001-000000000012',
+      provider: 'antigravity',
+      workspaceId: `repo-1::${worktreePath}`,
+      launchDirectory: worktreePath,
+      handle: { transport: 'acp', agent: 'antigravity', nativeId }
+    })
+    const transcript = await writeAntigravityTranscript(brainDir, nativeId, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>Review the release notes</USER_REQUEST>',
+        created_at: '2026-11-26T08:00:00.000Z'
+      }
+    ])
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record,
+        lastActivityAt: 1_795_680_000_000,
+        lastSequence: 1,
+        messages: [
+          { itemId: 'question', ordinal: 1, role: 'user', text: 'Review the release notes' }
+        ]
+      }
+    ])
+    installChats([record])
+
+    const options = {
+      ...roots,
+      includeAntigravityIdeSessions: true,
+      antigravityChatBrainDir: brainDir
+    }
+    const list = async (scopePaths?: string[]) =>
+      projectStructuredAiVaultSessions(
+        await scanAiVaultSessions({
+          ...options,
+          ...(scopePaths ? { scopePaths, scopeOnly: true } : {})
+        }),
+        OPENS_EVERY_STRUCTURED_CHAT
+      ).sessions
+
+    expect(await list()).toEqual([expect.objectContaining({ filePath: transcript, cwd: null })])
+    for (const paths of [[worktreePath], [worktreePath, siblingPath]]) {
+      expect(await list(paths)).toEqual([
+        expect.objectContaining({
+          filePath: transcript,
+          cwd: worktreePath,
+          structuredSession: {
+            sessionId: record.sessionId,
+            workspaceId: record.location.workspaceId
+          }
+        })
+      ])
+    }
+    expect(await list([siblingPath])).toEqual([])
+
+    const metadataDir = join(root, 'antigravity-acp', 'conversations')
+    await mkdir(metadataDir)
+    await writeFile(join(metadataDir, `${nativeId}.meta`), JSON.stringify({ cwd: worktreePath }))
+    expect(await list([worktreePath])).toEqual([
+      expect.objectContaining({ filePath: transcript, cwd: worktreePath })
     ])
   })
 

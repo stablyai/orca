@@ -88,6 +88,8 @@ export type AiVaultScanOptions = {
 export type FileWithMtime = {
   /** Antigravity alias observation, separate from the actual file stat/cache key. */
   aliasMtimeMs?: number
+  /** Scan-local Orca journal fallback for a managed ACP transcript's missing working directory. */
+  antigravityScopeCwd?: string
   path: string
   mtimeMs: number
   modifiedAt: string
