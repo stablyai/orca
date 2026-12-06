@@ -37,7 +37,12 @@
       "usageSignInLabel": "已登出"
     },
     "usage": {
-      "percentLeft": "剩餘 {{value}}%"
+      "percentLeft": "剩餘 {{value}}%",
+      "noBalanceReported": "未回報餘額",
+      "insufficientBalance": "餘額不足，無法呼叫 API",
+      "currencyBalance": "餘額（{{currency}}）",
+      "balance": "餘額",
+      "balanceBreakdown": "儲值 {{toppedUp}} · 贈送 {{granted}}"
     },
     "hostSignIn": {
       "errors": {
@@ -169,6 +174,8 @@
       "pairThisComputer": "要與這台電腦配對嗎？",
       "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
+      "addressLabel": "位址",
+      "keyFingerprintLabel": "金鑰指紋",
       "connecting": "連線中…",
       "pairButton": "配對",
       "pairingFailed": "配對失敗：{{error}}"
@@ -369,6 +376,7 @@
       "chosen": "已選擇",
       "chooseThis": "選擇此項",
       "viewPreview": "檢視",
+      "attach": "附加檔案",
       "next": "下一步",
       "other": "其他…",
       "recommended": "推薦",
@@ -457,7 +465,9 @@
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
-      "openImageHint": "以原始大小開啟圖片"
+      "openImageHint": "以原始大小開啟圖片",
+      "pastedImage": "貼上的圖片",
+      "imageCount": "{{count}} 張圖片"
     },
     "nativeChatToolLine": {
       "added": "新增了",
@@ -488,7 +498,10 @@
       "triedList": "嘗試列出",
       "triedRead": "嘗試讀取",
       "triedSearch": "嘗試搜尋",
-      "triedSearchWeb": "嘗試搜尋網頁"
+      "triedSearchWeb": "嘗試搜尋網頁",
+      "task": "任務",
+      "scheduling": "正在排程",
+      "scheduled": "已排程"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重試載入完整訊息",
@@ -518,6 +531,8 @@
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
       "accountNotMoved": "無法將此聊天移到 {{to}}：{{reason}}",
+      "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
+      "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
       "signIn": "登入",
       "signInHint": "在執行此聊天的電腦上開啟終端機",
@@ -525,10 +540,15 @@
       "notSignedIn": "{{agent}} 尚未登入。",
       "signInAccountHint": "在執行此聊天的電腦上重新登入此帳號",
       "signedInSendAgain": "已登入。請重新傳送。",
+      "verifyGoogleAccount": "驗證 Google 帳戶",
+      "googleVerificationHelp": "Google 驗證說明",
       "compactionTokens": "{{before}} → {{after}} 個 token",
       "compactionTokensBefore": "原 {{before}} 個 token",
       "compactionTokensAfter": "現 {{after}} 個 token",
       "idleCompaction": "閒置時已壓縮上下文"
+    },
+    "lookAroundOff": {
+      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -561,6 +581,11 @@
     "permission": {
       "needsAccessTo": "需要存取： ",
       "newerVersionRequired": "此請求需要更新版本的 Orca。",
+      "denyAndSend": "拒絕並傳送",
+      "sendAndKeepPlanning": "傳送並繼續規劃",
+      "declineWords": "或告訴 {{agent}} 改做什麼…",
+      "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
+      "declineWordsHint": "你的備註會隨 {{option}} 一併傳送",
       "planFile": "計畫檔案：{{filePath}}",
       "reason": "原因： "
     },
@@ -609,7 +634,8 @@
       "youAnswered": "你已回答：<answer>{{answer}}</answer>",
       "answeredCount_one": "你已回答 <answer>{{count}} 個問題</answer>",
       "answeredCount_other": "你已回答 <answer>{{count}} 個問題</answer>",
-      "answeredCount": "你已回答 <answer>{{count}} 個問題</answer>"
+      "answeredCount": "你已回答 <answer>{{count}} 個問題</answer>",
+      "attachedFiles": "已附加：{{names}}"
     },
     "approvalRecord": {
       "cancelled": "<tool>{{tool}}</tool> 的請求已取消",
@@ -936,7 +962,23 @@
       "unavailable": "請等待聊天完成連線。",
       "outcomeUnknownReturned": "Orca 無法確認對話是否已返回到此訊息。你的訊息已回到輸入框中，Orca 會在傳送你的下一則訊息前檢查對話。",
       "timeout": "返回到此訊息後聊天未更新。請重新開啟以檢視最新內容。",
-      "pending": "請等待對話回溯到更早的訊息。"
+      "pending": "請等待對話回溯到更早的訊息。",
+      "checkpointUnavailable": "此訊息的檔案快照已無法使用。未做任何變更。",
+      "workspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案，或保留檔案變更。",
+      "gitIndexLocked": "此工作區的 Git 正在使用中（.git/index.lock 已被佔用）。請等待其他 Git 操作完成後再試。",
+      "fileRestoreFailed": "Orca 無法還原此訊息的工作區檔案。未做任何變更。",
+      "unavailableNonGit": "此資料夾不是 Git 存放庫。",
+      "unavailableWorkspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案。",
+      "unavailableCaptureFailed": "無法儲存此訊息的檔案快照。",
+      "unavailableNoCheckpoint": "此訊息未儲存檔案快照。",
+      "unavailableExpired": "此訊息的檔案快照已無法使用。",
+      "confirmationBase": "捨棄此訊息及其之後的所有內容。此訊息會回到輸入框，以便你編輯並重新傳送。",
+      "confirmWithFiles": "回溯聊天與檔案",
+      "restoreFilesLabel": "一併回溯工作區檔案",
+      "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
+      "checkingSnapshot": "正在檢查檔案快照...",
+      "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
+      "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
     },
     "urlRequest": {
       "title": "已要求登入",
@@ -1013,7 +1055,9 @@
         "notOnComputer": "不在 {{computer}} 上",
         "checkFailed": "無法檢查 {{computer}}",
         "agentOff": "已在 {{computer}} 的代理程式設定中關閉",
-        "cantRunOn": "無法在 {{computer}} 上執行"
+        "cantRunOn": "無法在 {{computer}} 上執行",
+        "remoteDesktop": "在 {{host}} 上執行。請在電腦上開啟此聊天以回覆。",
+        "remoteUpdate": "在 {{host}} 上執行。請更新提出提議的伺服器，並在電腦上開啟此聊天。"
       },
       "toolAdded": {
         "added": "已新增",
@@ -1330,6 +1374,19 @@
       "allow": "允許",
       "notNow": "稍後再說"
     },
+    "sharedHeld": {
+      "waiting": "正在等待 {{owner}} 的電腦",
+      "notSent": "未傳送",
+      "notHeld": "無法再次傳送",
+      "waitingShort": "等待中",
+      "sendAgain": "再次傳送"
+    },
+    "attachmentPreview": {
+      "tooLarge": "此檔案過大，無法預覽。",
+      "openOnComputer": "手機無法預覽此檔案類型。請在電腦上開啟 {{name}}。",
+      "hostUpdateFeature": "預覽附件需要更新的版本。",
+      "loading": "正在載入附件…"
+    },
     "mcp": {
       "status": {
         "notStarted": "尚未啟動",
@@ -1412,6 +1469,7 @@
     "unknown": "未知",
     "waitingForHost": "正在等待主機…",
     "connectingToHost": "正在連線至主機…",
+    "loading": "載入中…",
     "loadError": {
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
@@ -1951,7 +2009,8 @@
         "permissionFullAccessCodexDescription": "從不詢問；可以編輯任何檔案並使用網路",
         "permissionFullAccessDescription": "編輯或執行命令前從不詢問",
         "permissionAgentSettings": "{{agent}} 設定",
-        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定"
+        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
+        "clearDescription": "清除對話上下文"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"
@@ -2010,6 +2069,14 @@
         "workersRegion": "工作者",
         "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
       },
+      "slashCommandDescriptions": {
+        "newChat": "開始新聊天",
+        "compactContext": "壓縮對話上下文",
+        "mcpManage": "管理 MCP 伺服器",
+        "model": "選擇模型",
+        "effort": "選擇推理強度",
+        "planSwitch": "切換至計畫模式"
+      },
       "slackMirror": {
         "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
@@ -2036,6 +2103,18 @@
     },
     "diffReviewScreen": {
       "backToDiff": "返回差異"
+    },
+    "terminalToolbarSettings": {
+      "toolbar": "工具列",
+      "footer": "向左滑動項目即可移除。麥克風和鍵盤會固定在最後。",
+      "footerEditing": "麥克風和鍵盤會固定在最後。",
+      "addToToolbar": "新增至工具列",
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "dpad": "方向鍵盤",
+      "shortcuts": "快速鍵",
+      "paste": "貼上",
+      "history": "歷史記錄"
     }
   },
   "connection": {
@@ -2394,7 +2473,9 @@
       "downloading": "正在下載 {{bytes}}，共 {{total}}",
       "loadFailed": "無法載入媒體",
       "loading": "正在載入媒體…",
-      "needsNewerOrca": "預覽媒體需要更新的版本。"
+      "needsNewerOrca": "預覽媒體需要更新的版本。",
+      "updateRequired": "請更新 Orca Mobile 以播放此工作區中的媒體",
+      "unsupportedCodec": "無法播放此媒體檔案。此裝置可能不支援檔案使用的編解碼器。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -2473,7 +2554,8 @@
       "open": "開啟文件",
       "needsNewerOrca": "開啟 Office 文件需要更新的版本。",
       "noViewer": "此手機上沒有可開啟此文件的 App",
-      "tooLarge": "大於 256 MB 的檔案無法在手機上開啟"
+      "tooLarge": "大於 256 MB 的檔案無法在手機上開啟",
+      "attachmentNeedsUpdate": "請更新 Orca Mobile，以在其他應用程式中開啟聊天附件。"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
@@ -2481,6 +2563,13 @@
       "discard": "放棄",
       "restore": "還原",
       "unsavedFrom": "{{time}} 的未儲存編輯"
+    },
+    "markdownFileLink": {
+      "openFailed": "無法開啟 {{path}}",
+      "timedOut": "開啟 {{path}} 逾時",
+      "timedOutHost": "等待主機逾時",
+      "notFound": "在主機上找不到檔案：{{path}}",
+      "directory": "無法開啟目錄：{{path}}"
     },
     "filePreviewActions": {
       "openInSession": "在工作階段中開啟",
@@ -3454,6 +3543,7 @@
       "unconfirmed": "無法確認此訊息是否已傳送，且尚未重新傳送。",
       "claudeAccountFolderMissing": "所選 Claude 帳戶的資料夾不存在。請重新登入該帳戶或選擇其他帳戶。",
       "claudeAccountSetupFailed": "無法設定所選 Claude 帳戶。請重試或選擇其他帳戶。",
+      "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該命令，再重試此聊天。",
       "claudeEffortInvalid": "Claude 的推理強度無效；請選擇 low、medium、high、xhigh 或 max，然後重新傳送。",
       "claudeManagedNotSignedIn": "此 Claude 帳戶尚未登入。請在 Claude 帳戶設定中重新登入。",
       "claudeSystemNotSignedIn": "Claude 尚未登入。請執行 `{{loginCommand}}`，或在 Claude 帳戶設定中選擇帳戶。",
@@ -4008,6 +4098,7 @@
       "notDoneStopTasks": "背景任務未停止。",
       "openCurrentConversation": "請開啟目前對話以繼續。",
       "optionRejected": "代理程式未接受此設定。",
+      "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
       "outcomeUnknown": "Orca 無法確認發生了什麼。請檢視聊天。",
       "ownerUnproven": "此聊天之前的代理程式可能仍在執行。",
       "pendingWork": "請等候待處理的工作和訊息處理完畢，再使用此命令。",
@@ -4209,6 +4300,43 @@
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
+    },
+    "textSizeSheet": {
+      "chatTitle": "聊天文字",
+      "size": "大小",
+      "moreChat": "更多文字設定"
+    },
+    "terminalToolbar": {
+      "directionPad": "方向鍵盤",
+      "moveDirectionPad": "移動方向鍵盤",
+      "unlockDirectionPad": "解鎖方向鍵盤位置",
+      "lockDirectionPad": "鎖定方向鍵盤位置",
+      "shortcuts": "快速鍵",
+      "history": "歷史記錄",
+      "modifierHint": "點兩下可鎖定。長按可開啟快速鍵。",
+      "showKeyboard": "顯示鍵盤",
+      "interrupt": "中斷",
+      "clearScreen": "清除畫面",
+      "searchHistory": "搜尋歷史記錄",
+      "endInput": "結束輸入",
+      "suspend": "暫停",
+      "deleteWord": "刪除單字"
+    },
+    "terminalHistory": {
+      "title": "歷史記錄",
+      "subtitle": "點選項目即可直接傳送至終端機。",
+      "clear": "清除歷史記錄",
+      "emptyTitle": "尚無歷史記錄",
+      "emptyMessage": "聽寫內容和已傳送的聊天訊息會顯示在這裡。",
+      "dictation": "聽寫",
+      "chat": "聊天",
+      "delete": "刪除",
+      "deleteEntry": "刪除項目",
+      "multilineConfirmTitle": "要傳送多行項目嗎？",
+      "multilineConfirmMessage": "此終端機可能會將每個換行視為 Enter，並將各行當成獨立命令執行。",
+      "multilineTrailingBreak": "結尾有換行，可能會觸發 Enter。",
+      "multilineConfirmAction": "仍要傳送",
+      "unbracketedBlocked": "未傳送：傳送前請先檢查多行內容"
     }
   },
   "settings": {
@@ -6079,7 +6207,12 @@
             "c06c1d215d": "由於網路請求失敗，無法重新整理 Claude 用量。",
             "cabdc2a9e0": "無法讀取 Claude 登入憑證。",
             "a7517cccb6": "Claude 用量目前不可用。",
-            "8418ec448d": "{{value0}} 用量無法重新整理。代理程式工作階段可能仍處於登入狀態。"
+            "8418ec448d": "{{value0}} 用量無法重新整理。代理程式工作階段可能仍處於登入狀態。",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API 金鑰遭拒絕。請在「設定」中替換。"
+              }
+            }
           },
           "StatusBar": {
             "c676918adc": "系統預設"
@@ -6122,6 +6255,10 @@
           "grokBillingUsageMissing": "Grok 的計費回應未包含額度使用量",
           "grokUsageUnauthorizedHttp": "Grok 用量請求未獲授權（HTTP {{status}}）",
           "grokUsageFailedHttp": "Grok 用量請求失敗（HTTP {{status}}）",
+          "geminiOauthDisabled": "已在設定中停用 Gemini CLI OAuth",
+          "geminiCredentialsNotFound": "找不到 Gemini CLI 憑證",
+          "geminiProjectIdNotFound": "找不到 Gemini 專案 ID",
+          "tokenRefreshFailed": "權杖更新失敗",
           "codexNotSignedIn": "尚未登入 Codex",
           "codexHomeUnavailable": "無法取得 Codex 主目錄",
           "wslCodexHomeUnavailable": "無法取得 {{distro}} 的 WSL Codex 主目錄",
@@ -6140,6 +6277,9 @@
           "ptyUsageTimeout": "PTY 逾時：/usage 面板未顯示",
           "cliExitedBeforeUsage": "CLI 在顯示 /usage 前就已結束",
           "cliExitedBeforeStatus": "CLI 在取得狀態前就已結束",
+          "quotaFetchFailed": "無法取得配額（{{status}}）",
+          "geminiProjectIdLoadFailed": "無法載入 Gemini 專案 ID（HTTP {{status}}）",
+          "geminiProjectIdMissingInResponse": "在 API 回應中找不到 Gemini 專案 ID",
           "minimaxUsageFetchFailed": "MiniMax 用量讀取失敗（{{status}}）",
           "minimaxReturnedError": "MiniMax 傳回錯誤",
           "minimaxInvalidUsageResponse": "MiniMax 用量回應無效",
@@ -6676,6 +6816,7 @@
         "setWait": "設定了等待 {{name}}",
         "onPr": "PR #{{number}}",
         "workerStarted": "工作者已開始：",
+        "startedAfterActor": "啟動了：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "noComments": "還沒有留言。",
@@ -7371,7 +7512,8 @@
       "errors": {
         "signedOut": "要連線 {{service}}，請先讓 {{host}} 登入 Orca Cloud。",
         "accountChanged": "{{host}} 的 Orca 登入已變更。請重新開始。",
-        "notRouted": "{{service}} 的頁面必須在 Orca 中 {{host}} 的瀏覽器裡開啟。請重新連線 {{host}}，然後重新開始。"
+        "notRouted": "{{service}} 的頁面必須在 Orca 中 {{host}} 的瀏覽器裡開啟。請重新連線 {{host}}，然後重新開始。",
+        "updateMobile": "請更新 Orca Mobile，以便從這支手機連線 {{service}}。"
       }
     },
     "slack": {
@@ -7867,6 +8009,7 @@
       "previewChanged": "預覽已更改。請先檢視再發布。",
       "movedHere": "此連結已在其他地方更新。",
       "shareBot": "分享機器人…",
+      "shareCopy": "傳送副本…",
       "countOf": "已選 {{picked}}/{{all}}",
       "removeSecret": "移除機密資訊後才能發布",
       "title": "分享機器人",
@@ -7987,6 +8130,10 @@
         "originalGone": "已不可用",
         "sharedBy": "由 {{who}} 分享"
       },
+      "sharedBy": "由 {{name}} 分享",
+      "requestFailed": "無法回覆此請求。請再試一次。",
+      "accept": "接受",
+      "decline": "拒絕",
       "sameLinkShort": "已建立的副本保持不變。",
       "invite": {
         "invitedYou": "{{owner}} 邀請了你",
@@ -8298,6 +8445,19 @@
       "continues": "將於 {{time}} 繼續",
       "hitLimit": "已達上限 · {{time}} 重設"
     },
+    "shared": {
+      "chatOf": "{{name}} · 由 {{owner}} 分享",
+      "offline": "{{owner}} 的電腦已離線。訊息會先等待，待電腦恢復連線後傳送。",
+      "back": "返回機器人",
+      "removedTitle": "你已無法存取 {{name}}",
+      "removedTitleUnnamed": "你已無法存取此機器人",
+      "removedBody": "{{owner}} 已停止與你分享。",
+      "backToBots": "返回機器人",
+      "newChat": "新聊天",
+      "yourChats": "你的聊天",
+      "backLabel": "機器人",
+      "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
+    },
     "upcoming": {
       "needsSignIn": "需要登入"
     },
@@ -8507,6 +8667,14 @@
     "hostUnavailable": "無法連線到那台電腦",
     "cloneAccessFailed": "找不到此儲存庫，或它是私人的。請在 {{host}} 上登入 {{service}} 後重試。",
     "cloneFailedLine": "無法複製 {{name}}。"
+  },
+  "markdown": {
+    "remoteImage": {
+      "load": "載入圖片",
+      "openInBrowser": "在瀏覽器中開啟",
+      "copied": "已複製網址",
+      "copyUrl": "複製圖片網址"
+    }
   },
   "queueBatch": {
     "changed": "佇列已變更。請查看最新訊息後再試一次。",
