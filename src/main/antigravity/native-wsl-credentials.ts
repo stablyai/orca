@@ -3,6 +3,7 @@ import { decodeWslBase64Payload } from '../codex-accounts/runtime-home/wsl/wsl-c
 import { readWslDistroRunningState } from '../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslSpec } from '../wsl/execution/wsl-runner'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
+import { markPublishedError } from './native-file-credential-stage'
 import type { AntigravityCredentialBackend } from './native-account-service'
 
 const CONFLICT =
@@ -119,8 +120,12 @@ export function createAntigravityWslCredentialBackend(
       if (result.code !== 0 || result.timedOut) {
         throw new Error(`Antigravity could not update its credential file in ${label}.`)
       }
-      if ((await read())?.contents !== contents) {
-        throw new Error(CONFLICT)
+      try {
+        if ((await read())?.contents !== contents) {
+          throw new Error(CONFLICT)
+        }
+      } catch (error) {
+        throw markPublishedError(error)
       }
     }
   }
