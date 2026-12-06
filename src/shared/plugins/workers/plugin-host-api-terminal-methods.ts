@@ -11,7 +11,8 @@ import {
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Terminals of any workspace, by the ids `terminal.read` and `terminal.sendText` take. Each runs
- *  the runtime method `orca terminal list|focus|close` runs, on the host that owns the terminal. */
+ *  the runtime method `orca terminal list|focus|close|set-pane-title` runs, on the host that owns
+ *  the terminal. */
 
 const terminalListParams = lazyZodSchema(() =>
   z.strictObject({ workspaceId: pluginWorkspaceIdSchema })
@@ -43,6 +44,19 @@ const terminalFocusResult = lazyZodSchema(() =>
   })
 )
 const terminalCloseResult = lazyZodSchema(() => z.object({ closed: z.literal(true) }))
+const terminalSetPaneTitleParams = lazyZodSchema(() =>
+  z.strictObject({
+    terminalId: pluginTerminalIdSchema,
+    /** Empty or blank clears the name, so the pane shows its terminal title again. */
+    title: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
+  })
+)
+const terminalSetPaneTitleResult = lazyZodSchema(() =>
+  z.object({
+    /** The name as Orca stored it, trimmed; null when cleared. */
+    title: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).nullable()
+  })
+)
 
 export const PLUGIN_TERMINAL_ACTIONS_API = {
   'terminal.list': spec({
@@ -76,5 +90,16 @@ export const PLUGIN_TERMINAL_ACTIONS_API = {
     surfaces: WORKER_ONLY,
     params: terminalTargetParams,
     result: terminalCloseResult
+  }),
+  'terminal.setPaneTitle': spec({
+    summary:
+      "Names one pane of a terminal tab, as editing the title in its header does; the tab's own name is untouched. An empty `title` clears the name. Desktop app only.",
+    since: 11,
+    scope: 'explicit-terminal',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: terminalSetPaneTitleParams,
+    result: terminalSetPaneTitleResult
   })
 }

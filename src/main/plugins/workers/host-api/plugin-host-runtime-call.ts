@@ -37,6 +37,7 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['tab_not_found', NO_LIVE_TERMINAL],
   ['terminal_tab_pinned', ['conflict', "the terminal's tab is pinned; unpin it in Orca first"]],
   ['renderer_unavailable', NO_WINDOW],
+  ['Pane titles require a running Orca desktop with set-pane-title support', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],
   ['runtime_unavailable', ['unavailable', 'this Orca host cannot run workspace actions now']],
   ['Automation not found.', ['action_failed', 'no automation has this id']]
