@@ -174,6 +174,8 @@ async function openAntigravityChat(
     cursor?: string
     mcpServers?: { name: string; command: string; args: string[]; env: [] }[]
     botScopedMcp?: true
+    /** The saved session can't be resumed, so this start replaces it as restore-failed. */
+    resumeFails?: true
   } = {}
 ) {
   const spec = ANTIGRAVITY_LAUNCH_SPEC
@@ -191,9 +193,11 @@ async function openAntigravityChat(
     })
   )
   agent.on('session/resume', (frame) =>
-    agent.reply(frame, {
-      models: { currentModelId: input.currentModelId ?? savedModel, availableModels }
-    })
+    input.resumeFails
+      ? agent.fail(frame, -32603, 'Internal error', { details: 'session not found' })
+      : agent.reply(frame, {
+          models: { currentModelId: input.currentModelId ?? savedModel, availableModels }
+        })
   )
   agent.on('session/new', (frame) =>
     agent.reply(frame, {
@@ -201,6 +205,9 @@ async function openAntigravityChat(
       models: { currentModelId: available, availableModels }
     })
   )
+  // A model written back at start (a restore after a sign-in change) is taken.
+  agent.on('session/set_model', (frame) => agent.reply(frame, {}))
+  agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions: [] }))
   agent.on('session/prompt', (frame) =>
     agent.fail(frame, -32603, 'Internal error', {
       details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
@@ -567,6 +574,39 @@ describe('an Antigravity chat open', () => {
     expect(JSON.parse(opened.link?.handle.resumeCursor ?? '{}').intendedModel).toEqual({
       model: 'gemini-4-carbon'
     })
+  })
+
+  it('owes, writes and notes the model when a restore-failed takeover continues a sign-in chain', async () => {
+    const opened = await openAntigravityChat({
+      resumeFails: true,
+      modelOffered: true,
+      lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon","mcp":[]}'
+    })
+    expect(opened.link?.replaces?.reason).toMatch(/^restore-failed/)
+    expect(opened.options.replacementReason).toBe('backend-changed')
+    expect(JSON.parse(opened.link?.handle.resumeCursor ?? '{}').intendedModel).toEqual({
+      model: 'gemini-4-carbon'
+    })
+    // The owed model is written back to the new session before the first prompt.
+    expect(opened.frames.map(({ method }) => method)).toEqual([
+      'initialize',
+      'session/resume',
+      'session/new',
+      'session/set_model',
+      'session/prompt'
+    ])
+    expect(opened.options.replacementNotice).toBe(true)
+  })
+
+  it('does not pause a healthy legacy chat whose model is listed at its MCP migration', async () => {
+    const opened = await openAntigravityChat({
+      modelOffered: true,
+      lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
+    })
+    expect(opened.link?.replaces).toMatchObject({ reason: 'mcp-servers-changed' })
+    await expect(sendSaved(opened.options)).resolves.toBeDefined()
   })
 
   it.each([
