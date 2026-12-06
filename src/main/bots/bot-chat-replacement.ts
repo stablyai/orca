@@ -1,17 +1,22 @@
 // Closing the Chat a bot's `/new` or agent change replaces. Once it is proven stopped it will never
-// read for its Runs again, so they stop naming it and a later worker ask there is told at once.
+// read for its Runs again: those with work out follow its successor, so their workers' reports reach
+// the new Chat; the rest stop naming it and a later worker ask there is told at once.
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOutcome
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
+import {
+  carryChatRuns,
+  retireChatRuns
+} from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 
 type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
 
 export async function closeReplacedBotChat(
   runtime: OrcaRuntimeService,
   sessionId: string,
+  successor: string | undefined,
   close: (
     sessionId: string,
     options: { runtime: OrcaRuntimeService }
@@ -19,7 +24,11 @@ export async function closeReplacedBotChat(
 ): Promise<Closed> {
   const closed = await close(sessionId, { runtime })
   if (closed.stopped) {
-    retireChatRuns(runtime, sessionId)
+    if (successor) {
+      carryChatRuns(runtime, sessionId, successor)
+    } else {
+      retireChatRuns(runtime, sessionId)
+    }
   }
   return closed
 }
