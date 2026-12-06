@@ -39,13 +39,6 @@ export function fakeProviderRelayChannel(members: {
     },
     attach: members.attach,
     ack: members.ack ?? (async () => ({})),
-    reattach: (
-      _relayId: string,
-      _fromSeq: () => number,
-      _policy: unknown,
-      current: () => boolean,
-      quitting?: () => boolean
-    ) => (members.reattach ?? (async () => null))(() => current() && !quitting?.()),
     detach: members.detach ?? (async () => ({})),
     isBound: () => false,
     scheduleAck: (run: () => void) => {
@@ -62,15 +55,20 @@ export function fakeProviderRelayChannel(members: {
       _relayId: string,
       fromSeq: () => number,
       _policy: unknown,
-      current: () => boolean
+      current: () => boolean,
+      quitting?: () => boolean
     ) => {
+      const allowed = () => current() && !quitting?.()
+      if (members.reattach) {
+        return members.reattach(allowed)
+      }
       await fake.client.ensureConnected()
-      if (!current()) {
+      if (!allowed()) {
         return null
       }
       const cursor = fromSeq()
       const result = await members.attach()
-      return current() ? { fromSeq: cursor, result } : null
+      return allowed() ? { fromSeq: cursor, result } : null
     }
   }
   const sink = () => {

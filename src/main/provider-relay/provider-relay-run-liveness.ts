@@ -1,3 +1,4 @@
+export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -257,26 +258,6 @@ async function decide(
     )
   }
   return 'unknown'
-}
-
-/**
- * No route here (a Windows or WSL headless host): no daemon start can be asked, so a local
- * relayed last run is over only once its agent is proven gone. Never `kept`: nothing here can
- * attach it.
- */
-export async function unroutedProviderRelayRunLiveness(
-  record: ProviderRelayRunRecord,
-  waitMs = DEFAULT_WAIT_MS
-): Promise<'gone' | 'unknown'> {
-  const placement = currentPlacement(record)
-  if (
-    record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    placement?.kind !== 'relayed'
-  ) {
-    return 'gone'
-  }
-  const asker = { chatKey: record.sessionId, current: () => true }
-  return (await agentProvenGone(asker, placement.agent, waitMs)) ? 'gone' : 'unknown'
 }
 
 /** Who waits on an agent's exit proof: the ask while it is still undecided; null observes only. */
