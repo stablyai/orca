@@ -25,6 +25,7 @@ export function useSettingsNavigationActions(
     | 'generalSubPage'
     | 'setGeneralSubPage'
     | 'setMcpServerSubPage'
+    | 'setProjectSubPage'
     | 'activeSectionId'
     | 'setActiveSectionId'
     | 'settingsProjectList'
@@ -42,6 +43,7 @@ export function useSettingsNavigationActions(
     setHighlightedSettingsTarget,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     setActiveSectionId,
     settingsNavigationTarget,
     settingsProjectList,
@@ -104,6 +106,7 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       setMcpServerSubPage(null)
+      setProjectSubPage(null)
       releaseNativeAccounts()
       if (checkout) {
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
@@ -124,6 +127,7 @@ export function useSettingsNavigationActions(
       setSettingsProjectHostSelection,
       setGeneralSubPage,
       setMcpServerSubPage,
+      setProjectSubPage,
       setHighlightedSettingsTarget,
       setSettingsSearchQuery,
       settingsSearchQuery

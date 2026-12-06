@@ -19,7 +19,6 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type { BotChatOpenQuestionsProp } from '../../bot-items/BotChatOpenQuestionCard'
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
 function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
@@ -92,8 +91,6 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   /** Work running in chats this chat handed work to (read-only rows). */
   elsewhere?: readonly WorkerDockElsewhereEntry[]
   onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
-  /** Open questions on the chat's live items. */
-  botQuestions?: BotChatOpenQuestionsProp
 }): React.JSX.Element {
   const t = useTranslate()
   const props = useWorkerDockStructuralValue(liveProps)
@@ -241,7 +238,6 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       loadWindow={props.loadWindow}
       elsewhere={props.elsewhere}
       onOpenElsewhere={props.onOpenElsewhere}
-      botQuestions={liveProps.botQuestions}
     />
   )
 }
