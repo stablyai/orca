@@ -2167,6 +2167,9 @@
     "browserUse": {
       "teamDisabled": "Ekibiniz Tarayıcı Kullanımı özelliğini kapattı."
     },
+    "keepAwake": {
+      "teamDisabled": "“Bilgisayarı uyanık tut” ekibiniz tarafından kapatıldı."
+    },
     "mcpServers": {
       "custom": {
         "noneChecked": "Eklemek için bir sunucu işaretleyin.",
@@ -2902,6 +2905,9 @@
             "creation": {
               "f3785eddc2": "Yeni Tarayıcı Sekmesi"
             }
+          },
+          "availability": {
+            "desktopOnly": "Yalnızca masaüstü uygulamasında kullanılabilir."
           }
         }
       },
@@ -4388,8 +4394,27 @@
           "participant": "Katılımcı",
           "teamMember": "Ekip üyesi"
         },
+        "statusMergedInto": "{{base}} branch'ine merge edildi",
+        "statusChecksFailing_one": "{{count}} kontrol başarısız",
+        "statusChecksFailing_other": "{{count}} kontrol başarısız",
+        "statusNeedsLocalRepo": "Yerel repo gerekiyor",
+        "readyForReview": "İncelemeye hazır olarak işaretle",
+        "mergeOptions": "Merge seçenekleri",
+        "moreActions": "Diğer işlemler",
+        "markedReady": "Pull request incelemeye hazır olarak işaretlendi",
+        "markReadyFailed": "İncelemeye hazır olarak işaretlenemedi",
+        "filesTab": "Dosyalar",
+        "hideWhitespace": "Boşlukları gizle",
+        "diffUnified": "Satır içi",
+        "diffSplit": "Yan yana",
+        "filesViewedShort": "{{viewed}}/{{count}} görüntülendi",
+        "diffOptions": "Diff seçenekleri",
+        "wrapLines": "Satırları kaydır",
         "eb722a5a8c": "Tümünü Genişlet",
-        "dd94111c18": "Tümünü Daralt"
+        "dd94111c18": "Tümünü Daralt",
+        "openFileOnGitHub": "Dosyayı GitHub'da aç",
+        "review": "İncele",
+        "reviewOnGitHub": "GitHub'da incele"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Taşı",
@@ -6522,6 +6547,10 @@
             "active": "Etkin",
             "inactive": "Etkin Değil",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Bilgisayarı uyanık tut: Açık",
+            "tooltipAutoActive": "Bilgisayarı uyanık tut: Etkin",
+            "tooltipAutoIdle": "Bilgisayarı uyanık tut: Boşta",
+            "tooltipOff": "Bilgisayarı uyanık tut: Kapalı",
             "onDescription": "Bu bilgisayarı sürekli uyanık tut",
             "autoDescription": "Bir ajan çalışırken uyanık kal",
             "offDescription": "Normal sistem uyku davranışına izin ver"
@@ -9656,6 +9685,16 @@
             "description": "Aynı kurulumdaki Codex sohbetleri, her sohbet için ayrı bir arka plan işlemi başlatmak yerine tek bir işlemi paylaşır.",
             "copy": "Daha az bellek kullanır ve yeni sohbetleri daha hızlı başlatır. Paylaşılan bir işlem çökerse tüm sohbetleri yeniden bağlanır. Bu ayarı değiştirdikten sonra bu bilgisayarda başlatılan sohbetlere uygulanır; uzak ve WSL sunucuları sohbet başına bir işlem tutmaya devam eder.",
             "toggleLabel": "Paylaşılan Codex sunucularını aç veya kapat"
+          },
+          "activityCenter": {
+            "title": "Etkinlik Merkezi",
+            "description": "Dikkatinizi gerektiren ajanlar ve botlar için uygulama çubuğunda birleşik gelen kutusu.",
+            "copy": "Sizi bekleyen ajanlar, okunmamış tamamlanma bildirimleri ve bot istekleri için uygulama çubuğuna Etkinlik gelen kutusunu ekler. Uygulama çubuğu gerekir.",
+            "toggleLabel": "Etkinlik Merkezi'ni aç veya kapat",
+            "confirmAppRailTitle": "Etkinlik Merkezi için Uygulama çubuğu açılsın mı?",
+            "confirmAppRailDescription": "Etkinlik Merkezi uygulama çubuğunda yer alır. Etkinlik Merkezi'ni açtığınızda deneysel Uygulama çubuğu özelliği de açılır.",
+            "confirmAppRailCancel": "İptal",
+            "confirmAppRailConfirm": "İkisini de aç"
           }
         },
         "FloatingWorkspacePane": {
@@ -11841,6 +11880,16 @@
               "description": "Aynı kurulumdaki Codex sohbetleri, her sohbet için ayrı bir arka plan işlemi başlatmak yerine tek bir işlemi paylaşır.",
               "codex": "codex",
               "memory": "bellek"
+            },
+            "activityCenter": {
+              "title": "Etkinlik Merkezi",
+              "description": "Dikkatinizi gerektiren ajanlar ve botlar için uygulama çubuğunda birleşik gelen kutusu.",
+              "activity": "etkinlik",
+              "activityCenter": "etkinlik merkezi",
+              "inbox": "gelen kutusu",
+              "notifications": "bildirimler",
+              "agents": "ajanlar",
+              "bots": "botlar"
             }
           }
         },
@@ -20529,7 +20578,9 @@
           "deleteManyDescription_other": "{{count}} artifact'e artık herkese açık bağlantıları üzerinden erişilemeyecek.",
           "deleteNamedFailed": "“{{name}}” silinemedi.",
           "deleteBatchStopped_one": "“{{name}}” silinemedi. Kalan {{count}} artifact silinmedi.",
-          "deleteBatchStopped_other": "“{{name}}” silinemedi. Kalan {{count}} artifact silinmedi."
+          "deleteBatchStopped_other": "“{{name}}” silinemedi. Kalan {{count}} artifact silinmedi.",
+          "deleted_one": "{{count}} artifact silindi",
+          "deleted_other": "{{count}} artifact silindi"
         },
         "copySuccess": "Artifact bağlantısı kopyalandı",
         "copyFailed": "Artifact bağlantısı kopyalanamadı",
@@ -22397,7 +22448,8 @@
         "unavailable": "Bu sayfanın önizlemesi yok."
       },
       "workers": {
-        "stopUnconfirmed": "Orca, çalışanın durduğunu doğrulayamadı."
+        "stopUnconfirmed": "Orca, çalışanın durduğunu doğrulayamadı.",
+        "stopHelperUnconfirmed": "Orca, {{agent}} yardımcılarından birinin durduğunu doğrulayamadı."
       },
       "connectorAsker": {
         "anApp": "Bir uygulama",
@@ -26039,6 +26091,16 @@
       "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
     },
+    "lastSignedInTooltip": "Son oturum açma: {{value0}}",
+    "search": {
+      "placeholder": "Hesap ara…",
+      "ariaLabel": "Hesap ara",
+      "noMatches": "“{{value0}}” ile eşleşen hesap yok",
+      "resultsStatus": "{{value1}} hesaptan {{value0}} tanesi",
+      "matchCount": "{{value0}} / {{value1}}",
+      "clear": "Aramayı temizle",
+      "clearButton": "Temizle"
+    },
     "order": {
       "handle": "{{account}} hesabının sırasını değiştir",
       "moveDown": "Aşağı taşı",
@@ -28853,6 +28915,14 @@
         "replaced": "Ajan yeni bir soru sordu. Okuyup yanıtlayın.",
         "recommended": "Önerilen",
         "suggested": "Önerilen",
+        "other": "Diğer…",
+        "yourAnswer": "Yanıtınız…",
+        "otherLabel": "Diğer yanıt",
+        "otherToBox": "Dosya eklemek için Shift+Enter ile yanıtınızı yorum kutusuna taşıyın",
+        "sendOther": "Yanıtı gönder",
+        "answered": "Yanıtlandı",
+        "answeredCount": "{{count}}/{{total}} yanıtlandı",
+        "change": "Değiştir",
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",
         "skipped": "Atlandı",
         "send": "Gönder",

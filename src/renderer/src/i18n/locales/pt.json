@@ -3078,6 +3078,9 @@
     "browserUse": {
       "teamDisabled": "O Uso do Navegador por Agente foi desativado pela sua equipe."
     },
+    "keepAwake": {
+      "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
+    },
     "artifacts": {
       "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe."
     },
@@ -4015,6 +4018,9 @@
             "creation": {
               "f3785eddc2": "Nova Aba do Navegador"
             }
+          },
+          "availability": {
+            "desktopOnly": "Somente no app para desktop."
           }
         }
       },
@@ -5269,6 +5275,10 @@
             "active": "Ativo",
             "inactive": "Inativo",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Manter o computador ativo: Ativado",
+            "tooltipAutoActive": "Manter o computador ativo: Ativo",
+            "tooltipAutoIdle": "Manter o computador ativo: Inativo",
+            "tooltipOff": "Manter o computador ativo: Desativado",
             "onDescription": "Manter este computador ativo continuamente",
             "autoDescription": "Permanecer ativo enquanto um agente está trabalhando",
             "offDescription": "Permitir o comportamento normal de suspensão do sistema"
@@ -7003,6 +7013,16 @@
               "codex": "codex",
               "memory": "memória"
             },
+            "activityCenter": {
+              "title": "Central de atividades",
+              "description": "Caixa de entrada unificada na barra de apps para agentes e bots que precisam da sua atenção.",
+              "activity": "atividade",
+              "activityCenter": "central de atividades",
+              "inbox": "caixa de entrada",
+              "notifications": "notificações",
+              "agents": "agentes",
+              "bots": "bots"
+            },
             "worktreeCardStyle": {
               "title": "Estilo dos cartões",
               "description": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral."
@@ -7495,6 +7515,15 @@
             "description": "Chats do Codex com a mesma configuração compartilham um processo em segundo plano em vez de iniciar um por chat.",
             "copy": "Usa menos memória e inicia novos chats mais rápido. Se um processo compartilhado falhar, todos os seus chats se reconectam. Vale para chats neste computador iniciados depois da mudança; hosts remotos e WSL mantêm um processo por chat.",
             "toggleLabel": "Alternar servidores Codex compartilhados"
+          },
+          "activityCenter": {
+            "title": "Central de atividades",
+            "description": "Caixa de entrada unificada na barra de apps para agentes e bots que precisam da sua atenção.",
+            "toggleLabel": "Alternar Central de atividades",
+            "confirmAppRailTitle": "Ativar a Barra de apps para a Central de atividades?",
+            "confirmAppRailDescription": "A Central de atividades fica na barra de apps. Ao ativar a central, o recurso experimental Barra de apps também será ativado.",
+            "confirmAppRailCancel": "Cancelar",
+            "confirmAppRailConfirm": "Ativar ambas"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -19149,8 +19178,27 @@
           "participant": "Participante",
           "teamMember": "Membro da equipe"
         },
+        "statusMergedInto": "Mergeado em {{base}}",
+        "statusChecksFailing_one": "{{count}} verificação falhando",
+        "statusChecksFailing_other": "{{count}} verificações falhando",
+        "statusNeedsLocalRepo": "Precisa de um repositório local",
+        "statusChecksFailing_many": "{{count}} verificações falhando",
+        "mergeOptions": "Opções de merge",
+        "moreActions": "Mais ações",
+        "markedReady": "Pull request marcado como pronto",
+        "markReadyFailed": "Falha ao marcar como pronto",
+        "filesTab": "Arquivos",
+        "hideWhitespace": "Ocultar espaços em branco",
+        "diffUnified": "Unificado",
+        "diffSplit": "Lado a lado",
+        "filesViewedShort": "{{viewed}}/{{count}} visualizados",
+        "diffOptions": "Opções de diff",
+        "wrapLines": "Quebrar linhas",
         "eb722a5a8c": "Expandir Tudo",
-        "dd94111c18": "Recolher Tudo"
+        "dd94111c18": "Recolher Tudo",
+        "openFileOnGitHub": "Abrir arquivo no GitHub",
+        "review": "Revisar",
+        "reviewOnGitHub": "Revisar no GitHub"
       },
       "tab": {
         "bar": {
@@ -19733,6 +19781,9 @@
           "deleteNamedFailed": "Não foi possível excluir \"{{name}}\".",
           "deleteBatchStopped_one": "Não foi possível excluir \"{{name}}\". {{count}} outro não foi excluído.",
           "deleteBatchStopped_other": "Não foi possível excluir \"{{name}}\". {{count}} outros não foram excluídos.",
+          "deleted_one": "{{count}} artefato excluído",
+          "deleted_other": "{{count}} artefatos excluídos",
+          "deleted_many": "{{count}} artefatos excluídos",
           "deleteBatchStopped_many": "Não foi possível excluir \"{{name}}\". {{count}} outros não foram excluídos."
         },
         "copySuccess": "Link do artefato copiado",
@@ -24057,7 +24108,8 @@
         "unavailable": "Nenhuma visualização para esta página."
       },
       "workers": {
-        "stopUnconfirmed": "O Orca não conseguiu confirmar se o worker parou."
+        "stopUnconfirmed": "O Orca não conseguiu confirmar se o worker parou.",
+        "stopHelperUnconfirmed": "O Orca não conseguiu confirmar se um auxiliar que {{agent}} usava parou."
       },
       "connectorAsker": {
         "anApp": "Um app",
@@ -26471,6 +26523,16 @@
       "cancel": "Cancelar",
       "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
+    },
+    "lastSignedInTooltip": "Último login: {{value0}}",
+    "search": {
+      "placeholder": "Buscar contas…",
+      "ariaLabel": "Buscar contas",
+      "noMatches": "Nenhuma conta corresponde a “{{value0}}”",
+      "resultsStatus": "{{value0}} de {{value1}} contas",
+      "matchCount": "{{value0}} de {{value1}}",
+      "clear": "Limpar busca",
+      "clearButton": "Limpar"
     },
     "order": {
       "handle": "Reordenar {{account}}",
@@ -29732,7 +29794,15 @@
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente.",
         "recommended": "Recomendado",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "other": "Outra…",
+        "yourAnswer": "Sua resposta…",
+        "otherLabel": "Outra resposta",
+        "otherToBox": "Pressione Shift+Enter para responder no campo de comentários, onde você pode anexar arquivos",
+        "sendOther": "Enviar resposta",
+        "answered": "Respondida",
+        "answeredCount": "{{count}} de {{total}} respondidas",
+        "change": "Alterar"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",
