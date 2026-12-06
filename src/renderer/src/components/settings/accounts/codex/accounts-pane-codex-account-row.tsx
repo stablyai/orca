@@ -1,4 +1,4 @@
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { LogIn, Trash2 } from 'lucide-react'
 import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -146,8 +146,8 @@ export function renderCodexAccountRow(
             }
           />
           <AccountRowActionButton
-            icon={<RefreshCw className="size-3.5" />}
-            label={t('auto.components.settings.AccountsPane.8a0f870153', 'Re-authenticate')}
+            icon={<LogIn className="size-3.5" />}
+            label={t('accounts.codex.signInAgain', 'Sign in again')}
             onClick={(event) => {
               event.stopPropagation()
               void runCodexAccountAction(

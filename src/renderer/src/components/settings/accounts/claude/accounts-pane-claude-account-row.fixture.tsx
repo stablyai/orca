@@ -41,7 +41,7 @@ const model = {
   accountRuntime: { runtime: 'host', wslDistro: null, label: 'macOS' },
   accountRuntimeUnavailable: false,
   accountVisibilityOptions: { remoteOwner: false },
-  claudeAccountPlans: new Map(),
+  claudeAccountUsage: new Map(),
   claudeAccounts: { accounts, activeAccountId: 'work' },
   claudeAction: 'idle',
   isRemoteAccountScope: false,

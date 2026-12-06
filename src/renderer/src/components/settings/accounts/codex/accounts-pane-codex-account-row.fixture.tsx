@@ -34,7 +34,7 @@ function model(signInStale: boolean): AccountsPaneSectionModel {
     accountRuntimeUnavailable: false,
     accountVisibilityOptions: { remoteOwner: false },
     activeCodexAccountId: 'work',
-    codexAccountPlans: new Map(),
+    codexAccountUsage: new Map(),
     codexAccounts: { accounts, activeAccountId: 'work' },
     codexAction: 'idle',
     codexRateLimits: signInStale

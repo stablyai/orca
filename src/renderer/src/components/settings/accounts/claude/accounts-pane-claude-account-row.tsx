@@ -1,4 +1,4 @@
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { LogIn, Trash2 } from 'lucide-react'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
@@ -148,7 +148,7 @@ export function renderClaudeAccountRow(
           {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
             <ButtonGroup>
               <AccountRowActionButton
-                icon={<RefreshCw className="size-3.5" />}
+                icon={<LogIn className="size-3.5" />}
                 label={t('accounts.claude.signInAgain', 'Sign in again')}
                 onClick={(event) => {
                   event.stopPropagation()
@@ -166,7 +166,7 @@ export function renderClaudeAccountRow(
             </ButtonGroup>
           ) : (
             <AccountRowActionButton
-              icon={<RefreshCw className="size-3.5" />}
+              icon={<LogIn className="size-3.5" />}
               label={t('accounts.claude.signInAgain', 'Sign in again')}
               onClick={(event) => {
                 event.stopPropagation()
