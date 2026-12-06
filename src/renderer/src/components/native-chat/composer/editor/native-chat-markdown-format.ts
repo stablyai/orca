@@ -107,18 +107,33 @@ function headingEdit(text: string, start: number, end: number, level: number): M
     return unchanged
   }
   const remove = level === 0 || [...usable].every((index) => parts(index).level === level)
-  const change = transformLines(text, start, end, () =>
-    lines.map((line, index) => {
-      if (!usable.has(index)) {
-        return line
-      }
-      const { lead, body } = parts(index)
-      return `${lead}${remove ? '' : `${'#'.repeat(level)} `}${body}`
-    })
-  )
+  const marker = remove ? '' : `${'#'.repeat(level)} `
+  const next = lines.map((line, index) => {
+    if (!usable.has(index)) {
+      return line
+    }
+    const { lead, body } = parts(index)
+    return `${lead}${marker}${body}`
+  })
+  const change = transformLines(text, start, end, () => next)
   // Without its hashes, `# ---` would be a rule and hide the heading's text.
-  const next = text.slice(0, change.from) + change.insert + text.slice(change.to)
-  return shownText(next) === shownText(text) ? change : unchanged
+  const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
+  if (shownText(result) !== shownText(text)) {
+    return unchanged
+  }
+  const index = text.slice(change.from, start).split('\n').length - 1
+  if (start !== end || !usable.has(index)) {
+    return change
+  }
+  // A bare caret keeps its place in the heading's text, which loses its hashes at both ends.
+  const { lead, body } = parts(index)
+  const oldStart = text.lastIndexOf('\n', start - 1) + 1
+  const bodyAt = lines[index].indexOf(body, lead.length)
+  const lineStart =
+    change.from + next.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0)
+  const offset = Math.min(Math.max(start - oldStart - bodyAt, 0), body.length)
+  const caret = lineStart + lead.length + marker.length + offset
+  return { ...change, selectionStart: caret, selectionEnd: caret }
 }
 
 function tableCommandEdit(

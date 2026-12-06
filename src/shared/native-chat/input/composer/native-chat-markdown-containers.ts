@@ -28,6 +28,17 @@ export function containerPrefix(line: string, column: number): number {
 export const QUOTE_MARKER = /^ {0,3}>[ \t]?/
 // Lines that start a block of their own rather than going on with a paragraph.
 const UNLAZY = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|`{3,}|~{3,}|<)/
+
+/** Whether a quoted line's text could be a paragraph a lazy line goes on with. A line with a pipe
+ *  may be a table row, which none does, so it counts as no paragraph. */
+function lazyFrom(rest: string): boolean {
+  return (
+    rest.trim() !== '' &&
+    columns(leadingSpace(rest)) < 4 &&
+    !rest.includes('|') &&
+    !UNLAZY.test(rest)
+  )
+}
 /** The lines of a quote or list item around the caret, with the characters that hold each one
  *  in it, and what starts the lines a break adds. A list item's text starts at `column`, which a
  *  tab in its indent may reach past; a quote's lines start where their markers end. */
@@ -168,7 +179,14 @@ function quoteAround(text: string, caret: number): Container | null {
   let first = line
   for (let at = line; at.start > 0;) {
     at = lineAt(text, at.start - 1)
-    if (QUOTE_MARKER.test(at.text)) {
+    const marker = QUOTE_MARKER.exec(at.text)?.[0]
+    if (marker !== undefined) {
+      // Unmarked lines below go on lazily only from paragraph text: not a table row, code or a
+      // block of its own.
+      const rest = at.text.slice(marker.length)
+      if (first.start !== at.end + 1 && !lazyFrom(rest)) {
+        break
+      }
       first = at
       continue
     }

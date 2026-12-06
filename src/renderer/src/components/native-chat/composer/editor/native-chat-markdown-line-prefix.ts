@@ -24,16 +24,16 @@ export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'qu
 
 // A space or a tab ends a list marker; a quote's `>` needs neither. Whether a `[x]` is a task's
 // checkbox or text is the parser's call, made before these are tried.
-const TASK_PREFIX = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+/
+const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+/
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
-  bulletList: /^(\s*)[-*+][ \t]+/,
-  numberedList: /^(\s*)\d{1,9}[.)][ \t]+/,
+  bulletList: /^([ \t]*)[-*+][ \t]+/,
+  numberedList: /^([ \t]*)\d{1,9}[.)][ \t]+/,
   taskList: TASK_PREFIX,
-  quote: /^(\s*)>[ \t]?/
+  quote: /^([ \t]*)>[ \t]?/
 }
 
 // A tenth digit makes a number text, not a list marker.
-const ANY_LINE_PREFIX = /^(\s*)(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)/
+const ANY_LINE_PREFIX = /^([ \t]*)(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)/
 
 /** What the parser reads at a line's start: a task's marker and checkbox, another list or quote
  *  marker, or none, when what looks like one is text. */
@@ -106,9 +106,13 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
-/** The text of every code block, in order. */
+/** The text of every code block and code span, in order: a marker must not move their spaces. */
 function codeValues(nodes: readonly Nodes[]): string {
-  return JSON.stringify(nodes.flatMap((node) => (node.type === 'code' ? [node.value] : [])))
+  return JSON.stringify(
+    nodes.flatMap((node) =>
+      node.type === 'code' || node.type === 'inlineCode' ? [node.value] : []
+    )
+  )
 }
 
 export function transformLines(
@@ -169,7 +173,8 @@ function addLinePrefix(
     const kind = parsedMarker(index)
     const strip = kind === 'task' && command !== 'taskList' ? TASK_PREFIX : ANY_LINE_PREFIX
     const prefix = kind ? strip.exec(line) : null
-    const indent = prefix ? prefix[1] : /^\s*/.exec(line)![0]
+    // Markdown indents with spaces and tabs only; a no-break space is text.
+    const indent = prefix ? prefix[1] : leadingSpace(line)
     const rest = line.slice(prefix ? prefix[0].length : indent.length)
     if (command === 'quote') {
       const item = prefix && !prefix[0].trimStart().startsWith('>') ? contentColumn(line) : null
@@ -335,17 +340,9 @@ export function linePrefixEdit(
   if (!same || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }
-  if (start === end) {
-    const caret = caretInLines(text, start, block.start, selected)
-    return edit(block.start, block.end + replaced, insert, caret, caret)
-  }
-  return edit(
-    block.start,
-    block.end + replaced,
-    insert,
-    block.start,
-    block.start + selected.join('\n').length
-  )
+  const caret = start === end ? caretInLines(text, start, block.start, selected) : null
+  const selectionEnd = caret ?? block.start + selected.join('\n').length
+  return edit(block.start, block.end + replaced, insert, caret ?? block.start, selectionEnd)
 }
 
 // A task with nothing after its box, inside any quotes.

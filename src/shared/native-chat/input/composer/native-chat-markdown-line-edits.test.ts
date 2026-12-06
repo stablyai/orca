@@ -110,6 +110,14 @@ describe('markdown line edits', () => {
 
   it('ends an empty quote that a rule parts from the quote above', () => {
     expect(lineBreak('> ```\n> x\n---\n> |')).toBe('> ```\n> x\n---\n|')
+    // No lazy line goes on with a table, so the quote below is a quote of its own.
+    const table = '> | h |\n> | --- |\nplain\n> text'
+    const edit = markdownKeyEdit(table, table.length, table.length, 'Enter', true, parsedStructure)
+    expect(edit && applyMarkdownTextEdit(table, edit)).toBe(`${table}\n> `)
+  })
+
+  it('reads a no-break space after a quote marker as text', () => {
+    expect(lineBreak('> text\n> |')).toBe('> text\n> \n> |')
   })
 
   it('keeps a quoted code line tab on the next line', () => {

@@ -185,7 +185,8 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
   if (!prefix || caret < line.start + prefix.length) {
     return null
   }
-  if (line.text.slice(prefix.length).trim() === '') {
+  // Only spaces and tabs are blank; a no-break space is text.
+  if (/^[ \t]*$/.test(line.text.slice(prefix.length))) {
     return [{ from: line.start, to: line.end, text: '' }]
   }
   return [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]

@@ -199,7 +199,10 @@ function parseBlock(source: string, skip: number): ParsedBlock {
     if (node.type === 'definition') {
       // Rebuilt from what the parser read, so a definition in a quote or list item reads the same
       // after the rest of the text.
-      const escape = (value: string): string => value.replace(/[\\<>"]/g, '\\$&')
+      // Decoded, `&` could start a reference and a line break would end the destination, so they
+      // are written escaped and as references.
+      const escape = (value: string): string =>
+        value.replace(/[\\<>"&]/g, '\\$&').replace(/[\n\r]/g, (char) => `&#${char.charCodeAt(0)};`)
       const title = node.title == null ? '' : ` "${escape(node.title)}"`
       // The label as written: decoded, `[a&amp;b]` would match `[a&b]`, which it does not.
       const written = /^\[((?:\\[^\n]|[^\\\]\n])*)\]:/.exec(source.slice(from))?.[1]

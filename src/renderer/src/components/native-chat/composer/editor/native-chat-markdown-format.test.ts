@@ -311,6 +311,19 @@ describe('markdown formatting round trips', () => {
     expect(at('```js\nlet x = 1;^\n```', 'horizontalRule')).toBe('```js\nlet x = 1;\n```')
   })
 
+  it('keeps a no-break space and a code span’s spaces as they are under a new marker', () => {
+    const spaced = ' hello'
+    expect(applyEdit(spaced, markdownFormatEdit(spaced, 0, 6, 'bulletList'))).toBe('-  hello')
+    const span = '`a\n  b`'
+    expect(applyEdit(span, markdownFormatEdit(span, 0, span.length, 'quote'))).toBe(span)
+  })
+
+  it('keeps a bare caret in a heading’s text when its hashes change', () => {
+    const heading = '# hello ###'
+    expect(markdownFormatEdit(heading, 7, 7, 'heading2').selectionStart).toBe(8)
+    expect(markdownFormatEdit(heading, 7, 7, 'paragraph').selectionStart).toBe(5)
+  })
+
   it('puts the caret on the line after an inserted rule', () => {
     const edit = markdownFormatEdit('hello', 5, 5, 'horizontalRule')
     const next = applyEdit('hello', edit)

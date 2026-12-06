@@ -99,15 +99,16 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       }
       open = null
     } else {
-      // A lone tag opens HTML only where no paragraph runs on, here at a chunk's start.
-      const starts = !open
+      // HTML may open a list item's text, after its marker.
+      const content = line.text.replace(LIST_MARKERS, '')
+      // A lone tag opens HTML only where no paragraph runs on: at a chunk's start, or as a new
+      // list item's text.
+      const starts = !open || content !== line.text
       if (open) {
         open.to = line.end
       } else {
         open = { kind: 'markdown', line: index, from: line.start, to: line.end }
       }
-      // HTML may open a list item's text, after its marker.
-      const content = line.text.replace(LIST_MARKERS, '')
       const wasOpen = html || htmlToBlank
       htmlToBlank ||=
         !html && (htmlOpening(content)?.[1] === null || (starts && LONE_TAG.test(content)))

@@ -52,6 +52,12 @@ describe('composer Markdown syntax', () => {
   it('matches a reference to a definition by the label as written', () => {
     expect(styled('[a&amp;b]: /url\n\n[x][a&b]').marks).toEqual([])
     expect(styled('[a&amp;b]: /url\n\n[x][a&amp;b]').marks).toEqual(['link:[x][a&amp;b]'])
+    // A line break encoded in the address stays encoded in the rebuilt definition.
+    expect(styled('[r]: <https://example.com/a&#10;b>\n\n[go][r]').marks).toEqual(['link:[go][r]'])
+  })
+
+  it('reads a lone tag opening a later list item as HTML', () => {
+    expect(styled('- a\n- <x>\n  ```\n  ```\n    **x**').marks).toEqual([])
   })
 
   it('styles a link label, hiding its brackets and address, and a bare address whole', () => {
