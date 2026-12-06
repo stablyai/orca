@@ -1899,6 +1899,8 @@
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
       "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Yeni bir model yeni konuşmalara uygulanır; Ana sohbet mevcut modelini korur.",
+      "claudeModelOverride": "Bu bot için seçilen model, yeni konuşmalarda Claude Code çalışma alanındaki modelden önceliklidir.",
+      "claudeChatModelOverride": "Açtığınız yeni sohbetlerde Orca’daki {{model}} seçimi Claude Code çalışma alanı modelinden önceliklidir. Arka plan çalıştırmaları Ajanlar ayarınızı kullanır.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
       "active": "Etkin",
