@@ -857,6 +857,10 @@ import {
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
   ProjectHostSetupUpdate,
+  ProjectSecretBindingDelete,
+  ProjectSecretBindingSet,
+  ProjectSecretBindingsList,
+  ProjectSecretsReadinessCheck,
   ProjectUpdate
 } from './projects/project-runtime-params'
 import {
@@ -2230,7 +2234,11 @@ export const RPC_PARAMS_BY_METHOD = {
     PreflightDetectRemoteWindowsTerminalCapabilities,
   'preflight.installedAgents': PreflightAgentDetection,
   'preflight.refreshAgents': PreflightAgentRefresh,
+  'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
+  'project.deleteSecretBinding': ProjectSecretBindingDelete,
   'project.list': null,
+  'project.listSecretBindings': ProjectSecretBindingsList,
+  'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,

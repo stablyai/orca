@@ -3031,6 +3031,12 @@
         "openMemory": "Open memory",
         "removed": "Removed"
       },
+      "notes": {
+        "removed_one": "{{count}} removed",
+        "removed_other": "{{count}} removed",
+        "showNotes_one": "Show notes ({{count}})",
+        "showNotes_other": "Show notes ({{count}})"
+      },
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
@@ -3938,6 +3944,24 @@
         "missingHost": "Proxy URL must include a host.",
         "tooLong": "Proxy URL is too long.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
+      }
+    },
+    "project": {
+      "header": {
+        "folderCount_one": "{{count}} folder",
+        "folderCount_other": "{{count}} folders",
+        "repoCount_one": "{{count}} repository",
+        "repoCount_other": "{{count}} repositories"
+      },
+      "hub": {
+        "memberCount_one": "{{count}} member",
+        "memberCount_other": "{{count}} members",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets"
+      },
+      "members": {
+        "refreshAdded_one": "Added {{count}} repository from folder",
+        "refreshAdded_other": "Added {{count}} repositories from folder"
       }
     },
     "repository": {

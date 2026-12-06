@@ -111,6 +111,9 @@ export async function requestMobilePairingOffer(
   const offer = await server.createMobilePairingOffer({
     address: ip,
     connectionMode: args.connectionMode,
+    // A Relay offer with no direct candidate advertises nothing a phone could dial, so it never
+    // widens the listener beyond loopback for it (#36632, #53751).
+    ...(ip ? {} : { exposure: 'as-bound' as const }),
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,

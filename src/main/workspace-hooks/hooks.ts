@@ -166,7 +166,12 @@ export function runHook(
   repo: WorkspaceHookOwner,
   hooksPath?: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: { identity?: HookWorkspaceIdentity; timeoutMs?: number; hooks?: OrcaHooks } = {}
+  options: {
+    identity?: HookWorkspaceIdentity
+    timeoutMs?: number
+    hooks?: OrcaHooks
+    extraEnv?: Record<string, string>
+  } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
@@ -191,7 +196,11 @@ export function runHook(
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
     const guardedEnv = promptGuardShellEnv(wslEnv)
     const wslCli = wslHookOrcaCliEnv()
-    const guestEnv: Record<string, string> = { ...wslCli.env, ...wslEnv }
+    const guestEnv: Record<string, string> = {
+      ...options.extraEnv,
+      ...wslCli.env,
+      ...wslEnv
+    }
     for (const [key, value] of Object.entries(guardedEnv)) {
       if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
         guestEnv[key] = value
@@ -212,7 +221,7 @@ export function runHook(
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env }
+  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
