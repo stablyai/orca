@@ -1,6 +1,7 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
@@ -92,7 +93,13 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       ]
     }
     case 'gemini':
-      return [join(homeDir, '.gemini', 'settings.json')]
+      return [
+        join(
+          resolveAbsoluteDirOverride(env.GEMINI_CLI_HOME, homeDir, context.platform),
+          '.gemini',
+          'settings.json'
+        )
+      ]
     case 'copilot':
       return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':
