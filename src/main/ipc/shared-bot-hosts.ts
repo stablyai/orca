@@ -6,7 +6,6 @@ import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
 import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
-import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
 import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
 import {
@@ -39,18 +38,6 @@ const SendAgainArgs = lazyZodSchema(() =>
 
 let stopPairedHostKeysWatch: (() => void) | null = null
 
-function sameKeySet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const key of a) {
-    if (!b.has(key)) {
-      return false
-    }
-  }
-  return true
-}
-
 async function readPairedHostKeys(userDataPath: string): Promise<Set<string> | null> {
   try {
     const environments = (await listEnvironments(userDataPath)).filter(
@@ -77,54 +64,30 @@ export function registerSharedBotHostsHandlers(args: {
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
-}): SharedBotHosts {
+}): SwitchedSharedBotHosts {
   stopPairedHostKeysWatch?.()
-  let pairedHostKeys = new Set<string>()
-  let initialKeysLoad: Promise<void> | null = null
-  let initialKeysRetry: ReturnType<typeof setTimeout> | null = null
-  let syncingKeys: Promise<void> | null = null
-  let syncKeysAgain = false
-  // Separate from `syncPairedHostKeys` so `hosts.ready()` never waits on a reconcile that waits on `ready()`.
-  const loadInitialPairedHostKeys = (): Promise<void> =>
-    (initialKeysLoad ??= readPairedHostKeys(args.userDataPath).then((keys) => {
-      if (keys) {
-        pairedHostKeys = keys
-      } else {
-        // Retry once after a transient startup read error without blocking `hosts.ready()`.
-        initialKeysRetry = setTimeout(() => {
-          initialKeysRetry = null
-          void syncPairedHostKeys()
-        }, 2_000)
-        initialKeysRetry.unref?.()
+  let pairedHostKeys: ReadonlySet<string> = new Set()
+  let keysRetry: ReturnType<typeof setTimeout> | null = null
+  // Apart from the later reads, so `hosts.ready()` never waits on work that waits on `ready()`.
+  const firstKeys = readPairedHostKeys(args.userDataPath).then((keys) => {
+    if (keys) {
+      pairedHostKeys = keys
+    } else {
+      keysRetry = setTimeout(() => void syncPairedHostKeys(), 2_000)
+      keysRetry.unref?.()
+    }
+  })
+  let keysRead = firstKeys
+  // One read at a time, in order, so an older catalog never lands last.
+  const syncPairedHostKeys = (): Promise<void> =>
+    (keysRead = keysRead.then(async () => {
+      const next = await readPairedHostKeys(args.userDataPath)
+      if (next) {
+        const previous = pairedHostKeys
+        pairedHostKeys = next
+        await hosts.pairedHostKeysChanged(previous)
       }
     }))
-  const syncPairedHostKeys = (): Promise<void> => {
-    if (syncingKeys) {
-      syncKeysAgain = true
-      return syncingKeys
-    }
-    const run = async (): Promise<void> => {
-      try {
-        await loadInitialPairedHostKeys()
-        while (true) {
-          syncKeysAgain = false
-          const next = await readPairedHostKeys(args.userDataPath)
-          if (next && !sameKeySet(pairedHostKeys, next)) {
-            const previous = pairedHostKeys
-            pairedHostKeys = next
-            await hosts.reconcilePairedHostKeys(previous)
-          }
-          if (!syncKeysAgain) {
-            return
-          }
-        }
-      } finally {
-        syncingKeys = null
-      }
-    }
-    syncingKeys = run()
-    return syncingKeys
-  }
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
     hosts.phones.noteListed(args.phoneSharesChanged)
@@ -147,7 +110,7 @@ export function registerSharedBotHostsHandlers(args: {
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send,
       pairedHostKeys: () => pairedHostKeys,
-      pairedHostKeysReady: loadInitialPairedHostKeys,
+      pairedHostKeysReady: () => firstKeys,
       retireStatusOwner: retireRuntimeEnvironmentStatusOwner
     },
     teamSharingOn
@@ -155,10 +118,7 @@ export function registerSharedBotHostsHandlers(args: {
   const stopCatalogWatch = onRuntimeEnvironmentCatalogChanged(() => void syncPairedHostKeys())
   stopPairedHostKeysWatch = () => {
     stopCatalogWatch()
-    if (initialKeysRetry) {
-      clearTimeout(initialKeysRetry)
-      initialKeysRetry = null
-    }
+    clearTimeout(keysRetry ?? undefined)
   }
   const channels = [
     'sharedBotHosts:list',
@@ -193,7 +153,7 @@ export function registerSharedBotHostsHandlers(args: {
       () => hosts.listed(),
       () => hosts.ready(),
       teamSharingOn,
-      () => hosts.active()
+      () => hosts.listed(true)
     )
   )
   setSharedHostsOwner(hosts)

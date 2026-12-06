@@ -51,12 +51,12 @@ export function sharedHostOfEntry(
  *  (`teammateViewOwner`): that agent's host, its connection naming whom it views. */
 function sharedHostViewOf(
   store: SharedBotHostStore,
-  listed: () => readonly SharedBotHostEntry[],
+  listed: readonly SharedBotHostEntry[],
   environmentId: string
 ): SharedHost | null {
   const key = teammateViewKeyOf(environmentId)
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  const entry = ref ? listed().find((kept) => kept.botId === ref.botId) : undefined
+  const entry = ref ? listed.find((kept) => kept.botId === ref.botId) : undefined
   const host = entry && sharedHostOfEntry(store, entry)
   return host && ref
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
@@ -73,14 +73,14 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
   )
 }
 
-/** The kept shares as the paired path reads them: `active` keeps phone-provisioning Relay links
- *  reachable while `listed` controls Mac-visible listing and teammate views. */
+/** The kept shares as the paired path reads them: those `listed` still, once `ready` loaded them. */
 export function keptSharedHostRegistry(
   store: SharedBotHostStore,
   listed: () => readonly SharedBotHostEntry[],
   ready: () => Promise<void>,
   /** Off, no kept share is reached (`teamSharingOn`). */
   on: () => boolean = () => true,
+  /** With those hidden behind a server paired here: still reached (for phones), and still kept. */
   active: () => readonly SharedBotHostEntry[] = listed
 ): SharedHostRegistry {
   return {
@@ -88,17 +88,20 @@ export function keptSharedHostRegistry(
       if (!on()) {
         return null
       }
-      const entry = active().find((kept) => kept.environmentId === environmentId)
+      const entry = store.list().find((kept) => kept.environmentId === environmentId)
       return entry
         ? sharedHostOfEntry(store, entry)
-        : sharedHostViewOf(store, listed, environmentId)
+        : sharedHostViewOf(store, listed(), environmentId)
     },
-    // Mac-visible shares whose host has made its offer; parked shares stay out of Mac host listings.
+    // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
-    // Parked or off shares still count as kept so saved state survives pairing/unpairing cycles.
+    // Off, the kept ones still count as kept, so their saved state survives, and every other
+    // removed host is cleaned up as for anyone with no shares at all.
     keptEnvironmentIds: () =>
-      store.readEveryShare() ? store.list().map((entry) => entry.environmentId) : null,
+      store.readEveryShare()
+        ? (on() ? active() : store.list()).map((entry) => entry.environmentId)
+        : null,
     ready
   }
 }

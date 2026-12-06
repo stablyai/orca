@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { canonicalHostKeyB64 } from '../../../../src/shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
@@ -9,7 +7,7 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
-import { compareHomeBotRows, homeBotRows, type HomeBotRow, type HomeBots } from './home-bot-rows'
+import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -218,52 +216,12 @@ export function useHomeBots(args: {
     [reads]
   )
   const shared = useHomeSharedAgentRows(homeHosts, hostStates, botsReadAt)
-  const listed = useMemo(() => mergeHomeBotRows(bots, shared), [bots, shared])
+  const listed = useMemo(
+    () =>
+      shared.length === 0
+        ? bots
+        : { ...bots, rows: [...bots.rows, ...shared].sort(compareHomeBotRows) },
+    [bots, shared]
+  )
   return listed
-}
-
-/** Merges relayed/paired rows with direct phone shares; when both cover the same host and agent,
- *  keep the share row because it works without the paired computer being awake. */
-export function mergeHomeBotRows(bots: HomeBots, shared: readonly HomeBotRow[]): HomeBots {
-  if (shared.length === 0) {
-    return bots
-  }
-  const sharedKeys = new Set<string>()
-  for (const row of shared) {
-    if (row.kind !== 'shared' || !row.hostKey) {
-      continue
-    }
-    const hostKey = canonicalHostKeyB64(row.hostKey)
-    if (hostKey) {
-      sharedKeys.add(`${hostKey}\0${row.botId}`)
-    }
-  }
-  const relayedHostKeyByComputer = new Map<string, string>()
-  if (sharedKeys.size > 0) {
-    for (const computer of bots.computers) {
-      if (computer.executionHost === LOCAL_EXECUTION_HOST_ID || !computer.hostKey) {
-        continue
-      }
-      const hostKey = canonicalHostKeyB64(computer.hostKey)
-      if (hostKey) {
-        relayedHostKeyByComputer.set(computer.key, hostKey)
-      }
-    }
-  }
-  const kept =
-    relayedHostKeyByComputer.size === 0
-      ? bots.rows
-      : bots.rows.filter((row) => {
-          if (row.kind !== 'bot' || row.executionHost === LOCAL_EXECUTION_HOST_ID) {
-            return true
-          }
-          const hostKey = relayedHostKeyByComputer.get(row.computerKey)
-          return !hostKey || !sharedKeys.has(`${hostKey}\0${row.bot.id}`)
-        })
-  const rows = [...kept, ...shared].sort(compareHomeBotRows)
-  const needsYou =
-    kept.length === bots.rows.length
-      ? bots.needsYou
-      : rows.reduce((sum, row) => sum + row.needsYou, 0)
-  return { ...bots, rows, needsYou }
 }

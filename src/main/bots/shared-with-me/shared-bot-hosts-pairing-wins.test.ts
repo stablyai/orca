@@ -385,22 +385,18 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
       expect(listSharedHostEnvironments().map((env) => env.id)).toEqual([
         unrelated.entry.environmentId
       ])
-      expect(await hosts.accept('share-pending')).toBe(false)
       // Hidden share stays in keptEnvironmentIds and keeps its Relay link available for phones.
       const keptIds = await keptSharedHostEnvironmentIds()
       expect(keptIds?.has(accepted.entry.environmentId)).toBe(true)
       expect(keptIds?.has(unrelated.entry.environmentId)).toBe(true)
       expect(sharedHostEnvironment(accepted.entry.environmentId)).not.toBeNull()
 
-      // Phone still sees both shares (with hostKey) and a newly paired phone can provision over the share link.
+      // Phone still sees both shares and a newly paired phone can provision over the share link.
       const phoneListWhilePaired = hosts.phones.phoneShares()
       expect(phoneListWhilePaired.shares.map((share) => share.shareId).sort()).toEqual([
         'share-other',
         'share-paired'
       ])
-      expect(
-        phoneListWhilePaired.shares.find((share) => share.shareId === 'share-paired')?.hostKey
-      ).toBe(PAIRED_HOST_KEY)
       expect(phoneListWhilePaired.requests?.map((request) => request.shareId)).toEqual([
         'share-pending'
       ])
@@ -503,8 +499,7 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
 
       // Removing pairing later does not resurrect the revoked share.
       await removeEnvironment(dir, paired.id)
-      notifyRuntimeEnvironmentCatalogChanged()
-      await hosts.reconcilePairedHostKeys()
+      await hosts.pairedHostKeysChanged(new Set([PAIRED_HOST_KEY]))
       expect(hosts.state().hosts).toEqual([])
     } finally {
       hosts.stop()
@@ -552,7 +547,6 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
     try {
       await hosts.refresh()
       expect(hosts.state().requests).toEqual([])
-      expect(await hosts.accept('share-phone-accept')).toBe(false)
       expect(await hosts.phones.answer('share-phone-accept', true)).toBe(true)
       expect(hosts.store.get('share-phone-accept')).toBeDefined()
       // Still hidden from Mac UI while paired.

@@ -31,8 +31,6 @@ export type MobileDesktopRelayHostListing = {
   runtimeId: string | null
   /** The desktop's own device id on that server, as pairing recorded it. */
   pairedDeviceId?: string
-  /** Canonical E2EE host public key from the paired server's endpoint. */
-  hostKey?: string
   /** This desktop's own WSL host, confirmed stopped: only the desktop may start it. */
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */

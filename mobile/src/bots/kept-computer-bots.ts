@@ -37,7 +37,6 @@ const keptAnswerSchema = z.object({
   executionHost: z.custom<ExecutionHostId>((value) => typeof value === 'string'),
   serverLabel: z.string().optional(),
   installationId: z.string().optional(),
-  hostKey: z.string().optional(),
   readAt: z.number().catch(0),
   answer: z.discriminatedUnion('kind', [
     z.object({

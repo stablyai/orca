@@ -10,7 +10,6 @@ import {
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { canonicalHostKeyB64 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   runtimeEnvironmentStatusFromSnapshot,
@@ -130,23 +129,19 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       return {
         sshTargetLabels: new Map(sshTargets.map((target) => [target.id, target.label])),
         sshConnectionStates,
-        environments: environments.map((environment) => {
-          const hostKey = canonicalHostKeyB64(getPreferredPairingOffer(environment).publicKeyB64)
-          return {
-            id: environment.id,
-            name: environment.name,
-            source: environment.source,
-            orcadDeployment: environment.orcadDeployment,
-            ...(isWslHostRuntimeEnvironment(environment)
-              ? { wslDistro: environment.orcadDeployment.distro }
-              : {}),
-            pairingRevision: pairingRevision(environment),
-            runtimeId: environment.runtimeId,
-            ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
-            ...(hostKey ? { hostKey } : {}),
-            ...desktopWslHostFlags(reachById.get(environment.id) ?? null)
-          }
-        }),
+        environments: environments.map((environment) => ({
+          id: environment.id,
+          name: environment.name,
+          source: environment.source,
+          orcadDeployment: environment.orcadDeployment,
+          ...(isWslHostRuntimeEnvironment(environment)
+            ? { wslDistro: environment.orcadDeployment.distro }
+            : {}),
+          pairingRevision: pairingRevision(environment),
+          runtimeId: environment.runtimeId,
+          ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
+          ...desktopWslHostFlags(reachById.get(environment.id) ?? null)
+        })),
         statusByEnvironmentId
       }
     },

@@ -38,7 +38,6 @@ const relayHostSchema = z.looseObject({
   stoppedOnDesktop: z.literal(true).optional().catch(undefined),
   unavailableOnDesktop: z.literal(true).optional().catch(undefined),
   installationId: z.string().optional().catch(undefined),
-  hostKey: z.string().optional().catch(undefined),
   rowChanges: z.literal(true).optional().catch(undefined),
   managedOverSsh: z.literal(true).optional().catch(undefined)
 }) satisfies z.ZodType<MobileRelayHost>
