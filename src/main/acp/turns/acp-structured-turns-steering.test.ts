@@ -576,3 +576,189 @@ it('keeps a permission-mode cancel as stop on a promoted prompt steer across a c
     }
   }
 })
+
+it('completes a prompted turn and recycles after quiet silence following assistant text, ignoring passive frames', async () => {
+  vi.useFakeTimers()
+  const lane = antigravityLane((id) => turns.accept(id))
+  const ends = turnEnds(lane)
+  const first = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const onPromptQuietTimeout = vi.fn()
+  let clock = 1_000
+  const turns = new AcpStructuredTurns({
+    connection: {
+      prompt: () => first.promise,
+      cancel: async () => {},
+      requestExtension: async () => ({})
+    },
+    lane,
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'Antigravity',
+    now: () => clock,
+    settle: () => {},
+    sessionLost: () => expect.unreachable(),
+    promptReplyQuietMs: 60_000,
+    onPromptQuietTimeout
+  })
+  const notify = (update: Record<string, unknown>, at: number) => {
+    clock = at
+    lane.apply(
+      lane.translator.notification('session/update', { sessionId: 'agy-session', update }, at)
+    )
+  }
+  try {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1_000, prompt: [] }, 'cancel')
+    notify(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'All done.' } },
+      2_000
+    )
+    await vi.advanceTimersByTimeAsync(40_000)
+    notify({ sessionUpdate: 'usage_update', used: 120, size: 1000 }, 42_000)
+    notify({ sessionUpdate: 'session_info_update', title: 'Summary' }, 43_000)
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(ends).toHaveLength(0)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ends).toEqual([
+      expect.objectContaining({ state: 'completed', outcome: 'success', at: 2_000 })
+    ])
+    expect(turns.running).toBe(false)
+    expect(turns.recycled).toBe(true)
+    expect(onPromptQuietTimeout).toHaveBeenCalledTimes(1)
+    // A late session/prompt reply after quiet completion must not emit a duplicate turn end.
+    first.resolve({ stopReason: 'end_turn' })
+    await Promise.resolve()
+    expect(ends).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
+    lane.dispose()
+  }
+})
+
+it('does not fire prompt-reply quiet timeout during reasoning, running tools, post-tool silence, or open requests', async () => {
+  vi.useFakeTimers()
+  const lane = antigravityLane((id) => turns.accept(id))
+  const ends = turnEnds(lane)
+  const first = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const onPromptQuietTimeout = vi.fn()
+  let clock = 1_000
+  const turns = new AcpStructuredTurns({
+    connection: {
+      prompt: () => first.promise,
+      cancel: async () => {},
+      requestExtension: async () => ({})
+    },
+    lane,
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'Antigravity',
+    now: () => clock,
+    settle: () => {},
+    sessionLost: () => expect.unreachable(),
+    promptReplyQuietMs: 60_000,
+    onPromptQuietTimeout
+  })
+  const notify = (update: Record<string, unknown>, at: number) => {
+    clock = at
+    lane.apply(
+      lane.translator.notification('session/update', { sessionId: 'agy-session', update }, at)
+    )
+  }
+  try {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1_000, prompt: [] }, 'cancel')
+    // Pure reasoning or whitespace-only assistant chunks never arm the quiet timer.
+    notify(
+      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking...' } },
+      2_000
+    )
+    notify(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '   \n' } },
+      3_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+
+    // Assistant text followed by a tool call disarms it, even after the tool finishes.
+    notify(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Checking.' } },
+      125_000
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-1',
+        title: 'read',
+        kind: 'read',
+        status: 'in_progress'
+      },
+      126_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    notify(
+      { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'completed' },
+      247_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+
+    // An open interactive request pauses and disarms the timer until a new reply arrives.
+    notify(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Need approval.' } },
+      370_000
+    )
+    lane.agentTurn.awaitRequests(true)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    lane.agentTurn.awaitRequests(false)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+
+    // A live background task or open subagent keeps the child alive even after assistant prose.
+    lane.apply(
+      lane.translator.backgroundTasks.translate(
+        [{ taskId: 'bg-1', state: 'working', fallbackLabel: 'pnpm dev' }],
+        { thread: 'agy-session' }
+      )
+    )
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Started dev server.' }
+      },
+      500_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    lane.apply(
+      lane.translator.backgroundTasks.translate(
+        [{ taskId: 'bg-1', state: 'done', settledAt: 625_000 }],
+        {
+          thread: 'agy-session'
+        }
+      )
+    )
+    lane.apply(
+      lane.translator.subagents.translate(
+        [{ id: 'sub-1', state: 'working', label: 'Research' }],
+        { thread: 'agy-session' },
+        626_000
+      )
+    )
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Waiting on helper.' }
+      },
+      627_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    expect(ends).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
+    lane.dispose()
+  }
+})

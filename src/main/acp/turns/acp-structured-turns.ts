@@ -8,6 +8,7 @@ import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
+import { AcpPromptReplyQuiet } from './acp-prompt-reply-quiet'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
@@ -25,6 +26,7 @@ import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
 export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
+  private readonly promptQuiet: AcpPromptReplyQuiet
   private readonly flight: AcpTurnFlight
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   readonly steersMail: boolean
@@ -42,6 +44,25 @@ export class AcpStructuredTurns {
       this.flight.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
         : null
+    this.promptQuiet = new AcpPromptReplyQuiet(
+      deps,
+      () =>
+        this.acceptsRequests && !this.holdsSteers && this.flight.active
+          ? this.flight.active.send
+          : null,
+      (send) => {
+        this.ended = true
+        if (this.flight.active?.send === send) {
+          this.flight.active = null
+        }
+        this.stopAt = null
+        this.stopCancel = null
+        this.accept(send.clientMessageId)
+        deps.withdrawPromptRequests(send.clientMessageId)
+        this.steerCancel.clear(send)
+        this.notifyIdle()
+      }
+    )
     this.steers = new AcpPendingSteers(deps, {
       // A preparing steer's model command or recycle close owns the prompt slot.
       busy: () => this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling'),
@@ -73,6 +94,7 @@ export class AcpStructuredTurns {
       clearStop: () => {
         this.stopAt = null
         this.stopCancel = null
+        this.promptQuiet.reset()
       },
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
@@ -101,6 +123,10 @@ export class AcpStructuredTurns {
 
   get running(): boolean {
     return this.flight.running
+  }
+
+  get recycled(): boolean {
+    return this.steerCancel.is('recycled') || this.promptQuiet.recycled
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -150,6 +176,7 @@ export class AcpStructuredTurns {
       }
     }
     this.withdrawals += 1
+    this.promptQuiet.reset()
     this.steerCancel.clear()
     const withdrawn = this.steers.stop()
     this.notifyIdle()
@@ -162,6 +189,7 @@ export class AcpStructuredTurns {
       interruptAcpUnpromptedTurn(this.deps)
       return
     }
+    this.promptQuiet.reset()
     this.flight.interruptActive('stop')
   }
 
@@ -176,6 +204,7 @@ export class AcpStructuredTurns {
   /** A steer whose controls must run as a prompt first holds its place until released. */
   holdSteer(): () => void {
     this.preparingSteers += 1
+    this.promptQuiet.reset()
     this.flight.interruptActive('steer')
     return () => {
       this.preparingSteers -= 1
@@ -200,6 +229,7 @@ export class AcpStructuredTurns {
       this.flight.start(send)
       return
     }
+    this.promptQuiet.reset()
     this.steers.submit(send, mode)
   }
 
@@ -221,6 +251,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.promptQuiet.dispose()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
     const inFlight = { active: this.flight.active, steering: this.flight.steering }
@@ -235,6 +266,7 @@ export class AcpStructuredTurns {
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
   adoptEarlier(id: string, answered: () => Promise<PromptResponse>, ...opening: AcpPromptOpening) {
     if (!this.running && !this.ended && !this.steerCancel.is('recycling')) {
+      this.promptQuiet.reset()
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
     }

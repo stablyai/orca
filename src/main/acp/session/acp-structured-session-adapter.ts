@@ -139,6 +139,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const isCurrent = () =>
       this.children.sessions.get(sessionId) === session &&
       session.journalClosed === null &&
+      !session.turns.recycled &&
       (!session.closeRequested || session.turns.steerCancel.is('recycling'))
     if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.

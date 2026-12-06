@@ -89,7 +89,9 @@ export async function startAcpStructuredSession(
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
       interrupt: (id, reason) => children.interrupt(id, reason),
-      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
+      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason),
+      recycleAfterPromptQuietTimeout: (id, reason) =>
+        children.recycleAfterCancelTimeout(id, reason, false)
     })
     if (attempt.signal.aborted) {
       session.dispose()

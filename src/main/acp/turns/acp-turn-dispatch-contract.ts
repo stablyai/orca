@@ -43,6 +43,8 @@ export type AcpStructuredTurnsDeps = {
   keepSessionAfterLoss?: (error: Error) => boolean
   cancelGraceMs?: number
   onCancelTimeout?: (reason: string) => void
+  promptReplyQuietMs?: number
+  onPromptQuietTimeout?: (reason: string) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

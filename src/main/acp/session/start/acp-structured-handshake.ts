@@ -66,6 +66,7 @@ type AcpHandshakeInput = {
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
   onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
+  onPromptQuietTimeout?: AcpStructuredTurnsDeps['onPromptQuietTimeout']
 }
 
 export async function initializeAcpStructuredSession(
@@ -293,6 +294,8 @@ export async function initializeAcpStructuredSession(
       !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
+    promptReplyQuietMs: deps.promptReplyQuietMs,
+    onPromptQuietTimeout: input.onPromptQuietTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
   if (deferredPermission !== undefined) {
