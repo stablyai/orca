@@ -14,6 +14,13 @@ describe("a session's caller flags", () => {
     expect(refuse('send', 'orca-bg-wake')).not.toThrow()
   })
 
+  it('refuses a session taking an automation sender name, for send and elsewhere', () => {
+    expect(refuse('send', 'automation:nightly-etl')).toThrow(/would act as a different caller/)
+    expect(refuse('run-create', 'automation:nightly-etl')).toThrow(
+      /would act as a different caller/
+    )
+  })
+
   it('still refuses any other caller name, and the wake name on other commands', () => {
     expect(refuse('send', 'term_other')).toThrow(/would act as a different caller/)
     expect(refuse('run-create', 'orca:background-tasks')).toThrow(/would act as a different caller/)
