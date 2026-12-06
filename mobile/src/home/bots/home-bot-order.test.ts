@@ -310,6 +310,61 @@ describe('home bot pin and reorder state', () => {
     expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual(expected)
   })
 
+  it('does not re-pin an unpinned bot when a stale pinned reorder runs behind a slow write', async () => {
+    const { store, storage } = await openStore(
+      JSON.stringify({
+        v: 1,
+        pinnedKeys: ['host-a:bot-a', 'host-a:bot-b', 'host-a:bot-c'],
+        customOrderKeys: []
+      })
+    )
+
+    let releaseFirstWrite: (() => void) | undefined
+    let markFirstWriteStarted: (() => void) | undefined
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve
+    })
+    let writeCount = 0
+    const realSetItem = storage.setItem.bind(storage)
+    const setItemSpy = vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+      writeCount += 1
+      if (writeCount === 1) {
+        markFirstWriteStarted?.()
+        return new Promise<void>((resolve, reject) => {
+          releaseFirstWrite = () => {
+            void realSetItem(key, value).then(resolve, reject)
+          }
+        })
+      }
+      return realSetItem(key, value)
+    })
+
+    const unpinA = store.setHomeBotPinned('host-a:bot-a', false)
+    const staleReorder = store.reorderPinnedHomeBots([
+      'host-a:bot-a',
+      'host-a:bot-c',
+      'host-a:bot-b'
+    ])
+
+    await firstWriteStarted
+    setItemSpy.mockRestore()
+    releaseFirstWrite?.()
+    await Promise.all([unpinA, staleReorder])
+
+    const expected = {
+      pinnedKeys: ['host-a:bot-c', 'host-a:bot-b'],
+      customOrderKeys: []
+    }
+    expect(store.getHomeBotOrderSnapshot()).toEqual(expected)
+    expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual(expected)
+    expect(
+      store.reorderPinnedBotKeys(
+        ['host-a:bot-b', 'offline:bot-x', 'host-a:bot-c'],
+        ['host-a:bot-a', 'host-a:bot-c', 'host-a:bot-b']
+      )
+    ).toEqual(['host-a:bot-c', 'offline:bot-x', 'host-a:bot-b'])
+  })
+
   it('refuses to overwrite saved preferences after an initial read failure and recovers on next read', async () => {
     vi.resetModules()
     const { default: storage } = await import('@react-native-async-storage/async-storage')

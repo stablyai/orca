@@ -140,6 +140,21 @@ export function mergeZoneOrder(
   return result
 }
 
+/**
+ * Reorders currently pinned keys from a visible proposal without re-pinning keys that were
+ * already unpinned or dropping currently pinned keys omitted from the proposal.
+ */
+export function reorderPinnedBotKeys(
+  pinnedKeys: readonly string[],
+  visibleReorderedKeys: readonly string[]
+): string[] {
+  const currentPins = new Set(pinnedKeys)
+  return mergeZoneOrder(
+    pinnedKeys,
+    visibleReorderedKeys.filter((key) => currentPins.has(key))
+  )
+}
+
 function sortUnpinnedHomeBotRows<T extends HomeBotOrderRow>(
   rows: readonly T[],
   customOrderKeys: readonly string[]
