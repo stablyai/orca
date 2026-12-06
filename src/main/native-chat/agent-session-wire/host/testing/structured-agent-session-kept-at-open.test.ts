@@ -12,6 +12,7 @@ import {
   type TestDaemon
 } from '../../../../provider-relay/daemon-ownership-journal.test-fixture'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { withRestartByProof } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
 // Only a run's placement and its own daemon start decide whether its agent may still run: a held
 // approval survives any late or partial listing, and nothing but that start's word (or both its
@@ -352,7 +353,18 @@ it.skipIf(process.platform === 'win32')(
       provider: 'codex',
       endsWithGroup: true
     })
-    const record = chat(relayed(standIn.pid, pid, instance))
+    let record = chat(relayed(standIn.pid, pid, instance))
+    // The chat's record, as the session host keeps it: a start admitted on proof is marked there.
+    const { installProviderRelayRecords } =
+      await import('../../../../provider-relay/provider-relay-placed-records')
+    installProviderRelayRecords({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay reads only a record's run placement and owner
+      get: () => record as never,
+      list: () => [],
+      markRestartByProof: async (_id, relayId) => {
+        record = withRestartByProof(record, relayId)
+      }
+    })
     const { StructuredAgentSessionKeptOpens } =
       await import('../../delivery/structured-agent-session-kept-open-reconciler')
     const opens = new StructuredAgentSessionKeptOpens({
@@ -384,9 +396,11 @@ it.skipIf(process.platform === 'win32')(
     agentName = 'one-writer-agent'
     // Its daemon still lists the relay the same way; the start goes ahead on the agent's own proof.
     await expect(launch()).resolves.toBeNull()
+    expect(record.lastRunPlacement).toMatchObject({ relayId: 'r-1', restartByProof: true })
     await expect(launch()).resolves.toBeNull()
     expect(relays.providerRelayKeptFromLastRun(SESSION)).toBe(false)
     opens.dispose()
+    installProviderRelayRecords(null)
     await journal.remove()
   }
 )

@@ -28,7 +28,8 @@ export { settleListedEndedProviderRelay } from './provider-relay-ended-settlemen
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute, withRelaySpawnAdmission } from './provider-relay-route'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
-import { chatStartsAloneOn, type ProviderRelayProvenEnd } from './provider-relay-ended-agent-proof'
+import type { ProviderRelayProvenEnd } from './provider-relay-ended-agent-proof'
+import { provenRestartAdmitted } from './provider-relay-placed-records'
 import {
   forgetProviderRelayRunPlacement,
   noteProviderRelayRunPlacement
@@ -234,6 +235,7 @@ async function launchRelayed(
   const proof: { ended: ProviderRelayProvenEnd | null } = { ended: null }
   const verdict = await providerRelayRunGate(chatKey, 'gone', {
     restart: true,
+    appBound: relay.appBound === true,
     endedByProof: (run) => void (proof.ended = run)
   })
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
@@ -261,13 +263,14 @@ async function launchRelayed(
         return null
       }
       const client = await current()
-      // Admitted by proof, not by a daemon's word: the daemon it spawns on must list no other writer.
-      if (proof.ended && !(await chatStartsAloneOn(client, chatKey, proof.ended))) {
-        throw new KeptProviderRelayUnreachableError(chatKey)
-      }
       // An agent given one daemon start's tool front never runs under another start.
       await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
       const prepared = await prepareProviderRelaySpawn(launch, client, installed.appVersion, relay)
+      // Admitted on proof, not on a daemon's word: only under the daemon start that gave the proof,
+      // asked again now that the rest is ready. Refused, nothing starts in the app either.
+      if (proof.ended && !(await provenRestartAdmitted(client, chatKey, proof.ended))) {
+        throw new KeptProviderRelayUnreachableError(chatKey)
+      }
       if (!prepared) {
         return null
       }

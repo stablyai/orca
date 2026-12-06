@@ -6,6 +6,7 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { readProcessCommandLine } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/launch/daemon-spawner'
+import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
 import { providerRelayOwnershipJournal } from '../daemon/provider-relay/provider-relay-directory'
 import { readBootIdentity } from '../agent-hooks/installation/locking/managed-hook-owner-identity'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -56,7 +57,9 @@ const ownedGroups = new Map<string, OwnedGroups>()
  *   is the agent itself (a daemon on the compatibility path lists a supervisor, whose exit says
  *   nothing about the agent);
  * - the run's recorded agent process is gone, and so is the group it led.
- * Anything unproven keeps the run. Never on Windows, which has neither journal nor groups.
+ * Anything unproven keeps the run. Never on Windows, which has neither journal nor groups, and
+ * only on the daemon this build starts its agents under: the proof admits a start on the daemon
+ * start that gave it, and on no other.
  */
 export async function endedAgentGroupProvenGone(
   asker: Parameters<typeof agentProvenGone>[0],
@@ -65,13 +68,9 @@ export async function endedAgentGroupProvenGone(
   deadlineMs: number
 ): Promise<boolean> {
   const { daemon, agent } = placement
-  const identity = client.getDaemonIdentity()
-  if (
-    process.platform === 'win32' ||
-    identity?.launchNonce !== daemon.instance ||
-    identity.pid !== daemon.pid ||
-    identity.startedAtMs !== daemon.startedAtMs
-  ) {
+  // A daemon an older build left running starts no new agents: the next one would start under
+  // another daemon start, which this proof says nothing about.
+  if (client.protocolVersion !== PROTOCOL_VERSION || !speaksForDaemonStart(client, daemon)) {
     return false
   }
   // The bounded probe queue first; it also takes a token mismatch for an exit, which this doesn't.
@@ -84,73 +83,51 @@ export async function endedAgentGroupProvenGone(
   return withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)
 }
 
+/** The client's hello names exactly this daemon start: launch nonce, pid and start time. */
+function speaksForDaemonStart(client: DaemonClient, daemon: RelayedPlacement['daemon']): boolean {
+  const identity = client.getDaemonIdentity()
+  return (
+    process.platform !== 'win32' &&
+    identity?.launchNonce === daemon.instance &&
+    identity.pid === daemon.pid &&
+    identity.startedAtMs === daemon.startedAtMs
+  )
+}
+
+/** The run a start was admitted beside on proof: its relay, and the daemon start that ran it. */
+export type ProviderRelayProvenEnd = Pick<RelayedPlacement, 'daemon' | 'relayId'>
+
 /**
- * Nothing else this daemon start lists for the chat can still write to it: every other relay of
- * the chat's ended, no app holds it, and no process is left under its agent's pid or in the group
- * that agent led. An earlier start of the chat's whose reply was lost shows here once its daemon
- * registered it, and keeps the chat from starting another while it may run. An unanswered listing
- * proves nothing.
+ * Nothing else this daemon start lists for the chat can still write to it: it lists no other
+ * relay of the chat's, or each one ended, no app holds it, and no process is left under its
+ * agent's pid or in the group that agent led. A pid means that only on a daemon start proven to
+ * launch agents as groups it owns; on any other, a listed relay may still write. An earlier start
+ * of the chat's whose reply was lost shows here once its daemon registered it, and keeps the chat
+ * from starting another while it may run. An unanswered listing, or one under another daemon
+ * start's name, proves nothing.
  */
 export async function chatListsNoOtherWriter(
   client: DaemonClient,
   chatKey: string,
-  placement: RelayedPlacement,
+  { daemon, relayId }: ProviderRelayProvenEnd,
   deadlineMs: number
 ): Promise<boolean> {
-  if (process.platform === 'win32') {
+  if (!speaksForDaemonStart(client, daemon)) {
     return false
   }
   const listed = await providerRelayChannel(client)
     .listChats([chatKey], deadlineMs)
     .catch(() => null)
-  if (
-    !listed ||
-    (listed.daemonInstance !== undefined && listed.daemonInstance !== placement.daemon.instance)
-  ) {
+  if (listed?.daemonInstance !== daemon.instance || !speaksForDaemonStart(client, daemon)) {
     return false
   }
-  return listed.relays.every(
-    (info) =>
-      info.chatKey !== chatKey || info.relayId === placement.relayId || relayCanWriteNoMore(info)
+  const others = listed.relays.filter(
+    (info) => info.chatKey === chatKey && info.relayId !== relayId
   )
-}
-
-/** The run a restart ask took for ended on this proof: the relay, and the daemon start listing it. */
-export type ProviderRelayProvenEnd = { daemonInstance: string; relayId: string }
-
-/** How long a proven restart's start waits for the listing of the daemon it spawns on. */
-const DESTINATION_LISTING_WAIT_MS = 3_000
-
-/**
- * The proof speaks for the run's own daemon start, and a newer app spawns on another one. So a
- * start it admitted asks, just before it spawns, the daemon start it spawns on: that start must
- * answer a listing of the chat under its own name, and list nothing for the chat that can still
- * write to it (an earlier start's agent whose spawn reply was lost shows here). No daemon, no
- * answer, or an answer under another start's name admits nothing.
- */
-export async function chatStartsAloneOn(
-  destination: DaemonClient | null,
-  chatKey: string,
-  ended: ProviderRelayProvenEnd
-): Promise<boolean> {
-  const instance = destination?.getDaemonIdentity()?.launchNonce
-  if (!destination || !instance || process.platform === 'win32') {
-    return false
-  }
-  const listed = await providerRelayChannel(destination)
-    .listChats([chatKey], DESTINATION_LISTING_WAIT_MS)
-    .catch(() => null)
-  if (
-    listed?.daemonInstance !== instance ||
-    destination.getDaemonIdentity()?.launchNonce !== instance
-  ) {
-    return false
-  }
-  return listed.relays.every(
-    (info) =>
-      info.chatKey !== chatKey ||
-      (instance === ended.daemonInstance && info.relayId === ended.relayId) ||
-      relayCanWriteNoMore(info)
+  return (
+    others.length === 0 ||
+    ((await withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)) &&
+      others.every(relayCanWriteNoMore))
   )
 }
 

@@ -43,6 +43,7 @@ import {
   newerDaemonRelayClientInstance
 } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
 export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
@@ -64,10 +65,12 @@ export type ProviderRelayRunRecord = {
  */
 export type ProviderRelayRunPurpose = {
   restart?: boolean
+  /** The start runs in this app, outside the daemon: no proof admits it. */
+  appBound?: boolean
   /**
-   * Told when the ask answers `gone` on that proof rather than on the daemon's word. The run's own
-   * daemon start then spoke only for itself, so the caller's start still asks the daemon it spawns
-   * on (`chatStartsAloneOn`).
+   * Told when the ask answers `gone` beside a run a start was admitted on proof for (now, or
+   * earlier by the record's `restartByProof`). The caller's start then spawns only under that
+   * daemon start, asked once more at dispatch (`provenRestartAdmitted`).
    */
   endedByProof?: (run: ProviderRelayProvenEnd) => void
 }
@@ -154,6 +157,7 @@ async function decide(
       // proven gone.
       if (
         purpose.restart === true &&
+        purpose.appBound !== true &&
         info.exit !== null &&
         info.treeCloseUnproven === true &&
         !info.attached &&
@@ -185,10 +189,7 @@ async function decide(
               .close(placement.relayId)
               .catch(() => {})
           }
-          purpose.endedByProof?.({
-            daemonInstance: placement.daemon.instance,
-            relayId: placement.relayId
-          })
+          purpose.endedByProof?.(placement)
           forget()
           return 'gone'
         }
@@ -216,6 +217,22 @@ async function decide(
         }
       }
       return 'kept'
+    }
+    // Its daemon start says the run is over. Where a start was admitted beside it on proof, that
+    // start's agent may be registered there with no run committed: no other starts while it may write.
+    if (purpose.restart === true && placement.restartByProof === true) {
+      const alone = await chatListsNoOtherWriter(client, record.sessionId, placement, waitMs)
+      if (ask !== null && !providerRelayRunAskUnfenced(record.sessionId, ask)) {
+        return 'unknown'
+      }
+      if (!alone) {
+        // Kept by its daemon start, and nothing of it is this app's to attach.
+        forget()
+        return 'kept'
+      }
+      if (client.protocolVersion === PROTOCOL_VERSION) {
+        purpose.endedByProof?.(placement)
+      }
     }
     forget()
     return 'gone'

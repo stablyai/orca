@@ -33,6 +33,7 @@ export function createHostDaemonClient(
   let activeInstance = instance
   let startedAtMs = 1
   let daemonPid = process.pid
+  let identityLost = false
   let loseSpawnReply: 'registered' | 'registers-later' | null = null
   let lostSpawn: (() => Promise<unknown>) | null = null
   let heldList: { chatKey: string; reached: () => void; until: Promise<void> } | null = null
@@ -48,13 +49,16 @@ export function createHostDaemonClient(
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},
     getAuthenticatedConnectionGeneration: () => 1,
-    getDaemonIdentity: () => ({
-      providerRelay: true,
-      providerRelayKeep: true,
-      pid: daemonPid,
-      startedAtMs,
-      launchNonce: activeInstance
-    }),
+    getDaemonIdentity: () =>
+      identityLost
+        ? null
+        : {
+            providerRelay: true,
+            providerRelayKeep: true,
+            pid: daemonPid,
+            startedAtMs,
+            launchNonce: activeInstance
+          },
     onEvent: (listener: (raw: unknown) => void) => {
       eventListeners.add(listener)
       return () => eventListeners.delete(listener)
@@ -158,6 +162,10 @@ export function createHostDaemonClient(
     listPayloads,
     setInstance: (next: string) => {
       activeInstance = next
+    },
+    /** The client has no authenticated daemon behind it any more. */
+    setIdentityLost: (lost: boolean) => {
+      identityLost = lost
     },
     /** The start time the daemon reports for itself, as a run records it. */
     setStartedAtMs: (next: number) => {

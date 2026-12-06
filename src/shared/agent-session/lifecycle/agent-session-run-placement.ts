@@ -27,6 +27,13 @@ export type AgentSessionRunPlacement =
       agent: AgentSessionProcessIdentity
       /** A pooled run's own commands on its shared agent (its lease id), so a later app cleans them. */
       workload?: string
+      /**
+       * A start beside this run was admitted on proof that its agent's process group was gone,
+       * while its daemon start could not say so. That start's agent may be registered under the
+       * same daemon start with no run committed, so until the next run's commit replaces this
+       * placement, a start first asks that daemon start what it lists for the chat.
+       */
+      restartByProof?: true
     }
 
 /** What a launch knows before the process commit adds the fence and the agent's identity. */
@@ -91,9 +98,26 @@ export function agentSessionRunPlacement(record: {
         relayId: placement.relayId,
         daemon: placement.daemon,
         agent: placement.agent,
-        ...(shortString(placement.workload) ? { workload: placement.workload } : {})
+        ...(shortString(placement.workload) ? { workload: placement.workload } : {}),
+        ...(placement.restartByProof === true ? { restartByProof: true } : {})
       }
     : null
+}
+
+/**
+ * Marks the record's relayed run `relayId` as one a start was admitted beside on proof. Any other
+ * placement (a later run committed since, or none) is left as it is.
+ */
+export function withRestartByProof<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  relayId: string
+): R {
+  const placement = agentSessionRunPlacement(record)
+  return placement?.kind === 'relayed' &&
+    placement.relayId === relayId &&
+    placement.restartByProof !== true
+    ? { ...record, lastRunPlacement: { ...placement, restartByProof: true } }
+    : record
 }
 
 /**

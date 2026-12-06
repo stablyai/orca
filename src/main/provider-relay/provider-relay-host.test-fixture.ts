@@ -161,7 +161,15 @@ export async function createTestHost(options: {
     options.instance ?? INSTANCE
   )
   routeTestRelayClients(daemon.client)
-  return { dir, host, ...daemon }
+  return {
+    dir,
+    host,
+    ...daemon,
+    /** From now on the daemon's closes prove the whole tree closed. */
+    proveCloses: () => {
+      queue.length = 0
+    }
+  }
 }
 
 /** The app's daemons: new agents start under `current`; `older` ones only keep what they ran. */

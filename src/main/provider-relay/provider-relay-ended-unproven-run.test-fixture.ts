@@ -4,6 +4,8 @@ import { once } from 'node:events'
 import type { PassThrough } from 'node:stream'
 import { expect } from 'vitest'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { withRestartByProof } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -16,6 +18,7 @@ import {
   type ProviderRelayRunRecord
 } from './app-provider-relays'
 import { startTestDaemon } from './daemon-ownership-journal.test-fixture'
+import { installProviderRelayRecords } from './provider-relay-placed-records'
 import {
   chatKeys,
   cleanupTestRelayHosts,
@@ -143,6 +146,15 @@ export async function endedUnprovenRun(
       ? providerRelayRunLiveness(record, { fresh: true, ...purpose })
       : Promise.resolve('gone')
   )
+  // The chat's record, as the session host keeps it: a start admitted on proof is marked there.
+  installProviderRelayRecords({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay reads only the run placement and owner of a record.
+    get: (key) => (key === chatKey ? (record as unknown as AgentSessionRecord) : null),
+    list: () => [],
+    markRestartByProof: async (_key, marked) => {
+      record.lastRunPlacement = withRestartByProof(record, marked).lastRunPlacement
+    }
+  })
   // Claude's opener: a reattach-only launch first, then the spawn.
   const launch = (only: 'reattach' | 'spawn') =>
     launchRelayedProviderProcess(
@@ -168,5 +180,6 @@ export async function cleanupEndedUnprovenRuns(): Promise<void> {
       // Already gone.
     }
   }
+  installProviderRelayRecords(null)
   await cleanupTestRelayHosts()
 }
