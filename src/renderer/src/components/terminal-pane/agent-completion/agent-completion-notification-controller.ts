@@ -284,7 +284,12 @@ export function createAgentCompletionNotificationController({
                 completionIdentity: {
                   source: 'hook',
                   identity: hookIdentity,
-                  agentIdentity: pendingPayload ? hookCompletionAgentIdentity(pendingPayload) : null
+                  agentIdentity: pendingPayload
+                    ? hookCompletionAgentIdentity(pendingPayload)
+                    : null,
+                  ...(isFiniteTurnCompletedAt(pendingPayload?.turnCompletedAt)
+                    ? { lastTurnCompletedAtNotified: pendingPayload.turnCompletedAt }
+                    : {})
                 }
               }
             : {})

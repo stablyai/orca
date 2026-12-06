@@ -25,12 +25,24 @@ export type ClaudeLeadTurnState = {
   turnCompletedAt?: number
   /** That end time, held because the turn's late prompt event has not said whether a task wakeup started it. */
   unclassifiedTurnCompletedAt?: number
+  /** A held turn in this cycle already announced completion, so a later wakeup must not announce again. */
+  heldTurnAnnounced?: true
+  /** Lead turn end that must not announce completion (suppressed wakeup, cancellation, or pending classification). */
+  unannouncedTurnEnd?: true
   /** Claude hook model. Later events that omit it keep the last reported value. */
   model?: string
   /** Restore the lead state displaced by a child wait; inventing working cannot later fold back to done. */
   stateBeforeWait?: Pick<
     ClaudeLeadTurnState,
-    'state' | 'outcome' | 'failure' | 'stateStartedAt' | 'turnCompletedAt' | 'taskWakeupTurn'
+    | 'state'
+    | 'outcome'
+    | 'failure'
+    | 'stateStartedAt'
+    | 'turnCompletedAt'
+    | 'unclassifiedTurnCompletedAt'
+    | 'heldTurnAnnounced'
+    | 'unannouncedTurnEnd'
+    | 'taskWakeupTurn'
   >
 }
 

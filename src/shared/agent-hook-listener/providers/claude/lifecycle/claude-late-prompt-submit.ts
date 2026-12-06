@@ -27,19 +27,26 @@ export function settleLateClaudePromptSubmit(
     return null
   }
   const own = lead.waitingAgentId !== undefined ? lead.stateBeforeWait : lead
-  if (isTaskWakeup && own && own.state !== 'done') {
-    own.taskWakeupTurn = true
-  }
-  const heldEnd = lead.unclassifiedTurnCompletedAt
-  lead.unclassifiedTurnCompletedAt = undefined
-  // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
-  if (
-    heldEnd !== undefined &&
-    !isTaskWakeup &&
-    lead.state === 'done' &&
-    claudePaneHasRunningChildWork(state, paneKey)
-  ) {
-    lead.turnCompletedAt = heldEnd
+  if (own) {
+    const heldEnd = own.unclassifiedTurnCompletedAt
+    own.unclassifiedTurnCompletedAt = undefined
+    // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
+    if (isTaskWakeup) {
+      if (own.state !== 'done') {
+        own.taskWakeupTurn = true
+      } else if (!claudePaneHasRunningChildWork(state, paneKey)) {
+        if (own.heldTurnAnnounced) {
+          own.unannouncedTurnEnd = true
+        }
+        own.heldTurnAnnounced = undefined
+      }
+    } else if (own.state !== 'done') {
+      own.heldTurnAnnounced = undefined
+    } else if (heldEnd !== undefined) {
+      own.turnCompletedAt = heldEnd
+      own.unannouncedTurnEnd = undefined
+      own.heldTurnAnnounced = claudePaneHasRunningChildWork(state, paneKey) ? true : undefined
+    }
   }
   resolvePrompt(state, paneKey, promptText)
   return buildClaudeCachedLeadStatusPayload(

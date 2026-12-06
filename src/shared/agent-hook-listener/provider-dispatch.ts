@@ -15,7 +15,9 @@ import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
 import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
+import { isKnownHarnessInjectedUserTurnText } from '../agent-session/journal/harness-injected-user-turns'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
+import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './providers/claude/lifecycle/claude-prompt-turn-order'
 import { normalizeCodexEvent } from './providers/codex/codex-events'
 import { codexHookEventForEndedTurn } from './providers/codex/codex-ended-turn-event'
 import { codexHookEventForEphemeralThread } from './providers/codex/codex-ephemeral-threads'
@@ -103,6 +105,15 @@ export function normalizeProviderEvent(input: {
         hookPayload,
         input.opensTurn
       )
+      // Drop the late-prompt marker for harness-injected/empty prompts so telemetry cannot count cached text.
+      if (
+        eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT &&
+        (extractedPrompt.text.length === 0 ||
+          extractedPrompt.source === 'message' ||
+          isKnownHarnessInjectedUserTurnText(extractedPrompt.text))
+      ) {
+        eventName = undefined
+      }
       break
     case 'codex':
       payload = normalizeCodexEvent(

@@ -143,6 +143,10 @@ export function createAgentCompletionHookObserver({
     if (payload.state === 'done' && payload.sessionBoundary === true) {
       return
     }
+    if (payload.state === 'done' && payload.claudeUnannouncedTurnEnd === true) {
+      options.dispatchHookLifecycle?.(payload)
+      return
+    }
     if (payload.state !== 'done') {
       return
     }
@@ -164,7 +168,15 @@ export function createAgentCompletionHookObserver({
       turnCompletedAt !== undefined &&
       (turnCompletedAtAlreadyHandled(turnCompletedAt) ||
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt ||
-        state.lastCompletedTurn === state.currentTurn)
+        (state.lastCompletedTurn === state.currentTurn &&
+          !(
+            !state.workingStatusObserved &&
+            state.lastCompletionSource === 'hook' &&
+            (Date.now() - state.lastCompletionAt >= 1_000 ||
+              payload.turnEndedAt !== undefined ||
+              (state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== undefined &&
+                state.lastCompletionIdentity.lastTurnCompletedAtNotified !== turnCompletedAt))
+          )))
     ) {
       if (
         state.lastCompletionSource === 'hook' &&
@@ -196,12 +208,20 @@ export function createAgentCompletionHookObserver({
       state.lastCompletionSource === 'hook' &&
       state.lastCompletedTurn === state.currentTurn &&
       // Why: a new host turn-end stamp is a real end even right after a banner; replays restate it.
-      (Date.now() - state.lastCompletionAt >= 1_000 || payload.turnEndedAt !== undefined)
+      (Date.now() - state.lastCompletionAt >= 1_000 ||
+        payload.turnEndedAt !== undefined ||
+        (turnCompletedAt !== undefined &&
+          state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt))
     ) {
       state.currentTurn += 1
     }
     state.lastCompletionIdentity = identity
-      ? { source: 'hook', identity, agentIdentity: hookCompletionAgentIdentity(payload) }
+      ? {
+          source: 'hook',
+          identity,
+          agentIdentity: hookCompletionAgentIdentity(payload),
+          ...(turnCompletedAt !== undefined ? { lastTurnCompletedAtNotified: turnCompletedAt } : {})
+        }
       : null
     if (doneShouldUseQuietWindow(payload)) {
       scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)

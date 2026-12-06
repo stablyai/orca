@@ -200,9 +200,12 @@ export function agentPhaseTransition(from: AgentPhase, to: AgentPhase): AgentTra
 export function hookRowTransition(
   from: AgentPhase,
   to: AgentPhase,
-  row: AgentMainAgentVerdictSource & { sessionBoundary?: boolean }
+  row: AgentMainAgentVerdictSource & {
+    sessionBoundary?: boolean
+    claudeUnannouncedTurnEnd?: true
+  }
 ): AgentTransition | null {
-  if (to === 'done' && row.sessionBoundary === true) {
+  if (to === 'done' && (row.sessionBoundary === true || row.claudeUnannouncedTurnEnd === true)) {
     return null
   }
   const transition = agentPhaseTransition(from, to)

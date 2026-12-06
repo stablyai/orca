@@ -279,15 +279,15 @@ export function normalizeClaudeEvent(
     state: reportedStateName,
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
   })
-  // Reuse resolved state for compact ownership instead of folding twice (#15202).
-  const effectiveState = resolvedStatus.stateName
-  const ownPreviousLead = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
   const heldEnd =
-    eventAgentId === undefined && isTurnBoundary
+    eventAgentId === undefined
       ? claudeHeldTurnEnd(state, paneKey, {
+          eventName,
+          isManualCompactCompletion,
+          isTaskWakeup,
           resolvedStatus,
           outcome,
-          selfStarted: ownPreviousLead?.taskWakeupTurn === true
+          previousLead
         })
       : {}
 
@@ -318,7 +318,7 @@ export function normalizeClaudeEvent(
     state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
   }
 
-  if (isManualCompactCompletion && effectiveState !== 'done') {
+  if (isManualCompactCompletion && resolvedStatus.stateName !== 'done') {
     // Compact clears or stays silent; live work must not gain a fresh clock or lose restoredUnconfirmed from an unrelated compact.
     return null
   }

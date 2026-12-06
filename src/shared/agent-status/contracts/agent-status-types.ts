@@ -181,6 +181,8 @@ export type AgentStatusPayload = {
   mainAgent?: AgentMainAgentStatus
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+  /** Lead turn end that must not announce completion (suppressed wakeup, cancellation, or pending classification). */
+  claudeUnannouncedTurnEnd?: true
 }
 
 /** Parsing always supplies prompt (empty if omitted); optional tool/assistant fields distinguish no update from explicit clearing. */
@@ -214,7 +216,8 @@ export function pickParsedAgentStatusPayload(
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
-      : {})
+      : {}),
+    ...(row.claudeUnannouncedTurnEnd === true ? { claudeUnannouncedTurnEnd: true as const } : {})
   }
 }
 
@@ -346,6 +349,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     (obj.claudeTaskWakeupPending === 'notification' ||
       obj.claudeTaskWakeupPending === 'finishing-turn')
       ? { claudeTaskWakeupPending: obj.claudeTaskWakeupPending }
+      : {}),
+    ...(obj.agentType === 'claude' && state === 'done' && obj.claudeUnannouncedTurnEnd === true
+      ? { claudeUnannouncedTurnEnd: true as const }
       : {})
   }
 }
