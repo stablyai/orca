@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
+import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 const unused = (): never => {
   throw new Error('unused')
@@ -78,14 +79,26 @@ describe('Hermes chat account home', () => {
     for (const args of ['-p missing', '-p ghost', '-p deleted', '-p "Work Bot"', '-p work "']) {
       expect(await resolvePath(args)).toBe(sticky)
     }
-    expect(await resolvePath('-p default')).toBe(sticky)
-    await rm(join(root, 'active_profile'))
-    expect(await resolvePath('-p default', join(root, 'profiles', 'work'))).toBe(root)
+  })
+
+  // Hermes runs its root only when its own flags say so: a bare root HERMES_HOME follows the
+  // sticky profile again, so the launch must carry `-p default`.
+  it('runs the root the Arguments select as default, with the flag Hermes needs', async () => {
+    const forward = (args: string, home: string) =>
+      HERMES_LAUNCH_SPEC.userLaunchArgs?.(args.split(' '), { HERMES_HOME: home }) ?? []
+    expect(await resolvePath('-p default')).toBe(root)
+    expect(forward('chat -p default', root)).toEqual(['-p', 'default'])
+    // No other flag rides along: a named profile is already pinned by its home, which the flag
+    // would re-home Hermes past.
+    for (const args of ['chat', '-p work', '--profile=work', '-- -p default', '-p nowhere']) {
+      expect(forward(args, root)).toEqual([])
+    }
+    expect(forward('-p default', join(root, 'profiles', 'work'))).toEqual([])
   })
 
   it('warns once per problem across repeated chat starts', async () => {
     const warn = vi.mocked(console.warn)
-    for (const args of ['-p nowhere', '-p "Odd Name"', '-p default']) {
+    for (const args of ['-p nowhere', '-p "Odd Name"']) {
       warn.mockClear()
       for (let i = 0; i < 3; i++) {
         await resolvePath(args)

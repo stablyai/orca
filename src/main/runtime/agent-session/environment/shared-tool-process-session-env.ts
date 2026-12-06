@@ -26,6 +26,8 @@ export type PublishSharedToolProcessSessionEnv = (input: {
   mustReach: boolean
   /** The launched program's version, when known. */
   agentVersion?: string
+  /** The launch's arguments, for an agent whose own flags pick which home its session belongs to. */
+  launchArgs?: readonly string[]
 }) => Promise<() => Promise<void>>
 
 /** A sealed child's caller identity, and the environment a shared process gives that session's

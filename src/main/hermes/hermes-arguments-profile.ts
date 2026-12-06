@@ -32,6 +32,15 @@ export function hermesArgumentsProfile(readArgs: () => readonly string[]): strin
   }
 }
 
+/** Whether `hermes <args>` runs the default profile, which is the root rather than a folder. */
+export function hermesRunsDefaultProfile(args: readonly string[]): boolean {
+  try {
+    return parseHermesProfileFlag(args) === 'default'
+  } catch {
+    return false
+  }
+}
+
 /** `<root>/profiles/<profile>` when `hermes -p <profile>` would run it, which needs a live profile. */
 export async function liveHermesProfileHome(root: string, profile: string): Promise<string | null> {
   const home = join(root, 'profiles', profile)
