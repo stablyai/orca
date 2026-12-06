@@ -1,10 +1,6 @@
 import { lineStructure, type MarkdownStructure } from './native-chat-markdown-structure'
-import {
-  indentListItem,
-  itemLines,
-  lineNumber,
-  listLineBreak
-} from './native-chat-markdown-list-items'
+import { applyChanges, nestedItem } from './native-chat-markdown-item-moves'
+import { itemLines, lineNumber, listLineBreak } from './native-chat-markdown-list-items'
 import {
   closesFence,
   columns,
@@ -244,29 +240,6 @@ function listBreak(
   return lines && kept.every((made) => blank(made.text) || starts.has(made.start)) ? changes : null
 }
 
-/** Tab or Shift+Tab on a list item, kept only when the item stays one: an empty item cannot break
- *  into the text of the item it would nest under, nor can one go into that item's open code. */
-function movedItem(
-  text: string,
-  caret: number,
-  outdent: boolean,
-  structure: MarkdownStructure
-): MarkdownTextChange[] | null {
-  const changes = indentListItem(text, caret, outdent)?.sort((a, b) => a.from - b.from)
-  if (!changes) {
-    return null
-  }
-  const next = applyMarkdownTextEdit(text, { changes, selection: { start: caret, end: caret } })
-  const moved = lineAt(next, mapOffset(changes, caret)).start
-  // Nor may the move take code below into an item or let it out of one, or lose an item nested
-  // under it, as a tab after the marker that widens with it can.
-  const literal = structure.literalText
-  const same = !literal || literal(next) === literal(text)
-  // The same lines open items before and after: a count could match with one lost and one gained.
-  const kept = itemLines(next, structure).join() === itemLines(text, structure).join()
-  return same && kept && structure.listItemLineStarts(next).has(moved) ? changes : null
-}
-
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
  *  continues a list, a quote or a table. Tab and Shift+Tab indent a code block's selected lines or
  *  nest the list item at the caret. Null leaves the key's default: send, a plain newline, or focus
@@ -291,7 +264,7 @@ export function markdownKeyEdit(
         ? indentCode(text, start, end, block, shift, structure)
         : codeLineBreak(text, start, end, block)
   } else if (start === end && key === 'Tab') {
-    changes = listed() ? movedItem(text, start, shift, structure) : null
+    changes = nestedItem(text, start, shift, structure)
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
     if (structure.inHtmlBlock(text, lineStart)) {
@@ -330,13 +303,7 @@ export function markdownKeyEdit(
 
 /** Applies an edit's sorted changes to the text it was made for. */
 export function applyMarkdownTextEdit(text: string, { changes }: MarkdownTextEdit): string {
-  let result = ''
-  let copied = 0
-  for (const change of changes) {
-    result += text.slice(copied, change.from) + change.text
-    copied = change.to
-  }
-  return result + text.slice(copied)
+  return applyChanges(text, changes)
 }
 
 /** A phone field's Return: the field already holds `after`, `before` plus one newline. Returns the

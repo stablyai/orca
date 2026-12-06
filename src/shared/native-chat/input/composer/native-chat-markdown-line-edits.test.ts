@@ -136,9 +136,12 @@ describe('markdown line edits', () => {
 
   it('nests an item only where it stays one', () => {
     expect(tab('- a\n- <div>x</div>|')).toBe('- a\n  - <div>x</div>|')
-    // An empty item cannot break into the text above, and `- a\n  -` would underline it.
-    expect(tab('- a\n- |')).toBeNull()
-    expect(tab('1. a\n2. |')).toBeNull()
+    // An empty item nests as one that holds text will once it is typed.
+    expect(tab('- a\n- |')).toBe('- a\n  - |')
+    expect(tab('1. a\n2. |')).toBe('1. a\n   1. |')
+    expect(tab('1. a\n2. |\n3. c')).toBe('1. a\n   1. |\n2. c')
+    expect(shiftTab('1. a\n   1. |\n2. c')).toBe('1. a\n2. |\n3. c')
+    expect(tab('1. a\n2.|')).toBe('1. a\n   1.|')
     // The fence above is open to the end of its item; nested, the item would be its code.
     expect(tab('- a\n  ```\n  code\n- b|')).toBeNull()
   })
