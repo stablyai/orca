@@ -1,5 +1,5 @@
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { LinearExecutionHostId } from '../execution-host/execution-host'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -115,5 +115,5 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalRustTerminalHost?: boolean
     providerAccountOrder?: ProviderAccountOrder
     /** Host that owns Linear credentials and API calls; null/absent keeps Linear on the local client. */
-    linearHostId?: ExecutionHostId | null
+    linearHostId?: LinearExecutionHostId | null
   }

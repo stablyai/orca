@@ -2,7 +2,7 @@ import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import type { TaskPageLinearListProjectionModel } from './use-task-page-linear-list-projection'
-import React, { useMemo, useCallback } from 'react'
+import React, { useMemo, useCallback, useRef } from 'react'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import {
   writeLinearBoardIssueDragData,
@@ -59,7 +59,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
         .filter((team) => linearTeamSelection.has(team.id))
         .map((team) => team.id)
     }
-    return workspaceTeams.slice(0, 3).map((team) => team.id)
+    return workspaceTeams.map((team) => team.id)
   }, [
     availableTeams,
     linearStatusBoardEnabled,
@@ -105,6 +105,8 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     },
     [linearStatusBoardEnabled, setLinearBoardDragOverKey]
   )
+  const filteredLinearIssuesRef = useRef(filteredLinearIssues)
+  filteredLinearIssuesRef.current = filteredLinearIssues
   const handleLinearBoardDrop = useCallback(
     async (section: LinearGroupSection, event: React.DragEvent<HTMLElement>) => {
       event.preventDefault()
@@ -148,6 +150,14 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
               }
             )
           )
+          return
+        }
+        const latestIssue = filteredLinearIssuesRef.current.find((item) => item.id === issue.id)
+        if (
+          latestIssue &&
+          (latestIssue.state.name !== issue.state.name ||
+            latestIssue.state.type !== issue.state.type)
+        ) {
           return
         }
         const nextState: LinearIssue['state'] = {

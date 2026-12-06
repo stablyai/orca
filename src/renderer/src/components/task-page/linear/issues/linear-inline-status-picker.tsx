@@ -110,11 +110,13 @@ export function LinearInlineStatusPicker({
   issue,
   sourceContext,
   showLabel = false,
+  disabled = false,
   className
 }: {
   issue: LinearIssue
   sourceContext?: TaskSourceContext | null
   showLabel?: boolean
+  disabled?: boolean
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -134,7 +136,11 @@ export function LinearInlineStatusPicker({
   const handleSelect = useCallback(
     (stateId: string, nextState: LinearIssue['state']) => {
       setOpen(false)
-      if (pending || (issue.state.name === nextState.name && issue.state.type === nextState.type)) {
+      if (
+        disabled ||
+        pending ||
+        (issue.state.name === nextState.name && issue.state.type === nextState.type)
+      ) {
         return
       }
       reqRef.current += 1
@@ -166,13 +172,13 @@ export function LinearInlineStatusPicker({
           }
         })
     },
-    [issue, pending, providerSettings]
+    [disabled, issue, pending, providerSettings]
   )
 
   const trigger = (
     <button
       type="button"
-      disabled={pending}
+      disabled={disabled || pending}
       onClick={(e) => e.stopPropagation()}
       aria-label={t('auto.components.TaskPage.d45a910c4a', 'Change Linear state from {{value0}}', {
         value0: issue.state.name
@@ -193,7 +199,7 @@ export function LinearInlineStatusPicker({
   )
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={!disabled && open} onOpenChange={(nextOpen) => setOpen(!disabled && nextOpen)}>
       {showLabel ? (
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       ) : (
@@ -212,7 +218,7 @@ export function LinearInlineStatusPicker({
             issue={issue}
             sourceContext={sourceContext}
             onSelect={handleSelect}
-            pending={pending}
+            pending={disabled || pending}
           />
         ) : null}
       </PopoverContent>

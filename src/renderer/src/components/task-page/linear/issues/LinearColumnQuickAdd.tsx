@@ -139,7 +139,7 @@ export function LinearColumnQuickAdd({
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void submit()
-            } else if (e.key === 'Escape') {
+            } else if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
               e.preventDefault()
               onCancel()
             }

@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
@@ -26,6 +27,7 @@ export function LinearBoardCard({
   attachedWorkspace,
   attachedWorkspaceLabel,
   displayProperties,
+  groupedByStatus = false,
   sourceContext,
   onDragStart,
   onDragEnd,
@@ -41,6 +43,7 @@ export function LinearBoardCard({
   attachedWorkspace: boolean
   attachedWorkspaceLabel: string | null
   displayProperties: ReadonlySet<LinearDisplayProperty>
+  groupedByStatus?: boolean
   sourceContext?: TaskSourceContext | null
   onDragStart: (event: React.DragEvent<HTMLDivElement>) => void
   onDragEnd: () => void
@@ -49,12 +52,14 @@ export function LinearBoardCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const labels = issue.labels.slice(0, 3)
+  const showStatus = groupedByStatus || displayProperties.has('state')
   const showPriority = displayProperties.has('priority')
   const showDueDate = Boolean(issue.dueDate)
   const showProject = Boolean(issue.project?.name)
   const showEstimate = issue.estimate != null
   const showLabels = displayProperties.has('labels') && labels.length > 0
   const showTeam = displayProperties.has('team')
+  const showUpdated = displayProperties.has('updated') && Boolean(issue.updatedAt)
   const hasMetaRow =
     showPriority ||
     showDueDate ||
@@ -62,6 +67,7 @@ export function LinearBoardCard({
     showEstimate ||
     showLabels ||
     showTeam ||
+    showUpdated ||
     Boolean(attachedWorkspaceLabel)
 
   return (
@@ -183,7 +189,14 @@ export function LinearBoardCard({
 
       {/* Title row: Clickable Status Icon + 2-line Clamped Title */}
       <div className="flex items-start gap-2">
-        <LinearInlineStatusPicker issue={issue} sourceContext={sourceContext} className="mt-0.5" />
+        {showStatus ? (
+          <LinearInlineStatusPicker
+            issue={issue}
+            sourceContext={sourceContext}
+            disabled={updating}
+            className="mt-0.5"
+          />
+        ) : null}
         <h4 className="min-w-0 flex-1 line-clamp-2 text-[13px] font-medium leading-snug text-foreground">
           {issue.title}
         </h4>
@@ -191,7 +204,7 @@ export function LinearBoardCard({
 
       {/* Meta row: Progressive disclosure (only populated fields) */}
       {hasMetaRow ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7">
+        <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', showStatus && 'pl-7')}>
           {showPriority ? (
             <LinearInlinePriorityPicker issue={issue} sourceContext={sourceContext} />
           ) : null}
@@ -240,6 +253,11 @@ export function LinearBoardCard({
           {showTeam ? (
             <span className="max-w-[130px] truncate text-2xs text-muted-foreground">
               {teamLabel}
+            </span>
+          ) : null}
+          {showUpdated ? (
+            <span className="text-2xs tabular-nums text-muted-foreground">
+              {formatRelativeTime(issue.updatedAt)}
             </span>
           ) : null}
         </div>

@@ -155,14 +155,27 @@ function useTeamsMetadataList<T extends { id: string }>(
       stateKey: requestKey
     }))
 
-    void Promise.all(
-      stableTeamIds.map((teamId) => {
-        const cacheKey = linearMetadataCacheKey(teamId, settingsRef.current, workspaceId)
-        return loadMetadata(store, cacheKey, () =>
-          loadTeam(settingsRef.current, teamId, workspaceId)
-        )
-      })
-    )
+    const runBounded = async (): Promise<T[][]> => {
+      const results: T[][] = Array.from({ length: stableTeamIds.length })
+      let nextIndex = 0
+      const workerCount = Math.min(3, stableTeamIds.length)
+      await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+          while (nextIndex < stableTeamIds.length) {
+            const index = nextIndex
+            nextIndex += 1
+            const teamId = stableTeamIds[index]
+            const cacheKey = linearMetadataCacheKey(teamId, settingsRef.current, workspaceId)
+            results[index] = await loadMetadata(store, cacheKey, () =>
+              loadTeam(settingsRef.current, teamId, workspaceId)
+            )
+          }
+        })
+      )
+      return results
+    }
+
+    void runBounded()
       .then((groups) => {
         if (activeKeyRef.current !== requestKey) {
           return

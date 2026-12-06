@@ -9,7 +9,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getLinearHostTarget, getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { LinearExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import {
   IntegrationCardDetails,
@@ -53,16 +53,19 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const workspaces = linearStatus.workspaces ?? []
   const linearHostTarget = getLinearHostTarget(settings)
   const linearRuntimeContextKeyRef = useRef(linearRuntimeContextKey)
+  const testReqRef = useRef(0)
   useEffect(() => {
     if (linearRuntimeContextKeyRef.current !== linearRuntimeContextKey) {
       linearRuntimeContextKeyRef.current = linearRuntimeContextKey
+      testReqRef.current += 1
       setTestingWorkspaceId(null)
       setTestResultByWorkspace({})
     }
   }, [linearRuntimeContextKey])
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
 
-  const handleHostChange = (nextHostId: ExecutionHostId | null): void => {
+  const handleHostChange = (nextHostId: LinearExecutionHostId | null): void => {
+    testReqRef.current += 1
     setTestingWorkspaceId(null)
     setTestResultByWorkspace({})
     void updateSettings({ linearHostId: nextHostId })
@@ -78,6 +81,8 @@ export function LinearIntegrationCard(): React.JSX.Element {
   // Decrypt Linear keys only on explicit verification to avoid surprise keychain prompts.
   const handleTest = async (workspaceId: string): Promise<void> => {
     const startedContextKey = linearRuntimeContextKey
+    testReqRef.current += 1
+    const reqId = testReqRef.current
     setTestingWorkspaceId(workspaceId)
     setTestResultByWorkspace((prev) => {
       const next = { ...prev }
@@ -85,7 +90,11 @@ export function LinearIntegrationCard(): React.JSX.Element {
       return next
     })
     const result = await testLinearConnection(workspaceId)
-    if (!mountedRef.current || linearRuntimeContextKeyRef.current !== startedContextKey) {
+    if (
+      !mountedRef.current ||
+      linearRuntimeContextKeyRef.current !== startedContextKey ||
+      testReqRef.current !== reqId
+    ) {
       return
     }
     setTestResultByWorkspace((prev) => ({

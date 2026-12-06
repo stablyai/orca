@@ -5,7 +5,7 @@ import {
   getLocalExecutionHostLabel,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
-  type ExecutionHostId
+  type LinearExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
@@ -24,7 +24,7 @@ export function LinearHostScopeRow({
 }: {
   target: ReturnType<typeof getLinearHostTarget>
   environments: readonly { id: string; name: string }[]
-  onChangeHost: (nextHostId: ExecutionHostId | null) => void
+  onChangeHost: (nextHostId: LinearExecutionHostId | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)

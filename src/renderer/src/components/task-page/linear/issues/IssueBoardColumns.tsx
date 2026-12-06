@@ -313,6 +313,7 @@ export function TaskPageLinearIssueBoardColumns({
                       attachedWorkspace ? getWorktreeAttachmentLabel(attachedWorkspace) : null
                     }
                     displayProperties={effectiveLinearDisplayProperties}
+                    groupedByStatus={linearStatusBoardEnabled}
                     sourceContext={linearTaskSourceContext}
                     onDragStart={(event) => handleLinearBoardCardDragStart(issue, event)}
                     onDragEnd={() => {

@@ -7,6 +7,7 @@ export const ALL_EXECUTION_HOSTS_SCOPE = 'all'
 
 export type ExecutionHostKind = 'local' | 'ssh' | 'runtime'
 export type ExecutionHostId = typeof LOCAL_EXECUTION_HOST_ID | `ssh:${string}` | `runtime:${string}`
+export type LinearExecutionHostId = typeof LOCAL_EXECUTION_HOST_ID | `runtime:${string}`
 
 export type ExecutionHostScope = typeof ALL_EXECUTION_HOSTS_SCOPE | ExecutionHostId
 
