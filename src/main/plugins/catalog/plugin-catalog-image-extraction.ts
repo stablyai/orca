@@ -74,8 +74,9 @@ export async function extractCatalogImages(
   const verified = new Map<string, Buffer>()
   /** sha256 of the kept bytes at each catalog path; one commit holds one object per path. */
   const verifiedPaths = new Map<string, string>()
-  /** Declarations that failed, by kind, path and hash: the same bytes can fail one kind's rules
-   *  and pass another's. */
+  /** Bytes that failed, by kind, path and hash: the same bytes can fail one kind's rules and pass
+   *  another's. A mismatch with a declared size is not recorded, since another declaration of the
+   *  same bytes can state it correctly. */
   const rejected = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
   const check = async ({ kind, path, declared, alt }: ImageUse): Promise<CatalogImage | null> => {
@@ -101,21 +102,20 @@ export async function extractCatalogImages(
       bytes && sha256 && typeof info !== 'string'
         ? (declared ?? { path, alt, sha256, width: info.width, height: info.height })
         : null
-    const ok =
+    const bytesOk =
       image !== null &&
       bytes !== null &&
       typeof info !== 'string' &&
       sha256 === image.sha256 &&
-      info.width === image.width &&
-      info.height === image.height &&
       pluginImageRuleError(kind, info, bytes.byteLength) === null
+    const ok = bytesOk && info.width === image.width && info.height === image.height
     if (ok && image && bytes && !verified.has(image.sha256)) {
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
     }
     if (ok && image) {
       verifiedPaths.set(path, image.sha256)
-    } else if (!ok && rejectKey !== undefined) {
+    } else if (!bytesOk && rejectKey !== undefined) {
       rejected.add(rejectKey)
     }
     return ok ? image : null

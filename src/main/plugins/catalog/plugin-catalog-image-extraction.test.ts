@@ -313,4 +313,31 @@ describe('extractCatalogImages', () => {
     expect(b?.icon?.path).toBe('b/icon.png')
     expect(b?.cover).toBeUndefined()
   })
+
+  it.each([
+    ['valid, stale, valid', [true, false, true]],
+    ['stale, valid', [false, true]]
+  ])(
+    'keeps each declaration of the same icon that states its size correctly (%s)',
+    async (_order, valid) => {
+      const icon = pngImageBytes(256, 256, 16 * 1024, 1)
+      const files = new Map([['shared/icon.png', icon]])
+      const source = { kind: 'git' as const, url: 'https://example.invalid/p.git', ref: 'main' }
+      const plugins = valid.map((isValid, index) => {
+        const declared = catalogImageFixture('shared/icon.png', icon)
+        return catalogEntryFixture(`acme.p${index}`, source, {
+          icon: isValid ? declared : { ...declared, width: 512, height: 512 }
+        })
+      })
+
+      const { marketplace } = await extractCatalogImages(
+        { name: 'Acme', owner: 'acme', plugins },
+        reader(files)
+      )
+
+      expect(
+        marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images?.icon !== undefined)
+      ).toEqual(valid)
+    }
+  )
 })
