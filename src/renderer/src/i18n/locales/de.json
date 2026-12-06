@@ -10868,7 +10868,9 @@
           "bb4ac88514": "Schriftstärke",
           "5ae74b7796": "Terminaltypografie",
           "a157b95a08": "Schriftfamilie",
-          "kitty_import": "Aus Kitty importieren"
+          "kitty_import": "Aus Kitty importieren",
+          "a14a427ae4": "Stärke der Trennlinie zwischen Bereichen.",
+          "835aad4f9d": "Trennlinienstärke"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "Unabhängig von der Schriftstärke anpassen. Einige Schriftarten ordnen mehrere Werte demselben Schriftschnitt zu. Falls Fettschrift unverändert aussieht, die Schriftstärke verringern oder eine andere Schriftart auswählen.",
@@ -11003,7 +11005,11 @@
           "44a006ab99": "Dunkles Design",
           "deleted_imported_theme": "„{{value0}}“ gelöscht",
           "undo": "Rückgängig",
-          "match_dark_mode_theme_description": "Terminal-Design des dunklen Modus auch im hellen Modus verwenden."
+          "5e0c24b5c8": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
+          "cbe56a0f79": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
+          "match_dark_mode_description": "Terminal-Design und Trennlinienfarbe des dunklen Modus auch im hellen Modus verwenden.",
+          "43afde3df7": "Trennlinienfarbe im hellen Modus",
+          "3a05b51211": "Trennlinienfarbe im dunklen Modus"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI-Farbe Magenta",
@@ -12860,7 +12866,15 @@
             "651c993c32": "Schriftfamilie",
             "64f6b4fdf6": "Fokus folgt der Maus",
             "kitty_import": "Aus Kitty importieren",
-            "kitty_import_description": "Einmaliger Import unterstützter Einstellungen aus kitty.conf."
+            "kitty_import_description": "Einmaliger Import unterstützter Einstellungen aus kitty.conf.",
+            "781f49d942": "Trennlinie",
+            "77d9f9cd55": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
+            "9c32726f47": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
+            "f637a7dee9": "Stärke",
+            "e58d4040d0": "Stärke der Trennlinie zwischen Bereichen.",
+            "9ae234eae2": "Trennlinienstärke",
+            "88f3d1cec0": "Trennlinienfarbe im dunklen Modus",
+            "18a9f63aff": "Trennlinienfarbe im hellen Modus"
           },
           "windows": {
             "search": {
@@ -16990,7 +17004,8 @@
           "16a9f0446a": "Keine Ghostty-Einstellungen zum Importieren gefunden",
           "ad19e5c916": "Wird importiert…",
           "906c4373fe": "Einstellungen",
-          "moreTerminalOptions": "Weitere Terminaloptionen für Schriftart, Cursor und Farbpalette unter <settings>Einstellungen → Terminal</settings>"
+          "moreTerminalOptions": "Weitere Terminaloptionen für Schriftart, Cursor und Farbpalette unter <settings>Einstellungen → Terminal</settings>",
+          "8ca01945f2": "Trennlinien"
         },
         "use": {
           "onboarding": {

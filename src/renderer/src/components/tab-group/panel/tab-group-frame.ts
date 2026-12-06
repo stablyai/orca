@@ -47,21 +47,28 @@ export function resolveTabGroupEdgesById(
   return result
 }
 
-/** Pane-card frame attributes for a group host. Groups sit flush against 1px split lines and overhang
- * outer edges by 1px so no double borders or rounded corner notches appear at split seams. */
-export function tabGroupPaneFrameAttributes(_hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
-  return FLUSH_GROUP_FRAME
+/** Pane-card frame attributes for a group host. Every group hides its card border, sits flush against the split
+ * lines and overhangs outer edges by 1px, so no double borders appear at seams. Only a lone group also drops the
+ * forced-colors focus outline: in a split, that outline is how forced-colors users find the focused group. */
+export function tabGroupPaneFrameAttributes(hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
+  return hasSplitGroups ? SPLIT_GROUP_FRAME : SINGLE_GROUP_FRAME
 }
 
 export type TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '' | undefined
-  'data-quiet-single-pane-border': '' | undefined
+  'data-single-group-frame': '' | undefined
   'data-flush-edges': '' | undefined
 }
 
-const FLUSH_GROUP_FRAME: TabGroupPaneFrameAttributes = {
+const SINGLE_GROUP_FRAME: TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '',
-  'data-quiet-single-pane-border': undefined,
+  'data-single-group-frame': '',
+  'data-flush-edges': ''
+}
+
+const SPLIT_GROUP_FRAME: TabGroupPaneFrameAttributes = {
+  'data-hide-single-pane-border': '',
+  'data-single-group-frame': undefined,
   'data-flush-edges': ''
 }
 

@@ -11538,7 +11538,9 @@
           "d9c0df9673": "Line height",
           "bb4ac88514": "Font weight",
           "5ae74b7796": "Terminal typography",
-          "a157b95a08": "Font family"
+          "a157b95a08": "Font family",
+          "a14a427ae4": "Thickness of the pane divider line.",
+          "835aad4f9d": "Divider thickness"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.",
@@ -11673,7 +11675,11 @@
           "2318e07c68": "Theme mode",
           "3d91303d0d": "Light theme",
           "44a006ab99": "Dark theme",
-          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode."
+          "5e0c24b5c8": "Controls the split divider line between panes in light mode.",
+          "cbe56a0f79": "Controls the split divider line between panes in dark mode.",
+          "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
+          "43afde3df7": "Light divider color",
+          "3a05b51211": "Dark divider color"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI magenta color",
@@ -13581,7 +13587,15 @@
             "e4d3288a81": "Light theme",
             "3fdccf0277": "Vertical padding",
             "651c993c32": "Font family",
-            "64f6b4fdf6": "Focus follows mouse"
+            "64f6b4fdf6": "Focus follows mouse",
+            "781f49d942": "divider",
+            "77d9f9cd55": "Controls the split divider line between panes in light mode.",
+            "9c32726f47": "Controls the split divider line between panes in dark mode.",
+            "f637a7dee9": "thickness",
+            "e58d4040d0": "Thickness of the pane divider line.",
+            "9ae234eae2": "Divider thickness",
+            "88f3d1cec0": "Dark divider color",
+            "18a9f63aff": "Light divider color"
           },
           "windows": {
             "search": {
@@ -17797,7 +17811,8 @@
           "16a9f0446a": "No Ghostty settings found to import",
           "ad19e5c916": "Importing…",
           "906c4373fe": "settings",
-          "moreTerminalOptions": "More terminal options, including font, cursor, and palette, in <settings>Settings → Terminal</settings>"
+          "moreTerminalOptions": "More terminal options, including font, cursor, and palette, in <settings>Settings → Terminal</settings>",
+          "8ca01945f2": "Dividers"
         },
         "use": {
           "onboarding": {

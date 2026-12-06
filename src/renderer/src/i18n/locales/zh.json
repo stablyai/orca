@@ -9948,7 +9948,9 @@
           "bb4ac88514": "字体粗细",
           "5ae74b7796": "终端排版",
           "a157b95a08": "字体家族",
-          "kitty_import": "从 Kitty 导入"
+          "kitty_import": "从 Kitty 导入",
+          "a14a427ae4": "窗格分隔线的厚度",
+          "835aad4f9d": "分隔线粗细"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "像素",
@@ -10079,7 +10081,11 @@
           "44a006ab99": "深色主题",
           "deleted_imported_theme": "已删除“{{value0}}”",
           "undo": "撤销",
-          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题"
+          "5e0c24b5c8": "控制浅色模式下窗格之间的分割分隔线",
+          "cbe56a0f79": "控制深色模式下窗格之间的分割分隔线",
+          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
+          "43afde3df7": "浅色模式分隔线颜色",
+          "3a05b51211": "深色分隔线颜色"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋红色",
@@ -11973,7 +11979,15 @@
             "651c993c32": "字体家族",
             "64f6b4fdf6": "焦点跟随鼠标",
             "kitty_import": "从 Kitty 导入",
-            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置"
+            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置",
+            "781f49d942": "分隔线",
+            "77d9f9cd55": "控制浅色模式下窗格之间的分割分隔线",
+            "9c32726f47": "控制深色模式下窗格之间的分割分隔线",
+            "f637a7dee9": "厚度",
+            "e58d4040d0": "窗格分隔线的厚度",
+            "9ae234eae2": "分隔线粗细",
+            "88f3d1cec0": "深色分隔线颜色",
+            "18a9f63aff": "浅色模式分隔线颜色"
           },
           "windows": {
             "search": {
@@ -16175,7 +16189,8 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>"
+          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>",
+          "8ca01945f2": "分隔线"
         },
         "use": {
           "onboarding": {

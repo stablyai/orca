@@ -144,7 +144,12 @@ const appliedPluginTokens = new WeakMap<object, readonly string[]>()
 // this cache before first paint avoids flashing the built-in theme on every launch.
 const PLUGIN_THEME_CACHE_KEY = 'orca.pluginAppTheme.lastApplied'
 
-function setPluginTokens(root: PluginThemeRoot, tokens: Record<string, string>): void {
+function setPluginTokens(root: PluginThemeRoot, themeTokens: Record<string, string>): void {
+  // Why the mirror: split tab strips redeclare --tab-active locally and need to tell a theme's own value from the
+  // default derivation (main.css [data-split-tab-strip]).
+  const tokens = themeTokens['--tab-active']
+    ? { ...themeTokens, '--theme-tab-active': themeTokens['--tab-active'] }
+    : themeTokens
   for (const token of appliedPluginTokens.get(root) ?? []) {
     if (!tokens[token]) {
       root.style.removeProperty(token)

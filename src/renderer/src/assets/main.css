@@ -1856,7 +1856,11 @@ body[data-modal-overlay-open]
    frame, and its selected pill mixes into that color. The pill tokens resolve at :root, so redeclare them here. */
 [data-shell-card] [data-split-tab-strip] {
   background-color: var(--pane-header);
-  --tab-active: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--pane-header));
+  /* A theme's own active-tab color (mirrored as --theme-tab-active by document-theme.ts) wins over the mix. */
+  --tab-active: var(
+    --theme-tab-active,
+    color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--pane-header))
+  );
   --strip-bg-unfocused-group: var(--pane-header);
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
@@ -1869,6 +1873,12 @@ body[data-modal-overlay-open]
 
 [data-shell-card] [data-split-tab-strip] .terminal-tab-strip > [data-active-tab-dock] {
   --tab-dock-fill: var(--pane-header);
+}
+
+/* Window material and theme backgrounds paint header strips with the frame (above); a split strip keeps the pane
+   color so it matches its docked tab's backing. */
+:root:is([data-window-material], [data-theme-background]) [data-shell-card] [data-split-tab-strip] {
+  background-color: var(--pane-header);
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
@@ -1938,7 +1948,8 @@ html.native-shell .app-layout {
   content: '';
   position: absolute;
   border-radius: 1px;
-  background: var(--split-divider);
+  /* Set only when Settings changed the divider color from its default (use-split-divider-setting.ts). */
+  background: var(--split-divider-setting, var(--split-divider));
   transition: background 100ms ease;
 }
 
@@ -2024,9 +2035,10 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). */
+/* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). It uses the
+   section-divider color: --sidebar-border (7% white in dark) disappears against the frame. */
 [data-shell-card] [data-right-sidebar-open] > :first-child {
-  border-left: 1px solid var(--sidebar-border);
+  border-left: 1px solid var(--worktree-sidebar-section-divider);
 }
 
 /* The right sidebar handle sits on that 1px left border; center the band on the line. */
@@ -2045,7 +2057,7 @@ html.native-shell .app-layout {
 .panel-drag-handle-band::before {
   content: '';
   position: absolute;
-  background-color: var(--split-divider);
+  background-color: var(--split-divider-setting, var(--split-divider));
   transition:
     background-color 120ms ease,
     opacity 120ms ease,
@@ -2069,9 +2081,10 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Tab group splits show the pre-E′ --split-divider line at rest; the right sidebar draws its own 1px border-left. */
+/* Tab group splits show the pre-E′ divider line at rest (the Settings divider color when changed from its default);
+   the right sidebar draws its own 1px border-left. */
 .panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
-  background-color: var(--split-divider);
+  background-color: var(--split-divider-setting, var(--split-divider));
   opacity: 1;
 }
 

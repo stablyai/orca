@@ -51,4 +51,13 @@ export function applyRootBackground(root: HTMLElement, styleOptions: PaneStyleOp
   if (styleOptions.paddingY !== undefined) {
     root.style.setProperty('--pane-padding-y', `${styleOptions.paddingY}px`)
   }
+  // Divider thickness setting; terminal.css sizes every .pane-divider (and its crossing joins) from this.
+  if (styleOptions.dividerThicknessPx !== undefined) {
+    root.style.setProperty(
+      '--orca-terminal-divider-thickness',
+      `${styleOptions.dividerThicknessPx}px`
+    )
+  } else {
+    root.style.removeProperty('--orca-terminal-divider-thickness')
+  }
 }

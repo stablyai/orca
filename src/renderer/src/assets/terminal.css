@@ -63,8 +63,10 @@
   visibility: hidden;
 }
 
-/* Divider (pre-E′ look): a 3px line between split terminal panes, drawn by ::after so that setting
-   `background` on the element never hides it. ::before is an invisible grab area reaching into one
+/* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
+   `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
+   the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values
+   here are the defaults. ::before is an invisible grab area reaching into one
    neighbor: right of a vertical line (the left pane's scrollbar is on its right edge) and above a
    horizontal line (the lower pane's drag handle is on its top edge). */
 :root {
@@ -76,7 +78,7 @@
 }
 
 .pane-divider {
-  --divider-thickness: 3px;
+  --divider-thickness: var(--orca-terminal-divider-thickness, 3px);
   z-index: 11;
   background: transparent;
 }
@@ -147,6 +149,16 @@
   background: var(--orca-pane-surface);
 }
 
+/* Split panes paint their own surface so one pane (a native chat) can clear it while its neighbors keep theirs;
+   the root paints once for a lone or zoomed pane. One paint per pixel: a translucent surface must not stack. */
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+  background: transparent;
+}
+
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
+  background: var(--orca-pane-surface);
+}
+
 .pane-card-slot {
   background: transparent;
 }
@@ -171,19 +183,10 @@
   border-color: var(--orca-pane-title-border);
 }
 
-/* One group: focus is unambiguous, so hide the outer card border while keeping inset, radius, and 1px box. */
+/* Groups hide the outer card border while keeping inset and the 1px box; split lines separate groups instead. */
 [data-hide-single-pane-border] :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed])),
 [data-hide-single-pane-border] .pane-card[data-active-pane] {
   border-color: transparent;
-}
-
-/* One group with one pane: focus is unambiguous, so keep the resting border instead of the focus highlight. */
-[data-quiet-single-pane-border]
-  :is(
-    .pane-card[data-active-pane],
-    .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes)
-  ) {
-  border-color: var(--orca-pane-title-border);
 }
 
 /* Forced colors collapse border tints to one color, so distinguish the focused card/pane with Highlight. */
@@ -206,13 +209,20 @@
     outline: none;
   }
 
-  [data-hide-single-pane-border]
+  /* One group: focus is unambiguous, so no outline. Split groups keep it to mark the focused group. */
+  [data-single-group-frame]
     :is(
       .pane-card[data-active-pane],
       .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes)
     ) {
     border-color: transparent;
     outline: none;
+  }
+
+  /* The themed divider color is forced to Canvas, which matches the panes; keep the line visible. */
+  .pane-divider::after {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 }
 
