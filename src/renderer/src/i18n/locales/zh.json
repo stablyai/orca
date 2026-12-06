@@ -22267,7 +22267,8 @@
         "BrowserTab": {
           "closeOthers": "关闭其他",
           "muteTab": "静音标签",
-          "unmuteTab": "取消静音标签"
+          "unmuteTab": "取消静音标签",
+          "openInFloatingWorkspace": "在浮动工作区打开"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他"
