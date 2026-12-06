@@ -20,6 +20,12 @@ The server, its workers, and its packaged dependencies target Node 24. The compa
   sudo apt-get update && sudo apt-get install -y build-essential python3 xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64
   ```
 
+  On openSUSE:
+
+  ```bash
+  sudo zypper install -y gcc gcc-c++ make python3 xorg-x11-server-Xvfb libgtk-3-0 mozilla-nss libgbm1 libasound2
+  ```
+
 Re-run `pnpm -C mobile install --frozen-lockfile` whenever `mobile/pnpm-lock.yaml` changes.
 
 ## Dev Profiles and Parallel Instances
