@@ -15,7 +15,10 @@ type RoutableGitOptions = {
 }
 
 /** The distro a local folder's project runs Git in, or undefined for the host's Git. */
-export type LocalGitRuntimeRouter = (cwd: string) => string | undefined
+export type LocalGitRuntimeRouter = ((cwd: string) => string | undefined) & {
+  /** True for a known folder of a pre-rollout repo, whose host Git is by design. */
+  isLegacyGitFolder?: (cwd: string) => boolean
+}
 
 let router: LocalGitRuntimeRouter | null = null
 let isDistroRunning: ((distro: string) => Promise<boolean>) | null = null
@@ -96,10 +99,12 @@ export function admitWslGit(
   if (until !== undefined && until > now) {
     return Promise.reject(new WslGitSkippedError(distro, 'distro-missing'))
   }
+  // A pre-rollout repo's own worktree commands run as they did before WSL hosts: no waiting.
   if (
     options.admissionTier !== 'background' ||
     !isDistroRunning ||
-    !WINDOWS_DRIVE_PATH.test(options.cwd)
+    !WINDOWS_DRIVE_PATH.test(options.cwd) ||
+    router.isLegacyGitFolder?.(options.cwd) === true
   ) {
     return null
   }
