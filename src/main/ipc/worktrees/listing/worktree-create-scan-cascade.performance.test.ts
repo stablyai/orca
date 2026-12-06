@@ -509,23 +509,22 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     false,
     true
   )
-  // Count catalog scans starting from acceptance.
-  const afterPreflight = worktreeListRuns.count
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
   await settle()
-  expect(worktreeListRuns.count - afterPreflight).toBe(0)
 
   // Wait until Git has deleted the checkout and paused inside finishBody (while the mutation hold is active).
   await gateFinishEntered
+  // Snapshot after removeWorktree so native Windows removal's own internal listings are excluded.
+  const beforeWatcherEcho = worktreeListRuns.count
   notice(gitCommon)
   await settle(30_000)
-  expect(worktreeListRuns.count - afterPreflight).toBe(0)
+  expect(worktreeListRuns.count - beforeWatcherEcho).toBe(0)
 
   releaseGateFinish()
   await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
   await settle(5_000)
 
   expect(rendererLists.at(-1)).not.toContain('refs/heads/removable')
-  expect(worktreeListRuns.count - afterPreflight).toBe(1)
+  expect(worktreeListRuns.count - beforeWatcherEcho).toBe(1)
 })
