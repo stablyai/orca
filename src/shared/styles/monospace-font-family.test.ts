@@ -29,9 +29,21 @@ describe('buildChatFontFamily', () => {
     ).toBe(buildChatFontFamily('Consolas, monospace'))
   })
 
-  it('leaves a quoted family that holds a comma as one family', () => {
-    const setting = '"ACME, Mono", monospace'
-    expect(resolveEditorFontStack({ editorFontFamily: setting }, buildChatFontFamily)).toBe(setting)
+  it('leaves a quoted family that holds a comma or an escape as typed', () => {
+    for (const setting of ['"ACME, Mono", monospace', "'Foo\\'s Mono', Consolas"]) {
+      expect(resolveEditorFontStack({ editorFontFamily: setting }, buildChatFontFamily)).toBe(
+        setting
+      )
+    }
+  })
+
+  it('builds an ordinary quoted list, whose commas sit between families', () => {
+    expect(
+      resolveEditorFontStack(
+        { editorFontFamily: '"SF Mono", "Menlo", monospace' },
+        buildChatFontFamily
+      )
+    ).toBe(buildChatFontFamily('"SF Mono", "Menlo", monospace'))
   })
 })
 

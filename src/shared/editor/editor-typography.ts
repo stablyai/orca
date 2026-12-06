@@ -13,8 +13,29 @@ export const EDITOR_LINE_HEIGHT_MAX = 3
 const EDITOR_LINE_HEIGHT_PIXEL_THRESHOLD = 8
 export const EDITOR_REGULAR_FONT_WEIGHT = 400
 const FALLBACK_EDITOR_FONT_SIZE = 13
-/** A quoted family holding a comma; splitting the list there would rename it. */
-const QUOTED_FAMILY_WITH_COMMA = /"[^"]*,[^"]*"|'[^']*,[^']*'/
+
+/** A comma inside a quoted family, or a CSS escape, cannot survive a split and re-quote. */
+function isRetypedFontList(value: string): boolean {
+  if (value.includes('\\')) {
+    return true
+  }
+  let quote: string | null = null
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index]
+    if (quote !== null) {
+      if (char === quote) {
+        quote = null
+      } else if (char === ',') {
+        return true
+      }
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+    }
+  }
+  return false
+}
 
 export type EditorLigaturesMode = NonNullable<EditorTypographySettings['editorLigatures']>
 /** Editor keys plus the terminal values an unset editor key follows. */
@@ -64,7 +85,7 @@ export function resolveEditorFontStack(
 ): string {
   const family =
     trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
-  return QUOTED_FAMILY_WITH_COMMA.test(family) ? family : build(family)
+  return isRetypedFontList(family) ? family : build(family)
 }
 
 function isPositiveNumber(value: unknown): value is number {
