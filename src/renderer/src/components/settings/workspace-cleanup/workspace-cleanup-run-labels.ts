@@ -106,6 +106,8 @@ export function formatCleanupKeepCause(
         'components.settings.workspaceCleanup.keep.folderWorkspaceSibling',
         'Another repository in this workspace is still in use'
       )
+    case 'checkout-missing':
+      return t('components.settings.workspaceCleanup.keep.checkoutMissing', 'Checkout missing')
     case 'waiting':
       return t('components.settings.workspaceCleanup.keep.waiting', 'Waiting')
     case 'not-removable':

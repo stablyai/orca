@@ -125,6 +125,7 @@ export type WorktreeApi = {
     worktreeId: string
     hostId?: ExecutionHostId
     force?: boolean
+    registrationOnly?: boolean
     approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
     // Only explicit Force Delete waives PTY-stop proof; force merely skips dirty-file prompts.
     allowUnverifiedPtyStop?: boolean

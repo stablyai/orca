@@ -112,6 +112,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   force: boolean
   verifyBeforeStage: () => Promise<void>
   verifyAfterStage?: () => Promise<void>
+  assertCanRemoveRegistration?: () => void
 }): Promise<void> {
   const {
     repoPath,
@@ -121,7 +122,8 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     options,
     force,
     verifyBeforeStage,
-    verifyAfterStage
+    verifyAfterStage,
+    assertCanRemoveRegistration
   } = args
   await verifyBeforeStage()
   if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
@@ -132,6 +134,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   await assertWorktreeAdminUnlocked(adminDir, options.signal)
   await assertWorktreeAdminHasNoSubmodules(adminDir, force, options.signal)
   throwIfSignalAborted(options.signal)
+  assertCanRemoveRegistration?.()
 
   const worktreesAdminParent = dirname(adminDir)
   // Stage outside `worktrees/` so Git no longer lists it while we re-verify and dispose the private copy.
@@ -155,6 +158,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+    assertCanRemoveRegistration?.()
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
@@ -184,7 +188,10 @@ export async function verifyRegistrationRemovedFromGit(
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean } = {}
+  options: GitWorktreeExecOptions & {
+    force?: boolean
+    assertCanRemoveRegistration?: () => void
+  } = {}
 ): Promise<void> {
   const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
     repoPath,
@@ -201,6 +208,7 @@ export async function removeMissingWorktreeRegistration(
       adminOptions,
       options,
       force: options.force === true,
+      assertCanRemoveRegistration: options.assertCanRemoveRegistration,
       verifyBeforeStage: async () => {
         if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
           throw new Error(

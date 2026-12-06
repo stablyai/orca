@@ -40,6 +40,7 @@ import {
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { registrationRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
@@ -81,6 +82,9 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
+      if (args.registrationOnly) {
+        registrationRemovalMetadata(store, { repoId, id: args.worktreeId }, removalHostId, true)
+      }
       const nested = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,

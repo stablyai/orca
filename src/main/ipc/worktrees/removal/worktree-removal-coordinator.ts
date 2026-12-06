@@ -11,6 +11,7 @@ export function getWorktreeRemovalOptionsKey(
   args: Pick<
     RemoveWorktreeArgs,
     | 'force'
+    | 'registrationOnly'
     | 'allowUnverifiedPtyStop'
     | 'skipArchive'
     | 'allowFailedArchiveHook'
@@ -18,7 +19,8 @@ export function getWorktreeRemovalOptionsKey(
     | 'expectedCheckout'
   >
 ): string {
-  const forceKey = args.force === true ? 'force' : 'normal'
+  const forceKey =
+    args.registrationOnly === true ? 'registration-only' : args.force === true ? 'force' : 'normal'
   const archiveKey = args.skipArchive === true ? 'skip-archive' : 'run-archive'
   // Explicit PTY-stop waivers must retry instead of joining the strict attempt that just refused.
   const ptyKey = args.allowUnverifiedPtyStop === true ? 'allow-unverified-pty' : 'require-pty-stop'

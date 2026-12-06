@@ -21,6 +21,8 @@ export type RemoveWorktreeArgs = {
   worktreeId: string
   hostId?: ExecutionHostId
   force?: boolean
+  /** Unregister a checkout whose folder is gone, keeping its branch; refuses if the folder is back. */
+  registrationOnly?: boolean
   approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
   expectedCheckout?: NestedWorktreeRemovalApproval
   /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */

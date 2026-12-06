@@ -4,7 +4,10 @@ import {
   createFolderWorktree
 } from '../../workspaces/catalog/repo-worktrees'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-metadata-ownership'
+import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import type {
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanResult
@@ -21,11 +24,15 @@ import {
   resolveWorkspaceCleanupRepoGitRoute,
   type WorkspaceCleanupGitRoute
 } from './workspace-cleanup-git-route'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import {
+  getLocalProjectWorktreeGitOptions,
+  type LocalProjectWorktreeGitOptions
+} from '../../workspaces/execution-host/project-runtime-git-options'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
@@ -36,17 +43,22 @@ export async function listCleanupGitWorktrees(
   repo: Repo,
   repoIsFolder: boolean,
   signal?: AbortSignal
-): Promise<{ route: WorkspaceCleanupGitRoute; gitWorktrees: GitWorktreeInfo[] }> {
+): Promise<{
+  route: WorkspaceCleanupGitRoute
+  gitWorktrees: GitWorktreeInfo[]
+  localGitOptions: LocalProjectWorktreeGitOptions
+}> {
   const route = resolveWorkspaceCleanupRepoGitRoute(repo)
   if (repoIsFolder) {
-    return { route, gitWorktrees: [createFolderWorktree(repo)] }
+    return { route, gitWorktrees: [createFolderWorktree(repo)], localGitOptions: {} }
   }
   if (route.kind === 'ssh') {
-    return { route, gitWorktrees: [] }
+    return { route, gitWorktrees: [], localGitOptions: {} }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return {
     route,
+    localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) =>
         (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
@@ -56,6 +68,25 @@ export async function listCleanupGitWorktrees(
       signal
     )
   }
+}
+
+/** Joins each listed checkout with the metadata this host owns for it. */
+export function mergeCleanupGitWorktrees(
+  store: RuntimeStore,
+  repo: Repo,
+  hostId: ExecutionHostId,
+  repoOwnerCount: number,
+  gitWorktrees: readonly GitWorktreeInfo[]
+): Worktree[] {
+  return gitWorktrees.map((gitWorktree) => {
+    const worktreeId = `${repo.id}::${gitWorktree.path}`
+    // Host-qualified first: the same repoId::path is a different checkout on each host.
+    const hostMeta = readWorktreeMetaForHost(store, worktreeId, hostId)
+    const meta = store.getWorktreeMeta(worktreeId)
+    const ownedMeta =
+      hostMeta ?? (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
+    return mergeWorktree(repo.id, gitWorktree, ownedMeta, repo.displayName)
+  })
 }
 
 /** Cleanup lists every repo hourly: the sidebar's owner proves unchanged repos with an admin probe, and its scans warm the sidebar. */

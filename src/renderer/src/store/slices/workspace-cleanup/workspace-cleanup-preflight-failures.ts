@@ -30,18 +30,31 @@ export function getWorkspaceCleanupMissingFailure(
   }
 }
 
-export function hasWorkspaceCleanupRiskEscalated(
+/** Why a confirmed row's fresh scan needs another review; null when its risk did not rise. */
+export function getWorkspaceCleanupRiskEscalationMessage(
   candidate: WorkspaceCleanupCandidate,
   approvedCandidate: WorkspaceCleanupCandidate
-): boolean {
-  return (
+): string | null {
+  // A checkout that may be back could hold files the user was told would be kept.
+  if (approvedCandidate.git.checkoutMissing && !candidate.git.checkoutMissing) {
+    return translate(
+      'auto.store.slices.workspace.cleanup.checkoutMissingUnconfirmed',
+      'Orca could not confirm the checkout is still missing, so nothing was removed. Refresh to review it.'
+    )
+  }
+  const escalated =
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
       (blocker) =>
         candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)
     )
-  )
+  return escalated
+    ? translate(
+        'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+        'Workspace changed after confirmation. Refresh to review it before removing.'
+      )
+    : null
 }
 
 export function getWorkspaceCleanupAgentStartedFailure(

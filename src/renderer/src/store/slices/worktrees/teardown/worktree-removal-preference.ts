@@ -11,7 +11,11 @@ export function resolveWorktreeRemovalPreference(
   options: RemoveWorktreeOptions | undefined
 } {
   const forgetLocalOnly = options?.mode === 'forget-local'
-  const alwaysForceDelete = !forgetLocalOnly && settings?.alwaysForceDeleteWorktrees === true
+  // Unregistering never deletes files, so the force-delete preference has nothing to waive.
+  const alwaysForceDelete =
+    !forgetLocalOnly &&
+    options?.registrationOnly !== true &&
+    settings?.alwaysForceDeleteWorktrees === true
   return {
     forgetLocalOnly,
     force: alwaysForceDelete || force,

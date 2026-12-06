@@ -39,6 +39,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
   prCache: PRCacheView<PRInfo>
   skipGit: boolean
   forceGitCheck: boolean
+  /** The scan found the linked checkout's folder gone, so Git status could only fail. */
+  checkoutMissing?: boolean
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
   signal?: AbortSignal
@@ -73,18 +75,20 @@ export async function buildWorkspaceCleanupCandidate(args: {
   }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
-  const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
-    repoIsFolder,
-    blockers,
-    worktree,
-    skipGit,
-    forceGitCheck
-  })
+  const shouldReadGit =
+    !args.checkoutMissing &&
+    shouldReadWorkspaceCleanupGitEvidence({
+      repoIsFolder,
+      blockers,
+      worktree,
+      skipGit,
+      forceGitCheck
+    })
 
   const coordinatorBranch = releasedWorker?.coordinatorBranch
   const reuse = args.gitEvidenceReuse
   const gitEvidence = !shouldReadGit
-    ? createEmptyWorkspaceCleanupGitEvidence()
+    ? createEmptyWorkspaceCleanupGitEvidence(args.checkoutMissing ? scannedAt : null)
     : await readWorkspaceCleanupGitEvidence(
         worktree,
         repo,
@@ -117,6 +121,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext,
     git: {
+      ...(args.checkoutMissing ? { checkoutMissing: true } : {}),
       clean: gitEvidence.clean,
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,

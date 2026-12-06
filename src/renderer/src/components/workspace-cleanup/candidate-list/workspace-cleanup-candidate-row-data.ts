@@ -11,6 +11,7 @@ import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupContextDetail,
   formatWorkspaceCleanupGitStatusLabel,
+  getCheckoutMissingLabel,
   getGitStatusUnknownLabel,
   getNoUnpushedCommitsLabel,
   getUncommittedChangesLabel,
@@ -137,6 +138,10 @@ function getBlockerFactStatus(
 }
 
 export function formatGitStatus(candidate: WorkspaceCleanupCandidate, t?: Translate): string {
+  // No working tree is left to read, so "Git unknown" would read as a failed check.
+  if (candidate.git.checkoutMissing) {
+    return getCheckoutMissingLabel(t)
+  }
   return formatWorkspaceCleanupGitStatusLabel(getWorkspaceCleanupGitState(candidate), t)
 }
 

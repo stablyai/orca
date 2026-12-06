@@ -107,6 +107,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     deleteBranch: OptionalBoolean,
     hostId: OptionalExecutionHostId,
     force: OptionalBoolean,
+    // Older hosts strip it and run an unforced delete; callers also send deleteBranch: false to keep the branch.
+    registrationOnly: OptionalBoolean,
     // Desktop force also means ordinary confirmed delete; PTY-stop waivers need their own field (#11960).
     allowUnverifiedPtyStop: OptionalBoolean,
     runHooks: OptionalBoolean,

@@ -3471,6 +3471,10 @@
           "workspaceCount_other": "{{count}} workspaces"
         },
         "confirm": {
+          "removeRegistrationsTitle_one": "Remove {{count}} missing checkout?",
+          "removeRegistrationsTitle_other": "Remove {{count}} missing checkouts?",
+          "removeRegistrations_one": "Remove registration",
+          "removeRegistrations_other": "Remove registrations",
           "title_one": "Delete {{count}} workspace?",
           "title_other": "Delete {{count}} workspaces?"
         },

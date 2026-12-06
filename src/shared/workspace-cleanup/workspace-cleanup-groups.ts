@@ -15,5 +15,8 @@ export function getWorkspaceCleanupGroup(
   if (!canQueueWorkspaceCleanupCandidate(candidate)) {
     return 'cannot-delete'
   }
-  return needsWorkspaceCleanupRemovalApproval(candidate) ? 'local-files' : 'nothing-local'
+  // A missing checkout still needs approval, but it holds no files.
+  return needsWorkspaceCleanupRemovalApproval(candidate) && !candidate.git.checkoutMissing
+    ? 'local-files'
+    : 'nothing-local'
 }

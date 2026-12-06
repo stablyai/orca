@@ -22,10 +22,11 @@ import {
   getWorkspaceCleanupMissingFailure,
   getWorkspaceCleanupRepoScanFailure,
   hasValidWorkspaceCleanupUnverifiedConsent,
-  hasWorkspaceCleanupRiskEscalated
+  getWorkspaceCleanupRiskEscalationMessage
 } from './workspace-cleanup-preflight-failures'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
+import type { WorktreeRegistrationRemovalProof } from '../worktrees/teardown/worktree-registration-removal-proof'
 
 /** Distinct from every ExecutionHostId, so a hostless row cannot alias one. */
 const UNQUALIFIED_HOST_BUCKET = Symbol('unqualified-cleanup-host')
@@ -54,13 +55,9 @@ export type WorkspaceCleanupPreflightResult =
       target: WorkspaceCleanupRemovalTarget
       candidate: WorkspaceCleanupCandidate
       sameIdSurvivingHostId?: ExecutionHostId
+      registrationRemovalProof?: WorktreeRegistrationRemovalProof
     }
   | { ok: false; failure: WorkspaceCleanupFailure }
-
-type WorkspaceCleanupRemovalTargetState = Pick<
-  AppState,
-  'worktreesByRepo' | 'detectedWorktreesByRepo'
->
 
 function ambiguousHostFailure(
   worktreeId: string,
@@ -81,7 +78,7 @@ function ambiguousHostFailure(
 
 export function resolveWorkspaceCleanupRemovalTargets(
   worktreeIds: readonly string[],
-  state: WorkspaceCleanupRemovalTargetState,
+  state: Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
   options: { approvedCandidates?: readonly WorkspaceCleanupCandidate[] } = {}
 ): WorkspaceCleanupRemovalTargetResolution[] {
   const requestedCountByWorktreeId = new Map<string, number>()
@@ -165,12 +162,16 @@ export async function preflightWorkspaceCleanupCandidates(
   const candidatesByIdentity = new Map<string, WorkspaceCleanupCandidate>()
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
+  const registrationProofs = new Map<string, WorktreeRegistrationRemovalProof>()
   const worktreeIds = targets.map((target) => target.worktreeId)
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
       { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
-      getState()
+      getState(),
+      undefined,
+      (candidate, proof) =>
+        registrationProofs.set(getWorkspaceCleanupCandidateIdentity(candidate), proof)
     )
     const enriched = await enrich(scan.candidates, getState())
     scanErrors.push(...scan.errors)
@@ -182,15 +183,20 @@ export async function preflightWorkspaceCleanupCandidates(
       identitiesByWorktreeId.set(candidate.worktreeId, identities)
     }
   }
-  return targets.map((target) =>
-    evaluateWorkspaceCleanupPreflight(
+  return targets.map((target) => {
+    const result = evaluateWorkspaceCleanupPreflight(
       target,
       candidatesByIdentity,
       identitiesByWorktreeId,
       scanErrors,
       options
     )
-  )
+    if (result.ok) {
+      const identity = getWorkspaceCleanupCandidateIdentity(result.candidate)
+      result.registrationRemovalProof = registrationProofs.get(identity)
+    }
+    return result
+  })
 }
 
 function resolvePreflightCandidate(
@@ -230,6 +236,7 @@ export function evaluateWorkspaceCleanupPreflight(
     getConsentAttemptId?: (identity: string) => string | undefined
   } = {}
 ): WorkspaceCleanupPreflightResult {
+  const { approvedCandidate } = target
   const resolved = resolvePreflightCandidate(target, candidatesByIdentity, identitiesByWorktreeId)
   if (!resolved.ok) {
     return {
@@ -238,7 +245,7 @@ export function evaluateWorkspaceCleanupPreflight(
     }
   }
   const repoScanFailure = getWorkspaceCleanupRepoScanFailure(target, scanErrors)
-  const consentReference = resolved.candidate ?? target.approvedCandidate
+  const consentReference = resolved.candidate ?? approvedCandidate
   const hasUnverifiedRemovalConsent = hasValidWorkspaceCleanupUnverifiedConsent(
     consentReference ? getWorkspaceCleanupCandidateIdentity(consentReference) : '',
     options.unverifiedRemovalConsent,
@@ -249,7 +256,7 @@ export function evaluateWorkspaceCleanupPreflight(
   }
   const candidate =
     resolved.candidate ??
-    (repoScanFailure && hasUnverifiedRemovalConsent ? target.approvedCandidate : undefined)
+    (repoScanFailure && hasUnverifiedRemovalConsent ? approvedCandidate : undefined)
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
@@ -271,10 +278,15 @@ export function evaluateWorkspaceCleanupPreflight(
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
   if (
-    target.approvedCandidate &&
-    candidateIdentity !== getWorkspaceCleanupCandidateIdentity(target.approvedCandidate)
+    approvedCandidate &&
+    candidateIdentity !== getWorkspaceCleanupCandidateIdentity(approvedCandidate)
   ) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
+  }
+  const escalation =
+    approvedCandidate && getWorkspaceCleanupRiskEscalationMessage(candidate, approvedCandidate)
+  if (approvedCandidate?.git.checkoutMissing && !candidate.git.checkoutMissing && escalation) {
+    return failure(escalation)
   }
   if (candidate.blockers.includes('git-status-error') && !hasUnverifiedRemovalConsent) {
     return {
@@ -282,7 +294,7 @@ export function evaluateWorkspaceCleanupPreflight(
       failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate)
     }
   }
-  if (!target.approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
+  if (!approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
     return failure(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
@@ -290,16 +302,8 @@ export function evaluateWorkspaceCleanupPreflight(
       )
     )
   }
-  const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        )
-      )
-    }
+  if (escalation) {
+    return failure(escalation)
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

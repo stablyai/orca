@@ -4,6 +4,10 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import {
+  CheckoutIdentityRefusal,
+  REGISTRATION_ONLY_REMOVAL_REFUSAL
+} from '../../../shared/worktree/removal/removal'
 
 export type WorktreeRemovalRepoSource = {
   getRepos: () => readonly Repo[]
@@ -71,4 +75,25 @@ export function resolveWorktreeRemovalMetadata(
     return meta
   }
   return meta.hostId === hostId ? meta : undefined
+}
+
+export function registrationRemovalMetadata(
+  store: Parameters<typeof resolveWorktreeRemovalMetadata>[0],
+  target: { repoId: string; id: string },
+  hostId: ExecutionHostId,
+  registrationOnly = false
+): {
+  removedMeta: WorktreeMeta | undefined
+  assertCanRemoveRegistration: (() => void) | undefined
+} {
+  const readMetadata = () => resolveWorktreeRemovalMetadata(store, target.repoId, target.id, hostId)
+  const assertCanRemoveRegistration = registrationOnly
+    ? () => {
+        if ((readMetadata()?.taskFolderMembers?.length ?? 0) > 0) {
+          throw new CheckoutIdentityRefusal(REGISTRATION_ONLY_REMOVAL_REFUSAL)
+        }
+      }
+    : undefined
+  assertCanRemoveRegistration?.()
+  return { removedMeta: readMetadata(), assertCanRemoveRegistration }
 }

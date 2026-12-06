@@ -67,6 +67,7 @@
     "../src/main/jira/adf-nodes.ts",
     "../src/main/jira/adf-inline-markdown.ts",
     "../src/main/jira/adf-media-destination.ts",
+    "../src/main/ipc/runtime-environments/requests/runtime-environment-revision-guard.ts",
     "../src/main/ipc/dashboard/dashboard-payload-validation.ts",
     "../src/main/ipc/dashboard/dashboard-agent-launch-validation.ts",
     "../src/main/ipc/dashboard/dashboard-workspace-payload-validation.ts",

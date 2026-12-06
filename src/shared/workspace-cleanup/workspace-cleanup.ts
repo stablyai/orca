@@ -110,6 +110,8 @@ export type WorkspaceCleanupCandidate = {
     retainedDoneAgentCount?: number
   }
   git: {
+    /** The owning host found the linked checkout's folder gone; only its Git registration is left. */
+    checkoutMissing?: true
     clean: boolean | null
     upstreamAhead: number | null
     upstreamBehind: number | null
@@ -206,6 +208,10 @@ export function canQueueWorkspaceCleanupCandidate(
 export function shouldForceWorkspaceCleanupRemoval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
+  // Only the registration goes, so nothing on disk needs force.
+  if (candidate.git.checkoutMissing) {
+    return false
+  }
   return (
     candidate.git.clean !== true ||
     candidate.git.checkedAt === null ||
@@ -218,7 +224,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.git.checkoutMissing === true
   )
 }
 

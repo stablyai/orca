@@ -21,6 +21,7 @@ import {
 } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { registrationRemovalRpcOwner } from './worktree-registration-removal-proof'
 
 /** Carry hostId across every removal transport: repoId::path alone repeats across hosts and cannot identify the confirmed copy (STA-4343). */
 export async function dispatchWorktreeRemoval(args: {
@@ -93,6 +94,9 @@ async function requestWorktreeRemoval(
   if (forgetLocalOnly) {
     return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
   }
+  const owner = options?.registrationOnly
+    ? registrationRemovalRpcOwner(options.registrationRemovalProof, target, worktreeId)
+    : {}
   const beforeSend = () => {
     args.assertCurrent()
     options?.assertBeforeDispatch?.()
@@ -103,6 +107,7 @@ async function requestWorktreeRemoval(
       worktreeId,
       hostId,
       force,
+      ...(options?.registrationOnly ? { registrationOnly: true } : {}),
       ...(options?.approvedNestedWorktrees
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
@@ -121,6 +126,8 @@ async function requestWorktreeRemoval(
       worktree: toRuntimeWorktreeSelector(worktreeId),
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
+      // An older host strips registrationOnly; keeping the branch still holds there.
+      ...(options?.registrationOnly ? { registrationOnly: true, deleteBranch: false } : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       // Send waiver only when true; older hosts silently strip unknown params at this version boundary.
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
@@ -137,6 +144,7 @@ async function requestWorktreeRemoval(
         options?.approvedNestedWorktrees?.length
       ),
       beforeSend,
+      ...owner,
       // Deleting a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       wake: true
     }

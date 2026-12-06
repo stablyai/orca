@@ -182,6 +182,18 @@ export function getUncommittedChangesLabel(t: Translate = translate): string {
   )
 }
 
+/** The only action a missing checkout has: unregister it, keeping its files and branch. */
+export function getRemoveRegistrationLabel(t: Translate = translate): string {
+  return t(
+    'components.workspace.cleanup.confirm.removeRegistration',
+    'Remove registration (files and branch kept)'
+  )
+}
+
+export function getCheckoutMissingLabel(t: Translate = translate): string {
+  return t('components.workspace.cleanup.row.checkoutMissing', 'Checkout missing')
+}
+
 export function getGitStatusUnknownLabel(t: Translate = translate): string {
   return t('auto.components.workspace.cleanup.candidateRow.gitStatusUnknown', 'Git status unknown')
 }
