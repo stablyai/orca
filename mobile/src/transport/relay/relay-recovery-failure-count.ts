@@ -1,9 +1,14 @@
 import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
 
 export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
   private reporter: ((count: number) => void) | null = null
+  /** The connectivity handoffs this streak was counted across (STA-20052). */
+  readonly handoffs = new RelayConnectivityHandoff()
+  /** The last recorded failure was of a dial from before the newest handoff: it was not counted. */
+  staleDial = false
 
   constructor(private readonly stableConnectionMs: number) {}
 
@@ -35,12 +40,17 @@ export class RelayRecoveryFailureCount {
   }
 
   recordAfterConnection(connectedAt: number | null, now: number): number {
-    return this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
+    this.staleDial = this.handoffs.takeStaleDial()
+    return this.staleDial
+      ? this.count
+      : this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
   }
 
+  // A restarted streak redials now, which covers every handoff reported before it.
   reset(): void {
     this.attachTimeoutRedialSpent = false
     this.update(0)
+    this.handoffs.cover()
   }
 
   private update(count: number): void {

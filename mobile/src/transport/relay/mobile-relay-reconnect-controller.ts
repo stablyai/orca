@@ -67,6 +67,8 @@ export class RelayReconnectController {
   }
 
   getFailureCount = (): number => this.failureCount.current()
+  /** A dial is going out: whatever it ends in describes the network current now (STA-20052). */
+  beginDial = (): void => this.failureCount.handoffs.beginDial()
   setHeld = (held: boolean): void => this.retryTimer.setHeld(held, this.recoveryGate !== null)
   assertHostReachability = (reachability: RelayHostReachability): void =>
     this.evidence.assert(reachability)
@@ -108,7 +110,9 @@ export class RelayReconnectController {
     if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
-    if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
+    // A resume, or a connectivity handoff once (STA-20052), restarts the backoff so the new network
+    // gets a dial now rather than after up to 60 s; a repeated report of one network does nothing.
+    if (this.failureCount.handoffs.restarts(reason) && this.needsRecovery(logical.getState())) {
       this.reset(true)
     }
     if (
@@ -175,7 +179,8 @@ export class RelayReconnectController {
     this.retryTimer.forgetPause()
     if (needsRefresh) {
       this.failureCount.reset()
-      this.nextAttemptAt = 0
+      // A director Retry-After still stands: the reprobes that follow never dial ahead of it.
+      this.nextAttemptAt = this.retryAfterUntil
       this.recoveryGate = 'fresh-credential'
       this.reprobe.reset()
       this.retryTimer.clear()
@@ -254,12 +259,11 @@ export class RelayReconnectController {
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     this.activeRelayConnectedAt = null
     const redial = hostOffline && this.failureCount.claimAttachTimeoutRedial(error)
-    const delay = this.delays.failureDelayMs(
-      hostOffline,
-      failureCount,
-      redial,
-      this.retryAfterUntil - now
-    )
+    // A dial from before a connectivity handoff failed on the old network: the new one gets its
+    // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
+    const delay = this.failureCount.staleDial
+      ? Math.max(0, this.retryAfterUntil - now)
+      : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     const nextGate = nextRecoveryGateForFailure(
       error instanceof PairedE2EEAuthenticationError,
