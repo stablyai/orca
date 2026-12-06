@@ -4,9 +4,9 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import { providerRelayAgentReattachable } from './provider-relay-agent-capabilities'
 import { providerRelayLaunchClaimed } from './provider-relay-shared-agents'
 
-/** Chats whose detached agent the daemon idle-stopped: it stops only work that had ended, so
- *  nothing of theirs was cut and restart offers leave them alone. */
-const idleStoppedThisRun = new Set<string>()
+/** Detached agents the daemon idle-stopped, by chat and relay: it stops only work that had ended,
+ *  so nothing of that run was cut and restart offers leave it alone. */
+const idleStoppedThisRun = new Map<string, Set<string>>()
 /** In-flight unsupported-agent closes per `(instance, relayId)`, so concurrent asks send one close. */
 const pendingUnsupportedCloses = new Map<string, Promise<void>>()
 
@@ -58,11 +58,17 @@ export async function keepListedProviderRelays(
       continue
     }
     if (!info.attached && info.chatKey && info.exit?.idleStopped) {
-      idleStoppedThisRun.add(info.chatKey)
+      const stopped = idleStoppedThisRun.get(info.chatKey) ?? new Set<string>()
+      stopped.add(info.relayId)
+      idleStoppedThisRun.set(info.chatKey, stopped)
     }
   }
 }
 
-export function providerRelayChatsIdleStoppedThisRun(): ReadonlySet<string> {
-  return idleStoppedThisRun
+/**
+ * The daemon idle-stopped this chat's detached agent, by its exact relay: an earlier run's relay
+ * the daemon still lists says nothing about how the chat's last run ended.
+ */
+export function providerRelayRunIdleStoppedThisRun(chatKey: string, relayId: string): boolean {
+  return idleStoppedThisRun.get(chatKey)?.has(relayId) === true
 }

@@ -36,8 +36,8 @@ export type StructuredAgentLaunchSources = {
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
-  /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -264,10 +264,12 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
-      env,
+      env: sessionEnv && Object.keys(sessionEnv).length > 0 ? { ...sessionEnv, ...env } : env,
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
@@ -313,6 +315,7 @@ export function structuredAgentLaunchSources(
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
+    ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

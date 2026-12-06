@@ -1,4 +1,5 @@
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
+import { playableMobileFileMediaMime } from '../media/mobile-file-media'
 import { memo, useCallback, useLayoutEffect, useRef } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type ListRenderItem } from 'react-native'
 import {
@@ -6,6 +7,7 @@ import {
   CircleSlash,
   File,
   FileText,
+  Film,
   Folder,
   Image as ImageIcon,
   Link
@@ -305,6 +307,9 @@ function TreeRow(props: {
     item.kind !== 'directory' &&
     canPreviewMobileFileRow({ kind: item.kind, relativePath: item.relativePath })
   const isImage = item.kind === 'binary' && classifyMobileArtifact(item.relativePath) === 'image'
+  const isVideo =
+    item.kind === 'binary' &&
+    playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true
   const disabled = item.kind === 'binary' && !previewable
   const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
   // A search result sits flush left with its folder under the name; tree rows indent instead.
@@ -353,6 +358,8 @@ function TreeRow(props: {
           <FileText size={18} color={colors.textSecondary} />
         ) : isImage ? (
           <ImageIcon size={18} color={colors.textSecondary} />
+        ) : isVideo ? (
+          <Film size={18} color={colors.textSecondary} />
         ) : (
           <File size={18} color={colors.textSecondary} />
         )}
