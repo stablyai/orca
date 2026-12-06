@@ -91,6 +91,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
           force: args.force,
+          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
           isRetry: true,
           onRemainingMembers: (remaining) => {
             args.store.setWorktreeMeta(

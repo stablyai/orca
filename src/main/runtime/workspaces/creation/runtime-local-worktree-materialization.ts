@@ -90,7 +90,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     } catch (error) {
       await removeWorktree(repo.path, created.path, true, {
         ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
       }).catch(() => undefined)
       await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
       throw error

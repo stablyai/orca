@@ -23,6 +23,7 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
@@ -110,7 +111,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
         if (registration === 'absent') {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             force: args.force,
-            deleteBranch: args.deleteBranch
+            deleteBranch: args.deleteBranch,
+            hostId: getRepoExecutionHostId(repo)
           })
           await cleanupRemovedWorktreePushTarget(args)
           await args.finishRemoval(undefined, false, refreshed.head)
@@ -127,7 +129,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
     if (registration === 'absent') {
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         force: args.force,
-        deleteBranch: args.deleteBranch
+        deleteBranch: args.deleteBranch,
+        hostId: getRepoExecutionHostId(repo)
       })
       try {
         await cleanupRemovedWorktreePushTarget(args)

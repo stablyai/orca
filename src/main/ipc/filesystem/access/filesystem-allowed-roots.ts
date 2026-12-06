@@ -135,9 +135,13 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
         if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
           return false
         }
-        return member.repoId
-          ? localRepoIds.has(member.repoId)
-          : member.sourceHostId === LOCAL_EXECUTION_HOST_ID
+        if (member.repoId) {
+          return (
+            localRepoIds.has(member.repoId) &&
+            (!member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID)
+          )
+        }
+        return !member.sourceHostId || member.sourceHostId === LOCAL_EXECUTION_HOST_ID
       })
       .map((member) => resolve(member.sourcePath!))
   )

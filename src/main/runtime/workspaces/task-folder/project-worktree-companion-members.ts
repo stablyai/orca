@@ -302,7 +302,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     )
     return { taskFolderId, taskFolderRoot: taskRootPath, members }
   } catch (error) {
-    await rollbackTaskFolderItems(rollbacks)
+    await rollbackTaskFolderItems(rollbacks, taskRootPath)
     throw error
   }
 }

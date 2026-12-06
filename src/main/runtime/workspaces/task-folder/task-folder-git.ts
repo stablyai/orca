@@ -1,4 +1,7 @@
-import { runProcess } from '@orca/process-host'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 export type TaskFolderRollbackItem = {
@@ -9,25 +12,34 @@ export type TaskFolderRollbackItem = {
 }
 
 export async function rollbackTaskFolderItems(
-  items: readonly TaskFolderRollbackItem[]
+  items: readonly TaskFolderRollbackItem[],
+  taskRootPath?: string
 ): Promise<void> {
+  const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
   for (const item of items.toReversed()) {
     try {
       if (item.kind === 'folder') {
         await removeSymlinkOrJunction(item.checkoutPath)
-        continue
+      } else {
+        await runTaskFolderGit(item.sourcePath, [
+          'worktree',
+          'remove',
+          '--force',
+          '--',
+          item.checkoutPath
+        ])
+        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
+            () => undefined
+          )
+        }
       }
-      await runTaskFolderGit(item.sourcePath, [
-        'worktree',
-        'remove',
-        '--force',
-        '--',
-        item.checkoutPath
-      ])
-      if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-        await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-          () => undefined
-        )
+      if (normalizedRoot) {
+        let dir = path.dirname(path.resolve(item.checkoutPath))
+        while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
+          await fs.rmdir(dir).catch(() => undefined)
+          dir = path.dirname(dir)
+        }
       }
     } catch {
       // Best-effort rollback for partial failures.
@@ -36,15 +48,11 @@ export async function rollbackTaskFolderItems(
 }
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
-  const result = await runProcess({
-    program: 'git',
-    args: [...args],
-    cwd
+  const wslDistro = parseWslUncPath(cwd)?.distro
+  const result = await gitExecFileAsync([...args], {
+    cwd,
+    ...(wslDistro ? { wslDistro } : {})
   })
-  if (result.code !== 0) {
-    const detail = result.stderr.trim() || result.stdout.trim() || `exit code ${result.code}`
-    throw new Error(`git ${args[0] ?? ''} failed: ${detail}`)
-  }
   return result.stdout.trim()
 }
 
@@ -88,12 +96,17 @@ export async function taskFolderBranchExists(
   if (!branchName.trim() || branchName.trim().startsWith('-') || branchName.includes('\0')) {
     return false
   }
-  const result = await runProcess({
-    program: 'git',
-    args: ['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`],
-    cwd: repoPath
-  })
-  return result.code === 0
+  try {
+    await runTaskFolderGit(repoPath, [
+      'show-ref',
+      '--verify',
+      '--quiet',
+      `refs/heads/${branchName}`
+    ])
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Resolves the first existing commit ref for a TaskFolder member, preferring explicit override -> requested base -> member default (with remote prefix). */

@@ -14,6 +14,7 @@ import {
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
   repoId: string
+  executionHostId?: string | null
 }
 
 function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string): string {
@@ -27,7 +28,8 @@ function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string
 
 export function ComposerMemberBaseBranchesSection({
   projectId,
-  repoId
+  repoId,
+  executionHostId
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const projects = useAppStore((state) => state.projects)
@@ -38,9 +40,13 @@ export function ComposerMemberBaseBranchesSection({
     if (projectId) {
       return projects.find((entry) => entry.id === projectId) ?? null
     }
-    const setup = setups.find((entry) => entry.repoId === repoId)
+    const setup = setups.find(
+      (entry) =>
+        entry.repoId === repoId &&
+        (!executionHostId || !entry.hostId || entry.hostId === executionHostId)
+    )
     return setup ? (projects.find((entry) => entry.id === setup.projectId) ?? null) : null
-  }, [projectId, repoId, projects, setups])
+  }, [projectId, repoId, executionHostId, projects, setups])
 
   const anchorRepo = useMemo(() => repos.find((entry) => entry.id === repoId), [repos, repoId])
 

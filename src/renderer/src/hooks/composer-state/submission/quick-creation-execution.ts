@@ -177,8 +177,15 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           options?.onLegacyPreparationFailure
       }
       const activeProjectId =
-        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
-          ?.projectId ?? null
+        useAppStore
+          .getState()
+          .projectHostSetups.find(
+            (entry) =>
+              entry.repoId === repoId &&
+              (!selectedRepoExecutionHostId ||
+                !entry.hostId ||
+                entry.hostId === selectedRepoExecutionHostId)
+          )?.projectId ?? null
       const memberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
       const request = buildQuickCreationRequest({
         repoId,

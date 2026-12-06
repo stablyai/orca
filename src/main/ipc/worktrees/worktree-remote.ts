@@ -1745,7 +1745,8 @@ async function performLocalWorktreeCreate(
       // Roll back the anchor worktree so failed companion creation never orphans it on disk.
       await removeWorktree(repo.path, created.path, true, {
         ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
       }).catch(() => undefined)
       await rmdir(taskFolderRootPath).catch(() => undefined)
       throw error
