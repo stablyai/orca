@@ -4,7 +4,7 @@ import type { HostWorktreeDisplay } from '../catalog/host-worktree-display'
 
 export function hostCatalogDependencies(
   display: HostWorktreeDisplay,
-  repos: readonly SectionRepo[]
+  repos: readonly SectionRepo[] | undefined
 ) {
   const coverage = display.listing?.coverage
   const membership = new Set([...(coverage?.current ?? []), ...(coverage?.lastStored ?? [])])
@@ -15,7 +15,7 @@ export function hostCatalogDependencies(
   for (const [key, , , name] of registrations.values()) {
     names.set(key, name)
   }
-  if (coverage) {
+  if (coverage && repos) {
     for (const repo of repos) {
       if (repo.hiddenAt) {
         continue

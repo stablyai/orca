@@ -17,17 +17,26 @@ const REFRESH_HINT_SCHEDULE: CalmStatusSchedule = {
  * Whether to show the header's refresh line. Pass `isRefetching` of the queries the screen shows:
  * it is false while a screen has no data (that screen spins instead), and stream-backed queries never fetch.
  */
-export function useRefreshHint(refetching: boolean): boolean {
-  const revealRef = useRef<CalmStatusReveal>(CALM_STATUS_IDLE)
+export function useRefreshHint(
+  refetching: boolean,
+  { immediate = false, owner }: { immediate?: boolean; owner?: string } = {}
+): boolean {
+  const revealRef = useRef<{ owner: string | undefined; reveal: CalmStatusReveal }>({
+    owner,
+    reveal: CALM_STATUS_IDLE
+  })
   const [visible, setVisible] = useState(false)
   useEffect(() => {
+    if (revealRef.current.owner !== owner) {
+      revealRef.current = { owner, reveal: CALM_STATUS_IDLE }
+    }
     const step = (): void => {
       const next = stepCalmStatusReveal(
-        revealRef.current,
-        { down: refetching, immediate: false, now: Date.now() },
+        revealRef.current.reveal,
+        { down: refetching, immediate, now: Date.now() },
         REFRESH_HINT_SCHEDULE
       )
-      revealRef.current = next.next
+      revealRef.current.reveal = next.next
       setVisible(next.visible)
       if (next.recheckInMs !== null) {
         timer = setTimeout(step, Math.max(0, next.recheckInMs))
@@ -36,6 +45,6 @@ export function useRefreshHint(refetching: boolean): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined
     step()
     return () => clearTimeout(timer)
-  }, [refetching])
+  }, [refetching, immediate, owner])
   return visible
 }

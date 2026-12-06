@@ -1,7 +1,7 @@
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -29,6 +29,7 @@ import {
   HOST_LIST_BACKSTOP_POLL_MS,
   HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
+  hostRepoCatalogKey,
   hostServerWorkspacesInput,
   hostServerWorkspacesQuery,
   hostWorktreeCatalogKey,
@@ -208,7 +209,7 @@ export function useHostWorktreeCatalog(args: {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshGeneration, setRefreshGeneration] = useState(0)
   const refresh = useCallback(
-    async (intent: 'pull' | 'retry') => {
+    async (intent: 'pull' | 'retry', refetchRepos = false) => {
       if (!hostId || connState !== 'connected') {
         // Pull-to-refresh on a down host redials it now and restarts backoff; a dial in flight is left alone.
         if (connState === 'disconnected' || connState === 'reconnecting') {
@@ -230,7 +231,9 @@ export function useHostWorktreeCatalog(args: {
       }
       const clearIntent = client && hostWorktreeCatalogLoad(client, hostId).requestIntent(intent)
       try {
-        const catalogRefresh = queryClient.refetchQueries({ ...match, type: 'active' })
+        const catalogRefresh = queryClient
+          .refetchQueries({ ...match, type: 'active' })
+          .finally(() => clearIntent?.())
         if (intent === 'pull') {
           await Promise.all([
             catalogRefresh,
@@ -241,11 +244,19 @@ export function useHostWorktreeCatalog(args: {
                 query.queryKey[2] !== hostWorktreeCatalogQuery.family && isHostListQuery(query)
             })
           ])
+        } else if (refetchRepos) {
+          await Promise.all([
+            catalogRefresh,
+            queryClient.refetchQueries({
+              queryKey: hostRepoCatalogKey(hostId),
+              exact: true,
+              type: 'active'
+            })
+          ])
         } else {
           await catalogRefresh
         }
       } finally {
-        clearIntent?.()
         if (intent === 'pull') {
           setRefreshing(false)
         }
@@ -254,7 +265,7 @@ export function useHostWorktreeCatalog(args: {
     [client, connState, hostId, queryClient]
   )
   const onRefresh = useCallback(() => refresh('pull'), [refresh])
-  const onRetry = useCallback(() => refresh('retry'), [refresh])
+  const onRetry = useCallback((refetchRepos = false) => refresh('retry', refetchRepos), [refresh])
   const phase =
     catalog.isFetching && load.intent !== 'pull' && (!mountAdmitted || load.intent === 'retry')
       ? ('loading' as const)
@@ -262,7 +273,7 @@ export function useHostWorktreeCatalog(args: {
 
   return {
     fetchWorktrees,
-    hosted: !!client?.getShellHostStatus,
+    hosted: Platform.OS === 'web' || !!client?.getShellHostStatus,
     onRefresh,
     onRetry,
     phase,

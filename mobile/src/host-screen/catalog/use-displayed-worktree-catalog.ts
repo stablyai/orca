@@ -152,7 +152,7 @@ export function useDisplayedWorktreeCatalog(args: {
       error.retryable &&
       worktreeDisplay.source === 'live' &&
       worktreeDisplayComplete(worktreeDisplay) &&
-      hostCatalogDependencies(worktreeDisplay, state.desktopRepos).mismatched.size === 0
+      hostCatalogDependencies(worktreeDisplay, state.answeredDesktopRepos).mismatched.size === 0
     if (!silent) {
       setCatalogError(error)
     }

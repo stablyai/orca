@@ -29,7 +29,6 @@ export function useHostScreenIdentity(args: {
     setError,
     setHostLabelById,
     setServedProjectSections,
-    setDesktopRepos,
     setHostProjectGroups,
     setHostHealthById,
     setHostName,
@@ -77,7 +76,6 @@ export function useHostScreenIdentity(args: {
     setView(seedView)
     setHostLabelById(new Map())
     setServedProjectSections(null)
-    setDesktopRepos([])
     setHostProjectGroups([])
     setHostHealthById(new Map())
     setHostPlatform(null)

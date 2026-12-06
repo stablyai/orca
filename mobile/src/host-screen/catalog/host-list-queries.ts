@@ -211,15 +211,16 @@ const HOST_LIST_FAMILIES: readonly unknown[] = [
 export const isHostListQuery = (query: Query): boolean =>
   HOST_LIST_FAMILIES.includes(query.queryKey[2])
 
+export const hostRepoCatalogKey = (hostId: string) =>
+  hostQueryKey(hostId, hostRepoCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
+
 /** The host's repo.list rows as this JS world last read them, or null. */
 export function cachedHostRepos<Repo>(
   queryClient: QueryClient,
   hostId: string | undefined
 ): Repo[] | null {
   const cached = hostId
-    ? queryClient.getQueryData<HostRepoCatalog>(
-        hostQueryKey(hostId, hostRepoCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-      )
+    ? queryClient.getQueryData<HostRepoCatalog>(hostRepoCatalogKey(hostId))
     : undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: repo.list rows are the host's Repo records, and the form's repo type is a view of their fields, as listHostRepos reads them.
   return cached ? (cached.catalog as unknown as Repo[]) : null

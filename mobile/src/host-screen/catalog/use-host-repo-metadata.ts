@@ -1,14 +1,18 @@
 import { useEffect, useMemo } from 'react'
+import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 import { useHostQuery } from '../../query/host-query'
+import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { legacyListingOmissions } from '../../worktree/catalog/hosted-worktree-catalog-listing'
 import { buildRepoHostIdByRepoId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { buildSshHostHealthById } from '../../worktree/execution-hosts/worktree-host-health'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 import {
   catalogNeedsHostLabels,
   HOST_LIST_TARGET,
+  hostRepoCatalogKey,
   hostRepoCatalogQuery,
   hostRepoLabelsQuery,
   NO_HOST_LIST_INPUT
@@ -49,10 +53,11 @@ export function useHostRepoMetadata(args: {
   refreshGeneration?: number
 }): void {
   const { client, hostId, state, subscribed, refreshGeneration } = args
+  const queryClient = useQueryClient()
   const {
     setHostLabelById,
     setHostHealthById,
-    setDesktopRepos,
+    setDesktopRepoCatalog,
     setHostPlatform,
     setRepoHostIdByRepoId
   } = state
@@ -80,25 +85,40 @@ export function useHostRepoMetadata(args: {
     [repos.data, repos.dataUpdatedAt]
   )
   const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
-  const needsLabels = repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)
+  const repoCatalog = repos.data
+  const desktopRepos = useMemo(
+    () =>
+      repoCatalog?.catalog.map((repo) => {
+        const iconId = repoCatalog.repoIconIds[repoIconFeedKey(repo)]
+        return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
+      }),
+    [repoCatalog, iconDataUrls]
+  )
+  const listing = state.worktreeDisplay.listing
+  const needsLabels =
+    (repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)) ||
+    listing?.coverage?.unknown.some(([key]) => key.startsWith('host:ssh:')) ||
+    (listing?.mode === 'legacy' &&
+      legacyListingOmissions(listing).some((id) => id.startsWith('ssh:')))
   const labels = useHostQuery(hostRepoLabelsQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
     ...options,
     enabled: options.enabled && needsLabels
   })
-  // Applied when the catalog changes (structural sharing keeps an unchanged one), and again on a host switch,
-  // which clears the shown repos while the cache keeps them.
   useEffect(() => {
-    if (repos.data) {
-      const { catalog, repoIconIds } = repos.data
-      setDesktopRepos(
-        catalog.map((repo) => {
-          const iconId = repoIconIds[repoIconFeedKey(repo)]
-          return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
-        })
+    if (hostId && desktopRepos) {
+      const answered = !holdsRestoredHostQueryData(queryClient, hashKey(hostRepoCatalogKey(hostId)))
+      setDesktopRepoCatalog((held) =>
+        held.rows === desktopRepos && held.answered === answered
+          ? held
+          : { rows: desktopRepos, answered }
       )
-      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(catalog))
     }
-  }, [repos.data, iconDataUrls, hostId])
+  }, [desktopRepos, repos.dataUpdatedAt, hostId])
+  useEffect(() => {
+    if (repoCatalog) {
+      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(repoCatalog.catalog))
+    }
+  }, [repoCatalog, hostId])
   useEffect(() => {
     if (needsLabels && labels.data) {
       setHostHealthById(buildSshHostHealthById(labels.data.sshTargetSummaries))

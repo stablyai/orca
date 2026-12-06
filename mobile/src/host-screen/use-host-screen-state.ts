@@ -21,6 +21,11 @@ import { cachedHostWorktrees } from './catalog/host-list-queries'
 import type { HostCatalogFailure, HostWorktreeDisplay } from './catalog/host-worktree-display'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
+const UNANSWERED_DESKTOP_REPOS: { rows: readonly SectionRepo[]; answered: boolean } = {
+  rows: [],
+  answered: false
+}
+
 export function useHostScreenState(
   hostId: string | undefined,
   storedHost: HostProfile | null = null
@@ -65,7 +70,7 @@ export function useHostScreenState(
   const [servedProjectSections, setServedProjectSections] = useState<ServedProjectSections | null>(
     null
   )
-  const [desktopRepos, setDesktopRepos] = useState<readonly SectionRepo[]>([])
+  const [desktopRepoCatalog, setDesktopRepoCatalog] = useState(UNANSWERED_DESKTOP_REPOS)
   const [repoHostIdByRepoId, setRepoHostIdByRepoId] = useState<Map<string, ExecutionHostId>>(
     new Map()
   )
@@ -93,6 +98,7 @@ export function useHostScreenState(
     setWorktreeDisplay({ rows, source: 'restored' })
     setLastKnownWorktrees(rows)
     setCatalogError(null)
+    setDesktopRepoCatalog(UNANSWERED_DESKTOP_REPOS)
     setServerWorkspaces(NO_SERVER_WORKSPACES)
   }
 
@@ -115,7 +121,8 @@ export function useHostScreenState(
     pinnedIds,
     repoHostIdByRepoId,
     servedProjectSections,
-    desktopRepos,
+    desktopRepos: desktopRepoCatalog.rows,
+    answeredDesktopRepos: desktopRepoCatalog.answered ? desktopRepoCatalog.rows : undefined,
     search,
     serverNotice,
     serverWorkspaces,
@@ -136,7 +143,7 @@ export function useHostScreenState(
     setPinnedIds,
     setRepoHostIdByRepoId,
     setServedProjectSections,
-    setDesktopRepos,
+    setDesktopRepoCatalog,
     setNewWorktreeVisible,
     setSearch,
     setServerNotice,

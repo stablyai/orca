@@ -49,7 +49,8 @@ export function selectHostWorkspaceListState(
     input.fetching === undefined
       ? (pending && displayCount === 0) ||
         (connState === 'connected' && !worktreesLoaded && displayCount === 0 && !catalogError)
-      : input.fetching && displayCount === 0
+      : (input.fetching || (pending && isConnectionDialing(connectionVerdict))) &&
+        displayCount === 0
   ) {
     return 'loading'
   }
