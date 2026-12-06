@@ -174,7 +174,8 @@ describe('orchestration mutation recovery', () => {
         disposition: 'in_progress'
       }
     })
-    expect(result.message).toContain('--retry-request request_slow')
+    // PowerShell quotes every argument, while POSIX and cmd leave plain tokens unquoted.
+    expect(result.message).toMatch(/--retry-request request_slow|'--retry-request' 'request_slow'/)
   })
 
   it('keeps plain Windows cmd tokens unquoted while still quoting spaces, =, and percent signs', () => {
@@ -192,11 +193,30 @@ describe('orchestration mutation recovery', () => {
         'request_slow'
       ],
       'win32',
-      { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }
+      // ComSpec is always set on Windows; PROMPT is what identifies cmd.exe.
+      { ComSpec: 'C:\\Windows\\System32\\cmd.exe', PROMPT: '$P$G' }
     )
 
     expect(rendered).toBe(
       'orca-dev orchestration send --on devB --subject "two words" "--note=100"^%" safe" --retry-request request_slow'
+    )
+  })
+
+  it('detects the active Windows shell instead of assuming cmd from ComSpec', () => {
+    const command = ['orca', 'orchestration', 'send', '--subject', 'two words', '--note=100% safe']
+    const comspec = { ComSpec: 'C:\\Windows\\system32\\cmd.exe' }
+
+    expect(renderCommand(command, 'win32', comspec)).toBe(
+      `& 'orca' 'orchestration' 'send' '--subject' 'two words' '--note=100% safe'`
+    )
+    expect(renderCommand(command, 'win32', { ...comspec, PROMPT: '$P$G' })).toBe(
+      'orca orchestration send --subject "two words" "--note=100"^%" safe"'
+    )
+    expect(renderCommand(command, 'win32', { ...comspec, MSYSTEM: 'MINGW64' })).toBe(
+      `orca orchestration send --subject 'two words' '--note=100% safe'`
+    )
+    expect(renderCommand(command, 'win32', { ...comspec, ORCA_CLI_WSL_DISTRO: 'Ubuntu' })).toBe(
+      `orca orchestration send --subject 'two words' '--note=100% safe'`
     )
   })
 })

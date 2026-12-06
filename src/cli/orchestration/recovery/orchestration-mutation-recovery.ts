@@ -10,7 +10,7 @@ import {
   quotePowerShellLiteral,
   selfQuotePowerShellNativeArgExpression
 } from '../../../shared/shell/launch/powershell-native-argument'
-import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
+import { resolveWindowsCliShell } from '../../arguments/shell-command-quote'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 export function orchestrationMutationRecoveryError(
@@ -243,12 +243,8 @@ function resolveRecoveryShell(
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv
 ): AgentStartupShell {
-  if (platform !== 'win32') {
-    return 'posix'
-  }
-  return resolveWindowsShellStartupFamily(
-    env.ORCA_TERMINAL_WINDOWS_SHELL ?? env.ORCA_WINDOWS_SHELL ?? env.ComSpec ?? env.COMSPEC
-  )
+  // ComSpec is always set on Windows, so it cannot identify the active shell.
+  return platform === 'win32' ? resolveWindowsCliShell(env) : 'posix'
 }
 
 // PowerShell 5.1 drops empty args, strips quotes, and lets trailing backslashes escape synthesized closing quotes.
