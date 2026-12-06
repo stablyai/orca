@@ -20837,6 +20837,19 @@
         "AgentSettingsDialog": {
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"
+        },
+        "session": {
+          "agent": {
+            "session": {
+              "title": {
+                "inline": {
+                  "rename": {
+                    "1b80d13691": "Rename session"
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "activity": {

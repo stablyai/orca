@@ -39,7 +39,9 @@ import {
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
 import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
+import { useAgentRowConversationNaming } from './rows/use-agent-row-conversation-name'
+import { AgentSessionTitleInlineRename } from '@/components/agent/session/agent-session-title-inline-rename'
+import { useAgentSessionTitleRename } from '@/components/agent/session/use-agent-session-title-rename'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
 import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
 import { translate } from '@/i18n/i18n'
@@ -161,7 +163,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
-  const conversationName = useAgentRowConversationName(agent)
+  const { name: conversationName, canRename } = useAgentRowConversationNaming(agent)
+  const { renameSession } = useAgentSessionTitleRename({ tabId: agent.tab.id })
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
   const displayLabel =
@@ -240,20 +243,22 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
 
   // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
   const label = (
-    <span
+    <AgentSessionTitleInlineRename
+      title={displayLabel}
+      canRename={canRename && sendTargetStatus === undefined}
+      onRename={renameSession}
+      displayClassName={showModel && model ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
       className={cn(
         'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
-        showModel && model && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP,
         'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
         expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
         isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
         // Why: the selected-row fill washes out muted text — keep it readable.
         highlighted && !isUnvisited && 'text-foreground/90'
       )}
-      title={displayLabel}
     >
       {displayLabel}
-    </span>
+    </AgentSessionTitleInlineRename>
   )
   // Why: "+N" shows the hidden child count when collapsed; it sits left of the model chip so the chip column stays aligned.
   const childCountBadge = hasChildDisclosure && !childAgentsExpanded && (

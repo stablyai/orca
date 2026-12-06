@@ -18,6 +18,8 @@ import './worktree-card-agent-summary'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
+import { AgentSessionTitleInlineRename } from '@/components/agent/session/agent-session-title-inline-rename'
+import { useAgentSessionTitleRename } from '@/components/agent/session/use-agent-session-title-rename'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
@@ -150,7 +152,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const hideIcon = hideIdentityIcon || agent.rowSource === 'subagent'
   const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
   const dotState = dotStateOverride ?? getAgentDotState(agent)
-  const { name: conversationName, forked } = useAgentRowConversationNaming(agent)
+  const { name: conversationName, forked, canRename } = useAgentRowConversationNaming(agent)
+  const { renameSession } = useAgentSessionTitleRename({ tabId: agent.tab.id })
   const primary = getCompactAgentPrimary(agent, conversationName)
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
@@ -220,9 +223,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       </span>
     ) : null
   const line = (
-    <span
-      className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
-      title={sendTargetDisabledReason ? undefined : rowTitle}
+    <AgentSessionTitleInlineRename
+      title={primary}
+      canRename={canRename && sendTargetStatus === undefined}
+      onRename={renameSession}
+      className="min-w-0 flex-1 truncate"
+      displayClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
+      tooltipTitle={sendTargetDisabledReason ? null : rowTitle}
     >
       <span className={leadClassName}>{shownNode(leadingText)}</span>
       {trailingText && (
@@ -231,7 +238,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           - {shownNode(trailingText)}
         </span>
       )}
-    </span>
+    </AgentSessionTitleInlineRename>
   )
 
   // Per-row extras sit left of the model chip so the chip and timestamp stay aligned columns.
