@@ -164,15 +164,11 @@
 
 /* A lone group's borderless card overhangs its clip by its border on the workspace's right, bottom and
    left edges. Split groups and split terminals keep the card inside its clip so the outline shows on every
-   side. Against the open left sidebar the left side stays put (rounded content corners). */
+   side. */
 [data-flush-edges]
   :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane) {
   margin-right: -1px;
   margin-bottom: -1px;
-}
-
-[data-flush-edges]:not(.workspace-shell-content-rounded-left *)
-  :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane) {
   margin-left: -1px;
 }
 

@@ -84,8 +84,6 @@ export function TabGroupHeaderStrip({
       className="flex h-(--app-header-height) shrink-0 items-stretch"
       data-tab-group-strip-id={groupId}
       data-worktree-id={worktreeId}
-      // The attached active tab takes the surface color of the content below it (main.css).
-      data-active-content={activeTab ? toVisibleTabType(activeTab.contentType) : undefined}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
       {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag

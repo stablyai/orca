@@ -23,7 +23,6 @@ import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
-import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
@@ -196,17 +195,8 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  // With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs and
-  // sidebar look the same either way; the content column then paints nothing of its own.
-  const shellCard = true
-  const roundContentLeftCorners = !shellCard && layout.showSidebar && layout.sidebarOpen
   // With a titlebar above, the content column starts at the pane panel's top edge (main.css [data-shell-card-top]).
-  const contentStartsAtCardTop = shellCard && !layout.leftTitlebarChromeLayout.shouldMount
-  const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
-  const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
-    roundContentLeftCorners && leftSidebarBackdropColor
-      ? { '--workspace-left-corner-backdrop': leftSidebarBackdropColor }
-      : undefined
+  const contentStartsAtCardTop = !layout.leftTitlebarChromeLayout.shouldMount
 
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
@@ -220,9 +210,11 @@ export function AppWorkspaceShell(props: {
         'The app is still running. Retry the shell or use the menu to report the crash details.'
       )}
     >
+      {/* With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs
+          and sidebar look the same either way; the content column paints nothing of its own. */}
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
-        data-shell-card={shellCard ? '' : undefined}
+        data-shell-card=""
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
@@ -248,12 +240,7 @@ export function AppWorkspaceShell(props: {
               {titlebarMainStrip}
             </div>
           ) : null}
-          <div
-            className={`flex flex-row flex-1 min-h-0 overflow-hidden${
-              roundContentLeftCorners ? ' workspace-shell-row-rounded-left' : ''
-            }`}
-            style={workspaceShellRowStyle}
-          >
+          <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
@@ -266,9 +253,7 @@ export function AppWorkspaceShell(props: {
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
             />
             <div
-              className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-                roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
-              }`}
+              className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
               data-shell-card-top={contentStartsAtCardTop ? '' : undefined}
             >

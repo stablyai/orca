@@ -114,7 +114,7 @@ export function TerminalWindowSection({
           )}
           description=""
           value={settings.terminalPaddingX ?? DEFAULT_TERMINAL_PADDING_X}
-          defaultValue={4}
+          defaultValue={DEFAULT_TERMINAL_PADDING_X}
           min={0}
           max={512}
           step={1}
@@ -135,7 +135,7 @@ export function TerminalWindowSection({
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
           description=""
           value={settings.terminalPaddingY ?? DEFAULT_TERMINAL_PADDING_Y}
-          defaultValue={4}
+          defaultValue={DEFAULT_TERMINAL_PADDING_Y}
           min={0}
           max={512}
           step={1}

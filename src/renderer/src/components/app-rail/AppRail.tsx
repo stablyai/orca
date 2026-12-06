@@ -308,8 +308,9 @@ export function AppRail({
   return (
     <nav
       aria-label={navigationLabel}
-      // The rail shares the frame color; an inset hairline (clear of the corners) parts it from the list.
-      className="relative flex min-h-0 w-10 flex-1 shrink-0 flex-col after:pointer-events-none after:absolute after:top-2.5 after:right-0 after:bottom-2.5 after:w-px after:bg-worktree-sidebar-border"
+      // The rail's fill is the frame color, or the tint under a tinted sidebar (scoped to this column by `style`);
+      // an inset hairline (clear of the corners) parts it from the list.
+      className="relative flex min-h-0 w-10 flex-1 shrink-0 flex-col bg-worktree-sidebar after:pointer-events-none after:absolute after:top-2.5 after:right-0 after:bottom-2.5 after:w-px after:bg-worktree-sidebar-border"
       style={style}
     >
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
