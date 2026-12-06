@@ -94,7 +94,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     )
   }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
-    params,
+    // Federated attachments are terminal-only; settle inherited preferences as terminal ones.
+    params: { ...params, surface: 'terminal' },
     createsWorktree,
     capabilities: status.capabilities,
     serverName: server.name
@@ -211,6 +212,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            inheritedLaunchPreferences: params.inheritedLaunchPreferences,
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },
