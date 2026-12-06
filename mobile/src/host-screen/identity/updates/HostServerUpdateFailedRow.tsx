@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ListRow } from '../../../components/list/ListGroup'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton, TEXT_BUTTON_HIT_SLOP } from '../../../bots/MobileBotTextButton'
+import { TEXT_BUTTON_HEIGHT } from '../../../bots/mobile-bot-sheet-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, type } from '../../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -23,14 +24,6 @@ export function HostServerUpdateFailedRow(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [open, setOpen] = useState(false)
-  const tryAgain = (
-    <MobileBotTextButton
-      accent
-      label={t('host.updates.tryAgain', 'Try again')}
-      disabled={!props.online}
-      onPress={props.onTryAgain}
-    />
-  )
   // An open reason runs several lines: the icon and Try again stay with the title, not its middle.
   return (
     <ListRow
@@ -44,7 +37,17 @@ export function HostServerUpdateFailedRow(props: {
           <FailureDetails reason={props.reason} open={open} onToggle={() => setOpen(!open)} />
         ) : undefined
       }
-      accessory={open ? <View style={styles.accessoryTop}>{tryAgain}</View> : tryAgain}
+      accessory={
+        // One wrapper either way, so Try again never remounts, holding the button's slop in its bounds.
+        <View style={[styles.accessory, open && styles.accessoryTop]}>
+          <MobileBotTextButton
+            accent
+            label={t('host.updates.tryAgain', 'Try again')}
+            disabled={!props.online}
+            onPress={props.onTryAgain}
+          />
+        </View>
+      }
     />
   )
 }
@@ -77,9 +80,6 @@ function FailureDetails(props: { reason: string; open: boolean; onToggle: () => 
   )
 }
 
-// MobileBotTextButton's minimum height.
-const ACCESSORY_HEIGHT = 32
-
 const stylesSheet = themedStyleSheet((colors) => ({
   toggle: {
     alignSelf: 'flex-start',
@@ -87,10 +87,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: -TOGGLE_EXTEND,
     paddingVertical: TOGGLE_EXTEND
   },
-  // Try again's 32 pt centred on the title's 20 pt line, inside the row's padding.
+  // Room for Try again's slop inside the wrapper, so touches there still reach it.
+  accessory: {
+    paddingVertical: TEXT_BUTTON_HIT_SLOP.top,
+    marginVertical: -TEXT_BUTTON_HIT_SLOP.top
+  },
+  // Try again centred on the title's line. Its wrapper starts at the row's top edge, not above it,
+  // so the slop over the button stops there instead of reaching into the row above.
   accessoryTop: {
     alignSelf: 'flex-start',
-    marginTop: (type.rowTitle.lineHeight - ACCESSORY_HEIGHT) / 2
+    marginTop: -spacing.sm,
+    paddingTop: spacing.sm + (type.rowTitle.lineHeight - TEXT_BUTTON_HEIGHT) / 2
   },
   toggleText: { ...type.buttonCompact, color: colors.textSecondary },
   reason: {
