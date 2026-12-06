@@ -86,7 +86,8 @@ async function collectProjectChatFingerprints(
     return
   }
   for (const projectEntry of projectEntries) {
-    if (!projectEntry.isDirectory()) {
+    // Follow symlinked project dirs the same way token-shard discovery follows linked jsonl files.
+    if (!projectEntry.isDirectory() && !projectEntry.isSymbolicLink()) {
       continue
     }
     const chatsDir = join(projectsDir, projectEntry.name, 'chats')
@@ -97,7 +98,10 @@ async function collectProjectChatFingerprints(
       continue
     }
     for (const chatEntry of chatEntries) {
-      if (!chatEntry.isFile() || !chatEntry.name.endsWith('.jsonl')) {
+      if (
+        (!chatEntry.isFile() && !chatEntry.isSymbolicLink()) ||
+        !chatEntry.name.endsWith('.jsonl')
+      ) {
         continue
       }
       await pushFileFingerprint(join(chatsDir, chatEntry.name), fingerprintParts)
@@ -215,7 +219,7 @@ async function indexProjectChats(
     return
   }
   for (const projectEntry of projectEntries) {
-    if (!projectEntry.isDirectory()) {
+    if (!projectEntry.isDirectory() && !projectEntry.isSymbolicLink()) {
       continue
     }
     const chatsDir = join(projectsDir, projectEntry.name, 'chats')
@@ -226,7 +230,10 @@ async function indexProjectChats(
       continue
     }
     for (const chatEntry of chatEntries) {
-      if (!chatEntry.isFile() || !chatEntry.name.endsWith('.jsonl')) {
+      if (
+        (!chatEntry.isFile() && !chatEntry.isSymbolicLink()) ||
+        !chatEntry.name.endsWith('.jsonl')
+      ) {
         continue
       }
       await indexProjectChatFile(join(chatsDir, chatEntry.name), cwdBySession)

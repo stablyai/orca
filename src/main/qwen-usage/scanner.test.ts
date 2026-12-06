@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   appendFileSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -294,4 +296,88 @@ describe('scanQwenUsageFiles', () => {
     expect(result.processedFiles).toHaveLength(2)
     expect(result.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(7)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'follows a symlinked token-usage shard into the scan',
+    async () => {
+      const qwenHome = join(root, 'qwen-home')
+      const usageDir = join(qwenHome, 'usage')
+      mkdirSync(usageDir, { recursive: true })
+      const realShard = join(root, 'real-token-usage-2025-04.jsonl')
+      writeFileSync(
+        realShard,
+        `${JSON.stringify({
+          schemaVersion: 1,
+          id: 'link-1',
+          sessionId: 'sess-link',
+          timestamp: '2025-04-01T00:00:00.000Z',
+          inputTokens: 40,
+          outputTokens: 10
+        })}\n`,
+        'utf8'
+      )
+      symlinkSync(realShard, join(usageDir, 'token-usage-2025-04.jsonl'))
+
+      const result = await scanQwenUsageFiles(
+        [{ repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }],
+        [],
+        undefined,
+        [qwenHome]
+      )
+
+      expect(result.processedFiles).toHaveLength(1)
+      expect(result.sessions[0]?.totalTokens).toBe(50)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the previous projection when a changed shard becomes unreadable',
+    async () => {
+      const qwenHome = join(root, 'qwen-home')
+      const usageDir = join(qwenHome, 'usage')
+      mkdirSync(usageDir, { recursive: true })
+      const shard = join(usageDir, 'token-usage-2025-03.jsonl')
+      writeFileSync(
+        shard,
+        `${JSON.stringify({
+          schemaVersion: 1,
+          id: 'keep-1',
+          sessionId: 'sess-keep',
+          timestamp: '2025-03-01T00:00:00.000Z',
+          inputTokens: 100,
+          outputTokens: 10
+        })}\n`,
+        'utf8'
+      )
+
+      const worktrees = [
+        { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
+      ]
+      const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
+      expect(first.sessions[0]?.totalTokens).toBe(110)
+
+      appendFileSync(
+        shard,
+        `${JSON.stringify({
+          schemaVersion: 1,
+          id: 'keep-2',
+          sessionId: 'sess-keep',
+          timestamp: '2025-03-01T01:00:00.000Z',
+          inputTokens: 5,
+          outputTokens: 1
+        })}\n`
+      )
+      chmodSync(shard, 0o000)
+      try {
+        const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [
+          qwenHome
+        ])
+        // Failed reparse must not wipe the prior 110-token projection.
+        expect(second.sessions[0]?.totalTokens).toBe(110)
+        expect(second.processedFiles).toHaveLength(1)
+      } finally {
+        chmodSync(shard, 0o644)
+      }
+    }
+  )
 })

@@ -24,7 +24,8 @@ export async function listQwenTokenUsageFiles(
     try {
       const entries = await readdir(usageDir, { withFileTypes: true })
       for (const entry of entries) {
-        if (entry.isFile() && TOKEN_USAGE_FILE.test(entry.name)) {
+        // Dirent uses lstat; follow symlinked shards and let statTokenUsageFile reject non-files.
+        if ((entry.isFile() || entry.isSymbolicLink()) && TOKEN_USAGE_FILE.test(entry.name)) {
           const path = join(usageDir, entry.name)
           const key = normalizeRuntimePathForComparison(path)
           if (!pathsByKey.has(key)) {

@@ -1,22 +1,11 @@
 import { stat } from 'node:fs/promises'
-import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
-import {
-  createUsageWorktreeResolver,
-  type UsageWorktreeResolver
-} from '../usage/worktree-attribution/usage-worktree-resolver'
+import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { buildQwenSessionCwdIndex } from './qwen-session-cwd-index'
 import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-usage-path'
 import { listQwenTokenUsageFiles, type QwenTokenUsageFileRef } from './qwen-token-usage-discovery'
-import { parseQwenTokenUsageLine } from './qwen-token-usage-parser'
-import {
-  buildQwenUsageParseCheckpoint,
-  openQwenUsageJsonlReader,
-  resolveQwenUsageParseCheckpoint,
-  validateQwenUsageJsonlReader
-} from './qwen-usage-parse-resume'
-import { eventKeyWithOccurrence, mergeFileProjections, qwenUsageAggregation } from './scanner-reuse'
+import { parseQwenUsageFile } from './qwen-usage-file-parse'
+import { qwenUsageAggregation } from './scanner-reuse'
 import type {
   QwenUsageDailyAggregate,
   QwenUsagePersistedFile,
@@ -26,18 +15,11 @@ import type {
 
 // Re-export aggregation so existing importers keep a stable path.
 export { qwenUsageAggregation } from './scanner-reuse'
+export { parseQwenUsageFile } from './qwen-usage-file-parse'
 
 const YIELD_EVERY_FILES = 10
 
 type QwenTokenUsageFileInfo = QwenTokenUsageFileRef & QwenUsageProcessedFile
-
-type QwenUsageFileParseInput = {
-  info: QwenUsageProcessedFile
-  cwdBySession: ReadonlyMap<string, string | null>
-  resolveWorktree: UsageWorktreeResolver
-  claimEventKey: (eventKey: string) => boolean
-  previous?: QwenUsagePersistedFile
-}
 
 async function yieldToEventLoop(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
@@ -54,104 +36,6 @@ async function statTokenUsageFile(
   }
 }
 
-export async function parseQwenUsageFile(
-  input: QwenUsageFileParseInput
-): Promise<QwenUsagePersistedFile> {
-  for (;;) {
-    const reader = await openQwenUsageJsonlReader(input.info.path)
-    try {
-      const resume = await resolveQwenUsageParseCheckpoint(input.info.path, input.previous, reader)
-      const startOffset = resume?.parsedBytes ?? 0
-      const accumulator = qwenUsageAggregation.createAccumulator()
-      const ownedEventKeys = new Set(startOffset > 0 ? (input.previous?.ownedEventKeys ?? []) : [])
-      const occurrencesByContentKey = new Map<string, number>()
-      const unresolvedSessionIds = new Set(
-        startOffset > 0 ? (input.previous?.unresolvedSessionIds ?? []) : []
-      )
-      let hasDeferredClaims = input.previous?.hasDeferredClaims ?? false
-      let parsedBytes = startOffset
-      let partialTailProducedEvent = false
-
-      for await (const { line, endOffset, terminated } of readJsonlLinesFromOffset(
-        input.info.path,
-        startOffset,
-        reader
-      )) {
-        const parsed = parseQwenTokenUsageLine(line, input.cwdBySession)
-        if (terminated) {
-          parsedBytes = endOffset
-        } else if (parsed) {
-          partialTailProducedEvent = true
-        }
-        if (!parsed) {
-          continue
-        }
-        const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
-        occurrencesByContentKey.set(parsed.eventKey, occurrence + 1)
-        const eventKey = eventKeyWithOccurrence(
-          parsed.eventKey,
-          occurrence,
-          parsed.hasStableEventId
-        )
-        if (!input.claimEventKey(eventKey)) {
-          hasDeferredClaims = true
-          continue
-        }
-        ownedEventKeys.add(eventKey)
-        if (parsed.cwd === null) {
-          unresolvedSessionIds.add(parsed.sessionId)
-        } else {
-          unresolvedSessionIds.delete(parsed.sessionId)
-        }
-        const attributed = attributeUsageEvent(parsed, input.resolveWorktree)
-        if (attributed) {
-          const event = parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed
-          accumulator.add(event)
-        }
-      }
-
-      if (!(await validateQwenUsageJsonlReader(reader, resume))) {
-        await reader.handle.close()
-        continue
-      }
-
-      const resumeStateSuppressed = partialTailProducedEvent
-      const parseCheckpoint = resumeStateSuppressed
-        ? null
-        : await buildQwenUsageParseCheckpoint(
-            input.info.path,
-            parsedBytes,
-            resume?.headDigest ?? null,
-            reader
-          )
-
-      await reader.handle.close()
-
-      const appended = accumulator.finalize()
-      const merged =
-        startOffset > 0 && input.previous
-          ? mergeFileProjections(input.previous, appended)
-          : appended
-
-      return {
-        path: input.info.path,
-        mtimeMs: input.info.mtimeMs,
-        size: input.info.size,
-        ...merged,
-        ownedEventKeys: [...ownedEventKeys],
-        hasDeferredClaims,
-        sessionCwd: null,
-        inheritedCwd: null,
-        parseCheckpoint,
-        unresolvedSessionIds: [...unresolvedSessionIds]
-      }
-    } catch (error) {
-      await reader.handle.close().catch(() => {})
-      throw error
-    }
-  }
-}
-
 function indexNowResolvesSessions(
   previous: QwenUsagePersistedFile,
   cwdBySession: ReadonlyMap<string, string | null>
@@ -160,6 +44,25 @@ function indexNowResolvesSessions(
     const cwd = cwdBySession.get(sessionId)
     return cwd !== undefined && cwd !== null
   })
+}
+
+/** Keep the last good projection and restore its claims after a failed reparse. */
+function retainPreviousProjection(
+  filePath: string,
+  previous: QwenUsagePersistedFile,
+  cwdIndexFingerprint: string,
+  processedByPath: Map<string, QwenUsagePersistedFile>,
+  eventOwnerByKey: Map<string, string>
+): void {
+  processedByPath.set(filePath, {
+    ...previous,
+    cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
+  })
+  for (const eventKey of previous.ownedEventKeys) {
+    if (!eventOwnerByKey.has(eventKey)) {
+      eventOwnerByKey.set(eventKey, filePath)
+    }
+  }
 }
 
 export async function scanQwenUsageFiles(
@@ -291,14 +194,33 @@ export async function scanQwenUsageFiles(
         ...processed,
         cwdIndexFingerprint
       })
-    } catch {
+    } catch (error) {
       // Drop claims from the failed attempt so another shard can still own those events.
       for (const [eventKey, owner] of eventOwnerByKey) {
         if (owner === file.path) {
           eventOwnerByKey.delete(eventKey)
         }
       }
-      // Retry vanished or unreadable shards on the next scan.
+      if (previous) {
+        console.warn(
+          '[qwen-usage] Keeping previous projection for unreadable shard:',
+          file.path,
+          error
+        )
+        retainPreviousProjection(
+          file.path,
+          previous,
+          cwdIndexFingerprint,
+          processedByPath,
+          eventOwnerByKey
+        )
+      } else {
+        console.warn(
+          '[qwen-usage] Skipping unreadable shard with no prior projection:',
+          file.path,
+          error
+        )
+      }
     }
     onFilesScanned?.(1)
     parsedCount++
