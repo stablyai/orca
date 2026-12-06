@@ -36,6 +36,7 @@ export type SessionOutputPlaneOptions = {
   rows: number
   scrollback?: number | undefined
   wslDistro?: string | undefined
+  uncHost?: string | null | undefined
   historySeedChunks?: readonly string[] | undefined
   historySeedAfterContent?: true | undefined
   windowsPty?: XtermConptyOptions | undefined
@@ -65,6 +66,7 @@ export class SessionOutputPlane {
     const recreateOptions = {
       scrollback: opts.scrollback,
       wslDistro: opts.wslDistro,
+      uncHost: opts.uncHost,
       ...(opts.windowsPty ? { windowsPty: opts.windowsPty } : {})
     }
     this.canSuspendExternal = opts.canSuspend

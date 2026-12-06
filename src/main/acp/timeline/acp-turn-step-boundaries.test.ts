@@ -3,6 +3,7 @@ import { isAgentSessionReplyBoundaryFrame } from '../../../shared/agent-session/
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import { ACP_ANONYMOUS_TEXT_STREAM } from './acp-turn-messages'
 
 const SESSION = 'agy-session-1'
 
@@ -96,7 +97,7 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
         (event) =>
           event.type === 'text.close' &&
           'stream' in event.item &&
-          event.item.stream === 'agent_message_chunk'
+          event.item.stream === ACP_ANONYMOUS_TEXT_STREAM
       )
     ).toBe(true)
   })

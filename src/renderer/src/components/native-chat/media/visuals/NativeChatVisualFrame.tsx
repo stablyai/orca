@@ -141,7 +141,9 @@ export function NativeChatVisualFrame({
         onReaderGestureRef.current?.(
           message.input === 'wheel'
             ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
-            : { kind: 'touch-drag' }
+            : message.input === 'press'
+              ? { kind: 'content-press' }
+              : { kind: 'touch-drag' }
         )
         return
       }

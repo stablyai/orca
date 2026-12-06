@@ -1,10 +1,13 @@
+import { lstat, open } from 'node:fs/promises'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   buildCheckpointEnv,
   checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 
 export const MAX_LFS_POINTER_BYTES = 1024
 export const MAX_LFS_POINTER_SCAN_BYTES = 4096
@@ -245,4 +248,32 @@ export async function findGitLfsPointerBlobOids(
     parseCatFileBatchPointers(stdout, chunk, pointerOids)
   }
   return pointerOids
+}
+
+/** True when the worktree path is absent or already holds pointer text, so writing a pointer blob there loses no payload. */
+export async function worktreeHoldsNoLfsPayload(
+  topLevel: string,
+  relPath: string,
+  wslDistro: string | undefined
+): Promise<boolean> {
+  const resolved = resolveContainedHostTarget(topLevel, relPath, wslDistro)
+  if (!resolved) {
+    return false
+  }
+  try {
+    const info = await lstat(resolved.hostPath)
+    if (!info.isFile() || info.size === 0 || info.size > MAX_LFS_POINTER_SCAN_BYTES) {
+      return false
+    }
+    const handle = await open(resolved.hostPath, 'r')
+    try {
+      const buffer = Buffer.alloc(MAX_LFS_POINTER_SCAN_BYTES + 1)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return isGitLfsPointer(buffer.subarray(0, bytesRead))
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    return isAbsentFsError(error)
+  }
 }

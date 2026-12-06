@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getRuntimePathBasename,
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot,
@@ -136,5 +137,16 @@ describe('resolveRuntimePath', () => {
     )
     // Control: forward-slash-rooted targets keep their existing host-absolute meaning.
     expect(resolveRuntimePath('C:\\repo', '/home/alice/file.txt')).toBe('/home/alice/file.txt')
+  })
+})
+
+describe('getRuntimePathBasename', () => {
+  it('extracts the final segment across POSIX, Windows, trailing-separator, and root-only paths', () => {
+    expect(getRuntimePathBasename('a1/task-2824')).toBe('task-2824')
+    expect(getRuntimePathBasename('a1/task-2824///')).toBe('task-2824')
+    expect(getRuntimePathBasename('C:\\dir\\sub\\file.ts\\\\')).toBe('file.ts')
+    expect(getRuntimePathBasename('task-only')).toBe('task-only')
+    expect(getRuntimePathBasename('///\\\\')).toBe('')
+    expect(getRuntimePathBasename('')).toBe('')
   })
 })
