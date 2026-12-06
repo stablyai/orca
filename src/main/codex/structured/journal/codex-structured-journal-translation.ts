@@ -249,11 +249,17 @@ function createCodexTranslation(
         }
       }
       if (isCodexProviderRetryFrame(event)) {
+        const liveRetryShown =
+          event.threadId === primaryThreadId &&
+          Boolean(readCodexTurnId(event.params) ?? activeTurns.current(event.threadId))
         // Persist each retry as evidence and publish activity for the idle sweep.
         return publishActivity(
           event,
           genericFrames.appendFrameRow(event.threadId, event.params, {
-            body: codexProviderRetryRowBody(event.params),
+            body: codexProviderRetryRowBody(
+              event.params,
+              liveRetryShown ? { liveRetryShown: true } : undefined
+            ),
             classification: 'error-surface'
           })
         )

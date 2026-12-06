@@ -147,8 +147,9 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
-    // agy reads user gateway config from ~/.gemini/config/config.json on its own personal home only.
-    if (basename(sourceHome) === '.gemini' && options?.includeUserGatewayConfig !== false) {
+    // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
+    const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
+    if (includeGateway) {
       await copyBoundedRegularFile(
         join(sourceHome, 'config', 'config.json'),
         join(home, 'config', 'config.json')
