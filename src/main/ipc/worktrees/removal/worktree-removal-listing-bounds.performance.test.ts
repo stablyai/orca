@@ -14,7 +14,7 @@ import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
+import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type * as WorktreeSparseState from '../../../git/worktrees/sparse-checkout/worktree-sparse-state'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -61,15 +61,17 @@ const { counts, hookState } = vi.hoisted(() => {
   }
 })
 
-vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOriginal) => {
-  const actual = await importOriginal<typeof WorktreeListReader>()
+vi.mock('../../../git/command-runner/git-exec-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof GitExecFile>()
   return {
     ...actual,
-    readTranslatedWorktreeGraph: (
-      ...args: Parameters<typeof actual.readTranslatedWorktreeGraph>
-    ) => {
-      counts.worktreeList += 1
-      return actual.readTranslatedWorktreeGraph(...args)
+    gitExecFileAsync: (...args: Parameters<typeof actual.gitExecFileAsync>) => {
+      const gitArgs = args[0]
+      const worktreeIndex = gitArgs.indexOf('worktree')
+      if (worktreeIndex !== -1 && gitArgs[worktreeIndex + 1] === 'list') {
+        counts.worktreeList += 1
+      }
+      return actual.gitExecFileAsync(...args)
     }
   }
 })
