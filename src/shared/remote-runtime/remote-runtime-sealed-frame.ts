@@ -5,6 +5,12 @@ import type {
 } from './e2ee/paired-e2ee-client-handshake'
 import { inflateCompressedFrame, type InflatedFrame } from './e2ee/paired-e2ee-compressed-frame'
 import { NODE_COMPRESSED_FRAME_CODEC } from './e2ee/node/paired-e2ee-node-compressed-frame'
+import { binaryReadyFrameEvidence } from './e2ee/paired-e2ee-ready-evidence'
+import type {
+  RemoteRuntimeClientError,
+  RemoteRuntimePairingStage
+} from './remote-runtime-client-error'
+import { remoteRuntimeReadyError } from './requests/remote-runtime-request-frames'
 
 /** A frame as the host sealed it: text, or binary that may carry compressed text. */
 export type RemoteRuntimeSealedFrame = string | Uint8Array<ArrayBufferLike>
@@ -28,6 +34,23 @@ export function acceptSealedReady(
   frame: RemoteRuntimeSealedFrame
 ): PairedE2EEReadyVerdict {
   return typeof frame === 'string' ? handshake.acceptReadyText(frame) : 'invalid'
+}
+
+/** A refused ready as an error carrying what the frame said about its sender (#58440). */
+export function sealedReadyError(
+  handshake: PairedE2EEClientHandshake,
+  frame: RemoteRuntimeSealedFrame,
+  pairingStage?: RemoteRuntimePairingStage
+): RemoteRuntimeClientError | null {
+  const verdict = acceptSealedReady(handshake, frame)
+  if (verdict === 'accepted') {
+    return null
+  }
+  const peerHandshake =
+    typeof frame === 'string'
+      ? handshake.describeReadyFrame?.(frame)
+      : binaryReadyFrameEvidence(handshake.framing, frame)
+  return remoteRuntimeReadyError(verdict, { peerHandshake, pairingStage })
 }
 
 /** Why a frame could not be read; text-only sockets also refuse a binary payload. */
