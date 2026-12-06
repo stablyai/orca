@@ -8275,14 +8275,7 @@
           "bff3bdd00c": "Arbeitsbereich umbenennen",
           "8df295a78d": "Arbeitsbereich konnte nicht umbenannt werden."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Welche Worktrees werden standardmäßig ausgeblendet?",
-          "8db4e19a26": "Diese Einstellung blendet über Orca erstellte Worktrees niemals aus.",
-          "ec1e6a10fb": "Andere Worktrees werden zunächst ausgeblendet, damit die Seitenleiste nicht unerwartet unübersichtlich wird.",
-          "1c68c9cf77": "Eine Quelle für alle aktuellen und zukünftigen Worktrees aktivieren oder einzelne Worktrees unten anzeigen."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Einen Worktree anzeigen, ohne seine Quelle zu aktivieren.",
           "showWorktree": "{{value0}} unter {{value1}} anzeigen"
         },
         "WorktreeVisibilityDialog": {
@@ -8290,22 +8283,19 @@
           "a3f19c07d2": "Wird geprüft…",
           "b8d24e61f5": "Worktrees dieses Repos konnten nicht aufgelistet werden.",
           "c5e70a93b1": "Erneut versuchen",
-          "7d21c5e848": "Ausgeblendete Worktrees ({{value0}})",
           "2f80cd4b97": "Wird angezeigt…",
           "e64b81d3a9": "Anzeigen",
           "d40d436fc2": "Sichtbarkeit der Worktrees konnte nicht aktualisiert werden. Erneut versuchen.",
           "unsupportedHost": "Dieser Host unterstützt keine quellenspezifische Worktree-Sichtbarkeit. Orca auf dem Host aktualisieren, um diese Einstellung zu ändern.",
           "search": "Ausgeblendete Worktrees suchen",
           "noMatches": "Keine passenden Worktrees",
-          "allShown": "Alle gefundenen Worktrees werden angezeigt",
           "noneFound": "Keine außerhalb von Orca erstellten Worktrees gefunden",
-          "tryDifferentSearch": "Einen anderen Namen oder Pfad versuchen.",
-          "disableSource": "Eine Quelle deaktivieren, um ihre Worktrees einzeln zu verwalten.",
-          "appearWhenDetected": "Neue Worktrees erscheinen hier, sobald Orca sie erkennt.",
           "openGlobalSettings": "Globale Einstellungen",
-          "globalSettingsSources": "Für diese Quellen gibt es eine globale Einstellung, die hier überschrieben werden kann:",
           "searchHiddenPlaceholder_one": "{{count}} Worktree durchsuchen…",
-          "searchHiddenPlaceholder_other": "{{count}} Worktrees durchsuchen…"
+          "searchHiddenPlaceholder_other": "{{count}} Worktrees durchsuchen…",
+          "hiddenCount": "{{count}} ausgeblendet",
+          "showAllFrom": "Alle aus {{value0}} anzeigen",
+          "sourceOptions": "Optionen für {{value0}}"
         },
         "add": {
           "repo": {
@@ -8785,12 +8775,9 @@
           "worktreeRoot": "Worktree-Stammverzeichnis",
           "add": "Hinzufügen",
           "rootHelp": "Orca erkennt Worktrees unterhalb dieses Ordners.",
-          "visibility": "Sichtbarkeit für {{value0}}",
           "show": "Anzeigen",
           "hide": "Ausblenden",
           "overridingGlobal": "Globale Einstellung wird überschrieben: {{value0}}",
-          "projectOnly": "Nur in diesem Projekt hinzugefügt.",
-          "useGlobalFor": "Globale Einstellung für {{value0}} verwenden",
           "useGlobal": "Globale Einstellung verwenden"
         },
         "RepoScanUnavailableIndicator": {

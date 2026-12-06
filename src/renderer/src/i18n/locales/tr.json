@@ -8279,14 +8279,7 @@
           "bff3bdd00c": "Çalışma alanını yeniden adlandır",
           "8df295a78d": "Çalışma alanı yeniden adlandırılamadı."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Varsayılan olarak hangi worktree'ler gizlenir?",
-          "8db4e19a26": "Bu ayar, Orca üzerinden oluşturulan worktree'leri asla gizlemez.",
-          "ec1e6a10fb": "Diğer worktree'ler, beklenmedik kenar çubuğu karmaşasını önlemek için gizli başlar.",
-          "1c68c9cf77": "Tüm mevcut ve gelecekteki worktree'ler için bir kaynağı etkinleştirin veya aşağıda tek tek worktree'leri gösterin."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Kaynağını etkinleştirmeden birini gösterin.",
           "showWorktree": "{{value1}} konumundaki {{value0}} öğesini göster"
         },
         "WorktreeVisibilityDialog": {
@@ -8294,22 +8287,19 @@
           "a3f19c07d2": "Kontrol ediliyor…",
           "b8d24e61f5": "Bu reponun worktree'leri listelenemedi.",
           "c5e70a93b1": "Tekrar dene",
-          "7d21c5e848": "Gizli worktree'ler ({{value0}})",
           "2f80cd4b97": "Gösteriliyor…",
           "e64b81d3a9": "Göster",
           "d40d436fc2": "Worktree görünürlüğü güncellenemedi. Tekrar deneyin.",
           "unsupportedHost": "Bu host, kaynağa özel worktree görünürlüğünü desteklemiyor. Bu ayarı değiştirmek için host'taki Orca'yı güncelleyin.",
           "search": "Gizli worktree'lerde ara",
           "noMatches": "Eşleşen worktree yok",
-          "allShown": "Bulunan tüm worktree'ler gösteriliyor",
           "noneFound": "Orca dışı worktree bulunamadı",
-          "tryDifferentSearch": "Farklı bir ad veya yol deneyin.",
-          "disableSource": "Worktree'lerini tek tek yönetmek için bir kaynağı devre dışı bırakın.",
-          "appearWhenDetected": "Orca yeni worktree'ler algıladığında burada görünecekler.",
           "openGlobalSettings": "Genel ayarlar",
-          "globalSettingsSources": "Bu kaynakların, burada geçersiz kılabileceğiniz genel bir ayarı vardır:",
           "searchHiddenPlaceholder_other": "{{count}} worktree içinde ara…",
-          "searchHiddenPlaceholder_one": "{{count}} worktree içinde ara…"
+          "searchHiddenPlaceholder_one": "{{count}} worktree içinde ara…",
+          "hiddenCount": "{{count}} gizli",
+          "showAllFrom": "{{value0}} kaynağındakilerin tümünü göster",
+          "sourceOptions": "{{value0}} seçenekleri"
         },
         "add": {
           "repo": {
@@ -8789,12 +8779,9 @@
           "worktreeRoot": "Worktree kökü",
           "add": "Ekle",
           "rootHelp": "Orca, bu klasörün altındaki worktree'leri tanıyacak.",
-          "visibility": "{{value0}} için görünürlük",
           "show": "Göster",
           "hide": "Gizle",
           "overridingGlobal": "Genel ayar geçersiz kılınıyor: {{value0}}",
-          "projectOnly": "Yalnızca bu projeye eklendi.",
-          "useGlobalFor": "{{value0}} için genel ayarı kullan",
           "useGlobal": "Genel ayarı kullan"
         },
         "RepoScanUnavailableIndicator": {

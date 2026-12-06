@@ -8057,14 +8057,7 @@
           "bff3bdd00c": "Renommer l'espace de travail",
           "8df295a78d": "Échec du renommage de l'espace de travail."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Quels worktrees sont masqués par défaut ?",
-          "8db4e19a26": "Ce paramètre ne masque jamais les worktrees créés via Orca.",
-          "ec1e6a10fb": "Les autres worktrees démarrent masqués pour éviter un encombrement inattendu de la barre latérale.",
-          "1c68c9cf77": "Activez une source pour tous les worktrees actuels et futurs, ou affichez des worktrees individuels ci-dessous."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Affichez-en un sans activer sa source.",
           "showWorktree": "Afficher {{value0}} à {{value1}}"
         },
         "WorktreeVisibilityDialog": {
@@ -8072,23 +8065,20 @@
           "a3f19c07d2": "Vérification…",
           "b8d24e61f5": "Impossible de lister les worktrees de ce dépôt.",
           "c5e70a93b1": "Réessayer",
-          "7d21c5e848": "Worktrees masqués ({{value0}})",
           "2f80cd4b97": "Affichage…",
           "e64b81d3a9": "Afficher",
           "d40d436fc2": "Impossible de mettre à jour la visibilité du worktree. Réessayez.",
           "unsupportedHost": "Cet hôte ne prend pas en charge la visibilité des worktrees par source. Mettez à jour Orca sur l'hôte pour modifier ce paramètre.",
           "search": "Rechercher des worktrees masqués",
           "noMatches": "Aucun worktree correspondant",
-          "allShown": "Tous les worktrees détectés sont affichés",
           "noneFound": "Aucun worktree non Orca trouvé",
-          "tryDifferentSearch": "Essayez un autre nom ou chemin.",
-          "disableSource": "Désactivez une source pour gérer ses worktrees individuellement.",
-          "appearWhenDetected": "Les nouveaux worktrees apparaîtront ici quand Orca les détectera.",
           "openGlobalSettings": "Paramètres globaux",
-          "globalSettingsSources": "Ces sources ont un paramètre global que vous pouvez remplacer ici :",
           "searchHiddenPlaceholder_one": "Rechercher parmi {{count}} worktree…",
           "searchHiddenPlaceholder_other": "Rechercher parmi {{count}} worktrees…",
-          "searchHiddenPlaceholder_many": "Rechercher parmi {{count}} worktrees…"
+          "searchHiddenPlaceholder_many": "Rechercher parmi {{count}} worktrees…",
+          "hiddenCount": "{{count}} masqués",
+          "showAllFrom": "Tout afficher depuis {{value0}}",
+          "sourceOptions": "Options pour {{value0}}"
         },
         "add": {
           "repo": {
@@ -8563,12 +8553,9 @@
           "worktreeRoot": "Racine des worktrees",
           "add": "Ajouter",
           "rootHelp": "Orca reconnaîtra les worktrees sous ce dossier.",
-          "visibility": "Visibilité pour {{value0}}",
           "show": "Afficher",
           "hide": "Masquer",
           "overridingGlobal": "Remplace le paramètre global : {{value0}}",
-          "projectOnly": "Ajouté dans ce projet uniquement.",
-          "useGlobalFor": "Utiliser la valeur globale pour {{value0}}",
           "useGlobal": "Utiliser la valeur globale"
         },
         "RepoScanUnavailableIndicator": {

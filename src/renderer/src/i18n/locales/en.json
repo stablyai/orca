@@ -8908,14 +8908,7 @@
           "bff3bdd00c": "Rename workspace",
           "8df295a78d": "Failed to rename workspace."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Which worktrees are hidden by default?",
-          "8db4e19a26": "This setting never hides worktrees created through Orca.",
-          "ec1e6a10fb": "Other worktrees start hidden to avoid unexpected sidebar clutter.",
-          "1c68c9cf77": "Enable a source for all current and future worktrees, or show individual worktrees below."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Show one without enabling its source.",
           "showWorktree": "Show {{value0}} at {{value1}}"
         },
         "WorktreeVisibilityDialog": {
@@ -8923,22 +8916,19 @@
           "a3f19c07d2": "Checking…",
           "b8d24e61f5": "Could not list this repo's worktrees.",
           "c5e70a93b1": "Try again",
-          "7d21c5e848": "Hidden worktrees ({{value0}})",
           "2f80cd4b97": "Showing…",
           "e64b81d3a9": "Show",
           "d40d436fc2": "Could not update worktree visibility. Try again.",
           "unsupportedHost": "This host doesn't support source-specific worktree visibility. Update Orca on the host to change this setting.",
           "search": "Search hidden worktrees",
           "noMatches": "No matching worktrees",
-          "allShown": "All discovered worktrees are shown",
           "noneFound": "No non-Orca worktrees found",
-          "tryDifferentSearch": "Try a different name or path.",
-          "disableSource": "Disable a source to manage its worktrees individually.",
-          "appearWhenDetected": "New worktrees will appear here when Orca detects them.",
           "openGlobalSettings": "Global settings",
-          "globalSettingsSources": "These sources have a global setting you can override here:",
           "searchHiddenPlaceholder_one": "Search {{count}} worktree…",
-          "searchHiddenPlaceholder_other": "Search {{count}} worktrees…"
+          "searchHiddenPlaceholder_other": "Search {{count}} worktrees…",
+          "hiddenCount": "{{count}} hidden",
+          "showAllFrom": "Show all from {{value0}}",
+          "sourceOptions": "{{value0}} options"
         },
         "add": {
           "repo": {
@@ -9424,12 +9414,9 @@
           "worktreeRoot": "Worktree root",
           "add": "Add",
           "rootHelp": "Orca will recognize worktrees beneath this folder.",
-          "visibility": "Visibility for {{value0}}",
           "show": "Show",
           "hide": "Hide",
           "overridingGlobal": "Overriding global setting: {{value0}}",
-          "projectOnly": "Added in this project only.",
-          "useGlobalFor": "Use global for {{value0}}",
           "useGlobal": "Use global"
         },
         "RepoScanUnavailableIndicator": {

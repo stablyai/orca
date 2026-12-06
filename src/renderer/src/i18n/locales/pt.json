@@ -13617,23 +13617,20 @@
           "a3f19c07d2": "Verificando…",
           "b8d24e61f5": "Não foi possível listar as worktrees deste repo.",
           "c5e70a93b1": "Tentar novamente",
-          "7d21c5e848": "Worktrees ocultas ({{value0}})",
           "2f80cd4b97": "Exibindo…",
           "e64b81d3a9": "Mostrar",
           "d40d436fc2": "Não foi possível atualizar a visibilidade da worktree. Tente novamente.",
           "unsupportedHost": "Este host não suporta visibilidade de worktree por origem. Atualize o Orca no host para alterar esta configuração.",
           "search": "Buscar worktrees ocultas",
           "noMatches": "Nenhuma worktree correspondente",
-          "allShown": "Todas as worktrees descobertas estão sendo exibidas",
           "noneFound": "Nenhuma worktree não-Orca encontrada",
-          "tryDifferentSearch": "Tente outro nome ou caminho.",
-          "disableSource": "Desative uma origem para gerenciar suas worktrees individualmente.",
-          "appearWhenDetected": "Novas worktrees vão aparecer aqui quando o Orca as detectar.",
           "openGlobalSettings": "Configurações globais",
-          "globalSettingsSources": "Estas origens têm uma configuração global que você pode substituir aqui:",
           "searchHiddenPlaceholder_one": "Pesquisar em {{count}} worktree…",
           "searchHiddenPlaceholder_other": "Pesquisar em {{count}} worktrees…",
-          "searchHiddenPlaceholder_many": "Pesquisar em {{count}} worktrees…"
+          "searchHiddenPlaceholder_many": "Pesquisar em {{count}} worktrees…",
+          "hiddenCount": "{{count}} oculta(s)",
+          "showAllFrom": "Mostrar todas de {{value0}}",
+          "sourceOptions": "Opções de {{value0}}"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancelar",
@@ -13691,12 +13688,9 @@
           "worktreeRoot": "Raiz da worktree",
           "add": "Adicionar",
           "rootHelp": "O Orca vai reconhecer worktrees abaixo desta pasta.",
-          "visibility": "Visibilidade para {{value0}}",
           "show": "Mostrar",
           "hide": "Ocultar",
           "overridingGlobal": "Substituindo a configuração global: {{value0}}",
-          "projectOnly": "Adicionado somente neste projeto.",
-          "useGlobalFor": "Usar global para {{value0}}",
           "useGlobal": "Usar global"
         },
         "AddRepoNestedImportStep": {
@@ -14467,12 +14461,6 @@
           "selectedCount_other": "{{count}} selecionados",
           "selectedCount_many": "{{count}} selecionados"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Quais worktrees ficam ocultas por padrão?",
-          "8db4e19a26": "Esta configuração nunca oculta worktrees criadas através do Orca.",
-          "ec1e6a10fb": "Outras worktrees começam ocultas para evitar desordem inesperada na barra lateral.",
-          "1c68c9cf77": "Ative uma origem para todas as worktrees atuais e futuras, ou mostre worktrees individuais abaixo."
-        },
         "repo": {
           "header": {
             "create": {
@@ -14567,7 +14555,6 @@
           "8fae2d0862": "Fixado"
         },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Mostre uma sem ativar sua origem.",
           "showWorktree": "Mostrar {{value0}} em {{value1}}"
         },
         "remote": {

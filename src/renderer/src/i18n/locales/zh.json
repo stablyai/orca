@@ -7371,14 +7371,7 @@
           "bff3bdd00c": "重命名工作区",
           "8df295a78d": "无法重命名工作区"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "哪些工作树默认隐藏？",
-          "8db4e19a26": "此设置不会隐藏通过 Orca 创建的工作树",
-          "ec1e6a10fb": "其他工作树默认隐藏，以免侧边栏意外变得杂乱",
-          "1c68c9cf77": "启用来源可显示其当前及未来的所有工作树，也可以在下方单独显示工作树"
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "无需启用来源即可单独显示一个工作树",
           "showWorktree": "显示位于 {{value1}} 的 {{value0}}"
         },
         "WorktreeVisibilityDialog": {
@@ -7386,21 +7379,18 @@
           "a3f19c07d2": "检查中…",
           "b8d24e61f5": "无法列出此仓库的工作树",
           "c5e70a93b1": "重试",
-          "7d21c5e848": "已隐藏的工作树（{{value0}}）",
           "2f80cd4b97": "显示中…",
           "e64b81d3a9": "显示",
           "d40d436fc2": "无法更新工作树可见性，请重试",
           "unsupportedHost": "此主机不支持按来源设置工作树可见性，请更新主机上的 Orca 以更改此设置",
           "search": "搜索隐藏的工作树",
           "noMatches": "没有匹配的工作树",
-          "allShown": "已显示所有检测到的工作树",
           "noneFound": "未找到非 Orca 工作树",
-          "tryDifferentSearch": "请尝试其他名称或路径",
-          "disableSource": "禁用来源后可单独管理其工作树",
-          "appearWhenDetected": "Orca 检测到新工作树后，它们会显示在这里",
           "openGlobalSettings": "全局设置",
-          "globalSettingsSources": "这些来源有全局设置，你可以在此处覆盖：",
-          "searchHiddenPlaceholder_other": "搜索 {{count}} 个工作树…"
+          "searchHiddenPlaceholder_other": "搜索 {{count}} 个工作树…",
+          "hiddenCount": "已隐藏 {{count}} 个",
+          "showAllFrom": "显示来自 {{value0}} 的全部",
+          "sourceOptions": "{{value0}} 选项"
         },
         "WorktreeVisibilitySourceList": {
           "claude": "Claude Code",
@@ -7420,12 +7410,9 @@
           "worktreeRoot": "工作树根目录",
           "add": "添加",
           "rootHelp": "Orca 会识别此文件夹下的工作树",
-          "visibility": "{{value0}} 的可见性",
           "show": "显示",
           "hide": "隐藏",
           "overridingGlobal": "覆盖全局设置：{{value0}}",
-          "projectOnly": "仅在此项目中添加",
-          "useGlobalFor": "对 {{value0}} 使用全局设置",
           "useGlobal": "使用全局设置"
         },
         "add": {
