@@ -185,15 +185,17 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     )
   } catch (error) {
     if (materializedTaskFolder) {
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
+      }).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
         force: true,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
+        forceBranchDelete: !checkoutExistingBranch,
         deleteBranch: !checkoutExistingBranch
       }).catch(() => undefined)
     }

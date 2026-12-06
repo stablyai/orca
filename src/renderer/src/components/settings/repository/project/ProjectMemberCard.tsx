@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { ProjectMember } from '../../../../../../shared/project/project-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 
@@ -84,6 +84,16 @@ export function ProjectMemberCard({
   const t = useTranslate()
   const [remoteDraft, setRemoteDraft] = useState(member.defaultRemote ?? '')
   const [baseBranchDraft, setBaseBranchDraft] = useState(member.defaultBaseBranch ?? '')
+  const [syncedRemote, setSyncedRemote] = useState(member.defaultRemote)
+  const [syncedBaseBranch, setSyncedBaseBranch] = useState(member.defaultBaseBranch)
+  if (syncedRemote !== member.defaultRemote) {
+    setSyncedRemote(member.defaultRemote)
+    setRemoteDraft(member.defaultRemote ?? '')
+  }
+  if (syncedBaseBranch !== member.defaultBaseBranch) {
+    setSyncedBaseBranch(member.defaultBaseBranch)
+    setBaseBranchDraft(member.defaultBaseBranch ?? '')
+  }
   const remote = recognizeGitRemote(remoteCanonicalKey)
   const commitDefaults = (): void => {
     if (!onUpdateDefaults) {
@@ -180,35 +190,37 @@ export function ProjectMemberCard({
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
               <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                 <span>{t('settings.project.members.defaultRemoteLabel', 'Remote')}</span>
-                <Input
+                <input
+                  type="text"
                   value={remoteDraft}
                   onChange={(event) => setRemoteDraft(event.target.value)}
                   onBlur={commitDefaults}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
+                    if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                       event.currentTarget.blur()
                     }
                   }}
                   disabled={saving}
                   placeholder="origin"
-                  className="h-6 w-24 px-2 font-mono text-2xs"
+                  className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                   aria-label={t('settings.project.members.defaultRemoteAria', 'Default git remote')}
                 />
               </label>
               <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                 <span>{t('settings.project.members.defaultBaseBranchLabel', 'Base branch')}</span>
-                <Input
+                <input
+                  type="text"
                   value={baseBranchDraft}
                   onChange={(event) => setBaseBranchDraft(event.target.value)}
                   onBlur={commitDefaults}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
+                    if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                       event.currentTarget.blur()
                     }
                   }}
                   disabled={saving}
                   placeholder={t('settings.project.members.defaultBasePlaceholder', 'Default')}
-                  className="h-6 w-32 px-2 font-mono text-2xs"
+                  className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                   aria-label={t(
                     'settings.project.members.defaultBaseBranchAria',
                     'Default base branch'

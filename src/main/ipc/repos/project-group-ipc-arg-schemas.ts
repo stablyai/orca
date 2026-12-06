@@ -85,7 +85,8 @@ const ProjectMemberIpcArgs = lazyZodSchema(() =>
         remoteUrl: z.string().min(1)
       })
       .optional(),
-    defaultBaseBranch: z.string().min(1).optional(),
+    defaultRemote: z.string().trim().min(1).max(256).optional(),
+    defaultBaseBranch: z.string().trim().min(1).max(256).optional(),
     relativePath: z.string().min(1).optional(),
     description: z.string().optional()
   })

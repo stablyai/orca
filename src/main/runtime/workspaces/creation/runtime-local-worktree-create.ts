@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { qualifyRefWithRemote } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -123,9 +124,22 @@ async function performRuntimeLocalWorktreeCreate<T>(
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(args.store, repo)
+  const anchorOverrideBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        request.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
+  const anchorDefaultBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        anchorMemberPlan.anchor.defaultBaseBranch,
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
   const baseBranchPromise = resolveWorktreeCreateBase({
-    requestedBaseBranch: request.baseBranch,
-    repoWorktreeBaseRef: repo.worktreeBaseRef,
+    requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
+    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
     explicitBaseHint: 'pass an explicit --base-branch',
     isBaseUsable: async (candidate) => {

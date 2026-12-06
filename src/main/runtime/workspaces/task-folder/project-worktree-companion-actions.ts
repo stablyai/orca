@@ -4,7 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { Store } from '../../../persistence/loading-store/store'
-import { runTaskFolderGit } from './task-folder-git'
+import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
 
@@ -168,21 +168,26 @@ export async function pushCompanionMember(args: {
   }))
 
   let effectiveRemote: string
-  let destinationBranch = branch
+  let destinationBranch = assertSafeGitArg(branch, 'branch')
   if (configuredTarget) {
-    effectiveRemote = configuredTarget.remote
-    destinationBranch = extractDestinationBranch(configuredTarget.refspec, branch)
+    effectiveRemote = assertSafeGitArg(configuredTarget.remote, 'remote')
+    const safeRefspec = assertSafeGitArg(configuredTarget.refspec, 'refspec')
+    destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
     await runTaskFolderGit(member.checkoutPath, [
       'push',
-      configuredTarget.remote,
-      configuredTarget.refspec
+      '--end-of-options',
+      effectiveRemote,
+      safeRefspec
     ])
   } else {
-    effectiveRemote = await resolveFirstPublishRemote(member.checkoutPath, branch)
-    const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, branch)
+    effectiveRemote = assertSafeGitArg(
+      await resolveFirstPublishRemote(member.checkoutPath, destinationBranch),
+      'remote'
+    )
+    const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, destinationBranch)
     const pushArgs = alreadyHasUpstream
-      ? ['push', effectiveRemote, `HEAD:${branch}`]
-      : ['push', '-u', effectiveRemote, branch]
+      ? ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
+      : ['push', '-u', '--end-of-options', effectiveRemote, destinationBranch]
     await runTaskFolderGit(member.checkoutPath, pushArgs)
   }
 
@@ -191,15 +196,19 @@ export async function pushCompanionMember(args: {
       'remote',
       'get-url',
       '--push',
+      '--',
       effectiveRemote
     ]).catch(() => '')
   ).trim()
   const remoteUrl =
     pushUrl ||
     (
-      await runTaskFolderGit(member.checkoutPath, ['remote', 'get-url', effectiveRemote]).catch(
-        () => ''
-      )
+      await runTaskFolderGit(member.checkoutPath, [
+        'remote',
+        'get-url',
+        '--',
+        effectiveRemote
+      ]).catch(() => '')
     ).trim()
   return {
     branch: destinationBranch,

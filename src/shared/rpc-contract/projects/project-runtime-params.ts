@@ -80,6 +80,7 @@ const ProjectMemberRpc = lazyZodSchema(() =>
         remoteUrl: requiredString('Missing remote URL')
       })
       .optional(),
+    defaultRemote: OptionalString,
     defaultBaseBranch: OptionalString,
     relativePath: OptionalString,
     description: OptionalString
@@ -99,7 +100,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
   z.object({
     instructionsPath: OptionalString,
     envVars: z.record(z.string(), z.string()).optional(),
-    secretDeclarations: z.array(ProjectSecretDeclarationRpc).optional(),
+    secretDeclarations: z.array(ProjectSecretDeclarationRpc).max(100).optional(),
     secretConnectors: z
       .object({
         awsSecretsManager: z
@@ -120,6 +121,29 @@ const ProjectConfigRpc = lazyZodSchema(() =>
           .optional()
       })
       .optional(),
+    agentDefaults: z
+      .object({
+        agent: OptionalString,
+        model: OptionalString,
+        effort: OptionalString,
+        permissionMode: OptionalString
+      })
+      .optional(),
+    mcpServers: z
+      .record(
+        z.string(),
+        z.union([
+          z.boolean(),
+          z.object({
+            enabled: z.boolean().optional(),
+            url: OptionalString,
+            command: OptionalString,
+            args: z.array(z.string()).optional(),
+            envVarNames: z.array(z.string()).optional()
+          })
+        ])
+      )
+      .optional(),
     disabledSkills: z.record(z.string(), z.boolean()).optional()
   })
 )
@@ -131,7 +155,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       displayName: OptionalString,
       badgeColor: OptionalString,
       shortCode: OptionalString,
-      members: z.array(ProjectMemberRpc).optional(),
+      members: z.array(ProjectMemberRpc).max(128).optional(),
       config: ProjectConfigRpc.optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })

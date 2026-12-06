@@ -8,6 +8,7 @@ import type {
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import {
+  assertSafeGitArg,
   resolveTaskFolderMemberBaseRef,
   runTaskFolderGit,
   taskFolderBranchExists
@@ -51,10 +52,11 @@ async function rollbackMaterialized(
           'worktree',
           'remove',
           '--force',
+          '--',
           item.checkoutPath
         ])
-        if (item.createdBranch) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
+        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
             () => undefined
           )
         }
@@ -90,8 +92,23 @@ export async function materializePlainFolderTaskFolder(args: {
   const extraRoots: string[] = []
   const linkedRootEntries: string[] = []
   const rollbacks: MaterializedRollbackItem[] = []
+  const safeBranchName = assertSafeGitArg(branchName, 'branch')
   const usedRelativePaths = new Set<string>()
   const occupiedTopLevel = new Set<string>(['.git', '.orca-task-folder.json'])
+  const relTaskFromAnchor = path.relative(
+    path.resolve(plan.anchor.sourcePath),
+    path.resolve(taskRootPath)
+  )
+  if (
+    relTaskFromAnchor &&
+    !relTaskFromAnchor.startsWith('..') &&
+    !path.isAbsolute(relTaskFromAnchor)
+  ) {
+    const firstSeg = relTaskFromAnchor.split(path.sep)[0]
+    if (firstSeg) {
+      occupiedTopLevel.add(firstSeg.toLowerCase())
+    }
+  }
 
   await fs.mkdir(taskRootPath, { recursive: true })
 
@@ -136,7 +153,7 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
+      const existingBranch = await taskFolderBranchExists(companion.sourcePath, safeBranchName)
       const resolvedBase = existingBranch
         ? undefined
         : await resolveTaskFolderMemberBaseRef({
@@ -147,16 +164,24 @@ export async function materializePlainFolderTaskFolder(args: {
             memberDefaultRemote: companion.defaultRemote
           })
       const addArgs = existingBranch
-        ? ['worktree', 'add', checkoutPath, branchName]
+        ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
         : resolvedBase
-          ? ['worktree', 'add', '-b', branchName, checkoutPath, resolvedBase]
-          : ['worktree', 'add', '-b', branchName, checkoutPath]
+          ? [
+              'worktree',
+              'add',
+              '-b',
+              safeBranchName,
+              '--end-of-options',
+              checkoutPath,
+              resolvedBase
+            ]
+          : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
       await runTaskFolderGit(companion.sourcePath, addArgs)
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        ...(!existingBranch ? { createdBranch: branchName } : {})
+        ...(!existingBranch ? { createdBranch: safeBranchName } : {})
       })
 
       const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)

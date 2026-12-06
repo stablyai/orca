@@ -327,6 +327,7 @@ export function RepositoryPane({
             project={project}
             yamlHooks={yamlHooks}
             hooksSupported={hooksSupported}
+            isLocalWindowsProject={isLocalWindowsProject}
             onOpenSubpage={setActiveSubpage}
             removeSection={removeSection}
           />

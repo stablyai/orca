@@ -14,6 +14,7 @@ import {
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { qualifyRefWithRemote } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
@@ -1108,9 +1109,22 @@ async function performLocalWorktreeCreate(
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const anchorOverrideBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        args.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
+  const anchorDefaultBase = anchorMemberPlan
+    ? qualifyRefWithRemote(
+        anchorMemberPlan.anchor.defaultBaseBranch,
+        anchorMemberPlan.anchor.defaultRemote
+      )
+    : undefined
   const baseBranchPromise = resolveWorktreeCreateBase({
-    requestedBaseBranch: args.baseBranch,
-    repoWorktreeBaseRef: repo.worktreeBaseRef,
+    requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
+    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
     isBaseUsable: async (baseBranchCandidate) => {
       if (runtime) {
@@ -1819,15 +1833,17 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch,
+        forceBranchDelete: !checkoutExistingBranch
+      }).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
         force: true,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
+        forceBranchDelete: !checkoutExistingBranch,
         deleteBranch: !checkoutExistingBranch
       }).catch(() => undefined)
     }

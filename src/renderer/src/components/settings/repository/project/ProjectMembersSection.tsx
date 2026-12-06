@@ -111,16 +111,24 @@ export function ProjectMembersSection({
     return null
   }
 
-  const persistMembers = (nextMembers: ProjectMember[]): Promise<void> => {
+  const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
     setSaving(true)
     setErrorText(null)
     return Promise.resolve(updateProject(project.id, { members: nextMembers })).then(
-      () => {
+      (result) => {
         setSaving(false)
+        if (result === false) {
+          setErrorText(
+            t('settings.project.members.saveFailed', 'Could not save project members. Try again.')
+          )
+          return false
+        }
+        return true
       },
       (error) => {
         setErrorText(error instanceof Error ? error.message : String(error))
         setSaving(false)
+        return false
       }
     )
   }
@@ -147,8 +155,8 @@ export function ProjectMembersSection({
             : { sourcePath: probed.path, sourceHostId: repoHostId }),
           ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
         }
-        await persistMembers([...members, nextMember])
-        if (probed.kind === 'git') {
+        const saved = await persistMembers([...members, nextMember])
+        if (saved && probed.kind === 'git') {
           toast.info(
             t(
               'settings.project.members.upgradedToGit',
@@ -335,7 +343,7 @@ export function ProjectMembersSection({
 
             return (
               <ProjectMemberCard
-                key={`${member.id}:${member.defaultRemote ?? ''}:${member.defaultBaseBranch ?? ''}`}
+                key={member.id}
                 member={member}
                 displayPath={displayPath}
                 remoteCanonicalKey={remoteCanonicalKey}

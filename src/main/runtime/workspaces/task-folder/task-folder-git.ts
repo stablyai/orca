@@ -1,4 +1,39 @@
 import { runProcess } from '@orca/process-host'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
+
+export type TaskFolderRollbackItem = {
+  kind: 'git' | 'folder'
+  sourcePath: string
+  checkoutPath: string
+  createdBranch?: string
+}
+
+export async function rollbackTaskFolderItems(
+  items: readonly TaskFolderRollbackItem[]
+): Promise<void> {
+  for (const item of items.toReversed()) {
+    try {
+      if (item.kind === 'folder') {
+        await removeSymlinkOrJunction(item.checkoutPath)
+        continue
+      }
+      await runTaskFolderGit(item.sourcePath, [
+        'worktree',
+        'remove',
+        '--force',
+        '--',
+        item.checkoutPath
+      ])
+      if (item.createdBranch && !item.createdBranch.startsWith('-')) {
+        await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
+          () => undefined
+        )
+      }
+    } catch {
+      // Best-effort rollback for partial failures.
+    }
+  }
+}
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({
@@ -18,10 +53,41 @@ export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolea
   return status.length > 0
 }
 
+export function qualifyRefWithRemote(
+  ref: string | undefined,
+  remote: string | undefined
+): string | undefined {
+  const trimmed = ref?.trim()
+  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
+    return undefined
+  }
+  const cleanRemote = remote?.trim()
+  if (
+    cleanRemote &&
+    !cleanRemote.startsWith('-') &&
+    !cleanRemote.includes('\0') &&
+    !trimmed.includes('/')
+  ) {
+    return `${cleanRemote}/${trimmed}`
+  }
+  return trimmed
+}
+
+export function assertSafeGitArg(value: string, label: string): string {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
+    throw new Error(`Invalid git ${label}: ${value}`)
+  }
+  return trimmed
+}
+
 export async function taskFolderBranchExists(
   repoPath: string,
   branchName: string
 ): Promise<boolean> {
+  if (!branchName.trim() || branchName.trim().startsWith('-') || branchName.includes('\0')) {
+    return false
+  }
   const result = await runProcess({
     program: 'git',
     args: ['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`],
@@ -38,13 +104,15 @@ export async function resolveTaskFolderMemberBaseRef(args: {
   memberDefaultBase?: string
   memberDefaultRemote?: string
 }): Promise<string | undefined> {
-  const remote = args.memberDefaultRemote?.trim()
+  const rawRemote = args.memberDefaultRemote?.trim()
+  const remote =
+    rawRemote && !rawRemote.startsWith('-') && !rawRemote.includes('\0') ? rawRemote : 'origin'
   const expand = (ref: string | undefined): string[] => {
     const trimmed = ref?.trim()
-    if (!trimmed) {
+    if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
       return []
     }
-    return remote && !trimmed.includes('/') ? [`${remote}/${trimmed}`, trimmed] : [trimmed]
+    return !trimmed.includes('/') ? [`${remote}/${trimmed}`, trimmed] : [trimmed]
   }
   const candidates = [
     ...expand(args.memberOverrideBase),
@@ -53,7 +121,13 @@ export async function resolveTaskFolderMemberBaseRef(args: {
   ]
   for (const ref of candidates) {
     try {
-      await runTaskFolderGit(args.repoPath, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+      await runTaskFolderGit(args.repoPath, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        '--end-of-options',
+        `${ref}^{commit}`
+      ])
       return ref
     } catch {
       // Try next candidate or fall back to HEAD.

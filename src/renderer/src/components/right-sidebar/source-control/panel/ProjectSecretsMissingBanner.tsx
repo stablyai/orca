@@ -131,7 +131,10 @@ export function ProjectSecretsMissingBanner({
         type="button"
         variant="outline"
         size="xs"
-        onClick={() => openSettingsTarget({ pane: 'repo', repoId, sectionId: 'project-secrets' })}
+        onClick={() => {
+          openSettingsTarget({ pane: 'repo', repoId, sectionId: 'project-secrets' })
+          useAppStore.getState().openSettingsPage()
+        }}
       >
         <KeyRound className="size-3" />
         {t('sourceControl.projectSecrets.configure', 'Configure')}

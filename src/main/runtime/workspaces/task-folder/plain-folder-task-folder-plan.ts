@@ -61,13 +61,15 @@ export async function resolvePlainFolderTaskRootPath(args: {
   const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
   const baseSegment = sanitizeWorkspaceSegment(args.requestedName ?? '', `workspace-${shortId}`)
-  const branchName = sanitizeBranchName(args.requestedName ?? '', `workspace-${shortId}`)
+  const baseBranchName = sanitizeBranchName(args.requestedName ?? '', `workspace-${shortId}`)
 
   await fs.mkdir(workspaceRoot, { recursive: true })
   let candidate = path.join(workspaceRoot, baseSegment)
+  let branchName = baseBranchName
   let suffix = 2
   while (await pathExists(candidate)) {
     candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
+    branchName = `${baseBranchName}-${suffix}`
     suffix += 1
   }
   return { taskRootPath: candidate, branchName }
@@ -150,19 +152,26 @@ export function taskFolderMetaFields(
     taskFolderId: string
     taskFolderRoot: string
     members: TaskFolderMemberCheckout[]
-  } | null
+  } | null,
+  preferredDisplayName?: string
 ): Partial<{
   taskFolderId: string
   taskFolderRoot: string
   taskFolderMembers: TaskFolderMemberCheckout[]
+  displayName: string
 }> {
-  return materialized
-    ? {
-        taskFolderId: materialized.taskFolderId,
-        taskFolderRoot: materialized.taskFolderRoot,
-        taskFolderMembers: materialized.members
-      }
-    : {}
+  const displayName =
+    preferredDisplayName || (materialized ? path.basename(materialized.taskFolderRoot) : '')
+  return {
+    ...(preferredDisplayName !== undefined ? { displayName } : {}),
+    ...(materialized
+      ? {
+          taskFolderId: materialized.taskFolderId,
+          taskFolderRoot: materialized.taskFolderRoot,
+          taskFolderMembers: materialized.members
+        }
+      : {})
+  }
 }
 
 /** Runs `persist` and rolls back a materialized plain-folder TaskFolder if persistence throws. */
@@ -179,6 +188,7 @@ export async function persistWithTaskFolderRollback<T>(
         members: materialized.members,
         anchorCheckoutPath: '',
         force: true,
+        forceBranchDelete: true,
         deleteBranch: true
       }).catch(() => undefined)
     }

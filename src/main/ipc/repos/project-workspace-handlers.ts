@@ -75,9 +75,19 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           }
         })
       }
+      const { resolveAuthorizedPath } = await import('../filesystem/access/filesystem-auth')
+      const authorizedRoot = await resolveAuthorizedPath(args.workspaceRoot, store)
+      const authorizedMembers = args.explicitMembers
+        ? await Promise.all(
+            args.explicitMembers.map(async (member) => ({
+              ...member,
+              checkoutPath: await resolveAuthorizedPath(member.checkoutPath, store)
+            }))
+          )
+        : undefined
       return collectMultiRepoWorkspaceStatus({
-        workspaceRoot: args.workspaceRoot,
-        explicitMembers: args.explicitMembers,
+        workspaceRoot: authorizedRoot,
+        explicitMembers: authorizedMembers,
         discoverNested: args.discoverNested,
         discoveryOptions: {
           ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),

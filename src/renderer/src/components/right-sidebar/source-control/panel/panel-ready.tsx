@@ -202,6 +202,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           (props.activeWorktree.taskFolderMembers?.length ?? 0) > 1 &&
           (!props.activeWorktree.hostId || props.activeWorktree.hostId === 'local') ? (
             <TaskFolderUnifiedSourceControl
+              key={props.activeWorktree.id}
               worktreeId={props.activeWorktree.id}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}

@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
-import { Input } from '@/components/ui/input'
 import {
-  getComposerMemberBaseBranches,
-  setComposerMemberBaseBranch
+  clearComposerMemberBaseBranches,
+  getComposerMemberBaseBranchesSnapshot,
+  setComposerMemberBaseBranch,
+  subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
@@ -15,13 +16,13 @@ type ComposerMemberBaseBranchesSectionProps = {
   repoId: string
 }
 
-function defaultPlaceholderForMember(member: ProjectMember): string {
+function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string): string {
   if (member.defaultBaseBranch) {
     return member.defaultRemote && !member.defaultBaseBranch.includes('/')
       ? `${member.defaultRemote}/${member.defaultBaseBranch}`
       : member.defaultBaseBranch
   }
-  return member.defaultRemote ? `${member.defaultRemote}/HEAD` : 'Default'
+  return member.defaultRemote ? `${member.defaultRemote}/HEAD` : defaultLabel
 }
 
 export function ComposerMemberBaseBranchesSection({
@@ -56,9 +57,13 @@ export function ComposerMemberBaseBranchesSection({
 
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
-  const [drafts, setDrafts] = useState<Record<string, string>>(
-    () => getComposerMemberBaseBranches(activeProjectId) ?? {}
+  const drafts = useSyncExternalStore(
+    subscribeComposerMemberBaseBranches,
+    () => getComposerMemberBaseBranchesSnapshot(activeProjectId),
+    () => getComposerMemberBaseBranchesSnapshot(null)
   )
+  const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
+  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
@@ -106,15 +111,14 @@ export function ComposerMemberBaseBranchesSection({
               <span className="min-w-0 truncate text-xs font-medium text-foreground">
                 {member.displayName}
               </span>
-              <Input
+              <input
+                type="text"
                 value={drafts[member.id] ?? ''}
                 onChange={(event) => {
-                  const value = event.target.value
-                  setDrafts((prev) => ({ ...prev, [member.id]: value }))
-                  setComposerMemberBaseBranch(activeProjectId, member.id, value)
+                  setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
                 }}
-                placeholder={defaultPlaceholderForMember(member)}
-                className="h-6 w-40 shrink-0 px-2 font-mono text-2xs"
+                placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
+                className="h-6 w-40 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={t(
                   'newWorkspace.memberBaseBranches.memberInputAria',
                   'Base branch for {{name}}',

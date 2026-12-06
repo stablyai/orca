@@ -28,6 +28,30 @@ export type ProjectSettingsSubpage =
   | 'mcp'
   | 'source-control'
 
+export function resolveProjectSubPage(
+  sectionId: string | null | undefined
+): ProjectSettingsSubpage | null {
+  if (!sectionId) {
+    return null
+  }
+  if (sectionId === 'project-secrets') {
+    return 'secrets'
+  }
+  if (sectionId.endsWith('-local-commands') || sectionId.includes('hook')) {
+    return 'hooks'
+  }
+  if (sectionId.includes('source-control')) {
+    return 'source-control'
+  }
+  if (sectionId.endsWith('-icon')) {
+    return 'general'
+  }
+  if (sectionId.includes('mcp')) {
+    return 'mcp'
+  }
+  return null
+}
+
 export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Translate): string {
   switch (subpage) {
     case 'general':
@@ -56,6 +80,7 @@ type ProjectSettingsHubProps = {
   project: Project | null
   yamlHooks: OrcaHooks | null
   hooksSupported: boolean
+  isLocalWindowsProject: boolean
   onOpenSubpage: (page: ProjectSettingsSubpage) => void
   removeSection: React.ReactNode
 }
@@ -65,6 +90,7 @@ export function ProjectSettingsHub({
   project,
   yamlHooks,
   hooksSupported,
+  isLocalWindowsProject,
   onOpenSubpage,
   removeSection
 }: ProjectSettingsHubProps): React.JSX.Element {
@@ -183,7 +209,7 @@ export function ProjectSettingsHub({
           )}
           onClick={() => onOpenSubpage('worktrees')}
         />
-        {!isFolder ? (
+        {!isFolder && isLocalWindowsProject ? (
           <SettingsNavigationRow
             icon={<Laptop className="size-4" />}
             title={t('settings.project.hub.hosts', 'Hosts & runtime')}

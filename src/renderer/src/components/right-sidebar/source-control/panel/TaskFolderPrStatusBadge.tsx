@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Clock, ExternalLink, GitPullRequest, RefreshCw, XCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -44,13 +45,13 @@ function aggregateCheckStatus(reviews: readonly HostedReviewInfo[]): CheckStatus
 
 function CheckStatusIcon({ status }: { status: CheckStatus }): React.JSX.Element | null {
   if (status === 'success') {
-    return <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+    return <CheckCircle2 className="size-3 shrink-0 text-status-success" />
   }
   if (status === 'failure') {
     return <XCircle className="size-3 shrink-0 text-destructive" />
   }
   if (status === 'pending') {
-    return <Clock className="size-3 shrink-0 text-amber-500" />
+    return <Clock className="size-3 shrink-0 text-status-warning-text" />
   }
   return null
 }
@@ -63,6 +64,7 @@ export function TaskFolderPrStatusBadge({
   const t = useTranslate()
   const [reviewsByRoot, setReviewsByRoot] = useState<Record<string, HostedReviewInfo | null>>({})
   const [refreshing, setRefreshing] = useState(false)
+  const requestSeqRef = useRef(0)
 
   const memberByCheckoutPath = useMemo(() => {
     const map = new Map<string, TaskFolderMemberCheckout>()
@@ -85,6 +87,9 @@ export function TaskFolderPrStatusBadge({
     [repositories, memberByCheckoutPath]
   )
 
+  const targetsRef = useRef(targets)
+  targetsRef.current = targets
+
   const targetKey = useMemo(
     () => targets.map((entry) => `${entry.sourcePath}::${entry.branch}`).join('|'),
     [targets]
@@ -92,38 +97,60 @@ export function TaskFolderPrStatusBadge({
 
   const loadReviews = useCallback(
     async (force: boolean): Promise<void> => {
-      if (targets.length === 0) {
+      const currentTargets = targetsRef.current
+      const seq = ++requestSeqRef.current
+      if (currentTargets.length === 0) {
+        setReviewsByRoot({})
         return
       }
       setRefreshing(true)
       const fetchHostedReview = useAppStore.getState().fetchHostedReviewForBranch
+      let failedCount = 0
       const results = await Promise.all(
-        targets.map(async (entry) => {
+        currentTargets.map(async (entry) => {
           try {
             const review = await fetchHostedReview(entry.sourcePath, entry.branch, {
               admissionTier: 'status',
               ...(force ? { force: true, userRefresh: true } : {})
             })
-            return [entry.rootPath, review] as const
+            return { rootPath: entry.rootPath, ok: true as const, review }
           } catch {
-            return [entry.rootPath, null] as const
+            failedCount += 1
+            return { rootPath: entry.rootPath, ok: false as const, review: null }
           }
         })
       )
-      setReviewsByRoot(Object.fromEntries(results))
+      if (requestSeqRef.current !== seq) {
+        return
+      }
+      setReviewsByRoot((prev) => {
+        const next: Record<string, HostedReviewInfo | null> = {}
+        for (const item of results) {
+          next[item.rootPath] = item.ok ? item.review : (prev[item.rootPath] ?? null)
+        }
+        return next
+      })
+      if (force && failedCount > 0) {
+        toast.error(
+          t('sourceControl.multiRepo.prRefreshFailed', 'Could not refresh pull request status.')
+        )
+      }
       setRefreshing(false)
     },
-    [targets]
+    [t]
   )
 
   useEffect(() => {
     let cancelled = false
-    if (targets.length === 0) {
+    const seq = ++requestSeqRef.current
+    const currentTargets = targetsRef.current
+    if (currentTargets.length === 0) {
+      setReviewsByRoot({})
       return
     }
     const fetchHostedReview = useAppStore.getState().fetchHostedReviewForBranch
     void Promise.all(
-      targets.map(async (entry) => {
+      currentTargets.map(async (entry) => {
         try {
           const review = await fetchHostedReview(entry.sourcePath, entry.branch, {
             admissionTier: 'status'
@@ -134,14 +161,14 @@ export function TaskFolderPrStatusBadge({
         }
       })
     ).then((results) => {
-      if (!cancelled) {
+      if (!cancelled && requestSeqRef.current === seq) {
         setReviewsByRoot(Object.fromEntries(results))
       }
     })
     return () => {
       cancelled = true
     }
-  }, [targetKey, targets])
+  }, [targetKey])
 
   if (targets.length === 0) {
     return null
@@ -168,9 +195,9 @@ export function TaskFolderPrStatusBadge({
             rollupStatus === 'failure'
               ? 'border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15'
               : rollupStatus === 'pending'
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-500 hover:bg-amber-500/15'
+                ? 'border-status-warning-border bg-status-warning-background text-status-warning-text'
                 : rollupStatus === 'success'
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/15'
+                  ? 'border-status-success-border bg-status-success-background text-status-success'
                   : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent/50 hover:text-foreground'
           )}
           title={t('sourceControl.multiRepo.prSummaryTooltip', 'Pull requests across repositories')}
@@ -185,7 +212,7 @@ export function TaskFolderPrStatusBadge({
           <CheckStatusIcon status={rollupStatus} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-2.5">
+      <PopoverContent align="end">
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-foreground">
             {t('sourceControl.multiRepo.prPopoverTitle', 'Pull requests')}
@@ -234,7 +261,6 @@ export function TaskFolderPrStatusBadge({
                   variant="ghost"
                   size="xs"
                   onClick={() => onPushAndPr(entry.rootPath, entry.displayName)}
-                  className="h-6 px-2 text-2xs"
                 >
                   {t('sourceControl.multiRepo.createPrShort', 'Create PR')}
                 </Button>

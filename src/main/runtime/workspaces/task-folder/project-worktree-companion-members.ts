@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -13,11 +14,13 @@ import {
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
 import {
+  assertSafeGitArg,
   resolveTaskFolderMemberBaseRef,
+  rollbackTaskFolderItems,
   runTaskFolderGit,
-  taskFolderBranchExists
+  taskFolderBranchExists,
+  type TaskFolderRollbackItem
 } from './task-folder-git'
 
 export type ResolvedWorktreeMember = {
@@ -74,7 +77,10 @@ export function resolveProjectPrimaryMembersForWorktree(
   },
   repo: Repo
 ): ProjectMultiMemberWorktreePlan | null {
-  const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === repo.id)
+  const anchorHostId = getRepoExecutionHostId(repo)
+  const setup = store
+    .getProjectHostSetups?.()
+    .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
   if (!setup) {
     return null
   }
@@ -90,7 +96,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   const resolved: Omit<ResolvedWorktreeMember, 'segment'>[] = []
   let anchorIndex = -1
 
-  const anchorHostId = getRepoExecutionHostId(repo)
+  const normalizedRepoPath = normalizeRuntimePathForComparison(repo.path)
   for (const member of project.members) {
     const linkedRepo = member.repoId
       ? (store
@@ -120,7 +126,8 @@ export function resolveProjectPrimaryMembersForWorktree(
       throw new Error(`Project member "${member.displayName}" could not be resolved on this host`)
     }
     const isAnchor =
-      member.repoId === repo.id || path.resolve(sourcePath) === path.resolve(repo.path)
+      member.repoId === repo.id ||
+      normalizeRuntimePathForComparison(sourcePath) === normalizedRepoPath
     if (isAnchor && anchorIndex === -1) {
       anchorIndex = resolved.length
     }
@@ -160,32 +167,6 @@ export function resolveProjectPrimaryMembersForWorktree(
   return { projectId: project.id, anchor, companions }
 }
 
-type CompanionRollback = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
-
-async function rollbackCompanions(items: readonly CompanionRollback[]): Promise<void> {
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'folder') {
-        await removeSymlinkOrJunction(item.checkoutPath)
-        continue
-      }
-      await runTaskFolderGit(item.sourcePath, ['worktree', 'remove', '--force', item.checkoutPath])
-      if (item.createdBranch) {
-        await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
-          () => undefined
-        )
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-}
-
 export async function materializeCompanionMembersForWorktree(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
@@ -212,7 +193,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     }
   ]
   const extraRoots: string[] = []
-  const rollbacks: CompanionRollback[] = []
+  const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
     // Also copy anchor repo's orca.yaml worktree.include files if configured.
@@ -247,7 +228,8 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
-      const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
+      const safeBranchName = assertSafeGitArg(branchName, 'branch')
+      const existingBranch = await taskFolderBranchExists(companion.sourcePath, safeBranchName)
       const resolvedBase = existingBranch
         ? undefined
         : await resolveTaskFolderMemberBaseRef({
@@ -257,10 +239,18 @@ export async function materializeCompanionMembersForWorktree(args: {
             memberDefaultRemote: companion.defaultRemote
           })
       const addArgs = existingBranch
-        ? ['worktree', 'add', checkoutPath, branchName]
+        ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
         : resolvedBase
-          ? ['worktree', 'add', '-b', branchName, checkoutPath, resolvedBase]
-          : ['worktree', 'add', '-b', branchName, checkoutPath]
+          ? [
+              'worktree',
+              'add',
+              '-b',
+              safeBranchName,
+              '--end-of-options',
+              checkoutPath,
+              resolvedBase
+            ]
+          : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
       await runTaskFolderGit(companion.sourcePath, addArgs)
       rollbacks.push({
         kind: 'git',
@@ -312,7 +302,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     )
     return { taskFolderId, taskFolderRoot: taskRootPath, members }
   } catch (error) {
-    await rollbackCompanions(rollbacks)
+    await rollbackTaskFolderItems(rollbacks)
     throw error
   }
 }

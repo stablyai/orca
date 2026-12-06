@@ -32,6 +32,8 @@ export const FOLDER_SCAN_UPGRADE_SAVE_DOMAINS: ProfileSaveDomains = [
   'worktreeMeta',
   'worktreeLineageById',
   'workspaceLineageByChildKey',
+  'crossStoreLineageByChildKey',
+  'mobileClientTabSelectionsByDeviceId',
   'ui',
   ...WORKSPACE_SESSION_DOMAINS
 ]
@@ -86,13 +88,23 @@ export function upgradeFolderScanGroupToMultiRepoProject(
     group.createdFrom !== 'folder-scan' ||
     !group.parentPath ||
     group.parentGroupId ||
-    group.connectionId
+    group.connectionId ||
+    getRepoExecutionHostId(group) !== LOCAL_EXECUTION_HOST_ID
   ) {
     return { upgraded: false }
   }
 
   const trustedOrcaHooks = state.ui?.trustedOrcaHooks
   const subtreeIds = getProjectGroupSubtreeIds(groups, group.id)
+  const hasNonLocalSubtreeRepo = state.repos.some(
+    (repo) =>
+      Boolean(repo.projectGroupId) &&
+      subtreeIds.has(repo.projectGroupId!) &&
+      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  )
+  if (hasNonLocalSubtreeRepo) {
+    return { upgraded: false }
+  }
   if (!options.allowCustomHooks) {
     const subtreeGroups = groups.filter((entry) => subtreeIds.has(entry.id))
     if (subtreeGroups.some((entry) => folderScanGroupHasCustomHooks(entry, trustedOrcaHooks))) {
@@ -222,6 +234,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
     })
   }
   resolvedProject.members = nextMembers
+  resolvedProject.configUpdatedAt = Math.max(now, (resolvedProject.configUpdatedAt ?? 0) + 1)
   resolvedProject.updatedAt = now
 
   if (state.folderWorkspaces && state.folderWorkspaces.length > 0) {

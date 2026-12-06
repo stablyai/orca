@@ -107,9 +107,14 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     createdAt: workspace.createdAt,
     ...(workspace.diffComments ? { diffComments: workspace.diffComments } : {}),
     ...(workspace.linkedItems ? { linkedItems: workspace.linkedItems } : {}),
+    ...(workspace.linkedTask ? { linkedWorkItem: workspace.linkedTask } : {}),
     ...(workspace.linkedTaskSourceContext !== undefined
       ? { linkedTaskSourceContext: workspace.linkedTaskSourceContext }
       : {}),
+    ...(workspace.externalConversations
+      ? { externalConversations: workspace.externalConversations }
+      : {}),
+    priorWorktreeIds: [folderWorkspaceKey(workspace.id)],
     ...(hasDistinctRoot ? { taskFolderRoot: workspace.folderPath } : {}),
     ...(workspace.taskFolderMembers ? { taskFolderMembers: workspace.taskFolderMembers } : {})
   }

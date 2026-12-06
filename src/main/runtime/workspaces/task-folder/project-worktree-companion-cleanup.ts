@@ -165,6 +165,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
   force?: boolean
+  forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
@@ -233,8 +234,8 @@ export async function cleanupCompanionMembersForWorktree(args: {
               ]).catch(() => '')
             ).trim() || null
           const removeArgs = args.force
-            ? ['worktree', 'remove', '--force', member.checkoutPath]
-            : ['worktree', 'remove', member.checkoutPath]
+            ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
+            : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
         } else {
           await runTaskFolderGit(member.sourcePath, ['worktree', 'prune']).catch(() => undefined)
@@ -243,13 +244,17 @@ export async function cleanupCompanionMembersForWorktree(args: {
         if (
           args.deleteBranch &&
           member.branch &&
+          !member.branch.startsWith('-') &&
           member.branchCreatedByOrca === true &&
           checkedOutBranch === member.branch
         ) {
-          const branchFlag = args.force ? '-D' : '-d'
-          await runTaskFolderGit(member.sourcePath, ['branch', branchFlag, member.branch]).catch(
-            () => undefined
-          )
+          const branchFlag = args.forceBranchDelete ? '-D' : '-d'
+          await runTaskFolderGit(member.sourcePath, [
+            'branch',
+            branchFlag,
+            '--',
+            member.branch
+          ]).catch(() => undefined)
         }
       }
     } catch {
@@ -305,6 +310,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
     }
   }
 
+  await fs
+    .rm(path.join(args.taskFolderRoot, '.orca'), { recursive: true, force: true })
+    .catch(() => undefined)
   await fs.rm(manifestPath, { force: true }).catch(() => undefined)
   await fs.rmdir(args.taskFolderRoot).catch(() => undefined)
 }

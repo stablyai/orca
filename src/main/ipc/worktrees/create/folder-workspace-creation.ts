@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -53,7 +54,10 @@ export async function createFolderWorkspace(
             taskFolderMembers: materializedTaskFolder.members
           }
         : {}),
-      displayName: displayNameRequest.value || args.name,
+      displayName:
+        displayNameRequest.value ||
+        args.name ||
+        (materializedTaskFolder ? path.basename(materializedTaskFolder.taskFolderRoot) : ''),
       ...(displayNameRequest.kind === 'user' && displayNameRequest.value
         ? { displayNameIsPinned: true }
         : {}),

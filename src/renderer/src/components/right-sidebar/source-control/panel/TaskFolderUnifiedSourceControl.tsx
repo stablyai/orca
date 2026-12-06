@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
@@ -35,8 +35,10 @@ export function TaskFolderUnifiedSourceControl({
   const [batchRunning, setBatchRunning] = useState(false)
   const [committingRoot, setCommittingRoot] = useState<string | null>(null)
   const [pushingRoot, setPushingRoot] = useState<string | null>(null)
+  const loadSeqRef = useRef(0)
 
   const loadStatus = useCallback(async (): Promise<void> => {
+    const seq = ++loadSeqRef.current
     try {
       const next = await window.api.projects.getMultiRepoStatus({
         worktreeId,
@@ -44,9 +46,13 @@ export function TaskFolderUnifiedSourceControl({
         explicitMembers: [...members],
         discoverNested: false
       })
-      setSnapshot(next)
+      if (loadSeqRef.current === seq) {
+        setSnapshot(next)
+      }
     } catch {
-      setSnapshot(null)
+      if (loadSeqRef.current === seq) {
+        setSnapshot(null)
+      }
     }
   }, [worktreeId, taskFolderRoot, members])
 

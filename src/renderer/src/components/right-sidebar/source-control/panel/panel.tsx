@@ -30,6 +30,7 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
       return (
         <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
           <TaskFolderUnifiedSourceControl
+            key={activeWorktree.id}
             worktreeId={activeWorktree.id}
             taskFolderRoot={activeWorktree.taskFolderRoot}
             members={activeWorktree.taskFolderMembers ?? []}

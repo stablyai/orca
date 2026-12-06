@@ -107,8 +107,7 @@ export async function createRuntimeFolderWorktree(args: {
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
-      ...taskFolderMetaFields(materializedTaskFolder),
-      displayName: resolvedFolderDisplayName ?? request.name,
+      ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
         ? { displayNameIsPinned: true }
         : {}),

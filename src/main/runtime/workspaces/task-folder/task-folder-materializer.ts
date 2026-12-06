@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
 export type CreateTaskFolderOptions = {
@@ -138,7 +139,7 @@ async function rollbackCreatedItems(
       }
     } else if (item.checkoutPath) {
       try {
-        await fs.unlink(item.checkoutPath)
+        await removeSymlinkOrJunction(item.checkoutPath)
       } catch {
         // Best-effort symlink cleanup.
       }
@@ -213,6 +214,16 @@ export async function attachTaskFolderMember(
   if (!relPath) {
     relPath = member.memberId
   }
+  const relSegments = relPath.split('/').filter(Boolean)
+  if (
+    relSegments.length === 0 ||
+    relSegments.some(
+      (seg) => seg === '.' || seg === '..' || seg === '.git' || /^[a-zA-Z]:/.test(seg)
+    )
+  ) {
+    throw new Error(`Invalid relativePath for TaskFolder member: ${relPath}`)
+  }
+  relPath = relSegments.join('/')
   if (existingRelPaths.has(relPath.toLowerCase())) {
     let suffix = 2
     while (existingRelPaths.has(`${relPath}-${suffix}`.toLowerCase())) {
@@ -265,7 +276,7 @@ export async function detachTaskFolderMember(
     await runTaskFolderGit(member.sourcePath, removeArgs)
   } else if (member.checkoutPath !== member.sourcePath) {
     try {
-      await fs.unlink(member.checkoutPath)
+      await removeSymlinkOrJunction(member.checkoutPath)
     } catch {
       // Already removed.
     }
@@ -304,7 +315,7 @@ export async function removeTaskFolderWorkspace(
       await runTaskFolderGit(member.sourcePath, removeArgs)
     } else if (member.checkoutPath !== member.sourcePath) {
       try {
-        await fs.unlink(member.checkoutPath)
+        await removeSymlinkOrJunction(member.checkoutPath)
       } catch {
         // Already removed.
       }
