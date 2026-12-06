@@ -1,5 +1,9 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import {
+  isPluginCommandUnavailableBoardAlias,
+  useWorkspaceBoardAvailable
+} from '@/lib/plugins/commands/plugin-command-board-alias'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
@@ -75,6 +79,7 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
 export function PluginStatusBarItems(): React.JSX.Element {
   const items = usePluginStatusBarItems()
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   return (
     <>
       {items
@@ -82,10 +87,11 @@ export function PluginStatusBarItems(): React.JSX.Element {
         .filter(
           (item) =>
             !item.command ||
-            !isPluginCommandInactiveFloatingWorkspaceAlias(
+            (!isPluginCommandInactiveFloatingWorkspaceAlias(
               item.command,
               floatingWorkspaceShortcutsActive
-            )
+            ) &&
+              !isPluginCommandUnavailableBoardAlias(item.command, workspaceBoardAvailable))
         )
         .map((item) => (
           <PluginStatusBarItem key={item.key} item={item} />

@@ -923,7 +923,8 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개"
+      "resumeSending": "대기 중인 메시지 전송 재개",
+      "sendAll": "모두 보내기"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -1143,7 +1144,15 @@
       "workedFor": "{{value0}} 작업 완료",
       "working": "작업 중…",
       "workingFor": "{{value0}} 작업 중",
-      "compacting": "컨텍스트 압축 중…"
+      "compacting": "컨텍스트 압축 중…",
+      "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+      "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+      "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+      "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "서버 혼잡 · 재시도 중"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -2414,7 +2423,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "파일 목록으로 돌아가기",
-      "chooseWorkspaceFile": "이 워크스페이스 안의 파일을 선택하세요.",
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
@@ -8964,5 +8972,19 @@
     "hostUnavailable": "해당 컴퓨터에 연결할 수 없습니다",
     "cloneAccessFailed": "저장소를 찾을 수 없거나 비공개입니다. {{host}}에서 {{service}}에 로그인한 후 다시 시도하세요.",
     "cloneFailedLine": "{{name}}을(를) 복제할 수 없습니다."
+  },
+  "queueBatch": {
+    "changed": "대기열이 변경되었습니다. 최신 메시지를 확인한 뒤 다시 시도하세요.",
+    "command": "대기 중인 슬래시 명령은 따로 보내야 합니다.",
+    "editing": "대기 중인 메시지 편집을 마친 뒤 보내세요.",
+    "held": "대기열에 전송이 보류된 메시지가 있습니다. 해당 메시지는 따로 보내야 합니다.",
+    "incomplete": "모든 메시지를 보내려면 대기열 전체를 불러와야 합니다.",
+    "limits": "대기 중인 메시지가 메시지 한 건의 제한을 초과합니다.",
+    "prompt": "응답을 기다리는 요청에 먼저 답한 뒤 대기 중인 메시지를 보내세요.",
+    "separate": "대기열에 따로 전달해야 하는 메시지가 있습니다.",
+    "settings": "대기 중인 메시지의 설정이 서로 다릅니다.",
+    "stopping": "에이전트가 중지된 뒤 대기 중인 메시지를 보내세요.",
+    "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
+    "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
   }
 }

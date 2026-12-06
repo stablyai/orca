@@ -212,6 +212,37 @@ describe('existing-profile default cohorts', () => {
     expect(createStore().getSettings().showMobileButton).toBe(false)
   })
 
+  it('marks the Agent Dashboard as enabled before only for profiles that turned it on', async () => {
+    const everEnabled = (settings: Record<string, unknown>) => {
+      writeDataFile(legacyProfile(settings))
+      return createStore().getSettings().experimentalAgentDashboardEverEnabled
+    }
+    expect(everEnabled({ theme: 'dark' })).toBe(false)
+    await closeTestStores()
+    // v1.4.156-v1.4.175 saved 'in-window' into every profile as the default.
+    expect(everEnabled({ experimentalAgentDashboardMode: 'in-window' })).toBe(false)
+    await closeTestStores()
+    expect(
+      everEnabled({
+        experimentalAgentDashboardPopout: false,
+        experimentalAgentDashboardMode: 'popout'
+      })
+    ).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAgentDashboardPopout: true }))
+    const enabled = createStore()
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    enabled.updateSettings({ experimentalAgentDashboardPopout: false })
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    await enabled.flushAsync()
+    await closeTestStores()
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAgentDashboardPopout: false,
+      experimentalAgentDashboardEverEnabled: true
+    })
+  })
+
   it('deletes Orca chats with their workspace only for new profiles or an earlier opt-in', async () => {
     expect(createStore().getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
     await closeTestStores()

@@ -14,6 +14,7 @@ import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-env
 import type { AppState } from '@/store/types'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
@@ -28,18 +29,20 @@ export function selectExecutionHostDisplayLabel(
   }
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'runtime') {
-    const name = state.runtimeEnvironments
-      ?.find((environment) => environment.id === parsed.environmentId)
-      ?.name.trim()
+    const name = runtimeEnvironmentById(
+      state.runtimeEnvironments,
+      parsed.environmentId
+    )?.name.trim()
     if (name) {
       return name
     }
     const relayed = relayedWslHostOf(hostId)
     if (relayed) {
       const machine =
-        state.runtimeEnvironments
-          ?.find((environment) => environment.id === relayed.pairedEnvironmentId)
-          ?.name.trim() || relayed.pairedName
+        runtimeEnvironmentById(
+          state.runtimeEnvironments,
+          relayed.pairedEnvironmentId
+        )?.name.trim() || relayed.pairedName
       return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
         distro: relayed.distro,
         machine
