@@ -13,7 +13,12 @@ import {
   getAccountsDeepSeekSearchEntries
 } from './accounts-deepseek-search'
 
-export { getAccountsDeepSeekSearchEntries }
+import {
+  ACCOUNTS_QWEN_TOKEN_PLAN_SECTION_ID,
+  getAccountsQwenTokenPlanSearchEntries
+} from './accounts-qwen-token-plan-search'
+
+export { getAccountsDeepSeekSearchEntries, getAccountsQwenTokenPlanSearchEntries }
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
@@ -22,7 +27,8 @@ export const ACCOUNTS_SECTION_IDS = {
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
   copilot: ACCOUNTS_COPILOT_SECTION_ID,
-  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID,
+  qwenTokenPlan: ACCOUNTS_QWEN_TOKEN_PLAN_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -287,5 +293,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
-  ...getAccountsDeepSeekSearchEntries()
+  ...getAccountsDeepSeekSearchEntries(),
+  ...getAccountsQwenTokenPlanSearchEntries()
 ])

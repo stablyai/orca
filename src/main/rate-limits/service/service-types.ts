@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { QwenTokenPlanSite } from '../../../shared/agent-accounts/usage-credentials/qwen-token-plan-sites'
 import type { ZcodePlanSite } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -76,6 +77,16 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type QwenTokenPlanRateLimitConfig = {
+  cookie: string
+  site: QwenTokenPlanSite
+}
+
+export type QwenTokenPlanResolvedConfig = {
+  config: QwenTokenPlanRateLimitConfig
+  error: string | null
+}
+
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
@@ -140,6 +151,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  qwenTokenPlan: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

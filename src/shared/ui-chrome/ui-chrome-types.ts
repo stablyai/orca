@@ -70,6 +70,7 @@ export type StatusBarItem =
   | 'zcode'
   | 'muse'
   | 'deepseek'
+  | 'qwen-token-plan'
   | 'ssh'
   | 'resource-usage'
   | 'ports'

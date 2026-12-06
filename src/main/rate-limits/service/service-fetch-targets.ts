@@ -5,6 +5,7 @@ import {
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
   type DeepSeekResolvedConfig,
+  type QwenTokenPlanResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
@@ -277,6 +278,17 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       }
     } catch (error) {
       return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
+    }
+  }
+
+  protected async resolveQwenTokenPlanConfig(): Promise<QwenTokenPlanResolvedConfig> {
+    try {
+      return {
+        config: (await this.qwenTokenPlanConfigResolver?.()) ?? { cookie: '', site: 'intl' },
+        error: null
+      }
+    } catch (error) {
+      return { config: { cookie: '', site: 'intl' }, error: toErrorMessage(error) }
     }
   }
 }

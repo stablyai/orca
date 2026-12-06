@@ -31,6 +31,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-zcode'
     case 'deepseek':
       return 'accounts-deepseek'
+    case 'qwen-token-plan':
+      return 'accounts-qwen-token-plan'
   }
 }
 

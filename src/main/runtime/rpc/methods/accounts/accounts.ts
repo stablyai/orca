@@ -78,6 +78,9 @@ async function refreshExplicitProviderUsage(
       return
     case 'deepseek':
       await rateLimits.refreshDeepSeek()
+      return
+    case 'qwen-token-plan':
+      await rateLimits.refreshQwenTokenPlan()
   }
 }
 

@@ -21,6 +21,9 @@ vi.mock('../../../../zcode/zcode-plan-api-key-store', () => ({
 vi.mock('../../../../deepseek/deepseek-api-key-store', () => ({
   hasDeepSeekApiKey: async () => false
 }))
+vi.mock('../../../../qwen-token-plan/qwen-token-plan-cookie-store', () => ({
+  hasQwenTokenPlanCookie: async () => false
+}))
 vi.mock('../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: async () => reading('claude')
 }))

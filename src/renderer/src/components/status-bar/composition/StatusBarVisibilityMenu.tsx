@@ -211,6 +211,16 @@ export function StatusBarVisibilityMenu({
           {t('auto.components.status.bar.StatusBar.deepseekUsageMenu', 'DeepSeek Balance')}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('qwen-token-plan')}
+          onCheckedChange={() => {
+            recordFeatureInteraction('usage-tracking')
+            toggleStatusBarItem('qwen-token-plan')
+          }}
+        >
+          <AgentIcon agent="qwen-code" size={14} />
+          {t('auto.components.status.bar.StatusBar.qwenTokenPlanUsageMenu', 'QwenCloud Token Plan')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('ssh')}
           onCheckedChange={() => {
             recordFeatureInteraction('ssh')

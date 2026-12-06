@@ -53,7 +53,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  qwenTokenPlan: 'qwen-token-plan'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -108,6 +109,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    qwenTokenPlanCookieConfigured: partial.qwenTokenPlanCookieConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -149,7 +151,10 @@ function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): bo
   if (key === 'zcode') {
     return local.zcodePlanApiKeyConfigured === true
   }
-  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
+  if (key === 'deepseek') {
+    return local.deepseekApiKeyConfigured === true
+  }
+  return key === 'qwenTokenPlan' && local.qwenTokenPlanCookieConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -165,7 +170,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
-  'deepseek'
+  'deepseek',
+  'qwenTokenPlan'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

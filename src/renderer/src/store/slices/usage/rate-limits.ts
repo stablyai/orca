@@ -17,6 +17,7 @@ export type RateLimitSlice = {
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
   refreshDeepSeekRateLimits: () => Promise<void>
+  refreshQwenTokenPlanRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
@@ -97,6 +98,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh DeepSeek balance:', error)
+    }
+  },
+
+  refreshQwenTokenPlanRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshQwenTokenPlan()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh QwenCloud Token Plan usage:', error)
     }
   },
 

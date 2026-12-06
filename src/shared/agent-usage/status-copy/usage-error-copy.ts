@@ -159,7 +159,7 @@ export function getProviderUsageStatusLabel(
   }
   // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' || p.provider === 'deepseek' || p.provider === 'qwen-token-plan') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -312,8 +312,8 @@ export function getProviderUsageErrorMessage(
           'MiniMax session cookie expired. Replace it in Settings.'
         )
   }
-  // The entitlement verdict names the account state; generic auth copy would bury it.
-  if (p.usageMetadata?.failureKind === 'no-subscription') {
+  // The entitlement verdict and the Token Plan's own sign-in copy name the state; generic auth copy would bury it.
+  if (p.usageMetadata?.failureKind === 'no-subscription' || p.provider === 'qwen-token-plan') {
     return p.error
   }
   if (isUsageAuthError(p.error)) {

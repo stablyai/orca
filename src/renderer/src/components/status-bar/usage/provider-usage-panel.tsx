@@ -31,6 +31,7 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
+import { QwenTokenPlanCreditsDetail } from './QwenTokenPlanCreditsDetail'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
@@ -103,6 +104,9 @@ export function ProviderIcon({
   }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
+  }
+  if (provider === 'qwen-token-plan') {
+    return <AgentIcon agent="qwen-code" size={size} />
   }
   const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
   if (agent) {
@@ -387,6 +391,10 @@ export function ProviderPanel({
           emptyBarClass={emptyBarClass}
           usagePercentageDisplay={usagePercentageDisplay}
         />
+      ) : null}
+
+      {p.creditUsage ? (
+        <QwenTokenPlanCreditsDetail credits={p.creditUsage} inverted={inverted} />
       ) : null}
 
       {p.prepaidBalance ? (
