@@ -61,21 +61,17 @@ export function buildCapabilitySettingsSections(
       }),
       group: 'capabilities'
     },
-    ...(showDesktopOnlySettings
-      ? [
-          {
-            id: 'ai-memory' as const,
-            title: t('settings.aiMemory.title', 'AI Memory'),
-            description: t(
-              'settings.aiMemory.description',
-              'Configure persistent AI memory providers and link projects.'
-            ),
-            icon: Brain,
-            searchEntries: getAiMemoryPaneSearchEntries(t),
-            group: 'capabilities' as const
-          }
-        ]
-      : []),
+    {
+      id: 'ai-memory',
+      title: t('settings.aiMemory.title', 'AI Memory'),
+      description: t(
+        'settings.aiMemory.description',
+        'Configure persistent AI memory providers and link projects.'
+      ),
+      icon: Brain,
+      searchEntries: getAiMemoryPaneSearchEntries(t),
+      group: 'capabilities'
+    },
     ...(mcpServersAvailable
       ? [
           {

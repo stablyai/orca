@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Edit3, FileText, Loader2, Pin, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AiMemoryPageDetail } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { deleteAiMemoryPage, writeAiMemoryPage } from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
 type AiMemoryPageViewerProps = {
+  target: RuntimeClientTarget
   workspace: string
   project: string
   page: AiMemoryPageDetail | null
@@ -28,6 +31,7 @@ type AiMemoryPageViewerProps = {
 }
 
 export function AiMemoryPageViewer({
+  target,
   workspace,
   project,
   page,
@@ -83,7 +87,7 @@ export function AiMemoryPageViewer({
   const handleSave = async (): Promise<void> => {
     setSaving(true)
     try {
-      const updated = await window.api.aiMemory.writePage({
+      const updated = await writeAiMemoryPage(target, {
         workspace,
         project,
         path: page.path,
@@ -97,24 +101,22 @@ export function AiMemoryPageViewer({
       toast.success(t('aiMemory.viewer.saved', 'Memory page saved.'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
 
   const handleDelete = async (): Promise<void> => {
     setDeleting(true)
     try {
-      await window.api.aiMemory.deletePage({ workspace, project, path: page.path })
+      await deleteAiMemoryPage(target, { workspace, project, path: page.path })
       toast.success(t('aiMemory.viewer.deleted', 'Memory page deleted.'))
       setDeleteDialogOpen(false)
       setEditingPath(null)
       await onDeleted(page.path)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setDeleting(false)
     }
+    setDeleting(false)
   }
 
   return (

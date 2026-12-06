@@ -2,6 +2,12 @@ import { useState } from 'react'
 import { Download, FolderOpen, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AiMemoryExportFormat } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  canPickAiMemoryPath,
+  exportAiMemory,
+  pickAiMemoryLocalPath
+} from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 type AiMemoryExportDialogProps = {
+  target: RuntimeClientTarget
   open: boolean
   onOpenChange: (open: boolean) => void
   workspace: string
@@ -29,6 +36,7 @@ const EXPORT_IDS: readonly { id: AiMemoryExportFormat; isFolder: boolean }[] = [
 ]
 
 export function AiMemoryExportDialog({
+  target,
   open,
   onOpenChange,
   workspace,
@@ -47,10 +55,12 @@ export function AiMemoryExportDialog({
 
   const selectedOption = EXPORT_IDS.find((item) => item.id === format) ?? EXPORT_IDS[0]
 
+  const canBrowse = canPickAiMemoryPath(target)
+
   const handleBrowse = async (): Promise<void> => {
     const defaultName =
       format === 'backup-archive' ? 'ai-memory-backup.tar.gz' : `${project}-okf.tar.gz`
-    const picked = await window.api.aiMemory.pickPath({
+    const picked = await pickAiMemoryLocalPath({
       mode: selectedOption.isFolder ? 'open-directory' : 'save-file',
       title: t('aiMemory.exportDialog.pickTitle', 'Choose export destination'),
       defaultPath: selectedOption.isFolder ? undefined : defaultName,
@@ -70,7 +80,7 @@ export function AiMemoryExportDialog({
     }
     setSubmitting(true)
     try {
-      const result = await window.api.aiMemory.exportMemory({
+      const result = await exportAiMemory(target, {
         workspace,
         project,
         format,
@@ -84,9 +94,8 @@ export function AiMemoryExportDialog({
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (
@@ -146,10 +155,17 @@ export function AiMemoryExportDialog({
                     : t('aiMemory.exportDialog.filePlaceholder', 'Choose archive file path')
                 }
               />
-              <Button type="button" variant="outline" size="sm" onClick={() => void handleBrowse()}>
-                <FolderOpen className="mr-1.5 size-3.5" />
-                {t('aiMemory.browse', 'Browse')}
-              </Button>
+              {canBrowse ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleBrowse()}
+                >
+                  <FolderOpen className="mr-1.5 size-3.5" />
+                  {t('aiMemory.browse', 'Browse')}
+                </Button>
+              ) : null}
             </div>
           </div>
         </div>

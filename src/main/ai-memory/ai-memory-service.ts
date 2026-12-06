@@ -1,3 +1,5 @@
+import { access, readdir } from 'node:fs/promises'
+import path from 'node:path'
 import type {
   AiMemoryBootstrapSnapshot,
   AiMemoryExportRequest,
@@ -27,6 +29,59 @@ export type OrcaKnownRepo = {
   name: string
   path: string
   isFolderWorkspace: boolean
+  projectGroupId?: string | null
+  projectGroupName?: string | null
+}
+
+async function hasChildProjectMarker(dirPath: string): Promise<boolean> {
+  for (const marker of ['.git', '.ai-memory.toml']) {
+    try {
+      await access(path.join(dirPath, marker))
+      return true
+    } catch {
+      // Check next marker.
+    }
+  }
+  return false
+}
+
+async function expandMultiRootFolders(repos: OrcaKnownRepo[]): Promise<OrcaKnownRepo[]> {
+  const seenPaths = new Set(repos.map((repo) => path.resolve(repo.path).toLowerCase()))
+  const expanded: OrcaKnownRepo[] = [...repos]
+
+  for (const repo of repos) {
+    if (!repo.isFolderWorkspace) {
+      continue
+    }
+    try {
+      const entries = await readdir(repo.path, { withFileTypes: true })
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) {
+          continue
+        }
+        const childPath = path.join(repo.path, entry.name)
+        const normalized = path.resolve(childPath).toLowerCase()
+        if (seenPaths.has(normalized)) {
+          continue
+        }
+        if (await hasChildProjectMarker(childPath)) {
+          seenPaths.add(normalized)
+          expanded.push({
+            id: `subrepo:${repo.id}:${entry.name}`,
+            name: entry.name,
+            path: childPath,
+            isFolderWorkspace: false,
+            projectGroupId: repo.id,
+            projectGroupName: repo.name
+          })
+        }
+      }
+    } catch {
+      // Folder may not exist on disk yet.
+    }
+  }
+
+  return expanded
 }
 
 export class AiMemoryService {
@@ -71,7 +126,7 @@ export class AiMemoryService {
     provider: AiMemoryProvider,
     providerConfig: AiMemoryProviderConfig
   ): Promise<AiMemoryLinkedRepoView[]> {
-    const repos = this.getKnownRepos()
+    const repos = await expandMultiRootFolders(this.getKnownRepos())
     return Promise.all(
       repos.map(async (repo) => {
         const detectedMarker = await provider.detectRepoLink(providerConfig, repo.path)
@@ -95,6 +150,8 @@ export class AiMemoryService {
           repoName: repo.name,
           repoPath: repo.path,
           isFolderWorkspace: repo.isFolderWorkspace,
+          projectGroupId: repo.projectGroupId ?? null,
+          projectGroupName: repo.projectGroupName ?? null,
           link: effectiveLink,
           detectedMarker
         }

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { FilePlus2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { writeAiMemoryPage } from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
 type AiMemoryCreatePageDialogProps = {
+  target: RuntimeClientTarget
   open: boolean
   onOpenChange: (open: boolean) => void
   workspace: string
@@ -42,6 +45,7 @@ function slugifyTitle(title: string): string {
 }
 
 export function AiMemoryCreatePageDialog({
+  target,
   open,
   onOpenChange,
   workspace,
@@ -65,7 +69,7 @@ export function AiMemoryCreatePageDialog({
     }
     setSubmitting(true)
     try {
-      const saved = await window.api.aiMemory.writePage({
+      const saved = await writeAiMemoryPage(target, {
         workspace,
         project,
         path: computedPath,
@@ -83,9 +87,8 @@ export function AiMemoryCreatePageDialog({
       onOpenChange(false)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (

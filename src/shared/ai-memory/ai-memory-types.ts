@@ -76,6 +76,8 @@ export type AiMemoryLinkedRepoView = {
   repoName: string
   repoPath: string
   isFolderWorkspace: boolean
+  projectGroupId?: string | null
+  projectGroupName?: string | null
   link: AiMemoryProjectLink | null
   detectedMarker: { workspace: string; project: string; markerPath: string } | null
 }

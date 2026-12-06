@@ -99,20 +99,32 @@ export async function readAkitaPage(
     }
   }
   const record = isRecord(res.data) ? res.data : {}
-  const content = readString(record, 'content', 'body', 'markdown', 'raw_markdown') ?? ''
-  const related = Array.isArray(record.related)
-    ? record.related
-        .map((item) =>
-          typeof item === 'string' ? item : isRecord(item) ? readString(item, 'path') : undefined
-        )
-        .filter((item): item is string => Boolean(item))
-    : undefined
+  const content =
+    readString(record, 'body_markdown', 'content', 'body', 'markdown', 'raw_markdown') ?? ''
+  const linkCandidates = [
+    ...(Array.isArray(record.related) ? record.related : []),
+    ...(Array.isArray(record.links) ? record.links : []),
+    ...(Array.isArray(record.backlinks) ? record.backlinks : [])
+  ]
+  const relatedSet = new Set<string>()
+  for (const item of linkCandidates) {
+    const resolved =
+      typeof item === 'string'
+        ? item
+        : isRecord(item)
+          ? readString(item, 'path', 'target_path', 'source_path')
+          : undefined
+    if (resolved) {
+      relatedSet.add(resolved)
+    }
+  }
+  const related = relatedSet.size > 0 ? Array.from(relatedSet) : undefined
   return {
     path: readString(record, 'path') ?? pagePath,
     title: readString(record, 'title') ?? inferTitleFromPath(pagePath),
     kind: readString(record, 'kind', 'category') ?? inferKindFromPath(pagePath),
     content,
-    rawMarkdown: readString(record, 'raw_markdown', 'rawMarkdown') ?? content,
+    rawMarkdown: readString(record, 'body_markdown', 'raw_markdown', 'rawMarkdown') ?? content,
     updatedAt: readString(record, 'updated_at', 'updatedAt'),
     pinned: readBoolean(record, 'pinned'),
     relatedPaths: related
@@ -191,7 +203,7 @@ export async function searchAkitaPages(
       title: readString(hit, 'title') ?? inferTitleFromPath(pagePath),
       kind: readString(hit, 'kind', 'category') ?? inferKindFromPath(pagePath),
       snippet: readString(hit, 'snippet', 'excerpt', 'abstract') ?? '',
-      score: readNumber(hit, 'score', 'relevance') ?? 0,
+      score: readNumber(hit, 'score', 'relevance', 'rank') ?? 0,
       workspace: readString(hit, 'workspace') ?? workspace,
       project: readString(hit, 'project') ?? project
     })

@@ -116,7 +116,11 @@ export function AiMemoryProjectRail({
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{repo.repoName}</span>
+                  <span className="truncate">
+                    {repo.projectGroupName
+                      ? `${repo.projectGroupName} / ${repo.repoName}`
+                      : repo.repoName}
+                  </span>
                 </span>
                 {repo.link ? (
                   <span className="shrink-0 font-mono text-3xs text-muted-foreground">

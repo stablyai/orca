@@ -2,8 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { Brain, CheckCircle2, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AiMemoryBootstrapSnapshot } from '../../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  getAiMemoryBootstrapSnapshot,
+  getAiMemoryStatus,
+  isAiMemoryUnsupportedOnHostError,
+  unlinkAiMemoryRepo,
+  updateAiMemoryConfig
+} from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,11 +21,16 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { AiMemoryProjectLinksCard } from './AiMemoryProjectLinksCard'
 import { AiMemoryLinkProjectDialog } from '@/components/ai-memory/AiMemoryLinkProjectDialog'
 
-export function AiMemorySettingsPane(): React.JSX.Element {
+export function AiMemorySettingsPane({
+  target
+}: {
+  target: RuntimeClientTarget
+}): React.JSX.Element {
   const t = useTranslate()
   const openAiMemoryPage = useAppStore((state) => state.openAiMemoryPage)
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [unsupportedHost, setUnsupportedHost] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [linkDialogRepoId, setLinkDialogRepoId] = useState<string | null>(null)
@@ -39,16 +53,20 @@ export function AiMemorySettingsPane(): React.JSX.Element {
 
   const loadSnapshot = useCallback(async () => {
     setLoading(true)
+    setUnsupportedHost(false)
     try {
-      const next = await window.api.aiMemory.getBootstrapSnapshot()
+      const next = await getAiMemoryBootstrapSnapshot(target)
       setSnapshot(next)
       syncFormFromSnapshot(next)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setLoading(false)
+      if (isAiMemoryUnsupportedOnHostError(error)) {
+        setUnsupportedHost(true)
+      } else {
+        toast.error(error instanceof Error ? error.message : String(error))
+      }
     }
-  }, [syncFormFromSnapshot])
+    setLoading(false)
+  }, [syncFormFromSnapshot, target])
 
   useEffect(() => {
     void loadSnapshot()
@@ -60,7 +78,7 @@ export function AiMemorySettingsPane(): React.JSX.Element {
     }
     setSaving(true)
     try {
-      const next = await window.api.aiMemory.updateConfig({
+      const next = await updateAiMemoryConfig(target, {
         providerId: snapshot.config.activeProviderId,
         providerConfig: {
           serverUrl: serverUrl.trim(),
@@ -75,15 +93,14 @@ export function AiMemorySettingsPane(): React.JSX.Element {
       toast.success(t('settings.aiMemory.saved', 'AI Memory configuration saved.'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
 
   const handleTestConnection = async (): Promise<void> => {
     setTesting(true)
     try {
-      const status = await window.api.aiMemory.getStatus()
+      const status = await getAiMemoryStatus(target)
       setSnapshot((prev) => (prev ? { ...prev, status } : prev))
       if (status.running) {
         toast.success(
@@ -95,14 +112,15 @@ export function AiMemorySettingsPane(): React.JSX.Element {
       } else {
         toast.error(status.error ?? t('settings.aiMemory.unreachable', 'Server is unreachable.'))
       }
-    } finally {
-      setTesting(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
     }
+    setTesting(false)
   }
 
   const handleProviderChange = async (providerId: string): Promise<void> => {
     try {
-      const next = await window.api.aiMemory.updateConfig({ activeProviderId: providerId })
+      const next = await updateAiMemoryConfig(target, { activeProviderId: providerId })
       setSnapshot(next)
       syncFormFromSnapshot(next)
     } catch (error) {
@@ -112,7 +130,7 @@ export function AiMemorySettingsPane(): React.JSX.Element {
 
   const handleUnlink = async (repoId: string, repoPath: string): Promise<void> => {
     try {
-      const next = await window.api.aiMemory.unlinkRepo({
+      const next = await unlinkAiMemoryRepo(target, {
         repoId,
         repoPath,
         removeMarkerFile: false
@@ -122,6 +140,17 @@ export function AiMemorySettingsPane(): React.JSX.Element {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
+  }
+
+  if (unsupportedHost) {
+    return (
+      <div className="rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+        {t(
+          'aiMemory.page.unsupportedHostDesc',
+          'This remote Orca server does not expose AI Memory RPC methods yet. Update orcad on the remote server and retry.'
+        )}
+      </div>
+    )
   }
 
   if (loading || !snapshot) {
@@ -212,12 +241,12 @@ export function AiMemorySettingsPane(): React.JSX.Element {
         )}
         action={
           <div className="flex items-center gap-2">
-            {status.webUiUrl ? (
+            {status.webUiUrl && target.kind === 'local' ? (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => void window.api.shell.openUrl(status.webUiUrl!)}
+                onClick={() => void openAppHttpLink(status.webUiUrl!)}
               >
                 <ExternalLink className="mr-1.5 size-3.5" />
                 {t('settings.aiMemory.openWebUi', 'Web UI')}
@@ -334,6 +363,7 @@ export function AiMemorySettingsPane(): React.JSX.Element {
       />
 
       <AiMemoryLinkProjectDialog
+        target={target}
         open={linkDialogOpen}
         onOpenChange={setLinkDialogOpen}
         repos={linkedRepos}

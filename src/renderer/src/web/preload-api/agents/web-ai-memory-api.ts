@@ -1,50 +1,23 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { translate } from '@/i18n/i18n'
-
-const desktopOnlyMessage = (): string =>
-  translate('aiMemory.web.desktopOnly', 'Available in Orca desktop app.')
-
-const unavailableError = (): Promise<never> => Promise.reject(new Error(desktopOnlyMessage()))
+import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
 export function createWebAiMemoryApi(): PreloadApi['aiMemory'] {
   return {
-    getBootstrapSnapshot: async () => ({
-      config: {
-        activeProviderId: 'akita-ai-memory',
-        providers: {},
-        projectLinks: {}
-      },
-      providers: [],
-      status: {
-        providerId: 'akita-ai-memory',
-        providerName: 'AI Memory (Akita)',
-        installed: false,
-        running: false,
-        error: desktopOnlyMessage()
-      },
-      projects: [],
-      linkedRepos: []
-    }),
-    updateConfig: unavailableError,
-    getStatus: async () => ({
-      providerId: 'akita-ai-memory',
-      providerName: 'AI Memory (Akita)',
-      installed: false,
-      running: false,
-      error: desktopOnlyMessage()
-    }),
-    listProjects: async () => [],
-    createProject: unavailableError,
-    linkRepo: unavailableError,
-    unlinkRepo: unavailableError,
-    listPages: async () => [],
-    readPage: unavailableError,
-    writePage: unavailableError,
-    deletePage: unavailableError,
-    search: async () => [],
-    exportMemory: unavailableError,
-    importMemory: unavailableError,
-    runMaintenance: unavailableError,
+    getBootstrapSnapshot: () => callRuntimeResult('aiMemory.getBootstrapSnapshot', {}),
+    updateConfig: (patch) => callRuntimeResult('aiMemory.updateConfig', patch),
+    getStatus: () => callRuntimeResult('aiMemory.getStatus', {}),
+    listProjects: () => callRuntimeResult('aiMemory.listProjects', {}),
+    createProject: (input) => callRuntimeResult('aiMemory.createProject', input),
+    linkRepo: (input) => callRuntimeResult('aiMemory.linkRepo', input),
+    unlinkRepo: (input) => callRuntimeResult('aiMemory.unlinkRepo', input),
+    listPages: (input) => callRuntimeResult('aiMemory.listPages', input),
+    readPage: (input) => callRuntimeResult('aiMemory.readPage', input),
+    writePage: (input) => callRuntimeResult('aiMemory.writePage', input),
+    deletePage: (input) => callRuntimeResult('aiMemory.deletePage', input),
+    search: (input) => callRuntimeResult('aiMemory.search', input),
+    exportMemory: (input) => callRuntimeResult('aiMemory.exportMemory', input),
+    importMemory: (input) => callRuntimeResult('aiMemory.importMemory', input),
+    runMaintenance: (input) => callRuntimeResult('aiMemory.runMaintenance', input),
     pickPath: async () => null
   }
 }

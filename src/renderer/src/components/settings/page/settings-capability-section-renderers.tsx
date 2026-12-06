@@ -62,7 +62,7 @@ export function renderAiMemorySettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="ai-memory"
@@ -73,7 +73,14 @@ export function renderAiMemorySettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('ai-memory')}
     >
-      {view.isSectionMounted('ai-memory') ? <AiMemorySettingsPane /> : null}
+      {!view.isSectionMounted('ai-memory') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <AiMemorySettingsPane
+          key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
+          target={model.settingsHostScope.target}
+        />
+      )}
     </SettingsSection>
   )
 }

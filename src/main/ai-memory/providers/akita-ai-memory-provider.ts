@@ -89,13 +89,16 @@ export class AkitaAiMemoryProvider implements AiMemoryProvider {
     ])
 
     const installed = versionRes.ok
-    const version = versionRes.ok ? versionRes.stdout.split(/\r?\n/)[0]?.trim() : undefined
     const running = adminRes.ok || projectsRes.ok
     const projects = projectsRes.ok ? extractArray(projectsRes.data, 'projects', 'items') : []
     const adminData = adminRes.ok && isRecord(adminRes.data) ? adminRes.data : null
-    const pageCount = adminData
-      ? readNumber(adminData, 'page_count', 'pages', 'total_pages')
-      : undefined
+    const adminCounts = adminData && isRecord(adminData.counts) ? adminData.counts : null
+    const version =
+      (versionRes.ok ? versionRes.stdout.split(/\r?\n/)[0]?.trim() : undefined) ??
+      (adminData ? readString(adminData, 'version') : undefined)
+    const pageCount =
+      (adminCounts ? readNumber(adminCounts, 'pages_latest', 'pages_all') : undefined) ??
+      (adminData ? readNumber(adminData, 'page_count', 'pages', 'total_pages') : undefined)
 
     return {
       providerId: this.descriptor.id,
@@ -126,18 +129,25 @@ export class AkitaAiMemoryProvider implements AiMemoryProvider {
       if (!isRecord(item)) {
         continue
       }
-      const project = readString(item, 'project', 'name', 'slug')
+      const project = readString(item, 'project_name', 'project', 'name', 'slug')
       if (!project) {
         continue
       }
-      const workspace = readString(item, 'workspace', 'workspace_name') ?? config.defaultWorkspace
+      const workspace = readString(item, 'workspace_name', 'workspace') ?? config.defaultWorkspace
       result.push({
         workspace,
         project,
         identity: readString(item, 'identity'),
         repoPath: readString(item, 'repo_path', 'repoPath'),
         pageCount: readNumber(item, 'page_count', 'pageCount', 'pages'),
-        updatedAt: readString(item, 'updated_at', 'updatedAt', 'last_activity_at'),
+        updatedAt: readString(
+          item,
+          'last_updated',
+          'last_activity',
+          'updated_at',
+          'updatedAt',
+          'last_activity_at'
+        ),
         accessMode: readString(item, 'access_mode', 'accessMode')
       })
     }

@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Brain, Link2, Loader2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AiMemoryBootstrapSnapshot } from '../../../../../../shared/ai-memory/ai-memory-types'
+import {
+  getAiMemoryBootstrapSnapshot,
+  unlinkAiMemoryRepo
+} from '@/runtime/ai-memory/ai-memory-client'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Badge } from '@/components/ui/badge'
@@ -22,32 +31,46 @@ export function RepositoryAiMemorySection({
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const openAiMemoryPage = useAppStore((state) => state.openAiMemoryPage)
+  const owner = getRepoExecutionHostId(repo)
+  const target =
+    repo.connectionId || parseExecutionHostId(owner)?.kind === 'ssh'
+      ? null
+      : ipcOrRuntimeTargetForHostId(owner)
+
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const load = useCallback(async () => {
+    if (!target) {
+      setSnapshot(null)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      const next = await window.api.aiMemory.getBootstrapSnapshot()
+      const next = await getAiMemoryBootstrapSnapshot(target)
       setSnapshot(next)
     } catch {
       setSnapshot(null)
-    } finally {
-      setLoading(false)
     }
-  }, [])
+    setLoading(false)
+  }, [target])
 
   useEffect(() => {
     void load()
   }, [load, repo.id])
+
+  if (!target || (!forceVisible && searchQuery.trim())) {
+    return null
+  }
 
   const repoView = snapshot?.linkedRepos.find((item) => item.repoId === repo.id) ?? null
   const link = repoView?.link ?? null
 
   const handleUnlink = async (): Promise<void> => {
     try {
-      const next = await window.api.aiMemory.unlinkRepo({
+      const next = await unlinkAiMemoryRepo(target, {
         repoId: repo.id,
         repoPath: repo.path,
         removeMarkerFile: false
@@ -57,10 +80,6 @@ export function RepositoryAiMemorySection({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
-  }
-
-  if (!forceVisible && searchQuery.trim()) {
-    return null
   }
 
   return (
@@ -144,6 +163,7 @@ export function RepositoryAiMemorySection({
 
       {snapshot ? (
         <AiMemoryLinkProjectDialog
+          target={target}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           repos={snapshot.linkedRepos}

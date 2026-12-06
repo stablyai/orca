@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   AiMemoryBootstrapSnapshot,
@@ -7,6 +7,16 @@ import type {
   AiMemoryPageSummary,
   AiMemorySearchResult
 } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  getAiMemoryBootstrapSnapshot,
+  isAiMemoryUnsupportedOnHostError,
+  listAiMemoryPages,
+  readAiMemoryPage,
+  runAiMemoryMaintenance,
+  searchAiMemory
+} from '@/runtime/ai-memory/ai-memory-client'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 export type SelectedMemoryScope = {
   workspace: string
@@ -15,9 +25,16 @@ export type SelectedMemoryScope = {
   label: string
 }
 
-export function useAiMemoryController() {
+export function useAiMemoryController(rawTarget: RuntimeClientTarget, available = true) {
+  const envId = runtimeTargetEnvironmentId(rawTarget)
+  const target: RuntimeClientTarget = useMemo(
+    () => (envId ? { kind: 'environment', environmentId: envId } : { kind: 'local' }),
+    [envId]
+  )
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [unsupportedHost, setUnsupportedHost] = useState(false)
+  const [connectionError, setConnectionError] = useState<string | null>(null)
   const [selectedScope, setSelectedScope] = useState<SelectedMemoryScope | null>(null)
   const [pages, setPages] = useState<AiMemoryPageSummary[]>([])
   const [pagesLoading, setPagesLoading] = useState(false)
@@ -31,72 +48,97 @@ export function useAiMemoryController() {
     null
   )
 
-  const loadSnapshot = useCallback(async () => {
-    setLoading(true)
-    try {
-      const next = await window.api.aiMemory.getBootstrapSnapshot()
-      setSnapshot(next)
-      setSelectedScope((current) => {
-        if (current) {
-          return current
-        }
-        const firstLinked = next.linkedRepos.find((r) => r.link)
-        if (firstLinked?.link) {
-          return {
-            workspace: firstLinked.link.workspace,
-            project: firstLinked.link.project,
-            repoId: firstLinked.repoId,
-            label: firstLinked.repoName
+  const loadSnapshot = useCallback(
+    async (resetSelection = false) => {
+      if (!available) {
+        setLoading(false)
+        setSnapshot(null)
+        return
+      }
+      setLoading(true)
+      setUnsupportedHost(false)
+      setConnectionError(null)
+      try {
+        const next = await getAiMemoryBootstrapSnapshot(target)
+        setSnapshot(next)
+        setSelectedScope((current) => {
+          if (current && !resetSelection) {
+            return current
           }
-        }
-        const firstProject = next.projects[0]
-        if (firstProject) {
-          return {
-            workspace: firstProject.workspace,
-            project: firstProject.project,
-            label: firstProject.project
+          const firstLinked = next.linkedRepos.find((r) => r.link)
+          if (firstLinked?.link) {
+            return {
+              workspace: firstLinked.link.workspace,
+              project: firstLinked.link.project,
+              repoId: firstLinked.repoId,
+              label: firstLinked.repoName
+            }
           }
+          const firstProject = next.projects[0]
+          if (firstProject) {
+            return {
+              workspace: firstProject.workspace,
+              project: firstProject.project,
+              label: firstProject.project
+            }
+          }
+          return null
+        })
+      } catch (error) {
+        setSnapshot(null)
+        setSelectedScope(null)
+        if (isAiMemoryUnsupportedOnHostError(error)) {
+          setUnsupportedHost(true)
+        } else {
+          const message = error instanceof Error ? error.message : String(error)
+          setConnectionError(message)
+          toast.error(message)
         }
-        return null
-      })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
+      }
       setLoading(false)
-    }
-  }, [])
+    },
+    [target, available]
+  )
 
   useEffect(() => {
-    void loadSnapshot()
+    setSelectedScope(null)
+    setPages([])
+    setSelectedPagePath(null)
+    setPageDetail(null)
+    setSearchQuery('')
+    setSearchResults(null)
+    void loadSnapshot(true)
   }, [loadSnapshot])
 
-  const loadPagesForScope = useCallback(async (scope: SelectedMemoryScope | null) => {
-    if (!scope) {
-      setPages([])
-      setSelectedPagePath(null)
-      setPageDetail(null)
-      return
-    }
-    setPagesLoading(true)
-    setSearchResults(null)
-    try {
-      const nextPages = await window.api.aiMemory.listPages({
-        workspace: scope.workspace,
-        project: scope.project
-      })
-      setPages(nextPages)
-      setSelectedPagePath((prev) =>
-        prev && nextPages.some((p) => p.path === prev) ? prev : (nextPages[0]?.path ?? null)
-      )
-    } catch (error) {
-      setPages([])
-      setSelectedPagePath(null)
-      setPageDetail(null)
-      toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
+  const loadPagesForScope = useCallback(
+    async (scope: SelectedMemoryScope | null) => {
+      if (!scope || !available) {
+        setPages([])
+        setSelectedPagePath(null)
+        setPageDetail(null)
+        return
+      }
+      setPagesLoading(true)
+      setSearchResults(null)
+      try {
+        const nextPages = await listAiMemoryPages(target, {
+          workspace: scope.workspace,
+          project: scope.project
+        })
+        setPages(nextPages)
+        setSelectedPagePath((prev) =>
+          prev && nextPages.some((p) => p.path === prev) ? prev : (nextPages[0]?.path ?? null)
+        )
+      } catch (error) {
+        setPages([])
+        setSelectedPagePath(null)
+        setPageDetail(null)
+        toast.error(error instanceof Error ? error.message : String(error))
+      }
       setPagesLoading(false)
-    }
-  }, [])
+    },
+    [target, available]
+  )
 
   useEffect(() => {
     void loadPagesForScope(selectedScope)
@@ -104,13 +146,13 @@ export function useAiMemoryController() {
 
   const loadPageDetail = useCallback(
     async (pagePath: string | null) => {
-      if (!selectedScope || !pagePath) {
+      if (!selectedScope || !pagePath || !available) {
         setPageDetail(null)
         return
       }
       setPageLoading(true)
       try {
-        const detail = await window.api.aiMemory.readPage({
+        const detail = await readAiMemoryPage(target, {
           workspace: selectedScope.workspace,
           project: selectedScope.project,
           path: pagePath
@@ -119,11 +161,10 @@ export function useAiMemoryController() {
       } catch (error) {
         setPageDetail(null)
         toast.error(error instanceof Error ? error.message : String(error))
-      } finally {
-        setPageLoading(false)
       }
+      setPageLoading(false)
     },
-    [selectedScope]
+    [selectedScope, target, available]
   )
 
   useEffect(() => {
@@ -140,7 +181,7 @@ export function useAiMemoryController() {
       }
       setSearching(true)
       try {
-        const results = await window.api.aiMemory.search({
+        const results = await searchAiMemory(target, {
           workspace: selectedScope.workspace,
           project: selectedScope.project,
           query: trimmed
@@ -148,11 +189,10 @@ export function useAiMemoryController() {
         setSearchResults(results)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : String(error))
-      } finally {
-        setSearching(false)
       }
+      setSearching(false)
     },
-    [selectedScope]
+    [selectedScope, target]
   )
 
   const runMaintenance = useCallback(
@@ -162,7 +202,7 @@ export function useAiMemoryController() {
       }
       setRunningMaintenance(action)
       try {
-        const result = await window.api.aiMemory.runMaintenance({
+        const result = await runAiMemoryMaintenance(target, {
           workspace: selectedScope.workspace,
           project: selectedScope.project,
           action
@@ -175,16 +215,17 @@ export function useAiMemoryController() {
         }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : String(error))
-      } finally {
-        setRunningMaintenance(null)
       }
+      setRunningMaintenance(null)
     },
-    [selectedScope, loadPagesForScope]
+    [selectedScope, loadPagesForScope, target]
   )
 
   return {
     snapshot,
     loading,
+    unsupportedHost,
+    connectionError,
     selectedScope,
     setSelectedScope,
     pages,

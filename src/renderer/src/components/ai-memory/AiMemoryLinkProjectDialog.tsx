@@ -5,6 +5,8 @@ import type {
   AiMemoryLinkedRepoView,
   AiMemoryRemoteProject
 } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createAiMemoryProject, linkAiMemoryRepo } from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,13 +22,20 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
 type AiMemoryLinkProjectDialogProps = {
+  target: RuntimeClientTarget
   open: boolean
   onOpenChange: (open: boolean) => void
   repos: AiMemoryLinkedRepoView[]
   projects: AiMemoryRemoteProject[]
   defaultWorkspace: string
   initialRepoId?: string | null
-  onLinked: () => Promise<void> | void
+  initialRemoteProject?: { workspace: string; project: string } | null
+  onLinked: (linked?: {
+    workspace: string
+    project: string
+    repoId: string
+    label: string
+  }) => Promise<void> | void
 }
 
 function slugifyRepoName(name: string): string {
@@ -36,11 +45,28 @@ function slugifyRepoName(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+function formatRepoDisplayLabel(repo: AiMemoryLinkedRepoView): string {
+  return repo.projectGroupName ? `${repo.projectGroupName} / ${repo.repoName}` : repo.repoName
+}
+
+function findMatchingRepoForProject(
+  repos: AiMemoryLinkedRepoView[],
+  projectName: string
+): AiMemoryLinkedRepoView | undefined {
+  const normalized = slugifyRepoName(projectName)
+  return (
+    repos.find((repo) => slugifyRepoName(repo.repoName) === normalized) ??
+    repos.find((repo) => normalized.endsWith(`-${slugifyRepoName(repo.repoName)}`))
+  )
+}
+
 function AiMemoryLinkProjectForm({
+  target,
   repos,
   projects,
   defaultWorkspace,
   initialRepoId,
+  initialRemoteProject,
   onClose,
   onLinked
 }: Omit<AiMemoryLinkProjectDialogProps, 'open' | 'onOpenChange'> & {
@@ -49,14 +75,30 @@ function AiMemoryLinkProjectForm({
   const t = useTranslate()
   const initialRepo =
     repos.find((repo) => repo.repoId === initialRepoId) ??
+    (initialRemoteProject
+      ? findMatchingRepoForProject(repos, initialRemoteProject.project)
+      : undefined) ??
     repos.find((repo) => !repo.link) ??
     repos[0]
   const initialExisting =
     projects.length > 0
       ? (projects.find(
           (p) =>
+            initialRemoteProject &&
+            p.workspace === initialRemoteProject.workspace &&
+            p.project === initialRemoteProject.project
+        ) ??
+        projects.find(
+          (p) =>
             p.workspace === initialRepo?.link?.workspace && p.project === initialRepo?.link?.project
-        ) ?? projects[0])
+        ) ??
+        projects.find(
+          (p) =>
+            initialRepo &&
+            (slugifyRepoName(p.project) === slugifyRepoName(initialRepo.repoName) ||
+              slugifyRepoName(p.project).endsWith(`-${slugifyRepoName(initialRepo.repoName)}`))
+        ) ??
+        projects[0])
       : undefined
 
   const [selectedRepoId, setSelectedRepoId] = useState(initialRepo?.repoId ?? '')
@@ -87,6 +129,7 @@ function AiMemoryLinkProjectForm({
           toast.error(
             t('aiMemory.linkDialog.selectProjectError', 'Select an existing memory project.')
           )
+          setSubmitting(false)
           return
         }
         workspace = match.workspace
@@ -94,16 +137,17 @@ function AiMemoryLinkProjectForm({
       } else {
         if (!project) {
           toast.error(t('aiMemory.linkDialog.projectNameRequired', 'Enter a project name.'))
+          setSubmitting(false)
           return
         }
-        await window.api.aiMemory.createProject({
+        await createAiMemoryProject(target, {
           workspace,
           project,
           repoPath: selectedRepo.repoPath
         })
       }
 
-      await window.api.aiMemory.linkRepo({
+      await linkAiMemoryRepo(target, {
         repoId: selectedRepo.repoId,
         repoPath: selectedRepo.repoPath,
         repoName: selectedRepo.repoName,
@@ -113,17 +157,21 @@ function AiMemoryLinkProjectForm({
       })
       toast.success(
         t('aiMemory.linkDialog.linkedToast', 'Linked {{repo}} to {{project}}.', {
-          repo: selectedRepo.repoName,
+          repo: formatRepoDisplayLabel(selectedRepo),
           project: `${workspace}/${project}`
         })
       )
-      await onLinked()
+      await onLinked({
+        workspace,
+        project,
+        repoId: selectedRepo.repoId,
+        label: formatRepoDisplayLabel(selectedRepo)
+      })
       onClose()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (
@@ -148,7 +196,7 @@ function AiMemoryLinkProjectForm({
           >
             {repos.map((repo) => (
               <option key={repo.repoId} value={repo.repoId}>
-                {repo.repoName} ({repo.repoPath})
+                {formatRepoDisplayLabel(repo)} ({repo.repoPath})
               </option>
             ))}
           </select>
@@ -265,12 +313,14 @@ function AiMemoryLinkProjectForm({
 }
 
 export function AiMemoryLinkProjectDialog({
+  target,
   open,
   onOpenChange,
   repos,
   projects,
   defaultWorkspace,
   initialRepoId,
+  initialRemoteProject,
   onLinked
 }: AiMemoryLinkProjectDialogProps): React.JSX.Element {
   const t = useTranslate()
@@ -294,11 +344,13 @@ export function AiMemoryLinkProjectDialog({
         </DialogHeader>
         {open ? (
           <AiMemoryLinkProjectForm
-            key={initialRepoId ?? 'default'}
+            key={`${initialRepoId ?? 'default'}:${initialRemoteProject?.workspace ?? ''}:${initialRemoteProject?.project ?? ''}`}
+            target={target}
             repos={repos}
             projects={projects}
             defaultWorkspace={defaultWorkspace}
             initialRepoId={initialRepoId}
+            initialRemoteProject={initialRemoteProject}
             onClose={() => onOpenChange(false)}
             onLinked={onLinked}
           />

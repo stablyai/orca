@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Brain,
   CheckCircle2,
@@ -14,8 +14,10 @@ import {
   XCircle
 } from 'lucide-react'
 import type { AiMemoryMaintenanceAction } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,10 +27,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import {
+  SettingsHostScopePicker,
+  shouldShowSettingsHostScopePicker
+} from '@/components/settings/host-scope/SettingsHostScopePicker'
+import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
 import { AiMemoryCreatePageDialog } from './AiMemoryCreatePageDialog'
 import { AiMemoryExportDialog } from './AiMemoryExportDialog'
 import { AiMemoryImportDialog } from './AiMemoryImportDialog'
 import { AiMemoryLinkProjectDialog } from './AiMemoryLinkProjectDialog'
+import {
+  AiMemoryHostUnavailableState,
+  AiMemoryLoadingState,
+  AiMemoryOfflineState,
+  AiMemoryUnsupportedHostState
+} from './AiMemoryPageStates'
 import { AiMemoryPageViewer } from './AiMemoryPageViewer'
 import { AiMemoryProjectRail } from './AiMemoryProjectRail'
 import { useAiMemoryController } from './use-ai-memory-controller'
@@ -46,11 +59,25 @@ export default function AiMemoryPage(): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(null)
+
+  const hostScope = useMemo(
+    () =>
+      resolveSettingsHostScope({
+        choice: hostChoice,
+        defaultEnvironmentId: null,
+        savedEnvironmentIds: runtimeEnvironments.map((env) => env.id),
+        catalogHydrated: true
+      }),
+    [hostChoice, runtimeEnvironments]
+  )
+
   const openAiMemorySettings = (): void => {
     openSettingsTarget({ pane: 'ai-memory', repoId: null })
     openSettingsPage()
   }
-  const ctrl = useAiMemoryController()
+  const ctrl = useAiMemoryController(hostScope.target, hostScope.available)
 
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
   const [linkDialogRepoId, setLinkDialogRepoId] = useState<string | null>(null)
@@ -80,6 +107,13 @@ export default function AiMemoryPage(): React.JSX.Element {
           <h1 className="truncate text-sm font-medium text-foreground">
             {t('aiMemory.page.title', 'AI Memory')}
           </h1>
+          {shouldShowSettingsHostScopePicker(hostScope, runtimeEnvironments) ? (
+            <SettingsHostScopePicker
+              scope={hostScope}
+              environments={runtimeEnvironments}
+              onChoose={setHostChoice}
+            />
+          ) : null}
           {status ? (
             <Badge variant="outline">
               <span className="inline-flex items-center gap-1">
@@ -163,6 +197,7 @@ export default function AiMemoryPage(): React.JSX.Element {
             type="button"
             size="sm"
             variant="ghost"
+            disabled={!ctrl.snapshot}
             onClick={() => {
               setLinkDialogRepoId(null)
               setLinkDialogOpen(true)
@@ -172,13 +207,13 @@ export default function AiMemoryPage(): React.JSX.Element {
             {t('aiMemory.page.linkProject', 'Link project')}
           </Button>
 
-          {status?.webUiUrl ? (
+          {status?.webUiUrl && hostScope.target.kind === 'local' ? (
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
               title={t('aiMemory.page.openWebUi', 'Open Web UI')}
-              onClick={() => void window.api.shell.openUrl(status.webUiUrl!)}
+              onClick={() => void openAppHttpLink(status.webUiUrl!)}
             >
               <ExternalLink className="size-3.5" />
             </Button>
@@ -209,42 +244,18 @@ export default function AiMemoryPage(): React.JSX.Element {
         </div>
       </header>
 
-      {ctrl.loading || !ctrl.snapshot ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          {t('aiMemory.page.loading', 'Loading AI Memory...')}
-        </div>
-      ) : !status?.running ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <Brain className="size-10 text-muted-foreground/50" />
-          <div className="space-y-1">
-            <h2 className="text-sm font-medium text-foreground">
-              {t('aiMemory.page.offlineTitle', 'AI Memory server is not reachable')}
-            </h2>
-            <p className="max-w-md text-xs text-muted-foreground">
-              {status?.error ??
-                t(
-                  'aiMemory.page.offlineDesc',
-                  'Configure your server URL and binary path in AI Memory settings, then test the connection.'
-                )}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" size="sm" onClick={openAiMemorySettings}>
-              <Settings className="mr-1.5 size-3.5" />
-              {t('aiMemory.page.openSettings', 'Open Settings')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void ctrl.loadSnapshot()}
-            >
-              <RefreshCw className="mr-1.5 size-3.5" />
-              {t('common.retry', 'Retry')}
-            </Button>
-          </div>
-        </div>
+      {!hostScope.available ? (
+        <AiMemoryHostUnavailableState />
+      ) : ctrl.loading ? (
+        <AiMemoryLoadingState />
+      ) : ctrl.unsupportedHost ? (
+        <AiMemoryUnsupportedHostState onRetry={() => void ctrl.loadSnapshot()} />
+      ) : !ctrl.snapshot || !status?.running ? (
+        <AiMemoryOfflineState
+          error={ctrl.connectionError ?? status?.error}
+          onOpenSettings={openAiMemorySettings}
+          onRetry={() => void ctrl.loadSnapshot()}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <AiMemoryProjectRail
@@ -281,6 +292,7 @@ export default function AiMemoryPage(): React.JSX.Element {
           />
 
           <AiMemoryPageViewer
+            target={hostScope.target}
             workspace={ctrl.selectedScope?.workspace ?? 'default'}
             project={ctrl.selectedScope?.project ?? ''}
             page={ctrl.pageDetail}
@@ -301,19 +313,31 @@ export default function AiMemoryPage(): React.JSX.Element {
 
       {ctrl.snapshot ? (
         <AiMemoryLinkProjectDialog
+          target={hostScope.target}
           open={linkDialogOpen}
           onOpenChange={setLinkDialogOpen}
           repos={ctrl.snapshot.linkedRepos}
           projects={ctrl.snapshot.projects}
           defaultWorkspace={activeConfig?.defaultWorkspace ?? 'default'}
           initialRepoId={linkDialogRepoId}
-          onLinked={ctrl.loadSnapshot}
+          initialRemoteProject={
+            ctrl.selectedScope
+              ? { workspace: ctrl.selectedScope.workspace, project: ctrl.selectedScope.project }
+              : null
+          }
+          onLinked={async (linked) => {
+            if (linked) {
+              ctrl.setSelectedScope(linked)
+            }
+            await ctrl.loadSnapshot()
+          }}
         />
       ) : null}
 
       {ctrl.selectedScope ? (
         <>
           <AiMemoryImportDialog
+            target={hostScope.target}
             open={importDialogOpen}
             onOpenChange={setImportDialogOpen}
             workspace={ctrl.selectedScope.workspace}
@@ -321,12 +345,14 @@ export default function AiMemoryPage(): React.JSX.Element {
             onImported={() => ctrl.loadPagesForScope(ctrl.selectedScope)}
           />
           <AiMemoryExportDialog
+            target={hostScope.target}
             open={exportDialogOpen}
             onOpenChange={setExportDialogOpen}
             workspace={ctrl.selectedScope.workspace}
             project={ctrl.selectedScope.project}
           />
           <AiMemoryCreatePageDialog
+            target={hostScope.target}
             open={createDialogOpen}
             onOpenChange={setCreateDialogOpen}
             workspace={ctrl.selectedScope.workspace}

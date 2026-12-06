@@ -44,7 +44,9 @@ export function AiMemoryProjectLinksCard({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-foreground">
-                    {repo.repoName}
+                    {repo.projectGroupName
+                      ? `${repo.projectGroupName} / ${repo.repoName}`
+                      : repo.repoName}
                   </span>
                   {repo.link ? (
                     <Badge variant="secondary">

@@ -2,6 +2,12 @@ import { useState } from 'react'
 import { FolderOpen, Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AiMemoryImportFormat } from '../../../../shared/ai-memory/ai-memory-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  canPickAiMemoryPath,
+  importAiMemory,
+  pickAiMemoryLocalPath
+} from '@/runtime/ai-memory/ai-memory-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
 type AiMemoryImportDialogProps = {
+  target: RuntimeClientTarget
   open: boolean
   onOpenChange: (open: boolean) => void
   workspace: string
@@ -33,6 +40,7 @@ const FORMAT_IDS: readonly { id: AiMemoryImportFormat; isFolder: boolean }[] = [
 ]
 
 export function AiMemoryImportDialog({
+  target,
   open,
   onOpenChange,
   workspace,
@@ -57,8 +65,10 @@ export function AiMemoryImportDialog({
 
   const selectedOption = FORMAT_IDS.find((item) => item.id === format) ?? FORMAT_IDS[0]
 
+  const canBrowse = canPickAiMemoryPath(target)
+
   const handleBrowse = async (): Promise<void> => {
-    const picked = await window.api.aiMemory.pickPath({
+    const picked = await pickAiMemoryLocalPath({
       mode: selectedOption.isFolder ? 'open-directory' : 'open-file',
       title: t('aiMemory.importDialog.pickTitle', 'Select import source')
     })
@@ -75,7 +85,7 @@ export function AiMemoryImportDialog({
     setSubmitting(true)
     setOutput(null)
     try {
-      const result = await window.api.aiMemory.importMemory({
+      const result = await importAiMemory(target, {
         workspace,
         project,
         format,
@@ -95,9 +105,8 @@ export function AiMemoryImportDialog({
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (
@@ -158,10 +167,17 @@ export function AiMemoryImportDialog({
                     : t('aiMemory.importDialog.filePlaceholder', 'Choose file path')
                 }
               />
-              <Button type="button" variant="outline" size="sm" onClick={() => void handleBrowse()}>
-                <FolderOpen className="mr-1.5 size-3.5" />
-                {t('aiMemory.browse', 'Browse')}
-              </Button>
+              {canBrowse ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleBrowse()}
+                >
+                  <FolderOpen className="mr-1.5 size-3.5" />
+                  {t('aiMemory.browse', 'Browse')}
+                </Button>
+              ) : null}
             </div>
           </div>
 
