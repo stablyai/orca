@@ -33,14 +33,15 @@ function ProviderIcon({
 export function useWorktreeRemoteRepoLink(
   worktreeId: string,
   worktreePath: string,
-  owner: WorktreeRowOpenInOwner
+  owner: WorktreeRowOpenInOwner,
+  enabled: boolean
 ): RemoteRepoWebLink | null {
   const [link, setLink] = useState<RemoteRepoWebLink | null>(null)
   const { runtimeEnvironmentId, connectionId, ownerUnresolved } = owner
 
   useEffect(() => {
     setLink(null)
-    if (ownerUnresolved) {
+    if (!enabled || ownerUnresolved) {
       return
     }
     let cancelled = false
@@ -61,7 +62,7 @@ export function useWorktreeRemoteRepoLink(
     return () => {
       cancelled = true
     }
-  }, [connectionId, ownerUnresolved, runtimeEnvironmentId, worktreeId, worktreePath])
+  }, [connectionId, enabled, ownerUnresolved, runtimeEnvironmentId, worktreeId, worktreePath])
 
   return link
 }
@@ -75,7 +76,9 @@ export function WorktreeRemoteRepoMenuItem({
   worktreeId: string
   disabled?: boolean
 }): React.JSX.Element | null {
-  if (!link) {
+  // Frozen while the submenu is open so a late lookup never shifts rows under the pointer.
+  const [shownLink] = useState(link)
+  if (!shownLink) {
     return null
   }
   return (
@@ -83,12 +86,12 @@ export function WorktreeRemoteRepoMenuItem({
       <DropdownMenuItem
         onClick={(event) => event.stopPropagation()}
         onSelect={() => {
-          openAppHttpLink(link.url, { worktreeId })
+          openAppHttpLink(shownLink.url, { worktreeId })
         }}
         disabled={disabled}
       >
-        <ProviderIcon provider={link.provider} />
-        <span className="min-w-0 truncate">{PROVIDER_LABELS[link.provider]}</span>
+        <ProviderIcon provider={shownLink.provider} />
+        <span className="min-w-0 truncate">{PROVIDER_LABELS[shownLink.provider]}</span>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>

@@ -9,20 +9,24 @@ import { WorktreeRemoteRepoMenuItem, useWorktreeRemoteRepoLink } from './Worktre
 export function WorktreeRowOpenInSubMenu({
   worktree,
   connectionId,
+  showRepoLink,
   disabled
 }: {
   worktree: Pick<Worktree, 'id' | 'path' | 'hostId' | 'runtimeOwnerEnvironmentId'>
   connectionId: string | null
+  showRepoLink: boolean
   disabled?: boolean
 }): React.JSX.Element {
   // Resolve owner only while its menu is open, avoiding per-row work on unrelated store updates.
   const owner = useAppStore(useShallow((s) => resolveWorktreeRowOpenInRuntimeOwner(s, worktree)))
   const ownerConnectionId = owner.connectionId ?? connectionId
   // Fetched when the row menu opens so the item is in place before Open in expands.
-  const repoLink = useWorktreeRemoteRepoLink(worktree.id, worktree.path, {
-    ...owner,
-    connectionId: ownerConnectionId
-  })
+  const repoLink = useWorktreeRemoteRepoLink(
+    worktree.id,
+    worktree.path,
+    { ...owner, connectionId: ownerConnectionId },
+    showRepoLink
+  )
   return (
     <WorktreeOpenInSubMenu
       worktreePath={worktree.path}

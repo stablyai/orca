@@ -9,6 +9,7 @@ import {
 import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
@@ -200,6 +201,8 @@ export function WorktreeContextMenuPopup({
               <WorktreeRowOpenInSubMenu
                 worktree={worktree}
                 connectionId={repo?.connectionId ?? null}
+                // Git walks up from a folder into any parent repo, whose page isn't this workspace's.
+                showRepoLink={Boolean(repo && isGitRepoKind(repo)) && !folderWorkspaceId}
                 disabled={isDeleting}
               />
               <WorktreeCopySubMenu model={model} />
