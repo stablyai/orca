@@ -688,8 +688,10 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
   it('rejects unsafe filter names inferred from .gitattributes, partitions non-LFS filters, and handles mixed configured/uninstalled filters', async () => {
     isolateProcessGitConfig()
 
-    // Defense-in-depth: disableLfsFilterConfigArgs and parseLfsFilterConfig enforce safe names and LFS/non-LFS partition
-    expect(disableLfsFilterConfigArgs(['lfs', 'x.smudge=sh', '-bad', 'good.lfs'])).toEqual([
+    // Defense-in-depth: disableLfsFilterConfigArgs blocks `=`/control-char injection while preserving valid configured names (e.g. `custom+lfs`, `_lfs`)
+    expect(
+      disableLfsFilterConfigArgs(['lfs', 'x.smudge=sh', 'bad\nkey', 'custom+lfs', '_lfs'])
+    ).toEqual([
       '-c',
       'filter.lfs.clean=',
       '-c',
@@ -699,25 +701,34 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
       '-c',
       'filter.lfs.required=false',
       '-c',
-      'filter.good.lfs.clean=',
+      'filter.custom+lfs.clean=',
       '-c',
-      'filter.good.lfs.smudge=',
+      'filter.custom+lfs.smudge=',
       '-c',
-      'filter.good.lfs.process=',
+      'filter.custom+lfs.process=',
       '-c',
-      'filter.good.lfs.required=false'
+      'filter.custom+lfs.required=false',
+      '-c',
+      'filter._lfs.clean=',
+      '-c',
+      'filter._lfs.smudge=',
+      '-c',
+      'filter._lfs.process=',
+      '-c',
+      'filter._lfs.required=false'
     ])
     const parsed = parseLfsFilterConfig(
       [
         'filter.lfs.clean\ngit-lfs clean -- %f',
         'filter.custom-lfs.process\ngit lfs filter-process',
         'filter.rot13.clean\ncat',
+        'filter.render.smudge\ncat',
         'filter.custom-lfs.clean\ncat',
         ''
       ].join('\0')
     )
     expect(parsed.lfsFilters).toEqual(['lfs', 'custom-lfs'])
-    expect([...parsed.nonLfsFilters]).toEqual(['rot13'])
+    expect([...parsed.nonLfsFilters]).toEqual(['rot13', 'render'])
 
     // Untrusted .gitattributes `filter=x.smudge=...` on a pointer path must NEVER be added to returned lfsFilters
     const injectRepo = await createTempRepo()
