@@ -98,9 +98,12 @@ let
       "XDG_DATA_HOME=${identity.stateDir}/data"
       "XDG_CACHE_HOME=${identity.stateDir}/cache"
       "XDG_STATE_HOME=${identity.stateDir}/state"
-      # orcad is the Node runtime; Electron needs a desktop login, which a
-      # headless service does not have.
-      "ORCA_SERVE_RUNTIME=orcad"
+      # orcad is the default runtime, but its pinned Node is downloaded into
+      # the profile at runtime, and NixOS cannot exec a generic-glibc binary:
+      # the preflight fails and serve falls back to Electron anyway. Naming
+      # Electron states what actually runs; ORCA_SERVE_RUNTIME in `extraEnv`
+      # restores orcad on a host that enables `programs.nix-ld`.
+      "ORCA_SERVE_RUNTIME=electron"
     ]
     ++ concatMap (k: [ "${k}=${server.extraEnv.${k}}" ]) (builtins.attrNames server.extraEnv)
     ++ [ "PATH=/run/current-system/sw/bin" ];
@@ -310,6 +313,10 @@ in
                     growing delays, waits while an update replaces the app, and
                     exits 0 after six failures in fifteen minutes so the manager
                     stops too. Set false to let systemd own restarts instead.
+                    The unit clears the give-up brake at every activation
+                    (`ExecStartPre`), so a restart after the cause is fixed
+                    starts instead of refusing forever; within one activation
+                    the six-failure limit still bounds a live crash loop.
                   '';
                 };
 
@@ -373,8 +380,8 @@ in
                     Custom systemd directives, merged under the ones the module
                     sets. Any directive may be set; the following are always
                     taken from the module and cannot be overridden: `Type`,
-                    `User`, `Group`, `ExecStart`, `WorkingDirectory`,
-                    `StateDirectory` and `Environment`.
+                    `User`, `Group`, `ExecStart`, `ExecStartPre`,
+                    `WorkingDirectory`, `StateDirectory` and `Environment`.
 
                     Commonly useful here: `After`, `Wants`, `Requires`,
                     `MemoryMax`, `Nice`, `SupplementaryGroups`.
@@ -476,6 +483,14 @@ in
               User = identity.user;
               Group = identity.group;
               ExecStart = command;
+
+              # --supervise refuses to start after six failures in fifteen
+              # minutes until a new build or --force arrives, so a stale brake
+              # turns every later restart into a silent no-op. Clearing it at
+              # activation is the manager agreeing the cause is fixed; the
+              # six-failure limit inside a start still holds, so a live crash
+              # loop cannot spin the unit.
+              ExecStartPre = "-${pkgs.coreutils}/bin/rm -f ${identity.stateDir}/profile/serve-supervisor-brake.json";
 
               WorkingDirectory = toString server.projectRoot;
 

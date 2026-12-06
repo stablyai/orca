@@ -66,12 +66,23 @@ in
     with subtest("only enabled instances produce a unit"):
         server.fail("systemctl status orca-server-disabled.service")
 
+    with subtest("each activation clears the supervisor's crash brake"):
+        # --supervise refuses to start after six failures in fifteen minutes
+        # until a new build or --force, so a restart after a fix must not be a
+        # silent no-op. The unit removes the brake before starting.
+        pre = server.succeed("systemctl show -p ExecStartPre --value orca-server-default.service")
+        assert "/var/lib/orca-server-default/profile/serve-supervisor-brake.json" in pre, pre
+        assert pre.startswith("-") and "/rm" in pre, pre
+
     with subtest("the profile lives in the state directory"):
         # ORCA_USER_DATA_PATH fences the Electron profile: orca refuses to
         # start without it, and it is what keeps two instances from sharing a
         # lock.
         env = server.succeed("systemctl show -p Environment --value orca-server-default.service")
         assert "/var/lib/orca-server-default/profile" in env, env
+        # orcad's pinned Node is downloaded at runtime and NixOS cannot exec a
+        # generic-glibc binary, so the runtime is pinned to Electron.
+        assert "ORCA_SERVE_RUNTIME=electron" in env, env
         server.succeed("test -d /var/lib/orca-server-default")
 
     with subtest("the two instances do not share a profile"):
