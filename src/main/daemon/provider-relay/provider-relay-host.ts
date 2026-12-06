@@ -108,7 +108,10 @@ export class ProviderRelayHost {
     toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
-    if (!this.supported || !acceptsWork()) {
+    // Asked first: a daemon that stopped taking work still holds the chat's agent, and `unavailable`
+    // would let the app start one of its own beside it.
+    const held = () => spec?.exclusive === true && this.byChat.some(chatKey, (r) => r.live)
+    if (!held() && (!this.supported || !acceptsWork())) {
       return { refused: 'unavailable' }
     }
     if (
@@ -119,11 +122,10 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay launch')
     }
     const { directory, spawn, reaper } = await this.prepare()
-    // Checked with nothing awaited before this relay registers below, so of two spawns racing for
-    // one chat the second always sees the first, even one whose agent has not started yet.
-    const taken = spec.exclusive === true && this.byChat.some(chatKey, (relay) => relay.live)
-    if (taken || !acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
-      return { refused: taken ? 'chat-running' : 'unavailable' }
+    // Asked again with nothing awaited before this relay registers below, so of two spawns racing
+    // for one chat the second always sees the first, even one whose agent has not started yet.
+    if (held() || !acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
+      return { refused: held() ? 'chat-running' : 'unavailable' }
     }
     const job = this.windowsJobs.create()
     if (job === 'unavailable') {

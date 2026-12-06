@@ -70,16 +70,18 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
   async function start(): Promise<{
     spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
+    stopAccepting: () => void
     relays: ProviderRelayHost
   }> {
     dir = await mkdtemp(join(tmpdir(), 'orca-relay-exclusive-'))
     let started = 0
+    let accepting = true
     const relays = (host = new ProviderRelayHost({
       runtimeDir: dir,
       appVersion: '1.0.0',
       entryPath: null,
       platform: 'linux',
-      acceptsWork: () => true,
+      acceptsWork: () => accepting,
       onLiveCountChanged: () => {},
       log: () => {},
       prepareDirectory: async () => ({
@@ -112,6 +114,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
           'claude'
         ),
       started: () => started,
+      stopAccepting: () => void (accepting = false),
       relays
     }
   }
@@ -136,6 +139,16 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     expect(results.filter((result) => 'relayId' in result)).toHaveLength(1)
     expect(results.filter((result) => 'refused' in result)).toEqual([{ refused: 'chat-running' }])
     expect(started()).toBe(1)
+  })
+
+  it('still answers for the chat’s running agent after it stopped taking work', async () => {
+    const { spawn, stopAccepting } = await start()
+    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
+    stopAccepting()
+
+    // `unavailable` would let the app run the agent as its own child beside the one held here.
+    expect(await spawn('chat-a', true)).toEqual({ refused: 'chat-running' })
+    expect(await spawn('chat-b', true)).toEqual({ refused: 'unavailable' })
   })
 
   it('starts again once the chat’s agent has ended', async () => {

@@ -60,9 +60,9 @@ export class ProviderRelayChatIndex<Relay extends { readonly chatKey: string }> 
     this.byChat.clear()
   }
 
-  /** Whether any relay of this one chat passes `test`; never walks another chat's relays. */
-  some(chatKey: string, test: (relay: Relay) => boolean): boolean {
-    for (const relay of this.byChat.get(chatKey) ?? []) {
+  /** Whether any relay of this one chat passes `test`; never walks another chat's relays. Takes wire input. */
+  some(chatKey: unknown, test: (relay: Relay) => boolean): boolean {
+    for (const relay of (typeof chatKey === 'string' && this.byChat.get(chatKey)) || []) {
       if (test(relay)) {
         return true
       }
