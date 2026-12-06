@@ -26,8 +26,6 @@ import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/Agen
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
-import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
-import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
   MAX_AGENT_HIBERNATION_IDLE_MS,
   MIN_AGENT_HIBERNATION_IDLE_MS,
@@ -57,16 +55,8 @@ export function ExperimentalPane({
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const accountSwitchingEntry = getExperimentalSearchEntry().accountSwitching
   const rustTerminalHostEntry = getExperimentalSearchEntry().rustTerminalHost
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const accountSwitching = useHostSetting({
-    owner: hostScope.target,
-    settingKey: 'experimentalAccountSwitching',
-    localSettings: settings,
-    updateLocalSettings: updateSettingsOrThrow,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  })
   const rustTerminalHost = useHostSetting({
     owner: hostScope.target,
     settingKey: 'experimentalRustTerminalHost',
@@ -78,9 +68,6 @@ export function ExperimentalPane({
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
-  const showTerminalAttention =
-    optInOnlyExperimentRows.terminalAttention &&
-    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().terminalAttention])
   const showAgentHibernation = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().agentHibernation
   ])
@@ -101,21 +88,6 @@ export function ExperimentalPane({
   return (
     <div className="space-y-8">
       <SettingsGroup>
-        {matchesSettingsSearch(searchQuery, [accountSwitchingEntry]) ? (
-          <SearchableSetting {...accountSwitchingEntry} className="py-3">
-            <SettingsSwitchRow
-              label={accountSwitchingEntry.title}
-              description={accountSwitchingEntry.description}
-              checked={accountSwitching.setting.state === 'ready' && accountSwitching.setting.value}
-              disabled={!hostScope.available || accountSwitching.setting.state !== 'ready'}
-              onChange={() => {
-                if (accountSwitching.setting.state === 'ready') {
-                  void accountSwitching.update(!accountSwitching.setting.value)
-                }
-              }}
-            />
-          </SearchableSetting>
-        ) : null}
         {matchesSettingsSearch(searchQuery, [rustTerminalHostEntry]) ? (
           <SearchableSetting
             {...rustTerminalHostEntry}
@@ -166,44 +138,6 @@ export function ExperimentalPane({
                 onCheckedChange={(checked) => {
                   updateSettings({ experimentalPet: checked })
                 }}
-              />
-            </div>
-          </SearchableSetting>
-        ) : null}
-
-        {showTerminalAttention ? (
-          <SearchableSetting
-            title={t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-            description={t(
-              'auto.components.settings.ExperimentalPane.88b7613afb',
-              'Persistent pane highlight for terminal bell and agent-completion events.'
-            )}
-            keywords={getExperimentalSearchEntry().terminalAttention.keywords}
-            className="space-y-3 py-3"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 shrink space-y-0.5">
-                <Label>
-                  {t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.ExperimentalPane.a20d5ea365',
-                    'Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t(
-                  'auto.components.settings.ExperimentalPane.ec897e8d89',
-                  'Terminal attention'
-                )}
-                checked={settings.experimentalTerminalAttention}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    experimentalTerminalAttention: checked
-                  })
-                }
               />
             </div>
           </SearchableSetting>
@@ -337,10 +271,6 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-
-        {wslHostsAvailable() ? (
-          <WslHostsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

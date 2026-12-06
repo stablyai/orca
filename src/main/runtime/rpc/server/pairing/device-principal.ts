@@ -48,7 +48,9 @@ export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): Rp
     : {
         kind: 'runtime-paired',
         grants: device.grants ?? [],
-        ...(hasUpgradeOrigin || device.ephemeral ? { browser: true } : {}),
+        ...(hasUpgradeOrigin || device.ephemeral || device.delegatedBrowser
+          ? { browser: true }
+          : {}),
         ...(isTestRelayRuntimeDevice(device) ? { relayCredentialSelf: true as const } : {})
       }
 }

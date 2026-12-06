@@ -7,7 +7,7 @@ import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
-import { acpNamedTextKey } from './acp-turn-messages'
+import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate): boolean {
@@ -84,7 +84,7 @@ export function acpSessionUpdate(
                 ? { id: context.messageKey }
                 : update.messageId
                   ? { id: acpNamedTextKey(update.messageId, channel) }
-                  : { stream: update.sessionUpdate },
+                  : { stream: ACP_ANONYMOUS_TEXT_STREAM },
               channel,
               text: update.content.text,
               join: {

@@ -111,6 +111,11 @@ export function executeEnvironmentStoreCommand(
       }
     case 'setWslHostPendingStop':
       return { operation: command.operation, value: core3.setWslHostPendingStop(...command.args) }
+    case 'setWslHostConnectOnLaunch':
+      return {
+        operation: command.operation,
+        value: core3.setWslHostConnectOnLaunch(...command.args)
+      }
     case 'removeWslHostEnvironment':
       return {
         operation: command.operation,

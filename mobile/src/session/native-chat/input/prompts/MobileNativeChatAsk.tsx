@@ -43,6 +43,8 @@ import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-s
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
+import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
 type Props = {
   prompt: AskPrompt
@@ -104,6 +106,8 @@ export function MobileNativeChatAsk({
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
   const [[selections, setSelections], [otherText, setOtherText], { setPicks, setOther, seeds }] =
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
+  // Pasted or dropped answer text loses hidden characters as the composer's does, with its warning.
+  const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
   const {
     held,
     sending,
@@ -368,7 +372,7 @@ export function MobileNativeChatAsk({
             onFocus={revealReply}
             style={styles.other}
             value={otherText[index] ?? ''}
-            onChangeText={(v) => setOther(index, v)}
+            onChangeText={(v) => setOther(index, hidden.stripEdit(otherText[index] ?? '', v))}
             placeholder={
               freeTextInput?.placeholder ?? t('chat.ask.answerPlaceholder', 'Type your answer')
             }
@@ -393,9 +397,9 @@ export function MobileNativeChatAsk({
           pending={cancelBusy}
           disabled={sending}
         />
-        {(notice ?? askFiles?.notice) ? (
+        {(notice ?? askFiles?.notice ?? hidden.removal) ? (
           <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? askFiles?.notice}
+            {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
         ) : total > 1 ? (
           <Text style={styles.progress}>

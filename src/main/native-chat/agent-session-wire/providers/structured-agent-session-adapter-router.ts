@@ -73,6 +73,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
     this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
 
+  permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
+
   settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
     Promise.resolve(true)
@@ -208,8 +211,6 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
     this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
 
-  agyQuotaLaunch: NonNullable<Adapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
-    this.liveOwnerOrNull(id)?.agyQuotaLaunch?.(id, fence, turnItemId)
   atRestCommands: StructuredAgentSessionAtRestCommands = {
     read: (record) =>
       this.agents.registration(record.provider)?.adapter.atRestCommands?.read(record),

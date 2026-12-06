@@ -13,6 +13,8 @@ const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
 const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:#?]*(?:\/[^\s./\\:#?][^/\\:#?]*)*$/
 // Attributes whose value is a URL the page draws; others (alt, title, data) may mention a file without showing it.
 const IMAGE_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'data-src'])
+const NON_IMAGE_HREF_TAGS = new Set(['a', 'link', 'area'])
+const TAG_NAME = /^<([A-Za-z][A-Za-z0-9:-]*)/
 const ATTRIBUTE = /\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
 const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)/gi
 // Whole comment and string tokens, escapes included, so a `don't` in a comment or an empty string never shifts which quotes pair up.
@@ -67,13 +69,22 @@ function collect(
 const cssUrl = (match: RegExpMatchArray): string | undefined => match[1] ?? match[2] ?? match[3]
 
 function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset: number): void {
+  const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
   for (const match of tag.matchAll(ATTRIBUTE)) {
     const name = match[1].toLowerCase()
     const value = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(value)
     if (name === 'style') {
       collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
-    } else if (IMAGE_ATTRIBUTES.has(name) && isNativeChatVisualImageSrc(value)) {
+    } else if (
+      IMAGE_ATTRIBUTES.has(name) &&
+      !(
+        (name === 'href' || name === 'xlink:href') &&
+        tagName &&
+        NON_IMAGE_HREF_TAGS.has(tagName)
+      ) &&
+      isNativeChatVisualImageSrc(value)
+    ) {
       refs.push({ start: valueStart, end: valueStart + value.length, src: value })
     }
   }
@@ -221,4 +232,75 @@ export function composeNativeChatVisualImages(
   }
   parts.push(html.slice(cursor))
   return parts.join('')
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    /&(?:amp|quot|apos|lt|gt|#(\d+)|#x([0-9a-fA-F]+));/g,
+    (entity, dec?: string, hex?: string) => {
+      if (dec !== undefined || hex !== undefined) {
+        const codePoint = Number.parseInt(dec ?? hex ?? '', dec !== undefined ? 10 : 16)
+        if (Number.isInteger(codePoint) && codePoint > 0 && codePoint <= 0x10ffff) {
+          try {
+            return String.fromCodePoint(codePoint)
+          } catch {
+            return entity
+          }
+        }
+        return entity
+      }
+      return (
+        { '&amp;': '&', '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>' }[entity] ?? entity
+      )
+    }
+  )
+}
+
+/** Literal http(s) anchor hrefs in the raw pre-inlining HTML; isolated visuals may open only these. */
+export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string> {
+  const links = new Set<string>()
+  let at = html.indexOf('<')
+  while (at !== -1) {
+    if (html.startsWith('<!--', at)) {
+      const close = html.indexOf('-->', at + 4)
+      at = close === -1 ? -1 : html.indexOf('<', close + 3)
+      continue
+    }
+    if (!/[A-Za-z]/.test(html.charAt(at + 1))) {
+      at = html.indexOf('<', at + 1)
+      continue
+    }
+    const end = tagEnd(html, at)
+    if (end === -1) {
+      break
+    }
+    const tag = html.slice(at, end + 1)
+    const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
+    if (tagName === 'a') {
+      for (const match of tag.matchAll(ATTRIBUTE)) {
+        if (match[1].toLowerCase() !== 'href') {
+          continue
+        }
+        const raw = decodeHtmlEntities((match[2] ?? match[3] ?? match[4] ?? '').trim())
+        try {
+          const parsed = new URL(raw)
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            links.add(parsed.href)
+          }
+        } catch {
+          // Relative or non-URL hrefs cannot open externally.
+        }
+      }
+    }
+    let next = end + 1
+    const element = TEXT_ELEMENTS.exec(html.slice(at, at + 10))?.[1].toLowerCase()
+    if (element) {
+      const closing = new RegExp(`</${element}\\s*>`, 'gi')
+      closing.lastIndex = next
+      const close = closing.exec(html)
+      next = close ? closing.lastIndex : html.length
+    }
+    at = html.indexOf('<', next)
+  }
+  return links
 }

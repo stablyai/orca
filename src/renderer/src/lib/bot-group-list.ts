@@ -138,12 +138,3 @@ export function useBotGroups(enabled = true): readonly BotGroup[] {
   const read = enabled ? readBotGroups : readNoGroups
   return useSyncExternalStore(enabled ? watchBotGroups : subscribeToNothing, read, read)
 }
-
-const readHasGroup = (): boolean => readBotGroups().length > 0
-const readNoGroup = (): boolean => false
-
-/** `useBotGroups(enabled).length > 0`, re-rendering only when that flips. */
-export function useHasBotGroup(enabled: boolean): boolean {
-  const read = enabled ? readHasGroup : readNoGroup
-  return useSyncExternalStore(enabled ? watchBotGroups : subscribeToNothing, read, read)
-}

@@ -18,20 +18,30 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
+import {
+  CHAT_FAINT_MIX,
+  CHAT_HINT_MIX_TOKEN,
+  TERMINAL_CHAT_MUTED_MIX,
+  terminalChatHintMix
+} from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
-// One fixed bottom gap: the last row never hangs its controls; rail padding covers its 34px macOS overlay.
+// One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(railVisible: boolean, inSheet = false): string {
   if (inSheet) {
     return 'overflow-x-clip px-4 py-3'
   }
   // The end keeps room for the worker chip floating over it (0 without one).
-  return `native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*5+var(--native-chat-worker-chip-room,0px))] ${railVisible ? 'px-9' : 'px-3 sm:px-4'}`
+  return `native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))] ${railVisible ? 'px-9' : 'px-3 sm:px-4'}`
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
-  'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-5 px-[5px]'
+  'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-[5px]'
+/** A group chat's column clips sideways with no gutter around it, so reply actions keep their first
+ *  button inside it rather than pulling its glyph onto the reply's edge, where the clip cuts its ring. */
+export const BOT_GROUP_TRANSCRIPT_COLUMN_CLASS =
+  'space-y-6 overflow-x-clip py-6 [&_[data-native-chat-reply-actions]]:ml-0'
 
 export type NativeChatAppearanceStyle = CSSProperties &
   Record<`--${string}`, string | number> & {
@@ -153,18 +163,18 @@ function applyTerminalChatColors(
       '--text-link': 'initial',
       '--chat-source-background': background,
       '--chat-source-foreground': foreground,
-      '--chat-source-muted-foreground':
-        'color-mix(in srgb, var(--chat-source-foreground) 62%, var(--chat-canvas))',
+      '--chat-source-muted-foreground': `color-mix(in srgb, var(--chat-source-foreground) ${TERMINAL_CHAT_MUTED_MIX}%, var(--chat-canvas))`,
       // Why only here: under the Match Terminal app theme the root already carries a checked mix.
       '--chat-selection-mix': `${terminalChatSelectionMix(
         { foreground, background },
         light ? 'light' : 'dark'
-      )}%`
+      )}%`,
+      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix({ foreground, background }, light ? 'light' : 'dark')}%`
     })
   }
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
-    '--chat-faint-mix': light ? '100%' : '83%',
+    '--chat-faint-mix': `${CHAT_FAINT_MIX[light ? 'light' : 'dark']}%`,
     '--chat-user-mix': light ? '4%' : '7%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',

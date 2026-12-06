@@ -26,7 +26,8 @@ export type Send = {
 }
 
 /** The sends an operation names: its own, every send that carried it as a queued card, and the one
- *  that consumed the card. Each read is pinned to its index, so none visits every send. */
+ *  that consumed the card; and those an anchored row is the opener or provider row of. Each read is
+ *  pinned to its index, so none visits every send. */
 export function operationSends(
   scope: JournalSqlScope,
   anchors: JournalOperationWindowAnchors
@@ -36,10 +37,23 @@ export function operationSends(
     const consumedAs = journalDomainQueueRow(scope.db, scope, operationId)?.card.consumedAs
     return consumedAs ? [operationId, consumedAs] : [operationId]
   })
+  const rows = [JSON.stringify(anchors.itemIds ?? [])]
   return withSends(
     scope,
     [],
     [
+      ...sendHeads(
+        scope,
+        'AND item_id IN (SELECT value FROM json_each(?))',
+        rows,
+        'journal_submission_item'
+      ),
+      ...sendHeads(
+        scope,
+        'AND provider_item_id IN (SELECT value FROM json_each(?))',
+        rows,
+        'journal_submission_provider_item'
+      ),
       ...sendHeads(
         scope,
         'AND message_id IN (SELECT value FROM json_each(?))',

@@ -59,6 +59,8 @@ export type SharedControlLogicalSubscription<TResult = unknown> = {
   channelCapabilities?: readonly RuntimeCapability[]
   /** Background traffic, as the stream's own socket marked its opening request. */
   idlePassive?: boolean
+  /** The paired machine's own host it is relayed to, with every call on its channel. */
+  executionHost?: `runtime:${string}`
 }
 
 export type SharedControlReadyWaiter = {
