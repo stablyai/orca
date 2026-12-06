@@ -173,6 +173,12 @@ function scriptedClaude(
     }),
     namingRecord: (id) => record()?.store.getRecord(id),
     mintAcquisitionGeneration: () => `start-${processes.length - 1}`,
+    // Claude's echo of a prompt settles its delivery after the write, as the runtime wires it.
+    onDispatchSettledLate: (settlement) => {
+      void record()
+        ?.host.settleLateDispatch(settlement)
+        .catch(() => {})
+    },
     openConnection: async (_launch, handlers) => {
       const started = scriptedConnection(answers[processes.length] ?? 'ready', handlers ?? {})
       processes.push(started)
@@ -221,10 +227,13 @@ async function chatAfterSwitch(
     (await readTestJournalSnapshot(session()!.journal)).items.flatMap((item) =>
       item.body.kind === 'status' && item.body.failure ? [item.body.failure.kind] : []
     )
+  /** The send once its row is written and no longer pending. */
   const settled = async (id: string) => {
-    await eventually(async () =>
-      expect((await current.submission(id))?.dispatchState).not.toBe('pending')
-    )
+    await eventually(async () => {
+      const submission = await current.submission(id)
+      expect(submission).toBeDefined()
+      expect(submission?.dispatchState).not.toBe('pending')
+    })
     return current.submission(id)
   }
   return { rig: current, claude, starts, session, exitWhenPublished, failureRows, settled }
