@@ -14,6 +14,7 @@ import type {
   LinearWorkspaceSelection
 } from '../../../../shared/linear/workspace-types'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   getLinearRuntimeTarget,
@@ -27,7 +28,13 @@ export async function linearListTeams(
   settings: RuntimeLinearSettings,
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearTeam[]> {
-  const target = getLinearRuntimeTarget(settings)
+  return linearListTeamsForTarget(getLinearRuntimeTarget(settings), workspaceId)
+}
+
+export async function linearListTeamsForTarget(
+  target: RuntimeClientTarget,
+  workspaceId?: LinearWorkspaceSelection | null
+): Promise<LinearTeam[]> {
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearTeam[]>(
         target,
