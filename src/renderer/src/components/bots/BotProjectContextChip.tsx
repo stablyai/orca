@@ -1,0 +1,229 @@
+import { useMemo, useState } from 'react'
+import { FolderGit2, KeyRound, Settings, Sparkles, SlidersHorizontal } from 'lucide-react'
+import type { Bot } from '../../../../shared/bot-types'
+import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { BotProjectMark } from './BotProjectPicker'
+
+type BotProjectContextChipProps = {
+  bot: Bot
+  readOnly?: boolean
+  onOpenBotSettings?: () => void
+}
+
+/** Compact ambient pill in the Bot panel header showing the bound Project and opening a context popover. */
+export function BotProjectContextChip({
+  bot,
+  readOnly,
+  onOpenBotSettings
+}: BotProjectContextChipProps): React.JSX.Element | null {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const projects = useAppStore((state) => state.projects)
+  const repos = useAppStore((state) => state.repos)
+  const projectHostSetups = useAppStore((state) => state.projectHostSetups)
+
+  const project = bot.projectId
+    ? (projects.find((entry) => entry.id === bot.projectId) ?? null)
+    : null
+
+  const contextSummary = useMemo(() => {
+    if (!project) {
+      return null
+    }
+    const repoIds = new Set<string>(project.sourceRepoIds)
+    for (const member of project.members ?? []) {
+      if (member.repoId) {
+        repoIds.add(member.repoId)
+      }
+    }
+    for (const setup of projectHostSetups) {
+      if (setup.projectId === project.id) {
+        repoIds.add(setup.repoId)
+      }
+    }
+    const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
+    const memberLabels =
+      project.members && project.members.length > 0
+        ? project.members.map((member) => member.displayName)
+        : matchedRepos.map((repo) => repo.displayName)
+    const envKeys = Object.keys(project.config?.envVars ?? {})
+    const declaredSecrets = project.config?.secretDeclarations ?? []
+    const grantSet = new Set(bot.projectSecretGrants ?? [])
+    const grantedCount = declaredSecrets.filter((decl) => grantSet.has(decl.name)).length
+    return {
+      memberLabels,
+      repoCount: matchedRepos.length,
+      primaryRepoId: matchedRepos[0]?.id ?? project.sourceRepoIds[0] ?? null,
+      envKeys,
+      declaredSecretsCount: declaredSecrets.length,
+      grantedCount
+    }
+  }, [bot.projectSecretGrants, project, projectHostSetups, repos])
+
+  if (!project || !contextSummary) {
+    return null
+  }
+
+  const shownMembers = contextSummary.memberLabels.slice(0, 4)
+  const extraMembers = contextSummary.memberLabels.length - shownMembers.length
+  const shownEnvKeys = contextSummary.envKeys.slice(0, 5)
+  const extraEnvKeys = contextSummary.envKeys.length - shownEnvKeys.length
+
+  return (
+    <div className="px-2 pb-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <BotProjectMark project={project} />
+            <span className="truncate">{project.displayName}</span>
+            {contextSummary.memberLabels.length > 1 ? (
+              <span className="shrink-0 opacity-75">
+                ·{' '}
+                {t('bots.panel.projectRepoCount', '{{count}} repos', {
+                  count: contextSummary.memberLabels.length
+                })}
+              </span>
+            ) : null}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" tone="panel" className="w-72">
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+            <BotProjectMark project={project} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold text-foreground">
+                {project.displayName}
+              </div>
+              <div className="text-2xs text-muted-foreground">
+                {t('bots.panel.linkedProjectSubtitle', 'Linked project context')}
+              </div>
+            </div>
+          </div>
+          <div className="space-y-2.5 px-3 py-2.5 text-xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+                <FolderGit2 className="size-3 shrink-0" />
+                <span>{t('bots.panel.contextRepos', 'Repositories')}</span>
+              </div>
+              {shownMembers.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {shownMembers.map((label) => (
+                    <span
+                      key={label}
+                      className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                  {extraMembers > 0 ? (
+                    <span className="rounded bg-muted/60 px-1.5 py-0.5 text-2xs text-muted-foreground">
+                      +{extraMembers}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="text-2xs text-muted-foreground">
+                  {t('bots.panel.contextNoRepos', 'Standalone project (no repos yet)')}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-2xs font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="size-3 shrink-0" />
+                  <span>{t('bots.panel.contextEnvVars', 'Environment variables')}</span>
+                </span>
+                <span className="text-foreground">
+                  {contextSummary.envKeys.length > 0
+                    ? t('bots.panel.contextEnvCount', '{{count}} inherited', {
+                        count: contextSummary.envKeys.length
+                      })
+                    : t('bots.panel.contextNone', 'None')}
+                </span>
+              </div>
+              {shownEnvKeys.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {shownEnvKeys.map((key) => (
+                    <span
+                      key={key}
+                      className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"
+                    >
+                      {key}
+                    </span>
+                  ))}
+                  {extraEnvKeys > 0 ? (
+                    <span className="rounded bg-muted/60 px-1.5 py-0.5 text-2xs text-muted-foreground">
+                      +{extraEnvKeys}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-2xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                <KeyRound className="size-3 shrink-0" />
+                <span>{t('bots.panel.contextSecrets', 'Project secrets')}</span>
+              </span>
+              <span className="text-foreground">
+                {contextSummary.declaredSecretsCount > 0
+                  ? t('bots.panel.contextSecretsGranted', '{{granted}} of {{total}} granted', {
+                      granted: contextSummary.grantedCount,
+                      total: contextSummary.declaredSecretsCount
+                    })
+                  : t('bots.panel.contextNone', 'None')}
+              </span>
+            </div>
+
+            {contextSummary.repoCount > 0 ? (
+              <div className="flex items-center justify-between gap-2 text-2xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <Sparkles className="size-3 shrink-0" />
+                  <span>{t('bots.panel.contextSkills', 'Project skills')}</span>
+                </span>
+                <span className="text-foreground">
+                  {t('bots.panel.contextSkillsLinked', 'Linked')}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {!readOnly ? (
+            <div className="border-t border-border p-1">
+              {onOpenBotSettings ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    onOpenBotSettings()
+                  }}
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Settings className="size-3.5 shrink-0" />
+                  <span>{t('bots.panel.manageInBotSettings', 'Manage in Bot Settings')}</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  openManageProjectsSettings(contextSummary.primaryRepoId)
+                }}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <FolderGit2 className="size-3.5 shrink-0" />
+                <span>{t('bots.panel.openProjectSettings', 'Open Project Settings')}</span>
+              </button>
+            </div>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}

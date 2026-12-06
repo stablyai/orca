@@ -140,7 +140,7 @@ type BotProjectPickerProps = {
   disabled?: boolean
 }
 
-function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
+export function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
   const repos = useAppStore((state) => state.repos)
   const primaryRepo =
     repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
