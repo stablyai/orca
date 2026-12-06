@@ -1,6 +1,5 @@
 import { useContext } from 'react'
-import { NativeChatTextAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
-import { isCommittedChatAttachmentCandidate } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { NativeChatAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
 import {
   useNativeChatPastedTextScope,
   useNativeChatPastedTextState
@@ -25,10 +24,11 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const path = state && state !== 'saving' && state !== 'unsaved' ? state : String(node.attrs.path)
   const pasteId = nativeChatPastedTextId(String(node.attrs.token))
   // A paste's pill with no saving behind it was lost to a restart: its text was only in memory.
-  const open = useContext(NativeChatTextAttachmentOpener)
+  const open = useContext(NativeChatAttachmentOpener)
   const scope = useNativeChatPastedTextScope()
   const live = pasteId ? nativeChatPastedTextOperations.get(pasteId) : undefined
-  const canOpen = open && (live?.scopeKey === scope || isCommittedChatAttachmentCandidate(path))
+  // An unsaved paste opens from memory.
+  const canOpen = open && (live?.scopeKey === scope || open.canOpen(path))
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
   const label = unsaved
@@ -58,7 +58,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => open(path, live?.scopeKey === scope ? live.text : undefined)}
+          onClick={() => open.open(path, live?.scopeKey === scope ? live.text : undefined)}
         >
           {pill}
         </button>

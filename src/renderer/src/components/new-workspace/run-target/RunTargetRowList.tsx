@@ -34,10 +34,17 @@ export default function RunTargetRowList({
   onSelectHost: (option: RunTargetHostOption) => void
   onSelectRecipe: (recipeId: string) => void
 }): React.JSX.Element {
+  const labelCounts = new Map<string, number>()
+  for (const row of rows) {
+    if (row.kind === 'host') {
+      labelCounts.set(row.option.label, (labelCounts.get(row.option.label) ?? 0) + 1)
+    }
+  }
+
   return (
     <>
       {rows.map((row) => {
-        if (row.kind === 'add-host') {
+        if (row.kind === 'add-host' || row.kind === 'manage-hosts') {
           return null
         }
         const armed = armedKey === row.key
@@ -56,6 +63,7 @@ export default function RunTargetRowList({
               current={option.id === selectedHostId}
               dimmed={!option.available}
               disabled={!option.onSelect && !option.trailing}
+              stacked={(labelCounts.get(option.label) ?? 0) > 1}
               optionId={optionId}
               onArm={() => onArm(row.key, null)}
               onCommit={select}

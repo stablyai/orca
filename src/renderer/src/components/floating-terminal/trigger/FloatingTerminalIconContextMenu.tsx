@@ -124,8 +124,14 @@ export function FloatingTerminalIconContextMenu({
           <DropdownMenuItem
             className="whitespace-nowrap"
             onSelect={() => {
-              useAppStore.getState().recordFeatureInteraction('floating-workspace-hidden')
-              void updateSettings({ floatingTerminalEnabled: false })
+              const state = useAppStore.getState()
+              state.recordFeatureInteraction('floating-workspace-hidden')
+              if (state.floatingWorkspaceEnabledForWindow) {
+                state.hideFloatingWorkspaceForWindow()
+              }
+              if (state.settings?.floatingTerminalEnabled !== false) {
+                void updateSettings({ floatingTerminalEnabled: false })
+              }
             }}
           >
             <EyeOff className="size-3.5" />

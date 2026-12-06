@@ -2,6 +2,7 @@ import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 import { extractTerminalFileLinkReadings } from '../../../../../../shared/terminal/links/terminal-links'
+import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
@@ -83,12 +84,14 @@ export function createFilePathLinkProvider(
       }
 
       const buffer = pane.terminal.buffer.active
+      const cwd = deps.getPaneLinkCwd?.(paneId) ?? startupCwd
+      const windowsHost = isWindowsFileLinkHost(cwd, worktreePath)
       // Why: xterm hit-tests only the hovered row, so checking the rest of a long line wastes host stats.
       const rowLinks = buildCandidateLogicalLinesForBufferPosition(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text)
+        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
         // Why guesses too: every reading below is shown only once the host finds its file.
         return [...links, ...guesses].flatMap((parsed) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
@@ -109,7 +112,7 @@ export function createFilePathLinkProvider(
           const runtimeEnvironmentId =
             deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null
           const target = resolveFileLinkTarget(parsed, {
-            cwd: deps.getPaneLinkCwd?.(paneId) ?? startupCwd,
+            cwd,
             homePath: deps.terminalHomePath,
             worktreeId,
             worktreePath,

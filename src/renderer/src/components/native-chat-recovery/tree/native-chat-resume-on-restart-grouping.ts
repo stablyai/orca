@@ -7,7 +7,7 @@ import {
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
-  restartActivityWaitsOnPerson,
+  restartActivityOnlyWaitsOnPerson,
   type AgentSessionRestartActivity
 } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import type { StructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -229,6 +229,6 @@ export function allResumeSessionIds(candidates: readonly ResumeCandidate[]): str
 /** Chats that were working; chats waiting on the person stay offered until they choose. */
 export function launchResumeSessionIds(candidates: readonly ResumeCandidate[]): string[] {
   return allResumeSessionIds(
-    candidates.filter((candidate) => !restartActivityWaitsOnPerson(candidate.activity))
+    candidates.filter((candidate) => !restartActivityOnlyWaitsOnPerson(candidate.activity))
   )
 }

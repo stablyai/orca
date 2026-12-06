@@ -1,4 +1,6 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { botGroupRouteHref } from './bot-group-room-host'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { HOST_GROUP_ROUTE } from '../navigation/host-stack-navigation'
 import { useMobileScreenDictation } from '../session/use-mobile-screen-dictation'
@@ -10,7 +12,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { MobileNativeChatDictationPreviewContext } from '../session/native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { focusMobileNativeChatTextDestination } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { renderAnimatedToast, useTransientToast } from '../components/feedback/TransientToast'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { View } from 'react-native'
 
 const noTerminal = () => Promise.resolve(false)
@@ -20,6 +22,7 @@ export function useMobileBotGroupDictation({
   client,
   connected,
   hostId,
+  executionHost,
   groupId,
   threadId,
   title,
@@ -28,6 +31,7 @@ export function useMobileBotGroupDictation({
   client: RpcClient
   connected: boolean
   hostId: string
+  executionHost?: ExecutionHostId
   groupId: string
   threadId: string | undefined
   title: string
@@ -69,12 +73,12 @@ export function useMobileBotGroupDictation({
     },
     noTerminal,
     {
-      key: JSON.stringify(['group', hostId, groupId]),
+      key: JSON.stringify(['group', hostId, groupId, executionHost, threadId]),
       name: HOST_GROUP_ROUTE,
       title,
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
-      href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`
+      href: botGroupRouteHref(hostId, groupId, executionHost, threadId)
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen
@@ -124,7 +128,9 @@ export function MobileBotGroupDictationScope({
   return (
     <MobileDictationLiveContext.Provider value={dictation.live}>
       <MobileNativeChatDictationPreviewContext.Provider value={dictation.preview}>
-        <View>{renderAnimatedToast(dictation.toast, null)}</View>
+        <View>
+          <TransientToast message={dictation.toast} bottomInset={0} />
+        </View>
         {children}
       </MobileNativeChatDictationPreviewContext.Provider>
       <MobileDictationSetupSheet

@@ -7,7 +7,7 @@ import {
   setReactionOnSubject,
   restoreReactionOnSubject
 } from '@/lib/source-control/review/comments/pr-comment-reactions'
-import { buildPRCommentConversationReplyBody } from './pr-comment-fixing-reply-body'
+import { buildPRCommentConversationReplyBody } from './pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply,

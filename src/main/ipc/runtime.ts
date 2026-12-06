@@ -19,8 +19,11 @@ import {
   EAGER_RPC_METHODS
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
-import { toWorkspaceLifecycleResult } from '../ephemeral-vm/workspace-lifecycle-result'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
+import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
+import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -32,6 +35,7 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 }
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
+  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
   ipcMain.removeHandler('runtime:syncWindowGraph')
@@ -43,16 +47,20 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('ephemeralVm:suspendWorkspace')
 
   // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
-  ipcMain.handle('ephemeralVm:resumeWorkspace', (_event, args: { workspaceId: string }) =>
-    toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
-  )
+  ipcMain.handle('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
+  })
   // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
-  ipcMain.handle('ephemeralVm:suspendWorkspace', (_event, args: { workspaceId: string }) =>
-    toWorkspaceLifecycleResult(async () => {
+  ipcMain.handle('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(async () => {
       await runtime.suspendWorkspaceVm(args.workspaceId)
       return null
     })
-  )
+  })
 
   ipcMain.handle(
     'runtime:syncWindowGraph',
@@ -96,7 +104,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
-    await runtime.machineNameReady()
+    await Promise.all([
+      runtime.machineNameReady(),
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
+      ensureBundledMobileWebBundleCheckedAsync()
+    ])
     return runtime.getStatus()
   })
 
@@ -106,6 +118,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     methods: EAGER_RPC_METHODS,
     lazyGroups: DEFAULT_LAZY_RPC_METHOD_GROUPS
   })
+  // The window's views of teammates' workspaces are answered by the same dispatcher.
+  setTeammateViewHost({ runtime, dispatcher })
 
   ipcMain.handle(
     'runtime:call',

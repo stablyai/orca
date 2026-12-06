@@ -1,4 +1,4 @@
-import { separateImagePasteFromFollowingText } from '../../../../src/shared/terminal/input/image-paste-following-text'
+import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
@@ -10,6 +10,11 @@ import type {
 import { nativeChatTerminalWrite } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
+type PickedMobileImages =
+  | Iterable<PickedMobileImage>
+  | AsyncIterable<PickedMobileImage>
+  | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
+
 export type AttachMobileImageDeps = {
   readonly agent?: string | null
   readonly client: MobileClipboardImageRpcSender
@@ -17,11 +22,12 @@ export type AttachMobileImageDeps = {
   readonly deviceToken: string | null
   readonly getConnectionId: () => Promise<string | null>
   // Injected so this module stays free of expo/react-native imports (and unit-testable).
-  readonly pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
+  readonly pickImages: (source: MobileImageSource) => PickedMobileImages
   // Start spinner only after selection; the OS picker may remain open a long time.
   readonly onUploadStart?: () => void
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   readonly beforeTerminalSend?: (terminal: string) => Promise<boolean>
+  readonly isCurrent?: () => boolean
 }
 
 export async function attachMobileImageToTerminal(
@@ -32,36 +38,89 @@ export async function attachMobileImageToTerminal(
     terminal,
     deviceToken,
     getConnectionId,
-    pickImage,
+    pickImages,
     onUploadStart,
     fitImage,
-    beforeTerminalSend
+    beforeTerminalSend,
+    isCurrent = () => true
   }: AttachMobileImageDeps
 ): Promise<boolean> {
-  const pickedImage = await pickImage(source)
-  if (!pickedImage) {
+  const picked = await pickImages(source)
+  if (!isCurrent()) {
     return false
   }
-  onUploadStart?.()
-  const picked = fitImage ? await fitImage(pickedImage) : pickedImage
-  const connectionId = await getConnectionId()
-  const imagePath = await saveMobileClipboardImageAsTempFile(client, picked.base64, {
-    connectionId,
-    fileName: picked.fileName
-  })
-  // Always bracket injected image paths atomically and append a space so following typing cannot glue onto the filename.
-  const payload = separateImagePasteFromFollowingText(
-    buildMobileTerminalImagePastePayload(imagePath, agent),
+  const imagePaths: string[] = []
+  let uploadFailure: { readonly error: unknown } | null = null
+  let connectionId: string | null = null
+  let uploadStarted = false
+  try {
+    for await (const pickedImage of picked) {
+      if (!isCurrent()) {
+        return false
+      }
+      if (!uploadStarted) {
+        uploadStarted = true
+        onUploadStart?.()
+        connectionId = await getConnectionId()
+        if (!isCurrent()) {
+          return false
+        }
+      }
+      const fitted = fitImage ? await fitImage(pickedImage) : pickedImage
+      if (!isCurrent()) {
+        return false
+      }
+      const imagePath = await saveMobileClipboardImageAsTempFile(client, fitted.base64, {
+        connectionId,
+        fileName: fitted.fileName
+      })
+      imagePaths.push(imagePath)
+    }
+  } catch (error) {
+    // Completed uploads are already on the host; paste them first, then surface the failure.
+    uploadFailure = { error }
+  }
+  if (!isCurrent()) {
+    return false
+  }
+  if (imagePaths.length === 0) {
+    if (uploadFailure) {
+      throw uploadFailure.error
+    }
+    return false
+  }
+  if (beforeTerminalSend && !(await beforeTerminalSend(terminal))) {
+    if (uploadFailure && isCurrent()) {
+      throw uploadFailure.error
+    }
+    return false
+  }
+  if (!isCurrent()) {
+    return false
+  }
+  // Always bracket injected image paths atomically and separate following typing with a space.
+  const normalizedAgent = agent?.trim()
+  const writes = agentImagePasteWrites(
+    normalizedAgent,
+    imagePaths.map((path) => buildMobileTerminalImagePastePayload(path, normalizedAgent)),
     true
   )
-  if (beforeTerminalSend && !(await beforeTerminalSend(terminal))) {
-    return false
+  for (const text of writes) {
+    if (!isCurrent()) {
+      return false
+    }
+    const response = await nativeChatTerminalWrite.request(client, {
+      terminal,
+      text,
+      enter: false,
+      ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+    })
+    if (nativeChatTerminalWrite.interpret(response) !== true) {
+      throw new Error('Terminal input was not accepted')
+    }
   }
-  const response = await nativeChatTerminalWrite.request(client, {
-    terminal,
-    text: payload,
-    enter: false,
-    ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
-  })
-  return nativeChatTerminalWrite.interpret(response) === true
+  if (uploadFailure) {
+    throw uploadFailure.error
+  }
+  return true
 }

@@ -2,7 +2,11 @@
 export type BrowserClientPageMemoryOwner = {
   ownsGuest(browserPageId: string, guestId: number): boolean
   canFree(browserPageId: string, guest: Electron.WebContents): boolean
-  free(browserPageId: string, guest: Electron.WebContents): boolean
+  free(
+    browserPageId: string,
+    guest: Electron.WebContents,
+    admitted: () => boolean
+  ): Promise<boolean>
   wake(browserPageId: string): Promise<boolean> | null
 }
 
@@ -27,12 +31,18 @@ export function canFreeBrowserClientPageGuest(
   return [...owners].some((owner) => owner.canFree(browserPageId, guest))
 }
 
-/** Synchronous commit: on true the page is freed and its guest is being retired. */
-export function freeBrowserClientPageGuest(
+/** Async commit after native beforeunload check: on true the page is freed and its guest is retired. */
+export async function freeBrowserClientPageGuest(
   browserPageId: string,
-  guest: Electron.WebContents
-): boolean {
-  return [...owners].some((owner) => owner.free(browserPageId, guest))
+  guest: Electron.WebContents,
+  admitted: () => boolean
+): Promise<boolean> {
+  for (const owner of owners) {
+    if (owner.ownsGuest(browserPageId, guest.id)) {
+      return owner.free(browserPageId, guest, admitted)
+    }
+  }
+  return false
 }
 
 /** Remakes a freed This-device page; false when no executor had it freed or the remake failed. */

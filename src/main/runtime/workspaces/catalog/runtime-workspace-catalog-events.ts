@@ -36,6 +36,13 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     }
   }
 
+  // Head patches keep the patched scan authoritative; only clients refetch.
+  notifyWorktreeHeadsPatchedForRemoteClients(repoId: string): void {
+    if (this.soleLocalRepo(repoId)) {
+      this.notifyWorktreesChangedForRemoteClients(repoId)
+    }
+  }
+
   /** The base-dir watcher saw index, HEAD or ref moves; `worktreePaths` null means any checkout. */
   notifyGitStatusChangedForRemoteClients(
     repoId: string,

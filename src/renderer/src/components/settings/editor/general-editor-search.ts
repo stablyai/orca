@@ -7,6 +7,7 @@ import { getVisibleEditorTypographySearchDescriptors } from './editor-typography
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
+import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
@@ -74,6 +75,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, getDiffEncodingSearchEntries().selected),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.diffGuessFileEncoding,
+    getDiffEncodingSearchEntries().guess
+  ),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),
     description: translate(

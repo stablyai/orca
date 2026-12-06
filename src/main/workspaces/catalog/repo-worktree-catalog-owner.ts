@@ -1,24 +1,29 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type {
-  WorktreeCatalogOutcome,
-  WorktreeCatalogObservation,
-  WorktreeCatalogFlightPlan,
-  WorktreeCatalogRequirement,
-  WorktreeCatalogRead,
-  WorktreeAdminProbeResult
+import {
+  onWorktreeCatalogHeadsPatched,
+  patchMatchingCatalogEntries,
+  type WorktreeCatalogOutcome,
+  type WorktreeCatalogObservation,
+  type WorktreeCatalogFlightPlan,
+  type WorktreeCatalogRequirement,
+  type WorktreeCatalogRead,
+  type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
+export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
   onWorktreeRouteInputsChanged
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
-import { verify } from './repo-worktree-catalog-verification'
+import { acceptable, recertify, verify } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { isUnavailableWorktreeCatalogRoot } from './worktree-catalog-scan-availability'
 
 type Flight = {
   revision: number
@@ -200,27 +205,6 @@ function publish(
   }
 }
 
-function acceptable(
-  observation: WorktreeCatalogObservation,
-  requirement: WorktreeCatalogRequirement,
-  now: number
-): boolean {
-  if (requirement.needsHygieneClaim?.() && !observation.witness?.hygieneDue) {
-    return false
-  }
-  // Runtime verifier readers trust rows from their confirmation; desktop keeps its completion-timed
-  // window, which a verifier answer can only extend.
-  const basis = !requirement.verifier
-    ? observation.completedAt
-    : requirement.kind === 'runtime'
-      ? observation.confirmedAt
-      : Math.max(observation.completedAt, observation.confirmedAt)
-  // A completion-timed reuse must not outlive the verifier's full-list ceiling, which runs from scan start.
-  const withinCeiling =
-    !requirement.verifier || now - observation.startedAt < requirement.verifier.ceilingMs
-  return withinCeiling && now - basis <= requirement.maxAgeMs
-}
-
 /** The sole owner of a repo's raw worktree rows: readers state what they accept and share its one flight. */
 export async function readWorktreeCatalog(
   repo: Repo,
@@ -240,10 +224,11 @@ export async function readWorktreeCatalog(
     const now = Date.now()
     const failure = entry.failure
     if (
-      requirement.reusesFailure &&
-      failure?.startedBy === requirement.kind &&
+      failure?.outcome.kind === 'failed' &&
       isCurrent(entry, failure) &&
-      now - failure.startedAt <= requirement.maxAgeMs
+      now - failure.startedAt <= requirement.maxAgeMs &&
+      ((requirement.reusesFailure && failure.startedBy === requirement.kind) ||
+        isUnavailableWorktreeCatalogRoot(failure.outcome.error))
     ) {
       return { observation: failure, superseded: false }
     }
@@ -253,9 +238,15 @@ export async function readWorktreeCatalog(
       if (acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
-      if (requirement.verifier && !requirement.needsHygieneClaim?.()) {
-        const verification = await verify(success, requirement.verifier, now)
-        if (verification.reuse && entry.success === success && isCurrent(entry, success)) {
+      const hygiene = requirement.needsHygieneClaim?.()
+      // A hygiene reader joins a running flight; recertifying beside it could trail it with a second scan.
+      if (requirement.verifier && !(hygiene && entry.flight)) {
+        const stillCurrent = (): boolean => entry.success === success && isCurrent(entry, success)
+        // Prune inputs re-arm hygiene in every repo at once; unchanged rows must not each cost a scan.
+        const verification = hygiene
+          ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
+          : await verify(success, requirement.verifier, now)
+        if (verification.reuse && stillCurrent()) {
           success.confirmedAt = Math.max(success.confirmedAt, Date.now())
           return { observation: success, superseded: false }
         }
@@ -305,6 +296,17 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
       entry.revision += 1
     }
   }
+}
+
+export function patchWorktreeCatalogHeads(
+  repoId: string,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
+): boolean {
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
+    entryByObservation.set(p, e)
+  )
 }
 
 /** Git-layer mutations know only the path; every namespace listing it is stale. */

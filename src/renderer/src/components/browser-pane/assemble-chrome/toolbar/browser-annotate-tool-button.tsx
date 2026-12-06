@@ -81,17 +81,36 @@ function MenuToolRow({
 export function BrowserAnnotateToolMenuItems({
   tools,
   markup,
+  notes,
+  includeAnnotate = false,
   onDraw,
   afterGrab
 }: {
   /** Null where the page can't run the element picker; only Draw is offered. */
   tools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
+  /** Included when the annotate toolbar button itself is folded into ⋯. */
+  notes?: BrowserChromeNoteActions | null
+  /** Show the Annotate row too when the annotate button is folded out of the toolbar. */
+  includeAnnotate?: boolean
   onDraw?: () => void
   /** A row between Grab and Draw, so menus keep the palette's Grab, Annotate, Draw order. */
   afterGrab?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const annotateRow =
+    afterGrab ??
+    (includeAnnotate && tools ? (
+      <MenuToolRow
+        icon={SquareMousePointer}
+        label={t('auto.components.browser.pane.BrowserPane.fc9be38f6f', 'Annotate page element')}
+        shortcut={tools.annotateShortcutLabel}
+        checked={tools.activeIntent === 'annotate'}
+        disabled={tools.disabled}
+        onSelect={() => tools.onStartIntent('annotate')}
+      />
+    ) : null)
+  const showNotes = Boolean(includeAnnotate && notes && tools && tools.annotationCount > 0)
   return (
     <>
       {tools ? (
@@ -104,7 +123,7 @@ export function BrowserAnnotateToolMenuItems({
           onSelect={() => tools.onStartIntent('copy')}
         />
       ) : null}
-      {afterGrab}
+      {annotateRow}
       <MenuToolRow
         icon={PenTool}
         label={t('auto.components.browser-pane.markup.drawButton', 'Draw on screenshot')}
@@ -112,6 +131,21 @@ export function BrowserAnnotateToolMenuItems({
         disabled={markup.disabled}
         onSelect={onDraw ?? markup.onToggle}
       />
+      {showNotes && notes ? (
+        <>
+          <DropdownMenuSeparator />
+          <MenuToolRow
+            icon={Copy}
+            label={t('browser.toolbar.copyAllNotes', 'Copy all notes')}
+            onSelect={notes.onCopyAll}
+          />
+          <MenuToolRow
+            icon={Trash2}
+            label={t('browser.toolbar.clearNotes', 'Clear notes')}
+            onSelect={notes.onClear}
+          />
+        </>
+      ) : null}
     </>
   )
 }

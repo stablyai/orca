@@ -11,6 +11,7 @@ import {
   OPENCODE_MODEL_LISTING_ARGS,
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
+import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -21,6 +22,7 @@ import {
 } from './acp-instructions'
 
 import { GROK_SESSION_HISTORY } from '../../grok/grok-session-history'
+import { resolveGrokHomeDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { GROK_TRANSCRIPT_IMPORT } from '../../grok/grok-transcript-import'
 import { OPENCODE_SESSION_HISTORY } from '../../opencode/transcripts/opencode-session-history'
 import { OPENCODE_TRANSCRIPT_IMPORT } from '../../opencode/transcripts/opencode-transcript-import'
@@ -38,11 +40,13 @@ import { GOOSE_LAUNCH_SPEC } from '../../goose/goose-acp-launch-spec'
 import { AUGGIE_LAUNCH_SPEC } from '../../auggie/auggie-acp-launch-spec'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
 import { MIMO_LAUNCH_SPEC } from '../../mimo/mimo-acp-launch-spec'
+import { GEMINI_LAUNCH_SPEC } from '../../gemini/gemini-acp-launch-spec'
 import { DROID_LAUNCH_SPEC } from '../../droid/droid-acp-launch-spec'
 import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
 import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
+import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -74,6 +78,8 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     read: readGrokModelCatalog,
     listingNamesConfiguredModel: false
   },
+  // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
+  modelConfigFiles: ({ env, homePath }) => [join(resolveGrokHomeDir(env, homePath), 'auth.json')],
   skillRoots: loadGrokSkillRoots,
   instructions: deliverGrokInstructions,
   compaction: true,
@@ -92,11 +98,12 @@ function openCodeLaunchSpec(
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
     env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     scrubEnvironment: (env, inherited) => scrubOpenCodeAcpEnvironment(env, inherited),
-    dialect: OPENCODE_ACP_DIALECT,
+    dialect: { ...OPENCODE_ACP_DIALECT, reactiveWakeups: true },
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
+    modelConfigFiles: openCodeModelConfigFiles,
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,
@@ -156,7 +163,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
-    sessionFolderArgs: (folder) => ['--session-dir', folder]
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
   skillRoots: loadOmpSkillRoots,
   ownMcpServers: readOmpMcpServers,
@@ -182,13 +189,20 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   AUGGIE_LAUNCH_SPEC,
   KILO_LAUNCH_SPEC,
   MIMO_LAUNCH_SPEC,
+  GEMINI_LAUNCH_SPEC,
   DROID_LAUNCH_SPEC,
   QWEN_CODE_LAUNCH_SPEC,
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
-  CODEBUDDY_LAUNCH_SPEC
+  CODEBUDDY_LAUNCH_SPEC,
+  DSH_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
+}
+
+/** Whether Auto may be absent from this agent's session selector on some accounts or hosts. */
+export function acpAutoPermissionDependsOnSession(agent: string): boolean {
+  return acpLaunchSpecFor(agent)?.permissionModeConfig?.checkAutoOffered === true
 }

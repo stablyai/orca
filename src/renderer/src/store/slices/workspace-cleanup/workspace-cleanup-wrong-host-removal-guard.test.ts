@@ -221,6 +221,56 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(removal.removedIds).toEqual([FIRST_WORKTREE_ID, WORKTREE_ID])
     expect(removal.failures).toEqual([])
   })
+
+  it('keeps a replacement checkout visible and reports it as not removed', async () => {
+    const candidate = makeHostCandidate(HOST_A_HOST_ID, null)
+    seedScan([candidate])
+    const store = createTestStore()
+    const worktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: HOST_A_HOST_ID
+    })
+    const initialCleanupState = {
+      worktreesByRepo: { repo1: [worktree] },
+      workspaceCleanupScan: { scannedAt: NOW, candidates: [candidate], errors: [] },
+      workspaceCleanupDismissals: {
+        [candidate.fingerprint]: {
+          worktreeId: WORKTREE_ID,
+          fingerprint: candidate.fingerprint,
+          dismissedAt: NOW,
+          classifierVersion: 2
+        }
+      },
+      workspaceCleanupViewedCandidates: {
+        [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+      }
+    } satisfies Partial<AppState>
+    seedStore(store, initialCleanupState)
+    store.setState({
+      removeWorktree: vi.fn().mockResolvedValue({ ok: true, replacementCheckoutAtPath: true })
+    })
+
+    const removal = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate] })
+
+    expect(removal.removedIds).toEqual([])
+    expect(removal.removedIdentities).toEqual([])
+    expect(removal.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'A new checkout now uses this folder, so it was kept'
+      })
+    ])
+    expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
+    expect(store.getState().workspaceCleanupDismissals).toHaveProperty(candidate.fingerprint)
+    expect(store.getState().workspaceCleanupViewedCandidates).toEqual({
+      [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+    })
+    expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
+  })
 })
 
 import '@/components/native-chat/drafts/native-chat-draft-reset'

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Toaster } from '@/components/ui/sonner'
-import { NativeChatDock } from '../../../pane/dock/NativeChatDock'
+import { NativeChatDock, NativeChatDockTranscript } from '../../../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from '../../../prompts/NativeChatQuestionCard'
+import { useNativeChatDockJoinedCard } from '../../../pane/dock/native-chat-dock-joined-card'
 import { NativeChatQueuedMessageList } from '../../../queue/NativeChatQueuedMessageList'
 import type { StructuredAgentSessionQueuedMessagesController } from '../../../queue/use-structured-agent-session-queued-messages'
 import {
@@ -11,6 +12,12 @@ import {
 } from '../../../appearance/native-chat-appearance-style'
 import { NativeChatJumpToLatest } from '../../../viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatWorkerDockFrame } from './NativeChatWorkerDockFrame'
+import {
+  NativeChatWorkerChipHost,
+  NativeChatWorkerChipSlot,
+  WorkerChipPortal
+} from './worker-chip-slot'
+import { NativeChatTaskList } from '../NativeChatTaskList'
 
 // Dev-only: the chat pane the worker dock fixtures render their strip in.
 /** The strip in a full-height chat pane above a message box, as a chat shows it. */
@@ -47,9 +54,22 @@ const queue = (count: number): StructuredAgentSessionQueuedMessagesController =>
   isWorking: true
 })
 
+const FIXTURE_TASKS = {
+  tasks: [
+    { content: 'Move the worker chip above the task list', status: 'completed' as const },
+    { content: 'Let the transcript run under the chip', status: 'in_progress' as const },
+    { content: 'Check every width and theme', status: 'pending' as const }
+  ]
+}
+
+type FixtureOverlay =
+  | React.ReactNode
+  | ((rootRef: RefObject<HTMLDivElement | null>) => React.ReactNode)
+
 // The chat's own transcript end padding and Jump to latest, so the pill's clearance is real.
-function FixtureTranscript({ overlay }: { overlay?: React.ReactNode }) {
+function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: React.ReactNode }) {
   const [away, setAway] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   // Starts at the end once the pill has reserved its room, as a following reader rests.
   useEffect(() => {
@@ -62,10 +82,14 @@ function FixtureTranscript({ overlay }: { overlay?: React.ReactNode }) {
     return () => cancelAnimationFrame(frame)
   }, [])
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div
+      ref={rootRef}
+      className="relative flex min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 flex-col"
+    >
       <div
         ref={scroller}
         data-fixture-transcript=""
+        data-native-chat-scroll=""
         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
         onScroll={(event) => {
           const element = event.currentTarget
@@ -73,17 +97,21 @@ function FixtureTranscript({ overlay }: { overlay?: React.ReactNode }) {
         }}
       >
         <div className={nativeChatTranscriptOuterClass(false)}>
-          <div className={`${NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS} text-sm text-chat-foreground`}>
+          <div
+            data-native-chat-transcript-column=""
+            className={`${NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS} text-sm text-chat-foreground`}
+          >
             {Array.from({ length: 30 }, (_, index) => (
               <p key={index}>
                 Transcript line {index + 1}: the coordinator reports on its workers.
               </p>
             ))}
             <p data-fixture-last-line="">Last line: every worker has reported in.</p>
+            {end}
           </div>
         </div>
       </div>
-      {overlay}
+      {typeof overlay === 'function' ? overlay(rootRef) : overlay}
       <NativeChatJumpToLatest
         visible={away}
         onJump={() => {
@@ -97,6 +125,92 @@ function FixtureTranscript({ overlay }: { overlay?: React.ReactNode }) {
   )
 }
 
+/** The chat's own question, taking the dock's joined card as the chat's prompt slot does. */
+function FixtureQuestionCard() {
+  return (
+    <NativeChatQuestionCard
+      prompt={{
+        questions: [
+          {
+            header: 'Release notes',
+            question: 'Which change should the release notes lead with?',
+            multiSelect: false,
+            options: [
+              {
+                label: 'Worker reliability',
+                description: 'Show the active work and recent failures.'
+              },
+              {
+                label: 'Composer layout',
+                description: 'Highlight changes to the message box.'
+              }
+            ]
+          }
+        ]
+      }}
+      onAnswer={() => {}}
+      onCancel={() => {}}
+      joinedAbove={useNativeChatDockJoinedCard('prompt')}
+    />
+  )
+}
+
+function FixtureTasks() {
+  return (
+    <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+        <NativeChatTaskList list={FIXTURE_TASKS} presentation="composer" />
+      </div>
+    </div>
+  )
+}
+
+/** As a chat draws it: the chip's owner stays mounted while the message list it draws in is
+ *  replaced (history turning ready, a /clear); the hidden button replaces it. */
+function HostedMessageList(props: {
+  strip: React.ReactNode
+  find?: FixtureOverlay
+  end?: React.ReactNode
+  tasks?: boolean
+  dockTranscript?: boolean
+}) {
+  const [epoch, setEpoch] = useState(0)
+  const hosted = (
+    <NativeChatWorkerChipHost
+      chip={
+        <WorkerChipPortal>
+          <NativeChatWorkerDockFrame overlay>{props.strip}</NativeChatWorkerDockFrame>
+        </WorkerChipPortal>
+      }
+    >
+      <button
+        type="button"
+        hidden
+        data-fixture-remount-list=""
+        onClick={() => setEpoch((value) => value + 1)}
+      />
+      <div
+        key={epoch}
+        data-fixture-list-epoch={epoch}
+        className={
+          props.dockTranscript
+            ? 'relative flex min-h-0 flex-1 flex-col'
+            : 'relative flex min-h-[var(--native-chat-worker-chip-floor,0px)] flex-1 flex-col'
+        }
+      >
+        <FixtureTranscript overlay={props.find} end={props.end} />
+        <NativeChatWorkerChipSlot />
+        {props.tasks ? <FixtureTasks /> : null}
+      </div>
+    </NativeChatWorkerChipHost>
+  )
+  return props.dockTranscript ? (
+    <NativeChatDockTranscript>{hosted}</NativeChatDockTranscript>
+  ) : (
+    hosted
+  )
+}
+
 export function workerDockFixturePane(
   strip: React.ReactNode,
   sections?: 'question' | 'queue' | 'both',
@@ -104,11 +218,21 @@ export function workerDockFixturePane(
    *  that stands in for the message box as a chat's does. */
   more: {
     goal?: React.ReactNode
-    find?: React.ReactNode
+    find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
     /** The real message box in place of the stand-in. */
     composer?: React.ReactNode
+    /** A docked task list under the chip's row, as a chat with a plan shows it. */
+    tasks?: boolean
+    /** The chip drawn through its slot, with a list that can be replaced under it. */
+    hosted?: boolean
+    /** Wrap the hosted transcript in the real NativeChatDockTranscript fit contract. */
+    dockTranscript?: boolean
+    /** Rows after the transcript's last line, as a notice ending the chat. */
+    transcriptEnd?: React.ReactNode
+    /** Another prompt in the question card's place (an approval, a folded question). */
+    promptCard?: React.ReactNode
   } = {}
 ) {
   const prompt = sections === 'question' || sections === 'both'
@@ -118,36 +242,26 @@ export function workerDockFixturePane(
       className="native-chat-appearance flex h-[calc(100vh-2rem)] flex-col bg-chat-canvas"
       style={nativeChatAppearanceStyle({})}
     >
-      <FixtureTranscript overlay={more.find} />
+      {more.hosted ? (
+        <HostedMessageList
+          strip={strip}
+          find={more.find}
+          end={more.transcriptEnd}
+          tasks={more.tasks}
+          dockTranscript={more.dockTranscript}
+        />
+      ) : (
+        // As a chat's message list: the transcript, the chip's row at its end, then the task list.
+        <div className="relative flex min-h-[var(--native-chat-worker-chip-floor,0px)] flex-1 flex-col">
+          <FixtureTranscript overlay={more.find} end={more.transcriptEnd} />
+          <NativeChatWorkerDockFrame overlay>{strip}</NativeChatWorkerDockFrame>
+          {more.tasks ? <FixtureTasks /> : null}
+        </div>
+      )}
       <Toaster />
       <NativeChatDock>
-        <NativeChatWorkerDockFrame>{strip}</NativeChatWorkerDockFrame>
         {prompt ? null : more.goal}
-        {prompt ? (
-          <NativeChatQuestionCard
-            prompt={{
-              questions: [
-                {
-                  header: 'Release notes',
-                  question: 'Which change should the release notes lead with?',
-                  multiSelect: false,
-                  options: [
-                    {
-                      label: 'Worker reliability',
-                      description: 'Show the active work and recent failures.'
-                    },
-                    {
-                      label: 'Composer layout',
-                      description: 'Highlight changes to the message box.'
-                    }
-                  ]
-                }
-              ]
-            }}
-            onAnswer={() => {}}
-            onCancel={() => {}}
-          />
-        ) : null}
+        {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (
           <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
         ) : null}

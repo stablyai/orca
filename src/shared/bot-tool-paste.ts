@@ -96,14 +96,34 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   })
 }
 
-/** A `$NAME` the shell would fill in: anywhere but inside single quotes. */
-function expandsVariable(line: string): boolean {
-  let quoted = false
+/** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
+function expandsVariable(line: string, backslashEscapes: boolean): boolean {
+  let quote: "'" | '"' | null = null
   for (let index = 0; index < line.length; index++) {
     const char = line[index]
-    if (char === "'") {
-      quoted = !quoted
-    } else if (!quoted && char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+    if (quote === "'") {
+      if (char === "'") {
+        quote = null
+      }
+      continue
+    }
+    if (backslashEscapes && char === '\\' && index + 1 < line.length) {
+      if (quote === null || '$`"\\'.includes(line[index + 1]!)) {
+        index += 1
+        continue
+      }
+    }
+    if (quote === '"') {
+      if (char === '"') {
+        quote = null
+      } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+        return true
+      }
+      continue
+    }
+    if (char === "'" || char === '"') {
+      quote = char
+    } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
       return true
     }
   }
@@ -115,12 +135,16 @@ function pastedLineServer(
   platform: NodeJS.Platform,
   t: CopyTranslate
 ): BotToolServer {
-  const parsed = tokenizeCustomCommandTemplate(line, platform === 'win32' ? 'literal' : 'escape')
+  const backslashEscapes = platform !== 'win32'
+  const parsed = tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
   const kind = parsed.ok ? mcpAddCommandKind(parsed.tokens) : null
   if (!parsed.ok || kind === null) {
     return parseBotToolPaste(line, platform, t)
   }
-  if (parsed.spans.some((span) => span.divergesFromShell) || expandsVariable(line)) {
+  if (
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    expandsVariable(line, backslashEscapes)
+  ) {
     throw new Error(
       t(
         'mcpServers.paste.badCommand',

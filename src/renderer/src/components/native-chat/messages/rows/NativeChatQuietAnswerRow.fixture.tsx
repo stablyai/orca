@@ -30,7 +30,7 @@ const HOME = {
   worktreeId: folderWorkspaceKey('fw-scout')
 }
 
-function Quiet({ id, text, acted }: { id: string; text: string; acted?: boolean }) {
+function Quiet({ id, text }: { id: string; text: string }) {
   return (
     <MessageRow
       message={{
@@ -40,14 +40,13 @@ function Quiet({ id, text, acted }: { id: string; text: string; acted?: boolean 
         source: 'transcript',
         blocks: [{ type: 'text', text }]
       }}
-      inActingTurn={acted}
       expandSignal={false}
       onScrollMessageToTop={() => {}}
     />
   )
 }
 
-// A bot's quiet results: only the turn that said and did nothing reads "Nothing to report".
+// A bot's quiet results as the transcript draws them: its words, else "Nothing to report".
 export const quietResults = defineFixture({
   width: 640,
   setup: () => stubBots([SCOUT]),
@@ -56,7 +55,6 @@ export const quietResults = defineFixture({
       <div className="native-chat-appearance space-y-6 p-4">
         <Quiet id="silent" text="NO_REPLY" />
         <Quiet id="said" text={'Checked the open reviews; nothing needs a reply.\n\nNO_REPLY'} />
-        <Quiet id="commented" text="NO_REPLY" acted />
       </div>
     </NativeChatVisualOwnerContext.Provider>
   )

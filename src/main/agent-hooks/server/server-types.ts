@@ -16,6 +16,8 @@ export type HookServerStartOptions = {
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
+  holdIngress?: boolean
 }
 
 export type AgentStatusDispositionEvent = {

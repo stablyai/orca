@@ -31,6 +31,7 @@ export type RepoMaintenanceActivityProbe = () => boolean
 const REPO_BUSY_PROBE_MAX = 64
 
 let activityProbe: RepoMaintenanceActivityProbe | null = null
+let packIndexActivityProbe: RepoMaintenanceActivityProbe | null = null
 let shared: RepoRefMaintenance | null = null
 // All arming paths must share the current per-repo busy probe.
 const repoBusyProbes = new Map<string, () => boolean>()
@@ -49,8 +50,12 @@ export function setRepoRefMaintenanceBusyProbe(key: string, probe: () => boolean
 }
 
 /** The main entry point supplies agent, battery, creation and quit activity unavailable in the Git layer. */
-export function setRepoMaintenanceActivityProbe(probe: RepoMaintenanceActivityProbe | null): void {
+export function setRepoMaintenanceActivityProbe(
+  probe: RepoMaintenanceActivityProbe | null,
+  packIndexProbe: RepoMaintenanceActivityProbe | null = probe
+): void {
   activityProbe = probe
+  packIndexActivityProbe = packIndexProbe
 }
 
 function isDisabled(): boolean {
@@ -61,6 +66,7 @@ function localMaintenanceOptions(): RepoRefMaintenanceOptions {
   return {
     // Without the app activity gate, defer maintenance.
     isBusy: () => activityProbe?.() ?? true,
+    isPackIndexBusy: () => packIndexActivityProbe?.() ?? true,
     observe: (attempt) =>
       withSpan('repo.ref_maintenance', (span) => attempt(span), {
         attributes: { kind: 'git', 'repo.maintenance_host': 'local' }

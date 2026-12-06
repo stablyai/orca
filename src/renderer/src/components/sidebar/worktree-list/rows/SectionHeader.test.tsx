@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import type { VirtualItem } from '@tanstack/react-virtual'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
+import { renderWorktreeSectionHeaderRow } from './SectionHeader'
+import type { SectionHeaderRowContext } from './section-header-row-context'
+
+afterEach(() => {
+  cleanup()
+})
+
+function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
+  return {
+    rootProjectHeaderCountByOccurrenceKey: new Map(),
+    rootProjectHeaderSectionEndByKey: new Map(),
+    canReorderRepoHeaders: false,
+    canReorderProjectGroupHeaders: false,
+    rootProjectHeaderKeys: undefined,
+    orderedHostIds: [],
+    hostDrag: {
+      state: { draggingHostId: null, dropIndex: null, dropIndicatorY: null },
+      onHandlePointerDown: vi.fn()
+    },
+    repoDrag: {
+      state: { draggingRepoId: null, dropIndex: null, dropIndicatorY: null },
+      onHandlePointerDown: vi.fn()
+    },
+    projectGroupDrag: {
+      state: { draggingGroupId: null, dropIndex: null, dropIndicatorY: null },
+      onHandlePointerDown: vi.fn()
+    },
+    sidebarRepoHeaderIdsByBucket: new Map(),
+    sidebarProjectGroupHeaderIdsByBucket: new Map(),
+    repoHeaderIndexByRepoId: new Map(),
+    repoHeaderBucketByRepoId: new Map(),
+    projectGroupHeaderIndexByGroupId: new Map(),
+    projectGroupHeaderBucketByGroupId: new Map(),
+    repoHeaderSectionEndByRepoId: new Map(),
+    projectGroupHeaderSectionEndByGroupId: new Map()
+  }
+}
+
+function makeCtx(overrides: Partial<SectionHeaderRowContext> = {}): SectionHeaderRowContext {
+  return {
+    groupBy: 'repo',
+    collapsedGroups: new Set(),
+    workspaceStatuses: [],
+    projectGroups: [],
+    highlightedRevealRowKey: null,
+    dragOverStatus: null,
+    pinDragOver: false,
+    headerDrag: makeHeaderDrag(),
+    getCachedFolderWorkspacePathStatus: () => null,
+    toggleGroupWithScrollAnchor: vi.fn(),
+    projectActions: {
+      getWorktreeVisibilityDefaults: () => undefined,
+      onOpenRepoSettings: vi.fn(),
+      onOpenWorktreeVisibility: vi.fn(),
+      onCreateGroupFromRepo: vi.fn(),
+      onMoveProjectToGroup: vi.fn(),
+      onRemoveProjectFromGroup: vi.fn(),
+      onRemoveProject: vi.fn(),
+      onCreateForRepo: vi.fn()
+    },
+    onRenameProjectGroup: vi.fn(),
+    onDeleteProjectGroup: vi.fn(),
+    onCreateFolderWorkspace: vi.fn(),
+    onWorkspaceStatusDragOver: vi.fn(),
+    onWorkspaceStatusDragLeave: vi.fn(),
+    onWorkspacePinDragOver: vi.fn(),
+    onWorkspacePinDragLeave: vi.fn(),
+    onWorkspaceStatusDrop: vi.fn(),
+    ...overrides
+  }
+}
+
+const vItem: VirtualItem = {
+  key: 0,
+  index: 0,
+  start: 0,
+  end: 28,
+  size: 28,
+  lane: 0
+}
+
+function renderHeader(args: {
+  ctx?: SectionHeaderRowContext
+  row: GroupHeaderRow
+  collapsibleHeaderKeys?: ReadonlySet<string>
+}) {
+  return render(
+    <TooltipProvider>
+      {renderWorktreeSectionHeaderRow({
+        ctx: args.ctx ?? makeCtx(),
+        row: args.row,
+        vItem,
+        isActiveStickyHeader: false,
+        hasStickyHost: false,
+        hasHeaderTopSpacing: false,
+        collapsibleHeaderKeys:
+          args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),
+        measureVirtualRowElement: vi.fn()
+      })}
+    </TooltipProvider>
+  )
+}
+
+describe('renderWorktreeSectionHeaderRow', () => {
+  it('renders the Pinned chevron inline next to the label instead of in trailing actions', () => {
+    const toggleGroupWithScrollAnchor = vi.fn()
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: PINNED_GROUP_KEY,
+      count: 2,
+      icon: { kind: 'pinned' }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({ toggleGroupWithScrollAnchor, collapsedGroups: new Set([PINNED_GROUP_KEY]) }),
+      row
+    })
+
+    const actions = container.querySelector('[data-repo-header-actions]')
+    expect(actions).toBeNull()
+
+    const headerButton = container.querySelector('[role="button"]')
+    expect(headerButton?.getAttribute('aria-expanded')).toBe('false')
+
+    const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
+    expect(affordance).not.toBeNull()
+    expect(affordance?.getAttribute('class')).toContain('group-hover:bg-accent/50')
+    expect(affordance?.getAttribute('class')).toContain('group-hover:text-foreground')
+    // Collapsed keeps the chevron visible at rest so folded content stays discoverable.
+    expect(affordance?.getAttribute('class')).not.toContain('can-hover:opacity-0')
+    expect(affordance?.previousElementSibling?.textContent).toBe('Pinned')
+
+    const svg = affordance?.querySelector('svg')
+    expect(svg?.getAttribute('class')).toContain('-rotate-90')
+
+    fireEvent.click(affordance!)
+    expect(toggleGroupWithScrollAnchor).toHaveBeenCalledTimes(1)
+    expect(toggleGroupWithScrollAnchor).toHaveBeenCalledWith(PINNED_GROUP_KEY)
+  })
+
+  it('toggles expanded Pinned header once via row click or keyboard and supports pin DnD', () => {
+    const toggleGroupWithScrollAnchor = vi.fn()
+    const onWorkspacePinDragOver = vi.fn()
+    const onWorkspacePinDragLeave = vi.fn()
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: PINNED_GROUP_KEY,
+      collapseKey: 'pinned:host:ssh:box',
+      count: 1,
+      icon: { kind: 'pinned' }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({
+        toggleGroupWithScrollAnchor,
+        onWorkspacePinDragOver,
+        onWorkspacePinDragLeave,
+        pinDragOver: true
+      }),
+      row
+    })
+
+    const headerButton = container.querySelector('[data-workspace-pin-drop-target]')
+    expect(headerButton?.getAttribute('aria-expanded')).toBe('true')
+    expect(headerButton?.getAttribute('class')).toContain('bg-worktree-sidebar-accent')
+
+    const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
+    expect(affordance?.querySelector('svg')?.getAttribute('class')).not.toContain('-rotate-90')
+    // Expanded hides the chevron until the row is hovered or focused.
+    expect(affordance?.getAttribute('class')).toContain('can-hover:opacity-0')
+    expect(affordance?.getAttribute('class')).toContain('can-hover:group-hover:opacity-100')
+
+    fireEvent.click(headerButton!)
+    fireEvent.keyDown(headerButton!, { key: 'Enter' })
+    fireEvent.keyDown(headerButton!, { key: ' ' })
+    expect(toggleGroupWithScrollAnchor).toHaveBeenCalledTimes(3)
+    expect(toggleGroupWithScrollAnchor).toHaveBeenNthCalledWith(1, 'pinned:host:ssh:box')
+
+    fireEvent.dragOver(headerButton!)
+    fireEvent.dragLeave(headerButton!)
+    expect(onWorkspacePinDragOver).toHaveBeenCalledTimes(1)
+    expect(onWorkspacePinDragLeave).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the repo header chevron inside trailing header actions', () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:r1',
+      label: 'orca',
+      count: 1,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'r1',
+        path: '/repos/orca',
+        displayName: 'orca',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({ row })
+
+    const actions = container.querySelector('[data-repo-header-actions]')
+    const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
+    expect(actions).not.toBeNull()
+    expect(affordance).not.toBeNull()
+    expect(actions?.contains(affordance!)).toBe(true)
+  })
+})

@@ -1,8 +1,5 @@
 import { isUtf8 } from 'node:buffer'
-import { StringDecoder } from 'node:string_decoder'
 import {
-  DiskBaselineSignatureBuilder,
-  getDiskBaselineSignature,
   diskBaselineSignatureLength,
   utf8ByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
@@ -25,22 +22,8 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from './local-regular-file-read'
-
-const HASH_SLICE_BYTES = 1024 * 1024
-
-/** Yield between hash slices so large editor saves cannot monopolize the main loop. */
-export async function diskSignatureOfUtf8(buffer: Buffer): Promise<string> {
-  if (buffer.length <= HASH_SLICE_BYTES) {
-    return getDiskBaselineSignature(buffer.toString('utf8'))
-  }
-  const decoder = new StringDecoder('utf8')
-  const signature = new DiskBaselineSignatureBuilder()
-  for (let offset = 0; offset < buffer.length; offset += HASH_SLICE_BYTES) {
-    signature.update(decoder.write(buffer.subarray(offset, offset + HASH_SLICE_BYTES)))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-  return signature.update(decoder.end()).digest()
-}
+import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
@@ -88,8 +71,10 @@ export async function checkLocalDiskWritePrecondition(
     if (!baselineFits || (await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
       return 'changed'
     }
-    // U+FFFD alone cannot distinguish literal text from replaced invalid bytes.
-    return precondition.requireLosslessUtf8 && !isUtf8(buffer) ? 'not-utf8' : null
+    // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
+    return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || isBinaryBuffer(buffer))
+      ? 'not-utf8'
+      : null
   } finally {
     await handle.close()
   }

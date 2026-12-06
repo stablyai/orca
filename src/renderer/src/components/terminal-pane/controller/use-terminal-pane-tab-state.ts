@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
+import {
+  useLiveRuntimePaneTitles,
+  useLiveTabLabel,
+  useLiveTerminalTabTitle
+} from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { getCachedTerminalTabForWorktree } from './tab-state/terminal-tab-lookup'
 import { useTerminalTabAgentTypes } from '../titles/use-terminal-tab-agent-types'
 import '../layout/terminal-layout-leaf-traversal'
@@ -15,19 +20,35 @@ export function useTerminalPaneTabState({
   worktreeId
 }: Pick<TerminalPaneTitleController, 'tabId' | 'worktreeId'>) {
   // Bundle unified-tab reads to reduce lookups and subscriptions per mounted tab.
-  const { unifiedTabId, isChatViewMode, unifiedTabLabel, isTabPinned } = useAppStore(
+  const {
+    unifiedTabId,
+    isChatViewMode,
+    unifiedTabLabel: baselineUnifiedTabLabel,
+    isTabPinned
+  } = useAppStore(
     useShallow((store) =>
       selectUnifiedTerminalTabFields(store.unifiedTabsByWorktree, worktreeId, tabId)
     )
   )
+  const unifiedTabLabel = useLiveTabLabel(unifiedTabId, baselineUnifiedTabLabel ?? '') || undefined
   const effectiveChatViewMode = isChatViewMode
-  const runtimePaneTitlesByPaneId = useAppStore(
-    useShallow((store) => store.runtimePaneTitlesByTabId[tabId] ?? {})
-  )
+  const baselineRuntimePaneTitles = useAppStore((store) => store.runtimePaneTitlesByTabId[tabId])
+  const runtimePaneTitlesByPaneId = useLiveRuntimePaneTitles(tabId, baselineRuntimePaneTitles)
   const tabAgentTypeByLeaf = useTerminalTabAgentTypes(tabId)
   const savedLayout = useAppStore((store) => store.terminalLayoutsByTabId[tabId] ?? EMPTY_LAYOUT)
-  const terminalTab = useAppStore((store) =>
+  const baselineTerminalTab = useAppStore((store) =>
     getCachedTerminalTabForWorktree(store.tabsByWorktree, worktreeId, tabId)
+  )
+  const liveTerminalTitle = useLiveTerminalTabTitle(
+    baselineTerminalTab ? tabId : null,
+    baselineTerminalTab?.title ?? ''
+  )
+  const terminalTab = useMemo(
+    () =>
+      baselineTerminalTab && liveTerminalTitle !== baselineTerminalTab.title
+        ? { ...baselineTerminalTab, title: liveTerminalTitle }
+        : baselineTerminalTab,
+    [baselineTerminalTab, liveTerminalTitle]
   )
   const restoredLayout = useMemo(
     () => (terminalTab ? sanitizeTerminalLayoutPaneTitles(savedLayout, terminalTab) : savedLayout),

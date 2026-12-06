@@ -6,16 +6,22 @@ import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugi
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { takeRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { PluginService } from '../../plugins/plugin-service'
-import { registerPluginFrameEntryHandlers, rendererPanelOwner } from './plugin-frame-entry-ipc'
+import { rendererPanelOwner } from './plugin-panel-owner-key'
 import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
-import { bindPluginFrameGuests } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
-import type { PluginMarketplaceHandlerServices } from './plugin-marketplaces'
-import { registerLazyPluginMarketplaceHandlers } from './lazy-plugin-marketplaces-ipc'
+import {
+  registerLazyPluginMarketplaceHandlers,
+  type PluginMarketplaceHandlerServicesSource
+} from './lazy-plugin-marketplaces-ipc'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
+const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
+  'plugins:readPanelEntry',
+  'plugins:readCustomEditorEntry'
+] as const
+let stopActiveKillListWatch: (() => void) | null = null
 const PLUGIN_MANAGEMENT_IPC_CHANNELS = [
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
@@ -58,7 +64,7 @@ import {
 export function registerPluginHandlers(
   store: Store,
   pluginService: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServices
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))
@@ -112,8 +118,52 @@ export function registerPluginHandlers(
     return listPluginsForClients(pluginService)
   })
 
-  bindPluginFrameGuests(pluginService)
-  registerPluginFrameEntryHandlers(store, pluginService)
+  stopActiveKillListWatch?.()
+  stopActiveKillListWatch = null
+  let frameGuestsBound: Promise<void> | null = null
+  const ensurePluginFrameGuestsBound = (): Promise<void> => {
+    stopActiveKillListWatch?.()
+    stopActiveKillListWatch = null
+    if (!frameGuestsBound) {
+      const pending = import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+        .then(async ({ bindPluginFrameGuests, revokeUnapprovedPluginFrames }) => {
+          bindPluginFrameGuests(pluginService)
+          await revokeUnapprovedPluginFrames()
+        })
+        .catch((error: unknown) => {
+          if (frameGuestsBound === pending) {
+            frameGuestsBound = null
+          }
+          throw error
+        })
+      frameGuestsBound = pending
+    }
+    return frameGuestsBound
+  }
+  const hasKillListedPlugin = (): boolean =>
+    pluginService
+      .getDiscovered()
+      .some(
+        (plugin) =>
+          Boolean(plugin.pluginKey) &&
+          Boolean(pluginService.options.getPluginKillListEntry?.(plugin.pluginKey!))
+      )
+  if (hasKillListedPlugin()) {
+    void ensurePluginFrameGuestsBound().catch(() => undefined)
+  } else {
+    stopActiveKillListWatch = pluginService.onChanged(() => {
+      if (hasKillListedPlugin()) {
+        void ensurePluginFrameGuestsBound().catch(() => undefined)
+      }
+    })
+  }
+  registerLazyIpcHandleGroup(PLUGIN_FRAME_ENTRY_IPC_CHANNELS, async (ipc) => {
+    const [, { registerPluginFrameEntryHandlers }] = await Promise.all([
+      ensurePluginFrameGuestsBound(),
+      import('./plugin-frame-entry-ipc')
+    ])
+    registerPluginFrameEntryHandlers(store, pluginService, ipc)
+  })
   registerPluginPanelPushHandlers(pluginService)
   registerPluginStatusBarHandlers(pluginService)
 

@@ -1,6 +1,13 @@
 import { withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryStore } from './device-registry-store'
 import type { DeviceEntry } from './device-entry'
+import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import {
+  expiredPairingOffers,
+  hasPendingMobileOfferRequiringRotation,
+  pendingPairingOffers
+} from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
 
 // Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
@@ -12,7 +19,32 @@ const FIRST_SIGHTING_RETRY_MS = 60_000
 export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
+  private readonly pendingFirstPairingNotifications = new Set<string>()
   private firstSightingRetryPending = false
+
+  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
+  listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
+    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
+    return createdByDeviceId === undefined
+      ? offers
+      : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
+  }
+
+  listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
+    return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
+  }
+
+  hasPendingMobileOfferRequiringRotation(
+    connectionMode: MobilePairingConnectionMode,
+    hasReusablePending: boolean,
+    createdByDeviceId?: string
+  ): boolean {
+    return hasPendingMobileOfferRequiringRotation(
+      this.listPendingDevices('mobile', createdByDeviceId),
+      connectionMode,
+      hasReusablePending
+    )
+  }
 
   updateLastSeen(
     deviceId: string,
@@ -21,6 +53,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   ): void {
     // Persist first sighting inline or rotation could delete a paired row still pending on disk.
     this.seenDeviceIds.add(deviceId)
+    const current = this.devices.find((d) => d.deviceId === deviceId)
+    if (current && current.parentDeviceId === undefined) {
+      this.sessionTokens.delete(deviceId)
+    }
     const seenAt = Date.now()
     const sight = ({ offerExpiresAt: _paired, ...device }: DeviceEntry): DeviceEntry => {
       const firstSighting =
@@ -41,15 +77,27 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   }
 
   /** Defer repeat sightings to avoid synchronous Windows ACL saves during E2EE auth.
-   * First sighting must persist inline so pending-offer rotation cannot revoke a paired device. */
+   * First sighting must persist inline so pending-offer rotation cannot revoke a paired device.
+   * Returns the newly paired primary row when it transitions from never-seen (lastSeenAt === 0). */
   updateLastSeenDeferred(
     deviceId: string,
     sourceClass?: NetworkSourceClass,
     framing?: DeviceSightingFraming
-  ): void {
+  ): DeviceEntry | null {
     const existing = this.devices.find((d) => d.deviceId === deviceId)
-    if (!existing || existing.lastSeenAt === 0) {
-      return existing ? this.updateLastSeen(deviceId, sourceClass, framing) : undefined
+    if (!existing) {
+      return null
+    }
+    const isPrimary =
+      existing.parentDeviceId === undefined &&
+      existing.forkedFrom === undefined &&
+      existing.ephemeral !== true
+    if (existing.lastSeenAt === 0) {
+      if (isPrimary) {
+        this.pendingFirstPairingNotifications.add(deviceId)
+      }
+      this.updateLastSeen(deviceId, sourceClass, framing)
+      return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
     }
     const seenAt = Date.now()
     this.devices = this.devices.map((device) =>
@@ -58,6 +106,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         : device
     )
     this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
   private scheduleLastSeenFlush(delayMs: number): void {
