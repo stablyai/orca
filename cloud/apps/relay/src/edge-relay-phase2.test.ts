@@ -206,14 +206,9 @@ describe('relay edge phase 2: the director moves host data with the host', () =>
     expect(h.fake.pushes[0]).toMatchObject({ cellId: EDGE_CELL_ID, assignmentEpoch: 1, locationHint: 'apac' })
     expect(h.fake.devices.map((d) => d.relay_device_id)).toEqual(['phone-a'])
     expect(h.fake.devices[0]!.current_version).toBe(1)
-    // A re-ask of a host already on the edge moves nothing: inside the sticky check window the edge
-    // only verifies the same placement (no devices), and a verified host is not pushed again soon.
+    // A re-ask of a host already on the edge does not push again.
     await h.assign()
-    expect(h.fake.pushes).toHaveLength(2)
-    expect(h.fake.pushes[1]).toMatchObject({ cellId: EDGE_CELL_ID, assignmentEpoch: 1 })
-    expect('devices' in h.fake.pushes[1]!).toBe(false)
-    await h.assign()
-    expect(h.fake.pushes).toHaveLength(2)
+    expect(h.fake.pushes).toHaveLength(1)
   })
 
   it('keeps the host on today\'s path, with no edge row, when the edge cannot take the push', async () => {

@@ -29,6 +29,7 @@ import {
   type EdgeFrontDoorRampPosition
 } from './edge-relay-control.js'
 import { EdgeRegionCountryTally } from './edge-region-country-log.js'
+import { StickyVerifyCounters } from './edge-sticky-verify-counters.js'
 import { hashCredential } from './credential-store.js'
 import type { IpCountryLookup } from './ip-country.js'
 
@@ -44,27 +45,37 @@ const EDGE_VERIFY_NEGATIVE_MAX = 4_096
 // A host's edge object (HostRelay) is keyed by relayHostId alone and holds one account's
 // assignment. A machine that signs into a second account moves that account onto the same object
 // at a newer epoch; back on the first account, its row still names the edge at the older epoch,
-// which the edge refuses (4409) at every dial; a push whose move rolled back, or an export's freeze
-// left by an unfinished leave, does the same to a single account. A sticky ask checks the edge for
-// that (displacedBy) only when the row's own last ask is this recent: a refused desktop re-asks
-// within seconds, while a healthy one asks at connect and at its hourly region refresh. So the
-// common sticky ask reads and pushes nothing more, and a stuck host is fixed at its next re-ask.
+// which the edge refuses (4409) at every dial. A sticky ask checks for that (displacedBy) only
+// when the row's own last ask is this recent: a stuck desktop re-asks within seconds, while a
+// healthy one asks at connect and at its hourly region refresh. So the common sticky ask reads
+// nothing more, and a stuck host is reclaimed at its next re-ask.
 export const EDGE_DISPLACED_CHECK_WINDOW_MS = 5 * 60_000
-// The check is one edge admin push (the row's own placement again, no devices) under the row lock:
-// at most this many per second per director, so a reconnect storm re-asking within the window
-// cannot become a burst on the edge. An ask over the budget is answered as today and checked at a
-// later re-ask. (It replaced a Postgres comparison of epochs across accounts that missed displacers
-// whose rows left the edge or never committed the epoch the edge holds.)
-export const EDGE_DISPLACED_CHECKS_PER_SECOND = 5
-// A sticky ask the edge just verified (its re-push answered 'unchanged'): a reconnect burst of the
-// same host re-asks within the window, and is not pushed again for this long.
-export const EDGE_STICKY_VERIFIED_TTL_MS = 2 * 60_000
-const EDGE_STICKY_VERIFIED_MAX = 4_096
+// The check reads relay_edge_host_regions by relay_host_id, which has no index of its own, under the
+// row lock: at most this many per second per director (a reconnect storm re-asks within the
+// window), so it can never become a burst on the pool. An ask over the budget is answered as today
+// and is checked at a later re-ask; a stuck desktop re-asks within seconds. 10 per director held the
+// scans near the full budget (about 10 sticky asks per second per director) and cost about 9 points
+// of Cloud SQL CPU; reclaims had fallen to a few per minute. At 2 an in-window ask is checked about
+// one time in five (first come in each second), so a stuck host is reclaimed within tens of seconds
+// of re-asks, small beside EDGE_DISPLACER_LIVE_MS. Raise it only with an index on relay_host_id
+// built out of band first.
+export const EDGE_DISPLACED_CHECKS_PER_SECOND = 2
 // Another account that asked this recently: the machine has only just switched (relayHostId derives
 // from the install's keypair and the desktop holds a single-instance lock, so two accounts are not
 // live on one host id at once). Waiting this long avoids reclaiming in the instant of a switch, and
 // any rare overlap can at worst swap the object once per this window. Answer as today meanwhile.
 export const EDGE_DISPLACER_LIVE_MS = 2 * 60_000
+// ORCA_RELAY_EDGE_STICKY_VERIFY=1 (stickyVerify): the sticky check asks the edge itself
+// (verifyStickyOnEdge) instead of comparing Postgres epochs across accounts, which misses a
+// displacer whose row left the edge, has no region record, or never committed the epoch the edge
+// holds (#48050). Edge admin pushes, not Postgres reads: at most this many per second per director.
+export const EDGE_STICKY_VERIFY_PER_SECOND = 5
+// A host the edge just verified ('unchanged') is not pushed again for this long.
+export const EDGE_STICKY_VERIFIED_TTL_MS = 2 * 60_000
+const EDGE_STICKY_VERIFIED_MAX = 4_096
+// relay-edge object-store.ts EXPORT_FREEZE_MS: an export freezes the object this long. A host this
+// director exported within it may be mid-leave, and a same-epoch push would lift that freeze.
+export const EDGE_EXPORT_FREEZE_MS = 30_000
 
 export type EdgeRelayConfig = {
   cellUrl: string
@@ -89,6 +100,8 @@ export type EdgeRelayConfig = {
   // How long the edge's export must keep failing (unavailable) before a leaving host is placed
   // without it; default EDGE_EXPORT_SKIP_AFTER_MS, 0 skips on the first failure.
   exportSkipAfterMs?: number
+  // ORCA_RELAY_EDGE_STICKY_VERIFY=1. Absent: the sticky check is exactly as before.
+  stickyVerify?: boolean
 }
 
 // An edge outage must not strand every leaving host on 503s: after this long of nothing but
@@ -1300,28 +1313,15 @@ export class EdgeAssignments {
     )
   }
 
-  // A sticky ask of a host whose row names the edge (under that row's lock): the epoch floor to
-  // reclaim the edge object above, or undefined to answer the row as today.
-  //
-  // Not `always` (the common case): only when the row's own last ask is within
-  // EDGE_DISPLACED_CHECK_WINDOW_MS (a refused desktop re-asks within seconds; a healthy one about
-  // hourly), the row's own placement is pushed again with no devices: the edge's retried-push path.
-  // The edge object, not Postgres, decides. 'unchanged' or 'applied' means the object verifies this
-  // row now; that push also lifts a freeze an export left behind (an unfinished leave). 'stale' or
-  // 'conflict' means the object holds a newer epoch or another placement: another account's (a
-  // machine that switched accounts, whatever that account's row says now) or this account's own push
-  // whose move rolled back. Reclaimed then, unless another account recorded on the edge for this
-  // host asked within EDGE_DISPLACER_LIVE_MS (two live accounts on one host id: answered as today).
-  // Postgres epochs alone cannot see a displacer whose row left the edge, has no region record, or
-  // never committed the epoch the edge holds (#48050). An answered row is not pushed again for
-  // EDGE_STICKY_VERIFIED_TTL_MS, and at most EDGE_DISPLACED_CHECKS_PER_SECOND such pushes go out per
-  // second per director; an edge that cannot be reached answers as today.
-  //
-  // `always` (a pending front-door switch, whatever the row's last ask): another account's row on
-  // the edge newer than this row's, read through relay_edge_host_regions' relay_host_id index,
-  // since finishing the switch pushes no devices and over another account's object must wipe.
+  // A sticky ask of a host whose row names the edge (under that row's lock): the newest epoch at
+  // which another account's row for the same relayHostId holds the edge, when it is newer than this
+  // row's. The edge object is the host id's alone and epochs only move forward there, so that
+  // account's push replaced this one's assignment and every dial at this row's epoch is refused.
+  // Undefined otherwise, and outside EDGE_DISPLACED_CHECK_WINDOW_MS unless `always` (no read at all).
+  // relay_assignments has no host-id index; relay_edge_host_regions holds a row for every host
+  // moved onto the edge and is read through its relay_host_id index, as verifyOnEdge reads it, and
+  // the join is by primary key.
   private displacedChecks = { second: -1, used: 0 }
-  private readonly stickyVerified = new Map<string, { epoch: number; at: number }>()
 
   private async displacedBy(
     transaction: RelayDatabase,
@@ -1332,35 +1332,89 @@ export class EdgeAssignments {
     push: { region?: RelayRegion; viaFrontDoor?: boolean } = {}
   ): Promise<number | undefined> {
     if (!this.admin) { return undefined }
-    const rowEpoch = integer(row, 'assignment_epoch')
-    // The other accounts recorded on the edge for this host id: their newest epoch (a pending,
-    // maybe uncommitted one counts: the edge may hold it) and their latest ask.
-    const others = async () =>
-      (
-        await transaction.query(
-          `SELECT MAX(CASE WHEN r.pending_epoch IS NOT NULL AND r.pending_epoch > a.assignment_epoch
-                           THEN r.pending_epoch ELSE a.assignment_epoch END) AS assignment_epoch,
-                  MAX(a.last_activity_at) AS last_activity_at
-           FROM relay_edge_host_regions r
-           JOIN relay_assignments a ON a.user_id = r.user_id AND a.relay_host_id = r.relay_host_id
-           WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?`,
-          [identity.relayHostId, identity.userId, EDGE_CELL_ID]
-        )
-      )[0]
-    const otherEpoch = (other: SqlRow | undefined) =>
-      other?.assignment_epoch === null || other?.assignment_epoch === undefined ? undefined : integer(other, 'assignment_epoch')
-    if (always) {
-      const epoch = otherEpoch(await others())
-      return epoch !== undefined && epoch > rowEpoch ? epoch : undefined
+    if (!always && this.config.stickyVerify === true) {
+      return await this.verifyStickyOnEdge(transaction, identity, row, now, push)
     }
+    if (!always) {
+      if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+      const second = Math.floor(now / 1000)
+      if (this.displacedChecks.second !== second) { this.displacedChecks = { second, used: 0 } }
+      if (this.displacedChecks.used >= EDGE_DISPLACED_CHECKS_PER_SECOND) { return undefined }
+      this.displacedChecks.used += 1
+    }
+    // The other account's pending (pushed, maybe uncommitted) epoch counts too: the edge may hold it.
+    const newest = (
+      await transaction.query(
+        `SELECT CASE WHEN r.pending_epoch IS NOT NULL AND r.pending_epoch > a.assignment_epoch
+                     THEN r.pending_epoch ELSE a.assignment_epoch END AS assignment_epoch,
+                a.last_activity_at AS last_activity_at
+         FROM relay_edge_host_regions r
+         JOIN relay_assignments a ON a.user_id = r.user_id AND a.relay_host_id = r.relay_host_id
+         WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?
+         ORDER BY 1 DESC LIMIT 1`,
+        [identity.relayHostId, identity.userId, EDGE_CELL_ID]
+      )
+    )[0]
+    if (!newest || newest.assignment_epoch === null || newest.assignment_epoch === undefined) { return undefined }
+    const epoch = integer(newest, 'assignment_epoch')
+    if (epoch <= integer(row, 'assignment_epoch')) { return undefined }
+    // Not for a pending switch (always): finishing it pushes no devices, so over another account's
+    // object it must reclaim (wipe) whatever that account's liveness.
+    if (!always && now - integer(newest, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) { return undefined }
+    return epoch
+  }
+
+
+  // ORCA_RELAY_EDGE_STICKY_VERIFY=1: the sticky check asks the edge. Only when the row's own last
+  // ask is within EDGE_DISPLACED_CHECK_WINDOW_MS (a refused desktop re-asks within seconds; a
+  // healthy one about hourly), the row's own placement is pushed again with no devices: the edge's
+  // retried-push path. 'unchanged' or 'applied': the object verifies this row (not pushed again for
+  // EDGE_STICKY_VERIFIED_TTL_MS). 'stale' or 'conflict': the object holds a newer epoch or another
+  // placement, another account's or this account's own push whose move rolled back, so it is
+  // reclaimed (wiped) above the edge's epoch, unless another account recorded on the edge for this
+  // host asked within EDGE_DISPLACER_LIVE_MS. Never while the host may be mid-leave or mid-move: a
+  // migration lease on the row, a pending switch recorded, or this director's own export within its
+  // freeze, since a same-epoch push lifts an export's freeze. (Another director's export can still
+  // overlap; its freeze ends on its own within EDGE_EXPORT_FREEZE_MS and its leave then fences.)
+  private stickyChecks = { second: -1, used: 0 }
+  private readonly stickyVerified = new Map<string, { epoch: number; at: number }>()
+  private readonly ownExports = new Map<string, number>()
+  readonly stickyCounters = new StickyVerifyCounters(() => this.now())
+
+  private async verifyStickyOnEdge(
+    transaction: RelayDatabase,
+    identity: Identity,
+    row: SqlRow,
+    now: number,
+    push: { region?: RelayRegion; viaFrontDoor?: boolean }
+  ): Promise<number | undefined> {
     if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+    const rowEpoch = integer(row, 'assignment_epoch')
     const key = `${identity.userId}\0${identity.relayHostId}`
     const verified = this.stickyVerified.get(key)
     if (verified && verified.epoch === rowEpoch && now - verified.at < EDGE_STICKY_VERIFIED_TTL_MS) { return undefined }
+    const exportedAt = this.ownExports.get(identity.relayHostId)
+    const pending = (
+      await transaction.query(
+        `SELECT pending_epoch FROM relay_edge_host_regions WHERE user_id = ? AND relay_host_id = ?`,
+        [identity.userId, identity.relayHostId]
+      )
+    )[0]?.pending_epoch
+    if (
+      integer(row, 'migration_leases') > 0 ||
+      (pending !== null && pending !== undefined) ||
+      (exportedAt !== undefined && now - exportedAt < EDGE_EXPORT_FREEZE_MS)
+    ) {
+      this.stickyCounters.record('leave_skip')
+      return undefined
+    }
     const second = Math.floor(now / 1000)
-    if (this.displacedChecks.second !== second) { this.displacedChecks = { second, used: 0 } }
-    if (this.displacedChecks.used >= EDGE_DISPLACED_CHECKS_PER_SECOND) { return undefined }
-    this.displacedChecks.used += 1
+    if (this.stickyChecks.second !== second) { this.stickyChecks = { second, used: 0 } }
+    if (this.stickyChecks.used >= EDGE_STICKY_VERIFY_PER_SECOND) {
+      this.stickyCounters.record('budget_skip')
+      return undefined
+    }
+    this.stickyChecks.used += 1
     let result
     try {
       result = await this.lockedAssign({
@@ -1370,10 +1424,14 @@ export class EdgeAssignments {
         locationHint: edgeLocationHint(push.region, push.viaFrontDoor)
       })
     } catch (error) {
-      if (error instanceof EdgeAdminUnavailableError || error instanceof EdgeMoveDeferredError) { return undefined }
+      if (error instanceof EdgeAdminUnavailableError || error instanceof EdgeMoveDeferredError) {
+        this.stickyCounters.record('edge_unreachable')
+        return undefined
+      }
       throw error
     }
     if (result.outcome === 'applied' || result.outcome === 'unchanged') {
+      this.stickyCounters.record(result.outcome)
       this.stickyVerified.delete(key)
       this.stickyVerified.set(key, { epoch: rowEpoch, at: now })
       if (this.stickyVerified.size > EDGE_STICKY_VERIFIED_MAX) {
@@ -1382,14 +1440,37 @@ export class EdgeAssignments {
       }
       return undefined
     }
-    const other = await others()
-    if (other?.last_activity_at !== null && other?.last_activity_at !== undefined &&
-        now - integer(other, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) {
+    // Other accounts recorded on the edge for this host id, through relay_host_id's index: their
+    // newest epoch (a pending one counts) and their latest ask.
+    const other = (
+      await transaction.query(
+        `SELECT MAX(CASE WHEN r.pending_epoch IS NOT NULL AND r.pending_epoch > a.assignment_epoch
+                         THEN r.pending_epoch ELSE a.assignment_epoch END) AS assignment_epoch,
+                MAX(a.last_activity_at) AS last_activity_at
+         FROM relay_edge_host_regions r
+         JOIN relay_assignments a ON a.user_id = r.user_id AND a.relay_host_id = r.relay_host_id
+         WHERE r.relay_host_id = ? AND r.user_id <> ? AND a.cell_id = ?`,
+        [identity.relayHostId, identity.userId, EDGE_CELL_ID]
+      )
+    )[0]
+    const otherLast = other?.last_activity_at
+    if (otherLast !== null && otherLast !== undefined && now - integer(other!, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) {
+      this.stickyCounters.record('live_other_skip')
       return undefined
     }
-    return Math.max(result.assignmentEpoch, otherEpoch(other) ?? 0)
+    this.stickyCounters.record('reclaim_wipe')
+    const otherEpoch = other?.assignment_epoch === null || other?.assignment_epoch === undefined ? 0 : integer(other, 'assignment_epoch')
+    return Math.max(result.assignmentEpoch, otherEpoch)
   }
 
+  // Exports this director made, so the sticky check never lifts their freeze mid-leave.
+  private noteOwnExport(relayHostId: string): void {
+    const now = this.now()
+    for (const [host, at] of this.ownExports) {
+      if (now - at >= EDGE_EXPORT_FREEZE_MS) { this.ownExports.delete(host) }
+    }
+    this.ownExports.set(relayHostId, now)
+  }
 
   // Takes the edge object back for this account (displacedBy), as the edge-native director does
   // for an ask from another account: a strictly newer epoch, and the object's host data void. The
@@ -1547,6 +1628,7 @@ export class EdgeAssignments {
     // The edge is known dead (director/edge.json): no export to wait for.
     if (this.config.control?.().mode === 'down') return await this.skipExport(identity, 'mode_down')
     let exported
+    if (this.config.stickyVerify === true) { this.noteOwnExport(identity.relayHostId) }
     try {
       exported = await this.admin.exportHost(identity.relayHostId)
     } catch (error) {

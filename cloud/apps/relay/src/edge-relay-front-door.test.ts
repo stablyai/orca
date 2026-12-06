@@ -211,11 +211,7 @@ describe('EdgeAssignments with front doors', () => {
     const again = await edge.moveToEdge(identity, 0, 'us-central1', { frontDoor: DOOR, switchable: true })
     expect([first.cellUrl, again.cellUrl]).toEqual([EDGE_URL, EDGE_URL])
     expect([first.assignmentEpoch, again.assignmentEpoch]).toEqual([1, 1])
-    // The re-ask, inside the sticky check window, is verified by the edge: the same placement again.
-    expect(pushes.map((p) => [p.assignmentEpoch, p.locationHint, 'devices' in p])).toEqual([
-      [1, 'enam', true],
-      [1, 'enam', false]
-    ])
+    expect(pushes.map((p) => p.locationHint)).toEqual(['enam'])
     expect(await recordedUrl()).toBeNull()
     expect((await edge.edgeAssignment(identity))?.cellUrl).toBe(EDGE_URL)
   })
@@ -235,21 +231,21 @@ describe('EdgeAssignments with front doors', () => {
     const { edge, pushes, recordedUrl } = await setup(new Set([DOOR]))
     await edge.moveToEdge(identity, 0, 'us-central1', { switchable: false })
     expect(pushes).toHaveLength(1)
-    // Mapped now, but not reconnecting: sticky, same epoch (the edge only verifies it, unchanged).
+    // Mapped now, but not reconnecting: sticky, same epoch, no push.
     const kept = await edge.moveToEdge(identity, 0, 'us-central1', { frontDoor: DOOR, switchable: false })
     expect(kept).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
-    expect(pushes.map((p) => p.assignmentEpoch)).toEqual([1, 1])
+    expect(pushes).toHaveLength(1)
     // Reconnecting: switch.
     const switched = await edge.moveToEdge(identity, 0, 'us-central1', { frontDoor: DOOR, switchable: true })
     expect(switched).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 2 })
-    expect(pushes.map((p) => p.assignmentEpoch)).toEqual([1, 1, 2])
-    expect(pushes[2]).toMatchObject({ assignmentEpoch: 2, cellId: EDGE_CELL_ID })
-    expect('devices' in pushes[2]!).toBe(false)
+    expect(pushes).toHaveLength(2)
+    expect(pushes[1]).toMatchObject({ assignmentEpoch: 2, cellId: EDGE_CELL_ID })
+    expect('devices' in pushes[1]!).toBe(false)
     expect(await recordedUrl()).toBe(DOOR)
     // Re-asks keep it, with no further epoch.
     const again = await edge.moveToEdge(identity, 0, 'us-central1', { frontDoor: DOOR, switchable: true })
     expect(again).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 2 })
-    expect(Math.max(...pushes.map((p) => p.assignmentEpoch))).toBe(2)
+    expect(pushes).toHaveLength(2)
     // Flag removed (rollback): kept until the next reconnect, then back to the edge at a newer epoch.
     expect(await edge.moveToEdge(identity, 0, 'us-central1', { switchable: false })).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 2 })
     expect(await edge.moveToEdge(identity, 0, 'us-central1', { switchable: true })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
@@ -400,8 +396,7 @@ describe('EdgeAssignments with front doors', () => {
     await expect(edge.moveToEdge(identity, 0, 'us-central1', { frontDoor: DOOR, switchable: true })).rejects.toBeInstanceOf(
       EdgeMoveBusyError
     )
-    // Only verifying pushes of placements the row held, without devices; no switch went out.
-    expect(pushes.slice(1).every((p) => p.assignmentEpoch <= 2 && !('devices' in p))).toBe(true)
+    expect(pushes).toHaveLength(1)
   })
 
   it('a first move whose push fails is still deferred as before (the host is not on the edge yet)', async () => {
@@ -430,7 +425,7 @@ describe('EdgeAssignments with front doors', () => {
       cellUrl: EDGE_URL,
       assignmentEpoch: 1
     })
-    expect(pushes.map((p) => p.assignmentEpoch)).toEqual([1, 1])
+    expect(pushes).toHaveLength(1)
     expect(await recordedUrl()).toBeNull()
   })
 })
