@@ -35,7 +35,9 @@ export type WorkerWorktreeCreationTarget = {
 }
 
 type CreationTargetArgs = {
-  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree' | 'showRepo'>
+  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'> & {
+    showRepo(selector: string): Promise<{ id: string }>
+  }
   requestedWorktree: string
   repo?: string
   callerWorktreeId: string
