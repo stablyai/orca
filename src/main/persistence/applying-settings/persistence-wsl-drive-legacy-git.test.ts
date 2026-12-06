@@ -113,7 +113,7 @@ describe('pre-rollout WSL-drive projects keep their Git split', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
-  it('keeps status and diff on Windows and worktree commands in WSL, as stable ran them', async () => {
+  it("keeps stable's split: runtime-option Git in WSL, option-less Git and base-ref reads on Windows", async () => {
     const uncRepo = makeRepo({ id: 'unc', path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' })
     const projects = [
       makeProject({ id: 'p', sourceRepoIds: ['drive', 'unc'] }),
@@ -125,16 +125,17 @@ describe('pre-rollout WSL-drive projects keep their Git split', () => {
     const store = await loadOnWindows()
     expect(store.getSettings().wslDriveLegacyGitRepoIds).toEqual(['drive'])
 
-    // With or without a WSL-made worktree, everything but worktree commands runs on Windows.
+    // With or without a WSL-made worktree, Git that names no distro runs on Windows, as on stable.
     expect(gitDistroFor(store, REPO.path)).toBeUndefined()
     expect(gitDistroFor(store, WSL_WORKTREE)).toBeUndefined()
-    const [reads, worktreeCommands] = await withPlatform('win32', async () => [
+    const [reads, runtimeOptionGit] = await withPlatform('win32', async () => [
       getProjectRuntimeReadGitOptions(store, REPO),
       getLocalProjectWorktreeGitOptions(store, REPO)
     ])
     expect(reads).toEqual({})
-    expect(worktreeCommands).toEqual({ wslDistro: 'Ubuntu' })
-    // Stable never held its background worktree reads for a stopped distro.
+    // Status, diff, worktree commands and other runtime-option callers name the distro, as on stable.
+    expect(runtimeOptionGit).toEqual({ wslDistro: 'Ubuntu' })
+    // The router-era background wait never applied to these repos on stable.
     expect(backgroundAdmission(store)).toBeNull()
 
     await store.flushPendingOrThrowAsync()
