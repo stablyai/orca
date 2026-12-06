@@ -28884,7 +28884,7 @@
       "hostUnreachable": "Impossible de joindre {{host}}",
       "hostUpdate": "Mettre à jour Orca sur {{host}}",
       "hostNoBots": "Orca sur {{host}} ne peut pas encore exécuter de bots",
-      "hostCantAcceptOffer": "Orca sur {{host}} ne peut pas encore accepter ceci",
+      "hostCantAcceptOffer": "Orca sur {{host}} ne peut pas encore créer ce bot",
       "fromTemplate": "Modèle",
       "uploadOrPaste": "<upload>Importez</upload> ou collez",
       "purposeLabel": "Identité",

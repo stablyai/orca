@@ -154,7 +154,7 @@ export function useBotOfferCard({
     routeBlocked && destination?.blocked === 'no-bots'
       ? isServerUpdatablePhase(updatePhase)
         ? t('bots.new.hostUpdate', 'Update Orca on {{host}}', { host: targetLabel })
-        : t('bots.new.hostCantAcceptOffer', 'Orca on {{host}} can’t accept this yet', {
+        : t('bots.new.hostCantAcceptOffer', 'Orca on {{host}} can’t create this bot yet', {
             host: targetLabel
           })
       : routeBlocked || sourceBlocked

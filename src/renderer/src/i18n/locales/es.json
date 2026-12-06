@@ -29126,7 +29126,7 @@
       "hostUnreachable": "No se puede conectar con {{host}}",
       "hostUpdate": "Actualiza Orca en {{host}}",
       "hostNoBots": "Orca en {{host}} aún no puede ejecutar bots",
-      "hostCantAcceptOffer": "Orca en {{host}} aún no puede aceptar esto",
+      "hostCantAcceptOffer": "Orca en {{host}} aún no puede crear este bot",
       "fromTemplate": "Plantilla",
       "uploadOrPaste": "<upload>Sube</upload> o pega",
       "purposeLabel": "Identidad",

@@ -28997,7 +28997,7 @@
       "hostUnreachable": "{{host}}에 연결할 수 없음",
       "hostUpdate": "{{host}}의 Orca 업데이트",
       "hostNoBots": "{{host}}의 Orca는 아직 봇을 실행할 수 없음",
-      "hostCantAcceptOffer": "{{host}}의 Orca는 아직 이를 수락할 수 없음",
+      "hostCantAcceptOffer": "{{host}}의 Orca는 아직 이 봇을 만들 수 없음",
       "fromTemplate": "템플릿",
       "uploadOrPaste": "<upload>업로드</upload> 또는 붙여넣기",
       "purposeLabel": "정체성",

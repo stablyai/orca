@@ -28161,7 +28161,7 @@
       "hostUnreachable": "無法連線至 {{host}}",
       "hostUpdate": "更新 {{host}} 上的 Orca",
       "hostNoBots": "{{host}} 上的 Orca 尚不支援執行機器人",
-      "hostCantAcceptOffer": "{{host}} 上的 Orca 尚無法接受該提議",
+      "hostCantAcceptOffer": "{{host}} 上的 Orca 尚無法建立此機器人",
       "fromTemplate": "範本",
       "uploadOrPaste": "<upload>上傳</upload>或貼上",
       "purposeLabel": "身分",

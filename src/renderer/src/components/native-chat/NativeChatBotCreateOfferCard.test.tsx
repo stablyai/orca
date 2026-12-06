@@ -391,7 +391,7 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
 
 const unreachable = 'Can’t reach Studio server'
 const update = 'Update Orca on Studio server'
-const notYet = 'Orca on Studio server can’t accept this yet'
+const notYet = 'Orca on Studio server can’t create this bot yet'
 it.each([
   ['offline', undefined, unreachable],
   ['replaced', undefined, unreachable],

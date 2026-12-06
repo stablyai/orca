@@ -29321,7 +29321,7 @@
       "hostUnreachable": "Não foi possível acessar {{host}}",
       "hostUpdate": "Atualizar o Orca em {{host}}",
       "hostNoBots": "O Orca em {{host}} ainda não consegue executar bots",
-      "hostCantAcceptOffer": "O Orca em {{host}} ainda não consegue aceitar isto",
+      "hostCantAcceptOffer": "O Orca em {{host}} ainda não consegue criar este bot",
       "hostAs": "como {{account}}",
       "hostReconnect": "Reconectar",
       "hostReconnecting": "Reconectando…",
