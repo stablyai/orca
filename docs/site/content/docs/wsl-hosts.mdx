@@ -44,6 +44,8 @@ When you add a new folder from a `\\wsl.localhost` path, the **Add a project** d
 
 A bot made on Windows runs the Windows install of its agent, so a sign-in you made inside WSL doesn't count for it. If your agent is signed in inside a distro, pick that distro's WSL host as the computer when you make the bot.
 
+If your default host for new projects is a WSL host, or your Windows runtime default is a WSL distro, New bot picks that host for you when it's connected and can run bots. Otherwise New bot opens on this computer and says why.
+
 ## First setup downloads Node
 
 The Orca server in a distro runs on a pinned Node runtime that Orca uploads on the first setup. The archive is about 55 MB. To keep the first setup fast, Orca downloads it in the background about a minute after launch, but only when WSL hosts are on and at least one user WSL distro is registered on the computer. A computer without WSL never downloads it. If that download fails, the first connect downloads it instead.
