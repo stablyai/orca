@@ -78,35 +78,26 @@ async function resolveSelectedWorktree(
     throw new Error('selector_ambiguous')
   }
   try {
-    let worktree: ResolvedWorktree
-    if (store && (exact || matchPath !== undefined)) {
-      const candidates = await readExplicitRemovalCandidates({
-        store,
-        rowDeps: args.rowDeps,
-        exact,
-        matchPath,
-        scopedOwner: owner,
-        requiredHostId
-      })
-      const matched = args.matchWorktree(
-        exact && requiredHostId ? `id:${exact.id}` : selector,
-        candidates,
-        requiredHostId
-      )
-      worktree = matched
-      const hostId = matched.hostId ?? requiredHostId
-      owner =
-        owner?.kind === 'ambiguous'
-          ? selectWorktreeRemovalOwner(owner.owners, hostId)
-          : (owner ?? readOwner(store, matched.repoId, hostId))
-    } else {
-      worktree = await args.resolveWorktree(selector, requiredHostId)
-      const hostId = worktree.hostId ?? requiredHostId
-      owner =
-        owner?.kind === 'ambiguous'
-          ? selectWorktreeRemovalOwner(owner.owners, hostId)
-          : (owner ?? readOwner(store, worktree.repoId, hostId))
-    }
+    const worktree =
+      store && (exact || matchPath !== undefined)
+        ? args.matchWorktree(
+            exact && requiredHostId ? `id:${exact.id}` : selector,
+            await readExplicitRemovalCandidates({
+              store,
+              rowDeps: args.rowDeps,
+              exact,
+              matchPath,
+              scopedOwner: owner,
+              requiredHostId
+            }),
+            requiredHostId
+          )
+        : await args.resolveWorktree(selector, requiredHostId)
+    const hostId = worktree.hostId ?? requiredHostId
+    owner =
+      owner?.kind === 'ambiguous'
+        ? selectWorktreeRemovalOwner(owner.owners, hostId)
+        : (owner ?? readOwner(store, worktree.repoId, hostId))
     return {
       id: worktree.id,
       repoId: worktree.repoId,
@@ -150,7 +141,7 @@ export async function captureCheckoutGuardForRemovalTarget(
     isFolderRepo(repo) ||
     target.registered?.git.isMainWorktree ||
     areWorktreePathsEqual(repo.path, target.path) ||
-    Boolean(failedWorktreeRemovals.get(target.id)?.trashPath)
+    (!target.registered && Boolean(failedWorktreeRemovals.get(target.id)?.trashPath))
   ) {
     return undefined
   }
@@ -161,14 +152,9 @@ export async function resolveRuntimeWorktreeRemovalTarget(
   args: RemovalSelection
 ): Promise<RuntimeWorktreeRemovalTarget> {
   const target = await resolveSelectedWorktree(args)
-  if (args.skipCheckoutGuard) {
-    return target
-  }
-  const checkoutGuard = await captureCheckoutGuardForRemovalTarget(
-    args.store,
-    target,
-    args.requiredHostId
-  )
+  const checkoutGuard = args.skipCheckoutGuard
+    ? undefined
+    : await captureCheckoutGuardForRemovalTarget(args.store, target, args.requiredHostId)
   return checkoutGuard ? { ...target, checkoutGuard } : target
 }
 

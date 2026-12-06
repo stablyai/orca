@@ -26,19 +26,14 @@ function explicitCandidateRepos(
   requiredHostId?: ExecutionHostId
 ): { repos: Repo[]; counts: Map<string, number> } {
   if (exact) {
-    if (scopedOwner?.kind === 'resolved') {
-      return {
-        repos: [scopedOwner.repo],
-        counts: new Map([[exact.repoId, scopedOwner.ownerCount]])
-      }
-    }
-    if (scopedOwner?.kind === 'ambiguous') {
-      return {
-        repos: [...scopedOwner.owners],
-        counts: new Map([[exact.repoId, scopedOwner.owners.length]])
-      }
-    }
-    return { repos: [], counts: new Map() }
+    const repos =
+      scopedOwner?.kind === 'resolved'
+        ? [scopedOwner.repo]
+        : scopedOwner?.kind === 'ambiguous'
+          ? [...scopedOwner.owners]
+          : []
+    const count = scopedOwner?.kind === 'resolved' ? scopedOwner.ownerCount : repos.length
+    return { repos, counts: new Map(repos.length > 0 ? [[exact.repoId, count]] : []) }
   }
   const counts = new Map<string, number>()
   const repos = store.getRepos().filter((repo) => {

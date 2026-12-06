@@ -1,7 +1,12 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { composeWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import {
+  composeWorktreeId,
+  splitWorktreeId,
+  worktreeIdentityKey
+} from '../../../shared/worktree/id'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
@@ -30,7 +35,7 @@ type TurnBudget = {
 type AdoptionProgress = {
   // Repos with nothing adoptable left during full listings; later full listings skip them.
   checkedRepoIds: Set<string>
-  checkedSeparatorsRepoIds: Set<string>
+  pendingSepByRepo: Map<string, Set<string>>
   // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Only shrinks as targets settle.
   pendingNonAsciiMetaByRepo: Map<string, Map<string, string[]>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
@@ -49,7 +54,7 @@ function adoptionProgress(store: AdoptStore): AdoptionProgress {
   if (!progress) {
     progress = {
       checkedRepoIds: new Set(),
-      checkedSeparatorsRepoIds: new Set(),
+      pendingSepByRepo: new Map(),
       pendingNonAsciiMetaByRepo: new Map(),
       refusedIds: new Set(),
       turn: null
@@ -79,15 +84,11 @@ function pendingNonAsciiMetaForRepo(
   if (!pending) {
     pending = new Map()
     for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
-      if (isAscii(id)) {
-        continue
-      }
-      const key = worktreeIdentityKey(id)
-      const ids = pending.get(key)
-      if (ids) {
+      if (!isAscii(id)) {
+        const key = worktreeIdentityKey(id)
+        const ids = pending.get(key) ?? []
         ids.push(id)
-      } else {
-        pending.set(key, [id])
+        pending.set(key, ids)
       }
     }
     progress.pendingNonAsciiMetaByRepo.set(repo.id, pending)
@@ -108,37 +109,71 @@ function adoptOneTargetUnicodeVariantWorktreeMeta(
   if (pending.size === 0) {
     return false
   }
-  // Identity key -> listed id; null when Git lists two spellings of one path.
   const listedIdByKey = new Map<string, string | null>()
   for (const row of gitWorktrees) {
-    if (isAscii(row.path)) {
-      continue
+    if (!isAscii(row.path)) {
+      const listedId = composeWorktreeId(repo.id, row.path)
+      const key = worktreeIdentityKey(listedId)
+      listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
     }
-    const listedId = composeWorktreeId(repo.id, row.path)
-    const key = worktreeIdentityKey(listedId)
-    listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
   }
   let adopted = false
   for (const [key, listedId] of listedIdByKey) {
-    if (!listedId) {
-      continue
-    }
-    const storedIds = pending.get(key)
+    const storedIds = listedId ? pending.get(key) : undefined
     if (!storedIds) {
       continue
     }
     const staleIds = storedIds.filter((id) => id !== listedId)
     if (staleIds.length === 1 && !progress.refusedIds.has(staleIds[0])) {
-      if (store.adoptWorktreeIdentity!(hostWorktreeTargetForRepo(staleIds[0], repo), listedId)) {
+      if (store.adoptWorktreeIdentity!(hostWorktreeTargetForRepo(staleIds[0], repo), listedId!)) {
         adopted = true
       } else {
         progress.refusedIds.add(staleIds[0])
       }
     }
-    // This identity key has either adopted, been refused, or matched already; never rescan it.
     pending.delete(key)
   }
   return adopted
+}
+
+function adoptOneTargetWindowsSeparators(
+  progress: AdoptionProgress,
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): boolean {
+  if (!gitWorktrees.some((row) => /^[A-Za-z]:[\\/]/.test(row.path))) {
+    return false
+  }
+  let pending = progress.pendingSepByRepo.get(repo.id)
+  if (!pending) {
+    const kept = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
+    pending = new Set(
+      Object.keys(readAllWorktreeMetaForRepo(store, repo))
+        .filter((id) => {
+          const p = splitWorktreeId(id)?.worktreePath ?? ''
+          return id !== kept && /^[A-Za-z]:[\\/]/.test(p) && p.includes('\\')
+        })
+        .map(windowsDriveSeparatorKey)
+    )
+    progress.pendingSepByRepo.set(repo.id, pending)
+  }
+  if (pending.size === 0) {
+    return false
+  }
+  const hitKeys = new Set(
+    gitWorktrees
+      .map((row) => windowsDriveSeparatorKey(composeWorktreeId(repo.id, row.path)))
+      .filter((key) => pending.has(key))
+  )
+  if (hitKeys.size === 0) {
+    return false
+  }
+  const matched = gitWorktrees.filter((row) =>
+    hitKeys.has(windowsDriveSeparatorKey(composeWorktreeId(repo.id, row.path)))
+  )
+  hitKeys.forEach((key) => pending.delete(key))
+  return adoptWindowsSeparatorWorktreeMeta(store, repo, matched, false)
 }
 
 /** Re-key metadata saved under another spelling of a listed path: Unicode variants on macOS and
@@ -150,20 +185,11 @@ export function adoptUnicodeVariantWorktreeMeta(
   options: { oneTarget?: true } = {}
 ): boolean {
   const progress = adoptionProgress(store)
-  let separators = false
-  if (options.oneTarget) {
-    if (
-      !progress.checkedSeparatorsRepoIds.has(repo.id) &&
-      gitWorktrees.some((row) => /^[A-Za-z]:[\\/]/.test(row.path))
-    ) {
-      separators = adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees, false)
-      if (!Object.keys(readAllWorktreeMetaForRepo(store, repo)).some((id) => id.includes('\\'))) {
-        progress.checkedSeparatorsRepoIds.add(repo.id)
-      }
-    }
-  } else {
-    separators = adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
-    progress.checkedSeparatorsRepoIds.add(repo.id)
+  const separators = options.oneTarget
+    ? adoptOneTargetWindowsSeparators(progress, store, repo, gitWorktrees)
+    : adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
+  if (!options.oneTarget) {
+    progress.pendingSepByRepo.set(repo.id, new Set())
   }
   return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
 }
