@@ -47,6 +47,13 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+export type PluginCommitDiffTarget = {
+  workspaceId: string
+  repoRoot: string
+  commitId: string
+  path?: string
+}
+
 export type PluginViewRequestBody =
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {
@@ -73,6 +80,7 @@ export type PluginViewRequestBody =
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
   | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  | ({ kind: 'open-commit-diff' } & PluginCommitDiffTarget)
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
@@ -86,7 +94,7 @@ export type PluginViewReplay = {
   timeoutMs: number
 }
 
-export type PluginViewRequest = PluginViewRequestBody & { requestId: string }
+export type PluginViewRequest = PluginViewRequestBody & { requestId: string; deadlineAt?: number }
 
 export type PluginViewDrawnPanel = {
   /** CSS pixels in the window's viewport. */

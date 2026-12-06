@@ -186,6 +186,14 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'editor.openCommitDiff': bind(
+    api['editor.openCommitDiff'],
+    async (target, { services, scope }) => {
+      scope.assertActive()
+      await renderer(services).openCommitDiff(target)
+      return { opened: true as const }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

@@ -60,7 +60,11 @@ export function requestPluginViewFromRenderer(
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
     try {
-      webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId })
+      webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, {
+        ...body,
+        requestId,
+        ...(body.kind === 'open-commit-diff' ? { deadlineAt: Date.now() + timeoutMs } : {})
+      })
     } catch {
       onGone()
     }

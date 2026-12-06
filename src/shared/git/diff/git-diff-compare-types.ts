@@ -42,6 +42,8 @@ export type GitCommitCompareSummary = {
 export type GitCommitCompareResult = {
   summary: GitCommitCompareSummary
   entries: GitBranchChangeEntry[]
+  subject?: string
+  message?: string
 }
 
 export type GitDiffTextResult = {
