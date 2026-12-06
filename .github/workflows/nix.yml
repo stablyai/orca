@@ -1,0 +1,93 @@
+name: nix
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/nix.yml
+      - flake.nix
+      - flake.lock
+      - packages/**
+      - modules/**
+      - nixos/**
+  pull_request:
+    paths:
+      - .github/workflows/nix.yml
+      - flake.nix
+      - flake.lock
+      - packages/**
+      - modules/**
+      - nixos/**
+  schedule:
+    # Weekly: orca's release cadence is high, so a week bounds the drift.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two nix runs of the same ref never race: a weekly update lands behind a
+# push, not alongside it.
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Fast feedback: builds the package (with its install checks) and evaluates
+  # the module inside a VM configuration. Seconds to minutes once warm.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+      - run: nix flake check
+
+  # The behavioural proof: boots the two VM nodes. Only where a change lands,
+  # not on every pull request — the test takes minutes even with KVM.
+  vm-test:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          enable_kvm: true
+          extra_nix_config: |
+            accept-flake-config = true
+      - run: nix build -L .#orcaVmTest
+
+  # Drift watch: resolve the latest release, prefetch both deb hashes, and
+  # land the new pin only after the same gates a main push passes. A no-op
+  # week (no new release) commits nothing.
+  update:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          enable_kvm: true
+          extra_nix_config: |
+            accept-flake-config = true
+      - run: nix run .#update-orca
+      - name: gate on check and vm-test before landing
+        if: ${{ !cancelled() && hashFiles('packages/orca/hashes.json') != '' }}
+        run: |
+          git diff --quiet packages/orca/hashes.json && { echo "already pinned; nothing to land"; exit 0; }
+          nix flake check
+          nix build -L .#orcaVmTest
+      - name: commit and push
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --quiet packages/orca/hashes.json && { echo "no pin change"; exit 0; }
+          git config user.name "orca-nix update bot"
+          git config user.email "actions@users.noreply.github.com"
+          version=$(jq -r .version packages/orca/hashes.json)
+          git add packages/orca/hashes.json
+          git commit -m "nix: update orca to $version"
+          git push
