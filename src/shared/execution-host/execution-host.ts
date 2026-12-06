@@ -335,6 +335,17 @@ export function getSettingsFocusedExecutionHostId(
     : LOCAL_EXECUTION_HOST_ID
 }
 
+/** Host that owns Linear credentials and API requests; defaults to local even when a remote server is active. */
+export function getLinearExecutionHostId(
+  settings: Pick<GlobalSettings, 'linearHostId'> | null | undefined
+): ExecutionHostId {
+  const parsed = parseExecutionHostId(settings?.linearHostId)
+  if (parsed?.kind === 'runtime') {
+    return toRuntimeExecutionHostId(parsed.environmentId)
+  }
+  return LOCAL_EXECUTION_HOST_ID
+}
+
 export function getExecutionHostLabel(id: ExecutionHostScope | null | undefined): string {
   if (id === ALL_EXECUTION_HOSTS_SCOPE) {
     return 'All hosts'

@@ -17,10 +17,8 @@ import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-exa
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { normalizeVisibleTaskProviders } from '../../../../../../shared/work-items/task-providers'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { LinearAgentSkillGuide } from './LinearAgentSkillGuide'
@@ -74,11 +72,11 @@ export function LinearAgentSkillPane(): React.JSX.Element {
     'linear'
   )
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
   )
   const connectionChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+    linearStatusContextKey !== linearRuntimeContextKey || !linearStatusChecked
 
   const skillPanel = (
     <AgentSkillSetupPanel

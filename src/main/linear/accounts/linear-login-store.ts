@@ -20,6 +20,7 @@ import {
   inWorkspaceRegistryOrder,
   workspaceLoginFileCache
 } from './linear-workspace-registry'
+import { ensureLegacySharedLinearMigrated } from './linear-shared-dir-migration'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 
 export type LinearLogin = ConnectLogin
@@ -42,6 +43,7 @@ export async function saveWorkspaceLogin(
   login: LinearLogin,
   expectedRefreshToken?: string
 ): Promise<void> {
+  await ensureLegacySharedLinearMigrated()
   return inCredentialFileOrder(`${getWorkspaceLoginPath(workspaceId)}.mutation`, async () => {
     if (
       expectedRefreshToken !== undefined &&
@@ -62,6 +64,7 @@ export async function saveWorkspaceLogin(
 
 /** The saved login, or null when there is none or it can't be read. */
 export async function readWorkspaceLogin(workspaceId: string): Promise<LinearLogin | null> {
+  await ensureLegacySharedLinearMigrated()
   const raw = await workspaceLoginFileCache.read(workspaceId)
   if (raw === null) {
     return null

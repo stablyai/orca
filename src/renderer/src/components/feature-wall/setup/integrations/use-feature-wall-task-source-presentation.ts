@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { deriveIntegrationConnectionStatus } from './use-integration-connection-status'
 import type { FeatureWallWorkflow } from '../../../../../../shared/feature-education/explore/feature-wall-workflows'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
@@ -36,7 +37,8 @@ export function useFeatureWallTaskSourcePresentation(
     localPreflightContextKey(getLocalPreflightContext(s))
   )
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
-  const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
+  const linearRuntimeContextKey = getLinearRuntimeContextKey(settings)
+  const linearStatusCurrent = linearStatusContextKey === linearRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
 
@@ -65,6 +67,7 @@ export function useFeatureWallTaskSourcePresentation(
     linearStatusCurrent,
     linearStatusChecked,
     linearStatusContextKey,
+    linearRuntimeContextKey,
     preflightStatusContextKey,
     preflightStatusCurrent,
     preflightStatusChecked,
@@ -85,7 +88,8 @@ export function useFeatureWallTaskSourcePresentation(
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
-    providerRuntimeContextKey
+    providerRuntimeContextKey,
+    linearRuntimeContextKey
   })
 
   return {

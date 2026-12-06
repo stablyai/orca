@@ -8,6 +8,7 @@ import { getTaskSourceHostAvailabilityForHost } from './task-page-source-context
 import type { TaskSourceHostAvailability } from './source-selection/task-source-context-summary'
 import { getRepoBackedProviderAvailability } from '@/components/task-page/source-selection/task-source-provider-availability'
 import {
+  getLinearExecutionHostId,
   getSettingsFocusedExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -114,6 +115,7 @@ export function useTaskPageSourceAvailabilityPrelude(model: TaskPageRuntimeHosts
     () => getSettingsFocusedExecutionHostId(settings),
     [settings]
   )
+  const linearTaskSourceHostId = useMemo(() => getLinearExecutionHostId(settings), [settings])
   const fallbackTaskSourceProjectId = useMemo(() => {
     const firstRepoContext = selectedRepos
       .map((repo) => getTaskPageRepoSourceContext(repo, 'github'))
@@ -125,7 +127,7 @@ export function useTaskPageSourceAvailabilityPrelude(model: TaskPageRuntimeHosts
       normalizeTaskSourceContext({
         provider: 'linear',
         projectId: fallbackTaskSourceProjectId,
-        hostId: accountBackedTaskSourceHostId,
+        hostId: linearTaskSourceHostId,
         providerIdentity: {
           provider: 'linear',
           workspaceId:
@@ -141,7 +143,7 @@ export function useTaskPageSourceAvailabilityPrelude(model: TaskPageRuntimeHosts
           selectedLinearWorkspace?.organizationName ?? selectedLinearWorkspace?.displayName ?? null
       }),
     [
-      accountBackedTaskSourceHostId,
+      linearTaskSourceHostId,
       fallbackTaskSourceProjectId,
       selectedLinearWorkspace,
       selectedLinearWorkspaceId
@@ -174,10 +176,11 @@ export function useTaskPageSourceAvailabilityPrelude(model: TaskPageRuntimeHosts
     if (taskSource !== 'linear' && taskSource !== 'jira') {
       return []
     }
-    const host = hostRegistryById.get(accountBackedTaskSourceHostId)
-    const availability = getTaskSourceHostAvailabilityForHost(host, accountBackedTaskSourceHostId)
+    const hostId = taskSource === 'linear' ? linearTaskSourceHostId : accountBackedTaskSourceHostId
+    const host = hostRegistryById.get(hostId)
+    const availability = getTaskSourceHostAvailabilityForHost(host, hostId)
     return availability ? [availability] : []
-  }, [accountBackedTaskSourceHostId, hostRegistryById, taskSource])
+  }, [accountBackedTaskSourceHostId, hostRegistryById, linearTaskSourceHostId, taskSource])
   return Object.assign(model, {
     getTaskPickerRepoHostLabel,
     taskSourceHostAvailability,

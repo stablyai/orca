@@ -12,6 +12,7 @@ import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
@@ -38,6 +39,9 @@ export function useTaskSourceProviderReadiness(
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
+  )
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
   )
   const activeSkillRuntime = useActiveProjectSkillRuntime()
 
@@ -66,8 +70,7 @@ export function useTaskSourceProviderReadiness(
     preflightStatus.glab.authenticated === true
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
   const jiraConnected = !jiraChecking && jiraStatus.connected === true
-  const linearChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const linearChecking = linearStatusContextKey !== linearRuntimeContextKey || !linearStatusChecked
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 

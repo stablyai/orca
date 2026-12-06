@@ -9,7 +9,8 @@ import {
   buildLinearPersonalApiKeySettingsUrl,
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getLinearHostTarget } from '@/runtime/linear/linear-host-scope'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
@@ -62,8 +63,8 @@ export function LinearApiKeyDialog({
   const apiKeyErrorId = useId()
   const [dialogState, setDialogState] = useState(createLinearApiKeyDialogState)
 
-  // Why: connectLinear stores the key on the default scope host, so the copy names that host.
-  const runtimeTarget = useMemo(() => defaultScopeHost(settings), [settings])
+  // Why: connectLinear stores the key on Linear's configured host, so the copy names that host.
+  const runtimeTarget = useMemo(() => getLinearHostTarget(settings), [settings])
   const personalKeyUrl = buildLinearPersonalApiKeySettingsUrl(workspace?.organizationUrlKey)
   const workspaceApiUrl = buildLinearWorkspaceApiSettingsUrl(workspace?.organizationUrlKey)
   const submitLabel =
@@ -143,16 +144,22 @@ export function LinearApiKeyDialog({
           'taskProviders.linear.apiKeyHint',
           'Paste a Personal API key for the Linear workspace you want Orca to use. If that workspace is already connected, Orca replaces its stored key.'
         ))
+  const isWebClient = isPairedWebClientWindow()
   const storageCopy =
     runtimeTarget.kind === 'environment'
       ? t(
           'taskProviders.linear.remoteKeyStorage',
-          'This key is stored by the active remote runtime.'
+          'This key is stored by the selected remote server.'
         )
-      : t(
-          'taskProviders.linear.localKeyStorage',
-          'Local runtime keys are stored on this device using Electron encrypted storage when available.'
-        )
+      : isWebClient
+        ? t(
+            'taskProviders.linear.pairedServerKeyStorage',
+            'This key is stored by the paired Orca server.'
+          )
+        : t(
+            'taskProviders.linear.localKeyStorage',
+            'Local runtime keys are stored on this device using Electron encrypted storage when available.'
+          )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

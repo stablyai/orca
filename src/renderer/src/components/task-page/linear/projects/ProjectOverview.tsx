@@ -22,7 +22,7 @@ export function TaskPageLinearProjectOverview({
     setLinearProjectParentView
   } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-editor-surface">
       <LinearProjectOverview
         project={selectedLinearProjectDetail ?? selectedLinearProject}
         loading={linearProjectDetailLoading}

@@ -17,6 +17,7 @@ import {
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
+import { ensureLegacySharedLinearMigrated } from './linear-shared-dir-migration'
 
 export const workspaceTokenFileCache = createIntegrationTokenFileCache({
   service: 'Linear',
@@ -84,6 +85,7 @@ async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
 }
 
 export async function getWorkspaceFile(): Promise<LinearWorkspaceFile> {
+  await ensureLegacySharedLinearMigrated()
   return inCredentialFileOrder(getWorkspaceFilePath(), () => workspaceFileCache.get())
 }
 
@@ -124,6 +126,7 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
 }
 
 export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
+  await ensureLegacySharedLinearMigrated()
   if (!(await hasStoredToken(LEGACY_WORKSPACE_ID))) {
     return null
   }

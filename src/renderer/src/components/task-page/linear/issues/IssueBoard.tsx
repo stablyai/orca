@@ -15,10 +15,19 @@ import {
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { TaskPageLinearIssueBoardColumns } from './IssueBoardColumns'
 import { TaskPageLinearIssueTable } from './IssueTable'
+import type { LinearStagePreset } from './task-page-linear-issue-grouping'
 export function TaskPageLinearIssueBoard({
-  model
+  model,
+  stagePreset = 'all',
+  stageFilteredCount,
+  onResetStagePreset,
+  showEmptyColumns = false
 }: {
   model: TaskPageComposerActionsModel
+  stagePreset?: LinearStagePreset
+  stageFilteredCount?: number
+  onResetStagePreset?: () => void
+  showEmptyColumns?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -42,8 +51,15 @@ export function TaskPageLinearIssueBoard({
     !activeLinearIssueContextLabel &&
     Boolean(linearError) &&
     isIntegrationCredentialDecryptionError(linearError)
+  const isBoard = linearViewMode === 'board'
   return (
-    <RailPageScroll className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+    <RailPageScroll
+      className={
+        isBoard
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+          : 'min-h-0 flex-1 overflow-y-auto scrollbar-sleek'
+      }
+    >
       {linearLoginUnreadable ? (
         <div className="m-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
           <LinearIcon className="mb-4 size-8 text-muted-foreground/60" />
@@ -188,10 +204,91 @@ export function TaskPageLinearIssueBoard({
         </div>
       ) : null}
 
-      {linearViewMode === 'board' ? (
-        <TaskPageLinearIssueBoardColumns model={model} />
+      {!activeLinearIssueLoading &&
+      filteredLinearIssues.length > 0 &&
+      stagePreset !== 'all' &&
+      stageFilteredCount === 0 &&
+      !(linearViewMode === 'board' && showEmptyColumns) ? (
+        <div className="px-4 py-12 text-center">
+          <p className="text-sm font-medium text-foreground">
+            {t('auto.components.TaskPage.linearEmptyStagePresetTitle', 'No issues in this view')}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {t(
+              'auto.components.TaskPage.linearEmptyStagePresetBody',
+              'None of the loaded issues match this stage filter.'
+            )}
+          </p>
+          <div className="mt-3 flex items-center justify-center gap-2">
+            {onResetStagePreset ? (
+              <Button type="button" variant="outline" size="xs" onClick={onResetStagePreset}>
+                {t('auto.components.TaskPage.linearShowAllIssues', 'Show all issues')}
+              </Button>
+            ) : null}
+            {linearViewMode === 'board' &&
+            model.activeLinearIssueCanRequestMore &&
+            model.activeLinearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  model.ensureActiveLinearIssueLimit(
+                    model.activeLinearIssueLimit + LINEAR_ITEM_LIMIT
+                  )
+                }}
+              >
+                {t('auto.components.TaskPage.linearLoadMoreIssues', 'Load more issues')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : linearViewMode === 'board' ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {!activeLinearIssueLoading &&
+          filteredLinearIssues.length > 0 &&
+          stagePreset !== 'all' &&
+          stageFilteredCount === 0 ? (
+            <div className="flex flex-none items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground">
+              <span>
+                {t(
+                  'auto.components.TaskPage.linearEmptyStagePresetBody',
+                  'None of the loaded issues match this stage filter.'
+                )}
+              </span>
+              {onResetStagePreset ? (
+                <Button type="button" variant="outline" size="xs" onClick={onResetStagePreset}>
+                  {t('auto.components.TaskPage.linearShowAllIssues', 'Show all issues')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <TaskPageLinearIssueBoardColumns
+            model={model}
+            stagePreset={stagePreset}
+            showEmptyColumns={showEmptyColumns}
+          />
+          {!activeLinearIssueLoading &&
+          model.activeLinearIssueCanRequestMore &&
+          model.activeLinearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
+            <div className="flex flex-none items-center justify-center border-t border-border/60 px-3 py-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  model.ensureActiveLinearIssueLimit(
+                    model.activeLinearIssueLimit + LINEAR_ITEM_LIMIT
+                  )
+                }}
+              >
+                {t('auto.components.TaskPage.linearLoadMoreIssues', 'Load more issues')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : (
-        <TaskPageLinearIssueTable model={model} />
+        <TaskPageLinearIssueTable model={model} stagePreset={stagePreset} />
       )}
     </RailPageScroll>
   )

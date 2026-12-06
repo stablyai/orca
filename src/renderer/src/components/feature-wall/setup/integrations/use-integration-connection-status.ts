@@ -4,6 +4,7 @@ import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
 
@@ -88,6 +89,7 @@ type ProviderStatusFacts = {
   jiraStatusChecked: boolean
   jiraStatusContextKey: string | null
   providerRuntimeContextKey: string
+  linearRuntimeContextKey: string
 }
 
 export type IntegrationConnectionStatus = {
@@ -154,7 +156,7 @@ export function deriveIntegrationConnectionStatus(
   const giteaConnected =
     reviewReadyForConnection && isGiteaReviewConfigured(facts.preflightStatus?.gitea)
 
-  const linearStatusCurrent = facts.linearStatusContextKey === facts.providerRuntimeContextKey
+  const linearStatusCurrent = facts.linearStatusContextKey === facts.linearRuntimeContextKey
   const jiraStatusCurrent = facts.jiraStatusContextKey === facts.providerRuntimeContextKey
   const linearChecking = !linearStatusCurrent || !facts.linearStatusChecked
   const jiraChecking = !jiraStatusCurrent || !facts.jiraStatusChecked
@@ -224,6 +226,9 @@ export function useIntegrationConnectionStatus(): IntegrationConnectionStatus {
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
+  )
 
   return deriveIntegrationConnectionStatus({
     preflightStatus,
@@ -238,6 +243,7 @@ export function useIntegrationConnectionStatus(): IntegrationConnectionStatus {
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
-    providerRuntimeContextKey
+    providerRuntimeContextKey,
+    linearRuntimeContextKey
   })
 }

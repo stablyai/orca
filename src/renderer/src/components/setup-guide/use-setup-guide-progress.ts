@@ -8,6 +8,7 @@ import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { hasEffectiveSetupCommand } from '@/runtime/repo-hooks/setup-script-status'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import {
   COMPUTER_USE_SKILL_NAME,
   ORCA_CLI_SKILL_NAME,
@@ -95,7 +96,8 @@ export function useSetupGuideProgress(
     loading: detectedOrchestrationSkillLoading
   } = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, skillOptions)
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
-  const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
+  const linearRuntimeContextKey = getLinearRuntimeContextKey(settings)
+  const linearStatusCurrent = linearStatusContextKey === linearRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
 
@@ -121,6 +123,7 @@ export function useSetupGuideProgress(
     linearStatusCurrent,
     linearStatusChecked,
     linearStatusContextKey,
+    linearRuntimeContextKey,
     expectedPreflightContextKey,
     preflightStatusContextKey,
     preflightStatusCurrent,
@@ -211,7 +214,8 @@ export function useSetupGuideProgress(
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
-    providerRuntimeContextKey
+    providerRuntimeContextKey,
+    linearRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
   const gitRepoCount = orderedGitRepos.length

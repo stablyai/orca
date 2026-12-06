@@ -10,6 +10,7 @@ import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { resolveJiraSourceHostId } from '../../../../shared/jira/jira-source-host'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
 import {
+  getLinearExecutionHostId,
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
@@ -173,11 +174,13 @@ export function createCmdJTaskSearchRequests(args: {
       if (!providers.includes(provider) || (provider === 'linear' && parsed.kind === 'ssh')) {
         continue
       }
-      // Jira credentials stay on the desktop for SSH repositories; runtime hosts own theirs.
+      // Jira credentials stay on the desktop for SSH repositories; Linear follows its configured host unless explicitly filtered by host.
       const hostId =
         provider === 'jira'
           ? resolveJiraSourceHostId({ workspaceHostId: requestedHostId })
-          : parsed.id
+          : filter.hostIds.length
+            ? parsed.id
+            : getLinearExecutionHostId(args.settings)
       const requestId = `${provider}:${hostId}`
       const target = ipcOrRuntimeTargetForHostId(hostId)
       if (!target || accountRequestIds.has(requestId)) {

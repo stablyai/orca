@@ -265,6 +265,8 @@ export function buildDefaultSettings(args: {
     visibleTaskProvidersDefaultedForJira: true,
     defaultRepoSelection: null,
     defaultLinearTeamSelection: null,
+    // Why: Linear stays on the local client by default even when a remote server is active; users can switch in Task providers.
+    linearHostId: null,
     opencodeSessionCookie: '',
     opencodeWorkspaceId: '',
     minimaxGroupId: '',

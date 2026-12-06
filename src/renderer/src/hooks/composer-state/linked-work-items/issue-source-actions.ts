@@ -33,6 +33,9 @@ type IssueSourceActionsInput = Pick<
 
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import { getLinearExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { normalizeTaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { useAppStore } from '@/store/index'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
@@ -90,13 +93,24 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {
       smartSourceSelectionRef.current = null
+      const linearSourceContext = normalizeTaskSourceContext({
+        provider: 'linear',
+        projectId: 'account-backed-task-source',
+        hostId: getLinearExecutionHostId(useAppStore.getState().settings),
+        providerIdentity: {
+          provider: 'linear',
+          workspaceId: issue.workspaceId ?? null,
+          workspaceName: issue.workspaceName ?? null
+        },
+        accountLabel: issue.workspaceName ?? null
+      })
       if (isProjectGroupTarget) {
         const linkedItem = toLinearLinkedWorkItem(issue)
         setLinkedIssue('')
         setLinkedPR(null)
         setLinkedGitLabIssue(null)
         setLinkedGitLabMR(null)
-        setLinkedTaskSourceContext(null)
+        setLinkedTaskSourceContext(linearSourceContext)
         setLinkedWorkItem(linkedItem)
         const suggestedName =
           getLinkedItemDisplayName(linkedItem) ?? getLinearIssueWorkspaceName(issue)
@@ -117,7 +131,7 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)
-      setLinkedTaskSourceContext(null)
+      setLinkedTaskSourceContext(linearSourceContext)
       const linkedLinearIssue = toLinearLinkedWorkItem(issue)
       setLinkedWorkItem(linkedLinearIssue)
       const suggestedName = getLinearIssueWorkspaceName(issue)

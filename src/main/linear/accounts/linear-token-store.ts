@@ -25,11 +25,13 @@ import {
 } from './linear-workspace-registry'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
+import { ensureLegacySharedLinearMigrated } from './linear-shared-dir-migration'
 import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
+  await ensureLegacySharedLinearMigrated()
   return inCredentialFileOrder(`${getWorkspaceTokenPath(workspaceId)}.mutation`, async () => {
     await ensureOrcaDir()
     if (workspaceId !== LEGACY_WORKSPACE_ID) {
@@ -45,6 +47,7 @@ export async function saveWorkspaceToken(workspaceId: string, apiKey: string): P
 export async function loadToken(
   options: { force?: boolean; workspaceId?: string } = {}
 ): Promise<string | null> {
+  await ensureLegacySharedLinearMigrated()
   const workspaceId = options.workspaceId ?? (await resolveWorkspaceId())
   if (!workspaceId) {
     return null
