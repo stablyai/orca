@@ -91,7 +91,7 @@ const { syncSystemConfigIntoLegacySharedCodexHome, syncSystemConfigIntoManagedCo
   await import('../../configuration/settings/codex-config-mirror')
 const { promoteCodexRuntimeSettingsToSystem, snapshotCodexRuntimeSettingsBaseline } =
   await import('../../configuration/settings/config-settings-promotion')
-const { syncCodexGlobalInstructionsIntoManagedHome } =
+const { syncCodexGlobalFilesIntoManagedHome } =
   await import('../../configuration/homes/codex-home-paths')
 const { markCopiedResource } =
   await import('../../configuration/homes/codex-managed-home-resource-copy-marker')
@@ -248,7 +248,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     denials.deny(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    syncCodexGlobalFilesIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
@@ -262,7 +262,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     // Windows sharing violations can allow stat while denying content reads.
     denials.denyReads(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    syncCodexGlobalFilesIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
@@ -275,7 +275,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     realFs.writeFileSync(sourcePath, '# updated system instructions\n', 'utf-8')
     denials.deny(targetPath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    syncCodexGlobalFilesIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
