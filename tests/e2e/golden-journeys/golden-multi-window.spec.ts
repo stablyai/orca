@@ -139,10 +139,12 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     const projectSidebar = projectPage.locator(
       `[data-scoped-window-sidebar][data-project-window-repo-id="${repoA.repoId}"]`
     )
-    const createBtn = projectSidebar.getByRole('button', {
+    const repoHeader = projectSidebar.locator(`[data-repo-header-id="${repoA.repoId}"]`).first()
+    await repoHeader.hover()
+    const createBtn = repoHeader.getByRole('button', {
       name: /Create (?:new worktree|workspace) for|New workspace in/i
     })
-    await createBtn.first().click({ force: true })
+    await createBtn.first().click()
     const createDialog = projectPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     await expect(createDialog).toBeVisible({ timeout: 15_000 })
     await createDialog.getByPlaceholder(/Type a name/i).fill(createdName)
