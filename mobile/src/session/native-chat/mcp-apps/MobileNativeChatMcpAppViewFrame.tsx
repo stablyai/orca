@@ -28,6 +28,8 @@ export type MobileNativeChatMcpAppViewFrameProps = {
 }
 
 // Use DOM styles because this is an iframe, not a React Native view.
+// As long as a browser's user activation lasts: a press outside the view within it refuses links.
+const OUTSIDE_PRESS_WINDOW_MS = 5_000
 const IFRAME_STYLE = {
   display: 'block',
   border: 'none',
@@ -36,19 +38,33 @@ const IFRAME_STYLE = {
   minHeight: 0,
   backgroundColor: 'transparent'
 } as const
-const INLINE_BOX = {
-  display: 'flex',
+// The box is a <dialog>, shown inline as a plain box. Enlarged, showModal() lifts that same element
+// into the page's top layer: it escapes the transcript scroller's transform (which would contain a
+// fixed box) without moving the frame, so the view's document does not reload.
+const BOX_RESET = {
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  maxWidth: 'none',
+  maxHeight: 'none',
   flexDirection: 'column',
-  width: '100%',
-  height: '100%'
+  boxSizing: 'border-box'
 } as const
-// Enlarged, the same frame is laid over the whole page: moving or remounting it would reload the view.
-const FULLSCREEN_BOX = {
+const INLINE_BOX = {
+  ...BOX_RESET,
   display: 'flex',
-  flexDirection: 'column',
+  position: 'static',
+  width: '100%',
+  height: '100%',
+  background: 'transparent'
+} as const
+const FULLSCREEN_BOX = {
+  ...BOX_RESET,
+  display: 'flex',
   position: 'fixed',
   inset: 0,
-  zIndex: 1000,
+  width: '100vw',
+  height: '100dvh',
   paddingTop: 'env(safe-area-inset-top)',
   paddingBottom: 'env(safe-area-inset-bottom)'
 } as const
@@ -78,6 +94,7 @@ export function MobileNativeChatMcpAppViewFrame(
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
+  const boxRef = useRef<HTMLDialogElement | null>(null)
   const exchangeRef = useRef<MobileNativeChatMcpAppViewExchange | null>(null)
   const latest = useRef({ props, colorScheme })
   useLayoutEffect(() => {
@@ -88,6 +105,10 @@ export function MobileNativeChatMcpAppViewFrame(
   const documentKey = useMemo(() => `${view.html.length}:${declaredCsp}`, [declaredCsp, view.html])
 
   useEffect(() => {
+    let lastOutsidePress = -Infinity
+    const onOutsidePress = (): void => {
+      lastOutsidePress = performance.now()
+    }
     const exchange = startMobileNativeChatMcpAppViewExchange({
       view: latest.current.props.view,
       title: latest.current.props.title,
@@ -101,11 +122,14 @@ export function MobileNativeChatMcpAppViewFrame(
             : {}
       }),
       hostVersion: '0.0.0',
-      // A press inside the view activates this page too (the frame keeps the focus it took).
+      // A press inside the view activates this page too, and the page sees no event of it; a press
+      // anywhere else on the page does reach it, so one in the activation window means the
+      // activation may not be the view's.
       pressed: () =>
         navigator.userActivation?.isActive === true &&
         frameRef.current !== null &&
-        document.activeElement === frameRef.current,
+        document.activeElement === frameRef.current &&
+        performance.now() - lastOutsidePress >= OUTSIDE_PRESS_WINDOW_MS,
       handlers: {
         // The card's handlers keep one identity for a call, so the ones in hand now stay right.
         ...latest.current.props.handlers,
@@ -122,6 +146,8 @@ export function MobileNativeChatMcpAppViewFrame(
       }
     })
     exchangeRef.current = exchange
+    window.addEventListener('pointerdown', onOutsidePress, true)
+    window.addEventListener('touchstart', onOutsidePress, true)
     const onMessage = (event: MessageEvent): void => {
       if (frameRef.current && event.source === frameRef.current.contentWindow) {
         exchange.receive(event.data)
@@ -130,6 +156,8 @@ export function MobileNativeChatMcpAppViewFrame(
     window.addEventListener('message', onMessage)
     return () => {
       window.removeEventListener('message', onMessage)
+      window.removeEventListener('pointerdown', onOutsidePress, true)
+      window.removeEventListener('touchstart', onOutsidePress, true)
       exchange.dispose()
       exchangeRef.current = null
     }
@@ -154,12 +182,30 @@ export function MobileNativeChatMcpAppViewFrame(
   }, [documentKey, settled, view.cancelled, view.input, view.result, view.resultTooLarge])
 
   useEffect(() => {
+    const box = boxRef.current
+    if (!box) {
+      return
+    }
+    if (displayMode === 'fullscreen' && !box.open) {
+      box.showModal()
+    } else if (displayMode !== 'fullscreen' && box.open) {
+      box.close()
+    }
+  }, [displayMode])
+
+  useEffect(() => {
     exchangeRef.current?.bridge.hostContextChanged()
   }, [documentKey, colorScheme, displayMode])
 
   const fullscreen = displayMode === 'fullscreen'
   return (
-    <div
+    <dialog
+      ref={boxRef}
+      // Escape and the system back gesture leave full screen the way the close button does.
+      onCancel={(event) => {
+        event.preventDefault()
+        props.onClose()
+      }}
       style={
         fullscreen
           ? { ...FULLSCREEN_BOX, backgroundColor: colors.bgBase, color: colors.textPrimary }
@@ -192,6 +238,6 @@ export function MobileNativeChatMcpAppViewFrame(
         style={IFRAME_STYLE}
         onLoad={() => exchangeRef.current?.frameLoaded()}
       />
-    </div>
+    </dialog>
   )
 }

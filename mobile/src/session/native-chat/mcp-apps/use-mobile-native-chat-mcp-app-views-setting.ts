@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { settingsField, settingsMember } from '../../../settings/mobile-settings-projection'
+import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
-const READ_AGAIN_AFTER_MS = 30_000
+const SETTING_KEY = 'nativeChatMcpAppViews'
 
 const mcpAppViewsSettingRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -13,7 +14,7 @@ const mcpAppViewsSettingRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: (raw) => {
       const settings = raw == null ? undefined : settingsMember(raw)
-      const value = settings == null ? undefined : settingsField(settings, 'nativeChatMcpAppViews')
+      const value = settings == null ? undefined : settingsField(settings, SETTING_KEY)
       return {
         compatible: true,
         variant: 'mcp-app-views',
@@ -25,41 +26,80 @@ const mcpAppViewsSettingRead = bindDeferredRpcOperation(
   })
 )
 
-// One read per host shared by every card, read again when it is older than half a minute.
-const answers = new WeakMap<RpcClient, { at: number; on: Promise<boolean> }>()
+/** One host's answer, shared by every card of its chats and kept current while any is mounted. */
+class McpAppViewsSetting {
+  private value: boolean | null = null
+  private readonly listeners = new Set<() => void>()
+  private stopEvents?: () => void
+  private reads = 0
 
-function readSetting(client: RpcClient): Promise<boolean> {
-  const kept = answers.get(client)
-  if (kept && Date.now() - kept.at < READ_AGAIN_AFTER_MS) {
-    return kept.on
+  constructor(private readonly client: RpcClient) {}
+
+  getSnapshot = (): boolean | null => this.value
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    if (this.listeners.size === 1) {
+      this.read()
+      // The host names the settings that changed; a new connection may have missed some.
+      this.stopEvents = subscribeSharedClientEvents(this.client, (event) => {
+        if (
+          (event.type === 'ready' && 'replayed' in event) ||
+          (event.type === 'settingsChanged' &&
+            (!Array.isArray(event.keys) || event.keys.includes(SETTING_KEY)))
+        ) {
+          this.read()
+        }
+      })
+    }
+    return () => {
+      this.listeners.delete(listener)
+      if (this.listeners.size === 0) {
+        this.stopEvents?.()
+        this.stopEvents = undefined
+        this.reads += 1
+      }
+    }
   }
-  const on = mcpAppViewsSettingRead
-    .request(client)
-    .then((response) => {
-      const read = mcpAppViewsSettingRead.interpret(response)
-      return read.accepted ? read.value : true
-    })
-    .catch(() => true)
-  answers.set(client, { at: Date.now(), on })
-  return on
+
+  private read(): void {
+    const read = ++this.reads
+    void mcpAppViewsSettingRead
+      .request(this.client)
+      .then((response) => {
+        const answer = mcpAppViewsSettingRead.interpret(response)
+        return answer.accepted ? answer.value : true
+      })
+      // A host that cannot answer counts as on, so a phone never hides views a desktop shows.
+      .catch(() => true)
+      .then((value) => {
+        if (read === this.reads && value !== this.value) {
+          this.value = value
+          for (const listener of this.listeners) {
+            listener()
+          }
+        }
+      })
+  }
+}
+
+const settings = new WeakMap<RpcClient, McpAppViewsSetting>()
+
+function settingOf(client: RpcClient): McpAppViewsSetting {
+  let setting = settings.get(client)
+  if (!setting) {
+    setting = new McpAppViewsSetting(client)
+    settings.set(client, setting)
+  }
+  return setting
 }
 
 /**
- * The desktop's "MCP App views" setting, as the chat's host reports it: null until it answers.
- * A host that cannot answer counts as on, so a phone never hides views a desktop shows.
+ * The desktop's "MCP App views" setting, as the chat's host reports it, kept current while a card
+ * is mounted. Null until this host answers: another host's answer never stands in for it.
  */
 export function useMobileNativeChatMcpAppViewsSetting(client: RpcClient): boolean | null {
-  const [on, setOn] = useState<boolean | null>(null)
-  useEffect(() => {
-    let current = true
-    void readSetting(client).then((value) => {
-      if (current) {
-        setOn(value)
-      }
-    })
-    return () => {
-      current = false
-    }
-  }, [client])
-  return on
+  const setting = settingOf(client)
+  const subscribe = useCallback((listener: () => void) => setting.subscribe(listener), [setting])
+  return useSyncExternalStore(subscribe, setting.getSnapshot, setting.getSnapshot)
 }
