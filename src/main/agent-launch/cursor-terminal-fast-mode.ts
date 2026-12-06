@@ -4,10 +4,10 @@ import { composeAgentLaunchModel } from '../../shared/agent-session/options/laun
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 
 export class CursorTerminalFastModeUnavailableError extends OrchestrationError {
-  constructor() {
+  constructor(requestedFastMode: 'on' | 'off') {
     super(
       'capability_unsupported',
-      'Cursor terminal launch could not apply --fast-mode on. Specify a fast-capable Cursor model with --model or configure one on the Orca host.'
+      `Cursor terminal launch could not apply --fast-mode ${requestedFastMode}. Specify a compatible Cursor model with --model or configure one on the Orca host.`
     )
   }
 }
@@ -21,9 +21,15 @@ export function assertCursorTerminalFastModeApplied(
   if (
     agent === 'cursor' &&
     launchSource === 'cli' &&
-    (requestedFastMode === 'true' || requestedFastMode === true) &&
-    !composeAgentLaunchModel(agent, appliedOptions ?? {})?.endsWith('-fast')
+    (requestedFastMode === 'true' ||
+      requestedFastMode === true ||
+      requestedFastMode === 'false' ||
+      requestedFastMode === false) &&
+    Boolean(composeAgentLaunchModel(agent, appliedOptions ?? {})?.endsWith('-fast')) !==
+      (requestedFastMode === 'true' || requestedFastMode === true)
   ) {
-    throw new CursorTerminalFastModeUnavailableError()
+    throw new CursorTerminalFastModeUnavailableError(
+      requestedFastMode === 'true' || requestedFastMode === true ? 'on' : 'off'
+    )
   }
 }
