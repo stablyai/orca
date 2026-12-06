@@ -8,9 +8,17 @@ import {
   isMarkdownDocumentName
 } from '../../../shared/file-listing/markdown-document-paths'
 
-export function isOsOpenedDocumentName(name: string): boolean {
+export function isOsOpenedDocumentName(
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
   const extension = path.extname(name).toLowerCase()
-  return isMarkdownDocumentName(name) || extension === '.csv' || extension === '.tsv'
+  return (
+    isMarkdownDocumentName(name) ||
+    extension === '.csv' ||
+    extension === '.tsv' ||
+    (platform === 'darwin' && extension === '.xlsx')
+  )
 }
 
 // Bound runaway argv so paths cannot occupy memory for the entire session.
@@ -43,7 +51,7 @@ export function documentPathsFromArguments(
       continue
     }
     const argument = localPathFromArgument(rawArgument, platform)
-    if (!argument || !isOsOpenedDocumentName(argument)) {
+    if (!argument || !isOsOpenedDocumentName(argument, platform)) {
       continue
     }
     const normalized = pathApi.normalize(argument)
