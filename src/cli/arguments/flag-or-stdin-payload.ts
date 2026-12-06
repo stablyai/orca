@@ -1,5 +1,6 @@
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Reads `--<name>`, or stdin for `--<name>-stdin` so secrets stay out of argv and shell history. */
 export async function getFlagOrStdinPayload(
@@ -40,5 +41,5 @@ export async function readStdin(label: string): Promise<string> {
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodeTextWithByteOrderMark(Buffer.concat(chunks))
 }
