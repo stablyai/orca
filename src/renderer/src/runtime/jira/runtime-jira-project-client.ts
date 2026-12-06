@@ -8,11 +8,15 @@ import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
 
 export async function jiraStatusForTarget(
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  leaving?: AbortSignal
 ): Promise<JiraConnectionStatus> {
   return parseJiraConnectionStatus(
     target.kind === 'environment'
-      ? await callRuntimeRpc<unknown>(target, 'jira.status', undefined, { timeoutMs: 15_000 })
+      ? await callRuntimeRpc<unknown>(target, 'jira.status', undefined, {
+          timeoutMs: 15_000,
+          ...(leaving ? { admissionSignal: leaving } : {})
+        })
       : await window.api.jira.status()
   )
 }

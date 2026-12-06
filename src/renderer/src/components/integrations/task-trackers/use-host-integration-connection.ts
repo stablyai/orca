@@ -1,71 +1,111 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  type LinearHostWritePin,
-  linearConnectForTarget,
-  linearDisconnectForTarget,
-  linearHostWritePin,
-  linearStatusOfHost,
-  linearTestConnectionForTarget
-} from '@/runtime/linear/runtime-linear-account-client'
+  type IntegrationHostWritePin,
+  integrationHostWritePin
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import {
-  looksLikeAuthError,
-  withoutLinearAccountWorkspaces
-} from '@/store/slices/linear/linear-cache'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { hostAcceptsIntegrationWrite } from '../../../../../shared/settings/host-owned-integrations'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
+import {
+  hostAcceptsIntegrationWrite,
+  type HostOwnedIntegration
+} from '../../../../../shared/settings/host-owned-integrations'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import { linearStatusWithAccess } from './linear-card-connection'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import {
   useServerSettingValue,
   type HostSettingsReply
 } from '../../settings/host-scope/use-host-setting'
 
-const NOT_CONNECTED: LinearConnectionStatus = { connected: false, viewer: null }
 const LOCAL_HOST_KEY = 'local'
 
-function readLinearWrites(settings: HostSettingsReply): boolean {
-  return hostAcceptsIntegrationWrite(settings, 'linear')
+// Referentially stable per integration so useServerSettingValue does not re-read on re-render.
+const READ_INTEGRATION_WRITES: Record<
+  HostOwnedIntegration,
+  (settings: HostSettingsReply) => boolean
+> = {
+  linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
+  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira')
 }
 
-type HostRead =
+type HostRead<Status> =
   | { state: 'loading' }
   | { state: 'error' }
-  | { state: 'ready'; status: LinearConnectionStatus }
+  | { state: 'ready'; status: Status }
 
-type ShownRead = { hostKey: string; read: HostRead } | null
+type ShownRead<Status> = { hostKey: string; read: HostRead<Status> } | null
 
-export type HostLinearConnection = {
+export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg> = {
   /** Changes when the picked host does; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
   /** The saved server's name, for the scope row; null for this computer. */
   serverName: string | null
   remote: boolean
-  status: LinearConnectionStatus
+  status: Status
   checking: boolean
-  /** Set when the host gave no answer; this computer's Linear access never stands in for it. */
+  /** Set when the host gave no answer; this computer's access never stands in for it. */
   unreachableNote: string | null
-  /** Why Linear access cannot be changed or tested on this host from here, or null when it can. */
+  /** Why access cannot be changed or tested on this host from here, or null when it can. */
   writeBlockedNote: string | null
   recheck: () => void
   /** A read or change of this host is out; Re-check is off until it answers. */
   rechecking: boolean
-  connect: (apiKey: string) => Promise<LinearConnectResult>
-  test: (workspaceId: string) => Promise<LinearConnectResult>
-  disconnect: (workspaceId: string) => Promise<void>
+  connect: (arg: ConnectArg) => Promise<ConnectResult>
+  test: (arg: TestArg) => Promise<ConnectResult>
+  disconnect: (arg: DisconnectArg) => Promise<void>
 }
 
-/** Linear access on the host the Settings picker names. */
-export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinearConnection {
+export type HostIntegrationAdapter<
+  Status,
+  ConnectArg,
+  ConnectResult extends { ok: boolean },
+  TestArg,
+  DisconnectArg
+> = {
+  integration: HostOwnedIntegration
+  notConnected: Status
+  readStatus: (target: RuntimeClientTarget, leaving: AbortSignal) => Promise<Status>
+  connect: (
+    target: RuntimeClientTarget,
+    arg: ConnectArg,
+    pin?: IntegrationHostWritePin
+  ) => Promise<ConnectResult>
+  test: (
+    target: RuntimeClientTarget,
+    arg: TestArg,
+    pin?: IntegrationHostWritePin
+  ) => Promise<ConnectResult>
+  disconnect: (
+    target: RuntimeClientTarget,
+    arg: DisconnectArg,
+    pin?: IntegrationHostWritePin
+  ) => Promise<void>
+  afterConnect: (result: ConnectResult, status: Status) => Status
+  rereadAfterConnect?: (result: ConnectResult) => boolean
+  afterTest: (result: ConnectResult, arg: TestArg, status: Status) => Status
+  afterDisconnect: (arg: DisconnectArg, status: Status) => Status
+  failedResult: (error: string) => ConnectResult
+  updateHostToChange: (t: Translate, host: string) => string
+  hostUnreachable: (t: Translate, host: string) => string
+}
+
+/** Integration access on the host the Settings picker names. */
+export function useHostIntegrationConnection<
+  Status,
+  ConnectArg,
+  ConnectResult extends { ok: boolean },
+  TestArg,
+  DisconnectArg
+>(
+  hostScope: SettingsHostScope,
+  adapter: HostIntegrationAdapter<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg>
+): HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg> {
   const t = useTranslate()
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
@@ -86,10 +126,10 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const gatedEnvironmentId = isWebClientLocation() ? null : environmentId
   const writes = useServerSettingValue({
     environmentId: available ? gatedEnvironmentId : null,
-    read: readLinearWrites,
+    read: READ_INTEGRATION_WRITES[adapter.integration],
     updateFailedMessage: ''
   })
-  const [read, setRead] = useState<ShownRead>(null)
+  const [read, setRead] = useState<ShownRead<Status>>(null)
   // Same fence as the host-setting hook's `generation`: `issued` numbers each status read so only
   // the latest is shown; `visit` drops every answer for a host the card has left.
   const issued = useRef(0)
@@ -105,7 +145,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const readStatus = (): void => {
     const read = ++issued.current
     const startedVisit = visit.current
-    const settle = (next: HostRead): void => {
+    const settle = (next: HostRead<Status>): void => {
       if (startedVisit !== visit.current) {
         return
       }
@@ -115,7 +155,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
       }
     }
     track(1)
-    void linearStatusOfHost(target, left.current.signal).then(
+    void adapter.readStatus(target, left.current.signal).then(
       (status) => settle({ state: 'ready', status }),
       () => settle({ state: 'error' })
     )
@@ -123,7 +163,8 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   /** Shows a change's own answer, in the order answers arrive, while the card is still on its host. */
   const applyChange = async <T>(
     change: Promise<T>,
-    after: (answer: T, status: LinearConnectionStatus) => LinearConnectionStatus
+    after: (answer: T, status: Status) => Status,
+    shouldReread?: (answer: T) => boolean
   ): Promise<T> => {
     const startedVisit = visit.current
     track(1)
@@ -137,11 +178,16 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     return change.then(
       (answer) => {
         if (settled()) {
-          setRead((prev) =>
-            prev?.hostKey === hostKey && prev.read.state === 'ready'
-              ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
-              : prev
-          )
+          if (shouldReread?.(answer)) {
+            readStatus()
+          } else {
+            issued.current += 1
+            setRead((prev) =>
+              prev?.hostKey === hostKey && prev.read.state === 'ready'
+                ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
+                : prev
+            )
+          }
         }
         return answer
       },
@@ -177,12 +223,8 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     }
   })
 
-  const shown: HostRead = read?.hostKey === hostKey ? read.read : { state: 'loading' }
-  const unsupportedNote = t(
-    'components.integrations.linear.updateHostToChange',
-    'Update Orca on {{host}} to change its Linear access from here.',
-    { host: hostLabel }
-  )
+  const shown: HostRead<Status> = read?.hostKey === hostKey ? read.read : { state: 'loading' }
+  const unsupportedNote = adapter.updateHostToChange(t, hostLabel)
   const settingsUnreadable = gatedEnvironmentId !== null && writes.setting.state === 'error'
   const unreachable =
     !available || shown.state === 'error' || settingsUnreadable || (contact.lost && !hostConnected)
@@ -195,20 +237,18 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const gated = gatedEnvironmentId !== null
   const acceptsWrites = !gated || (writes.setting.state === 'ready' && writes.setting.value)
   /** The pairing a change may be sent under, or why none is sent. */
-  const admit = (): { pin: LinearHostWritePin | undefined } | string => {
+  const admit = (): { pin: IntegrationHostWritePin | undefined } | string => {
     if (unreachable) {
       return t(
         'automations.hostUnreachable',
         "Couldn't reach {{host}}. Try again once it's back.",
-        {
-          host: hostLabel
-        }
+        { host: hostLabel }
       )
     }
     if (!acceptsWrites) {
       return unsupportedNote
     }
-    return { pin: environmentId ? linearHostWritePin(environmentId) : undefined }
+    return { pin: environmentId ? integrationHostWritePin(environmentId) : undefined }
   }
   return {
     hostKey,
@@ -216,7 +256,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
-    status: shown.state === 'ready' && !checking ? shown.status : NOT_CONNECTED,
+    status: shown.state === 'ready' && !checking ? shown.status : adapter.notConnected,
     checking,
     unreachableNote: !available
       ? t(
@@ -224,11 +264,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
           'This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings.'
         )
       : unreachable
-        ? t(
-            'components.integrations.linear.hostUnreachable',
-            "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place.",
-            { host: hostLabel }
-          )
+        ? adapter.hostUnreachable(t, hostLabel)
         : null,
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
@@ -242,47 +278,33 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
       setRead(null)
       readStatus()
     },
-    connect: async (apiKey) => {
+    connect: async (arg) => {
       const admission = admit()
       if (typeof admission === 'string') {
-        return { ok: false, error: admission }
+        return adapter.failedResult(admission)
       }
-      return applyChange(linearConnectForTarget(target, apiKey, admission.pin), (result, status) =>
-        result.ok ? linearStatusWithAccess(status, result) : status
-      ).catch((error) => ({ ok: false, error: errorMessage(error) }))
-    },
-    test: async (workspaceId) => {
-      // A test can replace or drop the stored key, so it is admitted like a change.
-      const admission = admit()
-      if (typeof admission === 'string') {
-        return { ok: false, error: admission }
-      }
-      // A passing test can re-file the key under another workspace; a key the provider refuses
-      // is dropped. Other failures change nothing on the host.
       return applyChange(
-        linearTestConnectionForTarget(target, workspaceId, admission.pin),
-        (result, status) =>
-          result.ok
-            ? linearStatusWithAccess(
-                // A legacy entry is re-filed under its real workspace id; the old row is gone.
-                result.workspace && result.workspace.id !== workspaceId
-                  ? withoutLinearAccountWorkspaces(status, [workspaceId])
-                  : status,
-                result
-              )
-            : looksLikeAuthError(result.error)
-              ? withoutLinearAccountWorkspaces(status, [workspaceId])
-              : status
-      ).catch((error) => ({ ok: false, error: errorMessage(error) }))
+        adapter.connect(target, arg, admission.pin),
+        adapter.afterConnect,
+        adapter.rereadAfterConnect
+      ).catch((error) => adapter.failedResult(errorMessage(error)))
     },
-    disconnect: async (workspaceId) => {
+    test: async (arg) => {
+      const admission = admit()
+      if (typeof admission === 'string') {
+        return adapter.failedResult(admission)
+      }
+      return applyChange(adapter.test(target, arg, admission.pin), (result, status) =>
+        adapter.afterTest(result, arg, status)
+      ).catch((error) => adapter.failedResult(errorMessage(error)))
+    },
+    disconnect: async (arg) => {
       const admission = admit()
       if (typeof admission === 'string') {
         throw new Error(admission)
       }
-      await applyChange(
-        linearDisconnectForTarget(target, workspaceId, admission.pin),
-        (_, status) => withoutLinearAccountWorkspaces(status, [workspaceId])
+      await applyChange(adapter.disconnect(target, arg, admission.pin), (_, status) =>
+        adapter.afterDisconnect(arg, status)
       )
     }
   }

@@ -79,7 +79,7 @@ export function IntegrationsPane({
             <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow>
-            <JiraIntegrationCard />
+            <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
         </SettingsGroup>
       </div>
