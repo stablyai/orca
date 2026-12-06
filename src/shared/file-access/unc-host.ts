@@ -1,5 +1,10 @@
 import { parseWslUncPath } from './wsl-paths'
 
+export type UncHostGlobalSettings = {
+  /** Windows UNC share hosts the user explicitly chose "Always allow" for when opening links. */
+  allowedUncHosts?: string[]
+}
+
 function hasInvalidUncHostChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i)
