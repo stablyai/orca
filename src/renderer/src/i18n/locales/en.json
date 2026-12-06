@@ -9430,6 +9430,8 @@
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
           "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "wslHostStartAndReconnect": "Start distro and reconnect",
+          "wslHostStoppedHint": "Orca reconnects to this project’s WSL host once the distro runs. Click the icon to start it.",
           "wslHostsOffOpenSettings": "Open settings",
           "wslHostsOffHint": "Orca doesn't connect this host at launch while they're off. Connect it, or turn WSL hosts back on.",
           "cardTitle": "Couldn't scan worktrees",
