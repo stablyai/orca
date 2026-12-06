@@ -1109,6 +1109,9 @@
 
 .rich-markdown-editor-shell .rich-markdown-code-block-wrapper.has-code-line-numbers > pre {
   padding-left: 0;
+  /* Why: a wrapped line would push later numbers off their lines; !important beats the node
+     view's inline pre-wrap, and only here, where the gutter is shown. */
+  white-space: pre !important;
 }
 
 .rich-markdown-editor-shell
