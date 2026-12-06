@@ -48,10 +48,32 @@ export async function resolveUniqueBranchName(
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
-  const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch || !(await localBranchExists(exec, candidate))
-
   const first = compute(leaf)
+  const hierarchical = leaf.includes('/')
+  if (hierarchical) {
+    let parent = first
+    while (parent.includes('/')) {
+      parent = parent.slice(0, parent.lastIndexOf('/'))
+      if (parent !== currentBranch && (await localBranchExists(exec, parent))) {
+        return null
+      }
+    }
+  }
+  const isAvailable = async (candidate: string): Promise<boolean> => {
+    if (!hierarchical) {
+      return candidate === currentBranch || !(await localBranchExists(exec, candidate))
+    }
+    const { stdout } = await exec([
+      'for-each-ref',
+      '--ignore-case',
+      '--count=2',
+      '--format=%(refname)',
+      `refs/heads/${candidate}`,
+      `refs/heads/${candidate}/**`
+    ])
+    return !stdout.split(/\r?\n/).some((ref) => ref && ref !== `refs/heads/${currentBranch}`)
+  }
+
   if (await isAvailable(first)) {
     return first
   }

@@ -79,7 +79,7 @@ export type InternalTextGenerationResult =
     } & TextGenerationFailureFields)
 
 export type GenerateBranchNameResult =
-  | { success: true; slug: string; agentLabel?: string }
+  | { success: true; slug: string; branchPath?: string; agentLabel?: string }
   | {
       success: false
       error: string
