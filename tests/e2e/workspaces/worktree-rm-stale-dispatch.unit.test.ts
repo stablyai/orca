@@ -611,6 +611,72 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
 
+    // Replaced preallocated handle on the same connected PTY incarnation still refuses via the retained handle record.
+    const rebindParent = addWorktree('rebind-parent')
+    const rebindChild = addWorktree('rebind-child')
+    linkChild(
+      store,
+      { id: rebindParent.id, instanceId: 'rebind-parent' },
+      { id: rebindChild.id, instanceId: 'rebind-child' }
+    )
+    const rebindPtyId = 'pty-rebind-child'
+    const originalHandle = 'term_rebind_original'
+    const replacementHandle = 'term_rebind_replacement'
+    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+      tabId: 'tab-rebind',
+      leafId: '11111111-1111-4111-8111-111111111111',
+      incarnationId: 'inc-rebind',
+      terminalHandle: originalHandle
+    })
+    await runtime.syncWindowGraph(1, {
+      tabs: [
+        {
+          tabId: 'tab-rebind',
+          worktreeId: rebindChild.id,
+          title: 'Terminal',
+          activeLeafId: '11111111-1111-4111-8111-111111111111',
+          layout: null
+        }
+      ],
+      leaves: [
+        {
+          tabId: 'tab-rebind',
+          leafId: '11111111-1111-4111-8111-111111111111',
+          ptyId: rebindPtyId,
+          worktreeId: rebindChild.id,
+          paneRuntimeId: 1
+        }
+      ]
+    })
+    insertWorker(db, {
+      dispatchId: 'rebind-ctx',
+      taskId: 'task-rebind',
+      state: 'ready',
+      worktreeId: rebindChild.id,
+      handle: originalHandle,
+      processIncarnation: `${rebindPtyId}:inc-rebind`
+    })
+    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+      tabId: 'tab-rebind',
+      leafId: '11111111-1111-4111-8111-111111111111',
+      incarnationId: 'inc-rebind',
+      terminalHandle: replacementHandle
+    })
+    expect((await runtime.listTerminals(`id:${rebindChild.id}`, 10)).terminals[0]?.handle).toBe(
+      replacementHandle
+    )
+    expect(() => runtime.assertNoLiveChildWorker(rebindParent.id, 'local')).toThrow(
+      LiveChildWorkerRemovalRefusalError
+    )
+    // A new incarnation retires the predecessor handle record and stops refusing.
+    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+      tabId: 'tab-rebind',
+      leafId: '11111111-1111-4111-8111-111111111111',
+      incarnationId: 'inc-rebind-2',
+      terminalHandle: 'term_rebind_next_incarnation'
+    })
+    expect(() => runtime.assertNoLiveChildWorker(rebindParent.id, 'local')).not.toThrow()
+
     // 4. deleteLostContact classifies refusal definitely even if a workspace label quotes a PTY marker.
     expect(
       deleteLostContact(
@@ -620,6 +686,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       )
     ).toBe(false)
   } finally {
+    await new Promise((resolve) => setImmediate(resolve))
     db.close()
   }
 })

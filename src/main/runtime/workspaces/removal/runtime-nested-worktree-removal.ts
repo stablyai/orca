@@ -155,6 +155,7 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       this.store,
       this.ptysById.values(),
       (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+      this.handles,
       () => this.getExistingOrchestrationDb(),
       targetIds,
       hostId

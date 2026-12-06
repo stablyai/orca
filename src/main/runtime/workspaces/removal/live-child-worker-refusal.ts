@@ -82,6 +82,7 @@ export function assertNoLiveChildWorkerForRuntime(
   store: RuntimeStore | null,
   ptys: Iterable<RuntimePtyWorktreeRecord>,
   getHandles: (ptyId: string) => readonly string[],
+  handleRecords: ReadonlyMap<string, { readonly ptyId: string | null }>,
   getDb: () => OrchestrationDb | null,
   targetIds: string | readonly string[],
   hostId?: ExecutionHostId
@@ -158,21 +159,16 @@ export function assertNoLiveChildWorkerForRuntime(
     return undefined
   }
   // Collect minted handles of direct-child connected PTYs in memory first (zero DB open/query for unrelated work).
-  const byHandle = new Map<
-    string,
-    {
-      pty: RuntimePtyWorktreeRecord
-      target: { id: string; owner?: ExecutionHostId }
-      childId: string
-      childOwner?: ExecutionHostId
-    }
-  >()
+  type MatchedChildPty = {
+    pty: RuntimePtyWorktreeRecord
+    target: { id: string; owner?: ExecutionHostId }
+    childId: string
+    childOwner?: ExecutionHostId
+  }
+  const byHandle = new Map<string, MatchedChildPty>()
+  const matchedByPtyId = new Map<string, MatchedChildPty>()
   for (const pty of ptys) {
     if (!pty.connected) {
-      continue
-    }
-    const handles = getHandles(pty.ptyId)
-    if (handles.length === 0) {
       continue
     }
     const lineage = lineageOf(physicalWorkspaceOf(pty.worktreeId))
@@ -203,8 +199,19 @@ export function assertNoLiveChildWorkerForRuntime(
     ) {
       continue
     }
-    for (const handle of handles) {
-      byHandle.set(handle, { pty, target, childId: lineage.childId, childOwner })
+    const match: MatchedChildPty = { pty, target, childId: lineage.childId, childOwner }
+    matchedByPtyId.set(pty.ptyId, match)
+    for (const handle of getHandles(pty.ptyId)) {
+      byHandle.set(handle, match)
+    }
+  }
+  // Include earlier handle identity records that still point to a matched connected PTY after handle rebinding.
+  if (matchedByPtyId.size > 0) {
+    for (const [handle, record] of handleRecords) {
+      const match = record.ptyId ? matchedByPtyId.get(record.ptyId) : undefined
+      if (match) {
+        byHandle.set(handle, match)
+      }
     }
   }
   if (byHandle.size === 0) {
