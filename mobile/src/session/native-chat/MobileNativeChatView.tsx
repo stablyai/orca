@@ -338,12 +338,10 @@ export function MobileNativeChatView({
       <DuoRailComposerTop keyboardInset={keyboardInset} hidden={composerHidden}>
         <MobileNativeChatDraftComposer
           {...composerFit}
-          draftScopeKey={composerScopeKey}
+          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId }}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
