@@ -30,6 +30,9 @@ import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { useTranslate } from '@/i18n/use-translate'
+// useShortcutLabel localizes the unbound sentinel, so compare through this
+// helper instead of the raw English value.
+import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
@@ -178,7 +181,7 @@ export function FileExplorerRowContextMenu({
         <ContextMenuItem disabled={writesBlocked} onSelect={() => onPasteIntoDir(targetDir)}>
           <ClipboardPaste />
           {t('auto.components.right.sidebar.FileExplorerRow.paste', 'Paste')}
-          {pasteShortcutLabel !== 'Unassigned' ? (
+          {!isUnassignedShortcutLabel(pasteShortcutLabel) ? (
             <ContextMenuShortcut>{pasteShortcutLabel}</ContextMenuShortcut>
           ) : null}
         </ContextMenuItem>
@@ -188,7 +191,7 @@ export function FileExplorerRowContextMenu({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.f9d7ca753d', 'Copy Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
-        {copyPathShortcutLabel !== 'Unassigned' ? (
+        {!isUnassignedShortcutLabel(copyPathShortcutLabel) ? (
           <ContextMenuShortcut>{copyPathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -197,7 +200,7 @@ export function FileExplorerRowContextMenu({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.42e10cbf57', 'Copy Relative Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
-        {copyRelativePathShortcutLabel !== 'Unassigned' ? (
+        {!isUnassignedShortcutLabel(copyRelativePathShortcutLabel) ? (
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -264,7 +267,7 @@ export function FileExplorerRowContextMenu({
         <ContextMenuItem onSelect={onFindInFolder}>
           <Search />
           {t('auto.components.right.sidebar.FileExplorerRow.0df0e5abac', 'Find in Folder')}
-          {findInFolderShortcutLabel !== 'Unassigned' ? (
+          {!isUnassignedShortcutLabel(findInFolderShortcutLabel) ? (
             <ContextMenuShortcut>{findInFolderShortcutLabel}</ContextMenuShortcut>
           ) : null}
         </ContextMenuItem>
