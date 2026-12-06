@@ -1,5 +1,6 @@
 ---
 title: Monaco editor & autosave
+description: Edit code in Orca's Monaco editor with autosave, conflict detection, format on save, line endings, inline git blame, changes view, and TextMate grammars.
 ---
 
 Orca's code editor is Monaco — the same editor VS Code uses — with a few Orca-specific tweaks.
@@ -7,6 +8,8 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 ## Autosave
 
 Files save on blur and after short idle periods. There is no "dirty" dot because there are no unsaved changes in normal flow.
+
+Before each save, Orca checks that the file has not changed on disk since the tab last read or wrote it. If it has, autosave pauses and the changed-on-disk banner lets you compare, reload, keep your edits, or explicitly overwrite the disk version. Your edits stay in the tab until you choose.
 
 ## Final newline
 
@@ -16,11 +19,25 @@ Enable **Insert Final Newline** under [Settings → General → Editor](/docs/se
 
 New files, and files that have no line breaks yet, use the line ending of the system that runs the file's workspace: LF on Linux and macOS hosts, WSL hosts, and Windows projects that run in WSL; CRLF on Windows otherwise. Choose LF or CRLF under **End of Line** in [Settings → General → Editor](/docs/settings) to always use one. The ending is set only while the file has at most one line. Once it has line breaks, Orca never changes them, so lines you typed keep their ending. A file that opened with line breaks, or got them from text written outside the editor, keeps its ending even if you empty it. When outside text with line breaks lands in a file that has at most one line, the file takes that text's ending. If you type several lines before a remote SSH host or Orca server reports its system, those lines keep the editor's starting ending. WSL hosts are treated as Linux from the start, so they are not affected. Shell scripts always start with LF.
 
+## Format on save
+
+Turn on **Settings → General → Editor → Format on Save**, then configure a formatter command and include patterns for each project and choose **Save formatter**. The formatter reads the file text from standard input and writes the formatted text to standard output; do not use a write-to-file flag. You can use `${file}` or `${relativeFile}` in its arguments. Formatting runs on manual saves and autosave for matching files.
+
+If the formatter fails, Orca shows a notice and saves the original text. Formatters do not run on SSH-hosted files yet; a configured SSH formatter shows a notice and saves the original text. Only configure commands you trust.
+
+## Per-host editor state
+
+Files with the same path on different hosts keep separate editor text and Undo history, so opening a remote file that shares a path with a local one can't expose the other's Undo stack. Tabs for the same local file still share one model.
+
 ## Multi-cursor, go-to, find
 
 - `Cmd-D` — select next occurrence.
 - `Cmd-F` / `Cmd-Shift-F` — file find / worktree find. File find seeds the search box from the current selection when text is selected.
 - `Cmd-Click` — go to definition (where supported by language extensions).
+
+## Git blame
+
+The Git blame status item shows the author and date for the line at your cursor. In a repository workspace, select it to open the commit. Turn on **Inline git blame** under **Settings → Editor** to show annotations beside your code.
 
 ## Changes view mode
 
@@ -40,4 +57,4 @@ By default the editor and diff views use the same font as the terminal. Leave **
 
 ## Language support
 
-Syntax highlighting ships for the languages Monaco supports out of the box. Orca is intentionally editor-first, not IDE-first — run type-checkers and linters in a terminal pane.
+Syntax highlighting ships for the languages Monaco supports out of the box, plus extras such as Solidity, Twig templates, Quarto (`.qmd`), R Markdown (`.Rmd`), and shell startup dotfiles such as `.bashrc` and `.zshrc`. Nim and Typst are highlighted through Orca's shared TextMate grammar layer, so a single very long line cannot freeze the window. Orca is intentionally editor-first, not IDE-first — run type-checkers and linters in a terminal pane.

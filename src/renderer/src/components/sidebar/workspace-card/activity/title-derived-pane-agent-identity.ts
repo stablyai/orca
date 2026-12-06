@@ -16,6 +16,7 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   Coda: 'coda',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
+  'MiniMax Code': 'minimax-code',
   Aider: 'aider',
   Cursor: 'cursor',
   Droid: 'droid',

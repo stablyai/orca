@@ -56,7 +56,8 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'dsh',
-  'coda'
+  'coda',
+  'qoder-cn'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -97,7 +98,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
   // Coda's TUI asks its own approvals in the terminal; the chat view renders its transcript.
-  coda: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
+  coda: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
