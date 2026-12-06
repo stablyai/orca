@@ -600,3 +600,34 @@ it('re-keys every old id of a large repo in one pass, each to its own checkout',
     expect(session.tabsByWorktree?.[id]).toBeUndefined()
   }
 })
+
+// STA-23533 W2b: the second stale spelling's move must read the row the first move wrote, or it
+// replaces that row and drops the first spelling's name, comment and links.
+it('keeps the first move’s name, comment and links when a second stale spelling follows', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  // Stored, so moved, first: the named, linked row.
+  written.setWorktreeMeta(local(backslashId), {
+    displayName: 'named',
+    comment: 'note',
+    linkedIssue: 42,
+    linkedPR: 7,
+    linkedLinearIssue: 'STA-1',
+    lastActivityAt: 200
+  })
+  written.setWorktreeMeta(local(mixedId), { displayName: 'older', lastActivityAt: 100 })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorktreeMeta(forwardId)).toMatchObject({
+    displayName: 'named',
+    comment: 'note',
+    linkedIssue: 42,
+    linkedPR: 7,
+    linkedLinearIssue: 'STA-1'
+  })
+  expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+  expect(store.getWorktreeMeta(mixedId)).toBeUndefined()
+})
