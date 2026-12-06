@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
@@ -73,6 +74,36 @@ async function dshListingSessionFolderArgs(folder: string, args: string[]): Prom
   return [...args, '--patch', patchPath]
 }
 
+const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
+
+// TUI full-access injects `DSH_PERMISSION_MODE=danger-full-access`, which disables the ACP sandbox
+// and switches `approval.policy` to `'never'`; strip it so Chat permissions stay governed by Orca.
+export function scrubDshAcpEnvironment(
+  env: Record<string, string>,
+  inherited: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const matchesPermissionKey = (key: string): boolean =>
+    platform === 'win32'
+      ? key.toUpperCase() === DSH_PERMISSION_MODE_ENV
+      : key === DSH_PERMISSION_MODE_ENV
+  const removed = new Set<string>([DSH_PERMISSION_MODE_ENV])
+  for (const key of Object.keys(env)) {
+    if (!isValidEnvironmentVariableName(key) || matchesPermissionKey(key)) {
+      delete env[key]
+      if (isValidEnvironmentVariableName(key)) {
+        removed.add(key)
+      }
+    }
+  }
+  for (const key of Object.keys(inherited)) {
+    if (matchesPermissionKey(key)) {
+      removed.add(key)
+    }
+  }
+  return [...removed]
+}
+
 export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'dsh',
   command: 'dsh',
@@ -80,6 +111,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   ignoreAgentCommandSetting: true,
   args: () => ['--profile', 'acp'],
   env: {},
+  scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),

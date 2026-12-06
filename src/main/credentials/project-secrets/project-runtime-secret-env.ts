@@ -1,4 +1,5 @@
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
+import { isValidEnvironmentVariableName } from '../../../shared/shell/launch/environment-overlay'
 
 const RESERVED_SECRET_ENV_EXACT = new Set([
   'PATH',
@@ -33,8 +34,11 @@ const RESERVED_SECRET_ENV_EXACT = new Set([
 const RESERVED_SECRET_ENV_PREFIXES = ['ORCA_', 'LD_', 'DYLD_', 'ELECTRON_', 'NPM_CONFIG_']
 
 export function isAllowedProjectSecretEnvName(name: string): boolean {
-  const upper = name.trim().toUpperCase()
-  if (!upper || RESERVED_SECRET_ENV_EXACT.has(upper)) {
+  if (!isValidEnvironmentVariableName(name)) {
+    return false
+  }
+  const upper = name.toUpperCase()
+  if (RESERVED_SECRET_ENV_EXACT.has(upper)) {
     return false
   }
   return !RESERVED_SECRET_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix))

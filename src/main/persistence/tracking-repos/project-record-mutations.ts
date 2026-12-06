@@ -6,6 +6,45 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { isValidEnvironmentVariableName } from '../../../shared/shell/launch/environment-overlay'
+
+function assertValidNewProjectConfigEnvNames(
+  nextConfig: Project['config'] | undefined,
+  existingConfig?: Project['config']
+): void {
+  if (!nextConfig) {
+    return
+  }
+  const existingEnvVars = existingConfig?.envVars ?? {}
+  for (const [key, value] of Object.entries(nextConfig.envVars ?? {})) {
+    if (
+      !isValidEnvironmentVariableName(key) &&
+      (!Object.hasOwn(existingEnvVars, key) || value !== existingEnvVars[key])
+    ) {
+      throw new Error(`Invalid environment variable name: ${key}`)
+    }
+  }
+  const remainingInvalidSecrets = (existingConfig?.secretDeclarations ?? []).filter(
+    (decl) => !isValidEnvironmentVariableName(decl.name)
+  )
+  for (const decl of nextConfig.secretDeclarations ?? []) {
+    if (isValidEnvironmentVariableName(decl.name)) {
+      continue
+    }
+    const matchIndex = remainingInvalidSecrets.findIndex(
+      (existing) =>
+        existing.name === decl.name &&
+        // RPC OptionalString strips empty strings to undefined; match absent descriptions symmetrically.
+        (existing.description || undefined) === (decl.description || undefined) &&
+        (existing.required ?? undefined) === (decl.required ?? undefined) &&
+        (existing.stage ?? undefined) === (decl.stage ?? undefined)
+    )
+    if (matchIndex === -1) {
+      throw new Error(`Invalid environment variable name: ${decl.name}`)
+    }
+    remainingInvalidSecrets.splice(matchIndex, 1)
+  }
+}
 
 export type ProjectRecordState = {
   projects: Project[]
@@ -21,6 +60,7 @@ export function buildStandaloneProjectRecord(
   if (!displayName) {
     throw new Error('Project displayName is required')
   }
+  assertValidNewProjectConfigEnvNames(args.config)
   const id = args.id?.trim() || `proj_${crypto.randomUUID()}`
   if (existingProjects.some((entry) => entry.id === id)) {
     throw new Error(`Project already exists: ${id}`)
@@ -56,6 +96,9 @@ export function applyProjectRecordUpdates(
   bumpLocalWorktreeScanGeneration: (repoId: string) => void,
   now: number = Date.now()
 ): void {
+  if ('config' in updates) {
+    assertValidNewProjectConfigEnvNames(updates.config, project.config)
+  }
   let touchedPortableConfig = false
   if ('displayName' in updates && typeof updates.displayName === 'string') {
     const trimmed = updates.displayName.trim()
