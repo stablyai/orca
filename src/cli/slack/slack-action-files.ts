@@ -7,8 +7,9 @@ import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
-import { isForwardedShell } from '../hosts/wsl-caller-distro'
+import { getWslCallerDistro, isForwardedShell } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** A file to attach, as found where the bot's agent named it; its bytes are read only to send them. */
@@ -182,7 +183,8 @@ export async function saveDownload(
       await streamDownload(handle, file, link, request)
     }
     saved = true
-    return path
+    // A WSL shell opens the Windows file through its mount, not as C:\...
+    return getWslCallerDistro() ? toLinuxPath(path) : path
   } finally {
     await handle.close()
     if (!saved) {

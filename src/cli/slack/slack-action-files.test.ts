@@ -2,9 +2,10 @@ import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
-import { localFile, uploadFile } from './slack-action-files'
+import { toLinuxPath } from '../../shared/file-access/wsl-paths'
+import { localFile, saveDownload, uploadFile } from './slack-action-files'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const PAGE = Buffer.from(
@@ -42,6 +43,28 @@ beforeAll(async () => {
 afterAll(async () => {
   await close?.()
   await rm(dir, { recursive: true, force: true })
+})
+
+describe('saveDownload', () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', originalPlatform)
+    delete process.env.ORCA_CLI_WSL_DISTRO
+  })
+
+  it('reports a WSL shell the path its own mount has', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
+
+    const saved = await saveDownload(dir, undefined, {
+      id: 'file-1',
+      name: 'chart.png',
+      data: PNG.toString('base64')
+    })
+
+    expect(saved).toBe(toLinuxPath(join(dir, 'chart.png')))
+  })
 })
 
 async function upload(name: string, bytes: Buffer) {

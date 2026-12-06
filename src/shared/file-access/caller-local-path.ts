@@ -1,5 +1,5 @@
 import { posix, resolve as resolvePath, win32 } from 'node:path'
-import { isWslUncPath, toWindowsWslDrivePath, toWindowsWslUncPath } from './wsl-paths'
+import { isWslUncPath, toLinuxPath, toWindowsWslDrivePath, toWindowsWslUncPath } from './wsl-paths'
 
 /** A path a caller on this machine typed, resolved against its cwd as its shell would. */
 export function resolveCallerLocalPath(
@@ -7,6 +7,11 @@ export function resolveCallerLocalPath(
   cwd: string,
   wslDistro: string | null
 ): string {
+  // A WSL shell's `..` climbs out of a mounted drive, not out of the drive root; a UNC cwd already does.
+  if (wslDistro && !win32.isAbsolute(inputPath) && !isWslUncPath(cwd)) {
+    const linuxPath = posix.normalize(posix.join(toLinuxPath(cwd), inputPath))
+    return toWindowsWslDrivePath(linuxPath) ?? toWindowsWslUncPath(linuxPath, wslDistro)
+  }
   // A Linux absolute path from a WSL shell names a distro file, even when cwd is a drive path.
   if (wslDistro && inputPath.startsWith('/') && !inputPath.startsWith('//')) {
     const linuxPath = posix.normalize(inputPath)

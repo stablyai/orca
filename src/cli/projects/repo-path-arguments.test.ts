@@ -31,4 +31,16 @@ describe('resolveRepoPathArgument from a legacy WSL shell', () => {
       resolveRepoPathArgument('/mnt/c/Users/me/shot.png', '\\\\wsl$\\Ubuntu\\home', false)
     ).toBe('C:\\Users\\me\\shot.png')
   })
+
+  it('climbs out of the mounted drive for a relative path', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
+
+    expect(resolveRepoPathArgument('../../../home/me/shot.png', 'C:\\proj', false)).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\shot.png'
+    )
+    expect(resolveRepoPathArgument('out/shot.png', 'C:\\proj', false)).toBe(
+      'C:\\proj\\out\\shot.png'
+    )
+  })
 })
