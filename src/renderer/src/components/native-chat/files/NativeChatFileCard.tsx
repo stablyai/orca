@@ -19,7 +19,8 @@ export function NativeChatFileCard({
   name,
   detail,
   meta,
-  action
+  action,
+  actionTarget = 'row'
 }: {
   variant: 'row' | 'card'
   path: string
@@ -28,33 +29,39 @@ export function NativeChatFileCard({
   detail?: string
   meta: ReactNode
   action: NativeChatFileCardAction | null
+  /** `label` keeps only the name and folder as the open target, leaving the row for its own click. */
+  actionTarget?: 'row' | 'label'
 }): React.JSX.Element {
   const row = variant === 'row'
-  const content = (
-    <>
-      <span
-        className={cn(
-          'flex shrink-0 items-center justify-center bg-chat-code-surface',
-          row ? 'size-5 rounded' : 'size-8 rounded-md'
-        )}
-      >
-        <FileTypeIcon filePath={path} className={row ? 'size-3.5' : 'size-4'} />
-      </span>
-      {row ? (
-        <>
-          {/* The directory gives way first, then the name; meta always stays whole. */}
-          <span className="min-w-0 truncate font-mono text-chat-foreground">{name}</span>
-          <span className="min-w-0 flex-1 truncate text-right font-mono">{detail}</span>
-          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">{meta}</span>
-        </>
-      ) : (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm text-chat-foreground">{name}</span>
-          <span className="truncate text-xs">{meta}</span>
-        </span>
+  const icon = (
+    <span
+      className={cn(
+        'flex shrink-0 items-center justify-center bg-chat-code-surface',
+        row ? 'size-5 rounded' : 'size-8 rounded-md'
       )}
-    </>
+    >
+      <FileTypeIcon filePath={path} className={row ? 'size-3.5' : 'size-4'} />
+    </span>
   )
+  const label = row ? (
+    <>
+      {/* The directory gives way first, then the name; meta always stays whole. */}
+      <span className="pointer-events-auto min-w-0 truncate font-mono text-chat-foreground">
+        {name}
+      </span>
+      <span className="pointer-events-none min-w-0 flex-1 truncate text-right font-mono">
+        <span className="pointer-events-auto">{detail}</span>
+      </span>
+    </>
+  ) : (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate text-sm text-chat-foreground">{name}</span>
+      <span className="truncate text-xs">{meta}</span>
+    </span>
+  )
+  const rowMeta = row ? (
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">{meta}</span>
+  ) : null
   const className = cn(
     'flex min-w-0 items-center text-left text-xs text-chat-foreground-faint',
     row
@@ -65,7 +72,30 @@ export function NativeChatFileCard({
   if (!action) {
     return (
       <div className={className} aria-disabled title={path}>
-        {content}
+        {icon}
+        {label}
+        {rowMeta}
+      </div>
+    )
+  }
+  const actionLabel = <span className="sr-only">{`${action.label}: `}</span>
+  if (row && actionTarget === 'label') {
+    return (
+      <div className={className}>
+        {icon}
+        <button
+          type="button"
+          className="pointer-events-none flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          title={action.tooltip}
+          onClick={(event) => {
+            event.stopPropagation()
+            action.onOpen(event)
+          }}
+        >
+          {actionLabel}
+          {label}
+        </button>
+        {rowMeta}
       </div>
     )
   }
@@ -80,8 +110,10 @@ export function NativeChatFileCard({
       onClick={action.onOpen}
     >
       {/* Named by its action plus what it shows (name, folder, counts, type), not by a raw path. */}
-      <span className="sr-only">{`${action.label}: `}</span>
-      {content}
+      {actionLabel}
+      {icon}
+      {label}
+      {rowMeta}
     </button>
   )
 }
