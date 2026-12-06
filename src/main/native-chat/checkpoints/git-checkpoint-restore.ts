@@ -64,7 +64,7 @@ async function restoreGitCheckpointWithContext(
       topLevel,
       cwdPrefix,
       topTarget,
-      configuredNonLfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     } = ctx
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
@@ -144,7 +144,7 @@ async function restoreGitCheckpointWithContext(
         sparseCheckout,
         wslDistro,
         lfsFilters: effectiveLfsFilters,
-        configuredNonLfsFilters,
+        lfsFilterConfig,
         scratchEnv,
         liveAttrsTracker,
         checkpointCoreAttrs

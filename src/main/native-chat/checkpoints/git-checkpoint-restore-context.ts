@@ -14,7 +14,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readLfsFilterConfig } from './git-checkpoint-lfs-filters'
+import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
   createLiveGitAttributesTracker,
@@ -37,8 +37,9 @@ export type SeededRestoreContext = {
   topLevel: string
   cwdPrefix: string
   topTarget: CheckpointGitTarget
+  /** Configured LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
-  configuredNonLfsFilters: ReadonlySet<string>
+  lfsFilterConfig: LfsFilterConfig
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
@@ -189,7 +190,7 @@ export async function prepareSeededRestoreContext(
       cwdPrefix,
       topTarget,
       lfsFilters,
-      configuredNonLfsFilters: lfsFilterConfig.nonLfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     }
   } catch (error) {
