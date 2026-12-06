@@ -112,6 +112,18 @@ export default function IpynbViewer({
     [parsed.notebook]
   )
   const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
+  // Why: a file too large for Source forces this view while the stored mode can still say Source,
+  // and an unsaved edit there would turn Source back on. Edits made here record this view first.
+  const commitNotebookEdit = useCallback(
+    (nextContent: string): void => {
+      const { markdownViewMode, setMarkdownViewMode } = useAppStore.getState()
+      if (markdownViewMode[fileId] === 'source') {
+        setMarkdownViewMode(fileId, 'rich')
+      }
+      onContentChange(nextContent)
+    },
+    [fileId, onContentChange]
+  )
   const {
     rootRef,
     setRootRef,
@@ -128,7 +140,7 @@ export default function IpynbViewer({
     content,
     fileId,
     notebook: parsed.notebook,
-    onContentChange,
+    onContentChange: commitNotebookEdit,
     onDirtyStateHint,
     onDeactivateEditor: deactivateEditor
   })
