@@ -36,4 +36,18 @@ describe('linkifyStoryIds', () => {
     linkifyStoryIds(tree)
     expect(strong.children).toEqual([text('SC-123')])
   })
+
+  it('does not treat custom tags that merely start with a or code as links', () => {
+    expect(linkified([html('<a-widget>'), text('x'), html('</a-widget>'), text(' SC-9')])).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true
+    ])
+  })
+
+  it('treats an open tag with only whitespace after the name as an open link', () => {
+    expect(linkified([html('<a >'), text('SC-1'), html('</a >')])).toEqual([false, false, false])
+  })
 })

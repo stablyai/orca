@@ -26,7 +26,7 @@ export type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
-const RAW_OPEN = /^<(a|code)\b[^>]*[^/>]>$|^<(a|code)>$/i
+const RAW_OPEN = /^<(?:a|code)(?:\s(?:[^>]*[^/>])?)?>$/i
 const RAW_CLOSE = /^<\/(a|code)\s*>$/i
 
 /** Inline raw HTML arrives as html, text, html siblings, so text between `<a>` or `<code>` and its close is skipped here. */
