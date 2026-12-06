@@ -32,7 +32,6 @@ export function vagueModuleEntry(file) {
 }
 
 // Untracked files count too: a new vague name is created, not committed, before the gate runs.
-// Files deleted or renamed in the working tree do not, so --prune drops their entries before staging.
 function listSourceFiles(root) {
   return execFileSync(
     'git',
@@ -40,14 +39,16 @@ function listSourceFiles(root) {
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
     .split('\0')
-    .filter((file) => file && existsSync(path.join(root, file)))
+    .filter(Boolean)
 }
 
 export function collectVagueModuleEntries(root = process.cwd()) {
   const entries = new Set()
   for (const file of listSourceFiles(root)) {
     const entry = vagueModuleEntry(file)
-    if (entry) {
+    // Skip paths deleted or renamed in the working tree, so --prune works before staging.
+    // Stat only matches: statting every listed file costs seconds.
+    if (entry && existsSync(path.join(root, file))) {
       entries.add(entry)
     }
   }
