@@ -15,6 +15,7 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 }))
 import {
   invalidateAuthorizedRootsCache,
+  rebuildAuthorizedRootsCache,
   resolveRegisteredWorktreePath
 } from './registered-worktree-roots-cache'
 
@@ -67,6 +68,27 @@ describe('authorized worktree roots when the Git listing fails', () => {
 
     mocks.readGraph.mockResolvedValue([row(repo.path, true), row(worktreePath, false)])
     await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+  })
+
+  it('keeps the last roots after a failed full rebuild and lists the repo again on the next miss', async () => {
+    const store = fixture()
+    const laterWorktreePath = join(tempDir, 'later-worktree')
+    mkdirSync(laterWorktreePath)
+    mocks.readGraph.mockResolvedValue([row(repo.path, true), row(worktreePath, false)])
+    await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+
+    mocks.readGraph.mockRejectedValue(new Error('git worktree list timed out'))
+    await rebuildAuthorizedRootsCache(store)
+    await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+
+    mocks.readGraph.mockResolvedValue([
+      row(repo.path, true),
+      row(worktreePath, false),
+      row(laterWorktreePath, false)
+    ])
+    await expect(resolveRegisteredWorktreePath(laterWorktreePath, store)).resolves.toBe(
+      laterWorktreePath
+    )
   })
 
   it('treats a confirmed non-repo as a complete listing and does not rescan on every miss', async () => {

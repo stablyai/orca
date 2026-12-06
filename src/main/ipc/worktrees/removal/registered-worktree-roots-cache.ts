@@ -19,6 +19,7 @@ import {
   shouldRelistOwner
 } from './registered-worktree-root-relist-policy'
 import {
+  applyOwnerListing,
   createRegisteredOwner,
   getLocalWorktreeRootOwners,
   resolveWorktreeRootOwner,
@@ -133,16 +134,12 @@ export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = fals
   synchronizeOwners(store)
   for (const entry of pruned) {
     // A fresh create or ownership change makes both the graph and absence probes obsolete.
-    // A deferred owner (stopped distro, failed Git scan) is left as it was and stays dirty, so the
-    // next authorization miss lists it again instead of revoking its worktrees.
-    if (!entry || !entry.owner || !isCurrent(entry) || entry.deferred) {
+    if (!entry || !entry.owner || !isCurrent(entry)) {
       continue
     }
-    entry.owner.listed = entry.roots
-    entry.owner.listedWslDistro = entry.wslDistro
-    entry.owner.dirty = false
-    entry.owner.recovered = entry.recovered
-    advanceOwner(entry.owner)
+    if (applyOwnerListing(entry.owner, entry)) {
+      advanceOwner(entry.owner)
+    }
   }
   refreshRegisteredWorktreeRoots()
   registeredWorktreeRootsDirty = hasDirtyRegisteredOwner(registeredOwners.values())
