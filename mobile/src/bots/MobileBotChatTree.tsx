@@ -1,14 +1,15 @@
 // Activity's Chats on the phone: the desktop's tree, each chat with its workers one level down.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { StatusBadge } from '../ui/components/Badge'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { Pressable, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
@@ -86,9 +87,8 @@ function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): stri
 }
 
 function StepLink({ label, onPress }: { label: string; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.step}>
+    <View className="py-0.5 pl-9">
       <MobileBotTextButton label={label} onPress={onPress} />
     </View>
   )
@@ -112,8 +112,7 @@ function ChatGroup({
   note: ReturnType<BotChatTreeNote>
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const fold = useBotChatFold(hostKey, bot.id, chat.chatId)
   const [shown, setShown] = useState<BotChatTreeShown>(BOT_CHAT_TREE_FIRST_SHOWN)
   const hasWorkers = chat.runningTotal + chat.finishedTotal > 0
@@ -168,7 +167,7 @@ function ChatGroup({
                   <MobileBotRowAge at={chat.lastActiveAt} now={now} />
                 ) : null}
                 {chat.unseen ? (
-                  <Text style={styles.newTag}>{t('bots.chats.newTag', 'New')}</Text>
+                  <StatusBadge label={t('bots.chats.newTag', 'New')} tone="brand" />
                 ) : null}
                 {hasWorkers && !matches ? (
                   <Pressable
@@ -186,7 +185,7 @@ function ChatGroup({
                     }}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
-                      <ChevronDown size={16} color={colors.textMuted} />
+                      <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
                     </DisclosureChevron>
                   </Pressable>
                 ) : null}
@@ -295,7 +294,6 @@ export function MobileBotChatTree({
   note?: BotChatTreeNote
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
   const view = botChatListView(chats, { steps, query, search: searchState })
@@ -320,7 +318,7 @@ export function MobileBotChatTree({
       {view.found.length > 0 ? <ListGroup>{view.found.map(group)}</ListGroup> : null}
       <MobileBotChatSearchNotes view={view} retry={searchState?.retry} />
       {view.onlyHome ? (
-        <Text style={styles.note}>
+        <Text variant="caption" tone="muted" className="px-4 pt-2">
           {t(
             'bots.chats.empty',
             'Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.'
@@ -328,7 +326,7 @@ export function MobileBotChatTree({
         </Text>
       ) : null}
       {view.older > 0 || steps > 0 ? (
-        <View style={styles.links}>
+        <View className="flex-row flex-wrap gap-1 pt-1">
           {view.older > 0 ? (
             <MobileBotTextButton
               label={
@@ -352,24 +350,3 @@ export function MobileBotChatTree({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  step: { paddingLeft: spacing.xl + spacing.md, paddingVertical: 2 },
-  note: {
-    fontSize: 12,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  newTag: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    marginLeft: 6
-  },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingTop: spacing.xs }
-}))

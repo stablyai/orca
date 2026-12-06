@@ -11,7 +11,8 @@ import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useBotDraftImages } from './use-bot-draft-images'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Icon } from '../ui/icon'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 /** The group composer's `@` members, the room's faces, who the draft reaches, the one bot that would answer, and its photos. */
 export function useMobileBotGroupComposer(
@@ -23,7 +24,7 @@ export function useMobileBotGroupComposer(
   takesPhotos: boolean,
   onError: (message: string) => void
 ) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const draft = composerDraft.text
   // Photos upload to a member's session, as the desktop's do.
@@ -51,7 +52,7 @@ export function useMobileBotGroupComposer(
         name: bot.name,
         icon: <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={20} />
       })),
-      { name: 'everyone', icon: <Users size={20} color={colors.textSecondary} strokeWidth={2} /> }
+      { name: 'everyone', icon: <Icon icon={Users} size={20} color={colors.mutedForeground} /> }
     ],
     [memberBots, group?.remoteMembers, colors]
   )

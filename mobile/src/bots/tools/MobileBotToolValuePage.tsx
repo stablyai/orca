@@ -1,14 +1,14 @@
 // One of Edit tool's values on a page of its own, as sheets can't open over the bot's drawer: the
 // server's name, URL or executable, an argument, or a header or variable with its masked value.
 import { useState } from 'react'
-import { View } from 'react-native'
-import { ListRow } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { useSheetPageTop } from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { View } from '../../ui/primitives'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 
 export type ToolValueField = {
@@ -33,8 +33,8 @@ export function MobileBotToolValuePage(props: {
   onCancel: () => void
   onDone: (values: string[]) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  useSheetPageTop(props.title)
   const [values, setValues] = useState(props.initial)
   const [shown, setShown] = useState(false)
   const fields = props.fields(values)
@@ -53,11 +53,12 @@ export function MobileBotToolValuePage(props: {
   return (
     <>
       <SheetHeader
+        kind="form"
         title={props.title}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
-        trailing={{ label: t('common.done', 'Done'), onPress: done, disabled: !ready }}
+        cancel={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
+        confirm={{ label: t('common.done', 'Done'), onPress: done, disabled: !ready }}
       />
-      <View style={styles.fields}>
+      <View className="gap-6 pt-4">
         {fields.map((field, index) => (
           <TextField
             key={field.label}
@@ -89,22 +90,18 @@ export function MobileBotToolValuePage(props: {
       </View>
       {problem ? <SettingsNote error>{problem.text}</SettingsNote> : null}
       {problem?.fix ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={problem.fix.label}
             onPress={() => setValues(problem.fix?.values ?? values)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {props.remove ? (
-        <SettingsSection>
-          <ListRow title={props.remove.label} destructive onPress={props.remove.onPress} />
-        </SettingsSection>
+        <ListSection className="-mx-4">
+          <ListRow title={props.remove.label} tone="destructive" onPress={props.remove.onPress} />
+        </ListSection>
       ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  fields: { marginTop: spacing.sm, gap: spacing.sm }
-}))

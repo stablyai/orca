@@ -1,6 +1,5 @@
 // Memory › History: every change to MEMORY.md by day, newest first; open one to see its lines and Undo it.
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
 import {
   ChevronDown,
   ChevronUp,
@@ -19,19 +18,15 @@ import {
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
 } from '../../../../src/shared/bots/bot-memory-history-copy'
-import {
-  LIST_LEADING_INSET,
-  LIST_ROW_PADDING,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
@@ -70,12 +65,13 @@ function HistoryRow(props: {
   onToggle: () => void
   onUndo: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  // Diff lines keep the diff colours.
+  const diffColors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
-  const Icon = ICONS[botMemoryHistoryKind(row)]
+  const KindIcon = ICONS[botMemoryHistoryKind(row)]
   const time = new Intl.DateTimeFormat(intlLocale, {
     hour: 'numeric',
     minute: '2-digit'
@@ -90,33 +86,45 @@ function HistoryRow(props: {
     <View>
       <ListRow
         leading={
-          <View style={styles.mark}>
-            <Icon size={13} color={colors.textSecondary} strokeWidth={2.4} />
+          <View className="size-5 items-center justify-center rounded-full bg-fill">
+            <Icon icon={KindIcon} size={16} color={colors.mutedForeground} />
           </View>
         }
         title={botMemoryHistorySummary(t, row)}
         wrapTitle
         subtitle={`${author} · ${time}`}
         subtitleLines={2}
-        accessory={<Chevron size={16} color={colors.textMuted} strokeWidth={2.2} />}
+        accessory={<Icon icon={Chevron} size={16} color={colors.mutedForeground} />}
         onPress={props.onToggle}
       />
       {props.open ? (
-        <View style={styles.opened}>
-          <View style={styles.diff}>
+        // Under the row's text: the old row's 52 leading inset.
+        <View className="gap-2 pr-4 pb-3 pl-13">
+          <View className="overflow-hidden rounded-sm">
             {row.change.removed.map((entry) => (
-              <Text key={`-${entry.line}`} style={[styles.diffLine, styles.removed]}>
+              <Text
+                key={`-${entry.line}`}
+                variant="mono"
+                className="px-2 py-0.5"
+                style={{ backgroundColor: diffColors.diffDeletedBg }}
+              >
                 {`− ${botMemoryHistoryLine(entry)}`}
               </Text>
             ))}
             {row.change.added.map((entry) => (
-              <Text key={`+${entry.line}`} style={[styles.diffLine, styles.added]}>
+              <Text
+                key={`+${entry.line}`}
+                variant="mono"
+                className="px-2 py-0.5"
+                style={{ backgroundColor: diffColors.diffAddedBg }}
+              >
                 {`+ ${botMemoryHistoryLine(entry)}`}
               </Text>
             ))}
           </View>
           {row.undoable ? (
-            <View style={styles.undo}>
+            // Tertiary Undo's own inset, so its label lines up with the lines above it.
+            <View className="-ml-1 flex-row">
               <MobileBotTextButton
                 label={t('settings.bots.memoryHistory.undoAction', 'Undo')}
                 accent
@@ -208,7 +216,11 @@ export function MobileBotMemoryHistory(props: {
     <>
       {groups.map((group) => (
         <View key={group.day}>
-          <SectionHeader title={group.day} />
+          <View className="px-4 pt-6 pb-2">
+            <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+              {group.day}
+            </Text>
+          </View>
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {group.rows.map((row) => (
               <HistoryRow
@@ -226,33 +238,3 @@ export function MobileBotMemoryHistory(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  mark: {
-    width: 20,
-    height: 20,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  opened: {
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.md,
-    gap: spacing.sm
-  },
-  diff: { borderRadius: radii.mark, overflow: 'hidden' },
-  diffLine: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 18,
-    color: colors.textPrimary,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xxs
-  },
-  removed: { backgroundColor: colors.diffDeletedBg },
-  added: { backgroundColor: colors.diffAddedBg },
-  // The text button's own inset, so Undo lines up with the lines above it.
-  undo: { flexDirection: 'row', marginLeft: -spacing.xs }
-}))

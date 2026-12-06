@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import {
   Clock,
   History,
@@ -15,9 +15,14 @@ import { hasAutomationSchedule } from '../../../src/shared/automation-event-trig
 import { useNow } from '../hooks/use-now'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { botWaitTimeFormat } from '../../../src/shared/bots/bot-row-line'
-import { MobileStateButton, MobileStateView } from '../components/feedback/MobileStateView'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Button } from '../ui/components/Button'
+import { Spinner } from '../ui/components/Progress'
+import { Switch } from '../ui/components/Switch'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
+import { Menu } from '../ui/components/Menu'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -27,10 +32,7 @@ import type { BotAutomationView } from '../../../src/shared/bots/bot-activity-sc
 import type { SheetBot } from './bot-sheet-operations'
 import { automationWhenText, automationWontFireNote } from './mobile-bot-sheet-copy'
 import { useBotAutomations } from './use-bot-automations'
-import { optionStylesSheet } from './mobile-bot-option-styles'
 import type { PresentAutomationSheet } from '../automations/AutomationSheets'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../theme/themed-styles'
 
 /** What an automation's ⋯ menu can do besides Run now and Delete; each is absent where it can't. */
 export type BotAutomationRowActions = {
@@ -51,8 +53,7 @@ function AutomationRow(props: {
   onRunNow: () => void
   onDelete: (() => void) | null
 }) {
-  const colors = useMobileColors()
-  const optionStyles = useThemedStyles(optionStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
@@ -126,19 +127,25 @@ function AutomationRow(props: {
         subtitle={automationWhenText(automation, automation.enabled, t)}
         subtitleNote={
           props.row.needsSignIn
-            ? { text: t('bots.upcoming.needsSignIn', 'Needs sign-in'), color: colors.agentQuestion }
+            ? { text: t('bots.upcoming.needsSignIn', 'Needs sign-in'), color: colors.warningText }
             : failing
               ? {
                   text: t('bots.automations.couldNotFinish', 'Couldn’t finish'),
-                  color: colors.statusRed
+                  color: colors.dangerText
                 }
               : undefined
         }
-        leading={<Kind {...KIND_GLYPH} color={colors.textSecondary} />}
+        leading={<Icon icon={Kind} size={20} color={colors.mutedForeground} />}
         onPress={() => setMenuOpen(true)}
-        detail={wontFire ? <Text style={optionStyles.optionRowDetail}>{wontFire}</Text> : undefined}
+        detail={
+          wontFire ? (
+            <Text variant="footnote" tone="muted" className="mt-0.5">
+              {wontFire}
+            </Text>
+          ) : undefined
+        }
         accessory={
-          <MobileSwitch
+          <Switch
             value={automation.enabled}
             onValueChange={props.onSetEnabled}
             disabled={props.disabled}
@@ -150,7 +157,7 @@ function AutomationRow(props: {
           />
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={anchor}
         groups={menu}
@@ -168,7 +175,7 @@ function WaitRow(props: {
   disabled: boolean
   onCancel: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation } = props.row
@@ -177,7 +184,7 @@ function WaitRow(props: {
     <ListRow
       emphasis="content"
       title={automation.name}
-      leading={<Hourglass {...KIND_GLYPH} color={colors.textSecondary} />}
+      leading={<Icon icon={Hourglass} size={20} color={colors.mutedForeground} />}
       subtitle={
         by === undefined
           ? t('bots.waits.noDeadline', 'No deadline')
@@ -186,8 +193,9 @@ function WaitRow(props: {
             })
       }
       accessory={
-        <MobileStateButton
-          inRow
+        <Button
+          variant="secondary"
+          size="sm"
           label={t('bots.waits.cancel', 'Cancel')}
           accessibilityLabel={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
             name: automation.name
@@ -199,8 +207,6 @@ function WaitRow(props: {
     />
   )
 }
-
-const KIND_GLYPH = { size: 18, strokeWidth: 1.8 } as const
 
 /** The desktop's Automations panel: each automation in the bot's home with its switch, a tap opening
  *  its menu (Run now, Edit, Edit in chat, View runs, Delete), then its waits, with Cancel, then New
@@ -217,7 +223,7 @@ export function MobileBotAutomationsTab(props: {
   /** The host answers: off, the switches and Run now are too. */
   online: boolean
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { present } = props.actions
   const now = useNow(60_000)
@@ -228,7 +234,7 @@ export function MobileBotAutomationsTab(props: {
     showToast: props.showToast
   })
   if (!rows) {
-    return <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+    return <Spinner label={t('bots.activity.loading', 'Loading activity…')} />
   }
   if (rows.length + waits.length === 0 && !props.onNewAutomation) {
     return null
@@ -280,7 +286,7 @@ export function MobileBotAutomationsTab(props: {
                 <ListRow
                   key="new"
                   title={t('bots.automations.newAutomation', 'New automation')}
-                  leading={<Plus {...KIND_GLYPH} color={colors.textSecondary} />}
+                  leading={<Icon icon={Plus} size={20} color={colors.mutedForeground} />}
                   onPress={props.onNewAutomation}
                 />
               ]

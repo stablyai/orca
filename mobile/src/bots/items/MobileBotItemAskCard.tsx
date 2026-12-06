@@ -3,7 +3,7 @@
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Alert, Keyboard, Pressable, Text } from 'react-native'
+import { Alert, Keyboard } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
@@ -19,9 +19,12 @@ import {
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import {
@@ -48,8 +51,8 @@ export function MobileBotItemAskStrip({
 }: {
   prompt: MobileNativeChatCollapsedPrompt | null
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stripStylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   if (!prompt) {
     return null
@@ -61,38 +64,22 @@ export function MobileBotItemAskStrip({
       accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
       accessibilityState={{ expanded: false }}
       onPress={prompt.expand}
-      style={({ pressed }) => [styles.stripCard, pressed && pressedStyle]}
+      className="mt-2"
     >
-      <Text style={styles.stripTitle} numberOfLines={2} ellipsizeMode="tail">
-        {prompt.title}
-      </Text>
-      <ChevronUp size={16} color={colors.textMuted} />
+      {({ pressed }) => (
+        <MotionSurface
+          className="min-h-11 flex-row items-center gap-2 rounded-lg border border-separator bg-card px-3 py-2"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <Text variant="headline" className="flex-1" numberOfLines={2} ellipsizeMode="tail">
+            {prompt.title}
+          </Text>
+          <Icon icon={ChevronUp} size={20} color={colors.mutedForeground} />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
-
-const stripStylesSheet = themedStyleSheet((colors) => ({
-  stripCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 44,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.sheetGroup
-  },
-  stripTitle: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    fontWeight: '600'
-  }
-}))
 
 /** The waiting ask's lines no comment answered yet; the item's own copy of its question stands in until
  *  its event is read. */

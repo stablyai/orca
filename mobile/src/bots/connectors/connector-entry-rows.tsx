@@ -16,9 +16,10 @@ import type { ConnectorGitHubState } from '../../../../src/shared/connector-bot-
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { MobilePalette } from '../../theme/mobile-theme'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { PhoneBot } from '../host-bots-operations'
+import { Icon } from '../../ui/icon'
+import type { UiColors } from '../../ui/theme/tokens'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
@@ -75,7 +76,7 @@ export type ConnectorRowsInput = {
   /** Settings' save, which Add back uses; null while it can't save. */
   save: ((updates: BotUpdateParams['updates']) => unknown) | null
   t: Translate
-  colors: MobilePalette
+  colors: UiColors
 }
 
 /** The reads the shared list is made from. */
@@ -279,7 +280,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
                     : t('bots.composio.viaComposioLine', 'Via Composio')
                   : t('bots.composio.signedOut', 'Signed out · {{via}}', { via })
             }
-            subtitleColor={problem ? colors.agentQuestion : undefined}
+            subtitleColor={problem ? colors.warningText : undefined}
             subtitleLines={1}
             // As the desktop's row: a Composio problem's one fix sits on every app it pauses.
             accessory={problem ? composioFix(problem).button : undefined}
@@ -297,10 +298,10 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
         rows.push(
           <ListRow
             key={entry.key}
-            leading={<Blocks size={ICON} color={colors.textSecondary} />}
+            leading={<Icon icon={Blocks} size={ICON} color={colors.mutedForeground} />}
             title={title}
             subtitle={composioProblemLine(problem, t)}
-            subtitleColor={colors.agentQuestion}
+            subtitleColor={colors.warningText}
             subtitleLines={1}
             onPress={fix.onPress}
             accessory={fix.button}

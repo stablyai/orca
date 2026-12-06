@@ -1,18 +1,16 @@
 // Settings' View original, for an agent made from a copy link: whose copy it is and when, and the original it was
 // made from, read-only while the link still serves it. The desktop's BotSharedFromLine.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { Spinner } from '../../ui/components/Progress'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { pairedHostIdOfBotsKey } from '../host-bots-read'
@@ -26,7 +24,6 @@ import {
   type ReviewPage
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 type SharedFrom = NonNullable<PhoneBot['sharedFrom']>
@@ -103,8 +100,6 @@ function OriginalPage(props: {
   banner: ReactNode
   onBack: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, online } = props
   const { shareId, versionId } = props.from
@@ -147,8 +142,8 @@ function OriginalPage(props: {
           <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
           {props.banner}
           {!online ? null : read.kind === 'loading' ? (
-            <View style={styles.loading}>
-              <LoadingSpinner size={20} color={colors.textMuted} />
+            <View className="items-center py-6">
+              <Spinner />
             </View>
           ) : (
             <SettingsNote>
@@ -201,7 +196,3 @@ function OriginalPage(props: {
     </PushLevels>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  loading: { paddingVertical: spacing.xl, alignItems: 'center' }
-}))

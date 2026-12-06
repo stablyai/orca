@@ -1,11 +1,13 @@
 // A reply's quote of the question it answers: one muted line above its text; a tap shows the question.
-import { Pressable, Text, View } from 'react-native'
 import { CornerDownRight } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 export function MobileBotItemReplyQuote({
   text,
@@ -15,24 +17,26 @@ export function MobileBotItemReplyQuote({
   /** Null while the question isn't in the Activity read so far. */
   onShowQuestion: (() => void) | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const line = (
     <>
-      <CornerDownRight size={11} color={colors.textMuted} />
-      <Text style={styles.text} numberOfLines={1}>
+      <Icon icon={CornerDownRight} size={16} color={colors.mutedForeground} />
+      <Text variant="caption" tone="muted" className="shrink" numberOfLines={1}>
         {t('bots.items.comment.replyingTo', 'Replying to:')}{' '}
-        <Text style={styles.question}>{text}</Text>
+        <Text variant="caption" tone="muted" weight="medium">
+          {text}
+        </Text>
       </Text>
     </>
   )
   if (!onShowQuestion) {
-    return <View style={styles.row}>{line}</View>
+    return <View className="mb-1 max-w-full flex-row items-center gap-1 self-start">{line}</View>
   }
   return (
     <Pressable
-      style={({ pressed }) => [styles.row, pressed && pressedStyle]}
+      className="mb-1 max-w-full self-start"
       onPress={onShowQuestion}
       accessibilityRole="button"
       accessibilityLabel={t(
@@ -42,20 +46,14 @@ export function MobileBotItemReplyQuote({
       )}
       hitSlop={6}
     >
-      {line}
+      {({ pressed }) => (
+        <MotionSurface
+          className="flex-row items-center gap-1"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          {line}
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    gap: spacing.xs,
-    marginBottom: spacing.xs
-  },
-  text: { flexShrink: 1, fontSize: typography.metaSize, color: colors.textMuted },
-  question: { color: colors.textSecondary, fontWeight: '500' }
-}))

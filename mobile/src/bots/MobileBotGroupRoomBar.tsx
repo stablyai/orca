@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { MessageSquare, Plus, Users } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { feedback, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { pressFillStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { mobileTabCountLabel } from '../session/tabs/mobile-tab-count-label'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 
@@ -24,8 +25,7 @@ export function MobileBotGroupRoomBar({
   onOpenRoom: (threadId: string | undefined) => void
   onNewThread: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [listing, setListing] = useState(false)
   const newThread = t('bots.groups.newThreadTab', 'New thread')
@@ -40,52 +40,77 @@ export function MobileBotGroupRoomBar({
   const listed = rooms.find((room) => room.id === threadId)
   // A thread just made shows before the read that lists it lands.
   const active = listed ?? { id: threadId, label: newThread, icon: MessageSquare }
-  const ActiveIcon = active.icon
   const count = rooms.length + (listed ? 0 : 1)
   const countLabel = mobileTabCountLabel(t, count)
   return (
-    <View style={styles.bar}>
-      <View style={styles.tabCell}>
+    // The session's former tab strip: the room you're in raised, the count and + as square cells.
+    <View className="h-11 flex-row items-stretch border-t border-separator">
+      <View className="min-w-0 flex-1 overflow-hidden border-r border-b-2 border-r-separator border-b-muted-foreground bg-fill">
         <Pressable
-          style={({ pressed }) => [styles.tabPress, pressed && styles.cellPressed]}
+          className="flex-1"
           onPress={() => setListing(true)}
           accessibilityRole="button"
           accessibilityLabel={active.label}
           accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
         >
-          <View style={styles.tabContent}>
-            <ActiveIcon size={14} color={colors.textSecondary} />
-            <Text style={styles.title} numberOfLines={1}>
-              {active.label}
-            </Text>
-          </View>
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-1 flex-row items-center gap-2 pr-2 pl-4"
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Icon icon={active.icon} size={16} color={colors.mutedForeground} />
+              <Text
+                variant="subhead"
+                weight="semibold"
+                className="min-w-0 shrink"
+                numberOfLines={1}
+              >
+                {active.label}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       </View>
       <Pressable
-        style={({ pressed }) => [styles.sideCell, pressed && styles.cellPressed]}
+        className="w-11 border-r border-separator"
         onPress={() => setListing(true)}
         accessibilityRole="button"
         accessibilityLabel={countLabel}
         accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
       >
-        <View style={styles.countBox}>
-          <Text style={styles.countText}>{count}</Text>
-        </View>
+        {({ pressed }) => (
+          <MotionSurface
+            className="flex-1 items-center justify-center"
+            style={pressFillStyle(pressed, colors.fillPressed)}
+          >
+            <View className="h-5 min-w-5 items-center justify-center rounded-sm border-2 border-foreground px-0.5">
+              <Text variant="caption" weight="bold">
+                {count}
+              </Text>
+            </View>
+          </MotionSurface>
+        )}
       </Pressable>
       <Pressable
-        style={({ pressed }) => [
-          styles.sideCell,
-          styles.lastCell,
-          pressed && styles.cellPressed,
-          createDisabled && styles.cellDisabled
-        ]}
+        className="w-11"
         disabled={createDisabled}
         onPress={onNewThread}
         accessibilityRole="button"
         accessibilityLabel={newThread}
         accessibilityState={{ disabled: createDisabled }}
       >
-        <Plus size={18} color={colors.textPrimary} strokeWidth={2.2} />
+        {({ pressed }) => (
+          <MotionSurface
+            className="flex-1 items-center justify-center"
+            style={pressFillStyle(pressed, colors.fillPressed)}
+          >
+            <Icon
+              icon={Plus}
+              size={20}
+              color={createDisabled ? colors.faintForeground : colors.foreground}
+            />
+          </MotionSurface>
+        )}
       </Pressable>
       <ActionSheetModal
         visible={listing}
@@ -102,64 +127,3 @@ export function MobileBotGroupRoomBar({
     </View>
   )
 }
-
-// The session's former tab strip: the room you're in raised, the count and + as square cells.
-const stylesSheet = themedStyleSheet((colors) => ({
-  bar: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  tabCell: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.bgRaised,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.textSecondary,
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle,
-    overflow: 'hidden'
-  },
-  tabPress: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm
-  },
-  tabContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  sideCell: {
-    width: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle
-  },
-  lastCell: { borderRightWidth: 0 },
-  cellPressed: { backgroundColor: colors.translucentFill },
-  cellDisabled: { opacity: feedback.disabledOpacity },
-  countBox: {
-    minWidth: 19,
-    height: 19,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.8,
-    borderColor: colors.textPrimary,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums']
-  }
-}))

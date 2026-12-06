@@ -2,7 +2,6 @@
 // owner's computer is away waits under it, then lands or reads Not sent with Send again. A new chat
 // started then is the placeholder its first message waits under, until the host starts it.
 import { useEffect, useMemo } from 'react'
-import { View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-bot-hosts'
@@ -15,8 +14,8 @@ import {
   type MobileNativeChatDeliveryNotice
 } from '../../session/native-chat/transcript/notices/mobile-native-chat-delivery'
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
+import { View } from '../../ui/primitives'
 import { botSessionStart } from '../bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import {
@@ -37,7 +36,6 @@ const noop = () => {}
 
 export function MobileSharedAgentChat() {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
   const params = useLocalSearchParams<{
@@ -134,7 +132,7 @@ export function MobileSharedAgentChat() {
   const { view, bot } = page
   const name = bot?.name ?? view.botName
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       <MobileSharedAgentNavBar
         name={params.title || t('bots.chats.untitled', 'New chat')}
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
@@ -145,7 +143,7 @@ export function MobileSharedAgentChat() {
         onBack={back}
         link={page.live ? 'connected' : 'disconnected'}
       />
-      <View style={styles.chat}>
+      <View className="flex-1">
         {page.client ? (
           <MobileNativeChatDeliveryContext.Provider value={delivery}>
             <MobileChatViewerAccountContext.Provider value={view.accountId ?? null}>
@@ -191,8 +189,3 @@ export function MobileSharedAgentChat() {
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  chat: { flex: 1 }
-}))

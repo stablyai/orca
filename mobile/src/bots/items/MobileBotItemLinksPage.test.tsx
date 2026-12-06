@@ -60,7 +60,13 @@ vi.mock('react-native', () => {
     Easing: { linear: (v: number) => v },
     FlatList,
     Keyboard: { dismiss: () => {} },
-    Pressable: 'Pressable',
+    // Paper rows and buttons draw their pressed look from a function child.
+    Pressable: ({ children, ...props }: { children?: unknown }) =>
+      React.createElement(
+        'Pressable',
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      ),
     ScrollView: 'ScrollView',
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     Text: 'Text',
@@ -394,7 +400,9 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
     act(() => {
       scrollView.props.onLayout({ nativeEvent: { layout: { width } } })
     })
-    const tabs = tree!.root.findAll((node) => node.props.accessibilityRole === 'tab')
+    const tabs = tree!.root.findAll(
+      (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab'
+    )
     const minWidths = tabs.map((tab) => {
       const resolved: unknown = tab.props.style({ pressed: false })
       const styles: unknown[] = Array.isArray(resolved) ? resolved : []

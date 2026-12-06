@@ -1,7 +1,6 @@
 // Share bot's contents and its last row: one row per part with a quiet value, then the one next
 // step (Publish link, Update link or Sign in to publish). The desktop's BotShareOverview and footer.
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import {
   BookOpen,
   Brain,
@@ -22,15 +21,16 @@ import {
   pickedSkillNames,
   unpackableSkills
 } from '../../../../src/shared/bots/bot-share-skill-picks'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
-import { ListRow } from '../../components/list/ListGroup'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { ListRow, type ListRowLeading } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Switch } from '../../ui/components/Switch'
+import { Text } from '../../ui/components/Text'
+import { Icon, type UiIcon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { botShareCheckSummary, botShareLines } from './bot-share-copy'
 import type { useHostOrcaSignIn } from './use-host-orca-sign-in'
@@ -56,7 +56,7 @@ function firstWords(note: string): string | null {
 
 /** One part: icon, title, a quiet value; "None" when empty and nothing to open. */
 function PartRow(props: {
-  icon: ReactNode
+  leading: ListRowLeading
   title: string
   value?: string
   tone?: 'secret' | 'warning'
@@ -64,21 +64,23 @@ function PartRow(props: {
   accessory?: ReactNode
   onOpen?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const opens = Boolean(props.onOpen) && !props.empty
+  const { onOpen } = props
+  const opens = Boolean(onOpen) && !props.empty
   const value = props.empty ? t('bots.share.none', 'None') : props.value
   return (
     <ListRow
-      leading={props.icon}
+      leading={props.leading}
       title={props.title}
       value={props.tone ? undefined : value}
-      accessory={
+      trailing={
         <>
           {props.tone && value ? (
             <Text
-              style={[styles.toned, props.tone === 'secret' ? styles.secret : styles.warning]}
+              variant="body"
+              tone={props.tone === 'secret' ? 'danger' : 'warning'}
               numberOfLines={1}
+              className="max-w-[60%] shrink"
             >
               {value}
             </Text>
@@ -87,36 +89,43 @@ function PartRow(props: {
         </>
       }
       navigates={opens && !props.accessory}
-      onPress={opens ? props.onOpen : undefined}
+      onPress={opens && onOpen ? () => onOpen() : undefined}
     />
   )
+}
+
+function partIcon(icon: UiIcon): ListRowLeading {
+  return { kind: 'icon', icon }
+}
+
+/** A coloured 20 icon in the 24 slot; the whole group takes it, so the rows' text lines up. */
+function statusIcon(icon: UiIcon, color: string): ListRowLeading {
+  return { kind: 'custom', node: <Icon icon={icon} size={20} color={color} />, width: 24 }
 }
 
 /** The candidate's parts, or the same rows waiting on it. */
 export function ShareOverview(props: {
   ctx: ShareContext | null
   online: boolean
-  first: boolean
+  /** Over the parts, e.g. Next update. */
+  header?: string
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const icon = (Icon: typeof Smile, color: string = colors.textSecondary) => (
-    <Icon size={18} color={color} />
-  )
+  const colors = useUiColors()
   const { ctx } = props
   if (!ctx) {
     return (
-      <SettingsSection first={props.first}>
-        <ListRow leading={icon(Smile)} title={t('bots.share.soul', 'Soul')} />
-        <ListRow leading={icon(BookOpen)} title={t('bots.share.skills', 'Skills')} />
-        <ListRow leading={icon(Clock)} title={t('bots.share.automations', 'Automations')} />
-        <ListRow leading={icon(Wrench)} title={t('bots.share.tools', 'Tools')} />
+      <ListSection header={props.header} className="-mx-4">
+        <ListRow leading={partIcon(Smile)} title={t('bots.share.soul', 'Soul')} />
+        <ListRow leading={partIcon(BookOpen)} title={t('bots.share.skills', 'Skills')} />
+        <ListRow leading={partIcon(Clock)} title={t('bots.share.automations', 'Automations')} />
+        <ListRow leading={partIcon(Wrench)} title={t('bots.share.tools', 'Tools')} />
         <ListRow
-          leading={icon(Brain)}
+          leading={partIcon(Brain)}
           title={t('bots.share.includeMemory', 'Include memory')}
-          accessory={<LoadingSpinner size={16} color={colors.textMuted} />}
+          trailing={<Spinner />}
         />
-      </SettingsSection>
+      </ListSection>
     )
   }
   const { candidate, selection, spots } = ctx
@@ -151,9 +160,9 @@ export function ShareOverview(props: {
   const CheckIcon = secrets > 0 ? ShieldAlert : spots.length > 0 ? TriangleAlert : ShieldCheck
   return (
     <>
-      <SettingsSection first={props.first}>
+      <ListSection header={props.header} className="-mx-4">
         <PartRow
-          icon={icon(Smile)}
+          leading={partIcon(Smile)}
           title={t('bots.share.soul', 'Soul')}
           value={lines}
           onOpen={() =>
@@ -166,7 +175,7 @@ export function ShareOverview(props: {
           }
         />
         <PartRow
-          icon={icon(BookOpen)}
+          leading={partIcon(BookOpen)}
           title={t('bots.share.skills', 'Skills')}
           // Opens to show skills that can't be shared, but only shareable ones count.
           empty={available.skills.length + skillsLeftOut === 0}
@@ -178,21 +187,21 @@ export function ShareOverview(props: {
           onOpen={list('skills')}
         />
         <PartRow
-          icon={icon(Clock)}
+          leading={partIcon(Clock)}
           title={t('bots.share.automations', 'Automations')}
           empty={automations + webhooks === 0}
           value={partValue(automationNames, automations + webhooks, t)}
           onOpen={list('automations')}
         />
         <PartRow
-          icon={icon(Wrench)}
+          leading={partIcon(Wrench)}
           title={t('bots.share.tools', 'Tools')}
           empty={available.tools.length + commands === 0}
           value={partValue(tools, available.tools.length + commands, t)}
           onOpen={list('tools')}
         />
         <PartRow
-          icon={icon(Brain)}
+          leading={partIcon(Brain)}
           title={t('bots.share.includeMemory', 'Include memory')}
           tone={memorySecret ? 'secret' : undefined}
           value={
@@ -204,7 +213,7 @@ export function ShareOverview(props: {
               : undefined
           }
           accessory={
-            <MobileSwitch
+            <Switch
               value={memoryOn}
               disabled={available.memory.length === 0 || !props.online}
               accessibilityLabel={t('bots.share.includeMemory', 'Include memory')}
@@ -221,35 +230,35 @@ export function ShareOverview(props: {
         />
         {candidate.notIncluded.length > 0 ? (
           <PartRow
-            icon={icon(Minus)}
+            leading={partIcon(Minus)}
             title={t('bots.share.notIncluded', 'Not included')}
             value={String(candidate.notIncluded.length)}
             onOpen={list('notIncluded')}
           />
         ) : null}
-      </SettingsSection>
-      <SettingsSection>
+      </ListSection>
+      <ListSection className="-mx-4">
         <PartRow
-          icon={icon(NotebookPen)}
+          leading={statusIcon(NotebookPen, colors.mutedForeground)}
           title={t('bots.share.setupNote', 'Setup note')}
           value={firstWords(ctx.note) ?? t('bots.share.add', 'Add')}
           onOpen={list('note')}
         />
         <PartRow
-          icon={icon(
+          leading={statusIcon(
             CheckIcon,
             secrets > 0
-              ? colors.statusRed
+              ? colors.dangerText
               : spots.length > 0
-                ? colors.statusAmber
-                : colors.statusGreen
+                ? colors.warningText
+                : colors.successText
           )}
           title={t('bots.share.safetyCheck', 'Safety check')}
           tone={secrets > 0 ? 'secret' : spots.length > 0 ? 'warning' : undefined}
           value={botShareCheckSummary(spots, t)}
           onOpen={spots.length > 0 ? list('check') : undefined}
         />
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }
@@ -271,49 +280,53 @@ export function ShareFoot(props: {
   onDone: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const { phase, link, signIn } = props
   const busy = phase.kind === 'busy'
   if (phase.kind === 'done') {
     return (
-      <View style={styles.foot}>
-        <SheetPrimaryButton label={t('bots.share.done', 'Done')} onPress={props.onDone} />
+      <View className={FOOT}>
+        <Button label={t('bots.share.done', 'Done')} size="lg" onPress={() => props.onDone()} />
       </View>
     )
   }
   if (props.read.kind === 'signIn') {
     const waiting = signIn.view.phase === 'waiting'
     return (
-      <View style={styles.foot}>
+      <View className={FOOT}>
         {waiting ? (
-          <SettingsSection>
+          <ListSection className="-mx-4">
             <ListRow
-              leading={<LoadingSpinner size={18} color={colors.textSecondary} />}
+              leading={{ kind: 'custom', node: <Spinner />, width: 24 }}
               title={t('bots.share.waitingSignIn', 'Waiting for sign-in in your browser')}
               subtitle={t('bots.share.signInFor', 'Signs {{host}} in to Orca.', {
                 host: props.hostName
               })}
-              accessory={
+              subtitleLines={2}
+              trailing={
                 <MobileBotTextButton
                   label={t('bots.share.cancelSignIn', 'Cancel sign-in')}
-                  onPress={signIn.cancel}
+                  onPress={() => signIn.cancel()}
                 />
               }
             />
-          </SettingsSection>
+          </ListSection>
         ) : (
-          <Text style={[styles.hint, signIn.view.phase === 'failed' && styles.secret]}>
+          <Text
+            variant="footnote"
+            tone={signIn.view.phase === 'failed' ? 'danger' : 'muted'}
+            className="text-center"
+          >
             {signIn.view.phase === 'failed'
               ? signIn.view.error || t('bots.share.signIn', 'Sign in to Orca to share.')
               : t('bots.share.signIn', 'Sign in to Orca to share.')}
           </Text>
         )}
         {waiting ? null : (
-          <SheetPrimaryButton
+          <Button
             label={t('bots.share.signInToPublish', 'Sign in to publish')}
+            size="lg"
             icon={Share2}
-            onPress={signIn.start}
+            onPress={() => signIn.start()}
           />
         )}
       </View>
@@ -331,47 +344,46 @@ export function ShareFoot(props: {
           }
   const primary = link ? (
     props.error?.moved ? (
-      <SheetPrimaryButton
+      <Button
         label={t('bots.share.reload', 'Reload')}
+        size="lg"
         icon={RefreshCw}
-        onPress={props.onReload}
+        onPress={() => props.onReload()}
       />
     ) : (
-      <SheetPrimaryButton
+      <Button
         label={
           props.upToDate
             ? t('bots.share.upToDate', 'Up to date')
             : t('bots.share.updateLink', 'Update link')
         }
+        size="lg"
         icon={props.upToDate ? Check : RefreshCw}
         disabled={!props.ready || props.upToDate === true}
-        busy={busy || (props.building && !props.upToDate)}
-        onPress={props.onPublish}
+        loading={busy || (props.building && !props.upToDate)}
+        onPress={() => props.onPublish()}
       />
     )
   ) : (
-    <SheetPrimaryButton
+    <Button
       label={t('bots.share.publishLink', 'Publish link')}
+      size="lg"
       icon={Share2}
       disabled={!props.ready}
-      busy={busy || props.read.kind === 'loading'}
-      onPress={props.onPublish}
+      loading={busy || props.read.kind === 'loading'}
+      onPress={() => props.onPublish()}
     />
   )
   return (
-    <View style={styles.foot}>
+    <View className={FOOT}>
       {message ? (
-        <Text style={[styles.hint, message.error && styles.secret]}>{message.text}</Text>
+        <Text variant="footnote" tone={message.error ? 'danger' : 'muted'} className="text-center">
+          {message.text}
+        </Text>
       ) : null}
       {primary}
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  toned: { fontSize: 15, flexShrink: 1 },
-  secret: { color: colors.statusRed },
-  warning: { color: colors.statusAmber },
-  foot: { gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.md },
-  hint: { fontSize: 13, color: colors.textMuted, textAlign: 'center' }
-}))
+const FOOT = 'gap-2 pt-4 pb-3'

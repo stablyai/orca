@@ -17,7 +17,11 @@ vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
   Pressable: 'Pressable',
-  AccessibilityInfo: { announceForAccessibility: () => {} },
+  AccessibilityInfo: {
+    announceForAccessibility: () => {},
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} })
+  },
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
@@ -47,7 +51,8 @@ vi.mock('../../components/motion/page-motion', () => ({
   useMotionState: () => ({ ref: null, style: {} })
 }))
 vi.mock('../../components/motion/css-transition', () => ({
-  MotionView: 'View'
+  MotionView: 'View',
+  cssTransition: () => ({})
 }))
 vi.mock('../../components/list/ListGroup', () => ({
   LIST_LEADING_INSET: 44,

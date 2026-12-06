@@ -1,15 +1,12 @@
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable } from 'react-native'
 import { CircleUserRound, Copy, Folder, Laptop } from 'lucide-react-native'
-import { ListRow } from '../components/list/ListGroup'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsSection } from '../settings/settings-screen-frame'
-import { feedback, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readOrcaAccount } from './new-bot-host-reads'
 
@@ -22,8 +19,6 @@ export function MobileBotComputerPage(props: {
   showToast: (message: string) => void
   onBack: { label: string; onPress: () => void }
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { client, online, folderPath } = props
@@ -58,7 +53,6 @@ export function MobileBotComputerPage(props: {
           : account.state === 'signed-out'
             ? t('bots.settings.signedOut', 'Signed out of Orca')
             : t('bots.settings.signInChanged', 'Orca sign-in changed')
-  const icon = (Icon: typeof Laptop) => <Icon size={18} color={colors.textSecondary} />
   return (
     <>
       <SheetHeader title={t('bots.settings.computer', 'Computer')} onBack={props.onBack} />
@@ -74,38 +68,36 @@ export function MobileBotComputerPage(props: {
         )}
       >
         <ListRow
-          leading={icon(Laptop)}
+          leading={{ kind: 'icon', icon: Laptop }}
           title={props.hostName}
           subtitle={t(
             'bots.settings.computerDetail',
             'Runs this bot’s chats, tools and automations'
           )}
+          subtitleLines={2}
         />
         <ListRow
-          leading={icon(CircleUserRound)}
+          leading={{ kind: 'icon', icon: CircleUserRound }}
           title={t('bots.settings.orcaAccount', 'Orca account')}
           value={accountLine}
         />
         {folderPath ? (
           <ListRow
-            leading={icon(Folder)}
+            leading={{ kind: 'icon', icon: Folder }}
             title={t('bots.settings.folder', 'Folder')}
             subtitle={folderPath}
-            accessory={
-              <Pressable
-                accessibilityRole="button"
+            subtitleLines={2}
+            trailing={
+              <IconButton
+                icon={Copy}
                 accessibilityLabel={t('bots.settings.copyPath', 'Copy path')}
-                hitSlop={8}
-                style={({ pressed }) => [styles.copy, pressed && styles.pressed]}
                 onPress={() =>
                   void clipboard.writeText(folderPath).then(
                     () => props.showToast(t('bots.settings.pathCopied', 'Path copied')),
                     () => props.showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
                 }
-              >
-                <Copy size={17} color={colors.textSecondary} />
-              </Pressable>
+              />
             }
           />
         ) : null}
@@ -113,8 +105,3 @@ export function MobileBotComputerPage(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  copy: { padding: spacing.xs },
-  pressed: { opacity: feedback.pressedOpacity }
-}))

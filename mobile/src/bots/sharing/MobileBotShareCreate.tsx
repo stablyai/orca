@@ -1,25 +1,23 @@
 // New bot from a reviewed link: New bot's picture, name, computer and agent, plus the permission (Ask, picked
 // for bots made from a link) and the review's tool ticks. Create writes the reviewed version whole.
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
 import { freeBotName } from '../../../../src/shared/bots/bot-template-view'
-import { TextField } from '../../components/composer-input/TextField'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ChoiceRows, DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import { ChoiceRows } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botCreate } from '../bot-sheet-operations'
 import type { ListedBot, PhoneBot } from '../host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { NewBotPicture } from '../MobileNewBotPickers'
-import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { TextField } from '../../ui/components/TextField'
+import { View } from '../../ui/primitives'
 import { botShareErrorMessage } from './bot-share-copy'
 import { botShareMoved, type PhoneShareReview } from './bot-share-receive-operations'
 import { ReviewToolTicks } from './MobileBotShareReview'
@@ -67,8 +65,6 @@ export function MobileBotShareCreate(props: {
   onMoved: (why: 'updated' | 'stopped' | 'expired') => void
   onCreated: (bot: PhoneBot) => void
 }) {
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { review } = props
   const { avatar, permission } = props.draft
@@ -186,49 +182,44 @@ export function MobileBotShareCreate(props: {
           busy: creating
         }}
       />
-      <View style={styles.picture}>
+      <View className="items-center pt-2 pb-4">
         <NewBotPicture
           avatar={picture}
           onShuffle={() => setAvatar(randomMascotAvatar(chosen ?? sharedMascotAvatar))}
         />
       </View>
-      <ListGroup>
-        <TextField
-          key="name"
-          value={name}
-          onChangeText={setName}
-          placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
-          maxLength={BOT_NAME_MAX_LENGTH}
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => void create()}
-          style={groupFieldStyles.line}
-        />
-        {props.pickerRows}
-        <DrillRow
-          key="permissions"
-          label={t('bots.settings.permissions', 'Permissions')}
-          value={options.find((option) => option.id === permission)?.label ?? ''}
-          onPress={() => props.setPermissionsOpen(true)}
-        />
-      </ListGroup>
+      <TextField
+        label={t('bots.picture.nameLabel', 'Bot name')}
+        value={name}
+        onChangeText={setName}
+        placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
+        maxLength={BOT_NAME_MAX_LENGTH}
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={() => void create()}
+      />
+      <View className="-mx-4">
+        <ListSection>
+          {props.pickerRows}
+          <ListRow
+            key="permissions"
+            title={t('bots.settings.permissions', 'Permissions')}
+            value={options.find((option) => option.id === permission)?.label || undefined}
+            navigates
+            onPress={() => props.setPermissionsOpen(true)}
+          />
+        </ListSection>
+      </View>
       {props.pickerNote}
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {review.bot.tools.length > 0 ? (
-        <>
-          <SectionHeader title={shareListTitle('tools', t)} />
-          <ReviewToolTicks
-            review={review}
-            toolIds={props.toolIds}
-            setToolIds={props.setToolIds}
-            first
-          />
-        </>
+        <ReviewToolTicks
+          review={review}
+          toolIds={props.toolIds}
+          setToolIds={props.setToolIds}
+          title={shareListTitle('tools', t)}
+        />
       ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  picture: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg }
-}))

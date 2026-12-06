@@ -3,11 +3,10 @@
 import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
-import { layout, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { IconButton } from '../ui/components/IconButton'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 export type PanelTab = 'items' | 'chats' | 'files'
@@ -25,7 +24,7 @@ export function MobileBotPanelHeader(props: {
   onNeedsYouOnly: () => void
   onSettings: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { needsYou } = props
   const segments = [
@@ -48,13 +47,13 @@ export function MobileBotPanelHeader(props: {
     <NavBar
       leading={
         props.docked ? (
-          <NavBarButton
+          <IconButton
             icon={X}
             accessibilityLabel={t('components.sheetHeader.close', 'Close')}
             onPress={props.onBack}
           />
         ) : (
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             accessibilityLabel={t('common.back', 'Back')}
             onPress={props.onBack}
@@ -62,23 +61,23 @@ export function MobileBotPanelHeader(props: {
         )
       }
       grouped
-      style={styles.bar}
+      style={{ backgroundColor: colors.popover }}
       title={props.name}
       subtitle={props.sub}
       trailing={
         <>
           {props.tab === 'items' ? (
-            <NavBarButton
+            <IconButton
               icon={ListFilter}
               accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}
-              active={props.needsYouOnly}
+              selected={props.needsYouOnly}
               onPress={() => {
                 triggerSelection()
                 props.onNeedsYouOnly()
               }}
             />
           ) : null}
-          <NavBarButton
+          <IconButton
             icon={Settings}
             accessibilityLabel={t('bots.sheet.settings', 'Settings')}
             onPress={props.onSettings}
@@ -93,15 +92,12 @@ export function MobileBotPanelHeader(props: {
           scrollWhenCrowded
           onSheet
           tabs
-          style={styles.segmented}
+          style={SEGMENTED_MARGIN}
           testIDPrefix="bot-panel-tab-"
         />
       }
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  bar: { backgroundColor: colors.sheetSurface },
-  segmented: { marginHorizontal: layout.groupInset, marginVertical: spacing.sm }
-}))
+// The old control takes only a style: Paper's 16 margin and 8 above and below.
+const SEGMENTED_MARGIN = { marginHorizontal: 16, marginVertical: 8 }

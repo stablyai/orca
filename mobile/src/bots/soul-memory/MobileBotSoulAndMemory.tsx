@@ -1,20 +1,20 @@
 // Settings › Soul and Settings › Memory: SOUL.md read as the desktop's Read view shows it, and MEMORY.md
 // as the desktop's Memory panel.
 import { useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { MessageSquareText } from 'lucide-react-native'
 import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotMemoryBody, MobileBotMemoryEditPage, type MemoryActions } from './MobileBotMemory'
 import { useBotHomeFile, useBotMemoryTopics, type BotHomeFileRead } from './use-bot-home-files'
@@ -71,10 +71,9 @@ function HomeFileBody(props: {
     )
   }
   return (
-    <MobileStateView
-      loading
-      title={t('bots.homeFile.reading', 'Reading {{file}}…', { file: name })}
-    />
+    <View className="pt-4">
+      <Spinner label={t('bots.homeFile.reading', 'Reading {{file}}…', { file: name })} />
+    </View>
   )
 }
 
@@ -82,8 +81,6 @@ function HomeFileBody(props: {
 export function MobileBotSoulPage(
   props: SoulAndMemoryPageProps & { onAskInChat: ((draft: string) => void) | null }
 ) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const soul = useBotHomeFile(props.client, props.bot.folderWorkspaceId, SOUL_FILE, props.reads)
   const onAskInChat = props.onAskInChat
@@ -106,35 +103,43 @@ export function MobileBotSoulPage(
           const words = text.trim() ? text.trim().split(/\s+/).length : 0
           return (
             <>
-              <SectionHeader
-                title={SOUL_FILE}
-                trailing={t('bots.soul.stats', '{{lines}} lines · {{words}} words', {
-                  lines,
-                  words
-                })}
-              />
-              <ListGroup>
-                <View style={styles.document}>
-                  {text.trim() ? (
-                    <MobileMarkdown content={text} />
-                  ) : (
-                    <Text style={styles.empty}>{t('bots.soul.empty', 'No instructions yet.')}</Text>
-                  )}
-                </View>
-              </ListGroup>
+              <View className="flex-row items-center gap-2 px-4 pt-6 pb-2">
+                <Text
+                  variant="footnote"
+                  tone="muted"
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  className="shrink"
+                >
+                  {SOUL_FILE}
+                </Text>
+                <View className="flex-1" />
+                <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
+                  {t('bots.soul.stats', '{{lines}} lines · {{words}} words', {
+                    lines,
+                    words
+                  })}
+                </Text>
+              </View>
+              <View className="overflow-hidden rounded-lg bg-card px-4 py-3">
+                {text.trim() ? (
+                  <MobileMarkdown content={text} />
+                ) : (
+                  <Text variant="subhead" tone="muted">
+                    {t('bots.soul.empty', 'No instructions yet.')}
+                  </Text>
+                )}
+              </View>
               {onAskInChat ? (
-                <SettingsSection>
+                <ListSection className="-mx-4">
                   <ListRow
-                    leading={
-                      <MessageSquareText size={18} color={colors.textPrimary} strokeWidth={2} />
-                    }
+                    leading={{ kind: 'icon', icon: MessageSquareText }}
                     title={t('bots.soul.changeInChat', 'Change in chat')}
-                    accessibilityRole="button"
                     onPress={() =>
                       onAskInChat(t('bots.soul.changeDraft', 'Change your SOUL.md so that '))
                     }
                   />
-                </SettingsSection>
+                </ListSection>
               ) : null}
             </>
           )
@@ -241,8 +246,3 @@ export function MobileBotMemoryPage(
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  document: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  empty: { fontSize: 15, color: colors.textSecondary }
-}))

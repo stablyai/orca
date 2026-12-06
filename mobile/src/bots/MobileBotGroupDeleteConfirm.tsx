@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { Dialog } from '../ui/components/Dialog'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
@@ -9,8 +9,7 @@ import { botFailureMessage } from './bot-failure-message'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
-/** Asks before deleting `group` on its host, drops its rooms' drafts, then runs `onDeleted`; a drawer,
- *  as the page has no alerts. */
+/** Asks before deleting `group` on its host, drops its rooms' drafts, then runs `onDeleted`. */
 export function MobileBotGroupDeleteConfirm({
   client,
   draftHostId,
@@ -24,26 +23,27 @@ export function MobileBotGroupDeleteConfirm({
   /** The paired host used in local draft keys; the client owns deletion on the execution host. */
   draftHostId: string
   executionHost?: ExecutionHostId
-  /** The group to ask about; null keeps the drawer closed. */
+  /** The group to ask about; null keeps the dialog closed. */
   group: Pick<BotGroup, 'id' | 'name' | 'threads'> | null
   onClose: () => void
   onDeleted: () => void
   onError: (message: string) => void
 }) {
   const t = useMobileTranslation()
-  // The name stays while the drawer slides away.
+  // The name stays while the dialog fades away.
   const [asked, setAsked] = useState(group)
   if (group && group !== asked) {
     setAsked(group)
   }
   return (
-    <ConfirmModal
+    <Dialog
       visible={group !== null}
       title={t('bots.groups.deleteTitle', 'Delete {{name}}?', { name: asked?.name ?? '' })}
       message={t('bots.groups.deleteDescription', 'Its bots are not deleted.')}
+      cancelLabel={t('common.cancel', 'Cancel')}
       confirmLabel={t('bots.groups.deleteConfirm', 'Delete group')}
       destructive
-      onCancel={onClose}
+      onClose={onClose}
       onConfirm={() => {
         if (!group) {
           return

@@ -24,6 +24,10 @@ vi.mock('react-native', () => ({
   Linking: { openURL: () => Promise.resolve() },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
+vi.mock('../../components/motion/css-transition', () => ({
+  MotionView: 'View',
+  cssTransition: () => ({})
+}))
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',

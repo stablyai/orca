@@ -3,9 +3,9 @@
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { IconButton } from '../../ui/components/IconButton'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 
 export function MobileBotItemPageHeader({
@@ -51,13 +51,13 @@ export function MobileBotItemPageHeader({
       trailingButtons={
         stepper ? (
           <>
-            <NavBarButton
+            <IconButton
               icon={ChevronUp}
               accessibilityLabel={t('bots.items.view.previous', 'Previous item')}
               onPress={() => stepper.step(-1)}
               disabled={!online || !stepper.canStep(-1)}
             />
-            <NavBarButton
+            <IconButton
               icon={ChevronDown}
               accessibilityLabel={t('bots.items.view.next', 'Next item')}
               onPress={() => stepper.step(1)}

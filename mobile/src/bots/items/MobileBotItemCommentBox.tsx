@@ -6,7 +6,7 @@
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle it is a 44 pt pill, one
 // line between + and Send; in use, a card whose field takes its width above them (MobileBotItemCommentBoxRow).
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react'
-import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
+import type { HostInstance, TextInputInstance } from 'react-native'
 import { WifiOff, X } from 'lucide-react-native'
 import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
 import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
@@ -26,7 +26,6 @@ import { ComposerSendButton } from '../../components/composer-input/ComposerSend
 import { MobileNativeChatComposerAttachButton } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton'
 import { MobileNativeChatComposerAttachments } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachments'
 import { MESSAGE_MAX_HEIGHT } from '../../components/composer-input/composer-input-styles'
-import { COMPOSER_PILL_GAP } from '../../session/native-chat/composer/field/mobile-native-chat-composer-styles'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerField } from '../../session/native-chat/composer/field/MobileNativeChatComposerField'
@@ -35,9 +34,12 @@ import { MobileNativeChatDictationLeading } from '../../session/native-chat/comp
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
 import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import {
@@ -107,8 +109,8 @@ export function MobileBotItemCommentBox({
   /** The field, held by the page. */
   fieldRef: RefObject<TextInputInstance | null>
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
   const key = botItemCommentDraftKey(hostId, item.uid)
@@ -249,7 +251,12 @@ export function MobileBotItemCommentBox({
   // Only the bare line is a pill: anything above or below it makes the box a card.
   const pill = !open && !quote && !error && !notice
   return (
-    <View ref={boxRef} style={[styles.box, pill ? styles.pill : styles.card]}>
+    // Chat's composer box: the idle pill is its collapsed one (56 pt, + and Send 8 in, its 1 pt edge
+    // counted), and in use it opens to its card's 12 pt inset.
+    <View
+      ref={boxRef}
+      className={cn('mt-2 rounded-xl border border-separator bg-card', pill ? 'p-2' : 'p-3')}
+    >
       <MobileNativeChatComposerSuggestions anchorRef={boxRef} rows={menu.rows} onPick={menu.pick} />
       <MobileNativeChatComposerAttachments
         images={photos.images}
@@ -258,18 +265,21 @@ export function MobileBotItemCommentBox({
         numbered
       />
       {quote ? (
-        <View style={styles.quote}>
-          <View style={styles.quoteText}>
+        <View className="flex-row items-start gap-2">
+          <View className="min-w-0 flex-1">
             <MobileBotItemReplyQuote text={quote.line} onShowQuestion={null} />
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('bots.items.comment.hideReplyingTo', 'Hide')}
-            hitSlop={10}
+            hitSlop={14}
             onPress={replyMark.hide}
-            style={({ pressed }) => pressed && pressedStyle}
           >
-            <X size={13} color={colors.textMuted} />
+            {({ pressed }) => (
+              <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+                <Icon icon={X} size={16} color={colors.mutedForeground} />
+              </MotionSurface>
+            )}
           </Pressable>
         </View>
       ) : null}
@@ -310,8 +320,8 @@ export function MobileBotItemCommentBox({
                   ? t('bots.items.comment.reply', 'Reply in your own words')
                   : t('bots.items.comment.replyTo', 'Reply to {{name}}…', { name: quote.asker })
             }
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.textPrimary}
+            placeholderTextColor={colors.faintForeground}
+            selectionColor={colors.foreground}
           />
         }
         lead={
@@ -348,7 +358,7 @@ export function MobileBotItemCommentBox({
         }
       />
       {mic ? (
-        <View style={styles.dictation}>
+        <View className="flex-row items-center">
           <MobileNativeChatDictationLeading
             micActive={micActive}
             micStarting={mic.micStarting}
@@ -360,9 +370,11 @@ export function MobileBotItemCommentBox({
         </View>
       ) : null}
       {error || notice ? (
-        <View style={styles.notice}>
-          {notice && !error && !online ? <WifiOff size={12} color={colors.textSecondary} /> : null}
-          <Text style={[styles.noticeText, error ? styles.errorText : null]}>
+        <View className="mt-1 flex-row items-start gap-1">
+          {notice && !error && !online ? (
+            <Icon icon={WifiOff} size={16} color={colors.mutedForeground} />
+          ) : null}
+          <Text variant="caption" tone={error ? 'danger' : 'muted'} className="flex-1">
             {error ?? notice}
           </Text>
         </View>
@@ -370,28 +382,3 @@ export function MobileBotItemCommentBox({
     </View>
   )
 }
-
-// Chat's composer box: the idle pill is its collapsed one (56 pt, + and Send 8 in, its 1 pt edge counted),
-// and in use it opens to its card's 12 pt inset.
-const stylesSheet = themedStyleSheet((colors) => ({
-  box: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.composerBorder,
-    borderRadius: radii.floating,
-    backgroundColor: colors.composerSurface
-  },
-  pill: { padding: COMPOSER_PILL_GAP },
-  card: { padding: spacing.md },
-  quote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  quoteText: { flex: 1, minWidth: 0 },
-  dictation: { flexDirection: 'row', alignItems: 'center' },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  noticeText: { ...type.chatMeta, flex: 1, color: colors.textSecondary },
-  errorText: { color: colors.statusRed }
-}))

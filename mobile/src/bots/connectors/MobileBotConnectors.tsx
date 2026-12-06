@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react-native'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { ListRow as OldListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -14,7 +14,9 @@ import {
   useMobileComposio
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsEntry } from '../host-bot-store'
 import { memberRemoval } from '../bot-sheet-operations'
@@ -75,7 +77,6 @@ export function useMobileBotConnectorSettings(
     <ListRow
       title={t('settings.bots.connectors', 'Connectors')}
       subtitle={names.length > 0 ? names.join(', ') : undefined}
-      subtitleLines={1}
       navigates
       onPress={() => setOpen({ kind: 'list' })}
     />
@@ -100,7 +101,7 @@ function ConnectorsPage(
   props: ConnectorsContext &
     ConnectorsActions & { banner: ReactNode; webhooksRow: ReactNode; onBack: () => void }
 ) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
@@ -274,11 +275,12 @@ function ConnectorsPage(
           onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
         />
         {props.banner}
+        {/* Old rows: the tool, webhook and Composio rows colour their status line. */}
         <SettingsSection first separatorInset={LIST_LEADING_INSET}>
           {rows}
-          <ListRow
+          <OldListRow
             key="add"
-            leading={<Plus size={18} color={colors.textMuted} />}
+            leading={<Icon icon={Plus} size={20} color={colors.mutedForeground} />}
             title={t('settings.bots.addConnector', 'Add a connector')}
             onPress={() => setPage({ kind: 'add' })}
           />

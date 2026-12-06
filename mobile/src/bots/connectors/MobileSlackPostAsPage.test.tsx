@@ -40,6 +40,7 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
 vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../../platform/external-links/external-link', () => ({ openExternalLink: () => {} }))
 vi.mock('./MobileConnectorAccountParts', () => ({ useFollowHost: () => {} }))
+vi.mock('../../ui/components/Progress', () => ({ Spinner: 'Spinner' }))
 
 let renderer: ReactTestRenderer | null = null
 

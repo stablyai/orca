@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
@@ -14,8 +13,8 @@ import {
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { PhoneBot } from './host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupTurns'
-import { groupStylesSheet } from './mobile-bot-group-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { Pressable, View } from '../ui/primitives'
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
  *  "· N pending" opens the others. */
@@ -40,7 +39,6 @@ export function MobileBotGroupApprovalDock({
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
 }) {
-  const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
   const [listing, setListing] = useState(false)
@@ -79,7 +77,7 @@ export function MobileBotGroupApprovalDock({
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
         onPress={() => setListing(true)}
       >
-        <Text style={styles.notice}>
+        <Text variant="caption" tone="muted" className="p-3">
           {bots.find((bot) => bot.id === requestMember.botId)?.name}{' '}
           {t('bots.groups.needsYou', '· Needs you')}
           {waiting.length > 1

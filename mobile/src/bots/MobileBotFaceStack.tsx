@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Text, View, type ViewStyle } from 'react-native'
+import type { ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
 import {
   BOT_GROUP_FACE_GAP,
@@ -8,10 +8,11 @@ import {
 } from '../../../src/shared/bots/bot-group-face-layout'
 import { useMotionState } from '../components/motion/page-motion'
 import { EASE_OUT } from '../components/motion/sheet-motion-values'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { botAvatarRadius, MobileBotAvatar } from './MobileBotAvatar'
 
 const FACE_IN_MS = 180
 const FACE_OUT_MS = 140
@@ -19,7 +20,7 @@ const FACE_FROM_SCALE = 0.9
 
 type DrawnFace = { key: string; style: ViewStyle; content: ReactNode }
 
-/** A group's members as overlapping circles filling a bot avatar's square. */
+/** A group's members as overlapping faces (Paper's rounded squares) filling a bot avatar's square. */
 export function MobileBotFaceStack({
   faces,
   slot = 32,
@@ -34,14 +35,13 @@ export function MobileBotFaceStack({
   /** A face picked in or out scales in from 0.9 and fades, as the members change. */
   pop?: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const surface = ringColor ?? colors.bgBase
+  const colors = useUiColors()
+  const surface = ringColor ?? colors.background
   const scale = slot / BOT_GROUP_FACE_SLOT
   const gap = BOT_GROUP_FACE_GAP * scale
   const drawn: DrawnFace[] = botGroupFaces(faces, (face) => face.id, 1, true).map((face, index) => {
     const size = face.size * scale
-    // Later circles sit on earlier ones; a ring in the row's colour keeps them apart.
+    // Later faces sit on earlier ones; a ring in the row's colour keeps them apart.
     const ring = index > 0 ? gap : 0
     return {
       key: face.key,
@@ -51,14 +51,17 @@ export function MobileBotFaceStack({
         left: face.x * scale - ring,
         top: face.y * scale - ring,
         borderWidth: ring,
-        borderRadius: size / 2 + ring
+        borderRadius: botAvatarRadius(size) + ring
       },
       content:
         'member' in face.face ? (
-          <MobileBotAvatar avatar={face.face.member.avatar} size={size} circular />
+          <MobileBotAvatar avatar={face.face.member.avatar} size={size} />
         ) : (
-          <View style={[styles.more, { width: size, height: size, borderRadius: size / 2 }]}>
-            <Text style={[styles.moreText, { fontSize: Math.round(face.font * scale) }]}>
+          <View
+            className="items-center justify-center rounded-sm border border-separator bg-fill"
+            style={{ width: size, height: size }}
+          >
+            <Text variant="caption" weight="medium" tone="muted" numberOfLines={1}>
               +{face.face.more}
             </Text>
           </View>
@@ -154,14 +157,3 @@ function PoppingFace({
     </Animated.View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  more: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
-  },
-  moreText: { fontWeight: '500', color: colors.textMuted }
-}))

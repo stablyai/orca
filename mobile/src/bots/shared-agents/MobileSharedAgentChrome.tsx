@@ -1,17 +1,18 @@
 // The top of a shared agent's page and the line it shows while its owner's computer is away.
-import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, CloudOff, Lock } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SharedAgentPage } from './use-shared-agent-page'
 import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { IconButton } from '../../ui/components/IconButton'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { Pressable, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -37,8 +38,7 @@ export function MobileSharedAgentNavBar({
   link?: ConnectionState
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
     <NavBar
       leading={
@@ -47,33 +47,33 @@ export function MobileSharedAgentNavBar({
             accessibilityRole="button"
             accessibilityLabel={t('bots.shared.back', 'Back to bots')}
             hitSlop={8}
-            onPress={onBack}
-            style={styles.back}
+            onPress={() => onBack()}
+            className="-ml-1 flex-row items-center"
           >
-            <ChevronLeft size={24} color={colors.accentBlue} />
-            <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>
+            <Icon icon={ChevronLeft} size={24} color={colors.brandText} />
+            <Text tone="brand">{t('bots.shared.backLabel', 'Bots')}</Text>
           </Pressable>
         ) : (
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-            onPress={onBack}
+            onPress={() => onBack()}
           />
         )
       }
       trailing={trailing}
       center={
-        <View style={styles.center}>
-          <View style={styles.titleRow}>
+        <View className="items-center">
+          <View className="flex-row items-center gap-1">
             <MobileBotAvatar avatar={avatar} size={20} />
-            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            <Text variant="headline" numberOfLines={1} accessibilityRole="header">
               {name}
             </Text>
           </View>
           {subtitle ? (
-            <View style={styles.titleRow}>
+            <View className="flex-row items-center gap-1">
               {link ? <StatusDot state={link} /> : null}
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text variant="caption" tone="muted" numberOfLines={1}>
                 {subtitle}
               </Text>
             </View>
@@ -108,12 +108,13 @@ export function MobileSharedAgentOfflineLine({
   view: Pick<SharedBotHostView, 'ownerName' | 'holds'>
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
-    <View style={styles.offline}>
-      <CloudOff size={15} color={colors.textMuted} />
-      <Text style={styles.offlineText}>{sharedAgentOfflineText(t, view)}</Text>
+    <View className="flex-row items-start gap-2 px-4 py-2">
+      <Icon icon={CloudOff} size={16} color={colors.mutedForeground} />
+      <Text variant="caption" tone="muted" className="flex-1">
+        {sharedAgentOfflineText(t, view)}
+      </Text>
     </View>
   )
 }
@@ -127,11 +128,10 @@ export function MobileSharedAgentUnavailable({
   onBack: () => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       {last ? (
         <MobileSharedAgentNavBar
           name={last.botName}
@@ -145,9 +145,11 @@ export function MobileSharedAgentUnavailable({
         />
       ) : null}
       {page.kind === 'loading' ? (
-        <MobileStateView loading title={t('common.loading', 'Loading…')} />
+        <View className="flex-1 items-center justify-center p-6">
+          <Spinner label={t('common.loading', 'Loading…')} />
+        </View>
       ) : (
-        <MobileStateView
+        <EmptyState
           icon={Lock}
           title={
             last
@@ -156,7 +158,7 @@ export function MobileSharedAgentUnavailable({
                 })
               : t('bots.shared.removedTitleUnnamed', 'You no longer have access to this bot')
           }
-          message={
+          body={
             last
               ? t('bots.shared.removedBody', '{{owner}} stopped sharing it with you.', {
                   owner: last.ownerName
@@ -169,21 +171,3 @@ export function MobileSharedAgentUnavailable({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  center: { alignItems: 'center' },
-  back: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.xs },
-  backText: { fontSize: 17, color: colors.accentBlue },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  subtitle: { fontSize: typography.metaSize, color: colors.textSecondary },
-  offline: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  offlineText: { flex: 1, fontSize: typography.metaSize, color: colors.textSecondary }
-}))

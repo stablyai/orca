@@ -1,6 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from '../session/native-chat/visual/mobile-native-chat-visual-context'
@@ -17,8 +16,6 @@ import {
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -28,11 +25,11 @@ import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobil
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
-import {
-  scaledType,
-  stylesSheet
-} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { typography } from '../theme/mobile-theme'
+import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { Icon } from '../ui/icon'
+import { cn, MotionSurface, Pressable, Text, View } from '../ui/primitives'
+import { pressFillStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
@@ -46,7 +43,6 @@ import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
-import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
@@ -163,9 +159,7 @@ export function MobileBotGroupTurn({
   onStop: () => void
   onReply: () => void
 }) {
-  const styles = useThemedStyles(groupStylesSheet)
-  const messageStyles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const items = useMemo(
@@ -271,7 +265,7 @@ export function MobileBotGroupTurn({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
-            <View style={styles.turn}>
+            <View className="py-3">
               <MobileNativeChatTurnStatus
                 pendingLabel={
                   turn.revoked && !finished && clock?.state !== 'completed'
@@ -297,32 +291,27 @@ export function MobileBotGroupTurn({
                 trailing={
                   !settled && !turn.revoked && !turn.error ? (
                     // The chat's Stop glyph, in the time line's 24pt box.
-                    <Pressable
-                      accessibilityRole="button"
+                    <TurnMetaButton
                       accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
                         value0: turn.botName
                       })}
-                      hitSlop={10}
                       onPress={onStop}
-                      style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                     >
                       <Square
-                        size={13}
-                        color={colors.textSecondary}
-                        fill={colors.textSecondary}
-                        strokeWidth={2.4}
+                        size={16}
+                        color={colors.mutedForeground}
+                        fill={colors.mutedForeground}
+                        strokeWidth={1.5}
                       />
-                    </Pressable>
+                    </TurnMetaButton>
                   ) : undefined
                 }
               />
               {turn.error ? (
                 <Text
-                  style={[
-                    styles.notice,
-                    styles.turnNotice,
-                    scaledType(typography.metaSize, fontScale, 4)
-                  ]}
+                  className="px-4 py-2 text-muted-foreground"
+                  // Paper's caption (12/16), grown with the transcript's pinch zoom.
+                  style={scaledType(12, fontScale, 4)}
                 >
                   {botCodedText(turn.error, turn.failure, t)}
                 </Text>
@@ -338,12 +327,12 @@ export function MobileBotGroupTurn({
                 />
               ))}
               {!working && (settled || turn.error || shown.length > 0) ? (
+                // A chat row's time line; under a reply it sits in the row's own bottom padding.
                 <View
-                  style={[
-                    messageStyles.meta,
-                    styles.turnMeta,
-                    shown.length > 0 && styles.turnMetaUnderRow
-                  ]}
+                  className={cn(
+                    'flex-row items-center gap-1.5 px-4 pb-2',
+                    shown.length > 0 && '-mt-2'
+                  )}
                 >
                   <MobileNativeChatMessageTime
                     timestamp={
@@ -352,17 +341,14 @@ export function MobileBotGroupTurn({
                     }
                     fontScale={fontScale}
                   />
-                  <Pressable
-                    accessibilityRole="button"
+                  <TurnMetaButton
                     accessibilityLabel={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
                       value0: turn.botName
                     })}
-                    hitSlop={10}
                     onPress={onReply}
-                    style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                   >
-                    <Reply size={14} color={colors.textMuted} />
-                  </Pressable>
+                    <Icon icon={Reply} size={16} color={colors.mutedForeground} />
+                  </TurnMetaButton>
                 </View>
               ) : null}
             </View>
@@ -370,5 +356,36 @@ export function MobileBotGroupTurn({
         </MobileNativeChatItemSourceContext.Provider>
       </MobileNativeChatVisualContext.Provider>
     </MobileNativeChatRowOverlaysHost>
+  )
+}
+
+// A glyph in the time line's 24 pt box, as the chat's copy button; its glyph lines up with the text.
+function TurnMetaButton({
+  accessibilityLabel,
+  onPress,
+  children
+}: {
+  accessibilityLabel: string
+  onPress: () => void
+  children: ReactNode
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={10}
+      onPress={onPress}
+      className="-ml-1"
+    >
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-6 items-center justify-center rounded-md"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          {children}
+        </MotionSurface>
+      )}
+    </Pressable>
   )
 }

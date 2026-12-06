@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
+import { FlatList } from 'react-native'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import type { BotItemLinkRow } from '../../../../src/shared/bots/bot-item-link-rows'
 import {
@@ -12,12 +12,12 @@ import {
   MobileSegmentedControl,
   type MobileSegment
 } from '../../components/controls/MobileSegmentedControl'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ListRowSeparatorContext } from '../../ui/components/ListRow'
+import { SearchField } from '../../ui/components/SearchField'
+import { Text } from '../../ui/components/Text'
+import { cn, View } from '../../ui/primitives'
 import {
   botItemLinkSearchWords,
   MobileBotItemLinkRow,
@@ -40,7 +40,6 @@ export function MobileBotItemLinksPage({
   onLongPress: (press: BotItemLinkPress) => void
   onBack: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<BotItemLinkFilter>('all')
@@ -72,14 +71,14 @@ export function MobileBotItemLinksPage({
       label: labels[kind],
       accessibilityLabel: `${labels[kind]} ${result.counts[kind]}`,
       trailing: (
-        <Text style={[styles.count, kind === activeFilter && styles.countActive]}>
+        <Text variant="footnote" tone={kind === activeFilter ? 'foreground' : 'muted'}>
           {result.counts[kind]}
         </Text>
       )
     }))
   const scrollToStart = () => list.current?.scrollToOffset({ offset: 0, animated: false })
   return (
-    <View style={styles.page}>
+    <View className="flex-1 bg-popover">
       <SheetHeader
         title={t('bots.items.view.links', 'Links')}
         subtitle={String(result.rows.length)}
@@ -91,14 +90,15 @@ export function MobileBotItemLinksPage({
           size: 44
         }}
       />
-      <View style={styles.controls}>
-        <MobileSearchField
+      <View className="gap-2 pb-2">
+        <SearchField
           value={query}
           onChangeText={(text) => {
             scrollToStart()
             setQuery(text)
           }}
           placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
         />
         <MobileSegmentedControl
           segments={segments}
@@ -113,61 +113,41 @@ export function MobileBotItemLinksPage({
           largeTargets
         />
       </View>
-      <FlatList
-        ref={list}
-        data={result.rows}
-        keyExtractor={(row) => row.key}
-        style={result.rows.length > 0 ? styles.list : styles.emptyList}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        ItemSeparatorComponent={Separator}
-        ListEmptyComponent={
-          <Text style={styles.empty}>{t('common.noMatch.title', 'No matches')}</Text>
-        }
-        renderItem={({ item }) => (
-          <MobileBotItemLinkRow
-            entry={item}
-            bot={bot}
-            onOpenWorker={onOpenWorker}
-            onOpenFile={onOpenFile}
-            onLongPress={onLongPress}
-          />
+      {/* One card, as the item page draws its rows; it shrinks to a short list and scrolls a long one. */}
+      <View
+        className={cn(
+          'mb-4 shrink',
+          result.rows.length > 0 && 'overflow-hidden rounded-lg bg-card'
         )}
-      />
+      >
+        <FlatList
+          ref={list}
+          data={result.rows}
+          keyExtractor={(row) => row.key}
+          // The last row's hairline moves with the count.
+          extraData={result.rows.length}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <Text variant="subhead" tone="muted" className="py-8 text-center">
+              {t('common.noMatch.title', 'No matches')}
+            </Text>
+          }
+          renderItem={({ item, index }) => (
+            // Each row draws its own hairline, inset to its text, as in a ListSection.
+            <ListRowSeparatorContext value={index < result.rows.length - 1}>
+              <MobileBotItemLinkRow
+                entry={item}
+                bot={bot}
+                onOpenWorker={onOpenWorker}
+                onOpenFile={onOpenFile}
+                onLongPress={onLongPress}
+              />
+            </ListRowSeparatorContext>
+          )}
+        />
+      </View>
     </View>
   )
 }
-
-function Separator() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.separator} />
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  controls: { gap: spacing.sm, paddingBottom: spacing.sm },
-  // One card, as the item page draws its rows; it shrinks to a short list and scrolls a long one.
-  list: {
-    flexGrow: 0,
-    flexShrink: 1,
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: colors.sheetGroup,
-    marginBottom: spacing.lg
-  },
-  emptyList: { flexGrow: 0, flexShrink: 1, marginBottom: spacing.lg },
-  empty: {
-    ...type.emptyBody,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingVertical: spacing.xl
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET
-  },
-  count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
-  countActive: { color: colors.textPrimary }
-}))

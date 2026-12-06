@@ -12,14 +12,16 @@ import {
   type BotMember
 } from '../../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { ListRow } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import type { BotAccessRequests } from '../use-bot-access-requests'
@@ -203,14 +205,15 @@ export function MobileBotLinearPage(props: {
         subtitle={place}
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
         trailingButtons={
-          <NavBarButton
-            ref={menuAnchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-              name: BOT_CONNECTOR_NAMES.linear
-            })}
-            onPress={() => setMenuOpen(true)}
-          />
+          <View ref={menuAnchor} collapsable={false}>
+            <IconButton
+              icon={Ellipsis}
+              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                name: BOT_CONNECTOR_NAMES.linear
+              })}
+              onPress={() => setMenuOpen(true)}
+            />
+          </View>
         }
       />
       {props.banner}
@@ -222,7 +225,7 @@ export function MobileBotLinearPage(props: {
         )}
       </SettingsNote>
       {fix ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={t('bots.linear.connection.finishSetup', 'Finish setup')}
             value={fix}
@@ -230,7 +233,7 @@ export function MobileBotLinearPage(props: {
             disabled={!props.online}
             onPress={() => props.onSetUp(workspace.workspaceId)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {linear.view.status === 'failed' ? (
         <SettingsNote error>
@@ -238,7 +241,7 @@ export function MobileBotLinearPage(props: {
         </SettingsNote>
       ) : null}
       {linked ? (
-        <SettingsSection title={t('bots.connect.account', 'Account')}>
+        <ListSection header={t('bots.connect.account', 'Account')} className="-mx-4">
           <ListRow
             title={t('bots.connect.linkedAs', 'Linked as')}
             value={linked.userName || linked.userId}
@@ -250,19 +253,18 @@ export function MobileBotLinearPage(props: {
             disabled={!props.online}
             onPress={() => setPickingDefault(true)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {people.section}
-      <SettingsSection>
+      <ListSection className="-mx-4">
         <ListRow
           title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-          destructive
+          tone="destructive"
           disabled={!props.online || busy}
-          accessibilityRole="button"
           onPress={() => setConfirmRemove(true)}
         />
-      </SettingsSection>
-      <PullDownMenu
+      </ListSection>
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}

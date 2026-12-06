@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Webhook } from 'lucide-react-native'
 import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useNow } from '../../hooks/use-now'
@@ -12,9 +11,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import { SettingsSection } from '../../settings/settings-screen-frame'
 import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-cards/MobileBotWebhookCard'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { MobileBotWebhookDetail } from './MobileBotWebhookDetail'
@@ -108,7 +107,6 @@ export function useMobileBotWebhookSettings(
 
 /** The desktop's Webhooks row face: how many hooks, the last call, and one status. */
 function WebhooksRow(props: { hooks: readonly PhoneWebhook[]; onOpen: () => void }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { hooks } = props
@@ -124,9 +122,10 @@ function WebhooksRow(props: { hooks: readonly PhoneWebhook[]; onOpen: () => void
       : t('bots.webhooks.status.noCalls', 'No calls yet')
   return (
     <ListRow
-      leading={<Webhook size={20} color={colors.textSecondary} />}
+      leading={{ kind: 'icon', icon: Webhook }}
       title={t('bots.webhooks.name', 'Webhooks')}
       subtitle={`${count} · ${lastCallLower(lastAt, now, t)}`}
+      subtitleLines={2}
       value={status}
       navigates
       onPress={props.onOpen}
@@ -157,7 +156,6 @@ type WebhooksPageProps = {
 
 /** The bot's hooks, and one hook as a page with its ⋯ actions. */
 function WebhooksPage(props: WebhooksPageProps) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { changed } = props
@@ -208,7 +206,7 @@ function WebhooksPage(props: WebhooksPageProps) {
         }}
       />
       {props.banner}
-      <SettingsSection first>
+      <ListSection className="-mx-4" first>
         {props.hooks.map((candidate) => (
           <ListRow
             key={candidate.hookId}
@@ -224,13 +222,13 @@ function WebhooksPage(props: WebhooksPageProps) {
           <ListRow
             key="add"
             title={t('bots.webhooks.addInChat', 'Add in chat')}
-            leading={<Plus size={18} color={colors.textMuted} />}
+            leading={{ kind: 'icon', icon: Plus }}
             onPress={() =>
               props.onAskInChat?.(t('bots.webhooks.setUpDraft', 'Set up a webhook that '))
             }
           />
         ) : null}
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }

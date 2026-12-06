@@ -1,13 +1,12 @@
 // A bot worker's row: the Chats tab lists it under its chat, an item's Links and a chat's worker strip list it flat.
-import { View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
 import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
 import { useNow } from '../hooks/use-now'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { workerActivityBadgeLabel } from '../../../src/shared/orchestration/workers/worker-activity-badge'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -44,7 +43,7 @@ function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
     case 'done':
       return <AgentStateDot state="done" decorative />
     case 'failed':
-      return <CircleX size={13} color={AGENT_FAILURE_COLOR} />
+      return <Icon icon={CircleX} size={16} color={AGENT_FAILURE_COLOR} />
   }
 }
 
@@ -70,7 +69,6 @@ export function MobileBotWorkerRow({
   stateLabel?: string | null
   leading?: React.ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const idle = worker.idle || worker.waitsOnBackground
   const counting = worker.state === 'running' && !idle
@@ -106,18 +104,27 @@ export function MobileBotWorkerRow({
       : null
   const accessibilityLabel = [title, resolvedSubtitle, stateWord, value].filter(Boolean).join(', ')
   return (
-    <View style={nested ? styles.nested : undefined}>
+    // Indent only, no guide line: a worker sits one step under its chat.
+    <View className={nested ? 'pl-6' : undefined}>
       <ListRow
-        emphasis="content"
         title={title}
         subtitle={resolvedSubtitle}
-        subtitleLines={subtitle === undefined ? undefined : 1}
-        leading={
-          leading ??
-          (idle ? <AgentStateDot state="idle" decorative /> : <WorkerIcon state={worker.state} />)
-        }
+        subtitleLines={subtitle === undefined ? 2 : 1}
+        leading={{
+          kind: 'custom',
+          width: 24,
+          node: (
+            <View className="items-center">
+              {leading ??
+                (idle ? (
+                  <AgentStateDot state="idle" decorative />
+                ) : (
+                  <WorkerIcon state={worker.state} />
+                ))}
+            </View>
+          )
+        }}
         value={value}
-        accessible={onOpen === undefined ? true : undefined}
         accessibilityLabel={accessibilityLabel}
         onPress={onOpen}
         onLongPress={onLongPress}
@@ -126,8 +133,3 @@ export function MobileBotWorkerRow({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // Indent only, no guide line: a worker sits one step under its chat.
-  nested: { paddingLeft: spacing.xl }
-}))

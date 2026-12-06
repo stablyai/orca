@@ -1,6 +1,5 @@
 // The desktop's Rotate key and signing secret dialogs, as pages inside Settings like its other confirms.
 import { useState, useSyncExternalStore } from 'react'
-import { View } from 'react-native'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
@@ -10,21 +9,17 @@ import {
   WEBHOOK_ADAPTERS,
   type WebhookAdapterId
 } from '../../../../src/shared/connector-webhook-contract'
-import { TextField } from '../../components/composer-input/TextField'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ListRow } from '../../components/list/ListGroup'
-import {
-  CheckRow,
-  ChoiceRows,
-  DrillRow
-} from '../../host-screen/workspace-options/workspace-option-rows'
+import { ListRow as SettingsListRow } from '../../components/list/ListGroup'
+import { CheckRow, ChoiceRows } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { SegmentedControl } from '../../ui/components/SegmentedControl'
+import { TextField } from '../../ui/components/TextField'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { PhoneWebhook } from './mobile-webhook-operations'
 
@@ -135,7 +130,6 @@ export function MobileBotWebhookSecret(props: {
    *  false when the host refused. */
   onSave: (adapter: WebhookAdapterId, secret: string | null) => Promise<string | null | false>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [adapter, setAdapter] = useState<WebhookAdapterId>(props.hook.adapter ?? 'standard')
@@ -181,7 +175,7 @@ export function MobileBotWebhookSecret(props: {
             }
           )}
         >
-          <ListRow
+          <SettingsListRow
             title={t('bots.webhooks.secret.title', 'Signing secret')}
             subtitle={SECRET_MASK}
             subtitleMono
@@ -250,7 +244,8 @@ export function MobileBotWebhookSecret(props: {
           busy
         }}
       />
-      <SettingsSection
+      <ListSection
+        className="-mx-4"
         first
         footer={
           generates && !choosesMode
@@ -262,24 +257,23 @@ export function MobileBotWebhookSecret(props: {
             : undefined
         }
       >
-        <DrillRow
-          label={t('bots.webhooks.secret.sender', 'Sender')}
+        <ListRow
+          title={t('bots.webhooks.secret.sender', 'Sender')}
           value={sender}
+          navigates
           onPress={() => setPickingSender(true)}
           disabled={busy}
         />
-      </SettingsSection>
+      </ListSection>
       {choosesMode ? (
-        <MobileSegmentedControl
+        <SegmentedControl
           segments={[
             { value: 'generate', label: t('bots.webhooks.secret.modeGenerate', 'Orca makes one') },
             { value: 'paste', label: t('bots.webhooks.secret.modePaste', 'Paste the sender’s') }
           ]}
           selected={mode}
           onSelect={setMode}
-          fill
-          onSheet
-          style={styles.gap}
+          className="mt-6"
         />
       ) : null}
       {generates ? (
@@ -293,17 +287,16 @@ export function MobileBotWebhookSecret(props: {
           </SettingsNote>
         ) : null
       ) : (
-        <View style={styles.gap}>
-          <TextField
-            label={t('bots.webhooks.secret.paste', '{{sender}} secret', { sender })}
-            value={secret}
-            onChangeText={setSecret}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-          />
-        </View>
+        <TextField
+          className="pt-6"
+          label={t('bots.webhooks.secret.paste', '{{sender}} secret', { sender })}
+          value={secret}
+          onChangeText={setSecret}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+        />
       )}
     </>
   )
@@ -337,7 +330,3 @@ function SenderPicker(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  gap: { marginTop: spacing.lg }
-}))

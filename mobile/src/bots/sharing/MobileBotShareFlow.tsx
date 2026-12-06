@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
 import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -12,7 +12,10 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
@@ -60,7 +63,7 @@ export type ShareFlowProps = {
 export function MobileBotShareFlow(props: ShareFlowProps) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const { client, bot, linkState } = props
   const { read, setLink, reread } = linkState
   const link = read.kind === 'read' ? read.link : null
@@ -232,6 +235,8 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     }
 
     const done = phase.kind === 'done'
+    // Over what Update link would send, once a link is out.
+    const nextUpdate = link ? t('bots.share.nextUpdate', 'Next update') : undefined
     return (
       <>
         <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
@@ -247,21 +252,24 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
         />
         {read.kind === 'offline' ? (
           <SettingsSection>
-            <ListRow
-              leading={<CloudOff size={18} color={colors.textSecondary} />}
+            <OldListRow
+              leading={<Icon icon={CloudOff} size={20} color={colors.mutedForeground} />}
               title={
                 read.error ?? t('bots.share.linkStatusUnavailable', 'Couldn’t check the share link')
               }
               wrapTitle
               accessory={
-                <MobileBotTextButton label={t('settings.bots.retry', 'Retry')} onPress={reread} />
+                <MobileBotTextButton
+                  label={t('settings.bots.retry', 'Retry')}
+                  onPress={() => reread()}
+                />
               }
             />
           </SettingsSection>
         ) : link ? (
-          <SettingsSection>
+          <ListSection className="-mx-4">
             <ListRow
-              leading={<Link2 size={18} color={colors.textSecondary} />}
+              leading={{ kind: 'icon', icon: Link2 }}
               title={botShareUrlText(link.url)}
               subtitle={
                 done
@@ -284,23 +292,29 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                       .filter(Boolean)
                       .join(' · ')
               }
-              accessory={<MobileShareLinkCopyButton onPress={() => void copy(link.url)} />}
+              subtitleLines={2}
+              trailing={<MobileShareLinkCopyButton onPress={() => void copy(link.url)} />}
             />
-          </SettingsSection>
+          </ListSection>
         ) : null}
         {done ? null : (
           <>
             {secret ? (
-              <SettingsSection>
+              <ListSection className="-mx-4">
                 <ListRow
-                  leading={<ShieldAlert size={18} color={colors.statusRed} />}
+                  leading={{
+                    kind: 'custom',
+                    node: <Icon icon={ShieldAlert} size={20} color={colors.dangerText} />,
+                    width: 24
+                  }}
                   title={t('bots.share.secretFoundTitle', 'Secret found')}
                   subtitle={t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
                     flag: botShareFlagLabel(secret.flag.kind, t),
                     where: secret.where,
                     line: secret.flag.line ?? 1
                   })}
-                  accessory={
+                  subtitleLines={2}
+                  trailing={
                     shareFlagPage(secret, t) ? (
                       <MobileBotTextButton
                         label={t('bots.share.view', 'View')}
@@ -314,24 +328,27 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                     ) : undefined
                   }
                 />
-              </SettingsSection>
+              </ListSection>
             ) : null}
-            {link ? <SectionHeader title={t('bots.share.nextUpdate', 'Next update')} /> : null}
             {state.error ? (
-              <SettingsSection>
-                <ListRow
+              <SettingsSection title={nextUpdate}>
+                <OldListRow
                   title={state.error}
                   wrapTitle
                   accessory={
                     <MobileBotTextButton
                       label={t('settings.bots.retry', 'Retry')}
-                      onPress={state.rebuild}
+                      onPress={() => state.rebuild()}
                     />
                   }
                 />
               </SettingsSection>
             ) : null}
-            <ShareOverview ctx={ctx} online={props.online} first={Boolean(link)} />
+            <ShareOverview
+              ctx={ctx}
+              online={props.online}
+              header={state.error ? undefined : nextUpdate}
+            />
             {link ? (
               <SettingsNote>
                 {t(
