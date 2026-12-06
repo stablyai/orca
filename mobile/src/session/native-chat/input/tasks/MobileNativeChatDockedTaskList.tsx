@@ -1,5 +1,4 @@
 import { memo, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronUp, ListChecks } from 'lucide-react-native'
 import {
   nativeChatCompletedTaskCount,
@@ -7,18 +6,19 @@ import {
   type NativeChatTaskList
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import {
-  toolStylesSheet,
-  toolType
-} from '../../transcript/tool-results/mobile-native-chat-tool-styles'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { MotionSurface, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { toolType } from '../../transcript/tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatChecklist } from './MobileNativeChatTaskList'
 import { nativeChatTaskListCopy } from './native-chat-task-list-copy'
-import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import { TRAY_STRIP_CLASS, useTrayStripListClass } from './mobile-native-chat-tray-strip-styles'
 
 const VISIBLE_ROWS = 6
+// About six checklist rows, then the list scrolls.
+const BODY_MAX_HEIGHT = VISIBLE_ROWS * (toolType(1).row.lineHeight + 4) + 4
 const MAX_REMEMBERED = 64
 // The strip remounts whenever the chat view does, so each conversation's choice lives here.
 const openByConversation = new Map<string, boolean>()
@@ -44,11 +44,8 @@ function MobileNativeChatDockedTaskListImpl({
   list: NativeChatTaskList
   conversationKey: string
 }): React.JSX.Element {
-  const strip = useThemedStyles(trayStripStylesSheet)
-  const stripList = useTrayStripListStyle()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const toolStyles = useThemedStyles(toolStylesSheet)
+  const stripList = useTrayStripListClass()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useConversationOpen(conversationKey)
   const completed = nativeChatCompletedTaskCount(list)
@@ -57,34 +54,48 @@ function MobileNativeChatDockedTaskListImpl({
   // Collapsed, the header names where the agent is; open, the checklist does.
   const lead = !open && current ? nativeChatTaskLabel(current) : copy.title
   return (
-    <View style={stripList} testID="docked-task-list">
-      <View style={strip.box}>
+    <View className={stripList} testID="docked-task-list">
+      <View className={TRAY_STRIP_CLASS.box}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           accessibilityLabel={`${lead}, ${copy.progress}`}
-          hitSlop={spacing.xs}
-          style={({ pressed }) => [strip.header, pressed && strip.pressed]}
+          hitSlop={4}
           onPress={() => setOpen(!open)}
         >
-          <ListChecks size={14} color={colors.textMuted} strokeWidth={2} />
-          <Text style={styles.lead} numberOfLines={1} ellipsizeMode="tail">
-            {lead}
-          </Text>
-          <Text style={styles.count}>{`${completed}/${list.tasks.length}`}</Text>
-          <View style={open ? strip.caretOpen : undefined}>
-            <ChevronUp size={14} color={colors.textMuted} strokeWidth={2} />
-          </View>
+          {({ pressed }) => (
+            <MotionSurface
+              className={TRAY_STRIP_CLASS.header}
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Icon icon={ListChecks} size={16} color={colors.mutedForeground} />
+              <Text
+                variant="caption"
+                weight="medium"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                className="min-w-0 flex-1"
+              >
+                {lead}
+              </Text>
+              <Text variant="caption" tone="muted" className="tabular-nums">
+                {`${completed}/${list.tasks.length}`}
+              </Text>
+              <View className={open ? 'rotate-180' : undefined}>
+                <Icon icon={ChevronUp} size={16} color={colors.mutedForeground} />
+              </View>
+            </MotionSurface>
+          )}
         </Pressable>
         {open ? (
           <ScrollView
-            style={styles.body}
-            contentContainerStyle={styles.bodyContent}
+            style={{ maxHeight: BODY_MAX_HEIGHT }}
+            contentContainerClassName="px-3 pb-2"
             nestedScrollEnabled
           >
             <MobileNativeChatChecklist list={list} fontScale={1} />
             {list.explanation ? (
-              <Text style={[toolStyles.lineMeta, toolType(1).meta, styles.explanation]}>
+              <Text variant="caption" tone="muted" className="pt-1">
                 {list.explanation}
               </Text>
             ) : null}
@@ -96,29 +107,3 @@ function MobileNativeChatDockedTaskListImpl({
 }
 
 export const MobileNativeChatDockedTaskList = memo(MobileNativeChatDockedTaskListImpl)
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  lead: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    fontWeight: '500'
-  },
-  count: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    fontVariant: ['tabular-nums']
-  },
-  body: {
-    // About six checklist rows, then the list scrolls.
-    maxHeight: VISIBLE_ROWS * (toolType(1).row.lineHeight + spacing.xs) + spacing.xs
-  },
-  bodyContent: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm
-  },
-  explanation: {
-    paddingTop: spacing.xs
-  }
-}))

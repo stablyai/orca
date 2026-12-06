@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
+import { AccessibilityInfo, Keyboard, Platform } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
@@ -46,13 +46,12 @@ import {
   permissionModeIcon
 } from './mobile-native-chat-permission-mode-icons'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
-import { sessionOptionPickerStylesSheet as stylesSheet } from './mobile-native-chat-session-option-picker-styles'
 import {
   MobileNativeChatContextSection,
   type MobileNativeChatContext
 } from '../../composer/commands/MobileNativeChatContextUsage'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { cn, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 
 export type MobileNativeChatPickerPresentation = { page: string | null; refocus: boolean }
 
@@ -88,8 +87,7 @@ export function MobileNativeChatSessionOptionPickers({
   onDrawerOpen,
   onDrawerAfterClose
 }: MobileNativeChatSessionOptionPickersProps & PresentationProps): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const say = mobileNativeChatSessionOptionSay(t)
   const open = presentation?.page != null
@@ -217,7 +215,8 @@ export function MobileNativeChatSessionOptionPickers({
   const compact = context?.onCompact
 
   return (
-    <View style={styles.pillSlot}>
+    // The action row's only shrinkable item: a long label truncates before it pushes Send off.
+    <View className="min-w-0 shrink">
       <ModelPill
         primary={primary}
         warning={permissionColor !== undefined}
@@ -262,8 +261,8 @@ export function MobileNativeChatSessionOptionPickers({
         }}
       >
         {homeView || activeDescriptor ? (
-          <View style={[styles.sheet, searchSheet && styles.sheetFill]}>
-            <View style={styles.header}>
+          <View className={cn('pb-1', searchSheet && 'min-h-0 flex-1')}>
+            <View className="-mt-1">
               <SheetHeader
                 title={
                   activeDescriptor
@@ -283,7 +282,7 @@ export function MobileNativeChatSessionOptionPickers({
                 trailing={{ label: t('common.done', 'Done'), onPress: closePicker }}
               />
             </View>
-            <View style={styles.pageTop} />
+            <View className="h-2" />
             {activeDescriptor ? (
               <>
                 {modelSearchView ? (

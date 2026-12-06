@@ -1,12 +1,20 @@
 import { useMemo } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView } from 'react-native'
 import type { AskQuestion } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { KeyedBottomDrawer } from '../../../../components/bottom-drawer/keyed-bottom-drawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { radii, spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { Text } from '../../../../ui/components/Text'
+import {
+  cn,
+  MotionSurface,
+  Pressable,
+  ScrollView as CssScrollView,
+  View
+} from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 const sheetKey = () => 'option-preview'
 
 export function MobileNativeChatOptionPreviewSheet({
@@ -26,7 +34,7 @@ export function MobileNativeChatOptionPreviewSheet({
   onChoose: (index: number) => void
   onClose: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const previews = useMemo(
     () => options.flatMap((option, index) => (option.preview ? [{ option, index }] : [])),
@@ -59,10 +67,10 @@ export function MobileNativeChatOptionPreviewSheet({
               preview={option.preview ?? ''}
             />
             {previews.length > 1 ? (
-              <ScrollView
+              <CssScrollView
                 horizontal
-                style={styles.pages}
-                contentContainerStyle={styles.pageContent}
+                className="my-1 grow-0"
+                contentContainerClassName="grow justify-center"
               >
                 {previews.map((item) => (
                   <Pressable
@@ -73,12 +81,23 @@ export function MobileNativeChatOptionPreviewSheet({
                     })}
                     accessibilityState={{ selected: item.index === index }}
                     onPress={() => onView(item.index)}
-                    style={({ pressed }) => [styles.page, pressed && pressedStyle]}
                   >
-                    <View style={[styles.dot, item.index === index && styles.currentDot]} />
+                    {({ pressed }) => (
+                      <MotionSurface
+                        className="size-11 items-center justify-center rounded-full"
+                        style={pressFillStyle(pressed, colors.fillPressed)}
+                      >
+                        <View
+                          className={cn(
+                            'size-1.5 rounded-full',
+                            item.index === index ? 'bg-foreground' : 'bg-separator'
+                          )}
+                        />
+                      </MotionSurface>
+                    )}
                   </Pressable>
                 ))}
-              </ScrollView>
+              </CssScrollView>
             ) : null}
             <SheetPrimaryButton
               label={
@@ -97,30 +116,17 @@ export function MobileNativeChatOptionPreviewSheet({
 }
 
 function ReadablePreview({ preview }: { preview: string }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <ScrollView style={styles.preview} showsVerticalScrollIndicator nestedScrollEnabled>
+    <CssScrollView
+      className="min-h-0 flex-1 bg-card"
+      showsVerticalScrollIndicator
+      nestedScrollEnabled
+    >
       <ScrollView horizontal showsHorizontalScrollIndicator nestedScrollEnabled>
-        <Text selectable style={styles.text}>
+        <Text selectable variant="mono" className="p-3">
           {preview}
         </Text>
       </ScrollView>
-    </ScrollView>
+    </CssScrollView>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  preview: { flex: 1, minHeight: 0, backgroundColor: colors.bgPanel },
-  text: {
-    padding: spacing.md,
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.bodySize,
-    lineHeight: typography.bodySize * 1.5
-  },
-  pages: { flexGrow: 0, marginVertical: spacing.xs },
-  pageContent: { flexGrow: 1, justifyContent: 'center' },
-  page: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.borderSubtle },
-  currentDot: { backgroundColor: colors.textPrimary }
-}))

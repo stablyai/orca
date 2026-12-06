@@ -1,4 +1,3 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { readApprovalUrl } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type {
   AgentJournalApprovalItem,
@@ -8,10 +7,15 @@ import {
   canOpenExternalLink,
   openExternalLink
 } from '../../../../platform/external-links/external-link'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { Text } from '../../../../ui/components/Text'
+import { cn, Pressable, Text as CssText, View } from '../../../../ui/primitives'
+import { textStyles } from '../../../../ui/theme/tokens'
 import { scaledType } from '../../transcript/messages/mobile-native-chat-message-styles'
+
+// The transcript scales its text with the chat's own text size, so sizes are Paper's styles times that.
+const { caption, body } = textStyles
+const CARD_CLASS = 'gap-1 rounded-lg border-[0.5px] border-separator bg-card'
 
 /** Whether this device can open the page; when it can't, Open must not tell the agent it did. */
 export function canOpenUrlRequestPage(url: string): boolean {
@@ -29,26 +33,25 @@ export function openUrlRequestPage(url: string): void {
 
 /** Where the page goes: its host to judge it by, then the whole link. */
 export function MobileNativeChatUrlTarget({ url }: { url: string }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const target = readApprovalUrl(url)
   if (!target) {
     return null
   }
   return (
-    <View testID="native-chat-url-target" style={styles.target}>
-      <Text style={styles.host} numberOfLines={1}>
+    <View testID="native-chat-url-target" className="gap-1">
+      <Text variant="mono" numberOfLines={1}>
         {target.host}
       </Text>
-      <Text selectable style={styles.href}>
+      <CssText selectable className="font-mono text-caption text-muted-foreground">
         {target.href}
-      </Text>
+      </CssText>
     </View>
   )
 }
 
 /** An opened URL request in the transcript: waiting on the agent, or finished. */
 export function MobileNativeChatUrlRequestReceipt({
-  body,
+  body: item,
   subject,
   finished,
   fontScale
@@ -58,115 +61,55 @@ export function MobileNativeChatUrlRequestReceipt({
   finished: boolean
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const meta = [styles.meta, scaledType(typography.metaSize, fontScale, 5)]
+  const meta = scaledType(caption.fontSize, fontScale, caption.lineHeight - caption.fontSize)
+  const bodySize = scaledType(body.fontSize, fontScale, body.lineHeight - body.fontSize)
   if (finished) {
     return (
-      <View testID="native-chat-url-finished" style={[styles.card, styles.finished]}>
-        <Text style={meta} numberOfLines={1}>
-          {body.description
+      <View testID="native-chat-url-finished" className={cn(CARD_CLASS, 'px-3 py-2')}>
+        <CssText className="text-muted-foreground" style={meta} numberOfLines={1}>
+          {item.description
             ? t('chat.urlRequest.finishedWith', 'Sign-in finished · {{message}}', {
-                message: body.description
+                message: item.description
               })
             : t('chat.urlRequest.finished', 'Sign-in finished')}
-        </Text>
+        </CssText>
       </View>
     )
   }
   const target = readApprovalUrl(subject.url)
   return (
-    <View testID="native-chat-url-opened" style={styles.card}>
-      <Text style={[styles.title, scaledType(typography.bodySize, fontScale, 6)]}>
+    <View testID="native-chat-url-opened" className={cn(CARD_CLASS, 'p-3')}>
+      <CssText className="font-semibold text-foreground" style={bodySize}>
         {t('chat.urlRequest.title', 'Sign-in requested')}
-      </Text>
-      {body.description ? (
-        <Text style={[styles.description, scaledType(typography.bodySize, fontScale, 6)]}>
-          {body.description}
-        </Text>
+      </CssText>
+      {item.description ? (
+        <CssText className="text-muted-foreground" style={bodySize}>
+          {item.description}
+        </CssText>
       ) : null}
       {target ? (
-        <Text style={[meta, styles.mono]} numberOfLines={1}>
+        <CssText className="font-mono text-muted-foreground" style={meta} numberOfLines={1}>
           {target.host}
-        </Text>
+        </CssText>
       ) : null}
-      <View style={styles.row}>
-        <Text style={meta}>
+      <View className="flex-row flex-wrap items-center gap-2">
+        <CssText className="text-muted-foreground" style={meta}>
           {t('chat.urlRequest.opened', 'Opened the sign-in page in your browser.')}
-        </Text>
+        </CssText>
         {target ? (
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => openUrlRequestPage(target.href)}
-            style={({ pressed }) => [styles.again, pressed && styles.pressed]}
+            className="rounded-md px-2 py-1 active:opacity-85"
           >
-            <Text style={[meta, styles.againText]}>
+            <CssText className="font-semibold text-foreground" style={meta}>
               {t('chat.urlRequest.openAgain', 'Open again')}
-            </Text>
+            </CssText>
           </Pressable>
         ) : null}
       </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  target: {
-    gap: spacing.xs
-  },
-  host: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: typography.metaSize + 5
-  },
-  href: {
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize - 1,
-    lineHeight: typography.metaSize + 4
-  },
-  card: {
-    gap: spacing.xs,
-    padding: spacing.md,
-    borderRadius: radii.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.chatPanel
-  },
-  finished: {
-    paddingVertical: spacing.sm
-  },
-  title: {
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  description: {
-    color: colors.textSecondary
-  },
-  meta: {
-    color: colors.textMuted
-  },
-  mono: {
-    fontFamily: typography.monoFamily
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  again: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.control
-  },
-  againText: {
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  pressed: {
-    opacity: 0.7
-  }
-}))

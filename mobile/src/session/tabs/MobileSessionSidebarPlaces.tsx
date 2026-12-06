@@ -1,12 +1,13 @@
 import { useMemo, type ComponentType } from 'react'
-import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { CountBadge } from '../../ui/components/Badge'
+import { Text } from '../../ui/components/Text'
+import { ICON_STROKE } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { UNCACHED_LINKED_PR_STATE } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ActivePanel } from '../session-panel-host'
@@ -36,8 +37,9 @@ export function MobileSessionSidebarPlaces({
   controller: MobileSessionController
   sidebar: MobileSessionSidebar
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  // PR state colours are the git domain's, kept on the old palette.
+  const domainColors = useMobileColors()
   const t = useMobileTranslation()
   const {
     hostId,
@@ -96,7 +98,7 @@ export function MobileSessionSidebarPlaces({
                 t('session.header.sourceControl', 'Source control'),
                 pr ? prStateIcon(pr.state) : GitBranch
               ),
-              color: prState ? prStateColor(prState, colors) : undefined
+              color: prState ? prStateColor(prState, domainColors) : undefined
             }
           ]
         : []),
@@ -111,7 +113,7 @@ export function MobileSessionSidebarPlaces({
     return null
   }
   return (
-    <View style={styles.places}>
+    <View className="pt-3">
       {places.map((item) => (
         <SidebarRow
           key={item.key}
@@ -124,34 +126,20 @@ export function MobileSessionSidebarPlaces({
           opensPage={item.opensPage}
           onPress={item.onPress}
         >
-          <View style={styles.icon}>
+          <View className="w-5 items-center">
             <item.icon
               size={SIDEBAR_MARK_SIZE}
-              color={item.color ?? colors.textPrimary}
-              strokeWidth={1.75}
+              color={item.color ?? colors.foreground}
+              strokeWidth={ICON_STROKE}
             />
           </View>
-          <Text style={styles.label} numberOfLines={1}>
+          {/* A place to go, not a thing in the list: the regular weight. */}
+          <Text numberOfLines={1} className="flex-1">
             {item.label}
           </Text>
-          {item.badge ? (
-            <NavBarBadge
-              count={item.badge}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
-          ) : null}
+          {item.badge ? <CountBadge count={item.badge} tone="warning" /> : null}
         </SidebarRow>
       ))}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  places: { paddingTop: spacing.md },
-  icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
-  // The tab rows' size at the settings weight: a place to go, not a thing in the list.
-  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  badge: { position: 'relative', top: 0, right: 0 }
-}))

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
-import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { Pressable, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatStopButton } from '../MobileNativeChatStopButton'
 
@@ -22,8 +22,7 @@ export function MobileNativeChatPromptStrip({
 }: {
   prompt?: MobileNativeChatCollapsedPrompt | null
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [stopHeld, setStopHeld] = useState(false)
   if (!prompt) {
@@ -31,7 +30,10 @@ export function MobileNativeChatPromptStrip({
   }
   const { stop } = prompt
   return (
-    <View testID="native-chat-prompt-strip" style={styles.strip}>
+    <View
+      testID="native-chat-prompt-strip"
+      className="flex-row items-center gap-2 border-t-[0.5px] border-separator bg-card py-1 pr-2 pl-3"
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
@@ -39,14 +41,14 @@ export function MobileNativeChatPromptStrip({
         hitSlop={8}
         // A Stop on its way keeps the question folded, so its answers can't race it.
         disabled={stopHeld}
-        style={({ pressed }) => [styles.expandRow, pressed && pressedStyle]}
+        className="flex-1 flex-row items-center gap-2 active:opacity-85"
         onPress={() => prompt.expand()}
       >
-        <Text style={styles.title} numberOfLines={1}>
+        <Text variant="headline" numberOfLines={1} className="flex-1">
           {prompt.title}
         </Text>
-        <View style={styles.action}>
-          <ChevronUp size={16} color={colors.textMuted} />
+        <View className="size-7 items-center justify-center">
+          <Icon icon={ChevronUp} size={16} color={colors.mutedForeground} />
         </View>
       </Pressable>
       {stop ? (
@@ -64,20 +66,3 @@ export function MobileNativeChatPromptStrip({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  expandRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  strip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.sm,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.chatPanel,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
-  },
-  title: { flex: 1, color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
-}))

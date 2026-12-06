@@ -1,13 +1,12 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { mobileNativeChatAskStylesSheet, PROMPT_CARD_MARK_SLOT } from './MobileNativeChatAsk.styles'
+import { Button } from '../../../../ui/components/Button'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, Pressable, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ASK_CLASS } from './MobileNativeChatAsk.styles'
 
 /** Who asks and how many wait, for a card a room shows on behalf of one of several agents. */
 export type MobileNativeChatPromptCardHeader = {
@@ -27,13 +26,12 @@ export function MobileNativeChatPromptCardTitle({
   icon: ReactNode
   children: ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
   return (
     <>
       <PromptCardAskerLine />
-      <View style={styles.titleRow}>
-        <View style={styles.titleMark}>{icon}</View>
-        <View style={styles.titleText}>{children}</View>
+      <View className={ASK_CLASS.titleRow}>
+        <View className={ASK_CLASS.titleMark}>{icon}</View>
+        <View className="flex-1">{children}</View>
       </View>
     </>
   )
@@ -41,19 +39,18 @@ export function MobileNativeChatPromptCardTitle({
 
 function PromptCardAskerLine(): React.JSX.Element | null {
   const header = useContext(MobileNativeChatPromptCardHeaderContext)
-  const styles = useThemedStyles(headerStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { asker, queue } = header ?? {}
   if (!asker && !queue) {
     return null
   }
   return (
-    <View style={styles.row}>
+    <View className="min-h-8 flex-row items-center gap-3 px-4">
       {asker ? (
         <>
-          <View style={styles.face}>{asker.face}</View>
-          <Text style={styles.text} numberOfLines={1}>
+          <View className="size-5 items-center justify-center">{asker.face}</View>
+          <Text variant="subhead" tone="muted" numberOfLines={1} className="shrink">
             {t('chat.promptCard.asks', '{{name}} asks', { name: asker.name })}
           </Text>
         </>
@@ -66,15 +63,16 @@ function PromptCardAskerLine(): React.JSX.Element | null {
             total: queue.total
           })}
           onPress={queue.onPress}
-          style={({ pressed }) => [styles.queue, pressed && pressedStyle]}
+          // 44 tall to the touch inside the 32 pt line.
+          className="-my-1.5 ml-auto min-h-11 flex-row items-center gap-1 active:opacity-85"
         >
-          <Text style={[styles.text, styles.count]}>
+          <Text variant="subhead" tone="muted" className="shrink tabular-nums">
             {t('chat.promptCard.queue', '{{position}} of {{total}}', {
               position: queue.position,
               total: queue.total
             })}
           </Text>
-          <ChevronDown size={14} color={colors.textSecondary} strokeWidth={2.2} />
+          <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
         </Pressable>
       ) : null}
     </View>
@@ -97,8 +95,6 @@ export function MobileNativeChatPromptCardNotNow({
   pending: boolean
   disabled: boolean
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const press = onFold ?? onCancel
   if (!press) {
@@ -106,20 +102,20 @@ export function MobileNativeChatPromptCardNotNow({
   }
   const stops = !onFold && cancelStops
   return (
-    <MobilePendingButton
+    // Stop ends the agent's turn, so it reads as the destructive action it is.
+    <Button
       label={stops ? t('chat.promptCard.stop', 'Stop') : t('chat.ask.notNow', 'Not now')}
       accessibilityLabel={stops ? t('chat.stopButton.stopAgent', 'Stop the agent') : undefined}
-      pending={pending}
+      variant={stops ? 'destructive' : 'secondary'}
+      loading={pending}
       disabled={disabled}
       onPress={press}
-      style={styles.notNow}
-      labelStyle={[styles.notNowText, stops && styles.stopText]}
-      spinnerColor={stops ? colors.statusRed : colors.textSecondary}
+      className="shrink"
     />
   )
 }
 
-/** Send, Next or Skip: a 36 pt pill that answers a 44 pt touch, since the page ignores hitSlop. */
+/** Send, Next or Skip: the card's one primary; Skip moves on without an answer, so it is secondary. */
 export function MobileNativeChatPromptCardSend({
   label,
   pending,
@@ -132,60 +128,20 @@ export function MobileNativeChatPromptCardSend({
   pending: boolean
   disabled: boolean
   onPress: () => void
-  /** Skip moves on without an answer: an outline, not the filled pill. */
+  /** Skip moves on without an answer: the soft button, not the filled one. */
   skips: boolean
   /** Nothing sits before it in the bar. */
   alone: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
-  const colors = useMobileColors()
   return (
-    <Pressable
-      accessible={false}
-      importantForAccessibility="no"
-      disabled={disabled || pending}
+    <Button
+      label={label}
+      variant={skips ? 'secondary' : 'primary'}
+      loading={pending}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.sendTarget, alone && styles.confirm]}
-    >
-      <MobilePendingButton
-        label={label}
-        pending={pending}
-        disabled={disabled}
-        onPress={onPress}
-        style={[styles.next, skips && styles.nextSkip]}
-        labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-        spinnerColor={skips ? colors.textPrimary : colors.bgBase}
-      />
-    </Pressable>
+      // Stays at the bar's end when nothing sits before it.
+      className={cn('shrink', alone && 'ml-auto')}
+    />
   )
 }
-
-const ROW_HEIGHT = 32
-const MIN_TOUCH_TARGET = 44
-
-const headerStylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: ROW_HEIGHT,
-    paddingHorizontal: LIST_ROW_PADDING
-  },
-  face: {
-    width: PROMPT_CARD_MARK_SLOT,
-    height: PROMPT_CARD_MARK_SLOT,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  text: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
-  count: { fontVariant: ['tabular-nums'] },
-  // 44 tall to the touch inside the 32 pt line.
-  queue: {
-    marginLeft: 'auto',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: MIN_TOUCH_TARGET,
-    marginVertical: (ROW_HEIGHT - MIN_TOUCH_TARGET) / 2
-  }
-}))

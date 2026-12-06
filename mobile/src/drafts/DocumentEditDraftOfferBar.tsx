@@ -1,13 +1,11 @@
-import { Pressable, Text, View } from 'react-native'
-import { MotionView } from '../components/motion/css-transition'
 import { useFadePresence } from '../components/motion/use-fade-presence'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
-import { mobileSessionReviewCommentStylesSheet } from '../source-control/review/review-notes/mobile-session-review-comment-styles'
-import { feedback, pressedStyle } from '../theme/mobile-theme'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Button } from '../ui/components/Button'
+import { Text } from '../ui/components/Text'
+import { MotionSurface, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { DocumentEditDraftOffer } from './use-document-edit-draft'
 
 function savedAtLabel(savedAt: number, intlLocale: string): string {
@@ -50,14 +48,14 @@ export function DocumentEditDraftOfferBar({
   onRestore: () => void
   onCopy: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   return (
     <DocumentFloatingBar
       bottom={bottom}
       status={documentEditDraftOfferText(offer, t, intlLocale)}
-      statusColor={offer.baseMatches ? undefined : colors.statusAmber}
+      statusColor={offer.baseMatches ? undefined : colors.warningText}
       quiet={{ label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: onDiscard }}
       primary={
         offer.baseMatches
@@ -67,8 +65,6 @@ export function DocumentEditDraftOfferBar({
     />
   )
 }
-
-const DISABLED = { opacity: feedback.disabledOpacity }
 
 type DocumentFloatingBarAction = { label: string; onPress: () => void; disabled?: boolean }
 
@@ -86,50 +82,41 @@ export function DocumentFloatingBar({
   quiet: DocumentFloatingBarAction
   primary: DocumentFloatingBarAction
 }) {
-  const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
   // Fades in over the editor rather than landing on it.
   const { motion } = useFadePresence(true)
   return (
-    <MotionView
+    <MotionSurface
       ref={motion.ref}
       pointerEvents="box-none"
-      style={[styles.markdownFloatingBar, { bottom }, motion.style]}
+      className="absolute right-3 left-3 items-end gap-1"
+      style={[{ bottom }, motion.style]}
     >
-      <Text
-        style={[styles.markdownFloatingStatus, statusColor ? { color: statusColor } : null]}
-        numberOfLines={2}
-      >
-        {status}
-      </Text>
-      <View style={styles.markdownFloatingActions}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.markdownFloatingButton,
-            pressed && pressedStyle,
-            quiet.disabled && DISABLED
-          ]}
-          onPress={quiet.onPress}
-          disabled={quiet.disabled}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: quiet.disabled === true }}
+      {/* A floating status line: Paper's popover with its menu elevation. */}
+      <View className="max-w-full self-end overflow-hidden rounded-full bg-popover px-3 py-1 shadow-menu">
+        <Text
+          variant="caption"
+          tone={statusColor ? 'inherit' : 'muted'}
+          style={statusColor ? { color: statusColor } : undefined}
+          numberOfLines={2}
         >
-          <Text style={styles.markdownFloatingButtonText}>{quiet.label}</Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.markdownFloatingButton,
-            styles.markdownSaveButton,
-            pressed && pressedStyle,
-            primary.disabled && DISABLED
-          ]}
-          onPress={primary.onPress}
-          disabled={primary.disabled}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: primary.disabled === true }}
-        >
-          <Text style={styles.markdownFloatingButtonText}>{primary.label}</Text>
-        </Pressable>
+          {status}
+        </Text>
       </View>
-    </MotionView>
+      <View className="flex-row flex-wrap justify-end gap-2">
+        <Button
+          label={quiet.label}
+          variant="secondary"
+          size="sm"
+          disabled={quiet.disabled}
+          onPress={quiet.onPress}
+        />
+        <Button
+          label={primary.label}
+          size="sm"
+          disabled={primary.disabled}
+          onPress={primary.onPress}
+        />
+      </View>
+    </MotionSurface>
   )
 }

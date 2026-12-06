@@ -1,9 +1,8 @@
 import { createContext, useContext } from 'react'
-import { Text, View } from 'react-native'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { IconButton } from '../../ui/components/IconButton'
+import { Text as CssText, View } from '../../ui/primitives'
+import { CountBadge } from '../../ui/components/Badge'
 import {
   countMobileSessionDesktopTabs,
   type MobileSessionTabSummary
@@ -12,15 +11,20 @@ import { mobileTabCountLabel } from './mobile-tab-count-label'
 
 const CountContext = createContext(0)
 
-// NavBarButton draws an icon; this one is the tab count in a box, in the colour the button gives it.
-function TabCountGlyph({ color }: { color?: string }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+// IconButton draws an icon; this one is the tab count in a box on the 24 grid, in the colour the
+// button gives it (a 1.5 line like every glyph, caption bold for the count).
+function TabCountGlyph({ color }: { size?: number; color?: string; strokeWidth?: number }) {
   const count = useContext(CountContext)
-  const resolvedColor = color ?? colors.textPrimary
   return (
-    <View style={[styles.box, { borderColor: resolvedColor }]}>
-      <Text style={[styles.count, { color: resolvedColor }]}>{count > 99 ? '99+' : count}</Text>
+    <View className="size-6 items-center justify-center">
+      <View
+        className="h-5 min-w-5 items-center justify-center rounded-sm border-[1.5px] px-0.5"
+        style={{ borderColor: color }}
+      >
+        <CssText className="text-caption font-bold tabular-nums" style={{ color }}>
+          {count > 99 ? '99+' : count}
+        </CssText>
+      </View>
     </View>
   )
 }
@@ -38,7 +42,6 @@ export function MobileSessionTabsButton({
   active: boolean
   onPress: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const count = countMobileSessionDesktopTabs(tabs)
   const needYou = countMobileSessionDesktopTabs(
@@ -51,27 +54,22 @@ export function MobileSessionTabsButton({
       : t('session.tabBar.needYou_other', '{{count}} need you', { count: needYou })
   return (
     <CountContext.Provider value={count}>
-      <NavBarButton
-        icon={TabCountGlyph}
-        active={active}
-        accessibilityLabel={needYou > 0 ? `${countLabel}, ${needYouLabel}` : countLabel}
-        badge={{ count: needYou, color: colors.agentQuestion }}
-        onPress={onPress}
-      />
+      <View>
+        <IconButton
+          icon={TabCountGlyph}
+          selected={active}
+          accessibilityLabel={needYou > 0 ? `${countLabel}, ${needYouLabel}` : countLabel}
+          onPress={onPress}
+        />
+        {needYou > 0 ? (
+          // Paper's count on an icon: anchored left 22, top 4.
+          <CountBadge
+            count={needYou}
+            tone="warning"
+            className="pointer-events-none absolute top-1 left-5.5"
+          />
+        ) : null}
+      </View>
     </CountContext.Provider>
   )
 }
-
-// The strip's count cell, kept: a 19 pt box with a 1.8 pt line.
-const stylesSheet = themedStyleSheet(() => ({
-  box: {
-    minWidth: 19,
-    height: 19,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.8,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  count: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] }
-}))

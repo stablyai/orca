@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Easing, Platform, View, type LayoutChangeEvent } from 'react-native'
+import { Animated, Easing, Platform, type LayoutChangeEvent } from 'react-native'
+import { cn, View } from '../../../../ui/primitives'
 import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSendHooks,
@@ -79,7 +79,6 @@ export function MobileNativeChatPromptCard({
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
@@ -147,7 +146,8 @@ export function MobileNativeChatPromptCard({
     >
       <Animated.View
         pointerEvents={arrival.arriving ? 'none' : 'auto'}
-        style={[styles.arrivalLayer, arrival.style]}
+        // Passes the slot's height cap through to the card, so a tall card still scrolls inside it.
+        style={[ARRIVAL_LAYER, arrival.style]}
       >
         <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
           {card}
@@ -170,20 +170,25 @@ function PromptCardSlot({
   onLayout: (event: LayoutChangeEvent) => void
   children: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const lower = useMobileNativeChatLowerRegion()
   const { allocationHeight } = useMobileNativeChatLowerGeometry()
   return (
     <View
-      style={
+      // Leave the conversation visible above the question, as desktop caps its card; a rising card
+      // clips to its own slot so it never draws over the composer.
+      className={
         collapsed
-          ? styles.collapsed
-          : [
-              styles.shown,
-              answering && styles.answering,
-              lower && { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) },
-              arriving && styles.arriving
-            ]
+          ? 'hidden'
+          : cn(
+              'min-h-0 shrink',
+              !lower && (answering ? 'max-h-full' : 'max-h-[60%]'),
+              arriving && 'overflow-hidden'
+            )
+      }
+      style={
+        !collapsed && lower
+          ? { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) }
+          : undefined
       }
       onLayout={(event) => {
         if (!lower || allocationHeight !== null) {
@@ -310,13 +315,5 @@ function usePromptCardArrival(arrivalKey: string | null) {
   return { arriving: activeTravel !== 0, onLayout, style }
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  collapsed: { display: 'none' },
-  // Clips the rising card to its own slot so it never draws over the composer.
-  arriving: { overflow: 'hidden' },
-  // Passes the slot's height cap through to the card, so a tall card still scrolls inside it.
-  arrivalLayer: { flexShrink: 1, minHeight: 0 },
-  // Leave the conversation visible above the question, as desktop caps its card.
-  shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  answering: { maxHeight: '100%' }
-}))
+// Animated takes no className; layout only.
+const ARRIVAL_LAYER = { flexShrink: 1, minHeight: 0 } as const

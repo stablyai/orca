@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Platform } from 'react-native'
+import { View } from '../../../ui/primitives'
 import { SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../platform/accessibility/use-reduced-motion'
 
@@ -55,7 +56,7 @@ export function MobileNativeChatControlSwap({
     reducedMotion ? 1 : progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] })
   const touches = icon ? 'none' : 'box-none'
   return (
-    <View pointerEvents={touches} style={styles.slot}>
+    <View pointerEvents={touches} className="items-center justify-center">
       <Animated.View
         pointerEvents={touches}
         style={{ opacity: progress, transform: [{ scale: scale(SWAP_FROM_SCALE, 1) }] }}
@@ -63,27 +64,23 @@ export function MobileNativeChatControlSwap({
         {children}
       </Animated.View>
       {leaving ? (
-        <Animated.View
+        <View
           key={leaving.key}
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.leaving,
-            {
+          className="absolute inset-0 items-center justify-center"
+        >
+          <Animated.View
+            style={{
               opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
               transform: [{ scale: scale(1, SWAP_FROM_SCALE) }]
-            }
-          ]}
-        >
-          {leaving.node}
-        </Animated.View>
+            }}
+          >
+            {leaving.node}
+          </Animated.View>
+        </View>
       ) : null}
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  slot: { alignItems: 'center', justifyContent: 'center' },
-  leaving: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
-})

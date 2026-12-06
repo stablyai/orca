@@ -1,24 +1,19 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
+import { cn, Text, View } from '../../../../ui/primitives'
 import {
-  mobileNativeChatComposerSkillStylesSheet,
+  COMPOSER_DICTATION_PREVIEW_CLASS,
+  COMPOSER_SKILL_TOKEN_CLASS,
   type MobileNativeChatComposerFieldProps
 } from './mobile-native-chat-composer-field-skill'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-
-function withoutHeightCap<T extends { maxHeight?: unknown }>({ maxHeight: _cap, ...style }: T) {
-  return style
-}
+import { COMPOSER_MESSAGE_TEXT_CLASS } from './mobile-native-chat-composer-styles'
 
 function TokenText({ text, skillToken }: { text: string; skillToken: string | null }) {
-  const skillStyles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
   if (!skillToken || !text.startsWith(skillToken)) {
     return text
   }
   return (
     <>
-      <Text style={skillStyles.token}>{skillToken}</Text>
+      <Text className={COMPOSER_SKILL_TOKEN_CLASS}>{skillToken}</Text>
       {text.slice(skillToken.length)}
     </>
   )
@@ -36,20 +31,20 @@ export function MobileNativeChatComposerFieldCopy({
   fieldHeight: number
   scrollTop: number
 }) {
-  const skillStyles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const [heardEnd, setHeardEnd] = useState(0)
-  // The copy grows past the field's height cap so it can be shifted; the frame clips it.
-  const copyStyle = withoutHeightCap(StyleSheet.flatten(composerInputStyles.messageText) ?? {})
   // While dictating, the line holding the newest word sits at the field's bottom, whatever the draft holds after it.
   const shift = dictationPreview ? Math.min(0, fieldHeight - heardEnd) : -scrollTop
+  // The copy grows past the field's height cap so it can be shifted; the frame clips it.
   return (
-    <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
-      <Text style={[copyStyle, { transform: [{ translateY: shift }] }]}>
+    <View pointerEvents="none" aria-hidden className="absolute inset-0">
+      <Text
+        className={cn(COMPOSER_MESSAGE_TEXT_CLASS, 'text-foreground')}
+        style={{ transform: [{ translateY: shift }] }}
+      >
         {dictationPreview ? (
           <>
             <TokenText text={dictationPreview.before} skillToken={skillToken} />
-            <Text style={skillStyles.dictationPreview}>{dictationPreview.text}</Text>
+            <Text className={COMPOSER_DICTATION_PREVIEW_CLASS}>{dictationPreview.text}</Text>
             {dictationPreview.after}
           </>
         ) : (
@@ -58,7 +53,10 @@ export function MobileNativeChatComposerFieldCopy({
       </Text>
       {dictationPreview ? (
         <Text
-          style={[copyStyle, styles.measure]}
+          className={cn(
+            COMPOSER_MESSAGE_TEXT_CLASS,
+            'absolute top-0 right-0 left-0 text-foreground opacity-0'
+          )}
           onLayout={(event) => setHeardEnd(event.nativeEvent.layout.height)}
         >
           {dictationPreview.before}
@@ -68,13 +66,3 @@ export function MobileNativeChatComposerFieldCopy({
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  measure: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    opacity: 0
-  }
-})

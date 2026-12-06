@@ -1,4 +1,4 @@
-import { Pressable, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { useContext, type RefObject } from 'react'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import { dictationControlsCopy } from '../../../../dictation/mobile-dictation-controls-copy'
@@ -10,13 +10,11 @@ import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-d
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { keepHeldPressThroughLongPress } from '../../../../platform/held-press-long-press'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStylesSheet as inputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
+import { MotionSurface, Pressable } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
 import { focusMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatMicProps = {
   onMicPress?: () => void
@@ -52,7 +50,7 @@ export function MobileNativeChatComposerMic({
   /** Claims dictation for this composer's draft when starting from an unfocused field. */
   targetScope?: string | null
 }): React.JSX.Element {
-  const inputStyles = useThemedStyles(inputStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const live = useContext(MobileDictationLiveContext)
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
@@ -82,31 +80,38 @@ export function MobileNativeChatComposerMic({
         },
         t
       )}
-      style={({ pressed }) => [
-        filled ? inputStyles.controlButton : inputStyles.ghostButton,
-        pressed && inputStyles.pressed
-      ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
       onPressOut={dictationMode === 'hold' ? release : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
       disabled={disabled && !micActive}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
-      {/* The icon swaps on press; as the page's touch target, its removal would send
-            touchend to a detached node and lose the release. */}
-      <MobileNativeChatControlSwap
-        swapKey={micProcessing ? 'processing' : micActive ? 'active' : 'idle'}
-        icon
-      >
-        <MobileDictationMicIcon
-          active={micActive}
-          processing={micProcessing}
-          micSize={19}
-          micStroke={2}
-        />
-      </MobileNativeChatControlSwap>
+      {({ pressed }) => (
+        // IconButton's tonal (beside +) or plain look, drawn here for the held press it can't take.
+        <MotionSurface
+          className="size-11 items-center justify-center rounded-full"
+          style={
+            filled
+              ? pressFillStyle(pressed, colors.fillPressed, colors.fill)
+              : pressFillStyle(pressed, colors.fillPressed)
+          }
+        >
+          {/* The icon swaps on press; as the page's touch target, its removal would send
+                touchend to a detached node and lose the release. */}
+          <MobileNativeChatControlSwap
+            swapKey={micProcessing ? 'processing' : micActive ? 'active' : 'idle'}
+            icon
+          >
+            <MobileDictationMicIcon
+              active={micActive}
+              processing={micProcessing}
+              micSize={24}
+              micStroke={1.5}
+            />
+          </MobileNativeChatControlSwap>
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }

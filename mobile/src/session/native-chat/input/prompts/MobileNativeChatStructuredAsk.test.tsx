@@ -6,21 +6,45 @@ import { decodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/
 import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
 
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Keyboard: { dismiss: () => {} },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false,
+  useReducedMotionEnabled: () => false
 }))
+vi.mock('../../../../components/motion/use-working-motion', () => ({
+  useWorkingRingRotation: () => ({ ref: undefined, style: undefined })
+}))
+// Paper's in-button spinner draws a ring and an arc.
+vi.mock('react-native-svg', () => ({ default: 'Svg', Svg: 'Svg', Circle: 'Circle', Path: 'Path' }))
+vi.mock('react-native', async () => {
+  const { createElement } = await import('react')
+  // A host Pressable that calls its render-prop children, as react-native's does.
+  const Pressable = ({ children, ...props }: { children?: unknown }) =>
+    createElement(
+      'Pressable',
+      props,
+      typeof children === 'function' ? children({ pressed: false }) : children
+    )
+  return {
+    Pressable,
+    Animated: { View: 'AnimatedView' },
+    ActivityIndicator: 'ActivityIndicator',
+    Keyboard: { dismiss: () => {} },
+    ScrollView: 'ScrollView',
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    Text: 'Text',
+    TextInput: 'TextInput',
+    View: 'View',
+    Linking: { openURL: () => Promise.resolve() },
+    Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+  }
+})
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',

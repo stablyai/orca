@@ -1,16 +1,15 @@
 import { memo, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native'
+import type { LayoutChangeEvent } from 'react-native'
 import { ChevronDown, ShieldQuestion } from 'lucide-react-native'
 import { approvalDetailPreview } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { approvalBlockedPathToShow } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileNativeChatMarkdown } from '../../transcript/message-content/MobileNativeChatMarkdown'
-import { ListGroup, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
-import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   isNewerApprovalSubject,
@@ -26,12 +25,11 @@ import {
   openUrlRequestPage
 } from './MobileNativeChatUrlRequest'
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
+import { ASK_CLASS, TITLE_GLYPH_SIZE } from './MobileNativeChatAsk.styles'
 import {
-  ASK_CARD_PADDING,
-  mobileNativeChatAskStylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
-} from './MobileNativeChatAsk.styles'
+  MobileNativeChatPromptCardGroup,
+  MobileNativeChatPromptChoiceRow
+} from './MobileNativeChatPromptCardGroup'
 import { useMobileNativeChatPermissionDeclineWords } from './MobileNativeChatPermissionDeclineWords'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -67,9 +65,7 @@ function MobileNativeChatPermissionImpl({
   /** Why the last answer didn't go. */
   notice?: string | null
 }): React.JSX.Element {
-  const askStyles = useThemedStyles(mobileNativeChatAskStylesSheet)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
   const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
@@ -101,17 +97,15 @@ function MobileNativeChatPermissionImpl({
   return (
     <View
       testID="native-chat-approval-card"
-      style={askStyles.card}
+      className={ASK_CLASS.card}
       onLayout={answersFloor.onCardLayout}
     >
-      <ScrollView style={askStyles.scroll} nestedScrollEnabled>
+      <ScrollView className={ASK_CLASS.scroll} nestedScrollEnabled>
         <MobileNativeChatPromptCardTitle
-          icon={
-            <ShieldQuestion size={TITLE_GLYPH_SIZE} color={colors.textPrimary} strokeWidth={2} />
-          }
+          icon={<Icon icon={ShieldQuestion} size={TITLE_GLYPH_SIZE} color={colors.foreground} />}
         >
           {/* Plain text: a tool or server name is never markup. */}
-          <Text style={askStyles.title}>{title}</Text>
+          <Text variant="headline">{title}</Text>
         </MobileNativeChatPromptCardTitle>
         <MobileNativeChatPermissionContext
           permission={permission}
@@ -123,54 +117,43 @@ function MobileNativeChatPermissionImpl({
       {/* Its own scroll, so a request with many choices still reaches the last. */}
       <ScrollView
         testID="native-chat-approval-actions"
-        style={[styles.answersScroll, answersFloor.answersStyle]}
-        contentContainerStyle={styles.answers}
+        className="shrink grow-0"
+        style={answersFloor.answersStyle}
+        contentContainerClassName="px-3"
         onContentSizeChange={answersFloor.onAnswersSize}
         nestedScrollEnabled
       >
         {decline.hint}
         {!decline.typed && (permission.options.length > 0 || onAnswerInTerminal) ? (
-          <ListGroup style={askStyles.group}>
+          <MobileNativeChatPromptCardGroup inset="edge">
             {permission.options.map((option) => {
               const opensUrl =
                 url !== null &&
                 structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
               return (
-                <MobilePendingButton
+                <MobileNativeChatPromptChoiceRow
                   key={`${option.send}:${option.label}`}
                   label={optionLabel(option)}
-                  style={askStyles.row}
-                  contentStyle={askStyles.rowBody}
-                  spinnerColor={colors.textPrimary}
+                  destructive={option.declines}
                   pending={pending === option.send}
                   disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url))}
                   onPress={() => respond(option, opensUrl)}
-                >
-                  <Text
-                    style={[askStyles.rowTitle, option.declines && askStyles.rowTitleDestructive]}
-                  >
-                    {optionLabel(option)}
-                  </Text>
-                </MobilePendingButton>
+                />
               )
             })}
             {permission.options.length === 0 && onAnswerInTerminal ? (
-              <Pressable
+              <MobileNativeChatPromptChoiceRow
                 key="terminal"
-                accessibilityRole="button"
-                style={({ pressed }) => [askStyles.row, pressed && pressedStyle]}
+                label={t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
                 onPress={onAnswerInTerminal}
-              >
-                <Text style={askStyles.rowTitle}>
-                  {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-                </Text>
-              </Pressable>
+              />
             ) : null}
-          </ListGroup>
+          </MobileNativeChatPromptCardGroup>
         ) : null}
       </ScrollView>
       {(!decline.typed && (onCollapse || cancel)) || notice ? (
-        <View style={[askStyles.footer, styles.footer]}>
+        // The bar's own gap above the rows' group is the answers' scroll edge.
+        <View className={cn(ASK_CLASS.footer, 'mt-2')}>
           {decline.typed ? null : (
             <MobileNativeChatPromptCardNotNow
               // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
@@ -182,13 +165,18 @@ function MobileNativeChatPermissionImpl({
             />
           )}
           {notice ? (
-            <Text style={askStyles.notice} accessibilityRole="alert">
+            <Text
+              variant="caption"
+              tone="danger"
+              className="shrink text-center"
+              accessibilityRole="alert"
+            >
               {notice}
             </Text>
           ) : null}
         </View>
       ) : decline.line ? null : (
-        <View style={styles.bottomPad} />
+        <View className="h-3" />
       )}
       {decline.line}
     </View>
@@ -220,7 +208,6 @@ function MobileNativeChatPermissionContext({
   onOpenWorker?: () => void
   note?: ReactNode
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const neededPath = approvalBlockedPathToShow(permission)
   if (
@@ -235,27 +222,25 @@ function MobileNativeChatPermissionContext({
     return null
   }
   return (
-    <View testID="native-chat-approval-content" style={styles.content}>
-      {permission.description ? <Text style={styles.line}>{permission.description}</Text> : null}
+    <View testID="native-chat-approval-content" className="mt-0.5 gap-1.5">
+      {permission.description ? <ContextLine>{permission.description}</ContextLine> : null}
       {permission.decisionReason ? (
-        <Text style={styles.line}>
-          <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
+        <ContextLine>
+          <LineLabel>{t('chat.permission.reason', 'Reason: ')}</LineLabel>
           {permission.decisionReason}
-        </Text>
+        </ContextLine>
       ) : null}
       {neededPath ? (
-        <Text style={styles.line}>
-          <Text style={styles.lineLabel}>
-            {t('chat.permission.needsAccessTo', 'Needs access to: ')}
-          </Text>
+        <ContextLine>
+          <LineLabel>{t('chat.permission.needsAccessTo', 'Needs access to: ')}</LineLabel>
           {neededPath}
-        </Text>
+        </ContextLine>
       ) : null}
       {isPlanApprovalSubject(permission.subject) ? (
-        <View style={styles.plan}>
+        <View className="px-4">
           <MobileNativeChatMarkdown content={permission.subject.text} />
           {permission.subject.filePath ? (
-            <Text style={styles.planFile}>
+            <Text variant="mono" tone="muted" className="mt-2">
               {t('chat.permission.planFile', 'Plan file: {{filePath}}', {
                 filePath: permission.subject.filePath
               })}
@@ -273,12 +258,12 @@ function MobileNativeChatPermissionContext({
           note={note}
         />
       ) : note ? (
-        <View style={styles.note}>{note}</View>
+        <View className={NOTE_CLASS}>{note}</View>
       ) : null}
       {newerSubject ? (
-        <Text testID="native-chat-approval-needs-newer-orca" style={styles.line}>
+        <ContextLine testID="native-chat-approval-needs-newer-orca">
           {t('chat.permission.newerVersionRequired', 'This request needs a newer version of Orca.')}
-        </Text>
+        </ContextLine>
       ) : null}
     </View>
   )
@@ -298,8 +283,7 @@ function MobileNativeChatPermissionDetail({
   onOpenWorker?: () => void
   note?: ReactNode
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const shell = detail ? readShellApprovalDetail(detail, toolName, description) : null
@@ -314,34 +298,32 @@ function MobileNativeChatPermissionDetail({
   return (
     <>
       {text ? (
-        <View style={styles.codeBox}>
-          <Text selectable style={styles.code}>
+        <View className="rounded-md bg-fill px-3 py-2">
+          <Text selectable variant="mono">
             {expanded ? text : preview}
           </Text>
         </View>
       ) : null}
       {otherArguments ? (
-        <Text selectable style={styles.otherArguments}>
+        <Text selectable variant="mono" tone="muted">
           {otherArguments}
         </Text>
       ) : null}
-      {note ? <View style={styles.note}>{note}</View> : null}
+      {note ? <View className={NOTE_CLASS}>{note}</View> : null}
       {hasMore ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((open) => !open)}
           hitSlop={8}
-          style={({ pressed }) => [styles.detailsRow, pressed && pressedStyle]}
+          className={DETAILS_ROW_CLASS}
         >
-          <Text style={styles.detailsText}>
+          <Text variant="subhead" weight="semibold" tone="muted">
             {expanded ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
           </Text>
-          <ChevronDown
-            size={14}
-            color={colors.textSecondary}
-            style={expanded ? styles.chevronOpen : undefined}
-          />
+          <View className={expanded ? 'rotate-180' : undefined}>
+            <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
+          </View>
         </Pressable>
       ) : null}
       {expanded && onOpenWorker ? (
@@ -349,9 +331,9 @@ function MobileNativeChatPermissionDetail({
           accessibilityRole="button"
           onPress={onOpenWorker}
           hitSlop={8}
-          style={({ pressed }) => [styles.detailsRow, pressed && pressedStyle]}
+          className={DETAILS_ROW_CLASS}
         >
-          <Text style={styles.openWorker}>
+          <Text variant="subhead" weight="semibold">
             {t('chat.workerApproval.openWorker', 'Open worker')}
           </Text>
         </Pressable>
@@ -360,44 +342,22 @@ function MobileNativeChatPermissionDetail({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  content: { gap: spacing.xsm, marginTop: spacing.xxs },
-  // Words sit on the title's text edge; the command and a plan take the card's width.
-  line: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary,
-    paddingLeft: PROMPT_CARD_TEXT_INSET,
-    paddingRight: LIST_ROW_PADDING
-  },
-  lineLabel: { color: colors.textPrimary, fontWeight: '600' },
-  plan: { paddingHorizontal: LIST_ROW_PADDING },
-  note: { paddingLeft: PROMPT_CARD_TEXT_INSET, paddingRight: LIST_ROW_PADDING },
-  codeBox: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  code: { ...type.codeDense, color: colors.textPrimary },
-  otherArguments: { ...type.codeDense, color: colors.textMuted },
-  planFile: {
-    ...type.codeDense,
-    marginTop: spacing.sm,
-    color: colors.textSecondary
-  },
-  detailsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-    alignSelf: 'flex-start',
-    marginLeft: PROMPT_CARD_TEXT_INSET
-  },
-  detailsText: { ...type.buttonCompact, color: colors.textSecondary },
-  chevronOpen: { transform: [{ rotate: '180deg' }] },
-  openWorker: { ...type.buttonCompact, color: colors.textPrimary },
-  answersScroll: { flexGrow: 0, flexShrink: 1 },
-  answers: { paddingHorizontal: ASK_CARD_PADDING },
-  // The bar's own gap above the rows' group is the answers' scroll edge.
-  footer: { marginTop: spacing.sm },
-  bottomPad: { height: ASK_CARD_PADDING }
-}))
+// Words sit on the title's text edge (16 + 20 + 12); the command and a plan take the card's width.
+const NOTE_CLASS = 'pr-4 pl-12'
+const DETAILS_ROW_CLASS = 'ml-12 flex-row items-center gap-0.5 self-start active:opacity-85'
+
+function ContextLine({ children, testID }: { children: ReactNode; testID?: string }) {
+  return (
+    <Text variant="subhead" tone="muted" className="pr-4 pl-12" testID={testID}>
+      {children}
+    </Text>
+  )
+}
+
+function LineLabel({ children }: { children: string }) {
+  return (
+    <Text variant="subhead" weight="semibold">
+      {children}
+    </Text>
+  )
+}

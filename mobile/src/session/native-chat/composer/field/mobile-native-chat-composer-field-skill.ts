@@ -1,6 +1,5 @@
 import type { RefObject } from 'react'
 import type { TextInputProps, TextInputInstance } from 'react-native'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatComposerFieldProps = Omit<
   TextInputProps,
@@ -18,13 +17,6 @@ export type MobileNativeChatComposerFieldProps = Omit<
   maxHeight?: number
 }
 
-// Use the field’s exact font so the web overlay and transparent textarea occupy identical space.
-export const mobileNativeChatComposerSkillStylesSheet = themedStyleSheet((colors) => ({
-  token: {
-    color: colors.skillToken,
-    backgroundColor: colors.skillTokenSurface
-  },
-  dictationPreview: {
-    color: colors.textMuted
-  }
-}))
+// The field's exact font, so the web overlay and the transparent textarea occupy identical space.
+export const COMPOSER_SKILL_TOKEN_CLASS = 'bg-brand-subtle text-brand-text'
+export const COMPOSER_DICTATION_PREVIEW_CLASS = 'text-muted-foreground'

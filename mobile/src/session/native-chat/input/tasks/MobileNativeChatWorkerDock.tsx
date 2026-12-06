@@ -1,7 +1,6 @@
 // A coordinator chat's workers above the composer: one line ("3 workers · 1 needs you") that opens
 // a sheet of their rows, as the Chats tab lists a chat's workers. Approvals stay in their own card.
 import { memo, useContext, useMemo, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
   compareWorkerDockEntries,
@@ -16,19 +15,21 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import type { AgentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
-import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
+import { Sheet } from '../../../../ui/components/Sheet'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
-import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import { TRAY_STRIP_CLASS, useTrayStripListClass } from './mobile-native-chat-tray-strip-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -140,10 +141,8 @@ function MobileNativeChatWorkerDockImpl({
   /** Open worker approvals: their workers read as waiting on you, and the card answers them. */
   approvals: readonly MobileWorkerApproval[]
 }): React.JSX.Element | null {
-  const strip = useThemedStyles(trayStripStylesSheet)
-  const stripList = useTrayStripListStyle()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const stripList = useTrayStripListClass()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
   const [open, setOpen] = useState(false)
@@ -183,7 +182,7 @@ function MobileNativeChatWorkerDockImpl({
   const close = () => setOpen(false)
   // Mounted while the strip is empty, so a sheet closing as its last worker leaves still opens the one tapped.
   const sheet = (
-    <BottomDrawer
+    <Sheet
       visible={open}
       onClose={close}
       onAfterClose={() => {
@@ -191,12 +190,16 @@ function MobileNativeChatWorkerDockImpl({
         afterClose.current = null
         next?.()
       }}
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('components.native-chat.workerDock.workersRegion', 'Workers')}
+          onClose={close}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
     >
-      <SheetHeader
-        title={t('components.native-chat.workerDock.workersRegion', 'Workers')}
-        onClose={close}
-      />
-      <View style={styles.body}>
+      <View className="pb-4">
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {shown.map((row) => {
             // Its approval waits in the card above the message box, which answers it.
@@ -236,33 +239,45 @@ function MobileNativeChatWorkerDockImpl({
             )
           })}
         </ListGroup>
-        <Text style={styles.footer}>
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
           {t(
             'components.native-chat.workerDock.stopOnComputer',
             'Stop or clear workers on the computer they run on'
           )}
         </Text>
       </View>
-    </BottomDrawer>
+    </Sheet>
   )
   const line = shown.length > 0 ? summary(t, shown) : null
   return (
     <>
       {line === null ? null : (
-        <View style={stripList} testID="worker-dock-strip">
-          <View style={strip.box}>
+        <View className={stripList} testID="worker-dock-strip">
+          <View className={TRAY_STRIP_CLASS.box}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={line}
-              hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, pressed && strip.pressed]}
+              hitSlop={4}
               onPress={() => setOpen(true)}
             >
-              <AgentStateDot state={dotState(shown[0].state)} decorative />
-              <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
-                {line}
-              </Text>
-              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+              {({ pressed }) => (
+                <MotionSurface
+                  className={TRAY_STRIP_CLASS.header}
+                  style={pressFillStyle(pressed, colors.fillPressed)}
+                >
+                  <AgentStateDot state={dotState(shown[0].state)} decorative />
+                  <Text
+                    variant="caption"
+                    weight="medium"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="min-w-0 flex-1"
+                  >
+                    {line}
+                  </Text>
+                  <Icon icon={ChevronRight} size={16} color={colors.mutedForeground} />
+                </MotionSurface>
+              )}
             </Pressable>
           </View>
         </View>
@@ -273,20 +288,3 @@ function MobileNativeChatWorkerDockImpl({
 }
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    fontWeight: '500'
-  },
-  body: { paddingBottom: spacing.lg },
-  footer: {
-    fontSize: 12,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  }
-}))

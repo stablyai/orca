@@ -2,19 +2,18 @@ import { isRenderableImageUri } from '../../visual/mobile-native-chat-image-prev
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
 import {
   ActivityIndicator,
+  cn,
   Image,
   Pressable,
   ScrollView,
-  StyleSheet,
-  Text,
   View
-} from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+} from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
@@ -23,9 +22,10 @@ import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-act
 import { useContext } from 'react'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
-const THUMB_SIZE = 58
-// Items sit 12pt in from the composer box's edge (box padding plus strip padding).
-const ITEM_RADIUS = concentricRadius(radii.floating, 12)
+// Items sit 12 pt in from the composer box's 28 corner, so they take its concentric 16.
+const ITEM_CLASS = 'h-14 rounded-lg bg-fill'
+// A dimmed layer over an item while it uploads, under Paper's overlay.
+const UPLOADING_CLASS = 'absolute inset-0 items-center justify-center rounded-lg bg-overlay'
 
 function composerFileMeta(
   file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
@@ -60,8 +60,7 @@ export function MobileNativeChatComposerAttachments({
   /** Each image shows its number, the N of the [Image #N] the words name it by. */
   numbered?: boolean
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
@@ -75,11 +74,12 @@ export function MobileNativeChatComposerAttachments({
       horizontal
       keyboardShouldPersistTaps="always"
       showsHorizontalScrollIndicator={false}
-      style={styles.strip}
-      contentContainerStyle={styles.stripContent}
+      className="mb-2 grow-0"
+      // Room for the remove badges, which overhang their item's top-right corner.
+      contentContainerClassName="gap-2 pt-1.5 pr-1.5 pl-0.5"
     >
       {images.map((image, index) => (
-        <View key={image.id} style={styles.thumb}>
+        <View key={image.id} className={cn(ITEM_CLASS, 'w-14')}>
           {isRenderableImageUri(image.previewUri) ? (
             <Pressable
               disabled={!openImage}
@@ -91,26 +91,32 @@ export function MobileNativeChatComposerAttachments({
             >
               <Image
                 source={{ uri: image.previewUri }}
-                style={styles.thumbImage}
+                className="size-full rounded-lg"
                 resizeMode="cover"
               />
             </Pressable>
           ) : (
-            <View style={styles.fileIcon} accessible accessibilityLabel={imageLabel(image.path, t)}>
-              <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+            <View
+              className={FILE_ICON_CLASS}
+              accessible
+              accessibilityLabel={imageLabel(image.path, t)}
+            >
+              <Icon icon={ImageIcon} size={20} color={colors.mutedForeground} />
             </View>
           )}
           {image.path ? null : (
             <View
-              style={styles.uploading}
+              className={UPLOADING_CLASS}
               accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
             >
-              <ActivityIndicator size="small" color={colors.onAccent} />
+              <ActivityIndicator size="small" color={colors.brandForeground} />
             </View>
           )}
           {numbered ? (
-            <View style={styles.number}>
-              <Text style={styles.numberText}>{index + 1}</Text>
+            <View className="absolute bottom-1 left-1 h-4 min-w-4 items-center justify-center rounded-full bg-overlay px-1">
+              <Text variant="caption" weight="semibold" tone="onBrand" className="tabular-nums">
+                {index + 1}
+              </Text>
             </View>
           ) : null}
           {onRemoveImage ? (
@@ -122,33 +128,36 @@ export function MobileNativeChatComposerAttachments({
         </View>
       ))}
       {files.map((file) => (
-        <View key={file.id} style={styles.fileCard}>
-          <View style={styles.fileIcon}>
-            <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
+        <View
+          key={file.id}
+          className={cn(ITEM_CLASS, 'max-w-55 min-w-35 flex-row items-center gap-2 pr-3 pl-2.5')}
+        >
+          <View className={FILE_ICON_CLASS}>
+            <Icon icon={FileText} size={20} color={colors.mutedForeground} />
           </View>
           <Pressable
-            style={styles.fileText}
+            className="min-w-0 shrink"
             disabled={!file.path || !onOpenFile}
             accessibilityRole="button"
             onPress={() => file.path && onOpenFile?.(file.path)}
           >
-            <Text style={styles.fileName} numberOfLines={1}>
+            <Text variant="footnote" weight="medium" numberOfLines={1}>
               {chatTextAttachmentName(file.name, pastedText)}
             </Text>
-            <Text style={styles.fileMeta} numberOfLines={1}>
+            <Text variant="caption" tone="muted" numberOfLines={1} className="mt-px">
               {composerFileMeta(file, t, locale)}
             </Text>
           </Pressable>
           {file.path === null ? (
             <View
-              style={styles.uploading}
+              className={UPLOADING_CLASS}
               accessibilityLabel={t(
                 'chat.composerAttachments.uploadingFile',
                 'Uploading {{name}}',
                 { name: chatTextAttachmentName(file.name, pastedText) }
               )}
             >
-              <ActivityIndicator size="small" color={colors.onAccent} />
+              <ActivityIndicator size="small" color={colors.brandForeground} />
             </View>
           ) : null}
           {onRemoveFile ? (
@@ -166,115 +175,19 @@ export function MobileNativeChatComposerAttachments({
 }
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
     <Pressable
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.remove, pressed && pressedStyle]}
+      // Mostly inside its item for Android touch delivery; a 44 pt target around the 20 pt badge.
+      className="absolute -top-1.5 -right-1.5 size-5 items-center justify-center rounded-full border-2 border-card bg-popover active:opacity-85"
       onPress={onPress}
-      // A 44 pt target around the 20 pt badge.
       hitSlop={12}
     >
-      <X size={11} color={colors.textPrimary} strokeWidth={3} />
+      <Icon icon={X} size={16} color={colors.foreground} />
     </Pressable>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  strip: {
-    flexGrow: 0,
-    marginBottom: 10
-  },
-  stripContent: {
-    gap: spacing.sm,
-    // Room for the remove badges, which overhang their item's top-right corner.
-    paddingTop: 5,
-    paddingLeft: 2,
-    paddingRight: 5
-  },
-  thumb: {
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: ITEM_RADIUS,
-    backgroundColor: colors.composerControl
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: ITEM_RADIUS
-  },
-  fileCard: {
-    height: THUMB_SIZE,
-    minWidth: 140,
-    maxWidth: 220,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    paddingLeft: 10,
-    paddingRight: spacing.md,
-    borderRadius: ITEM_RADIUS,
-    backgroundColor: colors.composerControl
-  },
-  fileIcon: {
-    width: 32,
-    height: 36,
-    borderRadius: concentricRadius(ITEM_RADIUS, 10),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  fileText: {
-    flexShrink: 1,
-    minWidth: 0
-  },
-  fileName: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500'
-  },
-  fileMeta: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    marginTop: 1
-  },
-  uploading: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: ITEM_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)'
-  },
-  number: {
-    position: 'absolute',
-    left: 4,
-    bottom: 4,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)'
-  },
-  numberText: {
-    color: colors.onAccent,
-    fontSize: 10,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums']
-  },
-  // Keep most of the badge inside its item for Android touch delivery; strip padding protects the overhang.
-  remove: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: 2,
-    borderColor: colors.composerSurface
-  }
-}))
+// A file's mark inside its card: concentric with the card's 16 at the 10 inset.
+const FILE_ICON_CLASS = 'h-9 w-8 items-center justify-center rounded-sm bg-card'

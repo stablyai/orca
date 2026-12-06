@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { View } from 'react-native'
-import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { View } from '../ui/primitives'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionContentRow } from './MobileSessionContentRow'
 import { MobileSessionHeader } from './MobileSessionHeader'
@@ -21,7 +19,6 @@ import {
 import { useSessionRouteRequest } from './use-session-route-request'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
-  const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
@@ -78,7 +75,8 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     [homeChatId, sessionTabs, activeSessionTabId, switchSessionTab, openNativeSession, worktreeId]
   )
   return (
-    <View ref={setMobileSessionRootRef} style={styles.container}>
+    // Every tab sits on the chat's ground; only the terminal pane draws its own.
+    <View ref={setMobileSessionRootRef} className="flex-1 bg-background">
       <MobileSessionSidebarStage
         sidebar={sidebar}
         cardLabel={controller.activeSessionTab?.title || controller.worktreeName}
@@ -92,7 +90,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           />
         }
       >
-        <View style={styles.kavInner}>
+        <View className="flex-1">
           <MobileSessionHeader
             controller={controller}
             summaries={summaries}

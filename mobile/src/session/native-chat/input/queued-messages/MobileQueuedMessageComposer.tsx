@@ -1,6 +1,8 @@
 import { useContext, useEffect, useMemo, useRef } from 'react'
 import { MobileQueuedMessageComposerContext } from './mobile-queued-message-composer-context'
-import { Text, View, type TextInputInstance } from 'react-native'
+import type { TextInputInstance } from 'react-native'
+import { Text } from '../../../../ui/components/Text'
+import { View } from '../../../../ui/primitives'
 import { MobileNativeChatComposer } from '../../composer/MobileNativeChatComposer'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { useMobileNativeChatFileAttachments } from '../../composer/attachments/use-mobile-native-chat-file-attachments'
@@ -16,10 +18,9 @@ import {
   type BotItemOwner
 } from '../../../../../../src/shared/bots/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
-import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
+import { QUEUE_CLASS } from './mobile-native-chat-queued-message-styles'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export function MobileQueuedMessageComposer({
   editor,
@@ -30,7 +31,6 @@ export function MobileQueuedMessageComposer({
   from: AgentMessageSource | undefined
   itemOwner?: BotItemOwner
 }): React.JSX.Element {
-  const styles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const context = useContext(MobileQueuedMessageComposerContext)
   const inputRef = useRef<TextInputInstance>(null)
@@ -90,14 +90,14 @@ export function MobileQueuedMessageComposer({
   }
   return (
     <View testID="queued-card-editor">
-      <View style={styles.editorHeading}>
-        <Text style={styles.caption}>
+      <View className={QUEUE_CLASS.editorHeading}>
+        <Text variant="caption" tone="muted">
           {t('session.queuedMessageComposer.editing', 'Editing message')}
         </Text>
         {from ? (
           <MobileAgentMessageSenders queued from={from} />
         ) : itemOwner && resolveBotItemOwnerName(itemOwner) ? (
-          <Text style={styles.caption} numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {t('bots.items.chat.forBot', 'For {{name}}', {
               name: resolveBotItemOwnerName(itemOwner)
             })}
