@@ -21294,7 +21294,8 @@
         "nestUnder": "Nest under",
         "none": "None",
         "searchPlaceholder": "Search workspaces...",
-        "noMatches": "No matches."
+        "noMatches": "No matches.",
+        "otherProjects": "Other"
       },
       "browserPane": {
         "workspaceDoc": {
