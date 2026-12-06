@@ -69,7 +69,11 @@ export function installElectronBrowserCommands(): void {
       reload: async (params) =>
         (
           await import('../browser/extensions/browser-extension-commands')
-        ).desktopBrowserExtensions.reload(params)
+        ).desktopBrowserExtensions.reload(params),
+      load: async (params) =>
+        (
+          await import('../browser/extensions/browser-extension-commands')
+        ).desktopBrowserExtensions.load(params)
     }
   })
   setBrowserHostClientProfileResolver((browserProfileId) => {

@@ -2,6 +2,8 @@ import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import type {
   BrowserExtensionListParams,
+  BrowserExtensionLoadParams,
+  BrowserExtensionLoadResult,
   BrowserExtensionReloadParams,
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult,
@@ -10,10 +12,35 @@ import type {
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
+import { browserExtensionIdForUnpackedFolder } from './installation/browser-extension-load-directory'
 import {
+  addUnpackedBrowserExtension,
   listBrowserExtensionsForProfile,
   reloadUnpackedBrowserExtension
 } from './browser-extension-management'
+
+function requireBrowserProfile(profileId: string): void {
+  if (!browserSessionRegistry.getProfile(profileId)) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+}
+
+function profileIdsWithExtensionEnabled(extensionId: string): string[] {
+  return browserSessionRegistry
+    .listProfiles()
+    .map((profile) => profile.id)
+    .filter((profileId) =>
+      browserSessionRegistry.getEnabledExtensionIds(profileId).includes(extensionId)
+    )
+}
+
+/** False for an unreadable folder too: the add that follows reports that error in its own words. */
+async function isUnpackedFolderInstalled(path: string): Promise<boolean> {
+  const extensionId = await browserExtensionIdForUnpackedFolder(path).catch(() => null)
+  return getBrowserExtensionInstallStore()
+    .list()
+    .some((record) => record.id === extensionId)
+}
 
 /** Finds the one installed unpacked extension whose canonical source folder is `path`. */
 async function extensionIdForSourceFolder(
@@ -51,9 +78,7 @@ export const desktopBrowserExtensions = {
   async list({
     profileId = 'default'
   }: BrowserExtensionListParams): Promise<BrowserExtensionSummaryListResult> {
-    if (!browserSessionRegistry.getProfile(profileId)) {
-      throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
-    }
+    requireBrowserProfile(profileId)
     const { active, extensions } = await listBrowserExtensionsForProfile(profileId)
     return {
       active,
@@ -66,6 +91,37 @@ export const desktopBrowserExtensions = {
         enabled,
         loadError
       }))
+    }
+  },
+  async load({
+    path,
+    profileId = 'default'
+  }: BrowserExtensionLoadParams): Promise<BrowserExtensionLoadResult> {
+    requireBrowserProfile(profileId)
+    const wasInstalled = await isUnpackedFolderInstalled(path)
+    const added = await addUnpackedBrowserExtension(profileId, path)
+    if (!added.ok) {
+      throw new BrowserError('runtime_error', added.error)
+    }
+    const extensionId = await browserExtensionIdForUnpackedFolder(path)
+    // Why: adding an installed folder keeps the running copy; Reload re-copies it from disk.
+    if (wasInstalled) {
+      const reloaded = await reloadUnpackedBrowserExtension(extensionId)
+      if (!reloaded.ok) {
+        throw new BrowserError('runtime_error', reloaded.error)
+      }
+    }
+    const installed = getBrowserExtensionInstallStore()
+      .list()
+      .find((record) => record.id === extensionId)
+    if (!installed) {
+      throw new BrowserError('runtime_error', 'Extension was removed while it loaded')
+    }
+    return {
+      id: installed.id,
+      name: installed.name,
+      version: installed.version,
+      enabledProfileIds: profileIdsWithExtensionEnabled(installed.id)
     }
   },
   /** Reloads every profile where the extension is enabled, like the Settings reload button. */
