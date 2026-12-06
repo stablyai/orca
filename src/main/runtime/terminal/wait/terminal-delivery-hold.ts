@@ -13,6 +13,23 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
+/** A person typing a few seconds ago may be mid-word in a composer the draft reader can't see (#14832). */
+const TYPING_PAUSE_HOLD_MS = 5000
+
+/** How much longer delivery waits for the person's typing pause; 0 when it may go now. Mail sent
+ *  through the agent's own prompt channel is never typed, so it never waits. */
+export function typingPauseRemainingMs(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  viaPromptChannel: boolean
+): number {
+  const lastInputAt = facts.readLastDrivingInputAt(ptyId)
+  if (lastInputAt === null || viaPromptChannel) {
+    return 0
+  }
+  return Math.max(0, TYPING_PAUSE_HOLD_MS - (Date.now() - lastInputAt))
+}
+
 export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | 'unsettled' | null
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
@@ -48,6 +65,8 @@ export function evaluatePtyDeliveryHold(args: {
   hydrationPending: boolean
   agent: TerminalAgent | null
   providerHasDraft?: boolean
+  /** Mail goes through the agent's own prompt channel: nothing is typed, so no draft is at risk. */
+  viaPromptChannel?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -55,7 +74,13 @@ export function evaluatePtyDeliveryHold(args: {
   if (args.screenHold) {
     return args.screenHold
   }
+  if (args.viaPromptChannel) {
+    return null
+  }
   const { ptyId, facts, state } = args
+  if (typingPauseRemainingMs(facts, ptyId, false) > 0) {
+    return 'draft'
+  }
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
