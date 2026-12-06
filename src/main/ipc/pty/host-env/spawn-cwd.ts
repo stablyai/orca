@@ -3,9 +3,13 @@ import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -138,9 +142,22 @@ export function resolvePtySpawnStartupCwd(
   missingDirFallback?: TerminalStartupCwdMissingDirFallback,
   connectionId?: string | null
 ): string | undefined {
+  let effectiveCwd = cwd
+  if (!connectionId && store && worktreeId) {
+    const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    if (meta?.taskFolderRoot) {
+      const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+      if (
+        !effectiveCwd ||
+        (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
+      ) {
+        effectiveCwd = meta.taskFolderRoot
+      }
+    }
+  }
   return resolveTerminalStartupCwdForWorkspace({
     workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
-    requestedCwd: cwd,
+    requestedCwd: effectiveCwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>
       store

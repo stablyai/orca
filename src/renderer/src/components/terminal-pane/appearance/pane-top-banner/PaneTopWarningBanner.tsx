@@ -208,7 +208,7 @@ export function PaneTopBanner({
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
           // column does or, under floating pane controls, a gap before them.
-          'relative flex h-8 items-center border-b border-border pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,4px) text-xs',
+          'relative flex h-8 items-center border-b border-border pr-[max(var(--pane-padding-x,10px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,10px) text-xs',
           actionPlacement === 'start' ? 'gap-1' : 'gap-2',
           className
         )}

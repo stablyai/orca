@@ -319,7 +319,10 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         forgetPeerViewPicks(this.runtime, socket.device)
         connectionLog.record('disconnected', socket)
         if (!hasOtherConnections) {
-          this.runtime.onClientDisconnected(socket.device.clientId)
+          this.runtime.onClientDisconnected(socket.device.deviceId)
+          if (socket.device.clientId !== socket.device.deviceId) {
+            this.runtime.onClientDisconnected(socket.device.clientId)
+          }
         }
       },
       // Relay handles authorization upstream; only direct failures prompt local re-pairing.

@@ -110,6 +110,28 @@ describe('terminal path helpers', () => {
     })
   })
 
+  it('reads the line from Python traceback frames', () => {
+    expect(readingsAt('  File "/home/u/app/main.py", line 42, in <module>', 12)).toEqual([
+      { pathText: '/home/u/app/main.py', line: 42, column: null }
+    ])
+    expect(readingsAt('  File "main.py", line 7, in run', 9)).toEqual([
+      { pathText: 'main.py', line: 7, column: null }
+    ])
+    expect(
+      readingsAt('  File "/home/u/my project/main.py", line 42, in <module>', 20)
+    ).toContainEqual({ pathText: '/home/u/my project/main.py', line: 42, column: null })
+    expect(
+      readingsAt('  File "C:\\Program Files\\Python311\\Lib\\json\\decoder.py", line 337', 12)
+    ).toContainEqual({
+      pathText: 'C:\\Program Files\\Python311\\Lib\\json\\decoder.py',
+      line: 337,
+      column: null
+    })
+    expect(readingsAt('see "src/a.py" for details', 7)).toEqual([
+      { pathText: 'src/a.py', line: null, column: null }
+    ])
+  })
+
   describe('extractTerminalFileLinks local path tokens', () => {
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([
