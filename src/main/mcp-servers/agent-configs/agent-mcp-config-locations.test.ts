@@ -20,7 +20,7 @@ describe('agentMcpConfigLocations (gemini)', () => {
     ])
   })
 
-  it('falls back to homeDir/.gemini/settings.json when GEMINI_CLI_HOME is unset or relative', async () => {
+  it('falls back to ~/.gemini/settings.json when GEMINI_CLI_HOME is unset or relative', async () => {
     const unset = await agentMcpConfigLocations('gemini', {
       homeDir: '/home/alice',
       env: {},
