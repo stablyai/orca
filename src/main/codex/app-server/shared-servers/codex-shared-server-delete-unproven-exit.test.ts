@@ -47,7 +47,7 @@ import {
   sharedToolProcessCaller
 } from '../../../runtime/agent-session/environment/shared-tool-process-callers'
 import { CODEX_SHARED_RELAY_AGENT } from './codex-shared-server-relay'
-import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import * as processIdentity from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 import { sharedCodexServerPool, type CodexSharedServerPool } from './codex-shared-server-pool'
@@ -432,6 +432,43 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
+  'refuses deletion when a kept reattach reports exit but only the daemon and server PIDs are gone',
+  async () => {
+    const kept = await keptChatOnPool()
+    let daemonAnswers = true
+    const { requests } = useListedDaemon(() =>
+      daemonAnswers
+        ? [
+            {
+              ...relayInfo(RUN.relayId),
+              chatKey: kept.server.relayed!.chatKey,
+              agent: CODEX_SHARED_RELAY_AGENT
+            }
+          ]
+        : 'busy'
+    )
+    await loseRelay(kept)
+
+    const reattaching = Promise.withResolvers<string | undefined>()
+    const completion = Promise.withResolvers<Error>()
+    failNextScriptedOpen((relay) => {
+      reattaching.resolve(relay.attach?.info.relayId)
+      return completion.promise
+    })
+    const removing = kept.remove()
+    expect(await reattaching.promise).toBe(RUN.relayId)
+    daemonAnswers = false
+    vi.spyOn(processIdentity, 'probeAgentSessionProcessIdentity').mockResolvedValue({
+      outcome: 'pid-absent'
+    })
+    completion.resolve(new KeptProviderRelayEndedError(SESSION))
+
+    expect(await removing).toBe(false)
+    expect(requests).toEqual(['relayList', 'relayList'])
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
   'an ended relay of another run is refused before its settlement asks anything more',
   async () => {
     const kept = await keptChatOnPool()
@@ -514,7 +551,7 @@ it.skipIf(process.platform === 'win32')(
   "with the host's own gate, a lost run whose daemon start can't be asked is not deleted",
   async () => {
     // The run's daemon start is this live process, which no listing answers for: nothing proves it gone.
-    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const startedAtMs = (await processIdentity.readProcessStartTimeMs(process.pid)) ?? 1
     const live = { ...RUN, daemon: { ...DAEMON, pid: process.pid, startedAtMs } }
     // keptChatOnPool leaves the run gate the session host installed.
     const kept = await keptChatOnPool(live, live)

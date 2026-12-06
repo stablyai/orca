@@ -46,7 +46,11 @@ export async function providerRelayDeleteRunGate(
   if (!providerRelayDeleteRunCurrent(chatKey, captured)) {
     return 'unknown'
   }
-  const verdict = await providerRelayRunGate(chatKey, 'unknown')
+  const verdict = await providerRelayRunGate(
+    chatKey,
+    'unknown',
+    captured?.workload ? { requireDaemonListing: true } : undefined
+  )
   return providerRelayDeleteRunCurrent(chatKey, captured) ? verdict : 'unknown'
 }
 

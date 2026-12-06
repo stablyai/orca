@@ -67,6 +67,8 @@ export type ProviderRelayRunRecord = {
  */
 export type ProviderRelayRunPurpose = {
   restart?: boolean
+  /** The process identities alone cannot prove a pooled chat's workload ended. */
+  requireDaemonListing?: boolean
   /** The start runs in this app, outside the daemon: no proof admits it. */
   appBound?: boolean
   /**
@@ -82,10 +84,10 @@ const CONNECT_WAIT_MS = 1_000
 
 /**
  * Whether the chat's last run may still be running, decided only by where it ran: a run in this
- * app ended with its app; a relayed run is decided by its own daemon start, or, when that start
- * can't be reached, by its daemon and agent processes both proven gone. `fresh` asks the daemon
- * again (sends, failed attaches, retries after `unknown`). An `observe` read leaves the chat's
- * recovery state to its own asks while accounting for the relay owner in lifecycle checks.
+ * app ended with its app; a relayed run is decided by its own daemon start. When it can't be
+ * reached, callers that permit PID proof require both the daemon and agent proven gone.
+ * `fresh` asks the daemon again (sends, failed attaches, retries after `unknown`). An `observe`
+ * read leaves the chat's recovery state to its own asks while accounting for the relay owner.
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
@@ -124,6 +126,9 @@ async function decide(
   const local = record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
   const placement = currentPlacement(record)
   if (!route || !providerRelayMayKeep(record.provider, local) || placement?.kind !== 'relayed') {
+    if (purpose.requireDaemonListing) {
+      return 'unknown'
+    }
     forget()
     return 'gone'
   }
@@ -243,9 +248,11 @@ async function decide(
     forget()
     return 'gone'
   }
-  // Its daemon start can't answer: only both processes proven gone end the run. A daemon can lose
-  // its endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
-  if (await processesProvenGone(asker(record.sessionId, ask), placement, waitMs)) {
+  // A daemon can lose its endpoint and keep its agents, and a supervised agent may outlive its daemon.
+  if (
+    !purpose.requireDaemonListing &&
+    (await processesProvenGone(asker(record.sessionId, ask), placement, waitMs))
+  ) {
     settleProviderRelay(placement.daemon.instance, placement.relayId)
     forget()
     return 'gone'
@@ -273,11 +280,7 @@ async function instanceClient(
   instance: string,
   waitMs: number
 ): Promise<DaemonClient | null> {
-  const clients = await withTimeout(
-    all().catch(() => []),
-    waitMs,
-    []
-  )
+  const clients = await withTimeout(all(), waitMs, [])
   for (const client of clients) {
     watchProviderRelayClient(client)
   }
