@@ -4,7 +4,11 @@ import type { AppState } from '@/store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { supportsStructuredAgentSessionRename } from '../host-capabilities/structured-agent-session-host-support'
+import {
+  structuredAgentSessionHostCapabilityState,
+  supportsStructuredAgentSessionRename
+} from '../host-capabilities/structured-agent-session-host-support'
+import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   structuredAgentSessionTargetForHost,
   structuredAgentSessionOwnerForTab,
@@ -13,9 +17,28 @@ import {
 } from '../session-ownership/structured-agent-session-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendTabChangeToLayoutOwner } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
-import { captureStructuredChatRename } from './structured-chat-rename-action'
+import {
+  captureStructuredChatRename,
+  type StructuredChatRenameStop
+} from './structured-chat-rename-action'
 
 type RenameResult = { name: string | null; applied: boolean }
+
+/** How one rename ended, logged without the name, session or host. */
+type RenameOutcome =
+  | 'success'
+  | StructuredChatRenameStop
+  | 'missing-target'
+  | 'rename-unsupported'
+  | 'capability-unknown'
+  | 'rpc-error'
+  | 'empty-name'
+
+// The user closed the chat's tab or renamed it again: nothing to tell them.
+const userStopped = (outcome: RenameOutcome | null): boolean =>
+  outcome === 'superseded' || outcome === 'tab-closed'
+
+const toldOlderHosts = new WeakMap<() => AppState, Set<string>>()
 
 /**
  * Names a chat on the host that owns it: the one name Session History, tabs, sidebars and phones
@@ -30,10 +53,18 @@ export async function renameStructuredChatTab(
   keepOnTab: () => void,
   action = captureStructuredChatRename(get, tab)
 ): Promise<void> {
+  let outcome: RenameOutcome
   try {
-    await submitRename(get, tab, title, opts, keepOnTab, action)
+    outcome = await submitRename(get, tab, title, opts, keepOnTab, action)
   } finally {
     action.finish()
+  }
+  tellRenameOutcome(get, outcome, action.owner)
+  const detail = { outcome, target: action.target?.kind ?? 'none' }
+  if (outcome === 'success' || userStopped(outcome)) {
+    console.info('[structured-chat-rename] outcome', detail)
+  } else {
+    console.warn('[structured-chat-rename] outcome', detail)
   }
 }
 
@@ -44,25 +75,39 @@ async function submitRename(
   opts: { recordInteraction?: boolean } | undefined,
   keepOnTab: () => void,
   action: ReturnType<typeof captureStructuredChatRename>
-): Promise<void> {
-  if (!action.current()) {
-    return
+): Promise<RenameOutcome> {
+  const loaded = action.stopped()
+  if (loaded) {
+    return loaded
   }
   const { target } = action
-  if (!target || !(await supportsStructuredAgentSessionRename(target))) {
-    if (action.aliasCurrent()) {
-      keepOnTab()
-    }
-    return
+  const support = target
+    ? await structuredAgentSessionHostCapabilityState(
+        target,
+        STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
+      )
+    : null
+  const checked = action.stopped()
+  if (checked) {
+    return checked
   }
-  if (!action.current()) {
-    return
+  if (!target || support !== 'supported') {
+    if (!action.aliasCurrent()) {
+      // Another edit relabelled the tab meanwhile; keeping this name would undo it.
+      return 'stale-action'
+    }
+    keepOnTab()
+    return !target
+      ? 'missing-target'
+      : support === 'unknown'
+        ? 'capability-unknown'
+        : 'rename-unsupported'
   }
   const name = normalizeAgentSessionConversationName(title)
   if (name === null) {
     // Clearing would leave the chat with no name for good: naming runs once, on the first message.
     toast.error(translate('components.tab.bar.chatRename.empty', "A chat name can't be empty"))
-    return
+    return 'empty-name'
   }
   if (opts?.recordInteraction !== false) {
     get().recordFeatureInteraction?.('terminal-tabs')
@@ -74,19 +119,20 @@ async function submitRename(
     })
   } catch (error) {
     console.warn('[structured-chat-rename] rename failed', error)
-    if (action.current()) {
+    if (!userStopped(action.stopped())) {
       toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"))
     }
-    return
+    return 'rpc-error'
   }
-  if (!action.current()) {
-    return
+  // The host has the name; only the tab's own copy is left to settle.
+  if (action.stopped()) {
+    return 'success'
   }
   if (action.retainAlias) {
     if (action.aliasCurrent()) {
       get().setTabCustomLabel(tab.id, name, { recordInteraction: false })
     }
-    return
+    return 'success'
   }
   await dropLegacyAlias(
     get,
@@ -96,6 +142,50 @@ async function submitRename(
     structuredAgentSessionOwnerForTab,
     action.current
   )
+  return 'success'
+}
+
+/** A rename that changed nothing, or only this window's tab, must not pass for a saved name. */
+function tellRenameOutcome(
+  get: () => AppState,
+  outcome: RenameOutcome,
+  owner: string | undefined
+): void {
+  if (outcome === 'stale-action') {
+    toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"))
+  } else if (outcome === 'capability-unknown') {
+    toast.warning(
+      translate(
+        'components.tab.bar.chatRename.notSaved',
+        "Couldn't save this chat's name on its host"
+      ),
+      {
+        description: translate(
+          'components.tab.bar.chatRename.notSavedUnreachable',
+          "Orca couldn't reach the host. Rename the chat again once it's connected."
+        )
+      }
+    )
+  } else if (outcome === 'rename-unsupported' && owner) {
+    // Once per host: an older host keeps every rename on the tab, as it always has.
+    let told = toldOlderHosts.get(get)
+    if (!told) {
+      told = new Set()
+      toldOlderHosts.set(get, told)
+    }
+    if (!told.has(owner)) {
+      told.add(owner)
+      toast.info(
+        translate('components.tab.bar.chatRename.windowOnly', 'Renamed in this window only'),
+        {
+          description: translate(
+            'components.tab.bar.chatRename.windowOnlyOlderHost',
+            "This chat's host runs an Orca version that can't save chat names, so other windows and devices keep the old name."
+          )
+        }
+      )
+    }
+  }
 }
 
 /**
