@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import * as networkSharePath from '../filesystem/access/automatic-load-path-text'
-import { attachmentDialogDefaultPath } from './attachment-dialog-default-path'
+import {
+  attachmentDialogDefaultPath,
+  isRejectedNetworkShare
+} from './attachment-dialog-default-path'
 
 vi.mock('node:fs/promises', { spy: true })
 vi.mock('../filesystem/access/automatic-load-path-text', { spy: true })
@@ -75,13 +78,28 @@ describe('attachmentDialogDefaultPath', () => {
   it('rejects a network share before any filesystem call', async () => {
     const isNetworkSharePath = vi
       .mocked(networkSharePath.isNetworkSharePath)
+      .mockClear()
       .mockReturnValueOnce(true)
     const stat = vi.mocked(fs.stat).mockClear()
 
-    expect(await attachmentDialogDefaultPath('\\\\untrusted-host\\share')).toBeUndefined()
+    // A platform-absolute candidate reaches the guard on macOS/Linux too; a UNC literal is not
+    // `isAbsolute` there, so it would never exercise the guard.
+    expect(await attachmentDialogDefaultPath('/mnt/untrusted-share')).toBeUndefined()
     expect(stat).not.toHaveBeenCalled()
 
     isNetworkSharePath.mockRestore()
     stat.mockRestore()
+  })
+
+  it('strips the verbatim prefix so a device-namespace share keeps its host for the guard', () => {
+    // The dialog's guard sees the host a verbatim prefix would otherwise hide; real parsing, no mocks.
+    const seen: string[] = []
+    expect(
+      isRejectedNetworkShare('\\\\?\\UNC\\untrusted-host\\share\\repo', (path) => {
+        seen.push(path)
+        return true
+      })
+    ).toBe(true)
+    expect(seen).toEqual(['\\\\untrusted-host\\share\\repo'])
   })
 })
