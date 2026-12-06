@@ -28,7 +28,7 @@ async function reportUnendedSession(): Promise<void> {
   })
 }
 
-/** Logs each spell the JS thread ran nothing while the app was in front, so a dead-taps report says why. */
+/** Logs each time the JS thread fell seconds behind while the app was in front, so a dead-taps report says why. */
 export function startJsStallWatch(): () => void {
   let last = performance.now()
   let ticks = 0
@@ -50,7 +50,7 @@ export function startJsStallWatch(): () => void {
         level: 'warn',
         code: 'js-thread-stalled',
         message: 'App stopped responding to taps',
-        detail: `JS thread ran nothing for ${Math.round(suspect / 1000)}s`
+        detail: `A ${TICK_MS / 1000}s timer fired ${Math.round(suspect / 1000)}s late`
       })
       suspect = null
     }
