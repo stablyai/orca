@@ -16,6 +16,26 @@ import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
 import { normalizeCodexTrustSourcePath } from '../../trust/identity/codex-trust-identity'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
+import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+
+// Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
+export function launchPrepKey(
+  lane: 'install' | 'codex-launch' | 'refresh',
+  runtimeHomePath: string
+): string {
+  return `${lane}\0${normalizeRuntimePathForComparison(runtimeHomePath)}`
+}
+
+export type CodexLaunchConfigPreparation = {
+  /** Mirrors now, once; later calls return the first result or rethrow its error. */
+  run: () => boolean
+  complete: () => void
+  /** The owed mirror as data for the Codex trust worker, or null once it has run. */
+  pendingMirror: () => CodexSettingsPromotionHomes | null
+  /** Records the worker's mirror result as if `run` had produced it. */
+  settle: (result: { value: boolean } | { error: Error }) => void
+}
 
 export type CodexLaunchPreparationInputs = {
   digest: string
