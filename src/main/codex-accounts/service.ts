@@ -1,3 +1,4 @@
+import type { CodexAutomaticResetKind } from '../../shared/agent-accounts/codex/codex-automatic-reset-policy'
 import { execFileSync, spawn } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
@@ -70,7 +71,6 @@ export class CodexAccountService {
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
     return this.mutations.person(operation)
   }
-  private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
@@ -107,8 +107,8 @@ export class CodexAccountService {
       getSnapshot: () => this.selection.snapshot(),
       toSummary: (account) =>
         toCodexManagedAccountSummary(account, store.getSettings().managedAccountDisplayNames),
-      onAutomaticResult: (account, status) =>
-        this.selection.recordExpiringResetStatus(account, status)
+      onAutomaticResult: (account, status, kind) =>
+        this.selection.recordExpiringResetStatus(account, status, kind)
     })
     this.selection = new CodexAccountSelection({
       store,
@@ -274,13 +274,16 @@ export class CodexAccountService {
 
   setAutoUseExpiringReset(
     accountId: string,
-    enabled: boolean
+    enabled: boolean,
+    policy: CodexAutomaticResetKind = 'expiry'
   ): Promise<CodexRateLimitAccountsState> {
-    return this.serializeMutation(() => this.selection.setAutoUseExpiringReset(accountId, enabled))
+    return this.serializeMutation(() =>
+      this.selection.setAutoUseExpiringReset(accountId, enabled, policy)
+    )
   }
 
-  checkExpiringResetCredit(): Promise<void> {
-    return this.resetCredits.checkExpiringCredit()
+  checkExpiringResetCredit(usageChanged = false): Promise<void> {
+    return this.resetCredits.checkAutomaticCredit(usageChanged)
   }
 
   private async runCodexLogin(

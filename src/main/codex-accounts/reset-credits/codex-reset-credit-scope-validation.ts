@@ -1,3 +1,8 @@
+import {
+  codexAutomaticResetStillAllowed,
+  codexUsageNeedsReset,
+  type CodexAutomaticResetPolicy
+} from '../../../shared/agent-accounts/codex/codex-automatic-reset-policy'
 import type {
   CodexManagedAccount,
   CodexManagedAccountSummary
@@ -23,7 +28,11 @@ import { normalizeCodexAccountSelectionTarget } from '../../../shared/agent-acco
 
 export type CodexResetCreditScopeValidation =
   | { kind: 'settledReplay' }
-  | { kind: 'providerMutation'; requireCurrentOffer: boolean; automaticExpiresAt?: number }
+  | {
+      kind: 'providerMutation'
+      requireCurrentOffer: boolean
+      automaticPolicy?: CodexAutomaticResetPolicy
+    }
 
 export class CodexResetCreditScopeRejection extends Error {
   constructor(
@@ -90,14 +99,14 @@ export async function validateCodexResetCreditScope(
       'The selected Codex account belongs to a different runtime.'
     )
   }
-  if (validation.kind === 'providerMutation' && validation.automaticExpiresAt !== undefined) {
-    const deadline = validation.automaticExpiresAt
+  if (validation.kind === 'providerMutation' && validation.automaticPolicy !== undefined) {
+    const policy = validation.automaticPolicy
     if (
-      account.autoUseExpiringReset !== true ||
-      deadline <= Date.now() ||
+      !codexAutomaticResetStillAllowed(account, policy, Date.now()) ||
       rateLimitState.codex?.status !== 'ok' ||
       rateLimitState.codex.usageMetadata?.readingAccount?.accountId !== expectedScope.accountId ||
-      rateLimitState.codex.rateLimitResetCredits?.nextExpiresAt !== deadline
+      (rateLimitState.codex.rateLimitResetCredits?.nextExpiresAt ?? null) !== policy.expiresAt ||
+      (policy.kind === 'low-quota' && !codexUsageNeedsReset(rateLimitState.codex))
     ) {
       throw new CodexResetCreditScopeRejection(
         'offerUnavailable',
@@ -131,4 +140,20 @@ export async function validateCodexResetCreditScope(
     dependencies.managedHomePaths.assertHostOwnership(account.managedHomePath, account.id)
   }
   return { managedHomePath: account.managedHomePath, rateLimits: rateLimitState }
+}
+
+export function canDispatchAutomaticCodexReset(
+  settings: ReturnType<Store['getSettings']>,
+  scope: CodexResetCreditExpectedScope,
+  policy: CodexAutomaticResetPolicy
+): boolean {
+  return (
+    getSelectedCodexAccountIdForTarget(settings, scope.target) === scope.accountId &&
+    settings.codexManagedAccounts.some(
+      (account) =>
+        account.id === scope.accountId &&
+        account.updatedAt === scope.accountRevision &&
+        codexAutomaticResetStillAllowed(account, policy, Date.now())
+    )
+  )
 }

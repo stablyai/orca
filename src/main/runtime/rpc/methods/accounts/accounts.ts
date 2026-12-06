@@ -219,10 +219,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.setCodexAutoUseExpiringReset',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SetCodexAutoUseExpiringResetParams,
     handler: async (params, { runtime }) =>
-      runtime.setCodexAutoUseExpiringReset(params.accountId, params.enabled)
+      runtime.setCodexAutoUseExpiringReset(params.accountId, params.enabled, params.policy)
   }),
   defineMethod({
     name: 'accounts.removeCodex',

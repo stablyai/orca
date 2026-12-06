@@ -33,7 +33,7 @@ import {
   getCodexResetCreditSummary
 } from './usage/codex-reset-credit'
 import { CodexResetCreditAction } from './usage/CodexResetCreditAction'
-import { CodexExpiringResetSetting } from './usage/CodexExpiringResetSetting'
+import { CodexAutomaticResetSetting } from './usage/CodexAutomaticResetSetting'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -288,13 +288,23 @@ export function MobileAccountsScreen() {
             )
           })}
           {signIn.addRow(provider, state.accounts)}
-          <CodexExpiringResetSetting
-            account={activeResetAccount}
-            client={client}
-            disabled={switchBlocked || connState !== 'connected'}
-            onSaved={accounts.acceptCodexAutoResetSetting}
-            onError={setNotice}
-          />
+          <>
+            <CodexAutomaticResetSetting
+              account={activeResetAccount}
+              client={client}
+              disabled={switchBlocked || connState !== 'connected'}
+              onSaved={accounts.acceptCodexAutoResetSetting}
+              onError={setNotice}
+            />
+            <CodexAutomaticResetSetting
+              policy="low-quota"
+              account={activeResetAccount}
+              client={client}
+              disabled={switchBlocked || connState !== 'connected'}
+              onSaved={accounts.acceptCodexAutoResetSetting}
+              onError={setNotice}
+            />
+          </>
           {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
             <CodexResetCreditAction
               key="codex-reset"

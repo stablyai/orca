@@ -15,7 +15,8 @@ const accounts: CodexRateLimitAccountsState['accounts'] = [
     createdAt: day,
     updatedAt: day,
     lastAuthenticatedAt: day,
-    autoUseExpiringReset: true
+    autoUseExpiringReset: true,
+    autoUseResetOnLowQuota: true
   },
   {
     id: 'personal',
@@ -24,7 +25,8 @@ const accounts: CodexRateLimitAccountsState['accounts'] = [
     createdAt: day,
     updatedAt: day,
     lastAuthenticatedAt: day,
-    autoUseExpiringReset: false
+    autoUseExpiringReset: false,
+    autoUseResetOnLowQuota: false
   }
 ]
 
@@ -37,7 +39,7 @@ function model(signInStale: boolean): AccountsPaneSectionModel {
     accountRuntimeUnavailable: false,
     accountVisibilityOptions: { remoteOwner: false },
     activeCodexAccountId: 'work',
-    codexAccountPlans: new Map(),
+    codexAccountUsage: new Map(),
     codexAccounts: { accounts, activeAccountId: 'work' },
     codexAction: 'idle',
     codexRateLimits: signInStale
@@ -72,7 +74,13 @@ function rows(signInStale: boolean, supportsAutoReset = true): React.JSX.Element
           {renderCodexSystemDefaultButton(view, translate)}
           {accounts.map((account) =>
             renderCodexAccountRow(
-              supportsAutoReset ? account : { ...account, autoUseExpiringReset: undefined },
+              supportsAutoReset
+                ? account
+                : {
+                    ...account,
+                    autoUseExpiringReset: undefined,
+                    autoUseResetOnLowQuota: undefined
+                  },
               view
             )
           )}

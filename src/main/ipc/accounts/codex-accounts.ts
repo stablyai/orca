@@ -65,8 +65,8 @@ export function registerCodexAccountHandlers(
     codexAccounts.removeAccount(args.accountId)
   )
   ipc.handle('codexAccounts:setAutoUseExpiringReset', (_event, raw: unknown) => {
-    const { accountId, enabled } = SetCodexAutoUseExpiringResetParams.parse(raw)
-    return codexAccounts.setAutoUseExpiringReset(accountId, enabled)
+    const { accountId, enabled, policy } = SetCodexAutoUseExpiringResetParams.parse(raw)
+    return codexAccounts.setAutoUseExpiringReset(accountId, enabled, policy)
   })
   ipc.handle(
     'codexAccounts:rename',

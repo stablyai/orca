@@ -7,7 +7,7 @@ import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limi
 import { createCodexAccountSettings } from '../account-management/codex-account-settings-fixture'
 import {
   CODEX_EXPIRING_RESET_WINDOW_MS,
-  createExpiringCodexResetCheck
+  createAutomaticCodexResetCheck
 } from './codex-reset-credit-auto-use'
 
 const NOW = Date.UTC(2026, 0, 1)
@@ -44,7 +44,7 @@ function setup(initialAccount = ACCOUNT) {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
   let account = initialAccount
   const refresh = vi.fn<() => Promise<RateLimitState>>()
-  const consume = vi.fn<Parameters<typeof createExpiringCodexResetCheck>[0]['consume']>()
+  const consume = vi.fn<Parameters<typeof createAutomaticCodexResetCheck>[0]['consume']>()
   consume.mockImplementation(async (_key, scope) => ({
     outcome: 'reset',
     codex: { accounts: [], activeAccountId: account.id },
@@ -52,7 +52,7 @@ function setup(initialAccount = ACCOUNT) {
     scope
   }))
   const onResult = vi.fn()
-  const check = createExpiringCodexResetCheck({
+  const check = createAutomaticCodexResetCheck({
     store: {
       getSettings: () =>
         createCodexAccountSettings('/saved', {
@@ -64,7 +64,7 @@ function setup(initialAccount = ACCOUNT) {
       getState: async () => createEmptyRateLimitState(),
       refreshCodexForExpiringReset: refresh
     },
-    ledger: { get: () => undefined, getPendingForAccount: () => null },
+    ledger: { get: () => undefined, getPendingForAccount: () => null, hasRecentReset: () => false },
     consume,
     onResult
   })
@@ -101,11 +101,11 @@ it('checks the deadline and keeps the same automatic attempt identity after a te
   await harness.check()
   expect(harness.consume).not.toHaveBeenCalled()
   await expect(harness.check()).rejects.toThrow('temporary connection error')
-  expect(harness.onResult).toHaveBeenLastCalledWith(ACCOUNT, 'retrying')
+  expect(harness.onResult).toHaveBeenLastCalledWith(ACCOUNT, 'retrying', 'expiry')
   await harness.check()
   expect(harness.consume.mock.calls).toHaveLength(2)
   expect(harness.consume.mock.calls[1]).toEqual(harness.consume.mock.calls[0])
-  expect(harness.onResult).toHaveBeenLastCalledWith(ACCOUNT, 'reset')
+  expect(harness.onResult).toHaveBeenLastCalledWith(ACCOUNT, 'reset', 'expiry')
 
   await harness.check()
   expect(harness.consume.mock.calls).toHaveLength(2)

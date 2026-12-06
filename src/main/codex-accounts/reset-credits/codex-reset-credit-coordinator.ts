@@ -1,3 +1,7 @@
+import type {
+  CodexAutomaticResetPolicy,
+  CodexAutomaticResetKind
+} from '../../../shared/agent-accounts/codex/codex-automatic-reset-policy'
 import { randomUUID } from 'node:crypto'
 import type {
   CodexManagedAccount,
@@ -31,13 +35,14 @@ import {
   type CodexResetCreditAttempt
 } from './codex-reset-credit-ledger'
 import {
+  canDispatchAutomaticCodexReset,
   CodexResetCreditScopeRejection,
   validateCodexResetCreditScope,
   type CodexResetCreditScopeValidation
 } from './codex-reset-credit-scope-validation'
 
 import {
-  createExpiringCodexResetCheck,
+  createAutomaticCodexResetCheck,
   isExpiredAutomaticCodexReset
 } from './codex-reset-credit-auto-use'
 
@@ -53,28 +58,32 @@ type CodexResetCreditCoordinatorDependencies = {
   serializeMutation: <T>(operation: () => Promise<T>) => Promise<T>
   getSnapshot: () => Promise<CodexRateLimitAccountsState>
   toSummary: (account: CodexManagedAccount) => CodexManagedAccountSummary
-  onAutomaticResult: (account: CodexManagedAccount, status: CodexExpiringResetStatus) => void
+  onAutomaticResult: (
+    account: CodexManagedAccount,
+    status: CodexExpiringResetStatus,
+    kind: CodexAutomaticResetKind
+  ) => void
 }
 
 export class CodexResetCreditCoordinator {
   private readonly ledger: CodexResetCreditLedger
-  readonly checkExpiringCredit: () => Promise<void>
+  readonly checkAutomaticCredit: (usageChanged?: boolean) => Promise<void>
 
   constructor(private readonly dependencies: CodexResetCreditCoordinatorDependencies) {
     this.ledger = new CodexResetCreditLedger(dependencies.store)
-    this.checkExpiringCredit = createExpiringCodexResetCheck({
+    this.checkAutomaticCredit = createAutomaticCodexResetCheck({
       store: dependencies.store,
       rateLimits: dependencies.rateLimits,
       ledger: this.ledger,
       onResult: dependencies.onAutomaticResult,
-      consume: (key, scope, expiresAt) => this.consume(key, scope, expiresAt)
+      consume: (key, scope, policy) => this.consume(key, scope, policy)
     })
   }
 
   consume(
     idempotencyKey: string,
     expectedScope: CodexResetCreditExpectedScope,
-    automaticExpiresAt?: number
+    automaticPolicy?: CodexAutomaticResetPolicy
   ): Promise<CodexResetCreditConsumeResult> {
     if (this.ledger.error) {
       return Promise.reject(this.ledger.error)
@@ -90,7 +99,7 @@ export class CodexResetCreditCoordinator {
         idempotencyKey,
         expectedScope,
         this.ledger.createFresh(idempotencyKey, expectedScope),
-        automaticExpiresAt
+        automaticPolicy
       )
     }
     const { idempotencyKey: attemptKey, attempt: existing } = found
@@ -120,7 +129,7 @@ export class CodexResetCreditCoordinator {
       return existing.promise as Promise<CodexResetCreditConsumeResult>
     }
     // Keep the original key and scope so the provider sees one operation.
-    return this.startAttempt(attemptKey, existing.expectedScope, existing, automaticExpiresAt)
+    return this.startAttempt(attemptKey, existing.expectedScope, existing, automaticPolicy)
   }
 
   async consumeCurrent(): Promise<CodexRateLimitResetResult> {
@@ -196,7 +205,7 @@ export class CodexResetCreditCoordinator {
     idempotencyKey: string,
     expectedScope: CodexResetCreditExpectedScope,
     attempt: CodexResetCreditAttempt,
-    automaticExpiresAt?: number
+    automaticPolicy?: CodexAutomaticResetPolicy
   ): Promise<CodexResetCreditConsumeResult> {
     const promise = this.dependencies.serializeMutation(
       async (): Promise<CodexResetCreditConsumeResult> => {
@@ -209,7 +218,7 @@ export class CodexResetCreditCoordinator {
           validation = await this.validateScope(expectedScope, {
             kind: 'providerMutation',
             requireCurrentOffer: isFresh,
-            automaticExpiresAt
+            automaticPolicy
           })
         } catch (error) {
           if (isFresh && error instanceof CodexResetCreditScopeRejection) {
@@ -232,10 +241,16 @@ export class CodexResetCreditCoordinator {
           'The automatic Codex reset is disabled, expired, or no longer available.'
         )
         const beforeDispatch =
-          automaticExpiresAt === undefined
+          automaticPolicy === undefined
             ? undefined
             : () => {
-                if (!this.canDispatchAutomaticReset(expectedScope, automaticExpiresAt)) {
+                if (
+                  !canDispatchAutomaticCodexReset(
+                    this.dependencies.store.getSettings(),
+                    expectedScope,
+                    automaticPolicy
+                  )
+                ) {
                   throw refused
                 }
               }
@@ -288,23 +303,6 @@ export class CodexResetCreditCoordinator {
       }
     )
     return promise
-  }
-
-  private canDispatchAutomaticReset(
-    scope: CodexResetCreditExpectedScope,
-    expiresAt: number
-  ): boolean {
-    const settings = this.dependencies.store.getSettings()
-    return (
-      expiresAt > Date.now() &&
-      getSelectedCodexAccountIdForTarget(settings, scope.target) === scope.accountId &&
-      settings.codexManagedAccounts.some(
-        (account) =>
-          account.id === scope.accountId &&
-          account.updatedAt === scope.accountRevision &&
-          account.autoUseExpiringReset === true
-      )
-    )
   }
 
   private async validateScope(

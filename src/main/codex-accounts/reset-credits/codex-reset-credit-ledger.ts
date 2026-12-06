@@ -1,3 +1,4 @@
+import { automaticResetReadingAt } from './codex-automatic-reset-attempt-key'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type {
   CodexResetCreditAttemptLedger,
@@ -129,6 +130,28 @@ export class CodexResetCreditLedger {
     }
     // Resolve unknown provider outcomes with the original key to avoid another spend.
     return { idempotencyKey, expectedScope: attempt.expectedScope }
+  }
+
+  hasRecentReset(
+    target: RateLimitRuntimeTarget,
+    account: CodexManagedAccount,
+    now: number
+  ): boolean {
+    const scope = resetAccountScopeKey({
+      target,
+      accountId: account.id,
+      accountRevision: account.updatedAt
+    })
+    return [...this.attemptsByKey].some(([, attempt]) => {
+      const at = automaticResetReadingAt(attempt.expectedScope)
+      return (
+        attempt.accountScopeKey === scope &&
+        attempt.state === 'settled' &&
+        (attempt.settledOutcome === 'reset' || attempt.settledOutcome === 'alreadyRedeemed') &&
+        at !== null &&
+        now - at < 120_000
+      )
+    })
   }
 
   hasPendingForTarget(target: RateLimitRuntimeTarget): boolean {

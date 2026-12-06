@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   buildCodexResetCreditExpectedScope,
   codexResetCreditScopeExpiry,
@@ -15,17 +14,29 @@ import { getSelectedCodexAccountIdForTarget } from '../account-management/runtim
 import type { CodexResetCreditConsumeResult } from '../account-management/codex-account-service-types'
 import type { CodexResetCreditLedger } from './codex-reset-credit-ledger'
 
-export const CODEX_EXPIRING_RESET_WINDOW_MS = 30 * 60_000
+export { CODEX_EXPIRING_RESET_WINDOW_MS } from '../../../shared/agent-accounts/codex/codex-automatic-reset-policy'
+import {
+  codexAutomaticResetEnabled,
+  codexAutomaticResetPolicy,
+  codexUsageNeedsReset,
+  type CodexAutomaticResetKind,
+  type CodexAutomaticResetPolicy
+} from '../../../shared/agent-accounts/codex/codex-automatic-reset-policy'
+import { expiringResetKey, lowQuotaResetKey } from './codex-automatic-reset-attempt-key'
 
 type AutoUseDependencies = {
   store: Pick<Store, 'getSettings'>
   rateLimits: Pick<RateLimitService, 'getState' | 'refreshCodexForExpiringReset'>
-  ledger: Pick<CodexResetCreditLedger, 'get' | 'getPendingForAccount'>
-  onResult: (account: CodexManagedAccount, status: CodexExpiringResetStatus) => void
+  ledger: Pick<CodexResetCreditLedger, 'get' | 'getPendingForAccount' | 'hasRecentReset'>
+  onResult: (
+    account: CodexManagedAccount,
+    status: CodexExpiringResetStatus,
+    kind: CodexAutomaticResetKind
+  ) => void
   consume: (
     key: string,
     scope: CodexResetCreditExpectedScope,
-    expiresAt: number
+    policy: CodexAutomaticResetPolicy
   ) => Promise<CodexResetCreditConsumeResult>
 }
 
@@ -33,27 +44,8 @@ function selectedOptedInAccount(state: RateLimitState, store: AutoUseDependencie
   const settings = store.getSettings()
   const id = getSelectedCodexAccountIdForTarget(settings, state.codexTarget)
   return settings.codexManagedAccounts.find(
-    (account) => account.id === id && account.autoUseExpiringReset === true
+    (account) => account.id === id && codexAutomaticResetEnabled(account)
   )
-}
-
-function expiringResetKey(
-  scope: CodexResetCreditExpectedScope,
-  expiresAt: number,
-  version: 1 | 2 = 2
-): string {
-  const identity =
-    version === 1
-      ? ['orca-expiring-codex-reset-v1', scope.target, scope.accountId, expiresAt]
-      : [
-          'orca-expiring-codex-reset-v2',
-          scope.target,
-          scope.accountId,
-          scope.accountRevision,
-          expiresAt
-        ]
-  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex')
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
 }
 
 export function isExpiredAutomaticCodexReset(
@@ -64,13 +56,18 @@ export function isExpiredAutomaticCodexReset(
   return (
     expiry !== null &&
     expiry <= Date.now() &&
-    (key === expiringResetKey(scope, expiry) || key === expiringResetKey(scope, expiry, 1))
+    (key === expiringResetKey(scope, expiry) ||
+      key === expiringResetKey(scope, expiry, 1) ||
+      key === lowQuotaResetKey(scope))
   )
 }
 
-export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => Promise<void> {
+export function createAutomaticCodexResetCheck(
+  deps: AutoUseDependencies
+): (usageChanged?: boolean) => Promise<void> {
   let checking = false
-  return async () => {
+  let lastUsageKey: string | undefined
+  return async (usageChanged = false) => {
     if (checking) {
       return
     }
@@ -81,21 +78,41 @@ export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => 
       if (!account) {
         return
       }
+      if (deps.ledger.hasRecentReset(initial.codexTarget, account, Date.now())) {
+        return
+      }
+      if (usageChanged) {
+        if (
+          account.autoUseResetOnLowQuota !== true ||
+          !initial.codex ||
+          !codexUsageNeedsReset(initial.codex)
+        ) {
+          return
+        }
+        const usageKey = JSON.stringify([
+          account.id,
+          account.updatedAt,
+          initial.codexTarget,
+          initial.codex.session,
+          initial.codex.weekly,
+          initial.codex.rateLimitResetCredits
+        ])
+        if (lastUsageKey === usageKey) {
+          return
+        }
+        lastUsageKey = usageKey
+      }
       const refreshed = await deps.rateLimits.refreshCodexForExpiringReset(initial.codexTarget)
       const selected = selectedOptedInAccount(refreshed, deps.store)
       if (selected?.id !== account.id || selected.updatedAt !== account.updatedAt) {
         return
       }
       const limits = refreshed.codex
-      const expiresAt = limits?.rateLimitResetCredits?.nextExpiresAt
-      const now = Date.now()
+      let policy = codexAutomaticResetPolicy(selected, limits, Date.now())
       if (
         limits?.status !== 'ok' ||
         limits.usageMetadata?.readingAccount?.accountId !== selected.id ||
-        typeof expiresAt !== 'number' ||
-        !Number.isSafeInteger(expiresAt) ||
-        expiresAt <= now ||
-        expiresAt - now > CODEX_EXPIRING_RESET_WINDOW_MS
+        policy === null
       ) {
         return
       }
@@ -107,25 +124,37 @@ export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => 
       if (!scope) {
         return
       }
-      const previousKey = expiringResetKey(scope, expiresAt, 1)
+      const pending = deps.ledger.getPendingForAccount(scope.target, selected)
+      if (pending && pending.idempotencyKey === lowQuotaResetKey(pending.expectedScope)) {
+        const retryPolicy = codexAutomaticResetPolicy(selected, limits, Date.now(), 'low-quota')
+        if (!retryPolicy) {
+          return
+        }
+        policy = retryPolicy
+      }
+      const previousKey =
+        policy.kind === 'expiry'
+          ? expiringResetKey(scope, policy.expiresAt, 1)
+          : lowQuotaResetKey(scope)
       const previousAttempt = deps.ledger.get(previousKey)
       const key =
         previousAttempt?.expectedScope.accountRevision === scope.accountRevision
           ? previousKey
-          : expiringResetKey(scope, expiresAt)
+          : policy.kind === 'expiry'
+            ? expiringResetKey(scope, policy.expiresAt)
+            : previousKey
       const attempt = deps.ledger.get(key)
       if (attempt?.state === 'settled') {
         return
       }
-      const pending = deps.ledger.getPendingForAccount(scope.target, selected)
       if (pending && pending.idempotencyKey !== key) {
         return
       }
       try {
-        const result = await deps.consume(key, pending?.expectedScope ?? scope, expiresAt)
-        deps.onResult(selected, 'outcome' in result ? result.outcome : 'offerChanged')
+        const result = await deps.consume(key, pending?.expectedScope ?? scope, policy)
+        deps.onResult(selected, 'outcome' in result ? result.outcome : 'offerChanged', policy.kind)
       } catch (error) {
-        deps.onResult(selected, 'retrying')
+        deps.onResult(selected, 'retrying', policy.kind)
         throw error
       }
     } finally {

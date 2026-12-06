@@ -33,22 +33,12 @@ import {
   normalizeClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type {
-  RateLimitRuntimeTarget,
-  RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AccountStreamUsage } from './service-publication'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
-
-  async refreshCodexForExpiringReset(target: RateLimitRuntimeTarget): Promise<RateLimitState> {
-    if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
-      await this.fetchCodexOnly({ force: true })
-    }
-    return this.getState()
-  }
 
   refreshOnOwnerReturn(): Promise<void> {
     const now = Date.now()

@@ -1,3 +1,4 @@
+import { CodexAutomaticResetFields } from './usage/codex-automatic-reset-fields'
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 
@@ -188,10 +189,7 @@ const CodexAccountSummarySchema = z
     createdAt: TimestampSchema.optional(),
     updatedAt: TimestampSchema,
     lastAuthenticatedAt: TimestampSchema.optional(),
-    autoUseExpiringReset: z.boolean().optional(),
-    expiringResetStatus: z
-      .enum(['reset', 'nothingToReset', 'noCredit', 'alreadyRedeemed', 'retrying', 'offerChanged'])
-      .optional()
+    ...CodexAutomaticResetFields
   })
   .passthrough()
   .superRefine((account, context) => {

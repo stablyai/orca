@@ -79,6 +79,7 @@ export function toCodexManagedAccountSummary(
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
     lastAuthenticatedAt: account.lastAuthenticatedAt,
-    autoUseExpiringReset: account.autoUseExpiringReset === true
+    autoUseExpiringReset: account.autoUseExpiringReset === true,
+    autoUseResetOnLowQuota: account.autoUseResetOnLowQuota === true
   }
 }
