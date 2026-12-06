@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
@@ -41,7 +42,11 @@ import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scrip
 const GEMINI_EVENTS = ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool'] as const
 
 function getConfigPath(): string {
-  return join(homedir(), '.gemini', 'settings.json')
+  return join(
+    resolveAbsoluteDirOverride(process.env.GEMINI_CLI_HOME, homedir()),
+    '.gemini',
+    'settings.json'
+  )
 }
 
 function getManagedScriptFileName(): string {
