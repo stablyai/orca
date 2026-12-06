@@ -46,7 +46,8 @@ type AntigravitySwitcherRow = {
   active: boolean
   /** True when agy already holds this account and launches keep it, so clicking is a no-op. */
   current: boolean
-  cachedUsage: ProviderRateLimits | null
+  usage: ProviderRateLimits | null
+  isFetching: boolean
 }
 
 function resolveAntigravityTarget(
@@ -256,12 +257,17 @@ function AntigravitySwitcherForOwner({
     const active = activeAccountId === account.id
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
     const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
+    // An active login can change before its first attributed reading arrives.
+    const showsLiveReading =
+      active &&
+      (liveAccountId === account.id ||
+        (liveAccountId === null && !cachedUsage && !hasUsageData(antigravity)))
     const detail =
       !externalSwitch && account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
         : !externalSwitch && launchesUse && active
           ? t('accounts.antigravity.loginNow', "agy's login right now")
-          : !active && cachedUsage?.updatedAt
+          : !showsLiveReading && cachedUsage?.updatedAt
             ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
                 time: formatTimeAgo(cachedUsage.updatedAt, t)
               })
@@ -272,7 +278,8 @@ function AntigravitySwitcherForOwner({
       detail,
       active,
       current,
-      cachedUsage
+      usage: showsLiveReading ? antigravity : cachedUsage,
+      isFetching: showsLiveReading && antigravity.status === 'fetching'
     }
   })
 
@@ -286,17 +293,11 @@ function AntigravitySwitcherForOwner({
     undefined
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
-    const showsLiveReading = row.active && (liveAccountId === null || liveAccountId === row.id)
-    if (showsLiveReading) {
-      if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
+    if (row.usage) {
+      if (row.isFetching && !hasUsageData(row.usage)) {
         return <InlineUsageSkeleton />
       }
-      return (
-        <AccountUsageGauge limits={antigravity} isFetching={antigravity.status === 'fetching'} />
-      )
-    }
-    if (row.cachedUsage) {
-      return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
+      return <AccountUsageGauge limits={row.usage} isFetching={row.isFetching} />
     }
     return (
       <span
@@ -343,6 +344,7 @@ function AntigravitySwitcherForOwner({
           {rows.map((row) => (
             <AccountSwitchRowItem
               key={row.id}
+              className="group/account"
               label={row.label}
               detail={row.detail}
               active={row.active}

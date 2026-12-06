@@ -1,12 +1,21 @@
 import React from 'react'
 import { useAppStore } from '../../../store'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getTightestUsageSection, usedSections } from '../usage/usage-headline-sections'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
+import {
+  formatLocalizedResetDuration,
+  formatResetsInCaption,
+  validResetAt
+} from '../usage/usage-reset-caption'
+import { useResetCountdownClock } from '../usage/useResetCountdownClock'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 
 export function useNotCheckedDescription(): string {
@@ -35,6 +44,55 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
     return true
   }
   return usedSections(limits).length === 0 && isClaudeUsageWaitingForClaude(limits)
+}
+
+function AntigravityAccountReset({
+  limits,
+  window,
+  children
+}: {
+  limits: ProviderRateLimits
+  window: RateLimitWindow
+  children: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const sections = usedSections(limits, t)
+  const now = useResetCountdownClock(sections.map((section) => section.window.resetsAt))
+  const label = sections.find((section) => section.window === window)?.label
+  const at = validResetAt(window.resetsAt)
+  const duration =
+    at === null
+      ? null
+      : (formatLocalizedResetDuration(at, now, locale) ??
+        t('auto.components.status.bar.InlineUsageBars.now', 'now'))
+  const captions = sections.map((section) => {
+    const reset = formatResetsInCaption(section.window.resetsAt, now, locale, t)
+    return reset ? `${section.label} · ${reset}` : section.label
+  })
+  const details = captions.join('\n')
+  const otherWindows = captions.filter((_, i) => sections[i].window !== window).join('\n')
+
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      aria-description={details}
+      title={details}
+      className="pointer-events-auto"
+    >
+      {children}
+      <span className="flex justify-end gap-1 text-2xs text-muted-foreground">
+        <span className="truncate">{label}</span>
+        {duration && <span className="shrink-0 tabular-nums">· {duration}</span>}
+      </span>
+      {otherWindows && (
+        <span className="sr-only text-right text-2xs whitespace-pre-line text-muted-foreground group-focus-visible/account:not-sr-only group-focus-visible/account:block">
+          {otherWindows}
+        </span>
+      )}
+    </div>
+  )
 }
 
 /** One mini bar and value per account, for its tightest primary window (5h or weekly). */
@@ -67,7 +125,7 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  return (
+  const gauge = (
     <div
       role="img"
       aria-label={formatUsagePercentageLabel(headline.window.usedPercent, display, t)}
@@ -86,5 +144,12 @@ export function AccountUsageGauge({
         className="w-9 text-right text-xs font-medium"
       />
     </div>
+  )
+  return limits.provider === 'antigravity' ? (
+    <AntigravityAccountReset limits={limits} window={headline.window}>
+      {gauge}
+    </AntigravityAccountReset>
+  ) : (
+    gauge
   )
 }
