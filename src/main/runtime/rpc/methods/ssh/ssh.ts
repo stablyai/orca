@@ -9,7 +9,7 @@ import {
 } from '../../../../ssh/targets/ssh-target-registry'
 import { isManagedOrcadSshTarget } from '../../../../ssh/targets/ssh-target-runtime-ownership'
 import { browseSshDirectory } from '../../../../ssh/filesystem/ssh-remote-directory-browse'
-import { defineMethod } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
 import {
   getPublicSshError,
   getPublicSshState
@@ -19,10 +19,14 @@ import type {
   SshTargetSummary
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { isRemoteCliControlAllowed } from '../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
-import type {
-  SshEditableTarget,
-  SshEditableTargetField,
-  SshEditableTargetInput
+import { normalizeSshConfigAlias } from '../../../../../shared/remote-runtime/ssh/ssh-config-alias'
+import { isSshConfigSourcedTarget } from '../../../../../shared/remote-runtime/ssh/ssh-target-source'
+import {
+  SSH_EDITABLE_TARGET_FIELDS,
+  type SshEditableTarget,
+  type SshEditableTargetField,
+  type SshEditableTargetInput,
+  type SshTargetEnsureResult
 } from '../../../../../shared/remote-runtime/ssh/ssh-target-management'
 import {
   SshBrowseDir,
@@ -89,6 +93,45 @@ function toSshEditableTarget(target: SshTargetRecord): SshEditableTarget {
     ...(target.source === undefined ? {} : { source: target.source }),
     ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
   }
+}
+
+function registrationFields(target: SshEditableTargetInput): SshEditableTargetInput {
+  return {
+    ...pickSshEditableFields(target),
+    host: normalizeSshConfigAlias(target.host),
+    configHost: normalizeSshConfigAlias(target.configHost ?? target.host),
+    allowRemoteCliControl: isRemoteCliControlAllowed(target)
+  }
+}
+
+function ensureSshTarget(input: SshEditableTargetInput): SshTargetEnsureResult {
+  const { add } = getRegisteredSshTargetMutations()
+  const target = withExplicitRemoteCliControl(input)
+  const requested = registrationFields(target)
+  // Keep lookup and add synchronous on the owning runtime so concurrent retries cannot both insert.
+  const matches = listRegisteredSshTargets().filter(
+    (saved) =>
+      normalizeSshConfigAlias(saved.host) === requested.host &&
+      saved.port === requested.port &&
+      saved.username === requested.username
+  )
+  const [existing] = matches
+  if (!existing) {
+    const { id, label } = add({ ...target, source: 'manual' }).target
+    return { target: { id, label }, created: true }
+  }
+
+  const saved = registrationFields(existing)
+  if (
+    matches.length !== 1 ||
+    isSshConfigSourcedTarget(existing) ||
+    SSH_EDITABLE_TARGET_FIELDS.some((field) => saved[field] !== requested[field])
+  ) {
+    throw new InvalidArgumentError(
+      'This SSH endpoint already has a conflicting registration. Review the saved SSH targets in Settings on the selected Orca runtime.'
+    )
+  }
+  return { target: { id: existing.id, label: existing.label }, created: false }
 }
 
 export const SSH_METHODS = [
@@ -164,6 +207,12 @@ export const SSH_METHODS = [
         repoReadoptions: result.repoReadoptions
       }
     }
+  }),
+  defineMethod({
+    name: 'ssh.ensureTarget',
+    permission: 'workspace',
+    params: SshTargetAdd,
+    handler: (params) => ensureSshTarget(params.target)
   }),
   defineMethod({
     name: 'ssh.updateTarget',
