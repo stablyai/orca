@@ -18,6 +18,8 @@ import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status
 import { PAIRING_METHODS } from '../../runtime/rpc/methods/pairing/pairing'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { connectPhone } from '../../runtime/mobile-desktop-relay/mobile-desktop-relay-phone.test-fixture'
+import { closeRemoteRuntimeRequestConnection } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
 
 const hubData = mkdtempSync(join(tmpdir(), 'orcad-relay-hub-'))
@@ -39,13 +41,16 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     }
   })
 
-  async function startServer() {
+  async function startServer(
+    userDataPath = mkdtempSync(join(tmpdir(), 'orcad-relay-server-')),
+    wsPort = 0
+  ) {
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
-      userDataPath: mkdtempSync(join(tmpdir(), 'orcad-relay-server-')),
+      userDataPath,
       methods: [...STATUS_METHODS, ...PAIRING_METHODS],
       enableWebSocket: true,
-      wsPort: 0
+      wsPort
     })
     await server.start()
     cleanups.push(() => server.stop())
@@ -78,10 +83,10 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       record: { kind: 'wsl', distro: 'Ubuntu', localPort: 41000, remotePort: 6768 }
     })
     const relayHosts = createOrcadRelayHosts(registry)
-    cleanups.push(relayHosts.stop)
+    cleanups.push(relayHosts.stop, () => closeRemoteRuntimeRequestConnection(saved.id))
     hub.setMobileDesktopRelayHosts(relayHosts.hosts)
     cleanups.push(() => hub.setMobileDesktopRelayHosts(null))
-    return { server, hub, registry, hosts: relayHosts.hosts, environmentId: saved.id }
+    return { server, hub, registry, relayHosts, environmentId: saved.id }
   }
 
   it('answers a phone from the saved server, and stops once the hub removes it', async () => {
@@ -107,8 +112,36 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     )
   })
 
+  it('watches each saved server on its own, so phones see its health and its return', async () => {
+    const { server, relayHosts, environmentId } = await startHub()
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await relayHosts.hosts.list()).statusByEnvironmentId.get(environmentId)
+        ).toMatchObject({ status: { runtimeId: server['runtime'].getRuntimeId() } }),
+      { timeout: 15_000 }
+    )
+  })
+
+  it('neither tells a paired desktop/web client it may name a host, nor relays one', async () => {
+    const { hub, environmentId } = await startHub()
+    const laptop = await connectPhone(hub, 'Laptop', cleanups, { scope: 'runtime' })
+    laptop.send('status', 'status.get', {}, null)
+    const status = await laptop.next('status')
+    expect(status).toMatchObject({ ok: true })
+    expect(status).not.toMatchObject({
+      result: { capabilities: expect.arrayContaining([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]) }
+    })
+    laptop.send('relayed', 'status.get', {}, `runtime:${environmentId}`)
+    expect(await laptop.next('relayed')).toMatchObject({
+      ok: false,
+      error: { code: 'remote_runtime_unavailable' }
+    })
+  })
+
   it('never offers or resolves a WSL host entry', async () => {
-    const { hosts, environmentId } = await startHub()
+    const { relayHosts, environmentId } = await startHub()
+    const { hosts } = relayHosts
     expect((await hosts.list()).environments.map((environment) => environment.id)).toEqual([
       environmentId
     ])

@@ -6,7 +6,6 @@ import {
   NO_SHARED_HOSTS,
   setSharedHosts
 } from '../../../shared/remote-runtime/pairing/shared-host-keys'
-import { createOrcadRelayHosts } from './orcad-relay-hosts'
 
 type PairedEnvironmentRuntimeOptions = Required<
   Pick<
@@ -39,12 +38,28 @@ export function createOrcadPairedEnvironmentOptions(): {
     },
     bindRpc: (server) => {
       rpc = server
+      let unbind: (() => void) | null = null
+      let unbound = false
       // Phones paired here reach this host's saved servers through it, as through a desktop.
-      const relayHosts = createOrcadRelayHosts(getAppEnvironment().getPath('userData'))
-      server.setMobileDesktopRelayHosts(relayHosts.hosts)
+      // Loaded off the startup path: it pulls in the large server transport graph.
+      void import('./orcad-relay-hosts')
+        .then(({ createOrcadRelayHosts }) => {
+          if (unbound) {
+            return
+          }
+          const relayHosts = createOrcadRelayHosts(getAppEnvironment().getPath('userData'))
+          server.setMobileDesktopRelayHosts(relayHosts.hosts)
+          unbind = () => {
+            server.setMobileDesktopRelayHosts(null)
+            relayHosts.stop()
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn('[orcad] Could not start the phone relay:', error)
+        })
       return () => {
-        server.setMobileDesktopRelayHosts(null)
-        relayHosts.stop()
+        unbound = true
+        unbind?.()
       }
     }
   }

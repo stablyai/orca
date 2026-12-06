@@ -78,6 +78,8 @@ export function createPairedServerRelayHosts(options: {
   onReachChanged?: (listener: StatusListener) => () => void
 }): PairedServerRelayHosts {
   const { userDataPath, listRelayable } = options
+  // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
+  const catalogChanges = sharedRegistryWatch(userDataPath)
   return {
     list: async () => {
       const relayable = await listRelayable()
@@ -189,9 +191,7 @@ export function createPairedServerRelayHosts(options: {
         stopReach?.()
       }
     },
-    // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
-    onCatalogChanged: (listener) =>
-      watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list'),
+    onCatalogChanged: catalogChanges.subscribe,
     watchChanges: async (host, expected, callbacks) =>
       await watchRuntimeEnvironmentChanges({
         userDataPath,
@@ -217,4 +217,34 @@ export function pairingRevision(environment: KnownRuntimeEnvironment): number {
 
 function relayHostFence(environment: KnownRuntimeEnvironment): string {
   return `${pairingRevision(environment)}\0${environment.runtimeId}`
+}
+
+/** One registry watch for every relay listener, open while any is subscribed. */
+function sharedRegistryWatch(userDataPath: string): {
+  subscribe: (listener: () => void) => () => void
+} {
+  const listeners = new Set<{ listener: () => void }>()
+  let stopWatch: (() => void) | null = null
+  return {
+    subscribe: (listener) => {
+      const entry = { listener }
+      listeners.add(entry)
+      stopWatch ??= watchRuntimeEnvironmentRegistry(
+        userDataPath,
+        () => {
+          for (const subscriber of listeners) {
+            subscriber.listener()
+          }
+        },
+        'Phone server list'
+      )
+      return () => {
+        listeners.delete(entry)
+        if (listeners.size === 0) {
+          stopWatch?.()
+          stopWatch = null
+        }
+      }
+    }
+  }
 }
