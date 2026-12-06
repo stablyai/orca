@@ -21472,7 +21472,8 @@
         "showLessRows": "Mostrar menos",
         "moreRows": "+{{value0}} más",
         "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
-        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita."
+        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita.",
+        "sendAll": "Enviar todo"
       },
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
@@ -31828,5 +31829,19 @@
     "rowCount_one": "{{count}} elemento",
     "rowCount_other": "{{count}} elementos",
     "rowCount_many": "{{count}} elementos"
+  },
+  "queueBatch": {
+    "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",
+    "command": "Los comandos de barra en cola deben enviarse por separado.",
+    "editing": "Termina de editar el mensaje en cola antes de enviar los mensajes en cola.",
+    "held": "Hay un mensaje retenido en la cola. Envíalo por separado.",
+    "incomplete": "Carga toda la cola para poder enviar todos los mensajes.",
+    "limits": "Los mensajes en cola superan los límites de un solo mensaje.",
+    "prompt": "Responde a la solicitud pendiente antes de enviar los mensajes en cola.",
+    "separate": "Hay un mensaje en cola que debe entregarse por separado.",
+    "settings": "Los mensajes en cola tienen configuraciones diferentes.",
+    "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
+    "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
+    "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
   }
 }
