@@ -208,7 +208,9 @@ export const CARD_IDENTITY_PARTS = {
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
   WindowMarkerBadge: part([], (_props, _children, card) =>
-    card.windowMarkerOwnerKey ? <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} /> : null
+    card.windowMarkerOwnerKey ? (
+      <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
+    ) : null
   ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (

@@ -3,6 +3,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -126,11 +127,12 @@ export function BotSidebarRow({
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const isWindowMarker = Boolean(windowMarkerKey)
   // Working shows once, at the row's end, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
     status: badgeStatus,
-    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus),
+    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
     stopTip
   }
   return (
@@ -146,7 +148,9 @@ export function BotSidebarRow({
             BOT_SIDEBAR_ROW_CLASS_NAME,
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row',
-            !isActive && 'worktree-sidebar-card-hover',
+            isWindowMarker
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+              : !isActive && 'worktree-sidebar-card-hover',
             dimmed && 'opacity-60'
           )}
           onClick={onOpen}

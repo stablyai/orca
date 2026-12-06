@@ -49,6 +49,7 @@ export function WorktreeCardStatusLane({
         newCardStyle={card.newCardStyle}
         hasBranchIdentity={Boolean(card.branchIdentityDisplay)}
         reviewStale={reviewStale}
+        isWindowMarker={Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)}
       />
     </div>
   )
