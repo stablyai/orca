@@ -345,6 +345,11 @@ describe('send-bound in-chat switching edge invariants', () => {
     }).result
     expect(toCodex).toMatchObject({ ok: true, value: { submission: {} } })
     await eventually(async () => expect(await listDividers(current)).toHaveLength(1))
+    await eventually(() =>
+      expect(
+        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
+      ).toBe(false)
+    )
 
     const before = current.dispatch.mock.calls.length
     const back = await current.send('Back on Claude B', undefined, {
