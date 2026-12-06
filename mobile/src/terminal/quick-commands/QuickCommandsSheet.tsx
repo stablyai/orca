@@ -22,6 +22,7 @@ type Props = {
   visible: boolean
   onClose: () => void
   client: RpcClient | null
+  hostId: string
   repoId: string | null
   repoName: string | null
   agentPromptMaxLength: number | null
@@ -34,6 +35,7 @@ export function QuickCommandsSheet({
   visible,
   onClose,
   client,
+  hostId,
   repoId,
   repoName,
   agentPromptMaxLength,
@@ -42,6 +44,7 @@ export function QuickCommandsSheet({
   const t = useMobileTranslation()
   const { commands, loading, ready, error, persist } = useQuickCommands({
     client,
+    hostId,
     enabled: visible
   })
   const [view, setView] = useState<SheetView>('list')

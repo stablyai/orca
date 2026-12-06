@@ -64,7 +64,13 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
-export type HostQueryRead = { live: boolean; previousFromStore: boolean; hostId: string }
+// `queryClient` is the cache the answer lands in, for a fetch that coordinates with that cache's writes.
+export type HostQueryRead = {
+  live: boolean
+  previousFromStore: boolean
+  hostId: string
+  queryClient?: QueryClient
+}
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData> & { fetch: HostQueryFetch<TInput, TData> }
@@ -96,7 +102,8 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
           fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
             live: false,
             previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
-            hostId
+            hostId,
+            queryClient
           })
       : skipToken,
     meta: { streamBacked, signal, persist }
@@ -127,7 +134,8 @@ export async function readHostQueryLive<TInput extends HostQueryParams, TData>(
       fetch(hostReadClient(client), target, input, undefined, {
         live: true,
         previousFromStore: false,
-        hostId
+        hostId,
+        queryClient
       }))
   if (!read && !live) {
     throw new Error(`${query.family} is read by its screen`)
