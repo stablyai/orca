@@ -93,6 +93,7 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
       'Idioma',
       'Langue',
       'Язык',
+      'мова',
       'Dil',
       'Sprache',
       ...translateSearchKeyword(
