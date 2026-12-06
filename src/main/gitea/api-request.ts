@@ -6,6 +6,7 @@ const REQUEST_TIMEOUT_MS = 5000
 export type GiteaRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
+  onFailure?: (response: Response) => Promise<void>
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
 }
@@ -41,6 +42,7 @@ export async function requestJsonAtBase<T>(
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {
+      await options.onFailure?.(response)
       if (response.status === 404 && options.allowNotFound === 'api') {
         // Older servers return a router 404 for the missing exact-lookup route.
         if (response.headers.get('content-type')?.includes('application/json')) {
