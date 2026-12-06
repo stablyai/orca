@@ -170,6 +170,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       hostNotifications: HostNotificationSettingsUpdate.optional(),
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
       expectedWorkspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
+      workspaceCleanupKeepWorktreeIds: z.array(z.string().min(1).max(4096)).max(1000).optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
       floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()

@@ -68,9 +68,9 @@ export function useWorkspaceCleanupRulesDraft(options: {
   save: (
     rules: WorkspaceCleanupRules,
     preview: WorkspaceCleanupPreview | null,
-    expected: WorkspaceCleanupRules
+    expected: WorkspaceCleanupRules,
+    kept: WorkspaceCleanupPreviewRow[]
   ) => Promise<boolean>
-  pinRows: (rows: WorkspaceCleanupPreviewRow[], isCurrent: () => boolean) => Promise<boolean>
 }) {
   const t = useTranslate()
   const mounted = useMountedRef()
@@ -172,11 +172,8 @@ export function useWorkspaceCleanupRulesDraft(options: {
       }
       return
     }
-    if (!(await context.current.pinRows(kept, () => isCurrent(work))) || !isCurrent(work)) {
-      return
-    }
     try {
-      if ((await context.current.save(next, preview, latest)) && isCurrent(work)) {
+      if ((await context.current.save(next, preview, latest, kept)) && isCurrent(work)) {
         setDraft(null)
         setReview(null)
       }

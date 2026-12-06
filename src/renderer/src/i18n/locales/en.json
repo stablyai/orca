@@ -25209,6 +25209,7 @@
           "chatsFailed_other": "{{count}} chats couldn't be deleted"
         },
         "runFailed": "Couldn't run cleanup.",
+        "reviewUpdateHost": "Update Orca on this host to apply reviewed cleanup changes safely.",
         "updateFailed": "Couldn't save the cleanup rules.",
         "enable": {
           "title": "Turn on {{rule}}?",

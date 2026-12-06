@@ -1,11 +1,7 @@
 import { useMemo } from 'react'
-import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { hasEnabledWorkspaceCleanupRule } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -39,7 +35,6 @@ export function WorkspaceCleanupSettingsPane({
   const t = useTranslate()
   const owner = hostScope.target
   const query = useAppStateValue((state) => state.settingsSearchQuery)
-  const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   const { hostRules, readLatest, reload, update } = useWorkspaceCleanupHostRules(
     owner,
     settings,
@@ -62,39 +57,18 @@ export function WorkspaceCleanupSettingsPane({
     rules,
     readLatest,
     previewRules,
-    save: async (next, checked, expected) => {
-      const saved = await update(next, expected)
+    save: async (next, checked, expected, kept) => {
+      const saved = await update(next, expected, {
+        keepWorktreeIds: kept.map((row) => row.worktreeId),
+        requiresGuard:
+          Boolean(checked?.rows.some((row) => row.evaluation.action !== 'keep')) ||
+          next.inactive.discardLocalChanges === true ||
+          (expected.keepWhen === 'any-local-files' && next.keepWhen !== 'any-local-files')
+      })
       if (saved && checked) {
         adoptPreview(next, checked)
       }
       return saved
-    },
-    pinRows: async (rows, isCurrent) => {
-      for (const row of rows) {
-        if (!isCurrent()) {
-          return false
-        }
-        const result = await updateWorktreeMeta(
-          row.worktreeId,
-          { isPinned: true },
-          {
-            executionHostId:
-              owner.kind === 'environment'
-                ? getRuntimeTargetHostId(owner)
-                : (row.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
-          }
-        )
-        if (!result.ok) {
-          toast.error(
-            t('components.settings.workspaceCleanup.pinFailed', "Couldn't keep {{name}}.", {
-              name: row.displayName
-            }),
-            { description: result.error }
-          )
-          return false
-        }
-      }
-      return true
     }
   })
   const search = getWorkspaceCleanupSettingsSearchParts()

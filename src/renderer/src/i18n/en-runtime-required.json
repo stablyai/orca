@@ -3435,6 +3435,7 @@
           "description_one": "1 workspace matches right now. It'll be deleted a few seconds after you turn this on.",
           "description_other": "{{count}} workspaces match right now. They'll be deleted a few seconds after you turn this on."
         },
+        "pinFailed": "Couldn't keep {{name}}.",
         "previewFailed": "Couldn't check which workspaces this change matches.",
         "protection": {
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."

@@ -36,7 +36,6 @@ import {
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
-  buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
@@ -47,6 +46,10 @@ import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-t
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import {
+  buildWorkspaceCleanupReviewedSettingsPatch,
+  type WorkspaceCleanupReviewedPinStore
+} from '../../../workspaces/cleanup/workspace-cleanup-reviewed-pins'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
 export type RuntimeSharingServicePresence = {
@@ -59,10 +62,10 @@ export class RuntimeClientSettingsController {
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
-    > | null,
+    private readonly store:
+      | (Pick<RuntimeStore, 'getSettings' | 'updateSettings' | 'runDurableMutation'> &
+          WorkspaceCleanupReviewedPinStore)
+      | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -183,7 +186,7 @@ export class RuntimeClientSettingsController {
     const before = beforeSettings.agentStatusHooksEnabled !== false
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
+      buildWorkspaceCleanupReviewedSettingsPatch(this.store, updates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
