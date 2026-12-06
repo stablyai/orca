@@ -136,7 +136,11 @@ export function collectActiveDashboardWorkspaces(
   const owningRepoFor = (repo: Repo, worktree: Worktree): Repo =>
     twinReposByWorktreeId
       .get(worktree.id)
-      ?.find((entry) => entry.repo !== repo && entry.hostId === worktree.hostId)?.repo ?? repo
+      ?.find(
+        (entry) =>
+          entry.repo !== repo &&
+          entry.hostId === (parseExecutionHostId(worktree.hostId)?.id ?? null)
+      )?.repo ?? repo
 
   for (const repo of state.repos ?? []) {
     for (const worktree of worktreesByRepo?.[repo.id] ?? []) {
