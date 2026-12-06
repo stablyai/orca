@@ -1,39 +1,30 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import type { WslHostDistro } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type * as Conflict from './wsl-host-ssh-orcad-conflict'
 
 const sharing = vi.hoisted((): { refuse: boolean } => ({ refuse: false }))
-// Only the paired-server lookup is faked: a refusal here means the distro's orcad is another server's.
-vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => {
-  const actual = await importOriginal<typeof Conflict>()
-  return {
-    ...actual,
-    wslHostSshManagedRefusal: async (
-      distro: string,
-      userDataPath: string,
-      readPublicKey: (distro: string) => Promise<string | null>
-    ) => {
-      if (!sharing.refuse) {
-        return actual.wslHostSshManagedRefusal(distro, userDataPath, readPublicKey)
-      }
-      await readPublicKey(distro)
-      return { ok: false, kind: 'ssh-managed', message: `${distro} is managed over SSH` }
-    }
+// The paired-server lookup is faked whole: the real one reads the environment store, whose worker
+// entry is a built .js file the plain node test pool can't load, so its failure would end the Add.
+vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => ({
+  ...(await importOriginal<typeof Conflict>()),
+  wslHostSshManagedRefusal: async (
+    distro: string,
+    _userDataPath: string,
+    readPublicKey: (distro: string) => Promise<string | null>
+  ) => {
+    await readPublicKey(distro)
+    return sharing.refuse
+      ? { ok: false, kind: 'ssh-managed', message: `${distro} is managed over SSH` }
+      : null
   }
-})
+}))
 
 const { registerWslHost } = await import('./wsl-host-registration')
 
-const dirs: string[] = []
 afterEach(() => {
   sharing.refuse = false
-  return removeTempDirs(dirs)
 })
 
 type Harness = {
@@ -43,8 +34,6 @@ type Harness = {
 }
 
 function harness(state: WslHostDistro['state'], options: { startFails?: boolean } = {}): Harness {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-host-registration-'))
-  dirs.push(dir)
   const calls: string[] = []
   const progress: WslOrcadConnectionStatus[] = []
   const unused = async (): Promise<never> => {
@@ -79,7 +68,8 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
     dispose: async () => {}
   }
   const deps: WslHostServiceDependencies = {
-    userDataPath: () => dir,
+    // Never read: the lookup is faked and the connect ends the Add before anything is saved.
+    userDataPath: () => '/nonexistent/orca-user-data',
     isEnabled: () => true,
     hasServerFiles: () => true,
     publish: () => {},
