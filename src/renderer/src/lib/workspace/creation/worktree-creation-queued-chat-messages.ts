@@ -9,6 +9,11 @@ import {
 } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { useAppStore } from '@/store/index'
 import {
   captureNativeChatComposerSubmission,
@@ -39,10 +44,12 @@ export type PendingCreationQueuedChatDelivery = {
     tabId: string | null,
     firstMessage: Promise<{ delivered: boolean }> | undefined
   ) => void
-  /** Sends them in order right after the first message, into its turn; what the chat does not take goes to its composer. */
+  /** Sends them in order right after the first message; what the chat does not take goes to its composer. */
   deliver: (args: {
     sessionId: string
     target: RuntimeClientTarget
+    /** The agent takes a message mid-turn without cancelling it, so these join the opening turn. */
+    joinsTurn: boolean
     /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
     firstMessage: Promise<boolean>
     isLive: () => boolean
@@ -61,10 +68,31 @@ function sendAttachments(
   }))
 }
 
+/** Whether the agent takes a message mid-turn without cancelling that turn: its host's registered
+ *  steering, else what the built-in agents (Claude, Codex) always do. Unknown agents do not. */
+export function agentJoinsTurn(
+  executionHostId: string | null | undefined,
+  agent: string | null
+): boolean {
+  if (!agent) {
+    return false
+  }
+  const record = executionHostId
+    ? readHostStructuredAgents(executionHostId, readRuntimeStatuses())?.find(
+        (row) => row.agent === agent
+      )
+    : undefined
+  return record ? record.capabilities.steering === 'inject' : isAgentSessionHandleProvider(agent)
+}
+
 /** Take the messages queued on a pending creation, before its draft and staged files move to the chat. */
 export function capturePendingCreationQueuedChatMessages(
   sourceScope: string,
-  pending: Pick<PendingWorktreeCreation, 'heldChatAttachments' | 'queuedChatMessages'> | undefined
+  pending:
+    | (Pick<PendingWorktreeCreation, 'heldChatAttachments' | 'queuedChatMessages'> & {
+        request?: Pick<PendingWorktreeCreation['request'], 'agent'>
+      })
+    | undefined
 ): PendingCreationQueuedChatDelivery {
   const messages = pending?.queuedChatMessages ?? []
   const inputs = messages.map((message): QueuedInput => {
@@ -103,6 +131,7 @@ export function capturePendingCreationQueuedChatMessages(
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
+          joinsTurn: agentJoinsTurn(executionHostId, pending?.request?.agent ?? null),
           // A chat with no reachable host sends nothing: its composer keeps the messages.
           firstMessage: !target
             ? Promise.resolve(false)
@@ -115,7 +144,7 @@ export function capturePendingCreationQueuedChatMessages(
         )
     },
     release: () => inputs.forEach((input) => input.files.release()),
-    deliver: async ({ sessionId, target, firstMessage, isLive, draftClaim }) => {
+    deliver: async ({ sessionId, target, joinsTurn, firstMessage, isLive, draftClaim }) => {
       const handBack = (rest: readonly QueuedInput[]): void => {
         if (draftClaim && !draftClaim.draft) {
           // Its workspace was removed meanwhile, drafts included: writing now would bring one back.
@@ -155,9 +184,18 @@ export function capturePendingCreationQueuedChatMessages(
           handBack(inputs)
           return
         }
+        // Written before the agent started, they belong to its opening turn: a plain send joins that
+        // turn now. An agent that would cancel its turn for it gets them queued behind it instead;
+        // older hosts reject the queue request, and there each goes as a plain follow-up.
+        const queues =
+          !joinsTurn &&
+          (await structuredAgentSessionHostSupports(
+            target,
+            AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
+          ).catch(() => false))
         for (const [index, input] of inputs.entries()) {
           // A send that throws (too many skills) must not strand the messages behind it.
-          const sent = await sendWhenSlotFree(input, { sessionId, target, isLive }).catch(
+          const sent = await sendWhenSlotFree(input, { sessionId, target, queues, isLive }).catch(
             (error: unknown) => {
               console.error('worktree create: a queued message could not be sent', error)
               return null
@@ -192,7 +230,7 @@ export function capturePendingCreationQueuedChatMessages(
 /** The chat has one send slot; wait out whatever holds it rather than dropping the message. */
 async function sendWhenSlotFree(
   input: QueuedInput,
-  chat: { sessionId: string; target: RuntimeClientTarget; isLive: () => boolean }
+  chat: { sessionId: string; target: RuntimeClientTarget; queues: boolean; isLive: () => boolean }
 ): Promise<ReturnType<typeof sendStructuredAgentSessionMessage> | 'closed'> {
   const runtimeEnvironmentId = chat.target.kind === 'environment' ? chat.target.environmentId : null
   const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
@@ -206,8 +244,7 @@ async function sendWhenSlotFree(
       text: input.text,
       attachments: input.attachments,
       ...(input.skills?.length ? { skills: input.skills } : {}),
-      // Written before the agent started, so it belongs to the opening turn: a plain send joins
-      // that turn now, where a queue request would hold it as a card until the turn ends.
+      ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
       // Files dropped before the chat existed upload to its host first.
       ...(runtimeEnvironmentId
         ? {

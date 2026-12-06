@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { capturePendingCreationQueuedChatMessages } from './worktree-creation-queued-chat-messages'
+import {
+  agentJoinsTurn,
+  capturePendingCreationQueuedChatMessages
+} from './worktree-creation-queued-chat-messages'
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   // A host that takes queue requests: before the fix, every message went as one.
-  hostSupports: vi.fn(async () => true)
+  hostSupports: vi.fn(async () => true),
+  registered: vi.fn((): { agent: string; capabilities: { steering: string } }[] | undefined => [])
 }))
 
 vi.mock(
@@ -13,6 +17,12 @@ vi.mock(
 )
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
   structuredAgentSessionHostSupports: mocks.hostSupports
+}))
+vi.mock('@/runtime/native-chat/agent-catalogs/host-structured-agents', () => ({
+  readHostStructuredAgents: mocks.registered
+}))
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeStatuses: () => new Map()
 }))
 
 afterEach(() => {
@@ -38,6 +48,7 @@ describe('messages queued while a worktree is created', () => {
     const delivered = delivery.deliver({
       sessionId: 'session-1',
       target: { kind: 'local' },
+      joinsTurn: true,
       firstMessage: first.promise,
       isLive: () => true
     })
@@ -64,5 +75,42 @@ describe('messages queued while a worktree is created', () => {
       expect(input).toMatchObject({ sessionId: 'session-1', target: { kind: 'local' } })
       expect(input).not.toHaveProperty('delivery')
     }
+  })
+
+  it('still queue behind the first turn for an agent that would cancel it to take them', async () => {
+    mocks.send.mockImplementation(() => ({
+      clientMessageId: 'm',
+      outcome: Promise.resolve('recorded')
+    }))
+    const delivery = capturePendingCreationQueuedChatMessages('pending-worktree-creation:c2', {
+      queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }]
+    })
+
+    await delivery.deliver({
+      sessionId: 'session-2',
+      target: { kind: 'local' },
+      joinsTurn: false,
+      firstMessage: Promise.resolve(true),
+      isLive: () => true
+    })
+
+    expect(mocks.send).toHaveBeenCalledOnce()
+    expect(mocks.send.mock.calls[0][0]).toMatchObject({ delivery: 'queue-if-active' })
+  })
+
+  it('join the turn only for agents whose host says they take mid-turn input without cancelling', () => {
+    mocks.registered.mockReturnValue([
+      { agent: 'gemini', capabilities: { steering: 'queue' } },
+      { agent: 'pi', capabilities: { steering: 'inject' } }
+    ])
+    expect(agentJoinsTurn('local', 'gemini')).toBe(false)
+    expect(agentJoinsTurn('local', 'pi')).toBe(true)
+    // Not listed (yet): the built-in agents inject; anything else is assumed not to.
+    expect(agentJoinsTurn('local', 'claude')).toBe(true)
+    expect(agentJoinsTurn('local', 'other')).toBe(false)
+    mocks.registered.mockReturnValue(undefined)
+    expect(agentJoinsTurn('local', 'codex')).toBe(true)
+    expect(agentJoinsTurn(undefined, 'gemini')).toBe(false)
+    expect(agentJoinsTurn('local', null)).toBe(false)
   })
 })
