@@ -397,6 +397,7 @@
       "title": "上下文",
       "left": "剩余 {{percent}}% 上下文",
       "used": "已用 {{percent}}%",
+      "tokens": "{{used}}/{{window}} 个 token",
       "compact": "压缩"
     },
     "composerAttachments": {
