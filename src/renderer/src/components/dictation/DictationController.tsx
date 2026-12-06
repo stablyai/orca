@@ -34,6 +34,7 @@ import { useDictationSilenceStop } from './use-dictation-silence-stop'
 import { stopAfterSilenceSeconds } from '../../../../shared/speech/dictation/dictation-silence-stop'
 import { useDictationSpeechEvents } from './use-dictation-speech-events'
 import { useDictationSpeechModelSetup } from './use-dictation-speech-model-setup'
+import { useDictationMediaPause } from './use-dictation-media-pause'
 import { shouldHoldForCleanup, useDictationCleanup } from './use-dictation-cleanup'
 import { NO_DICTATION_LIVE_TEXT } from '@/store/slices/dictation/dictation'
 import {
@@ -64,7 +65,7 @@ export function DictationController() {
     flushBufferedAudio,
     getCapturedChunkCount,
     getLastSpeechAt
-  } = useAudioCapture(publishDictationMeter)
+  } = useDictationMediaPause(voice, useAudioCapture(publishDictationMeter))
 
   const sessionRef = useRef<DictationSession>(initialDictationSession)
   // Inserts the current session's finals where dictation started.
@@ -250,43 +251,51 @@ export function DictationController() {
 
     // A stop that arrived while starting is still this run's stop.
     const stopQueued = (): boolean => isCurrent() && sessionRef.current.phase === 'stopping'
+    const stopIfCurrent = (notify: () => void): void => {
+      if (isCurrent()) {
+        notify()
+        void stopDictation()
+      }
+    }
+
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
-      await startCapture({
-        bufferAudio: true,
-        sessionId,
-        microphoneDeviceId: preferredMicrophoneDeviceId,
-        microphoneDeviceLabel: voice?.microphoneDeviceLabel ?? null,
-        onFrame: kept.keep,
-        onMicrophoneSelected: (fellBack) => {
-          if (!fellBack) {
-            micFallbackNotifiedForRef.current = null
-          } else if (
-            !stopQueued() &&
-            micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId
-          ) {
-            micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
-            showMicrophoneFallbackToast()
+      const started = await startCapture(
+        {
+          bufferAudio: true,
+          sessionId,
+          microphoneDeviceId: preferredMicrophoneDeviceId,
+          microphoneDeviceLabel: voice?.microphoneDeviceLabel ?? null,
+          onFrame: kept.keep,
+          onMicrophoneSelected: (fellBack) => {
+            if (!fellBack) {
+              micFallbackNotifiedForRef.current = null
+            } else if (
+              !stopQueued() &&
+              micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId
+            ) {
+              micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
+              showMicrophoneFallbackToast()
+            }
+          },
+          onInterrupted: () => {
+            captureInterrupted.current = true
+          },
+          onCaptureLost: () => stopIfCurrent(showMicrophoneDisconnectedToast),
+          onAudioLimitReached: () => {
+            kept.reachedHostLimit()
+            stopIfCurrent(showCloudLimitToast)
           }
         },
-        onInterrupted: () => {
-          captureInterrupted.current = true
-        },
-        onCaptureLost: () => {
-          if (isCurrent()) {
-            showMicrophoneDisconnectedToast()
-            void stopDictation()
-          }
-        },
-        onAudioLimitReached: () => {
-          kept.reachedHostLimit()
-          if (isCurrent()) {
-            showCloudLimitToast()
-            void stopDictation()
-          }
+        () => isCurrent() && sessionRef.current.phase === 'starting'
+      )
+      if (!started) {
+        if (stopQueued()) {
+          dispatch({ type: 'ended' })
         }
-      })
+        return
+      }
       if (!isCurrent()) {
         return
       }

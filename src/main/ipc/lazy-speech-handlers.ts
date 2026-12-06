@@ -51,4 +51,11 @@ export function registerLazySpeechHandlers(
       audioPortHandler(queued.event, queued.sessionId)
     }
   })
+
+  // Apart from the group above so a pause never waits on the speech services loading.
+  registerLazyIpcHandleGroup(['speech:pauseMedia', 'speech:resumeMedia'], async (ipc) => {
+    const { pauseSystemMedia, resumeSystemMedia } = await import('../speech/system-media-pause')
+    ipc.handle('speech:pauseMedia', () => pauseSystemMedia())
+    ipc.handle('speech:resumeMedia', () => resumeSystemMedia())
+  })
 }
