@@ -241,7 +241,22 @@ fn send_reply(
         return Ok(());
     };
     let operation = &message["operation"];
-    let reply = match handle_operation(state, id, operation) {
+    let result = if state.fork.is_none()
+        && operation["kind"] == "database"
+        && operation["operation"]["kind"] == "records"
+    {
+        match crate::record_snapshot::RecordReply::read(&state.conn, id) {
+            Ok(reply) => {
+                bytes.clear();
+                serde_json::to_writer(&mut *bytes, &reply)?;
+                return write_reply(bytes, writer);
+            }
+            Err(error) => Err(error.into()),
+        }
+    } else {
+        handle_operation(state, id, operation)
+    };
+    let reply = match result {
         Ok(value) => value_with_id(id, value),
         Err(err) => {
             let kind = operation["kind"].as_str().unwrap_or("");
@@ -271,9 +286,7 @@ fn send_reply(
 
     bytes.clear();
     serde_json::to_writer(&mut *bytes, &reply)?;
-    if reply["result"]["kind"] != "records-snapshot"
-        && bytes.len() > JOURNAL_READER_REPLY_BYTE_LIMIT
-    {
+    if bytes.len() > JOURNAL_READER_REPLY_BYTE_LIMIT {
         let reply_type = reply["type"].as_str().unwrap_or("unknown");
         let oversized = json!({
             "type": "failed",
@@ -285,6 +298,10 @@ fn send_reply(
         });
         *bytes = serde_json::to_vec(&oversized)?;
     }
+    write_reply(bytes, writer)
+}
+
+fn write_reply(bytes: &mut Vec<u8>, writer: &Mutex<impl Write>) -> io::Result<()> {
     bytes.push(b'\n');
     let mut writer = writer
         .lock()

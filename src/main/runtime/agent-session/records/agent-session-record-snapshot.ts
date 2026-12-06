@@ -26,8 +26,8 @@ import {
 } from './agent-session-tab-table'
 
 export type AgentSessionStoreRows = {
-  records: SqliteRow[]
-  operations: SqliteRow[]
+  records: Record<string, unknown>[]
+  operations: Record<string, unknown>[]
   retired: SqliteRow[]
 }
 
@@ -38,13 +38,17 @@ export type JournalRecordSnapshot = AgentSessionStoreRows & {
   backgroundBackfilled: boolean
 }
 
-export function textColumn(row: SqliteRow, column: string): string | null {
+function textColumn(row: Record<string, unknown>, column: string): string | null {
   const value = row[column]
   return typeof value === 'string' ? value : null
 }
 
-export function parseRowJson(json: string | null): { ok: true; value: unknown } | { ok: false } {
-  if (json === null) {
+function parseRowJson(json: unknown): { ok: true; value: unknown } | { ok: false } {
+  // Native snapshots wrap a JSON value already decoded by the IPC parser.
+  if (Array.isArray(json)) {
+    return { ok: true, value: json[0] }
+  }
+  if (typeof json !== 'string') {
     return { ok: false }
   }
   try {
@@ -86,11 +90,11 @@ function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessionLease
 export function loadAgentSessionStoreRecordRow(
   state: AgentSessionStoreState,
   sessionId: string,
-  json: string | null,
+  json: unknown,
   unreconciled: boolean
 ): void {
   const parsed = parseRowJson(json)
-  const value = parsed.ok ? parsed.value : json
+  const value = parsed.ok ? parsed.value : typeof json === 'string' ? json : null
   if (parsed.ok && isReadableAgentSessionStoreRecord(sessionId, value)) {
     const { record } = decodePersistedAgentSessionRecord(value)
     const lease = withoutRetiredLeaseLatches(record.lease)
@@ -149,12 +153,12 @@ export function projectAgentSessionStoreRows(
     if (sessionId === null) {
       continue
     }
-    loadAgentSessionStoreRecordRow(state, sessionId, textColumn(row, 'record_json'), unreconciled)
+    loadAgentSessionStoreRecordRow(state, sessionId, row.record_json, unreconciled)
     clearPredecessors.add(state, sessionId)
   }
   for (const row of snapshot.operations) {
     const key = textColumn(row, 'operation_key')
-    const parsed = parseRowJson(textColumn(row, 'row_json'))
+    const parsed = parseRowJson(row.row_json)
     if (key !== null && parsed.ok && isReadableAgentSessionStoreOperation(key, parsed.value)) {
       state.operations.set(key, parsed.value)
     }

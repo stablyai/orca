@@ -19,7 +19,9 @@ export function seedFixtureDb(path) {
         'sess-a',
         '{"schemaVersion":2,"sessionId":"sess-a","location":{"executionHostId":"local","wslDistro":null,"workspaceId":"ws-1","workspaceKind":"folder"},"provider":"claude","providerHandleChain":[],"accountHome":{"variable":"CLAUDE_CONFIG_DIR","path":"/home/work/.claude"},"createdAt":100,"updatedAt":200,"lease":{"sessionId":"sess-a","runtimeKind":"native","runtimeFence":1,"handoffStage":null,"provenHandleLinkId":null,"ownerProcess":null,"reservedSpawnToken":null,"leaseDeadlineAt":0,"lastRenewedAt":0,"handoffOperationId":null,"claimKeyId":"test-key","claimStatus":"live","unreconciled":false,"deathEvidence":null}}'
       ),
-      ('sess-bad', '{not-json');
+      ('sess-bad', '{not-json'),
+      ('sess-json-array', '["fixture"]'),
+      ('sess-pretty-json', '{' || char(10) || '"schemaVersion":99}');
     INSERT INTO agent_session_operations VALUES ('invalid', '{}');
     INSERT INTO agent_session_retired_claim_keys VALUES ('retired-key', 17), ('invalid', -1);
     INSERT INTO agent_session_tabs VALUES ('agent:fixture', 'sess-a', 1);

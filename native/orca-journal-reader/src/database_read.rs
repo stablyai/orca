@@ -41,7 +41,6 @@ pub fn read_database(conn: &Connection, operation: &Value) -> Result<Value, Read
 
 fn read_in_tx(conn: &Connection, kind: &str, operation: &Value) -> Result<Value, ReadError> {
     match kind {
-        "records" => Ok(crate::record_snapshot::read(conn)?),
         "stored-output-prepare-oversized" => {
             crate::stored_output::prepare(conn, req_i64(operation, "rowid")?)
         }
