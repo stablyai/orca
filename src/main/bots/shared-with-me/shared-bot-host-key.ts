@@ -49,10 +49,14 @@ export function sharedHostOfEntry(
 
 /** A view of another teammate's workspace on an agent shared with this computer
  *  (`teammateViewOwner`): that agent's host, its connection naming whom it views. */
-function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): SharedHost | null {
+function sharedHostViewOf(
+  store: SharedBotHostStore,
+  listed: () => readonly SharedBotHostEntry[],
+  environmentId: string
+): SharedHost | null {
   const key = teammateViewKeyOf(environmentId)
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  const entry = ref ? store.list().find((kept) => kept.botId === ref.botId) : undefined
+  const entry = ref ? listed().find((kept) => kept.botId === ref.botId) : undefined
   const host = entry && sharedHostOfEntry(store, entry)
   return host && ref
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
@@ -82,18 +86,17 @@ export function keptSharedHostRegistry(
       if (!on()) {
         return null
       }
-      const entry = store.list().find((kept) => kept.environmentId === environmentId)
-      return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
+      const entry = listed().find((kept) => kept.environmentId === environmentId)
+      return entry
+        ? sharedHostOfEntry(store, entry)
+        : sharedHostViewOf(store, listed, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
-    // Off, the kept ones still count as kept, so their saved state survives, and every other
-    // removed host is cleaned up as for anyone with no shares at all.
+    // Parked or off shares still count as kept so saved state survives pairing/unpairing cycles.
     keptEnvironmentIds: () =>
-      store.readEveryShare()
-        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
-        : null,
+      store.readEveryShare() ? store.list().map((entry) => entry.environmentId) : null,
     ready
   }
 }

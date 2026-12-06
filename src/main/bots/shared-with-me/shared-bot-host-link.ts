@@ -203,3 +203,56 @@ export function sharedBotHostLink(deps: {
 export function endSharedBotHostConnections(environmentId: string): void {
   closeRemoteRuntimeRequestConnection(environmentId)
 }
+
+/** Open Relay links keyed by share id; closing detaches before notifying so close never re-enters. */
+export class SharedBotHostLinks {
+  private readonly links = new Map<string, SharedBotHostLink>()
+
+  constructor(
+    private readonly deps: {
+      hasCredential: (shareId: string) => boolean
+      onChanged: (next: SharedHostLink, previous: SharedHostLink) => void
+    }
+  ) {}
+
+  has(shareId: string): boolean {
+    return this.links.has(shareId)
+  }
+
+  forEntry(entry: { shareId: string; environmentId: string }): SharedBotHostLink {
+    let link = this.links.get(entry.shareId)
+    if (!link) {
+      link = sharedBotHostLink({
+        environmentId: entry.environmentId,
+        hasCredential: () => this.deps.hasCredential(entry.shareId),
+        onLinkChanged: (next, previous) => {
+          if (this.links.get(entry.shareId) === link) {
+            this.deps.onChanged(next, previous)
+          }
+        }
+      })
+      this.links.set(entry.shareId, link)
+    }
+    return link
+  }
+
+  close(shareId: string, environmentId?: string): void {
+    const link = this.links.get(shareId)
+    this.links.delete(shareId)
+    link?.close()
+    if (environmentId) {
+      endSharedBotHostConnections(environmentId)
+    }
+  }
+
+  closeAll(environmentIds: Iterable<string>): void {
+    const open = [...this.links.values()]
+    this.links.clear()
+    for (const link of open) {
+      link.close()
+    }
+    for (const environmentId of environmentIds) {
+      endSharedBotHostConnections(environmentId)
+    }
+  }
+}

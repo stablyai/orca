@@ -25,6 +25,10 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     return this.switchedOn() ? super.refresh() : Promise.resolve()
   }
 
+  override reconcilePairedHostKeys(): Promise<void> {
+    return this.switchedOn() ? super.reconcilePairedHostKeys() : Promise.resolve()
+  }
+
   /** On, the account's cloud takes shares (its switch says so) until it answers otherwise, so
    *  sharing shows at launch from the saved session, never late; a rig's forced switch, always. */
   override state(): SharedBotHostsState {
