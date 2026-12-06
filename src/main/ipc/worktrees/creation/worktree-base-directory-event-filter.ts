@@ -292,3 +292,48 @@ export function matchingWorktreeBaseRepoIds(
 ): string[] {
   return classifyWorktreeBaseChange(target, event).structureRepoIds
 }
+
+/**
+ * True when a git-common event batch can change sparse-checkout configuration.
+ * Suppresses `delete worktrees/<name>/config.worktree` only when the same batch confirms `<name>`'s
+ * admin directory is being removed, so config-only deletes still invalidate while removal echoes
+ * keep unrelated sibling cache entries warm.
+ */
+export function hasGitCommonSparseConfigEvent(
+  target: WorktreeBaseWatchTarget,
+  events: readonly WorktreeBaseWatcherEvent[]
+): boolean {
+  if (target.kind !== 'git-common') {
+    return false
+  }
+  const deletedWorktreeAdminNames = new Set<string>()
+  const parsedEvents: { event: WorktreeBaseWatcherEvent; parts: string[] }[] = []
+  for (const event of events) {
+    const parts = pathRelativeToWorktreeWatchRoot(target.path, event.path)
+    if (!parts) {
+      continue
+    }
+    parsedEvents.push({ event, parts })
+    if (
+      event.type === 'delete' &&
+      parts[0] === 'worktrees' &&
+      (parts.length === 2 || (parts.length === 3 && (parts[2] === 'gitdir' || parts[2] === 'HEAD')))
+    ) {
+      deletedWorktreeAdminNames.add(parts[1])
+    }
+  }
+  return parsedEvents.some(({ event, parts }) => {
+    if (parts.length === 1) {
+      // Routine add/remove emits `update` on `worktrees/`; only root creation/deletion replaces it.
+      return (
+        parts[0] === 'config.worktree' ||
+        parts[0] === 'config' ||
+        (parts[0] === 'worktrees' && event.type !== 'update')
+      )
+    }
+    if (parts.length === 3 && parts[0] === 'worktrees' && parts[2] === 'config.worktree') {
+      return event.type !== 'delete' || !deletedWorktreeAdminNames.has(parts[1])
+    }
+    return false
+  })
+}

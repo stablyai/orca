@@ -3,7 +3,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { listVisibleWorktreeGraphStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   SshHostNotServedError,
@@ -33,7 +33,7 @@ export async function previewNestedWorktreeRemoval(
   if (repo.connectionId) {
     throw new SshHostNotServedError(repo.connectionId, SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
   }
-  const worktrees = await listWorktreesStrict(
+  const worktrees = await listVisibleWorktreeGraphStrict(
     repo.path,
     getLocalProjectWorktreeGitOptions(context.store, repo)
   )

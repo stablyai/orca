@@ -24,11 +24,11 @@ import {
 } from '../worktree-operation-options'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
-import { bumpWorktreeScanGeneration, listWorktrees } from '../catalog/worktree-scan-cache'
+import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
-import { listWorktreesStrict } from '../catalog/worktree-listing'
+import { listVisibleWorktreeGraphStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
@@ -100,7 +100,7 @@ async function performRemoveWorktree(
   const removedWorktree =
     options.knownRemovedWorktree !== undefined
       ? options.knownRemovedWorktree
-      : ((await listWorktrees(repoPath, options)).find((worktree) =>
+      : ((await listWorktreeGraph(repoPath, options)).find((worktree) =>
           areWorktreePathsEqual(worktree.path, worktreePath)
         ) ?? null)
   const branchName = normalizeLocalBranchRef(removedWorktree?.branch ?? '')
@@ -150,7 +150,7 @@ async function performRemoveWorktree(
       })
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (
-        (await listWorktreesStrict(repoPath, options)).some((row) =>
+        (await listVisibleWorktreeGraphStrict(repoPath, options)).some((row) =>
           areWorktreePathsEqual(row.path, worktreePath)
         )
       ) {

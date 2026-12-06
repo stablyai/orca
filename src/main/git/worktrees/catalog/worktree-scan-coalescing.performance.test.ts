@@ -35,7 +35,7 @@ import {
   listWorktreeGraphSharedStrict,
   listWorktrees,
   listWorktreesSharedStrict,
-  listWorktreesSharedStrictAllowingTrueEmpty
+  listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty
 } from './worktree-scan-cache'
 import {
   invalidateWorktreeCatalogForRepo,
@@ -89,7 +89,7 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     const pLenient = listWorktrees(repoPath)
     const pGraph = listWorktreeGraph(repoPath, { includeCreatePreparations: true })
     const pStrict = listWorktreesSharedStrict(repoPath, { signal: liveController.signal })
-    const pStrictEmpty = listWorktreesSharedStrictAllowingTrueEmpty(repoPath)
+    const pStrictEmpty = listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty(repoPath)
     const pStrictGraph = listWorktreeGraphSharedStrict(repoPath, {
       signal: abortedController.signal
     })

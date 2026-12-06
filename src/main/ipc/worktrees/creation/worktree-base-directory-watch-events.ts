@@ -2,6 +2,7 @@ import {
   collectLocalWorktreeBaseChanges,
   hasCollectedWorktreeBaseChanges
 } from './worktree-base-directory-change-collector'
+import { hasGitCommonSparseConfigEvent } from './worktree-base-directory-event-filter'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -12,6 +13,7 @@ import {
 } from '../git/worktree-git-status-ref-watch'
 import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
+import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-sparse-checkout-cache-invalidation'
 import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {
@@ -34,6 +36,7 @@ export function handleLocalWatchEvents(
     invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
     // Events were lost: no reader may reuse rows observed before the gap, even while notification is paced.
     for (const repoId of watch.repos.keys()) {
+      invalidateSparseCheckoutCacheForRepoId(repoId)
       runWorktreeChangeInvalidators(repoId)
     }
     const refresh = (): void => {
@@ -47,6 +50,11 @@ export function handleLocalWatchEvents(
       watch.watcherFailureRefresh.defer(refresh)
     }
     return
+  }
+  if (hasGitCommonSparseConfigEvent(watch, events)) {
+    for (const repoId of watch.repos.keys()) {
+      invalidateSparseCheckoutCacheForRepoId(repoId)
+    }
   }
   invalidateGitStatusRefResolutionForPaths(
     watch,
@@ -69,6 +77,7 @@ export function handleWatchOverflow(
   }
   invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
   for (const repoId of watch.repos.keys()) {
+    invalidateSparseCheckoutCacheForRepoId(repoId)
     runWorktreeChangeInvalidators(repoId)
   }
   scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })

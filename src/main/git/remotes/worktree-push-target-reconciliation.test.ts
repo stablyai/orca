@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../worktrees/catalog/worktree-scan-cache', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeScanCacheModule>()),
-  listWorktreesSharedStrictAllowingTrueEmpty: mocks.strictList
+  listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty: mocks.strictList
 }))
 
 vi.mock('../command-runner/git-exec-file', async (importOriginal) => ({

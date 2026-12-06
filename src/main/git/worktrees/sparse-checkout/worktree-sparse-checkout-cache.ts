@@ -138,7 +138,7 @@ export function invalidateSparseCheckoutState(repoPath: string, worktreePath: st
   deleteKeysWithPrefix(worktreeKeyPrefix(repoPath, worktreePath))
 }
 
-/** Clear one repo's cached entries; wired to the shared worktree-change invalidator registry in ipc/. */
+/** Clear one repo's cached entries when sparse config changes or watcher events are lost. */
 export function clearSparseCheckoutStateCacheForRepo(repoPath: string): void {
   deleteKeysWithPrefix(`${canonicalWorktreePath(repoPath)}\0`)
 }

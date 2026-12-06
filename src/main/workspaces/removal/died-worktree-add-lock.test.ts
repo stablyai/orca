@@ -25,7 +25,7 @@ async function git(args: string[], cwd: string): Promise<void> {
 }
 
 async function findForRemoval() {
-  const row = await findRegisteredWorktreeReleasingDiedAddLock(
+  const { worktree: row } = await findRegisteredWorktreeReleasingDiedAddLock(
     repoPath,
     worktreePath,
     await listWorktreesStrict(repoPath),

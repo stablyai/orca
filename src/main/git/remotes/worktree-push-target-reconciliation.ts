@@ -2,10 +2,10 @@
 
 // Sweep all fork remotes with cleanup's shared predicates to reclaim leaks from legacy metadata or external worktree removal.
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { listWorktreesSharedStrictAllowingTrueEmpty } from '../worktrees/catalog/worktree-scan-cache'
+import { listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty } from '../worktrees/catalog/worktree-scan-cache'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import {
   findWorktreeMetaReferencingRemote,
@@ -108,6 +108,16 @@ function logReclaimed(repoPath: string, reclaimed: string[]): void {
   }
 }
 
+function hasCreatedPrRemoteMeta(store: WorktreePushTargetStore, repoId: string): boolean {
+  if (typeof store?.getAllWorktreeMeta !== 'function') {
+    return false
+  }
+  return Object.entries(store.getAllWorktreeMeta()).some(
+    ([worktreeId, meta]) =>
+      getRepoIdFromWorktreeId(worktreeId) === repoId && meta.pushTarget?.remoteCreated === true
+  )
+}
+
 /** Best-effort, rate-limited sweep run alongside single-target cleanup (see call sites). */
 export async function reconcileOrphanedPrRemotes(
   repoPath: string,
@@ -118,9 +128,15 @@ export async function reconcileOrphanedPrRemotes(
   if (!shouldReconcileNow(repoId)) {
     return
   }
-  lastReconciledAtByRepoId.set(repoId, Date.now())
   try {
-    const liveWorktrees = await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)
+    if (!hasCreatedPrRemoteMeta(store, repoId)) {
+      return
+    }
+    lastReconciledAtByRepoId.set(repoId, Date.now())
+    const liveWorktrees = await listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty(
+      repoPath,
+      gitOptions
+    )
     logReclaimed(
       repoPath,
       await reconcileOrphanedPrRemotesWithExec(

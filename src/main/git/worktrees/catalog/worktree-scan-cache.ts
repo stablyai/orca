@@ -176,13 +176,13 @@ export async function listWorktreesSharedStrict(
   return annotateSparseCheckoutStatus(repoPath, filterVisibleWorktrees(worktrees, options), options)
 }
 
-/** Isolate scans that reject failures but return [] for confirmed missing/non-repos. */
-export async function listWorktreesSharedStrictAllowingTrueEmpty(
+/** Isolate graph-only scans that reject failures but return [] for confirmed missing/non-repos. */
+export async function listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
-    return await listWorktreesSharedStrict(repoPath, options)
+    return await listVisibleWorktreeGraphSharedStrict(repoPath, options)
   } catch (err) {
     if (options.signal?.aborted) {
       throw err
