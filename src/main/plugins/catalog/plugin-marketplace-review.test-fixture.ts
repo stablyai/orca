@@ -42,7 +42,7 @@ export async function disposeMarketplaceReviewFixtures(): Promise<void> {
   await Promise.all(current.map(({ root }) => rm(root, { recursive: true, force: true })))
 }
 
-export async function createMarketplaceReviewFixture() {
+export async function createMarketplaceReviewFixture(devPluginPaths: string[] = []) {
   const root = await mkdtemp(join(tmpdir(), 'orca-marketplace-review-'))
   const pluginsDir = join(root, 'plugins')
   const catalogStore = new PluginMarketplaceStore(join(root, 'plugins-data'))
@@ -65,7 +65,7 @@ export async function createMarketplaceReviewFixture() {
     isPluginSystemEnabled: () => true,
     getDisabledPlugins: () => store.getSettings().disabledPlugins ?? [],
     getPluginConsents: () => store.getSettings().pluginConsents ?? {},
-    getDevPluginPaths: () => [],
+    getDevPluginPaths: () => devPluginPaths,
     withMarketplaceApproval: (key, write) =>
       withInstalledMarketplaceEligibility(marketplace, root, key, write)
   })

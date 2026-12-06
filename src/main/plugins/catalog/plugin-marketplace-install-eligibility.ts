@@ -1,4 +1,6 @@
 import { isSamePluginSource } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { isSameCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { join } from 'node:path'
 import { pluginCatalogReleaseError } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
@@ -7,6 +9,7 @@ import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { pluginTreeHashMatches } from '../artifacts/plugin-content-integrity'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
+import { readInstalledCatalogOffer } from '../installation/plugin-install-provenance'
 import { marketplaceSourceId } from './plugin-marketplace-store'
 import type {
   PluginMarketplaceListing,
@@ -127,7 +130,7 @@ export function withInstalledMarketplaceEligibility(
     return marketplace.withSourceSnapshot(sourceId, async () => {
       const listing = await marketplace.findPlugin(sourceId, pluginKey)
       const releases = listing?.releases ?? (listing?.release ? [listing.release] : null)
-      const listed =
+      let listed =
         listing &&
         (releases
           ? releases.some(
@@ -137,6 +140,21 @@ export function withInstalledMarketplaceEligibility(
             )
           : isSamePluginSource(listing.source, installedSource.plugin) &&
             listing.source.ref === installedSource.plugin.ref)
+      if (listing && !releases && !listed) {
+        const offer = await readInstalledCatalogOffer(
+          join(getUserPluginsDir(userDataPath), pluginKey)
+        )
+        listed = Boolean(
+          offer?.pluginKey === entry.pluginKey &&
+          offer.version === entry.version &&
+          offer.contentHash === entry.contentHash &&
+          offer.consentFingerprint === entry.consentFingerprint &&
+          offer.source.kind === 'marketplace' &&
+          isSameCatalogSource(offer.source.marketplace, installedSource.marketplace) &&
+          isSamePluginSource(listing.source, offer.source.plugin) &&
+          listing.source.ref === offer.source.plugin.ref
+        )
+      }
       if (!listed || listing?.blockedByKillList) {
         throw new MarketplaceReviewRequiredError()
       }
