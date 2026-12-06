@@ -1,3 +1,4 @@
+import { providerOutcomeLost } from '../../provider-process/provider-process-exit-status'
 import { registerPooledProviderRelayChat } from '../../provider-relay/app-provider-relays'
 import type { ProviderRelayHandBack } from '../../provider-relay/provider-relay-detach-policy-for'
 import { forgetListedProviderRelayChat } from '../../provider-relay/provider-relay-launch-inventory'
@@ -59,6 +60,7 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
   private readonly chatUnregisters = new Map<AcpSharedServerLease, () => void>()
   private readonly closingSessions = new Map<string, Promise<boolean>>()
   private readonly pendingClose = new Set<string>()
+  private exitUnproven: boolean | null = null
   protected readonly handBack: ProviderRelayHandBack = { idleStopMs: 60_000, forgettable: [] }
 
   constructor(
@@ -245,7 +247,14 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
     onFreed()
   }
 
+  exited(error: Error): void {
+    this.exitUnproven = providerOutcomeLost(error) || this.toDaemon || this.child.handedOff
+  }
+
   partEnded(sessionId: string, workload: string): void {
+    if (this.exitUnproven === true) {
+      return
+    }
     this.endedChats.add(sessionId)
     forgetListedProviderRelayChat(sessionId)
     void endProviderRelayPooledRunPart(sessionId, workload)

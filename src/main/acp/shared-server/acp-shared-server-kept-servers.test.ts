@@ -75,6 +75,7 @@ function fakeRelayedChild(
     stdin,
     stderr,
     exited: null,
+    handedOff: false,
     initializeLine: initLine,
     attachResult: {
       maxClientRequestId: 50,
@@ -131,13 +132,19 @@ function fakeRelayedChild(
     }
   })
   const exitListeners = new Set<
-    (exit: { code: number | null; signal: NodeJS.Signals | null; processless: boolean }) => void
+    (exit: {
+      code: number | null
+      signal: NodeJS.Signals | null
+      processless: boolean
+      outcomeLost?: true
+    }) => void
   >()
   let rootVerdict: 'live' | 'exited' = 'live'
   let exitStatus: {
     code: number | null
     signal: NodeJS.Signals | null
     processless: boolean
+    outcomeLost?: true
   } | null = null
   const managed: AcpSharedServerProcess = {
     child,
@@ -163,9 +170,11 @@ function fakeRelayedChild(
     managed,
     closeCalls,
     chatKey,
-    triggerCrash: () => {
+    triggerCrash: (outcomeLost = false) => {
       rootVerdict = 'exited'
-      exitStatus = { code: null, signal: 'SIGKILL', processless: false }
+      exitStatus = outcomeLost
+        ? { code: null, signal: null, processless: false, outcomeLost: true }
+        : { code: null, signal: 'SIGKILL', processless: false }
       for (const listener of exitListeners) {
         listener(exitStatus)
       }
@@ -453,6 +462,89 @@ describe('AcpKeptServers review and audit invariants', () => {
     } finally {
       launchSpy.mockRestore()
       gateSpy.mockRestore()
+      endPartSpy.mockRestore()
+    }
+  })
+
+  it('preserves pooled run placement when a relayed ACP server exits with outcomeLost (#54426)', async () => {
+    const relayId = 'relay-unproven-1'
+    const daemon = {
+      runtimeDir: '/tmp/d',
+      protocolVersion: 70,
+      instance: 'inst-u1',
+      pid: 1001,
+      startedAtMs: 1000
+    }
+    const run = { relayId, daemon, workload: 'w-u1' }
+    const fake = fakeRelayedChild(relayId, 'acp-shared:antigravity:attempt-unproven', ['sid-u1'])
+    const launchSpy = vi.spyOn(relayLaunch, 'launchRelayedSharedServerProcess').mockResolvedValue({
+      kind: 'relayed',
+      managed: fake.managed,
+      child: fake.child,
+      chatKey: fake.chatKey,
+      reattached: true,
+      floors: acpRelayFloorsBySession(false),
+      setDurable: () => {},
+      placement: { kind: 'relayed', relayId, daemon },
+      serverKey: 'canonical-key-unproven',
+      adoptOwner: () => {}
+    })
+    const gateSpy = vi.spyOn(pooledRuns, 'pooledRelayRunGate').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the relay metadata read by AcpKeptServers.reattach.
+      { info: { relayId, chatKey: fake.chatKey }, channel: {} } as never
+    )
+    const runOfSpy = vi.spyOn(pooledRuns, 'pooledRelayRunOf').mockReturnValue(run)
+    const endPartSpy = vi
+      .spyOn(placedRecords, 'endProviderRelayPooledRunPart')
+      .mockResolvedValue(undefined)
+    try {
+      const kept = new AcpKeptServers({
+        isClosed: () => false,
+        register: () => {},
+        remove: () => {},
+        stopServer: () => {},
+        poolConfig: { relayOwnership: true },
+        serverHooks: { onFreed: () => {} }
+      })
+      const spec = await acpSharedServerSpec({
+        launch: { command: 'agy', args: ['acp'], cwd: '/tmp', env: {} }
+      })
+      const opened = await kept.resolveForOpen(
+        spec,
+        {
+          agent: 'antigravity',
+          dataDirectory: '/tmp',
+          launch: spec.launch,
+          options: {},
+          sessionId: 'chat-unproven',
+          resumeSessionId: 'sid-u1'
+        },
+        () => {},
+        () => true
+      )
+      expect(opened?.kind).toBe('kept')
+      if (opened?.kind === 'kept') {
+        opened.server.attachLease(
+          {},
+          {
+            sessionId: 'chat-unproven',
+            kept: opened.keptSession,
+            workload: opened.workload,
+            restored: true,
+            claimedSessionId: 'sid-u1'
+          }
+        )
+        const exited = Promise.withResolvers<void>()
+        opened.server.onExit(() => exited.resolve())
+        fake.triggerCrash(true)
+        await exited.promise
+        expect(opened.server.keep!.endedChats.has('chat-unproven')).toBe(false)
+        expect(endPartSpy).not.toHaveBeenCalled()
+      }
+    } finally {
+      launchSpy.mockRestore()
+      gateSpy.mockRestore()
+      runOfSpy.mockRestore()
       endPartSpy.mockRestore()
     }
   })
