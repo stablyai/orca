@@ -17,3 +17,15 @@ it('resumes Codex with its startup update screen off, from a recorded command to
     )
   }
 })
+
+it('sends a prompt as the resumed Claude conversation’s next message, quoted after its session', () => {
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'session-1' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    prompt: "Don't stop; carry on."
+  })
+  expect(resumed!.launchCommand).toBe(`claude '--resume' 'session-1' 'Don'"'"'t stop; carry on.'`)
+})
