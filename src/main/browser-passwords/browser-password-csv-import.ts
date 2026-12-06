@@ -39,6 +39,9 @@ const HEADER_ALIASES: Record<CsvColumn, readonly string[]> = {
 }
 
 const COLUMNS: readonly CsvColumn[] = ['url', 'username', 'password', 'note', 'name']
+const NEXT_ADDRESS = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/i
+const NEXT_SCHEME_ITEM = /,\s*[a-z][a-z\d+.-]*:/i
+const HTTP_SCHEME = /^https?:\/\//i
 
 /**
  * RFC 4180 records: quoted fields, doubled quotes, embedded newlines, CRLF or LF.
@@ -129,6 +132,30 @@ function resolveColumnIndexes(normalized: string[]): Partial<Record<CsvColumn, n
   return indexes
 }
 
+/**
+ * Bitwarden and Proton Pass put every address of a login into one cell, joined with `,` or `, `.
+ * Commas inside an address are not escaped, so only the start of the cell is certain.
+ */
+function firstAddress(cell: string): string {
+  const [first = ''] = cell.split(NEXT_ADDRESS, 1)
+  const schemeLength = HTTP_SCHEME.exec(first)?.[0].length
+  if (schemeLength === undefined) {
+    return first
+  }
+  const rest = first.slice(schemeLength)
+  const pathStart = rest.search(/[/?#]/)
+  const fullAuthority = pathStart === -1 ? rest : rest.slice(0, pathStart)
+  // A later address without `//`, such as `,mailto:x@b.test`, ends this one before its `@` is read
+  // as userinfo. Only the authority is searched, so `https://a.test/x,y:z` keeps its path.
+  const nextItem = fullAuthority.search(NEXT_SCHEME_ITEM)
+  const authority = nextItem === -1 ? fullAuthority : fullAuthority.slice(0, nextItem)
+  // The URL parser allows a comma in a host, but no real site has one.
+  // Index scans instead of a backtracking regex keep crafted cells linear.
+  const hostComma = authority.indexOf(',', authority.lastIndexOf('@') + 1)
+  const end = hostComma === -1 ? nextItem : hostComma
+  return end === -1 ? first : first.slice(0, schemeLength + end)
+}
+
 function exceedsLimits(row: BrowserPasswordCsvRow): boolean {
   return (
     row.url.length > MAX_URL_LENGTH ||
@@ -172,7 +199,7 @@ export function parseBrowserPasswordCsv(text: string): BrowserPasswordCsvParseRe
       continue
     }
     const row: BrowserPasswordCsvRow = {
-      url: cell(record, 'url').trim(),
+      url: firstAddress(cell(record, 'url').trim()),
       // Proton Pass leaves `username` empty when a login has only an email.
       username: cell(record, 'username') || (record[emailIndex] ?? ''),
       password: cell(record, 'password'),
