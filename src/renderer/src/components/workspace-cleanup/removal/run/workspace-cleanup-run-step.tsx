@@ -158,7 +158,7 @@ function RunRowStatus({
   if (status === 'kept') {
     return (
       <span className={cn(base, 'text-muted-foreground')}>
-        {t('components.workspace.cleanup.deleting.statusKept', 'Kept')}
+        {t('components.workspace.cleanup.deleting.statusKept', 'Folder kept')}
       </span>
     )
   }

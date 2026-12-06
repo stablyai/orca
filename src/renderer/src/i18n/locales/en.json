@@ -24564,7 +24564,7 @@
           "statusDeleted": "Deleted",
           "statusDeleting": "Deleting…",
           "statusFailed": "Couldn't delete",
-          "statusKept": "Kept",
+          "statusKept": "Folder kept",
           "statusWaiting": "Waiting",
           "unconfirmed": "Couldn't confirm this was deleted. Refresh to check."
         }

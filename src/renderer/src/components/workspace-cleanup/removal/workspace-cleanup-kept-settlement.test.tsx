@@ -77,7 +77,7 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
     expect(getWorkspaceCleanupRunCounts(run)).toEqual({
       total: 1,
-      deleted: 0,
+      deleted: 1,
       failed: 0,
       settled: 1
     })
@@ -201,6 +201,12 @@ describe('workspace cleanup kept replacement folder settlement', () => {
       [child.worktreeId]: 'deleted'
     })
     expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
+    expect(getWorkspaceCleanupRunCounts(run)).toEqual({
+      total: 2,
+      deleted: 2,
+      failed: 0,
+      settled: 2
+    })
   })
 
   it('preserves real failures and stops a stale kept attempt from clearing its successor', async () => {

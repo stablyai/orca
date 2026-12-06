@@ -26,7 +26,7 @@ export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'
-const SINGLE_TITLE_NAME_MAX_CHARS = 40
+const SINGLE_TITLE_NAME_MAX_CHARS = 20
 
 function isolateBidi(value: string): string {
   return `${BIDI_FSI}${value}${BIDI_PDI}`

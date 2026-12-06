@@ -32,18 +32,16 @@ export type WorkspaceCleanupRunCounts = {
 
 export function getWorkspaceCleanupRunCounts(run: WorkspaceCleanupRun): WorkspaceCleanupRunCounts {
   let deleted = 0
-  let kept = 0
   let failed = 0
   for (const row of run.rows) {
-    if (row.status === 'deleted') {
+    // A kept replacement folder still removed the Orca workspace; only its folder stayed on disk.
+    if (row.status === 'deleted' || row.status === 'kept') {
       deleted += 1
-    } else if (row.status === 'kept') {
-      kept += 1
     } else if (row.status === 'failed') {
       failed += 1
     }
   }
-  return { total: run.rows.length, deleted, failed, settled: deleted + kept + failed }
+  return { total: run.rows.length, deleted, failed, settled: deleted + failed }
 }
 
 function isSameFailure(

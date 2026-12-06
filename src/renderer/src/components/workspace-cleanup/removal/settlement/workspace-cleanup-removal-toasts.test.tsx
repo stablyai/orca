@@ -132,9 +132,7 @@ describe('showWorkspaceCleanupRemovalResultToasts', () => {
 
     renderToastCall(vi.mocked(toast.error).mock.calls[0])
     const titleSpan = screen.getByTestId('toast-title').querySelector('span')
-    expect(titleSpan?.textContent).toBe(
-      'Couldn\'t remove "\u2068feat/workspace-clean…-preservation-guard\u2069"'
-    )
+    expect(titleSpan?.textContent).toBe('Couldn\'t remove "\u2068feat/works…ion-guard\u2069"')
     expect(titleSpan?.getAttribute('title')).toBe(`Couldn't remove "\u2068${longName}\u2069"`)
   })
 
