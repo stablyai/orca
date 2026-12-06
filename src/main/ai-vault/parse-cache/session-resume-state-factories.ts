@@ -29,6 +29,9 @@ export function resumableStateFactoryFor(
       return (messages) => createQoderSessionResumeState(candidate.file, messages)
     case 'codebuddy':
       return (messages) => createCodebuddySessionResumeState(candidate.file, messages)
+    // An export is rewritten whole, so a resumed offset can name different bytes.
+    case 'doubao':
+      return null
     case 'codex':
       return (messages) =>
         createSnapshottableCodexResumeState(candidate.file, candidate.codexHome, messages)
