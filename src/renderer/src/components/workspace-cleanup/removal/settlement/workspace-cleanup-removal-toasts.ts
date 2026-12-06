@@ -26,9 +26,20 @@ export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'
+const SINGLE_TITLE_NAME_MAX_CHARS = 40
 
 function isolateBidi(value: string): string {
   return `${BIDI_FSI}${value}${BIDI_PDI}`
+}
+
+function middleTruncateName(value: string, maxLength = SINGLE_TITLE_NAME_MAX_CHARS): string {
+  const chars = Array.from(value)
+  if (chars.length <= maxLength) {
+    return value
+  }
+  const head = Math.ceil((maxLength - 1) / 2)
+  const tail = Math.floor((maxLength - 1) / 2)
+  return `${chars.slice(0, head).join('')}…${chars.slice(-tail).join('')}`
 }
 
 function classifyFailureReasonCode(
@@ -145,7 +156,7 @@ function buildRawDetailsText(rows: readonly WorkspaceCleanupFailureToastRow[]): 
   const entries: string[] = []
   for (const row of rows) {
     if (row.rawDetail) {
-      entries.push(`${row.name}\n${row.rawDetail}`)
+      entries.push(`${isolateBidi(row.name)}\n${row.rawDetail}`)
     }
   }
   return entries.length > 0 ? entries.join('\n\n') : undefined
@@ -173,10 +184,11 @@ export function showWorkspaceCleanupRemovalResultToasts(
 
   if (definitiveFailures.length > 0) {
     const rows = definitiveFailures.map(formatFailureRow)
+    const singleName = rows.length === 1 ? rows[0].name : undefined
     const titleText =
-      rows.length === 1
+      singleName !== undefined
         ? translate('workspaceCleanup.removal.toast.failedSingle', 'Couldn\'t remove "{{name}}"', {
-            name: isolateBidi(rows[0].name)
+            name: isolateBidi(middleTruncateName(singleName))
           })
         : translate(
             'workspaceCleanup.removal.toast.failedCount',
@@ -186,16 +198,28 @@ export function showWorkspaceCleanupRemovalResultToasts(
               defaultValue_one: "Couldn't remove {{count}} workspace"
             }
           )
+    const fullTitleText =
+      singleName !== undefined
+        ? translate('workspaceCleanup.removal.toast.failedSingle', 'Couldn\'t remove "{{name}}"', {
+            name: isolateBidi(singleName)
+          })
+        : undefined
     const keptSummary =
       keptFolders.length > 0 ? formatKeptFoldersSummary(keptFolders.length) : undefined
     const detailsText = buildRawDetailsText(rows)
-    toast.error(createElement(WorkspaceCleanupToastTitle, { text: titleText }), {
-      description: createElement(WorkspaceCleanupFailureToastBody, {
-        rows,
-        ...(keptSummary ? { keptSummary } : {}),
-        ...(detailsText ? { detailsText } : {})
-      })
-    })
+    toast.error(
+      createElement(WorkspaceCleanupToastTitle, {
+        text: titleText,
+        ...(fullTitleText && fullTitleText !== titleText ? { fullText: fullTitleText } : {})
+      }),
+      {
+        description: createElement(WorkspaceCleanupFailureToastBody, {
+          rows,
+          ...(keptSummary ? { keptSummary } : {}),
+          ...(detailsText ? { detailsText } : {})
+        })
+      }
+    )
   } else if (keptFolders.length > 0) {
     const keptTitle = formatKeptFoldersSummary(keptFolders.length)
     const keptNames = keptFolders.map(

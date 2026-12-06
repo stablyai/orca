@@ -4372,7 +4372,9 @@
         "failedCount_one": "Couldn't remove {{count}} workspace",
         "failedCount_other": "Couldn't remove {{count}} workspaces",
         "keptFolders_one": "{{count}} folder kept for new checkout",
-        "keptFolders_other": "{{count}} folders kept for new checkouts"
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more"
       }
     }
   },

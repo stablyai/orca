@@ -33054,7 +33054,8 @@
         "failedCount_other": "Couldn't remove {{count}} workspaces",
         "keptFolders_one": "{{count}} folder kept for new checkout",
         "keptFolders_other": "{{count}} folders kept for new checkouts",
-        "moreCount": "+{{count}} more",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more",
         "details": "Details",
         "reason": {
           "uncommittedChanges": "Uncommitted changes",

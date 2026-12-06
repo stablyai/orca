@@ -13,9 +13,15 @@ export type WorkspaceCleanupFailureToastRow = {
   rawDetail?: string
 }
 
-export function WorkspaceCleanupToastTitle({ text }: { text: string }): React.JSX.Element {
+export function WorkspaceCleanupToastTitle({
+  text,
+  fullText
+}: {
+  text: string
+  fullText?: string
+}): React.JSX.Element {
   return (
-    <span className="block truncate" title={text}>
+    <span className="block truncate" title={fullText ?? text}>
       {text}
     </span>
   )
@@ -29,6 +35,14 @@ export function WorkspaceCleanupKeptToastBody({
   const t = useTranslate()
   const visible = names.slice(0, MAX_FAILURE_ROWS)
   const hiddenCount = Math.max(0, names.length - visible.length)
+
+  const moreLabel =
+    hiddenCount > 0
+      ? t('workspaceCleanup.removal.toast.moreCount', '+{{count}} more', {
+          count: hiddenCount,
+          defaultValue_one: '+{{count}} more'
+        })
+      : undefined
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
@@ -44,9 +58,9 @@ export function WorkspaceCleanupKeptToastBody({
           </li>
         ))}
       </ul>
-      {hiddenCount > 0 ? (
-        <div className="text-xs leading-[1.35] text-muted-foreground">
-          {t('workspaceCleanup.removal.toast.moreCount', '+{{count}} more', { count: hiddenCount })}
+      {moreLabel ? (
+        <div className="truncate text-xs leading-[1.35] text-muted-foreground" title={moreLabel}>
+          {moreLabel}
         </div>
       ) : null}
     </div>
@@ -68,6 +82,13 @@ export function WorkspaceCleanupFailureToastBody({
   const singleRow = rows.length === 1 ? rows[0] : undefined
   const visible = singleRow ? [] : rows.slice(0, MAX_FAILURE_ROWS)
   const hiddenCount = singleRow ? 0 : Math.max(0, rows.length - visible.length)
+  const moreLabel =
+    hiddenCount > 0
+      ? t('workspaceCleanup.removal.toast.moreCount', '+{{count}} more', {
+          count: hiddenCount,
+          defaultValue_one: '+{{count}} more'
+        })
+      : undefined
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
@@ -92,9 +113,9 @@ export function WorkspaceCleanupFailureToastBody({
           ))}
         </ul>
       )}
-      {hiddenCount > 0 ? (
-        <div className="text-xs leading-[1.35] text-muted-foreground">
-          {t('workspaceCleanup.removal.toast.moreCount', '+{{count}} more', { count: hiddenCount })}
+      {moreLabel ? (
+        <div className="truncate text-xs leading-[1.35] text-muted-foreground" title={moreLabel}>
+          {moreLabel}
         </div>
       ) : null}
       {keptSummary ? (
@@ -110,11 +131,11 @@ export function WorkspaceCleanupFailureToastBody({
           <div className="mt-0.5 flex items-center justify-start">
             <Button
               type="button"
-              variant="ghost-muted"
+              variant="ghost-muted-disclosure"
               size="xs"
-              className="-ml-1.5"
+              className="-ms-1.5"
               aria-expanded={detailsOpen}
-              aria-controls={panelId}
+              aria-controls={detailsOpen ? panelId : undefined}
               onClick={() => setDetailsOpen((open) => !open)}
             >
               <span>{t('workspaceCleanup.removal.toast.details', 'Details')}</span>
@@ -130,7 +151,9 @@ export function WorkspaceCleanupFailureToastBody({
           {detailsOpen ? (
             <pre
               id={panelId}
-              className="scrollbar-sleek mt-0.5 max-h-32 overflow-auto rounded-md border border-border/60 bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap break-words"
+              dir="ltr"
+              tabIndex={0}
+              className="scrollbar-sleek mt-0.5 max-h-32 overflow-auto rounded-md border border-border/60 bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {detailsText}
             </pre>

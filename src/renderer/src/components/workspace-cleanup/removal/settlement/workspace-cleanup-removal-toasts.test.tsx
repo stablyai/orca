@@ -98,6 +98,8 @@ describe('showWorkspaceCleanupRemovalResultToasts', () => {
 
     const detailsButton = screen.getByRole('button', { name: 'Details' })
     expect(detailsButton.getAttribute('aria-expanded')).toBe('false')
+    expect(detailsButton.getAttribute('aria-controls')).toBeNull()
+    expect(detailsButton.getAttribute('data-variant')).toBe('ghost-muted-disclosure')
 
     detailsButton.focus()
     fireEvent.click(detailsButton)
@@ -108,7 +110,32 @@ describe('showWorkspaceCleanupRemovalResultToasts', () => {
     expect(panelId).toBeTruthy()
     const pre = document.getElementById(panelId!)
     expect(pre?.tagName).toBe('PRE')
-    expect(pre?.textContent).toBe('feat/native-pty-bridge\nfatal: EBUSY: resource busy')
+    expect(pre?.getAttribute('dir')).toBe('ltr')
+    expect(pre?.tabIndex).toBe(0)
+    expect(pre?.textContent).toBe('\u2068feat/native-pty-bridge\u2069\nfatal: EBUSY: resource busy')
+  })
+
+  it('middle-truncates long single-failure names in the title while keeping the full name in the title attribute', () => {
+    const longName = 'feat/workspace-cleanup-replacement-checkout-folder-preservation-guard'
+    showWorkspaceCleanupRemovalResultToasts({
+      removedIds: [],
+      removedIdentities: [],
+      failures: [
+        {
+          worktreeId: 'repo::/long',
+          displayName: longName,
+          reasonCode: 'nested-workspace-failed',
+          message: 'Skipped because a nested workspace could not be removed.'
+        }
+      ]
+    })
+
+    renderToastCall(vi.mocked(toast.error).mock.calls[0])
+    const titleSpan = screen.getByTestId('toast-title').querySelector('span')
+    expect(titleSpan?.textContent).toBe(
+      'Couldn\'t remove "\u2068feat/workspace-clean…-preservation-guard\u2069"'
+    )
+    expect(titleSpan?.getAttribute('title')).toBe(`Couldn't remove "\u2068${longName}\u2069"`)
   })
 
   it('caps mixed batches at 3 failure rows, appends +N more and quiet kept note, and never joins with "; "', () => {
