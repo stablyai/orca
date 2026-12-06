@@ -180,6 +180,13 @@ export function WorktreeCardReferenceDetailsHover({
       : review === card.hoverReview && canUnlink(card)
         ? () => card.handleUnlinkReview()
         : undefined
+  // Why: marked as an identity indicator so a whole-card hover (rename error) yields to it.
+  const indicatorProps: React.HTMLAttributes<HTMLElement> & {
+    'data-worktree-card-identity-indicator': string
+  } = {
+    'data-worktree-card-identity-indicator': '',
+    ...createIndicatorHoverHandlers(card.detailsHoverControl.handleHoverOpenChange, hasHoverDetails)
+  }
   const canOpenLinear =
     Boolean(card.linearIssue?.url) && card.linearIssue?.identifier === linearIssue?.identifier
   return (
@@ -205,14 +212,7 @@ export function WorktreeCardReferenceDetailsHover({
       onOpenReviewInOrca={repo ? (event) => card.handleOpenReviewInOrca(event, review) : undefined}
       onUnlinkReview={onUnlinkReview}
     >
-      {/* Why: marked as an identity indicator so a whole-card hover (rename error) yields to it. */}
-      {React.cloneElement(children, {
-        'data-worktree-card-identity-indicator': '',
-        ...createIndicatorHoverHandlers(
-          card.detailsHoverControl.handleHoverOpenChange,
-          hasHoverDetails
-        )
-      } as React.HTMLAttributes<HTMLElement>)}
+      {React.cloneElement(children, indicatorProps)}
     </WorktreeCardDetailsHover>
   )
 }
