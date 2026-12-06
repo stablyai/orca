@@ -54,8 +54,35 @@ export function registerLazySpeechHandlers(
 
   // Apart from the group above so a pause never waits on the speech services loading.
   registerLazyIpcHandleGroup(['speech:pauseMedia', 'speech:resumeMedia'], async (ipc) => {
-    const { pauseSystemMedia, resumeSystemMedia } = await import('../speech/system-media-pause')
-    ipc.handle('speech:pauseMedia', () => pauseSystemMedia())
-    ipc.handle('speech:resumeMedia', () => resumeSystemMedia())
+    const [{ pauseSystemMedia, resumeSystemMedia }, { abortWhenRendererGone }] = await Promise.all([
+      import('../speech/system-media-pause'),
+      import('./renderer-requests/renderer-lifetime-abort')
+    ])
+    let activeHoldCleanup: (() => void) | null = null
+    const clearActiveHoldCleanup = (): void => {
+      activeHoldCleanup?.()
+      activeHoldCleanup = null
+    }
+    const releaseHold = async (): Promise<void> => {
+      clearActiveHoldCleanup()
+      await resumeSystemMedia()
+    }
+    ipc.handle('speech:pauseMedia', (event) => {
+      clearActiveHoldCleanup()
+      if (event.sender.isDestroyed()) {
+        return false
+      }
+      const lifetime = abortWhenRendererGone(event.sender)
+      const onRendererGone = (): void => {
+        void releaseHold()
+      }
+      lifetime.signal.addEventListener('abort', onRendererGone, { once: true })
+      activeHoldCleanup = () => {
+        lifetime.signal.removeEventListener('abort', onRendererGone)
+        lifetime.dispose()
+      }
+      return pauseSystemMedia()
+    })
+    ipc.handle('speech:resumeMedia', () => releaseHold())
   })
 }

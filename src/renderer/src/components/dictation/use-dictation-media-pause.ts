@@ -34,6 +34,7 @@ export function useDictationMediaPause<
   // From asking main to pause until asking it to resume; main knows what actually paused.
   const heldRef = useRef(false)
   const holdTokenRef = useRef(0)
+  const mountedRef = useRef(true)
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortStartDelayRef = useRef<(() => void) | null>(null)
   const enabled = voice?.pauseMediaWhileDictating === true
@@ -88,20 +89,31 @@ export function useDictationMediaPause<
       }
       // A dictation started during the last one's resume delay keeps media paused rather than resuming it.
       clearPendingResume()
-      holdTokenRef.current += 1
+      const token = holdTokenRef.current + 1
+      holdTokenRef.current = token
       heldRef.current = true
-      const pausing = pauseMedia().catch(() => false)
-      if (startDelayMs === 0) {
-        // Without a start delay the mic opens alongside the pause instead of waiting for it.
-        return true
+      const stillCurrent = (): boolean =>
+        mountedRef.current && holdTokenRef.current === token && isLive()
+
+      // Wait for pause completion before opening the mic so pre-pause audio is never captured.
+      const didPause = await pauseMedia().catch(() => false)
+      if (!stillCurrent()) {
+        if (holdTokenRef.current === token) {
+          resumeMediaNow()
+        }
+        return false
       }
       // Media that was already paused has no fade-out left to wait out.
-      const waited = !(await pausing) || (isLive() && (await waitStartDelay()))
-      if (waited && isLive()) {
-        return true
+      if (didPause && startDelayMs > 0) {
+        const waited = await waitStartDelay()
+        if (!waited || !stillCurrent()) {
+          if (holdTokenRef.current === token) {
+            resumeMediaNow()
+          }
+          return false
+        }
       }
-      resumeMediaNow()
-      return false
+      return true
     },
     [enabled, startDelayMs, clearPendingResume, resumeMediaNow, waitStartDelay]
   )
@@ -153,13 +165,24 @@ export function useDictationMediaPause<
 
   const finish = useCallback(
     async (options?: StopCaptureOptions) => {
+      const token = holdTokenRef.current
       await finishAudioCapture(options)
-      releaseMedia()
+      // A dictation that started while this stop was finishing owns the hold now.
+      if (holdTokenRef.current === token) {
+        releaseMedia()
+      }
     },
     [finishAudioCapture, releaseMedia]
   )
 
-  useEffect(() => resumeMediaNow, [resumeMediaNow])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      holdTokenRef.current += 1
+      resumeMediaNow()
+    }
+  }, [resumeMediaNow])
 
   return { ...capture, start, stop, finish }
 }
