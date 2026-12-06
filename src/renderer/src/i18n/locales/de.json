@@ -10098,6 +10098,8 @@
           "nestedWorkerDepthTitle": "Verschachtelungstiefe der Arbeitsagenten",
           "nestedWorkerDepthDescription": "Wie viele Generationen beauftragter Arbeitsagenten eigene Arbeitsagenten starten dürfen. Bei 1 bleibt der Agentenbaum flach: Ein Koordinator beauftragt Arbeitsagenten, die selbst keine weiteren beauftragen.",
           "7bc082f4de": "Installationsbefehl kopieren",
+          "workerSplitTitle": "Worker-Tabs neben dem Koordinator öffnen",
+          "workerSplitDescription": "Öffnet Worker im Bereich, in dem bereits andere Worker desselben Tabs liegen, sonst in einem geteilten Bereich rechts neben dem Tab, von dem aus sie gestartet wurden.",
           "workerAutoReleaseTitle": "Abgeschlossene Worker automatisch schließen",
           "workerAutoReleaseDescription": "Schließt das Terminal oder den Chat eines Workers 2 Minuten nach Abschluss, sofern du nicht „Offen halten“ wählst. Wenn er erneut arbeitet, beginnen die 2 Minuten nach dem Abschluss von vorn.",
           "workerAutoReleaseKeywordClose": "schließen",

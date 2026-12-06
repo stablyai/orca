@@ -9902,6 +9902,8 @@
           "nestedWorkerDepthTitle": "Profundidade de worker aninhado",
           "nestedWorkerDepthDescription": "Quantas gerações de workers despachados podem gerar seus próprios workers. 1 mantém a árvore de agentes plana: um coordenador despacha workers, e esses workers não despacham.",
           "7bc082f4de": "Copiar comando de instalação",
+          "workerSplitTitle": "Abrir as abas dos workers ao lado do coordenador",
+          "workerSplitDescription": "Abre os workers no painel que já tem outros workers da mesma aba ou, se não houver, em um painel à direita da aba que os iniciou.",
           "workerAutoReleaseTitle": "Fechar automaticamente workers concluídos",
           "workerAutoReleaseDescription": "Fecha o terminal ou chat de um worker 2 minutos após a conclusão, a menos que você escolha Manter aberto. Se ele voltar a trabalhar, os 2 minutos recomeçam quando terminar.",
           "workerAutoReleaseKeywordClose": "fechar",

@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
@@ -65,6 +66,7 @@ export type TerminalCreateOptions = {
   viewMode?: 'terminal' | 'chat'
   /** The tab group a background create joins; defaults to the first group. */
   targetGroupId?: string
+  workerPlacement?: WorkerTabPlacement
   /** Main-internal placement anchor; removed before PTY dispatch. */
   afterTabId?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']

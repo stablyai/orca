@@ -1,3 +1,5 @@
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { WorkerTabPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import {
   normalizeMobileSessionTabSelection,
   selectMobileSessionTab
@@ -22,6 +24,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 
 export type StructuredSessionTabPublicationInput = {
+  workerPlacement?: WorkerTabPlacement
   workspaceId: string
   sessionId: string
   agent: StructuredAgentId
@@ -42,6 +45,19 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
+}
+
+export function notifyWorkerChatPlacement(
+  notifier: Pick<RuntimeNotifier, 'placeWorkerChat'> | null,
+  input: StructuredSessionTabPublicationInput
+): void {
+  if (input.workerPlacement) {
+    notifier?.placeWorkerChat?.({
+      worktreeId: input.workspaceId,
+      sessionId: input.sessionId,
+      placement: input.workerPlacement
+    })
+  }
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */

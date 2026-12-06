@@ -239,3 +239,25 @@ export function placeUngroupedLinkedChats(
     return additions ? { ...group, tabOrder: [...group.tabOrder, ...additions] } : group
   })
 }
+
+// The nearest mirrored tab before each one in its host group, so a new tab keeps the host's place.
+export function hostTabPredecessors(
+  groups: readonly RuntimeMobileSessionTabGroup[] | undefined,
+  hostToLocalTabId: ReadonlyMap<string, string>
+): Map<string, string> {
+  const hostPredecessor = new Map<string, string>()
+  for (const group of groups ?? []) {
+    let previous: string | undefined
+    for (const hostTabId of group.tabOrder) {
+      const localTabId = hostToLocalTabId.get(hostTabId)
+      if (localTabId === undefined) {
+        continue
+      }
+      if (previous !== undefined) {
+        hostPredecessor.set(localTabId, previous)
+      }
+      previous = localTabId
+    }
+  }
+  return hostPredecessor
+}

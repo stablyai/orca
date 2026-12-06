@@ -9937,6 +9937,8 @@
           "nestedWorkerDepthTitle": "巢狀工作者層數",
           "nestedWorkerDepthDescription": "允許派出的工作者再派出工作者的最大層數。設為 1 時，代理程式樹維持單層：協調者可派出工作者，但工作者不能再派出其他工作者。",
           "7bc082f4de": "複製安裝命令",
+          "workerSplitTitle": "在協調者旁開啟工作代理程式分頁",
+          "workerSplitDescription": "在已有同一分頁其他工作代理程式的窗格中開啟工作代理程式；若沒有，則在啟動它們的分頁右側的分割窗格中開啟。",
           "workerAutoReleaseTitle": "自動關閉已完成的工作代理程式",
           "workerAutoReleaseDescription": "除非選擇「保持開啟」，否則工作代理程式完成 2 分鐘後會關閉其終端機或聊天。如果它再次開始工作，完成後會重新計時 2 分鐘。",
           "workerAutoReleaseKeywordClose": "關閉",

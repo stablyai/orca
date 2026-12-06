@@ -1,3 +1,7 @@
+import type {
+  WorkerTabPlacement,
+  WorkerChatPlacement
+} from '../../../../shared/orchestration/workers/worker-tab-placement'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
@@ -85,6 +89,7 @@ export type RuntimeNotifier = {
       presentation?: RuntimeTerminalPresentation
     }
   ): void
+  placeWorkerChat?(notice: WorkerChatPlacement): void
   revealTerminalSession?(
     worktreeId: string,
     opts: {
@@ -95,6 +100,7 @@ export type RuntimeNotifier = {
       launchToken?: string
       launchAgent?: TuiAgent
       viewMode?: 'terminal' | 'chat'
+      workerPlacement?: WorkerTabPlacement
       targetGroupId?: string
       afterTabId?: string
       shellOverride?: string

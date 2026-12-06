@@ -193,6 +193,7 @@ export function buildDefaultSettings(args: {
     agentSkillSharingEnabled: false,
     nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
     nestedWorkerMaxDepthDefaultedToFour: true,
+    orchestrationWorkerTabsBesideCoordinator: false,
     orchestrationWorkerAutoReleaseEnabled: true,
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,

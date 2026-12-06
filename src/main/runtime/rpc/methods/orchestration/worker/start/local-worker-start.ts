@@ -59,6 +59,7 @@ export async function startLocalWorker(args: {
   bindRun: () => RunRow
   taskDeps: string[] | undefined
   coordinator: OrchestrationCallerIdentity | null
+  hasLocalCaller?: boolean
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
@@ -112,7 +113,7 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
+  const resolvedWorktree: { id: string; repoId: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
@@ -126,12 +127,11 @@ export async function startLocalWorker(args: {
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
+  const target = { agent, resolvedWorktree, creationTarget }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,
-    agent,
-    resolvedWorktree,
-    creationTarget,
+    ...target,
     chat,
     resolvedLaunch
   })
@@ -187,17 +187,16 @@ export async function startLocalWorker(args: {
   try {
     placed = await placeWorkerAgent({
       runtime,
+      ...target,
+      creatorWorktreeId: args.hasLocalCaller ? coordinatorWorktreeId : undefined,
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
       params,
       requestedWorktree,
-      creationTarget,
       orchestrationRunId: run.id,
-      resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
-      agent,
       launch,
       effects,
       onStage,

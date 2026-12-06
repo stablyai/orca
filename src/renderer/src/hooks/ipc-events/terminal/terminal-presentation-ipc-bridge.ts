@@ -1,3 +1,4 @@
+import { resolveWorkerTabPlacement } from '@/lib/worker-tab-placement'
 import { presentAgentLaunchTab } from '@/lib/agent-session/launch/pane/agent-launch-tab-presentation'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -38,6 +39,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
         launchToken,
         launchAgent,
         viewMode,
+        workerPlacement,
         targetGroupId,
         afterTabId,
         shellOverride,
@@ -106,6 +108,19 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
           if (frameDrawnTab) {
             reusedTab = frameDrawnTab
           }
+          const placement =
+            workerPlacement && !reusedTab
+              ? resolveWorkerTabPlacement(
+                  workerPlacement,
+                  store.layoutByWorktree[worktreeId],
+                  store.groupsByWorktree[worktreeId] ?? [],
+                  store.unifiedTabsByWorktree[worktreeId] ?? [],
+                  store.terminalLayoutsByTabId
+                )
+              : null
+          const groupId =
+            placement && 'targetGroupId' in placement ? placement.targetGroupId : targetGroupId
+          const split = placement && 'split' in placement ? { split: placement.split } : undefined
           const startup = command
             ? {
                 command,
@@ -121,7 +136,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
           const tab =
             reusedTab ??
             (ptyId
-              ? store.createTab(worktreeId, targetGroupId, shellOverride, {
+              ? store.createTab(worktreeId, groupId, shellOverride, {
+                  ...split,
                   initialPtyId: ptyId,
                   activate:
                     shouldActivate ||
@@ -143,8 +159,10 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   ...(tabId !== undefined ? { id: tabId } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
                 })
-              : store.createTab(worktreeId, targetGroupId, shellOverride, {
-                  ...(shouldActivate ? {} : { activate: false, recordInteraction: false }),
+              : store.createTab(worktreeId, groupId, shellOverride, {
+                  ...(shouldActivate
+                    ? {}
+                    : { ...split, activate: false, recordInteraction: false }),
                   ...(cwd ? { startupCwd: cwd } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && afterTabId ? { afterTabId } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && startup ? { pendingStartup: startup } : {})

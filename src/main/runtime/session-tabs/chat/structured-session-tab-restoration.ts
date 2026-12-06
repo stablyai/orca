@@ -1,6 +1,7 @@
 import {
   admitStructuredSessionTabPublication,
   projectStructuredSessionTab,
+  notifyWorkerChatPlacement,
   type StructuredSessionRawPublicationInput
 } from './structured-session-tab-publication'
 import {
@@ -185,6 +186,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         }
       }
     }
+    notifyWorkerChatPlacement(this.notifier, input)
     this.projectStructuredAgentSessionTab({ ...input, tabId, eligible, savedOrder })
     input.workspaceAuthority?.committed()
     if (!eligible()) {

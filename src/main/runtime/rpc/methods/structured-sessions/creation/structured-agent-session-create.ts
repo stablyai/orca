@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../../../shared/orchestration/workers/worker-tab-placement'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
@@ -170,6 +171,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
 
 /** The commit half. Past `attach`, a failure no longer proves the session does not exist. */
 export async function commitStructuredAgentSessionCreate(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   caller: StructuredAgentSessionCaller
   prepared: PreparedStructuredAgentSessionCreate
@@ -188,27 +190,28 @@ export async function commitStructuredAgentSessionCreate(args: {
   /** Whom a person's own create is by when not whose list it lands in (`chatAuthorOf`). */
   author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
-  const tab = prepared.tab
+  const { tab, attachParams, atRest, host, catalogModels, hostLaunchDirectory } =
+    withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tabPlace = {
+    ...(args.workerPlacement ? { workerPlacement: args.workerPlacement } : {}),
     ...(args.capture ? { capture: args.capture } : {}),
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  if (prepared.atRest) {
-    return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
-      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-      ...(prepared.hostLaunchDirectory
-        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
-        : {}),
+  const launchOptions = {
+    ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
+    ...(catalogModels ? { catalogModels } : {})
+  }
+  if (atRest) {
+    return host.create(args.caller, attachParams, {
+      ...atRest,
+      ...launchOptions,
       ...(tab
         ? {
             // A chat closed while it was being made gets no tab to show before main closes it.
             publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+              const sessionId = attachParams.envelope.sessionId
+              const tableId = attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
               args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
               if (
                 ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -223,25 +226,20 @@ export async function commitStructuredAgentSessionCreate(args: {
                 agent: tab.agent,
                 activate: args.activate,
                 ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
+                ...(attachParams.surfaceTabId ? { tabId: attachParams.surfaceTabId } : {})
               })
             }
           }
         : {})
     })
   }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
-    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
-    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
-  })
-  if (!result.ok || !prepared.tab) {
+  const result = await host.attach(args.caller, attachParams, launchOptions)
+  if (!result.ok || !tab) {
     return result
   }
   const surfaceTabId =
     result.value.tabId ??
-    prepared.attachParams.surfaceTabId ??
+    attachParams.surfaceTabId ??
     structuredAgentSessionTabId(result.value.sessionId)
   args.capture?.({ tableId: surfaceTabId, presentation: { raw: null, saved: [] } })
   // A chat closed while it was being made gets no tab to show before main closes it.
@@ -253,16 +251,16 @@ export async function commitStructuredAgentSessionCreate(args: {
   }
   try {
     await args.runtime.publishStructuredAgentSessionTab({
-      person: prepared.tab.person,
-      workspaceId: prepared.tab.workspaceId,
+      person: tab.person,
+      workspaceId: tab.workspaceId,
       sessionId: result.value.sessionId,
-      agent: prepared.tab.agent,
+      agent: tab.agent,
       activate: args.activate,
       ...tabPlace,
       ...(surfaceTabId ? { tabId: surfaceTabId } : {})
     })
   } catch (error) {
-    prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
+    host.deps.logger.warn('publishing the tab of a created chat failed', {
       scope: 'create-tab-publication',
       sessionId: result.value.sessionId,
       error
@@ -277,11 +275,12 @@ export async function commitStructuredAgentSessionCreate(args: {
     }
   }
   // Read after publishing, which is what gives the chat its tab.
-  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+  const tabId = host.getSessionTabId?.(result.value.sessionId)
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 
 export async function createStructuredAgentSessionForWorktree(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   ensureHost: () => Promise<StructuredAgentSessionHost>
   caller: StructuredAgentSessionCaller
@@ -327,5 +326,5 @@ export async function createStructuredAgentSessionForWorktree(args: {
   }
   assertAgentPromptRequestActive(args.signal)
   // Commit reads only its own fields from the rest.
-  return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
+  return commitStructuredAgentSessionCreate({ ...args, prepared })
 }

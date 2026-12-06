@@ -9184,6 +9184,8 @@
           "nestedWorkerDepthTitle": "嵌套工作进程深度",
           "nestedWorkerDepthDescription": "工作进程的最大派生代数，设为 1 时代理树扁平，工作进程不再派发子进程",
           "7bc082f4de": "复制安装命令",
+          "workerSplitTitle": "在协调者旁边打开工作代理标签页",
+          "workerSplitDescription": "在已有同一标签页其他工作代理的分栏中打开工作代理；若没有，则在启动它们的标签页右侧的分栏中打开。",
           "workerAutoReleaseTitle": "自动关闭已完成的工作者",
           "workerAutoReleaseDescription": "除非选择“保持打开”，否则工作者完成后 2 分钟会关闭其终端或聊天。如果它再次开始工作，完成后将重新计时 2 分钟",
           "workerAutoReleaseKeywordClose": "关闭",

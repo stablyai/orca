@@ -180,6 +180,7 @@ const HostOwnedSettingsSchema = z.object({
   artifactSharingEnabled: z.boolean(),
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
+  orchestrationWorkerTabsBesideCoordinator: z.boolean(),
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean()
@@ -217,6 +218,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
+  orchestrationWorkerTabsBesideCoordinator: false,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false
 }
