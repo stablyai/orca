@@ -7,6 +7,12 @@ export type WslHostsSetting = {
   experimentalWslHostsDefaultedOn?: boolean
 }
 
+/** One-shot guard: WSL-runtime Windows-drive projects that predate the rollout got the Windows-Git
+ *  pin once (wsl-drive-project-upgrade-pin.ts), so later choices of WSL Git stick. */
+export type WslDriveProjectUpgradePinSetting = {
+  wslDriveProjectsPinnedToWindowsGit?: boolean
+}
+
 /** Whether the user's WSL hosts setting is on; only an explicit false turns it off. */
 export function isWslHostsSettingOn(settings: WslHostsSetting | null | undefined): boolean {
   return !!settings && settings.experimentalWslHosts !== false
