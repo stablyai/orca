@@ -1,3 +1,4 @@
+import { useNativeChatMarkdownImageSize } from '../../preferences/native-chat-markdown-image-size'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
@@ -18,6 +19,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import { nativeChatMarkdownImageFrame } from '../../../../../../src/shared/native-chat/settings/native-chat-markdown-image-size'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
@@ -220,6 +222,16 @@ function ImageAttachmentContent({
     path: string
     uri: string | null
   } | null>(null)
+  const imageSize = useNativeChatMarkdownImageSize()
+  const sourceKey = block.url ?? block.path ?? ''
+  const [aspectState, setAspectState] = useState<{ key: string; aspect: number | null }>({
+    key: sourceKey,
+    aspect: null
+  })
+  const frame = nativeChatMarkdownImageFrame(
+    imageSize,
+    aspectState.key === sourceKey ? aspectState.aspect : null
+  )
   useEffect(() => {
     if (!imageSource || !hostPath) {
       return
@@ -237,7 +249,7 @@ function ImageAttachmentContent({
   const uri = renderable ?? read?.uri
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
   if (hostPath && !read) {
-    return <View style={styles.imageThumb} accessibilityLabel={label} />
+    return <View style={[styles.imageChrome, frame]} accessibilityLabel={label} />
   }
   if (!uri) {
     // Never the host's path (another person's folders on a shared agent): the desktop's label.
@@ -256,7 +268,19 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image
+        source={{ uri }}
+        style={[styles.imageChrome, frame]}
+        resizeMode="contain"
+        onLoad={({ nativeEvent }) => {
+          if (nativeEvent.source.width > 0 && nativeEvent.source.height > 0) {
+            setAspectState({
+              key: sourceKey,
+              aspect: nativeEvent.source.width / nativeEvent.source.height
+            })
+          }
+        }}
+      />
     </Pressable>
   )
 }

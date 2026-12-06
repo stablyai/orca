@@ -29,6 +29,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalLinkOpenMode',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',
+  /** Picture size, so an open chat follows Settings too. */
+  'orca:nativeChatMarkdownImageSize',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
@@ -54,6 +56,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalFontStyle',
   /** Chat text size, font and spacing; a pinch in a chat saves here. */
   'orca:nativeChatText',
+  /** The picture size for markdown in chat. */
+  'orca:nativeChatMarkdownImageSize',
   /** The New Tab sheet's Chat or CLI pick. */
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
@@ -73,6 +77,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalSplitLayout',
   'orca:terminalFontStyle',
   'orca:nativeChatText',
+  'orca:nativeChatMarkdownImageSize',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
   'orca:terminal-input-history',
