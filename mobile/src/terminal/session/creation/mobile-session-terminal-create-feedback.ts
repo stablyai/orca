@@ -33,7 +33,10 @@ export function createMobileSessionTerminalCreateFeedback(args: {
     const detail = hostReason.trim()
     const reason =
       detail === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-        ? translate('chat.notice.antigravityNativeAccountChanged', ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+        ? translate(
+            'chat.notice.antigravityNativeAccountChanged',
+            ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+          )
         : detail || options?.errorToast || terminalCreateCopy.createFailed()
     setCreateError(reason)
     // Only empty sessions show inline errors; existing tabs need toast feedback.
