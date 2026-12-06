@@ -13,6 +13,8 @@ export const EDITOR_LINE_HEIGHT_MAX = 3
 const EDITOR_LINE_HEIGHT_PIXEL_THRESHOLD = 8
 export const EDITOR_REGULAR_FONT_WEIGHT = 400
 const FALLBACK_EDITOR_FONT_SIZE = 13
+/** A quoted family holding a comma; splitting the list there would rename it. */
+const QUOTED_FAMILY_WITH_COMMA = /"[^"]*,[^"]*"|'[^']*,[^']*'/
 
 export type EditorLigaturesMode = NonNullable<EditorTypographySettings['editorLigatures']>
 /** Editor keys plus the terminal values an unset editor key follows. */
@@ -62,7 +64,7 @@ export function resolveEditorFontStack(
 ): string {
   const family =
     trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
-  return build(family)
+  return QUOTED_FAMILY_WITH_COMMA.test(family) ? family : build(family)
 }
 
 function isPositiveNumber(value: unknown): value is number {

@@ -28,6 +28,11 @@ describe('buildChatFontFamily', () => {
       resolveEditorFontStack({ editorFontFamily: 'Consolas, monospace' }, buildChatFontFamily)
     ).toBe(buildChatFontFamily('Consolas, monospace'))
   })
+
+  it('leaves a quoted family that holds a comma as one family', () => {
+    const setting = '"ACME, Mono", monospace'
+    expect(resolveEditorFontStack({ editorFontFamily: setting }, buildChatFontFamily)).toBe(setting)
+  })
 })
 
 describe('buildFontFamily', () => {
