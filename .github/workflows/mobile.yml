@@ -102,6 +102,7 @@ on:
       - 'src/main/runtime/push/notifications/structured-attention-original-delivery.test-fixture.ts'
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
+      - 'tests/mobile-web/**'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
@@ -367,6 +368,14 @@ jobs:
             echo 'should_run=true' >> "$GITHUB_OUTPUT"
           fi
 
+      # The phone live-input check types into the page build's real field; jsdom has no layout or IME.
+      - name: Install headless Chromium
+        id: chromium
+        background: true
+        if: steps.test-scope.outputs.should_run != 'false'
+        working-directory: .
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
       - name: Find installed Bun
         id: installed-bun
         if: steps.test-scope.outputs.should_run != 'false'
@@ -393,6 +402,13 @@ jobs:
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
         run: node ../config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs
+
+      - wait: chromium
+
+      - name: Type into the phone terminal in Chromium
+        if: steps.test-scope.outputs.should_run != 'false'
+        working-directory: .
+        run: pnpm exec playwright test --config tests/mobile-web/playwright.config.ts
 
       # The Ruby checks below read the completed fastlane install.
       - wait: ruby-tools

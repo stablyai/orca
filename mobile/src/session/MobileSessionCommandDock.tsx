@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   Platform,
   View,
@@ -14,7 +14,6 @@ import Animated, {
   withTiming
 } from 'react-native-reanimated'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
-import { TextField } from '../components/composer-input/TextField'
 import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
   MobileTerminalInputActions,
@@ -28,15 +27,14 @@ import { useSessionTerminalKeyRail } from '../terminal/session/accessory-keys/us
 import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
-import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
 import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
+import { LiveInputField, PhoneHiddenLiveField } from './MobileSessionLiveInputField'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -136,13 +134,6 @@ export function MobileSessionCommandDock({
       onDictationCancel={cancelDictation}
     />
   )
-  const liveField = (
-    <LiveInputField
-      controller={controller}
-      onFocus={expansion.cancelAwait}
-      trailing={phoneDock ? null : liveStatus}
-    />
-  )
   return (
     <Animated.View
       // The open keys sit in the dock but take no room from the terminal above it, so opening them
@@ -197,10 +188,7 @@ export function MobileSessionCommandDock({
         />
       )}
       {phoneDock ? (
-        // The field still takes every keystroke and IME composition; the toolbar replaces its face.
-        <View style={dockStyles.hiddenLiveField} pointerEvents="none">
-          {liveField}
-        </View>
+        <PhoneHiddenLiveField controller={controller} onFocus={expansion.cancelAwait} />
       ) : (
         <View ref={keepsKeyboard} style={dockStyles.inputBar}>
           <MobileTerminalLeadingButton
@@ -214,73 +202,14 @@ export function MobileSessionCommandDock({
             onAttachFile={() => void attachImage('files')}
             onDismissKeyboard={controller.dismissSoftwareKeyboard}
           />
-          {liveField}
+          <LiveInputField
+            controller={controller}
+            onFocus={expansion.cancelAwait}
+            trailing={liveStatus}
+          />
           {mic(inputStyles.controlButton)}
         </View>
       )}
     </Animated.View>
-  )
-}
-
-// Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
-function LiveInputField({
-  controller,
-  onFocus,
-  trailing
-}: {
-  controller: MobileSessionController
-  onFocus: () => void
-  trailing: ReactNode
-}) {
-  const inputStyles = useThemedStyles(composerInputStylesSheet)
-  const t = useMobileTranslation()
-  const {
-    liveInputCapture,
-    handleLiveInputChange,
-    handleLiveInputKeyPress,
-    bindLiveInputField,
-    liveInputRef,
-    submitLiveInput,
-    canSend,
-    dockKeys
-  } = controller
-  const text = useLiveInputCaptureText(liveInputCapture)
-  return (
-    <TextField
-      inputRef={bindLiveInputField}
-      // The chat field's face for the placeholder and the line too: switching faces on the first
-      // character would land mid-composition for an IME.
-      style={inputStyles.pillField}
-      trailing={trailing}
-      value={text}
-      onFocus={onFocus}
-      onChange={(event) => {
-        // A held Shift, Ctrl or Alt on the key row or the Duo rail turns the next typed letter into a combo.
-        if (!dockKeys.interceptTypedCharacter(text, event.nativeEvent.text, liveInputRef)) {
-          handleLiveInputChange(event)
-        }
-      }}
-      onKeyPress={handleLiveInputKeyPress}
-      onSubmitEditing={submitLiveInput}
-      placeholder={t('session.commandDock.typeIntoTerminal', 'Type into terminal')}
-      accessibilityLabel={t('session.commandDock.liveInputLabel', 'Live terminal input')}
-      accessibilityHint={t(
-        'session.commandDock.liveInputHint',
-        'Typed text is sent directly to the active terminal'
-      )}
-      showSoftInputOnFocus
-      autoCapitalize="none"
-      autoCorrect={false}
-      spellCheck={false}
-      smartInsertDelete={false}
-      // Why: iOS textContentType overrides autoComplete and can narrow the keyboard; keep IME switching available.
-      autoComplete="off"
-      // Why: ASCII-only keyboard types hide non-Latin IMEs.
-      keyboardType="default"
-      returnKeyType="default"
-      blurOnSubmit={false}
-      editable={canSend}
-      importantForAutofill="no"
-    />
   )
 }
