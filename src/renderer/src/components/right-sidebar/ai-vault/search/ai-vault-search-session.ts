@@ -1,9 +1,13 @@
 import { useMemo } from 'react'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type {
+  AiVaultAgent,
+  AiVaultSession
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { withAiVaultSessionCwdAliases } from '../../../../../../shared/ai-vault/scanning/ai-vault-session-cwd-aliases'
 import type { AiVaultPanelListMode } from '../session-list/ai-vault-session-filters'
+import { useAiVaultBookmarkNoteSearch } from '../scope/use-ai-vault-bookmark-note-search'
 
 export function aiVaultSearchHitToSession(
   hit: AiVaultSearchHit,
@@ -94,7 +98,10 @@ export function hasAiVaultSearchHitPath(hit: AiVaultSearchHit): boolean {
   return hit.source.presence === 'present' && hit.source.filePath !== undefined
 }
 
-/** What the panel lists for the current search state, and which sessions feed its project and worktree lookups. */
+/**
+ * What the panel lists for the current search state, and which sessions feed its project and
+ * worktree lookups. Bookmarked sessions whose note matches the query are listed with the hits.
+ */
 export function useAiVaultPanelSearchSessions(
   search: {
     searching: boolean
@@ -104,12 +111,22 @@ export function useAiVaultPanelSearchSessions(
     replyEmpty: boolean
     sessions: AiVaultSession[]
   },
-  history: readonly AiVaultSession[]
+  history: readonly AiVaultSession[],
+  filters: { query: string; agents: readonly AiVaultAgent[] }
 ) {
-  const searchSessions = useMemo(
-    () => withAiVaultHistoryPreviews(search.sessions, history),
-    [history, search.sessions]
-  )
+  const { notes, noteMatches } = useAiVaultBookmarkNoteSearch({
+    ...filters,
+    searching: search.searching,
+    history
+  })
+  const searchSessions = useMemo(() => {
+    const hits = withAiVaultHistoryPreviews(search.sessions, history)
+    if (noteMatches.length === 0) {
+      return hits
+    }
+    const listed = new Set(noteMatches.map((session) => session.id))
+    return [...noteMatches, ...hits.filter((session) => !listed.has(session.id))]
+  }, [history, noteMatches, search.sessions])
   // Until this query's first reply, older hits stay dimmed or, with none, title matches fill the wait.
   const waitingForHits = search.searching && search.loading && !search.answered
   // An empty reply keeps those title matches (#47055); hits removed by a delete don't bring them back.
@@ -121,6 +138,7 @@ export function useAiVaultPanelSearchSessions(
       : 'search-hits'
     : 'browse'
   return {
+    bookmarkNotes: notes,
     listMode,
     stale: waitingForHits && search.hits.length > 0,
     sessions: showHits ? searchSessions : history,

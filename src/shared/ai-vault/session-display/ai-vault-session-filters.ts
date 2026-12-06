@@ -22,6 +22,7 @@ import {
 } from '../contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
+import { aiVaultBookmarkKey } from '../bookmarks/ai-vault-bookmarks'
 
 // Truly empty only: preview-inferred turns and queued/subagent recovery content keep lost conversations visible.
 export function isAiVaultSessionEmpty(session: AiVaultSession): boolean {
@@ -48,6 +49,8 @@ export type AiVaultSessionFilterState = {
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
   hideEmptySessions: boolean
+  /** Bookmark notes by bookmark key: a note's words find its session like its title's do. */
+  bookmarkNotes?: ReadonlyMap<string, string>
 }
 
 export type AiVaultSessionGroup = {
@@ -202,13 +205,43 @@ export function matchesAiVaultQueryOperators(
   return true
 }
 
+/**
+ * Whether a bookmarked session belongs in a query's results because of its note: some word is in
+ * the note, and the note with the session's own text holds them all. Full-text search runs on
+ * the host's transcript index, which doesn't know notes, so these join its hits.
+ */
+export function aiVaultBookmarkNoteMatchesQuery(
+  session: AiVaultSession,
+  note: string,
+  query: string
+): boolean {
+  if (isAiVaultSessionFilterQueryTooLarge(query)) {
+    return false
+  }
+  const parsed = parseVaultQuery(query)
+  const lowered = note.toLowerCase()
+  if (!parsed.terms.some((term) => lowered.includes(term))) {
+    return false
+  }
+  const searchable = `${sessionSearchableText(session)} ${lowered}`
+  return (
+    parsed.terms.every((term) => searchable.includes(term)) &&
+    matchesAiVaultQueryOperators({ cwd: session.cwd, filePath: session.filePath }, parsed)
+  )
+}
+
 function matchesQuery(
   session: AiVaultSession,
   parsed: ParsedQuery,
-  filters: Pick<AiVaultSessionFilterState, 'sessionProjectById' | 'projectLabelByKey'>
+  filters: Pick<
+    AiVaultSessionFilterState,
+    'sessionProjectById' | 'projectLabelByKey' | 'bookmarkNotes'
+  >
 ): boolean {
   if (parsed.terms.length > 0) {
-    const searchable = sessionSearchableText(session)
+    const note = filters.bookmarkNotes?.get(aiVaultBookmarkKey(session))
+    const sessionText = sessionSearchableText(session)
+    const searchable = note ? `${sessionText} ${note.toLowerCase()}` : sessionText
     if (parsed.terms.some((term) => !searchable.includes(term))) {
       return false
     }

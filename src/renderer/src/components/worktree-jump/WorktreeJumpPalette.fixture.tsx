@@ -126,10 +126,10 @@ const store: Partial<AppState> = {
   )
 }
 
-function paletteCase(query: string) {
+function paletteCase(query: string, storeOverride: Partial<AppState> = {}) {
   return defineFixture({
     width: 900,
-    store,
+    store: { ...store, ...storeOverride },
     setup: () => {
       // Expose the activated workspace so keyboard Enter can be checked from outside the page.
       useAppStore.subscribe((state) => {
@@ -161,6 +161,24 @@ export const designDoc = paletteCase('design doc')
 export const exactTabTitle = paletteCase('roadmap')
 export const fullPathPaste = paletteCase('/work/centralized-notification/src/app.ts')
 export const empty = paletteCase('')
+
+/** A chat in front: Toggle Bookmark for This Chat is offered for it. */
+export const bookmarkActiveChat = paletteCase('bookmark', {
+  activeView: 'terminal',
+  activeWorktreeId: 'wt-cn',
+  groupsByWorktree: {
+    ...store.groupsByWorktree,
+    'wt-cn': [
+      {
+        ...makeGroup(
+          'wt-cn',
+          tabsByWorkspace['wt-cn'].map((tab) => tab.id)
+        ),
+        activeTabId: 'tab-chat-cn'
+      }
+    ]
+  }
+})
 
 const secondRepo: Repo = {
   id: 'repo-2',

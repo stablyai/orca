@@ -8,6 +8,10 @@ import {
 } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
+import {
+  resolveActiveTabBookmarkTarget,
+  type TabBookmarkTarget
+} from '@/components/tab-bar/session-actions/tab-session-bookmark'
 import type { AppState } from '@/store/types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -51,6 +55,8 @@ export type CmdJQuickActionContext = {
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
   /** The active group's editor file that Reload File from Disk would act on, if any. */
   activeEditorReloadFileId?: string | null
+  /** The active group's chat or terminal tab that Toggle Bookmark would act on, if any. */
+  activeTabBookmarkTarget?: TabBookmarkTarget | null
 }
 
 export function resolveCmdJActiveGroupId(
@@ -211,7 +217,11 @@ export function buildCmdJQuickActionContext(args: {
       args.state,
       activeWorktreeId,
       activeGroupId
-    )
+    ),
+    activeTabBookmarkTarget:
+      args.state.activeView === 'terminal'
+        ? resolveActiveTabBookmarkTarget(args.state, activeWorktreeId, activeGroupId)
+        : null
   }
 }
 
