@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Pressable, StyleSheet } from 'react-native'
 import { NavBarSubtitleText } from '../../components/nav-bar/NavBar'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -10,11 +11,50 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { HostProfile } from '../../host-catalog/host-profile'
 
 /** The desktop a per-desktop tab shows; it stays put until the user picks another or it is unpaired. */
-export function useHomeTabHost(hosts: readonly HostProfile[], preferred: readonly HostProfile[]) {
+export function useHomeTabHost(
+  tab: 'usage' | 'automations',
+  hosts: readonly HostProfile[],
+  preferred: readonly HostProfile[]
+) {
+  const storageKey = `orca:homeTabHost:${tab}`
   const [picked, setPicked] = useState<string | null>(null)
-  const host =
-    hosts.find((candidate) => candidate.id === picked) ?? preferred[0] ?? hosts[0] ?? null
-  return { host, pick: setPicked }
+  // Undefined until storage answers, so the latch below cannot grab a host before the saved pick loads.
+  const [saved, setSaved] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    AsyncStorage.getItem(storageKey).then(
+      (value) => live && setSaved(value),
+      () => live && setSaved(null)
+    )
+    return () => {
+      live = false
+    }
+  }, [storageKey])
+  const find = (id: string | null | undefined) =>
+    id ? hosts.find((candidate) => candidate.id === id) : undefined
+  const host = find(picked) ?? find(saved) ?? preferred[0] ?? hosts[0] ?? null
+  const pick = useCallback(
+    (hostId: string): void => {
+      setPicked(hostId)
+      setSaved(hostId)
+      AsyncStorage.setItem(storageKey, hostId).catch((error: unknown) =>
+        console.warn('Home tab desktop could not be saved', error)
+      )
+    },
+    [storageKey]
+  )
+  // Why: `preferred` is ordered by last connection, so without a saved desktop a restart for an update
+  // would hand the tab to whichever desktop reconnected last. Keep the first connected one instead.
+  const latchId =
+    saved !== undefined && !find(picked) && !find(saved) && host && preferred.includes(host)
+      ? host.id
+      : null
+  useEffect(() => {
+    if (latchId) {
+      pick(latchId)
+    }
+  }, [latchId, pick])
+  return { host, pick }
 }
 
 /** The computer a Home tab shows, named under its title; `choose` is absent with nothing to choose from. */
