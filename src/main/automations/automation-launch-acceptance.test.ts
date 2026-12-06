@@ -389,10 +389,16 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     let lookingUp = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch and its setup lookup read only these
     const runtime = {
-      createManagedWorktree: async () => ({
-        worktree: { id: 'r1::wt2', displayName: 'wt2' },
-        startupTerminal: { handle: 'terminal-1', paneKey: 'tab-1:1' }
-      }),
+      createManagedWorktree: async (args: {
+        onStartupPromptCarry?: (carried: boolean) => void
+      }) => {
+        // The launch line carried the run's prompt.
+        args.onStartupPromptCarry?.(true)
+        return {
+          worktree: { id: 'r1::wt2', displayName: 'wt2' },
+          startupTerminal: { handle: 'terminal-1', paneKey: 'tab-1:1' }
+        }
+      },
       // The setup lookup after the agent terminal started outlives the launch's limit.
       showManagedWorktree: () => {
         lookingUp = true

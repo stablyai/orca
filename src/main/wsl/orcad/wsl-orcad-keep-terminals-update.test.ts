@@ -114,4 +114,61 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     )
     expect(await defer(undefined)).not.toHaveProperty('countedNoChats')
   })
+
+  // The row offers Update anyway with stopped-server copy only when the census proved the server stopped (#52171).
+  it('marks a deferral over a stopped incumbent', async () => {
+    const deployed = {
+      code: 'orcad_update_terminal_census_unavailable',
+      reason: 'r',
+      fullVersion: 'v2',
+      forceable: true as const
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot is read only for a policy refusal
+    const slot = {} as never
+    const stopped: OrcadTerminalCensus = {
+      liveSessions: null,
+      startedSinceActivation: null,
+      daemonProtocolVersion: null,
+      inProcessSessions: 0,
+      incumbentStopped: true
+    }
+    const defer = (census: OrcadTerminalCensus) =>
+      wslOrcadDeferredUpdate(slot, deployed, '1.0.0', { version: 'v1', census })
+    expect(await defer(stopped)).toMatchObject({ incumbentStopped: true, forceable: true })
+    expect(await defer({ ...stopped, incumbentStopped: undefined })).not.toHaveProperty(
+      'incumbentStopped'
+    )
+  })
+
+  // The row's Update anyway over a stopped server sends no uncounted flag (#52171 follow-up).
+  it('passes a still-stopped server, but keeps every hold on one alive again at confirm', () => {
+    const force = wslOrcadDeployForce(
+      'update',
+      wslHostConnectOptions({ pastLiveTerminals: { incumbentVersion: 'v1' } }).pastLiveTerminals
+    )
+    const stopped: OrcadTerminalCensus = {
+      liveSessions: null,
+      startedSinceActivation: null,
+      daemonProtocolVersion: null,
+      inProcessSessions: 0,
+      incumbentStopped: true
+    }
+    const attachable = [CURRENT_ORCAD_DAEMON_PROTOCOL.protocolVersion]
+    expect(
+      planOrcadUpdate({
+        record,
+        candidateVersion: 'v2',
+        census: stopped,
+        candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+        hostDaemonProtocols: attachable,
+        ...(force === undefined ? {} : { force })
+      })
+    ).toMatchObject({ action: 'proceed', preservesLiveDaemon: true })
+    // Alive again: its in-process terminals and running chats still hold the update.
+    expect(plan({ ...liveCensus(0), inProcessSessions: 2 }, force)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_ends_in_process_terminals'
+    })
+    expect(plan(liveCensus(2), force)).toMatchObject({ action: 'defer' })
+  })
 })

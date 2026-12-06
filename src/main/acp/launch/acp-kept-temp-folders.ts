@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -35,7 +35,8 @@ const ownerSchema = lazyZodSchema(() => {
     agentProcess: z
       .object({ pid: z.int().positive(), startedAtMs: z.number().nullable() })
       .optional(),
-    accountKey: z.string().optional()
+    accountKey: z.string().optional(),
+    serverKey: z.string().optional()
   })
 })
 
@@ -63,6 +64,13 @@ export function keptTempExitObserved(path: string): void {
 
 export function acpSharedRelayChatKeyForAttempt(agent: string, attemptId: string): string {
   return `acp-shared:${agent}:${attemptId}`
+}
+
+export function acpSharedRelayAttemptId(chatKey: string, agent: string): string | undefined {
+  const prefix = `acp-shared:${agent}:`
+  return chatKey.startsWith(prefix) && chatKey.length > prefix.length
+    ? chatKey.slice(prefix.length)
+    : undefined
 }
 
 export function acpKeptTempRoot(
@@ -99,6 +107,7 @@ export async function allocateAcpKeptTempFolder(input: {
   agent: string
   daemon: AcpKeptTempOwner['daemon']
   accountKey?: string
+  serverKey?: string
   poolKey?: string
   attemptId?: string
   spawnDeadlineAtMs?: number
@@ -119,6 +128,7 @@ export async function allocateAcpKeptTempFolder(input: {
     createdAtMs: Date.now(),
     daemon: input.daemon,
     accountKey: input.accountKey,
+    ...(input.serverKey !== undefined ? { serverKey: input.serverKey } : {}),
     spawnDeadlineAtMs: input.spawnDeadlineAtMs
   }
   const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
@@ -161,6 +171,73 @@ export async function allocateAcpKeptTempFolder(input: {
 
 export type AcpKeptTempFolder = Awaited<ReturnType<typeof allocateAcpKeptTempFolder>>
 
+/** Adopts a preserved kept temp folder matching a kept relay so the sweep leaves it alone. */
+export async function adoptAcpKeptTempFolderForRelay(input: {
+  dataDirectory: string
+  agent: string
+  poolKey: string
+  relayId: string
+  attemptId?: string
+  daemonInstance: string
+  logger?: StructuredAgentSessionLogger
+}): Promise<AcpKeptTempFolder | null> {
+  const root = await acpKeptTempRoot(input.dataDirectory, input.agent, input.poolKey)
+  for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory() || !entry.name.startsWith('run-')) {
+      continue
+    }
+    const path = join(root, entry.name)
+    if (activeFolders.has(path) || heldFolders.has(path)) {
+      continue
+    }
+    let owner = parseAcpKeptTempOwner(
+      await readFile(join(path, ACP_KEPT_TEMP_OWNER_FILE), 'utf8').catch(() => '')
+    )
+    if (
+      activeFolders.has(path) ||
+      heldFolders.has(path) ||
+      !owner ||
+      owner.daemon.instance !== input.daemonInstance ||
+      (owner.relayId !== input.relayId && (!input.attemptId || owner.attemptId !== input.attemptId))
+    ) {
+      continue
+    }
+    activeFolders.add(path)
+    const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
+    let releasing: Promise<void> | undefined
+    const release = (proven: boolean): Promise<void> =>
+      (releasing ??= (async () => {
+        if (proven) {
+          await removeKeptAcpFolder(path, input.logger)
+          await rmdir(root).catch(() => {})
+          heldFolders.delete(path)
+        }
+        activeFolders.delete(path)
+      })())
+    return {
+      path,
+      attemptId: owner.attemptId,
+      currentOwner: () => owner!,
+      async updateOwner(patch) {
+        owner = { ...owner!, ...patch }
+        await writeFileDurable(
+          durableWriteTempPath(ownerPath),
+          ownerPath,
+          JSON.stringify(owner),
+          0o600
+        )
+      },
+      holdUntilSwept(onSettled) {
+        activeFolders.delete(path)
+        heldFolders.set(path, onSettled)
+      },
+      removeIfProvenExited: release,
+      removeUnused: () => release(true)
+    }
+  }
+  return null
+}
+
 export function listAcpSpawnFences(
   client: DaemonClient,
   timeoutMs: number,
@@ -187,7 +264,7 @@ export async function reserveAcpKeptTempFolder(
   client: DaemonClient,
   input: Pick<
     Parameters<typeof allocateAcpKeptTempFolder>[0],
-    'dataDirectory' | 'agent' | 'accountKey' | 'poolKey' | 'attemptId' | 'logger'
+    'dataDirectory' | 'agent' | 'accountKey' | 'serverKey' | 'poolKey' | 'attemptId' | 'logger'
   >
 ) {
   const identity = client.getDaemonIdentity()

@@ -15,7 +15,10 @@ import {
 import { copyBoundedCoreAttributes } from './git-checkpoint-core-attributes-snapshot'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath, toHostFsPath } from './git-checkpoint-path-containment'
-export { prepareCheckpointCoreAttributesArgs } from './git-checkpoint-core-attributes-snapshot'
+export {
+  prepareCheckpointCoreAttributesArgs,
+  type CheckpointCoreAttributesResult
+} from './git-checkpoint-commit-attributes'
 
 const WSL_XDG_PROBE_TIMEOUT_MS = 5_000
 
@@ -122,7 +125,7 @@ async function resolveCoreAttributesCandidate(input: {
 
 export type LiveCoreAttributesSnapshot = {
   hasSnapshot: boolean
-  relFromTop: string | null
+  entrySegments: string[] | null
   inExtraWorktree: boolean
   policyFiles: string[]
   worktreeRoot: WorktreeRootBounds
@@ -149,9 +152,9 @@ export async function snapshotLiveCoreAttributes(input: {
     extraWorktreeRoots: input.extraWorktreeRoots
   })
   const ownRoot: WorktreeRootBounds = { realTopLevel, realCommonDir }
-  const empty = {
+  const empty: LiveCoreAttributesSnapshot = {
     hasSnapshot: false,
-    relFromTop: null,
+    entrySegments: null,
     inExtraWorktree: false,
     policyFiles,
     worktreeRoot: ownRoot
@@ -160,18 +163,18 @@ export async function snapshotLiveCoreAttributes(input: {
   if (!candidate) {
     return empty
   }
-  const chain = await inspectSymlinkChain(candidate.hostPath, input.wslDistro)
+  const chain = await inspectSymlinkChain(candidate.hostPath, input.wslDistro, {
+    entryRoot: ownRoot
+  })
   const extraRoots = input.extraWorktreeRoots ?? []
   const allRoots: WorktreeRootBounds[] = [ownRoot, ...extraRoots]
   const checkedPaths = [...chain.symlinkHops, chain.finalPath]
-  const anyHopInWorktree = checkedPaths.some((p) => isPathInAnyMutableWorktree(allRoots, p))
+  const anyHopInWorktree =
+    chain.entrySegments !== null ||
+    checkedPaths.some((p) => isPathInAnyMutableWorktree(allRoots, p))
   if (!candidate.isExplicit && !anyHopInWorktree) {
     return empty
   }
-  const finalInOwnWorktree = isPathInAnyMutableWorktree([ownRoot], chain.finalPath)
-  const relFromTop = finalInOwnWorktree
-    ? path.relative(realTopLevel, chain.finalPath).split(path.sep).join('/') || null
-    : null
   const inExtraWorktree =
     extraRoots.length > 0 &&
     checkedPaths.some(
@@ -186,7 +189,7 @@ export async function snapshotLiveCoreAttributes(input: {
   )
   return {
     hasSnapshot,
-    relFromTop,
+    entrySegments: chain.entrySegments,
     inExtraWorktree,
     policyFiles: mergedPolicyFiles,
     worktreeRoot: ownRoot

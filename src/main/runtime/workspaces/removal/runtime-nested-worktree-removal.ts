@@ -10,7 +10,9 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import type {
@@ -95,6 +97,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId | undefined
   approved: readonly NestedWorktreeRemovalApproval[]
   force: boolean
+  assertNoLiveChildWorker: (ids: readonly string[], hostId: ExecutionHostId | undefined) => void
   removeChild: (worktreeId: string) => Promise<RemoveWorktreeResult>
   removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
@@ -113,6 +116,13 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
   assertNestedWorktreeRemovalApproval(plan, args.approved)
+  const repo = args.hostId
+    ? undefined
+    : args.store.getRepos().find((item) => item.id === args.target.repoId)
+  args.assertNoLiveChildWorker(
+    plan.map((entry) => composeWorktreeId(args.target.repoId, entry.path)),
+    args.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+  )
   const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
     plan,
@@ -140,6 +150,18 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
 }
 
 export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemoveManagedWorktree {
+  assertNoLiveChildWorker(targetIds: string | readonly string[], hostId?: ExecutionHostId): void {
+    assertNoLiveChildWorkerForRuntime(
+      this.store,
+      this.ptysById.values(),
+      (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+      this.handles,
+      () => this.getExistingOrchestrationDb(),
+      targetIds,
+      hostId
+    )
+  }
+
   async previewNestedManagedWorktreeRemoval(
     worktreeSelector: string,
     hostId?: string
@@ -162,6 +184,7 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       hostId: cleanupHostId,
       approved,
       force: options.force === true,
+      assertNoLiveChildWorker: (ids, hostId) => this.assertNoLiveChildWorker(ids, hostId),
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
       removeChild: (worktreeId) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {

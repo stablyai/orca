@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  createRestoreScratchPaths,
+  isAbsentFsError,
+  isRoundTripSafeWslPosixPath,
   type WorktreeRootBounds
 } from './git-checkpoint-attributes-guard'
+import { createRestoreScratchPaths } from './git-checkpoint-core-attributes-snapshot'
 import {
   buildCheckpointEnv,
   checkpointLongPathsArgs,
@@ -12,14 +14,15 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { readCheckpointLfsFilters } from './git-checkpoint-commit-metadata'
+import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
+import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
   createLiveGitAttributesTracker,
   type LiveGitAttributesTracker
 } from './git-checkpoint-live-attributes'
 import { toHostFsPath } from './git-checkpoint-path-containment'
 import {
-  resolveCheckpointCommit,
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
@@ -34,11 +37,71 @@ export type SeededRestoreContext = {
   topLevel: string
   cwdPrefix: string
   topTarget: CheckpointGitTarget
+  /** Configured and capture-time LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
+  lfsFilterConfig: LfsFilterConfig
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
-    checkpointCoreAttrsArgs: readonly string[]
+    checkpointCoreAttrs: CheckpointCoreAttributesResult
+  }
+}
+
+function resolveGitCommonDirFromRevParse(input: {
+  rawCommonDir: string
+  localCommonDir: string | null
+  targetCwd: string
+  topLevel: string
+  cwdPrefix: string
+  wslDistro: string | undefined
+}): string | null {
+  if (!input.wslDistro) {
+    if (input.localCommonDir) {
+      return input.localCommonDir
+    }
+    if (!input.rawCommonDir) {
+      return null
+    }
+    return path.isAbsolute(input.rawCommonDir)
+      ? input.rawCommonDir
+      : path.resolve(input.targetCwd, input.rawCommonDir)
+  }
+  if (!input.rawCommonDir) {
+    return null
+  }
+  if (input.rawCommonDir.startsWith('/')) {
+    return path.posix.resolve(input.rawCommonDir)
+  }
+  const baseDir = input.cwdPrefix
+    ? path.posix.join(input.topLevel, input.cwdPrefix)
+    : input.topLevel
+  return path.posix.resolve(baseDir, input.rawCommonDir)
+}
+
+/** Detect `<gitCommonDir>/lfs` (including symlinks) to keep LFS guards active after `git lfs uninstall`, failing safe on errors. */
+async function hasGitLfsDirectory(
+  gitCommonDir: string | null,
+  wslDistro: string | undefined
+): Promise<boolean> {
+  if (!gitCommonDir) {
+    return false
+  }
+  const lfsDir = wslDistro ? path.posix.join(gitCommonDir, 'lfs') : path.join(gitCommonDir, 'lfs')
+  if (wslDistro && !isRoundTripSafeWslPosixPath(lfsDir, wslDistro)) {
+    return true
+  }
+  const hostLfsDir = toHostFsPath(lfsDir, wslDistro)
+  try {
+    return (await stat(hostLfsDir)).isDirectory()
+  } catch (error) {
+    if (!isAbsentFsError(error)) {
+      return true
+    }
+    try {
+      return (await lstat(hostLfsDir)).isSymbolicLink()
+    } catch (lstatError) {
+      return !isAbsentFsError(lstatError)
+    }
   }
 }
 
@@ -63,7 +126,10 @@ async function resolveWorktreeRootBounds(ctx: SeededRestoreContext): Promise<Wor
 /** Inspect repository metadata and snapshot pre-restore live attributes before any disk mutation. */
 export async function prepareSeededRestoreContext(
   target: CheckpointGitTarget,
-  extraWorktreeRoots?: readonly WorktreeRootBounds[]
+  options: {
+    commitOid?: string
+    extraWorktreeRoots?: readonly WorktreeRootBounds[]
+  } = {}
 ): Promise<SeededRestoreContext> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const longPaths = checkpointLongPathsArgs(wslDistro)
@@ -71,12 +137,37 @@ export async function prepareSeededRestoreContext(
   const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
   const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
   try {
-    const [topLevelResult, lfsFilters] = await Promise.all([
-      runCheckpointGit(target, ['rev-parse', '--show-toplevel', '--show-prefix']),
-      readLfsFilterNames(target)
+    const [topLevelResult, lfsFilterConfig, capturedLfsFilters] = await Promise.all([
+      runCheckpointGit(target, [
+        'rev-parse',
+        '--git-common-dir',
+        '--show-toplevel',
+        '--show-prefix'
+      ]),
+      readLfsFilterConfig(target),
+      readCheckpointLfsFilters(target, options.commitOid)
     ])
-    const [rawTopLevel = '', cwdPrefix = ''] = topLevelResult.stdout.split(/\r?\n/)
+    const [rawCommonDir = '', rawTopLevel = '', cwdPrefix = ''] =
+      topLevelResult.stdout.split(/\r?\n/)
     const topLevel = rawTopLevel || target.cwd
+    const resolvedCommonDir = resolveGitCommonDirFromRevParse({
+      rawCommonDir,
+      localCommonDir,
+      targetCwd: target.cwd,
+      topLevel,
+      cwdPrefix,
+      wslDistro
+    })
+    // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
+    const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...capturedLfsFilters])
+    if (
+      lfsFilterConfig.lfsFilters.length === 0 &&
+      !mergedLfsFilters.has('lfs') &&
+      (await hasGitLfsDirectory(resolvedCommonDir, wslDistro))
+    ) {
+      mergedLfsFilters.add('lfs')
+    }
+    const lfsFilters = [...mergedLfsFilters]
     const topTarget: CheckpointGitTarget = {
       ...target,
       cwd: topLevel,
@@ -93,7 +184,7 @@ export async function prepareSeededRestoreContext(
       indexPath: scratch.liveAttrsIndex,
       coreAttrsPath: scratch.liveCoreAttrsPath,
       checkpointCoreAttrsPath: scratch.checkpointCoreAttrsPath,
-      extraWorktreeRoots
+      extraWorktreeRoots: options.extraWorktreeRoots
     })
     await liveAttrsTracker.seedFromLiveIndex()
     return {
@@ -107,6 +198,7 @@ export async function prepareSeededRestoreContext(
       cwdPrefix,
       topTarget,
       lfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     }
   } catch (error) {
@@ -119,8 +211,7 @@ export async function prepareSeededRestoreContext(
 export async function preseedSubmoduleRestoreContexts(
   target: CheckpointGitTarget,
   parentCtx: SeededRestoreContext,
-  submodules: readonly { cwd: string; required: boolean }[],
-  checkpointRef: string
+  submodules: readonly { cwd: string; required: boolean; commitOid: string }[]
 ): Promise<Map<string, SeededRestoreContext>> {
   const seeded = new Map<string, SeededRestoreContext>()
   if (submodules.length === 0) {
@@ -130,14 +221,15 @@ export async function preseedSubmoduleRestoreContexts(
   try {
     for (const sub of submodules) {
       const subTarget = { ...target, cwd: sub.cwd }
-      const subCtx = await prepareSeededRestoreContext(subTarget, [parentRoot])
+      const subCtx = await prepareSeededRestoreContext(subTarget, {
+        commitOid: sub.commitOid,
+        extraWorktreeRoots: [parentRoot]
+      })
       seeded.set(sub.cwd, subCtx)
-      const subCommitOid = await resolveCheckpointCommit(subTarget, checkpointRef)
-      if (subCommitOid) {
-        const checkpointCoreAttrsArgs =
-          await subCtx.liveAttrsTracker.getCheckpointGitArgs(subCommitOid)
-        subCtx.prevalidatedCheckpoint = { commitOid: subCommitOid, checkpointCoreAttrsArgs }
-      }
+      const checkpointCoreAttrs = await subCtx.liveAttrsTracker.getCheckpointCoreAttributes(
+        sub.commitOid
+      )
+      subCtx.prevalidatedCheckpoint = { commitOid: sub.commitOid, checkpointCoreAttrs }
     }
     return seeded
   } catch (error) {
