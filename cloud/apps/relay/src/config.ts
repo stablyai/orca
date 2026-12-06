@@ -180,6 +180,9 @@ const EnvSchema = z.object({
   ),
   // Unset: EDGE_EXPORT_SKIP_AFTER_MS. How long the edge's export must keep failing before leaving
   // hosts are placed without it (0: on the first failure).
+  // '1': the sticky check of a host on the edge asks the edge itself (EdgeAssignments
+  // verifyStickyOnEdge, #48050). '0' (default): exactly the earlier Postgres comparison.
+  ORCA_RELAY_EDGE_STICKY_VERIFY: z.enum(['0', '1']).default('0'),
   ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.coerce.number().int().min(0).optional()
@@ -520,6 +523,7 @@ function parseEdgeConfig(
       : { ipCountry: loadIpCountryTable(parsed.ORCA_RELAY_IP_COUNTRY_DB) }),
     ...(parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS === undefined
       ? {}
-      : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS })
+      : { exportSkipAfterMs: parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS }),
+    ...(parsed.ORCA_RELAY_EDGE_STICKY_VERIFY === '1' ? { stickyVerify: true } : {})
   }
 }

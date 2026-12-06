@@ -439,4 +439,16 @@ describe('relay edge configuration', () => {
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: '1.5' })).toThrow()
     expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS: 'soon' })).toThrow()
   })
+
+  it('turns the sticky edge check on only for ORCA_RELAY_EDGE_STICKY_VERIFY=1 (default off)', () => {
+    const env = {
+      ...directorEnvironment(),
+      ORCA_RELAY_EDGE_CELL_URL: 'https://edge.relay.example.com',
+      ORCA_RELAY_EDGE_ADMIN_SIGNING_KEY: 'edge-admin-key-with-at-least-32-bytes!!'
+    }
+    expect(loadRelayConfig(env).edge).not.toHaveProperty('stickyVerify')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_STICKY_VERIFY: '0' }).edge).not.toHaveProperty('stickyVerify')
+    expect(loadRelayConfig({ ...env, ORCA_RELAY_EDGE_STICKY_VERIFY: '1' }).edge?.stickyVerify).toBe(true)
+    expect(() => loadRelayConfig({ ...env, ORCA_RELAY_EDGE_STICKY_VERIFY: 'yes' })).toThrow()
+  })
 })
