@@ -21,6 +21,8 @@ function onWebWindowActiveChanged(callback: (active: boolean) => void): () => vo
 export function createWebUiNativeWindowApi() {
   return {
     // Why: a paired web client has no OS sleep signal; occlusion-driven visibilitychange already covers wake recovery.
+    isAccessibilitySupportEnabled: async () => false,
+    onAccessibilitySupportChanged: () => noopUnsubscribe,
     onSystemResumed: () => noopUnsubscribe,
     syncTrafficLights: () => {},
     setMarkdownEditorFocused: () => {},
