@@ -46,6 +46,7 @@ import {
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
+  agentPickerDefaultSettingsKey,
   type AgentPickerDefaultSettings
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import {
@@ -58,17 +59,19 @@ export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  background = false
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, background)
   )
 }
 export function useAgentLaunchPickerInventorySource(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  background = false
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -185,17 +188,11 @@ export function useAgentLaunchPickerInventorySource(
           worktreeId,
           selector,
           executionHostId,
+          background,
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
           model.state === 'settled' ? model.defaultTuiAgent : undefined,
-          settings && {
-            agentDefaultArgs: settings.agentDefaultArgs,
-            agentLaunchChoices: settings.agentLaunchChoices,
-            agentPermissionDefault: settings.agentPermissionDefault,
-            agentPermissionOverrides: settings.agentPermissionOverrides,
-            nativeChatSessionOptions: settings.nativeChatSessionOptions,
-            nativeChatPermissionMode: settings.nativeChatPermissionMode
-          }
+          agentPickerDefaultSettingsKey(settings, background)
         ])
       ),
     [
@@ -203,6 +200,7 @@ export function useAgentLaunchPickerInventorySource(
       worktreeId,
       selector,
       executionHostId,
+      background,
       model,
       settings,
       registeredAgents,
@@ -215,12 +213,15 @@ export function useAgentLaunchPickerInventorySource(
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, background),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({
           ...entry,
           coherentCatalog,
+          ownerKey: key,
+          draftTarget,
+          worktreeId,
           ...((!target && !(cliDiscoveryRuntime && agentPickerListsCliModels(entry))) ||
           !entry.surfaces.length ||
           (registeredAgents &&
@@ -239,12 +240,9 @@ export function useAgentLaunchPickerInventorySource(
             structured: {},
             arguments: undefined,
             defaultsPending: true,
-            structuredDefaultsPending: entry.surfaces.includes('chat'),
-            ownerKey: key,
-            draftTarget,
-            worktreeId
+            structuredDefaultsPending: entry.surfaces.includes('chat')
           }))
-        : build(settings).map((entry) => ({ ...entry, ownerKey: key, draftTarget, worktreeId })),
+        : build(settings),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The semantic key covers rows, detection, target and defaults without restarting for object identity.
     [key]
   )
@@ -277,24 +275,25 @@ export function useAgentLaunchPickerInventorySource(
                   },
                   controller.signal
                 ).catch(() => null)
-                return defaults
-                  ? build(defaults.settings).map((entry) => ({
+                // A background picker can choose a model while the host defaults are unknown.
+                return !defaults && !background
+                  ? undefined
+                  : build(defaults?.settings ?? {}).map((entry) => ({
                       ...entry,
                       defaultsPending: false,
-                      // Without a workspace there are no workspace chat seeds to wait for.
                       structuredDefaultsPending:
                         entry.surfaces.includes('chat') &&
-                        !defaults.structuredKnown &&
-                        selector !== undefined,
-                      ownerKey: key,
-                      draftTarget,
-                      worktreeId
+                        !background &&
+                        !defaults?.structuredKnown &&
+                        selector !== undefined
                     }))
-                  : undefined
               },
         ...reads,
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
-        support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
+        support: (entry) =>
+          background
+            ? Promise.resolve(undefined)
+            : readAgentPickerLaunchSupport(target, selector, entry.agent)
       },
       {
         selected: () => selectedRef.current,

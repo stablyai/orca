@@ -6543,6 +6543,8 @@
       "everyWeek": "每週一次",
       "title": "記憶維護",
       "on": "夜間整理記憶",
+      "useBotSettings": "使用 Bot 設定",
+      "useAgentDefaults": "使用 Agent 預設設定",
       "turnedOff": "連續 10 次整理失敗後已關閉。",
       "every": "頻率",
       "lastTidied": "上次整理",

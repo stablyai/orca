@@ -67,6 +67,9 @@ export const BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY = 'bots.avatar-color.v1' as co
 // Host stores what a picture wears (bots.update and bots.create `avatarOutfit`); offered only where advertised, as colors are.
 export const BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY = 'bots.avatar-outfit.v1' as const
 
+// Older hosts silently discard a Memory upkeep agent setup in bots.update.
+export const BOTS_TIDY_UP_AGENT_SETUP_RUNTIME_CAPABILITY = 'bots.tidy-up-agent-setup.v1' as const
+
 // Host keeps a window's drawing of a mascot's look as the bot's Slack icon (bots.avatar.slackIcon.wanted, .upload);
 // an older host sends Slack the plain mascot, so a window draws one only where this is advertised.
 export const BOTS_SLACK_ICON_RUNTIME_CAPABILITY = 'bots.slack-icon.v1' as const
@@ -174,6 +177,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SESSION_LINKS_RUNTIME_CAPABILITY,
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
+  BOTS_TIDY_UP_AGENT_SETUP_RUNTIME_CAPABILITY,
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,

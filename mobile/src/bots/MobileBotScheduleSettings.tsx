@@ -5,8 +5,9 @@ import {
   lookAroundSupported,
   type BotLookAround
 } from '../../../src/shared/bots/bot-look-around'
-import { botTidyUp, type BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
-import { tidyUpSupported } from '../../../src/shared/bot-types'
+import { botTidyUp, type BotTidyUpPatch } from '../../../src/shared/bots/bot-tidy-up'
+import { BOTS_TIDY_UP_AGENT_SETUP_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import { isBotAgent } from '../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
@@ -15,7 +16,9 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useBackClaim } from '../navigation/use-back-claim'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { lookAroundLine, tidyUpLine } from './bot-settings-lines'
+import { MobileBotAgentPage } from './MobileBotAgentPage'
 import type { SettingsFeature, SettingsRootPage } from './MobileBotSettingsRoot'
 import {
   MobileLookAroundPage,
@@ -51,6 +54,7 @@ export function useBotScheduleSettings(
   // A page drilled into from Look around or Memory upkeep; its Back returns there.
   const [lookPage, setLookPage] = useState<LookAroundPage | null>(null)
   const [tidyPage, setTidyPage] = useState<TidyUpPage | null>(null)
+  const canSetTidyAgent = useRouteCapability(BOTS_TIDY_UP_AGENT_SETUP_RUNTIME_CAPABILITY)
   const ours = page === 'look-around' || page === 'tidy-up'
   // A drilled-into page claims Back itself.
   useBackClaim(
@@ -63,11 +67,11 @@ export function useBotScheduleSettings(
   )
   const tidyUp = useMobileBotTidyUp(settings.client, bot.id, reads, settings.showToast)
   const lookAround = lookAroundSupported(bot.agent) ? settings.upNext : null
-  if (!tidyUpSupported(bot.agent)) {
+  if (!isBotAgent(bot.agent)) {
     return { rows: [], page: null }
   }
   const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
-  const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
+  const saveTidyUp = (change: BotTidyUpPatch) => void save({ tidyUp: change })
   const backToSettings = {
     label: t('bots.lookAround.back', 'Back to Settings'),
     onPress: () => setPage(null)
@@ -108,11 +112,35 @@ export function useBotScheduleSettings(
     }
   ]
   if (page === 'tidy-up') {
+    const own = botTidyUp(bot).agentSetup
+    const setup = own ?? { agent: bot.agent, launch: bot.launch }
     return {
       rows,
       page: (
         <PushLevels level={tidyPage ?? 'tidy-up'} depth={tidyPage ? 1 : 0}>
-          {tidyPage ? (
+          {tidyPage === 'agent' ? (
+            <MobileBotAgentPage
+              bot={{ ...bot, agent: setup.agent, launch: setup.launch }}
+              client={settings.client}
+              online={settings.online}
+              disabled={locked || !canSetTidyAgent}
+              banner={banner}
+              onBack={{
+                label: t('bots.tidyUp.backToTidyUp', 'Back to Memory upkeep'),
+                onPress: () => setTidyPage(null)
+              }}
+              upkeep={{
+                inherited: own === undefined,
+                onInherit: () => own && saveTidyUp({ agentSetup: null })
+              }}
+              onSwitch={async (agent) => {
+                await save({ tidyUp: { agentSetup: { agent } } })
+              }}
+              onLaunch={(launch) =>
+                saveTidyUp({ agentSetup: { agent: setup.agent, launch: launch ?? undefined } })
+              }
+            />
+          ) : tidyPage ? (
             <MobileTidyUpPage
               page={tidyPage}
               bot={bot}
@@ -135,6 +163,7 @@ export function useBotScheduleSettings(
                 bot={bot}
                 view={tidyUp.view}
                 disabled={locked || tidyUp.busy}
+                canSetAgent={canSetTidyAgent}
                 save={saveTidyUp}
                 onOpen={setTidyPage}
                 onTidyNow={tidyUp.tidyNow}
