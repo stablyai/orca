@@ -1,0 +1,67 @@
+import {
+  normalizeAgentStatusPayload,
+  type AgentStatusState,
+  type ParsedAgentStatusPayload
+} from '../../../agent-status/contracts/agent-status-types'
+import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
+import { resolvePrompt, resolveToolState } from '../../prompt-fields'
+import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
+import { readString } from '../../tool-input-preview'
+
+// Lifecycle mapping follows coda's documented hook events; idle SessionStart takes the early path.
+const CODA_EVENT_STATES: Record<string, AgentStatusState> = {
+  UserPromptSubmit: 'working',
+  PreToolUse: 'working',
+  PostToolUse: 'working',
+  Stop: 'done',
+  SessionEnd: 'done'
+}
+
+export function normalizeCodaEvent(
+  state: HookListenerState,
+  eventName: unknown,
+  promptText: string,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): ParsedAgentStatusPayload | null {
+  if (eventName === 'SessionStart') {
+    // Idle open/attach/resume must not assert working before input.
+    clearPaneTurnCacheState(state, paneKey)
+    return null
+  }
+
+  const stateName = CODA_EVENT_STATES[String(eventName)]
+  if (!stateName) {
+    return null
+  }
+
+  const resetOnNewTurn = isNewTurnEvent('coda', eventName)
+  // Why the error text first: a failed turn's own message beats the reply it never replaced.
+  const errorText = hookPayload.status === 'error' ? readString(hookPayload, 'error') : undefined
+  // Mark tool errors so stderr does not render as assistant prose in native chat.
+  const errorIsToolOutput = errorText !== undefined && eventName === 'PostToolUse'
+  const snapshot = resolveToolState(
+    state,
+    paneKey,
+    {
+      ...extractToolFields('coda', eventName, hookPayload),
+      // The failed turn's error replaces the cached reply so a later SessionEnd cannot restore it.
+      ...(errorText !== undefined
+        ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }
+        : {})
+    },
+    { resetOnNewTurn }
+  )
+
+  return normalizeAgentStatusPayload({
+    state: stateName,
+    prompt: resolvePrompt(state, paneKey, promptText, { resetOnNewTurn }),
+    agentType: 'coda',
+    // Keep live model stamps after in-session /model switches.
+    model: readString(hookPayload, 'model'),
+    ...snapshot,
+    ...(errorText !== undefined
+      ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }
+      : {})
+  })
+}

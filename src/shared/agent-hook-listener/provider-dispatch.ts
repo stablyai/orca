@@ -35,6 +35,7 @@ import { normalizeMuseEvent } from './providers/muse/muse-events'
 import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
+import { normalizeCodaEvent } from './providers/coda/coda-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
 
 export type ProviderDispatchResult = {
@@ -261,6 +262,9 @@ export function normalizeProviderEvent(input: {
     }
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
+    case 'coda':
+      payload = normalizeCodaEvent(state, eventName, promptText, paneKey, hookPayload)
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined

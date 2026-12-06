@@ -153,6 +153,8 @@ export function beginDesktopCoreShutdown(
   core.uninstallRepoMaintenanceIdleGate = null
   // Chat teardown reads background work afterward; clearing status loses subagent/command-only resume offers.
   agentHookServer.stop({ keepStatus: true })
+  core.uninstallCodaSessionTitleWatcher?.()
+  core.uninstallCodaSessionTitleWatcher = null
   botToolRelay.close()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.

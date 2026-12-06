@@ -22,6 +22,8 @@ import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { renameCodaSessionForWorktree } from '../../../coda/session-title-bridge'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,
@@ -90,6 +92,17 @@ export function registerWorktreeMetadataHandlers(
       if (args.updates.displayName !== undefined) {
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
         runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
+        // Orca -> Coda: a live Coda session in this workspace takes the user's label.
+        renameCodaSessionForWorktree(
+          args.worktreeId,
+          args.updates.displayName,
+          agentHookServer.getStatusSnapshot(),
+          {
+            logger: {
+              warn: (message, meta) => console.warn('[coda-title-bridge]', message, meta ?? '')
+            }
+          }
+        )
       }
       return meta
     }

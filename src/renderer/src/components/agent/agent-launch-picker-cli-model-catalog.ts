@@ -9,6 +9,7 @@ import {
 import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
+import { readCodaModelCatalog } from '../../../../shared/agent-session/options/model-catalog/coda-model-catalog-reader'
 
 /** Agents with no structured chat have no host model catalog, so they list models through their CLI. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
@@ -25,6 +26,21 @@ export async function readAgentPickerCliModelCatalog(
   const catalog = getAgentSessionOptionCatalog(agent)
   if (!catalog) {
     return { origin: 'unknown' }
+  }
+  // Coda has no models subcommand; its catalog lives on disk, so read it instead of spawning a CLI.
+  if (agent === 'coda') {
+    const models = await readCodaModelCatalog()
+    return models
+      ? {
+          origin: 'probe',
+          fetchedAt: Date.now(),
+          models: mergeDiscoveredCatalogModels(
+            agent,
+            catalog,
+            models.map((model) => ({ ...model, options: [] }))
+          ).map(agentPickerModelFromCatalogModel)
+        }
+      : { origin: 'unknown' }
   }
   const result = await discoverRuntimeCommitMessageModels(runtime, agent)
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.

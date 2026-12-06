@@ -35,6 +35,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'zcode',
   'dsh',
   'jcode',
+  'coda',
   'kiro',
   'hermes'
 ] as const satisfies readonly TuiAgent[]
@@ -265,6 +266,10 @@ export function extractAgentProviderSession(
       return id ? { key: 'session_id', id } : null
     }
     case 'jcode': {
+      const id = readSessionId(payload, ['session_id', 'sessionId'])
+      return id ? { key: 'session_id', id } : null
+    }
+    case 'coda': {
       const id = readSessionId(payload, ['session_id', 'sessionId'])
       return id ? { key: 'session_id', id } : null
     }

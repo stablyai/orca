@@ -17,6 +17,7 @@ import { geminiHookService } from '../../gemini/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
+import { codaHookService } from '../../coda/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
 import { museHookService } from '../../muse/hook-service'
@@ -69,6 +70,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
   ['jcode', () => jcodeHookService.install()],
+  ['coda', () => codaHookService.install()],
   ['kiro', () => kiroHookService.install()]
 ]
 
@@ -94,7 +96,8 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['zcode', () => zcodeHookService.refreshManagedScripts()],
   ['dsh', () => dshHookService.refreshManagedScripts()],
   ['jcode', () => jcodeHookService.refreshManagedScripts()],
-  ['kiro', () => kiroHookService.refreshManagedScripts()]
+  ['kiro', () => kiroHookService.refreshManagedScripts()],
+  ['coda', () => codaHookService.refreshManagedScripts()]
 ]
 
 export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [

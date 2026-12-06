@@ -1,4 +1,5 @@
 import { readOpenCodeNativeChatTranscriptTail } from './transcript-history/opencode/transcript-opencode'
+import { readCodaNativeChatTranscriptTail } from './transcript-history/coda/transcript-coda'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -247,6 +248,9 @@ export async function readNativeChatTranscriptTail(
       {},
       signal
     )
+  }
+  if (resolveNativeChatTranscriptAgent(args.agent) === 'coda') {
+    return readCodaNativeChatTranscriptTail(args, signal)
   }
   const decode = nativeChatLineDecoderForAgent(args.agent)
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)

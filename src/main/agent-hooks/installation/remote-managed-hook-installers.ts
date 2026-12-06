@@ -19,6 +19,7 @@ import { droidHookService } from '../../droid/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
+import { codaHookService } from '../../coda/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
@@ -90,6 +91,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   ['zcode', (sftp, remoteHome) => zcodeHookService.installRemote(sftp, remoteHome)],
   ['dsh', (sftp, remoteHome) => dshHookService.installRemote(sftp, remoteHome)],
   ['jcode', (sftp, remoteHome) => jcodeHookService.installRemote(sftp, remoteHome)],
+  ['coda', (sftp, remoteHome) => codaHookService.installRemote(sftp, remoteHome)],
   [
     'kiro',
     (sftp, remoteHome, options) =>

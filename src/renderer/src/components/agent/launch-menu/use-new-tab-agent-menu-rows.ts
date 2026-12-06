@@ -29,7 +29,9 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
 import {
+  agentMenuRowSupportsChat,
   buildNewTabAgentMenuRows,
+  withTerminalBackedChatRows,
   type HostChatAnswer
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { hostChatAnswer } from '@/lib/agent-session/launch/routing/new-tab-agent-menu-rows'
@@ -243,6 +245,10 @@ export function useAgentMenuObservation(
     offerAgentSetup: options?.offerAgentSetup,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
+  const rowsWithCodaChat = withTerminalBackedChatRows(rows, {
+    local: local && !unresolvedTarget,
+    detected: detectedIds
+  })
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',
@@ -250,7 +256,7 @@ export function useAgentMenuObservation(
       }
     : {
         state: 'settled',
-        rows,
+        rows: rowsWithCodaChat,
         detection,
         defaultTuiAgent: settings?.defaultTuiAgent,
         terminalPending,
@@ -278,7 +284,9 @@ export function useAgentMenuObservation(
       preferredSurface?: 'chat'
     ) => {
       // A chat row can open through a host-run chat program; a terminal still needs the CLI.
-      const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
+      const chatRow = rowsWithCodaChat.some(
+        (row) => agentMenuRowSupportsChat(row) && row.agent === agent
+      )
       const cliMissing =
         target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
       const selection = resolveAgentMenuSelection({

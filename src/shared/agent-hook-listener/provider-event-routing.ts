@@ -82,6 +82,9 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
     case 'jcode':
       // jcode turn_start precedes generation; session_start clears caches on its separate early path.
       return eventName === 'turn_start'
+    case 'coda':
+      // Coda's UserPromptSubmit precedes generation; SessionStart clears caches on its separate early path.
+      return eventName === 'UserPromptSubmit'
     case 'kiro':
       // Why: agentSpawn opens a fresh session in the pane, so stale tool/prompt caches go too.
       return (
@@ -129,6 +132,8 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'post_llm_call'
     case 'jcode':
       return eventName === 'turn_end'
+    case 'coda':
+      return eventName === 'Stop'
     case 'opencode':
     case 'opencode2':
     case 'mimo-code':
@@ -260,6 +265,9 @@ export function extractToolFields(
       return extractClaudeToolFields(eventName, hookPayload)
     case 'jcode':
       return extractJcodeToolFields(eventName, hookPayload)
+    case 'coda':
+      // Coda emits Claude-compatible tool_name/tool_input/tool_response fields.
+      return extractClaudeToolFields(eventName, hookPayload)
     case 'kiro':
       return extractKiroToolFields(eventName, hookPayload)
   }
