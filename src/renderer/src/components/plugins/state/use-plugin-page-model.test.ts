@@ -151,4 +151,25 @@ describe('usePluginPageModel Show newer', () => {
     expect(reloadCatalog).toHaveBeenCalledTimes(2)
     expect(view.result.current.reloadFailed).toBe(false)
   })
+
+  it('clears an earlier reload failure when it moves to a newer listed release', async () => {
+    const fetchPreview = vi.fn(fetchNewest())
+    const reloadCatalog = vi.fn(async () => false)
+    const view = renderHook(
+      ({ entry }: Props) =>
+        usePluginPageModel({ entry, fetchPreview, refreshing: false, reloadCatalog }),
+      { initialProps: { entry: olderEntry } }
+    )
+    await act(async () => {})
+    await act(async () => view.result.current.showNewer())
+    expect(view.result.current.reloadFailed).toBe(true)
+
+    // A later catalog load brings the newer release in on its own.
+    view.rerender({ entry: newerEntry })
+    await act(async () => view.result.current.showNewer())
+
+    expect(reloadCatalog).toHaveBeenCalledTimes(1)
+    expect(view.result.current.reloadFailed).toBe(false)
+    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c2')
+  })
 })

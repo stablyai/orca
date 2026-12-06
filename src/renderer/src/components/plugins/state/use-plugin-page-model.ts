@@ -120,13 +120,13 @@ export function usePluginPageModel({
     setWantsNewer(false)
   }
   const showNewer = (): void => {
+    setReloadFailed(false)
     if (newerListed) {
       setPinned(entry)
       return
     }
     // Why reload: the preview read a newer catalog than the list, so this entry is still the old one.
     setWantsNewer(true)
-    setReloadFailed(false)
     void reloadCatalog().then((ok) => {
       if (!ok) {
         // Why: say so, so the click never looks ignored; Show newer stays to try again.
