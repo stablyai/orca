@@ -38,7 +38,7 @@ export function SectionCollapseAllButton({
           {...toggleAttributes}
           className={cn(
             // Why: the slot keeps its width at rest so revealing it on hover never shifts the title.
-            'flex w-5 shrink-0 text-muted-foreground/80 transition-opacity',
+            'flex w-6 shrink-0 text-muted-foreground/80 transition-opacity',
             'can-hover:pointer-events-none can-hover:opacity-0',
             'can-hover:group-hover/sidebar-header:pointer-events-auto can-hover:group-hover/sidebar-header:opacity-100',
             'can-hover:focus-within:pointer-events-auto can-hover:focus-within:opacity-100',
@@ -52,7 +52,6 @@ export function SectionCollapseAllButton({
               type="button"
               aria-label={label}
               onClick={onToggle}
-              className="size-5"
             >
               <Icon className="size-2.5" />
             </Button>
