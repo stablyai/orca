@@ -5,7 +5,7 @@ import { resolveCallerFilePath } from './caller-file-path'
 import { readStdin } from './flag-or-stdin-payload'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 
 type BodyOptions = {
   required: boolean
@@ -63,7 +63,7 @@ export async function readTextOrFileFlag(
   }
   return hasText
     ? getRequiredStringFlagAllowingEmpty(flags, flag)
-    : withoutByteOrderMark(await readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd))
+    : await readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd)
 }
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {
@@ -74,7 +74,7 @@ async function readBodyFile(path: string, cwd: string): Promise<string> {
     // Native absolute paths stay verbatim as before; WSL Linux paths are normalized while translating.
     const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
     try {
-      return await readFile(resolved, 'utf8')
+      return decodeTextWithByteOrderMark(await readFile(resolved))
     } catch (error) {
       const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
       throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)

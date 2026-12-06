@@ -44,4 +44,34 @@ describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('decodes a UTF-16LE file written by PowerShell Out-File', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-body-bom-'))
+    try {
+      const file = join(dir, 'body.md')
+      // BOM + UTF-16LE bytes for 嗨🙂
+      await writeFile(file, Buffer.from('fffee8553dd842de', 'hex'))
+
+      const text = await readTextOrFileFlag(new Map([['body-file', file]]), dir, 'body', true)
+
+      expect(text).toBe('嗨🙂')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('decodes a UTF-16BE file', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-body-bom-'))
+    try {
+      const file = join(dir, 'body.md')
+      // BOM + UTF-16BE bytes for Hello, Orca
+      await writeFile(file, Buffer.from('feff00480065006c006c006f002c0020004f007200630061', 'hex'))
+
+      const text = await readTextOrFileFlag(new Map([['body-file', file]]), dir, 'body', true)
+
+      expect(text).toBe('Hello, Orca')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })
