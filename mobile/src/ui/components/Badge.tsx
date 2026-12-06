@@ -9,12 +9,17 @@ export function formatBadgeCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
+// Solid step 9 (Paper Color board): danger for critical counts, warning (amber, dark text) for "needs you".
+export type CountBadgeTone = 'danger' | 'warning'
+
 export function CountBadge({
   count,
+  tone = 'danger',
   ringClassName,
   className
 }: {
   count: number
+  tone?: CountBadgeTone
   // Over an icon: the surface colour behind it, cut out as a 2 pt ring.
   ringClassName?: string
   className?: string
@@ -22,7 +27,8 @@ export function CountBadge({
   return (
     <View
       className={cn(
-        'flex-row items-center justify-center rounded-full bg-danger',
+        'flex-row items-center justify-center rounded-full',
+        tone === 'warning' ? 'bg-warning' : 'bg-danger',
         // The ring sits outside the 20 badge, so a ringed badge grows by 2 each side.
         ringClassName ? cn('h-6 min-w-6 border-2 px-2', ringClassName) : 'h-5 min-w-5 px-1.5',
         className
@@ -30,7 +36,13 @@ export function CountBadge({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Text variant="caption" weight="medium" tone="onBrand" numberOfLines={1}>
+      <Text
+        variant="caption"
+        weight="medium"
+        tone="inherit"
+        className={tone === 'warning' ? 'text-warning-foreground' : 'text-brand-foreground'}
+        numberOfLines={1}
+      >
         {formatBadgeCount(count)}
       </Text>
     </View>

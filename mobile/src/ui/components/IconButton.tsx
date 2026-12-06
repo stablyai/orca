@@ -40,6 +40,7 @@ export function IconButton({
 }: IconButtonProps) {
   const colors = useUiColors()
   const reduceMotion = useReduceMotion()
+  // A disabled filled button falls back to the soft fill with a faint icon, as Paper's disabled Button does.
   const iconColor = disabled
     ? colors.faintForeground
     : selected
@@ -62,7 +63,7 @@ export function IconButton({
         <MotionSurface
           className={cn(
             'size-11 items-center justify-center rounded-full',
-            variant === 'filled' && !selected && 'bg-primary'
+            variant === 'filled' && !selected && (disabled ? 'bg-fill' : 'bg-primary')
           )}
           style={
             variant === 'filled' && !selected
