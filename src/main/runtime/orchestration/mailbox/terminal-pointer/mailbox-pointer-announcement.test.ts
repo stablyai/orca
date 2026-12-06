@@ -24,7 +24,7 @@ function pointerDeps(
 ) {
   return {
     mailboxOwner: { resolve: () => 'run:run-1' },
-    deliveryTarget: { resolveTerminal: () => TERMINAL, deferForAbsenceProbe: () => false },
+    deliveryTarget: { resolveTerminal: () => TERMINAL, deferForTerminalProbe: () => false },
     getDb: () => db,
     getTerminal: () => TERMINAL,
     // Hold the pane settled to isolate the announcement hold from the idle gate.
@@ -44,7 +44,7 @@ function pointerDeps(
 
 describe('pointers for mail an earlier pointer already announced (#41854)', () => {
   async function deliverAndSubmit(delivery: OrchestrationMailboxPointerDelivery<never>) {
-    delivery.deliver(TERMINAL, { mailboxHandle: 'run:run-1', skipAbsenceProbe: true })
+    delivery.deliver(TERMINAL, { mailboxHandle: 'run:run-1', skipTerminalProbe: true })
     await vi.advanceTimersByTimeAsync(600)
   }
 
@@ -141,7 +141,7 @@ describe('pointers for mail an earlier pointer already announced (#41854)', () =
       const delivery = new OrchestrationMailboxPointerDelivery<never>({
         ...pointerDeps(db, writePty),
         redriveMailbox: (handle: string) =>
-          delivery.deliver(TERMINAL, { mailboxHandle: handle, skipAbsenceProbe: true })
+          delivery.deliver(TERMINAL, { mailboxHandle: handle, skipTerminalProbe: true })
       } as never)
       db.insertMessage({ from: 'a', to: 'run:run-1', subject: 'A' })
       await deliverAndSubmit(delivery)

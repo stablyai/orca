@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WindowsProcessIdentityRow } from './windows-process-table'
+
+const table = vi.hoisted((): { rows: WindowsProcessIdentityRow[] | null } => ({ rows: [] }))
+
+vi.mock('./windows-process-table', () => ({
+  readWindowsProcessCreationTime: (pid: number) =>
+    table.rows?.find((row) => row.pid === pid)?.creationTimeMs ?? null,
+  readWindowsProcessIdentityTableFresh: async () => {
+    if (!table.rows) {
+      throw new Error('unreadable')
+    }
+    return table.rows
+  }
+}))
+
+import {
+  snapshotWindowsProcessTree,
+  terminateWindowsProcessTreeMembers,
+  verifyWindowsProcessTreeGone,
+  windowsProcessDescendants
+} from './windows-process-tree-identity'
+
+const ROOT = { pid: 10, born: 1_000 }
+const row = (pid: number, ppid: number, creationTimeMs?: number): WindowsProcessIdentityRow => ({
+  pid,
+  ppid,
+  name: 'p.exe',
+  ...(creationTimeMs === undefined ? {} : { creationTimeMs })
+})
+
+afterEach(() => {
+  table.rows = []
+  vi.restoreAllMocks()
+})
+
+describe('windowsProcessDescendants', () => {
+  const rows = [
+    row(ROOT.pid, 1, ROOT.born),
+    row(11, ROOT.pid, 1_001),
+    row(12, 11, 1_002),
+    // Older than its listed parent: an earlier holder of pid 11 started it.
+    row(13, 11, 900),
+    row(14, ROOT.pid)
+  ]
+
+  it('follows parents by creation time, leaving out a child of unknown age unless strict', () => {
+    expect(windowsProcessDescendants(rows, ROOT, false)).toEqual([
+      { pid: 11, born: 1_001 },
+      { pid: 12, born: 1_002 }
+    ])
+    expect(windowsProcessDescendants(rows, ROOT, true)).toBeNull()
+    expect(windowsProcessDescendants(rows.slice(0, 4), ROOT, true)).toHaveLength(2)
+  })
+
+  it('is null once the root pid names another process', () => {
+    expect(windowsProcessDescendants([row(ROOT.pid, 1, 5_000)], ROOT, false)).toBeNull()
+    expect(windowsProcessDescendants([row(11, ROOT.pid, 1_001)], ROOT, true)).toEqual([
+      { pid: 11, born: 1_001 }
+    ])
+  })
+})
+
+describe('snapshotWindowsProcessTree', () => {
+  it('records the tree by creation time, and proves nothing past a child of unknown age', async () => {
+    table.rows = [row(ROOT.pid, 1, ROOT.born), row(11, ROOT.pid, 1_001)]
+    expect(await snapshotWindowsProcessTree(ROOT.pid)).toEqual({
+      root: ROOT,
+      members: [{ pid: 11, born: 1_001 }]
+    })
+    table.rows.push(row(14, ROOT.pid))
+    expect(await snapshotWindowsProcessTree(ROOT.pid)).toBeNull()
+  })
+})
+
+describe('verifyWindowsProcessTreeGone', () => {
+  const snapshot = { root: ROOT, members: [{ pid: 11, born: 1_001 }] }
+
+  it.each([
+    ['nothing of the tree is listed', [row(1, 0, 1)], 'exited'],
+    ['a member still runs', [row(11, 77, 1_001)], 'live'],
+    ['a member pid names a later process', [row(11, 4, 5_000), row(20, 11, 5_001)], 'exited'],
+    ['a member started a child after the snapshot', [row(20, 11, 2_000)], 'live'],
+    ['the exited root left a child', [row(21, ROOT.pid, 2_000)], 'live'],
+    ['a member pid has an unknown age', [row(11, 4)], 'unverifiable'],
+    ['the table cannot be read', null, 'unverifiable']
+  ] as const)('%s', async (_case, rows, verdict) => {
+    table.rows = rows === null ? null : [...rows]
+    expect(await verifyWindowsProcessTreeGone(snapshot)).toBe(verdict)
+  })
+})
+
+describe('terminateWindowsProcessTreeMembers', () => {
+  it('ends only the members their pids still name, and survives a denied kill', () => {
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
+    })
+    table.rows = [row(11, 77, 1_001), row(12, 11, 9_999), row(14, 11)]
+    const members = [11, 12, 13, 14].map((pid) => ({ pid, born: 1_000 + pid - 10 }))
+    terminateWindowsProcessTreeMembers({ root: ROOT, members })
+    expect(kill.mock.calls).toEqual([[11]])
+  })
+})

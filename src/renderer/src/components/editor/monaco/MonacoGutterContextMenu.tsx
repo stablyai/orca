@@ -22,6 +22,7 @@ import { getRemoteUrlLineRange } from '../contextual-copy/selection-copy'
 type MonacoGutterContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onRestoreFocus: () => void
   point: { x: number; y: number }
   line: number
   selection: IRange | null
@@ -34,6 +35,7 @@ type MonacoGutterContextMenuProps = {
 export function MonacoGutterContextMenu({
   open,
   onOpenChange,
+  onRestoreFocus,
   point,
   line,
   selection,
@@ -51,6 +53,8 @@ export function MonacoGutterContextMenu({
           tabIndex={-1}
           className="pointer-events-none fixed size-px opacity-0"
           style={{ left: point.x, top: point.y }}
+          // Radix refocuses the trigger after Escape or an item, not after outside clicks; hand that focus to the editor.
+          onFocus={onRestoreFocus}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent sideOffset={0} align="start">

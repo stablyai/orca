@@ -24,7 +24,7 @@ export function projectionEvictionKeys(
   now: number,
   max: number
 ): string[] {
-  if (statuses.awakeSize <= max) {
+  if (statuses.size <= max) {
     return []
   }
   let draft = drafts.get(statuses)
@@ -51,7 +51,7 @@ export function projectionEvictionKeys(
         : (data.ranks.get(key) ?? draft.nextRank++)
       : null
     draft.ranks.set(key, rank)
-    const liveness = row && !row.paneSleep ? classify(key) : 'live'
+    const liveness = row ? classify(key) : 'live'
     const candidate =
       row && liveness !== 'live'
         ? { rank: rank!, updatedAt: row.updatedAt, dead: liveness === 'dead' }
@@ -76,7 +76,7 @@ export function projectionEvictionKeys(
       draft.dead.set(key, candidate.rank)
     }
   }
-  const needed = statuses.awakeSize - max
+  const needed = statuses.size - max
   const select = (heap: KeyedDeadlines, count: number): string[] =>
     heap
       .firstKeys(count + 1)

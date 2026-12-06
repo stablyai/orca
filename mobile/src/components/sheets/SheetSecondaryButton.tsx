@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
+import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
@@ -40,5 +41,5 @@ export function SheetSecondaryButton({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   button: { height: 44, backgroundColor: 'transparent' },
-  label: { color: colors.textSecondary, fontSize: 15, fontWeight: '500' }
+  label: { ...type.button, color: colors.textSecondary }
 }))

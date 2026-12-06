@@ -186,7 +186,7 @@ async function directoryMayOverride(
   return found.some(Boolean)
 }
 
-function ancestry(cwd: string): string[] {
+export function ancestry(cwd: string): string[] {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     chain.push(dir)

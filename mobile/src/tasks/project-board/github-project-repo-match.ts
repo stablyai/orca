@@ -81,12 +81,12 @@ function upstreamIdentityKeyForRepo(
   })
 }
 
-export function findRepoForGitHubProjectRepository(
+export function findRepoForGitHubProjectRepository<Repo extends GitHubProjectRepoMatch>(
   repository: string | null | undefined,
-  repos: GitHubProjectRepoMatch[],
+  repos: readonly Repo[],
   slugsByRepoId: Record<string, GitHubRepoSlugCacheEntry | undefined> = {},
   projectHost?: string
-): GitHubProjectRepoMatch | null {
+): Repo | null {
   const slug = normalizeGitHubRepositorySlug(repository)
   if (!slug) {
     return null

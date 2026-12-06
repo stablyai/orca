@@ -1,12 +1,16 @@
 import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
   ownerInputsChanged,
   relevantRecordEqual
 } from '../title-sync/ai-vault-tab-title-sync-inputs'
 import { reconcileTerminalSessionNames } from './terminal-session-name-pass'
 import { terminalTabNameUnsettled } from './terminal-session-name-recording'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type SyncDependencies = {
   getState: () => AppState
@@ -59,16 +63,33 @@ export function terminalTabNamesChanged(current: AppState, previous: AppState): 
 
 /** Tabs in `previous` gone from `current` whose session name the last pass has not settled. */
 export function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
-  const open = new Set<string>()
-  for (const tabs of Object.values(current.tabsByWorktree)) {
-    for (const tab of tabs) {
-      open.add(tab.id)
-    }
-  }
   const unsettled = new Set<string>()
-  for (const [worktreeId, tabs] of Object.entries(previous.tabsByWorktree)) {
+  const changes = readTabMapChanges(current.tabsByWorktree, previous.tabsByWorktree)
+  if (changes?.kind === 'addressed') {
+    for (const worktreeId of changes.workspaceIds) {
+      const prevTabs = previous.tabsByWorktree[worktreeId]
+      // A viewed teammate's tabs are theirs: this window settles none of their names.
+      if (!prevTabs || isPersonWorkspaceKey(worktreeId)) {
+        continue
+      }
+      for (const tab of prevTabs) {
+        if (
+          changes.tabIds.has(tab.id) &&
+          getTerminalTabOwnerWorktreeId(current.tabsByWorktree, tab.id) === null &&
+          terminalTabNameUnsettled(previous, worktreeId, tab)
+        ) {
+          unsettled.add(tab.id)
+        }
+      }
+    }
+    return unsettled
+  }
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(previous.tabsByWorktree)) {
     for (const tab of tabs) {
-      if (!open.has(tab.id) && terminalTabNameUnsettled(previous, worktreeId, tab)) {
+      if (
+        getTerminalTabOwnerWorktreeId(current.tabsByWorktree, tab.id) === null &&
+        terminalTabNameUnsettled(previous, worktreeId, tab)
+      ) {
         unsettled.add(tab.id)
       }
     }
@@ -126,13 +147,16 @@ export function startTerminalSessionNameSync(dependencies: SyncDependencies): ()
   let recheckTimer: ReturnType<typeof setTimeout> | null = null
   // A pass skipped a tab whose host was not known yet; watch owner facts until one does not.
   let hostSkipped = false
+  const conversationIndex = createAgentPaneConversationIndex(isAiVaultAgent)
 
   function reconcile(): void {
     cancelScheduled = null
     if (stopped) {
       return
     }
-    const result = reconcileTerminalSessionNames(dependencies.getState(), now())
+    const result = reconcileTerminalSessionNames(dependencies.getState(), now(), {
+      index: conversationIndex
+    })
     hostSkipped = result.hostSkipped
     if (recheckTimer !== null) {
       clearTimer(recheckTimer)
@@ -157,6 +181,9 @@ export function startTerminalSessionNameSync(dependencies: SyncDependencies): ()
   }
 
   const unsubscribe = dependencies.subscribe((state, previous) => {
+    if (conversationIndex.initialized) {
+      conversationIndex.sync(state)
+    }
     const tabNamesChanged = terminalTabNamesChanged(state, previous)
     const closing =
       tabNamesChanged && cancelScheduled ? unsettledTerminalTabsClosed(state, previous) : null
@@ -184,6 +211,7 @@ export function startTerminalSessionNameSync(dependencies: SyncDependencies): ()
 
   return () => {
     stopped = true
+    conversationIndex.clear()
     unsubscribe()
     cancelScheduled?.()
     cancelScheduled = null

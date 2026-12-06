@@ -5,7 +5,7 @@ import {
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { BotComputerAnswer } from './bot-link-host-reads'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey, pairedHostIdOfBotsKey } from './host-bots-read'
 import { serverHostDownWord, type HostBotListing, type NewBotRefusal } from './host-bot-listing'
 
 /** A computer New bot's Runs on lists; `refusal` says why it can't take a bot now. */
@@ -17,6 +17,19 @@ export type NewBotComputer = {
   refusal?: string
   /** It makes bots from template packages; otherwise New bot sends a template's seed only. */
   templatePackages?: boolean
+}
+
+/** Who an update notice for a bot computer names: the paired computer (with its Update), or a server it updates. */
+export function botComputerUpdateTarget(
+  computer: Pick<NewBotComputer, 'id' | 'hostId' | 'label'>
+): { hostId?: string; hostName?: string; serverName?: string } {
+  if (computer.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return { serverName: computer.label }
+  }
+  const pairedHostId = pairedHostIdOfBotsKey(computer.id)
+  return pairedHostId
+    ? { hostId: pairedHostId, hostName: computer.label }
+    : { hostName: computer.label }
 }
 
 function updateOrcaOn(host: string, t: Translate): string {

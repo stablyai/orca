@@ -42,7 +42,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosure
 } from '../viewport/mobile-native-chat-disclosure-store'
-import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type {
@@ -217,7 +217,7 @@ export function ToolRun({
       : null
   ].filter((mark) => mark !== null)
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const iconSize = TOOL_GLYPH_SIZE * fontScale
 
   return (
     <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
@@ -230,7 +230,9 @@ export function ToolRun({
         accessibilityLiveRegion="polite"
       >
         {headerIcon ? (
-          <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+          <View style={styles.glyphSlot}>
+            <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+          </View>
         ) : null}
         <PulsingText
           pulsing={live}

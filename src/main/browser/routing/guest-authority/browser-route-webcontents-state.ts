@@ -4,6 +4,8 @@ import type { BrowserRouteGuestPopupController } from './browser-route-guest-pop
 
 export type BrowserRouteGuestState = {
   guest: WebContents
+  guestId: number
+  rendererWebContentsId: number | null
   guestAuthority: symbol
   partition: string
   registration: BrowserRoutePageGuestIdentity | null

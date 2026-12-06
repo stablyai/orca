@@ -1,6 +1,7 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
+import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
 import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
@@ -57,6 +58,9 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })
   }
+  if (selected.kind === 'needs-owed-work') {
+    return empty({ kind: 'needs-owed-work' })
+  }
   if (selected.card && selected.owed === 'stale') {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },
@@ -64,6 +68,11 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
+  const effectiveCardOptions = card
+    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
+        providerSwitchedAt: selection.ignoreCardOptionsBefore
+      })
+    : undefined
   if (
     !card ||
     (steer &&
@@ -73,7 +82,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         selected.command ||
         selection.child.fence !== operation.fence ||
         selection.authority.child?.fence !== selection.child.fence ||
-        structuredMessageSteeringOptionsDiffer(selection.steering, card.options ?? undefined)))
+        structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)))
   ) {
     return empty({ kind: 'waiting' })
   }
@@ -87,7 +96,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       kind: 'needs-admission',
       messageId: card.messageId,
       fingerprint: card.fingerprint,
-      body: card.body
+      body: card.body,
+      ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
     })
   }
   const restoreRequestEvents = checkpointJournalRequestEvents(db)
@@ -110,7 +120,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(card.body.from?.kind === 'agent' ? { source: { kind: 'agent' as const } } : {}),
           body: card.body,
           payloadFingerprint: card.fingerprint,
-          ...(card.options !== undefined ? { options: card.options } : {})
+          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {})
         }
       },
       facts,
@@ -129,7 +139,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         messageId: card.messageId,
         clientMessageId: operation.clientMessageId,
         body: card.body,
-        steer: steer === true
+        steer: steer === true,
+        ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
       result.items.map((item) => item.itemId)

@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import {
+  CHECKPOINT_INDEX_CONFIG,
+  runCheckpointGit,
+  type CheckpointGitTarget
+} from './git-checkpoint-env'
+import {
+  noLongerStaged,
+  parseCaptureIndexMeta,
+  type CaptureIndexLocation,
+  type CaptureIndexMeta
+} from './git-checkpoint-index-staleness'
+
+export type { CaptureIndexLocation }
+
+const DIRECTORY = 'orca-checkpoint-indexes'
+const IDLE_MS = 14 * 24 * 60 * 60 * 1000
+const MAX_INDEXES = 256
+const LIST_MAX_BUFFER = 16 * 1024 * 1024
+const EVICT_INTERVAL_MS = 10 * 60_000
+const MAX_EVICT_ROOTS = 64
+const lastEvictByRoot = new Map<string, number>()
+
+function noteRootEvicted(root: string, now: number): void {
+  if (lastEvictByRoot.has(root)) {
+    lastEvictByRoot.delete(root)
+  } else if (lastEvictByRoot.size >= MAX_EVICT_ROOTS) {
+    const oldest = lastEvictByRoot.keys().next().value
+    if (oldest !== undefined) {
+      lastEvictByRoot.delete(oldest)
+    }
+  }
+  lastEvictByRoot.set(root, now)
+}
+
+export class StaleCaptureIndexError extends Error {
+  constructor() {
+    super('stale checkpoint capture index')
+    this.name = 'StaleCaptureIndexError'
+  }
+}
+
+const shortHash = (value: string): string =>
+  createHash('sha256').update(value).digest('hex').slice(0, 12)
+
+const scopeOf = (checkpointRef: string): string =>
+  checkpointRef.slice(0, checkpointRef.lastIndexOf('/') + 1)
+
+export const scopeDirectoryPrefix = (scopeRefPrefix: string): string =>
+  `${shortHash(scopeRefPrefix)}-`
+
+export const captureIndexStoreRoot = (gitCommonDir: string): string =>
+  path.join(gitCommonDir, DIRECTORY)
+
+export function locateCaptureIndex(input: {
+  gitCommonDir: string
+  checkpointRef: string
+  cwd: string
+}): CaptureIndexLocation {
+  const scope = scopeOf(input.checkpointRef)
+  return {
+    scope,
+    cwd: input.cwd,
+    directory: path.join(
+      captureIndexStoreRoot(input.gitCommonDir),
+      `${scopeDirectoryPrefix(scope)}${shortHash(input.cwd)}`
+    )
+  }
+}
+
+export async function removeCaptureIndexesForScopes(
+  gitCommonDir: string,
+  scopeRefPrefixes: Iterable<string>
+): Promise<void> {
+  const root = captureIndexStoreRoot(gitCommonDir)
+  const prefixes = [...scopeRefPrefixes].map(scopeDirectoryPrefix)
+  if (prefixes.length === 0) {
+    return
+  }
+  try {
+    const entries = await readdir(root)
+    await Promise.all(
+      entries
+        .filter((entry) => prefixes.some((prefix) => entry.startsWith(prefix)))
+        .map((entry) =>
+          rm(path.join(root, entry), { recursive: true, force: true }).catch(() => {})
+        )
+    )
+  } catch {
+    // Missing store root or permission error is non-fatal during cleanup.
+  }
+}
+
+export {
+  captureIndexFingerprint,
+  lastGitConfigValue,
+  parseGitBool
+} from './git-checkpoint-capture-config'
+
+export async function claimCaptureIndex(input: {
+  target: CheckpointGitTarget
+  location: CaptureIndexLocation
+  fingerprint: string
+  topLevel: string
+  prefix: string
+  head: string
+  indexFile: string
+  env: NodeJS.ProcessEnv
+}): Promise<string | undefined> {
+  try {
+    const metaFile = path.join(input.location.directory, 'meta.json')
+    const raw = await readFile(metaFile, 'utf8')
+    await rm(metaFile, { force: true })
+    const meta = parseCaptureIndexMeta(raw)
+    if (!meta) {
+      return undefined
+    }
+    await rename(path.join(input.location.directory, `index.${meta.tree}`), input.indexFile)
+    if (
+      meta.scope !== input.location.scope ||
+      meta.cwd !== input.location.cwd ||
+      meta.fingerprint !== input.fingerprint
+    ) {
+      return undefined
+    }
+    const diff = await runCheckpointGit(
+      { ...input.target, cwd: input.topLevel },
+      ['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', meta.tree, input.head],
+      { maxBuffer: LIST_MAX_BUFFER }
+    )
+    const fields = diff.stdout.split('\0')
+    const updates: string[] = []
+    const candidates: { path: string; oid: string }[] = []
+    const kept = new Set<string>()
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [oldMode = '', newMode = '', oldOid = '', newOid = ''] = fields[i]!.slice(1).split(' ')
+      const entryPath = fields[i + 1]!
+      if (entryPath.includes('\uFFFD')) {
+        return undefined
+      }
+      if (
+        !entryPath.startsWith(input.prefix) ||
+        oldMode === '000000' ||
+        (oldMode === '160000' && newMode === '000000')
+      ) {
+        updates.push(
+          newMode === '000000' ? `0 ${oldOid}\t${entryPath}` : `${newMode} ${newOid}\t${entryPath}`
+        )
+      } else if (newMode === '000000') {
+        candidates.push({ path: entryPath, oid: oldOid })
+      } else if (oldMode !== '160000') {
+        kept.add(oldOid)
+      }
+    }
+    if (candidates.length > 0) {
+      const dropped = await noLongerStaged(
+        input.target,
+        input.topLevel,
+        candidates.map((entry) => entry.path)
+      )
+      if (!dropped) {
+        return undefined
+      }
+      for (const entry of candidates) {
+        if (dropped.has(entry.path)) {
+          updates.push(`0 ${entry.oid}\t${entry.path}`)
+        } else {
+          kept.add(entry.oid)
+        }
+      }
+    }
+    if (kept.size > 0) {
+      const objects = await runCheckpointGit(
+        { ...input.target, cwd: input.topLevel },
+        ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+        { stdin: `${[...kept].join('\n')}\n`, maxBuffer: Math.max(kept.size * 128, 65_536) }
+      )
+      const present = new Set(objects.stdout.split(/\r?\n/))
+      for (const oid of kept) {
+        if (!present.has(`${oid} blob`)) {
+          return undefined
+        }
+      }
+    }
+    if (updates.length > 0) {
+      const info = await stat(input.indexFile)
+      const indexTime = Math.floor(info.mtimeMs / 1000)
+      if (indexTime <= 0) {
+        return undefined
+      }
+      await runCheckpointGit(
+        { ...input.target, cwd: input.topLevel },
+        [...CHECKPOINT_INDEX_CONFIG, 'update-index', '-z', '--index-info'],
+        { stdin: `${updates.join('\0')}\0`, env: input.env }
+      )
+      await utimes(input.indexFile, indexTime, indexTime)
+    }
+    return meta.tree
+  } catch {
+    return undefined
+  }
+}
+
+export async function saveCaptureIndex(input: {
+  location: CaptureIndexLocation
+  indexFile: string
+  tree: string
+  fingerprint: string
+}): Promise<void> {
+  const { directory } = input.location
+  const root = path.dirname(directory)
+  try {
+    const existed = await stat(directory).then(
+      () => true,
+      () => false
+    )
+    if (!existed) {
+      await mkdir(directory, { recursive: true })
+    }
+    const indexName = `index.${input.tree}`
+    await rename(input.indexFile, path.join(directory, indexName))
+    const metaFile = path.join(directory, 'meta.json')
+    await writeFile(
+      `${metaFile}.tmp`,
+      JSON.stringify({
+        scope: input.location.scope,
+        cwd: input.location.cwd,
+        tree: input.tree,
+        fingerprint: input.fingerprint
+      } satisfies CaptureIndexMeta),
+      'utf8'
+    )
+    await rename(`${metaFile}.tmp`, metaFile)
+    const dirEntries = await readdir(directory)
+    await Promise.all(
+      dirEntries
+        .filter((entry) => entry.startsWith('index.') && entry !== indexName)
+        .map((entry) => rm(path.join(directory, entry), { force: true }).catch(() => {}))
+    )
+    const now = Date.now()
+    if (existed && now - (lastEvictByRoot.get(root) ?? 0) < EVICT_INTERVAL_MS) {
+      return
+    }
+    noteRootEvicted(root, now)
+    const rootEntries = (await readdir(root)).filter(
+      (entry) => path.join(root, entry) !== directory
+    )
+    const stats = await Promise.all(
+      rootEntries.map(async (entry) => {
+        try {
+          const info = await stat(path.join(root, entry))
+          return { entry, at: info.mtimeMs }
+        } catch {
+          return { entry, at: 0 }
+        }
+      })
+    )
+    const stale = stats
+      .toSorted((left, right) => right.at - left.at)
+      .filter((other, index) => index >= MAX_INDEXES - 1 || now - other.at > IDLE_MS)
+    await Promise.all(
+      stale.map(({ entry }) =>
+        rm(path.join(root, entry), { recursive: true, force: true }).catch(() => {})
+      )
+    )
+  } catch {
+    // Keeping a scratch index is purely an optimization; failure is non-fatal.
+  } finally {
+    await rm(input.indexFile, { force: true }).catch(() => {})
+  }
+}

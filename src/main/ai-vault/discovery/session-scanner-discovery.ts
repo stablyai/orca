@@ -52,6 +52,7 @@ export async function discoverFiles(args: {
   issues: AiVaultScanIssue[]
   extensions: string[]
   filePredicate?: (path: string) => boolean
+  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
   // Sees each listing the walk already made, so callers can read layout without another readdir.
@@ -61,7 +62,9 @@ export async function discoverFiles(args: {
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
+  const selectFiles = args.selectFiles
   const files = new SessionNewestFiles(args.limit)
+  const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
   let refusedSidecar = false
   let paths: string[] = []
@@ -91,7 +94,12 @@ export async function discoverFiles(args: {
       }
       try {
         const modifiedAt = new Date(observation.file.mtimeMs)
-        if (
+        if (collectedForSelect) {
+          collectedForSelect.push({
+            ...observation.file,
+            modifiedAt: modifiedAt.toISOString()
+          })
+        } else if (
           Number.isNaN(modifiedAt.getTime()) ||
           files.wouldRetain(observation.file.mtimeMs) ||
           scopeFiles
@@ -224,6 +232,16 @@ export async function discoverFiles(args: {
     return { agent: args.agent, rootDir: args.rootDir, files: [] }
   } finally {
     source.close()
+  }
+  if (selectFiles && collectedForSelect) {
+    for (const file of selectFiles(collectedForSelect)) {
+      if (files.wouldRetain(file.mtimeMs) || scopeFiles) {
+        const left = files.add(file)
+        if (left) {
+          scopeFiles?.push(left)
+        }
+      }
+    }
   }
   return { agent: args.agent, rootDir: args.rootDir, files: files.newest(), scopeFiles }
 }

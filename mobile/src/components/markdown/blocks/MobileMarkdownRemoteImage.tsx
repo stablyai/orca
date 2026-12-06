@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text } from 'react-native'
+import { ImageFadeIn } from '../../motion/ImageFadeIn'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
 import { stylesSheet } from '../mobile-markdown-styles'
 import { pressedStyle } from '../../../theme/mobile-theme'
@@ -52,16 +53,11 @@ export function MobileMarkdownRemoteImage({
       disabled={!size}
       onPress={() => onOpenLink(uri)}
     >
-      <Image
-        source={{ uri }}
-        resizeMode="contain"
-        style={size ? { width: '100%', aspectRatio: size.width / size.height } : styles.loading}
-      />
+      <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%' },
-  loading: { width: '100%', height: 0 }
+  frame: { width: '100%' }
 })

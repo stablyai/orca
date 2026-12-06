@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -16,7 +17,29 @@ import { backgroundTaskRowStopId } from '../../../../../../shared/agent-status/p
 import { structuredSessionBackgroundTaskGroups } from './background-task-roster'
 import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
+import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
+
+/** A provider row's dock state, one projection for its row and the chip's count alike. */
+function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
+  switch (row.displayState) {
+    case 'failed':
+      return 'failed'
+    case 'interrupted':
+      return 'unexpected'
+    case 'idle':
+    case 'done':
+      return 'idle'
+    case 'unverifiable':
+      return 'unavailable'
+    case 'waiting':
+    case 'blocked':
+      return 'coordinator'
+    case 'monitoring':
+    case 'working':
+      return 'running'
+  }
+}
 
 function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
   return [row, ...row.owned.flatMap(workerChildren)]
@@ -65,6 +88,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   onWorkerAction?: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll?: () => void
   loadWindow?: (anchor: string) => Promise<void>
+  /** Work running in chats this chat handed work to (read-only rows). */
+  elsewhere?: readonly WorkerDockElsewhereEntry[]
+  onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const props = useWorkerDockStructuralValue(liveProps)
@@ -107,14 +133,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           .map((row) => ({
             id: `${row.kind}:${row.id}`,
             kind: row.kind,
-            state:
-              row.displayState === 'failed'
-                ? ('failed' as const)
-                : row.displayState === 'interrupted'
-                  ? ('unexpected' as const)
-                  : row.displayState === 'unverifiable'
-                    ? ('unavailable' as const)
-                    : ('running' as const)
+            state: providerRowState(row)
           }))
       )
     ],
@@ -127,18 +146,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         .flatMap(({ row }) => workerChildren(row))
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
-          const state =
-            row.displayState === 'failed'
-              ? 'failed'
-              : row.displayState === 'interrupted'
-                ? 'unexpected'
-                : row.displayState === 'idle'
-                  ? 'idle'
-                  : row.displayState === 'unverifiable'
-                    ? 'unavailable'
-                    : row.displayState === 'waiting' || row.displayState === 'blocked'
-                      ? 'coordinator'
-                      : 'running'
+          const state = providerRowState(row)
           return {
             id: JSON.stringify([
               props.sessionId ?? '',
@@ -165,6 +173,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
             providerId: row.providerId,
+            ...(view && row.kind === 'command'
+              ? { commandDetail: commandDetailTupleOf(view) }
+              : {}),
             // Stopped through this chat's own session, which a remote chat reaches too; only
             // orchestration workers carry the desktop-local owner gate.
             ownerActionsAvailable: true
@@ -225,6 +236,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       }}
       onClearAll={() => props.onClearAll?.()}
       loadWindow={props.loadWindow}
+      elsewhere={props.elsewhere}
+      onOpenElsewhere={props.onOpenElsewhere}
     />
   )
 }

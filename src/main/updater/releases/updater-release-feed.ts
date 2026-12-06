@@ -1,16 +1,16 @@
 import { app } from 'electron'
-import {
-  fetchLatestStableReleaseTag,
-  fetchNewerReleaseTagsWithReadiness
-} from './updater-prerelease-feed'
+import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
+import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
 import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import { isMissingUpdateManifestFailure } from './updater-fallback'
+import { createPrereleaseFallbackContext, isMissingUpdateManifestFailure } from './updater-fallback'
 import { releaseSelectionPolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   protected clearPrereleaseFallbackContextIfSettled(): void {
@@ -155,18 +155,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     const fallbackTag = includePrerelease ? (releaseTagsResult.tags[1] ?? null) : null
     this.pendingPrereleaseFallback =
       includePrerelease && newerTag && fallbackTag
-        ? {
-            primaryTag: newerTag,
-            fallbackTag,
-            userInitiated: false,
-            suppressedPrimaryPromiseFailureKey: null,
-            suppressedPrimaryEventFailure: null,
-            suppressedFallbackPromiseFailureKey: null,
-            suppressedFallbackEventFailureKey: null,
-            fallbackResultHandled: false,
-            fallbackCheckingForUpdateSeen: false,
-            retryLaunched: false
-          }
+        ? createPrereleaseFallbackContext(newerTag, fallbackTag)
         : null
     if (newerTag) {
       this.clearPublishingWindowLastGoodCheck()
@@ -201,6 +190,10 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
     this.clearPrereleaseFallbackContext()
     this.clearPublishingWindowLastGoodCheck()
+    if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.daemonProtocolHeldTag) {
+      // The stable fallback would pin the same older-protocol release.
+      return holdForDaemonProtocol(releaseTagsResult.daemonProtocolHeldTag, currentVersion)
+    }
     if (
       releaseTagsResult.state === 'unavailable' &&
       releaseTagsResult.unavailableReason === 'manifest' &&
@@ -232,9 +225,13 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       )
       return 'not-available'
     }
-    const stableTag = await fetchLatestStableReleaseTag()
+    const { tag: stableTag, daemonProtocolHeldTag } =
+      await fetchLatestStableReleaseTag(currentVersion)
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
       return 'not-available'
+    }
+    if (daemonProtocolHeldTag) {
+      return holdForDaemonProtocol(daemonProtocolHeldTag, currentVersion)
     }
     if (stableTag && releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
       console.info(`[updater] stable fallback ${stableTag} held by ${delayDays}-day update delay`)
@@ -285,7 +282,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       `[updater] prerelease manifest missing for ${primaryTag}; retrying once against ${url}`
     )
     const autoUpdater = this.getAutoUpdater()
-    autoUpdater.setFeedURL({ provider: 'generic', url })
+    autoUpdater.setFeedURL(getGenericUpdateFeedOptions(url))
     this.userInitiatedCheck = Boolean(userInitiated)
     this.backgroundCheckLaunchPending = !userInitiated
     this.armUpdateCheckStallTimer(attemptId)

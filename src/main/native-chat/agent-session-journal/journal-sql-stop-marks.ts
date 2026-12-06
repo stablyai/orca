@@ -22,6 +22,11 @@ export class SqlJournalStopMarks {
   private settleRevision = 0
   private onSettleEdge: (() => void) | null = null
   private overlay: { sequence: number; settle: JournalStopSettle } | null = null
+  private cachedLatest: JournalLatestStop | null | undefined = undefined
+  private cacheGeneration = 0
+  private inflightLatest:
+    | { generation: number; promise: Promise<JournalLatestStop | null> }
+    | undefined
 
   constructor(
     private readonly reads: JournalSqlStopReads,
@@ -39,8 +44,53 @@ export class SqlJournalStopMarks {
     }
   }
 
+  /** Drop the cached Stop row after a commit that writes or replaces Stop state. */
+  invalidate(): void {
+    this.cachedLatest = undefined
+    this.inflightLatest = undefined
+    this.cacheGeneration += 1
+  }
+
+  observeCommit(operationKind: string, forkInstalled: unknown): void {
+    if (
+      operationKind === 'stop' ||
+      operationKind === 'stop-accept' ||
+      operationKind === 'epoch-replace' ||
+      operationKind === 'fork-install' ||
+      forkInstalled !== undefined
+    ) {
+      this.invalidate()
+    }
+  }
+
   async latest(): Promise<JournalLatestStop | null> {
-    return this.withCurrentSettlement(await this.reads.latestStop())
+    if (this.cachedLatest !== undefined) {
+      return this.withCurrentSettlement(this.cachedLatest)
+    }
+    const generation = this.cacheGeneration
+    let inflight = this.inflightLatest
+    if (!inflight || inflight.generation !== generation) {
+      const promise = this.reads.latestStop().then(
+        (stop) => {
+          if (this.cacheGeneration === generation) {
+            this.cachedLatest = stop
+          }
+          if (this.inflightLatest?.promise === promise) {
+            this.inflightLatest = undefined
+          }
+          return stop
+        },
+        (error: unknown) => {
+          if (this.inflightLatest?.promise === promise) {
+            this.inflightLatest = undefined
+          }
+          throw error
+        }
+      )
+      inflight = { generation, promise }
+      this.inflightLatest = inflight
+    }
+    return this.withCurrentSettlement(await inflight.promise)
   }
 
   withCurrentSettlement(stop: JournalLatestStop | null): JournalLatestStop | null {

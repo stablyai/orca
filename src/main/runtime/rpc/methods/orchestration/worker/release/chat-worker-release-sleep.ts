@@ -1,7 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../../shared/execution-host/execution-host'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { workerEffectsCreatedWorktree } from '../../../../../orchestration/db/worker-dispatch/worker-created-worktrees'
+import {
+  WORKER_DISPATCH_WORKTREE_EXPR,
+  workerEffectsCreatedWorktree
+} from '../../../../../orchestration/db/worker-dispatch/worker-created-worktrees'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
@@ -25,6 +28,11 @@ function followUpLineage(db: OrchestrationDb, dispatchId: string): Set<string> {
   return lineage
 }
 
+export const WORKSPACE_MADE_FOR_WORKER_SQL = `SELECT dispatch_id, effects FROM worker_dispatches
+  WHERE ${WORKER_DISPATCH_WORKTREE_EXPR} = ?
+ UNION ALL
+ SELECT dispatch_id, effects FROM remote_dispatch_attachments WHERE worktree_id = ?`
+
 /** Whether this worker made the workspace and no other worker ever ran in it; Sleep acts on the whole workspace. */
 export function workspaceMadeForWorker(
   db: OrchestrationDb,
@@ -33,15 +41,10 @@ export function workspaceMadeForWorker(
 ): boolean {
   const lineage = followUpLineage(db, dispatchId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const uses = db.db
-    .prepare(
-      `SELECT dispatch_id, effects FROM worker_dispatches
-        WHERE COALESCE(worktree_id, CASE WHEN json_valid(start_options)
-          THEN json_extract(start_options, '$.resolvedWorktreeId') END) = ?
-       UNION ALL
-       SELECT dispatch_id, effects FROM remote_dispatch_attachments WHERE worktree_id = ?`
-    )
-    .all(worktreeId, worktreeId) as { dispatch_id: string; effects: string }[]
+  const uses = db.db.prepare(WORKSPACE_MADE_FOR_WORKER_SQL).all(worktreeId, worktreeId) as {
+    dispatch_id: string
+    effects: string
+  }[]
   return (
     uses.every((use) => lineage.has(use.dispatch_id)) &&
     uses.some((use) => workerEffectsCreatedWorktree(use.effects, worktreeId))
