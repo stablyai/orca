@@ -264,6 +264,36 @@ jobs:
           bundle config set --local deployment true
           bundle install --jobs 4
 
+  # Mobile verify restores this browser on pull requests without saving.
+  warm-mobile-chromium:
+    if: github.event_name != 'pull_request'
+    concurrency:
+      group: ci-cache-warmup-mobile-chromium-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+      # The lockfile's exact version, which Mobile verify reads from its install.
+      - name: Resolve Playwright version
+        id: playwright
+        run: printf 'version=%s\n' "$(sed -n "s/^  '@playwright\/test@\([0-9][^']*\)':$/\1/p" pnpm-lock.yaml | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Seed headless Chromium
+        id: chromium-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-headless-shell-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+          lookup-only: true
+      - name: Download headless Chromium
+        if: steps.chromium-cache.outputs.cache-hit != 'true'
+        run: timeout 600 npx -y playwright@${{ steps.playwright.outputs.version }} install --only-shell chromium
+
   warm-linux-package-fixtures:
     if: github.event_name != 'pull_request'
     concurrency:

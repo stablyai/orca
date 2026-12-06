@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { build, type BuildOptions } from 'esbuild'
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { bundleMobilePageFixture } from './mobile-page-fixture-bundle'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -9,25 +7,9 @@ let script: string
 test.beforeAll(async () => {
   // A full page-build bundle; slower CI runners need more than the default 30 s.
   test.setTimeout(120_000)
-  const pageBuild = resolve(
-    __dirname,
-    '../../config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs'
+  script = await bundleMobilePageFixture(
+    'mobile/src/session/phone-hidden-live-field.test-fixture.ts'
   )
-  const { mobileWebAppBuildOptions } = await import(pathToFileURL(pageBuild).href)
-  const base: BuildOptions = mobileWebAppBuildOptions([])
-  const bundle = await build({
-    ...base,
-    entryPoints: [
-      resolve(__dirname, '../../mobile/src/session/phone-hidden-live-field.test-fixture.ts')
-    ],
-    format: 'iife',
-    splitting: false,
-    write: false,
-    plugins: base.plugins?.filter((plugin) => plugin.name !== 'orca-route-manifest'),
-    loader: { ...base.loader, '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl' },
-    logLevel: 'warning'
-  })
-  script = bundle.outputFiles.find((file) => file.path.endsWith('.js'))!.text
 })
 
 // The phone toolbar hides the terminal's live field; Android keyboards must still type into it in order.

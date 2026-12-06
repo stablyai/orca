@@ -105,6 +105,7 @@ on:
       # The phone live-input check bundles its fixture with the page build's options.
       - 'tests/mobile-web/**'
       - 'config/scripts/build/mobile-web-app/**'
+      - 'config/scripts/mobile-web-app/**'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
@@ -371,6 +372,21 @@ jobs:
           fi
 
       # The phone live-input check types into the page build's real field; jsdom has no layout or IME.
+      - name: Resolve Playwright version
+        id: playwright
+        if: steps.test-scope.outputs.should_run != 'false'
+        working-directory: .
+        run: printf 'version=%s\n' "$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The cache warmup saves this on main; pull requests only restore it.
+      - name: Restore headless Chromium
+        if: steps.test-scope.outputs.should_run != 'false'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-headless-shell-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      # Call the installed CLI, not pnpm exec, so no dependency refresh races the checks running beside it.
       - name: Install headless Chromium
         id: chromium
         background: true
@@ -380,7 +396,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            timeout 180 pnpm exec playwright install --only-shell chromium && break
+            timeout 180 node_modules/.bin/playwright install --only-shell chromium && break
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::Chromium download attempt $attempt failed"
             sleep 10
@@ -424,7 +440,7 @@ jobs:
         if: steps.test-scope.outputs.should_run != 'false'
         timeout-minutes: 5
         working-directory: .
-        run: pnpm exec playwright test --config tests/mobile-web/playwright.config.ts
+        run: node_modules/.bin/playwright test --config tests/mobile-web/playwright.config.ts
 
       # The Ruby checks below read the completed fastlane install.
       - wait: ruby-tools
