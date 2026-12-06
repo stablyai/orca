@@ -1,5 +1,6 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
+import { formatJsonLine } from '../output/json-line'
 import { formatOrchestrationErrorLine } from '../output/cli-error'
 import { renderCommand } from './recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './recovery/orchestration-recovery-command'
@@ -54,7 +55,7 @@ function printOrchestrationFields<TFields extends AgentViewFields>(
     typeof fields.next === 'string'
       ? { ...fields, next: resolveOrcaCommandsInText(fields.next) }
       : fields
-  console.log(json ? JSON.stringify({ ok, result: withNextLast(resolved) }) : text(resolved))
+  console.log(json ? formatJsonLine({ ok, result: withNextLast(resolved) }) : text(resolved))
 }
 
 /** Receipts whose text is the same in both modes; --full is today's printResult, unchanged. */
