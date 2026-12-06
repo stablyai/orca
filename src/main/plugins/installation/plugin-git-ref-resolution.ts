@@ -1,10 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compare, prerelease, valid } from 'semver'
 import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
 import {
   isAllowedPluginGitUrl,
@@ -55,11 +52,11 @@ export function parsePluginGitRemoteRefs(output: string): RemoteRefs {
 
 /** Newest `vX.Y.Z` / `X.Y.Z` tag; prereleases only when the repository has no stable tag. */
 export function newestPluginVersionTag(tags: Iterable<string>): string | null {
-  const versions = [...tags].filter(isValidAppVersion)
-  const stable = versions.filter((tag) => !/-/.test(tag.replace(/\+.*$/, '')))
+  const versions = [...tags].filter((tag) => valid(tag) !== null)
+  const stable = versions.filter((tag) => prerelease(tag) === null)
   const candidates = stable.length > 0 ? stable : versions
   return candidates.reduce<string | null>(
-    (newest, tag) => (newest === null || compareAppVersions(tag, newest) > 0 ? tag : newest),
+    (newest, tag) => (newest === null || compare(tag, newest) > 0 ? tag : newest),
     null
   )
 }
@@ -156,6 +153,9 @@ export async function resolvePluginGitRefCommit(input: {
 export async function resolvePluginGitSource(input: {
   url: string
   ref: string
+  /** An existing install whose lock source follows HEAD, even if tags have since appeared. */
+  followDefaultBranch?: boolean
+  requiredRefKind?: 'branch'
 }): Promise<PluginGitSourceResolution> {
   const ref = input.ref.trim()
   if (!isAllowedPluginGitUrl(input.url) || (ref && !isSafePluginGitRef(ref))) {
@@ -169,19 +169,33 @@ export async function resolvePluginGitSource(input: {
   const listRemote = (args: string[]): Promise<string> =>
     runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
   try {
-    const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
-    const resolved = resolvePluginGitRefFromRemote(refs, ref)
-    if (resolved) {
-      return { ok: true, url: input.url, ...resolved }
-    }
-    if (ref) {
-      return { ok: false, reason: 'ref-not-found', ref }
+    if (ref || !input.followDefaultBranch) {
+      const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
+      const branchCommit = refs.branches.get(ref)
+      const resolved =
+        input.requiredRefKind === 'branch'
+          ? branchCommit
+            ? { kind: 'branch' as const, ref, commit: branchCommit }
+            : null
+          : resolvePluginGitRefFromRemote(refs, ref)
+      if (resolved) {
+        return { ok: true, url: input.url, ...resolved }
+      }
+      if (ref) {
+        return { ok: false, reason: 'ref-not-found', ref }
+      }
     }
     const head = (await listRemote(pluginGitRemoteHeadArgs(input.url))).split('\t')[0]?.trim() ?? ''
     if (!SHA1_COMMIT_PATTERN.test(head)) {
       return { ok: false, reason: 'unreachable', error: 'repository has no commits' }
     }
-    return { ok: true, url: input.url, kind: 'default-branch', ref: head, commit: head }
+    return {
+      ok: true,
+      url: input.url,
+      kind: 'default-branch',
+      ref: input.followDefaultBranch ? '' : head,
+      commit: head
+    }
   } catch (error) {
     return {
       ok: false,

@@ -8,7 +8,12 @@ import type {
   PluginPanelCaller
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
-import { PluginHostCallError } from './plugin-host-call-scope'
+import { PluginHostCallError, type PluginHostCallScope } from './plugin-host-call-scope'
+import type {
+  PluginSelfUpdateCheck,
+  PluginSelfUpdateRequest,
+  PluginSelfUpdateSourceFilter
+} from '../../../../shared/plugins/workers/plugin-host-api-self-update'
 
 /** What `plugin.request`, `events.subscribe` and data-change notices reach (PluginPanelBridge). */
 export type PluginPanelBridgeServices = {
@@ -19,6 +24,19 @@ export type PluginPanelBridgeServices = {
   ): Promise<PluginJsonValue>
   subscribe(pluginId: string, panelId: string, event: PluginEventName): void | Promise<void>
   dataChanged(pluginId: string, area: PluginDataArea, key: string): void
+}
+
+export type PluginSelfUpdateDesktopServices = {
+  checkForUpdate?(
+    pluginId: string,
+    scope: PluginHostCallScope,
+    requireSource?: PluginSelfUpdateSourceFilter
+  ): Promise<PluginSelfUpdateCheck>
+  requestUpdate?(
+    pluginId: string,
+    candidateId: string,
+    scope: PluginHostCallScope
+  ): Promise<PluginSelfUpdateRequest>
 }
 
 function requirePanel(caller: PluginPanelCaller | undefined): PluginPanelCaller {
@@ -40,6 +58,24 @@ function requireBridge(
 const api = PLUGIN_HOST_API
 
 export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
+  'plugin.checkForUpdate': bind(
+    api['plugin.checkForUpdate'],
+    async (params, { pluginId, services, scope }) => {
+      if (!services.desktop?.checkForUpdate) {
+        throw new PluginHostCallError('unavailable', 'plugin updates require the desktop app')
+      }
+      return services.desktop.checkForUpdate(pluginId, scope, params?.requireSource)
+    }
+  ),
+  'plugin.requestUpdate': bind(
+    api['plugin.requestUpdate'],
+    async ({ candidateId }, { pluginId, services, scope }) => {
+      if (!services.desktop?.requestUpdate) {
+        throw new PluginHostCallError('unavailable', 'plugin updates require the desktop app')
+      }
+      return services.desktop.requestUpdate(pluginId, candidateId, scope)
+    }
+  ),
   'plugin.request': bind(
     api['plugin.request'],
     async ({ name, input, timeoutMs }, { pluginId, services, scope }) => {

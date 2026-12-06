@@ -2,7 +2,10 @@ import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-c
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
 // @protected-copy
 import { Check, ChevronDown } from 'lucide-react'
-import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
+import type {
+  PluginMarketplaceHostInstallPreview,
+  PluginUpdateReviewPreview
+} from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import type { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
 import { reachablePluginCapabilities } from '../../../../../shared/plugins/capabilities/plugin-capability-reach'
@@ -138,7 +141,7 @@ const replacementLine = (command: string, action: string, t: Translate): string 
 
 /** What main found the update adds over the installed version, as review lines. */
 export function updateChanges(
-  preview: PluginMarketplaceHostInstallPreview,
+  preview: PluginUpdateReviewPreview,
   t: Translate,
   /** The installed manifest, when loaded: names the file types a grown editor reaches. */
   installedManifest?: EditorManifest | null,
@@ -193,7 +196,7 @@ export function AllAccess({
   execution,
   defaultOpen = false
 }: {
-  preview: PluginMarketplaceHostInstallPreview
+  preview: PluginUpdateReviewPreview
   execution: ReturnType<typeof pluginExecutionProfile>
   defaultOpen?: boolean
 }): React.JSX.Element {
@@ -227,16 +230,19 @@ export function AllAccess({
             official={preview.official}
             publisher={pluginKeyOwner(preview.pluginKey)}
             source={{
-              kind: preview.bundled ? 'bundled' : 'marketplace',
+              kind: preview.bundled ? 'bundled' : preview.marketplaceName ? 'marketplace' : 'git',
               reference: sourceLabel({
                 ...preview.source,
                 url: `${preview.source.url}#${preview.source.ref}`
               }),
               resolvedCommit: preview.resolvedCommit,
-              marketplace: {
-                reference: preview.marketplaceName,
-                resolvedCommit: preview.marketplaceCommit
-              }
+              marketplace:
+                preview.marketplaceName && preview.marketplaceCommit
+                  ? {
+                      reference: preview.marketplaceName,
+                      resolvedCommit: preview.marketplaceCommit
+                    }
+                  : undefined
             }}
           />
         </div>

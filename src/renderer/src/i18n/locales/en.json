@@ -32689,6 +32689,12 @@
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
+    },
+    "gitUpdateReview": {
+      "changed": "The plugin or update changed. Check for updates again.",
+      "busy": "The plugin is busy. Try again.",
+      "cancelFailed": "Couldn’t cancel the review. Try again.",
+      "installedNeedsReview": "Update installed. Review the plugin in Settings → Plugins."
     }
   },
   "checks": {
