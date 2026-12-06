@@ -83,6 +83,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   startupPrompt?: string
   /** Main-only: caller delivers any uncarried startupPrompt through a compatible typed line and receives delivery status. */
   onStartupPromptCarry?: (carried: boolean) => void
+  /** Main-only: keep startupPrompt on the full launch line at any size; onStartupPromptCarry still reports one the plan cannot carry. */
+  startupPromptCarry?: 'force-line'
   /** Main-only completed startup creation; never projected onto the worktree RPC result. */
   onStartupTerminalCreated?: (terminal: RuntimeTerminalCreate) => void
   /** Per-launch inputs used when `startupAgent` is the created terminal surface. */
