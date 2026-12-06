@@ -34,7 +34,7 @@ export async function readMessageText(
   required: boolean,
   readFileInput?: MessageFileReader
 ): Promise<string | undefined> {
-  const text = await readTextOrFileFlag(flags, cwd, 'text', required, readFileInput)
+  const text = await readTextOrFileFlag(flags, cwd, 'text', required, { readFileInput })
   if (text !== undefined && !text.trim()) {
     throw new RuntimeClientError('invalid_argument', 'The text is empty.')
   }

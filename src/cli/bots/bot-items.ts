@@ -158,8 +158,15 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
       ...optional('title', getOptionalStringFlag(flags, 'title')),
-      ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
-      ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
+      // An empty description or done-means clears the field, as `--description ""` does.
+      ...optional(
+        'description',
+        await readTextOrFileFlag(flags, cwd, 'description', false, { allowEmpty: true })
+      ),
+      ...optional(
+        'doneMeans',
+        await readTextOrFileFlag(flags, cwd, 'done-means', false, { allowEmpty: true })
+      ),
       ...(status ? { status: statusFlag(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),

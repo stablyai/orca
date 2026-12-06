@@ -38,13 +38,19 @@ export async function readCommandBody(
   return body
 }
 
-/** Reads `--<flag> <text>` or `--<flag>-file <path|->`, refusing both. */
+/**
+ * Reads `--<flag> <text>` or `--<flag>-file <path|->`, refusing both. A blank file or pipe is
+ * refused unless `allowEmpty`: an empty pipe usually means the command feeding it failed.
+ */
 export async function readTextOrFileFlag(
   flags: Map<string, string | boolean>,
   cwd: string,
   flag: string,
   required: boolean,
-  readFileInput = readBodyFile
+  {
+    allowEmpty = false,
+    readFileInput
+  }: { allowEmpty?: boolean; readFileInput?: (path: string, cwd: string) => Promise<string> } = {}
 ): Promise<string | undefined> {
   const fileFlag = `${flag}-file`
   const hasText = flags.has(flag)
@@ -63,21 +69,34 @@ export async function readTextOrFileFlag(
   }
   return hasText
     ? getRequiredStringFlagAllowingEmpty(flags, flag)
-    : readFileInput(getRequiredStringFlag(flags, fileFlag), cwd)
+    : readFileInput
+      ? readFileInput(getRequiredStringFlag(flags, fileFlag), cwd)
+      : readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd, flag, allowEmpty)
 }
 
-async function readBodyFile(path: string, cwd: string): Promise<string> {
-  if (path !== '-') {
-    const isWslLinuxPath = Boolean(
-      getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
-    )
-    // Native absolute paths stay verbatim as before; WSL Linux paths are normalized while translating.
-    const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
-    const bytes = await readFile(resolved).catch((error: unknown) => {
-      const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
-      throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
-    })
-    return decodeInputText(bytes, resolved)
+async function readBodyFile(
+  path: string,
+  cwd: string,
+  flag: string,
+  allowEmpty: boolean
+): Promise<string> {
+  if (path === '-') {
+    const text = await readStdin('body')
+    return allowEmpty || text.trim() ? text : refuseBlank(`Missing ${flag} from stdin`)
   }
-  return readStdin('body')
+  const isWslLinuxPath = Boolean(
+    getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
+  )
+  // Native absolute paths stay verbatim as before; WSL Linux paths are normalized while translating.
+  const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
+  const bytes = await readFile(resolved).catch((error: unknown) => {
+    const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+    throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
+  })
+  const text = decodeInputText(bytes, resolved)
+  return allowEmpty || text.trim() ? text : refuseBlank(`Missing ${flag}: ${resolved} is empty`)
+}
+
+function refuseBlank(message: string): never {
+  throw new RuntimeClientError('invalid_argument', message)
 }
