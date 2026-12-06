@@ -6139,6 +6139,7 @@
             "e4aa243f8c": "Restart daemon",
             "retry": "Retry",
             "retrying": "Retrying…",
+            "connectHost": "Connect",
             "retryUnavailable": "Retry could not reconnect yet. Try again shortly.",
             "openNewTerminal": "Open new terminal",
             "a7e2fd2699": "file an issue",
