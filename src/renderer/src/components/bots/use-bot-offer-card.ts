@@ -31,6 +31,7 @@ import {
   type BotOfferRoute
 } from './bot-offer-acceptance'
 import { botErrorMessage } from './bot-presentation'
+import { isServerUpdatablePhase } from './bot-create-server-accounts'
 import { useOwnInstallation } from './use-paired-server-client-mentions'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
@@ -141,12 +142,26 @@ export function useBotOfferCard({
       : explicit?.label)
   const routeBlocked = !teammate && Boolean(targetLabel && (!destination || destination.blocked))
   const sourceBlocked = !teammate && (explicit || pending) && (!source || source.blocked)
+  // Only this destination's update phase, so other servers' update progress doesn't rerender the card.
+  const updatePhase = useAppStore((state) =>
+    destination?.environmentId
+      ? state.remoteServerUpdates.get(destination.environmentId)?.phase
+      : undefined
+  )
+  // A connected computer whose Orca can't accept offers yet needs an update, not a reconnect;
+  // ask for one only when the server-update dialog can do it.
   const blockedHint =
-    routeBlocked || sourceBlocked
-      ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
-          host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
-        })
-      : null
+    routeBlocked && destination?.blocked === 'no-bots'
+      ? isServerUpdatablePhase(updatePhase)
+        ? t('bots.new.hostUpdate', 'Update Orca on {{host}}', { host: targetLabel })
+        : t('bots.new.hostCantAcceptOffer', 'Orca on {{host}} can’t create this bot yet', {
+            host: targetLabel
+          })
+      : routeBlocked || sourceBlocked
+        ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
+            host: routeBlocked ? targetLabel : (source?.label ?? proposer.name)
+          })
+        : null
   const result = remote?.result
   const there = bots.filter((bot) => bot.hostId === destination?.hostId)
   const unaccepted = pending || (explicit && legacyState.kind !== 'created' && !marker)
