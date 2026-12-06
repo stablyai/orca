@@ -190,7 +190,7 @@ export type AgentSessionFailureFact = {
   refusal?: AgentSessionRefusalReference
   /** On `attachmentInvalid`: which check the attachment failed. */
   attachment?: AgentSessionAttachmentProblem
-  /** On `providerRetrying`: why the provider is retrying. */
+  /** On `providerRetrying`: why the provider is retrying. On a failure a refused retry ended: its status. */
   retry?: AgentSessionProviderRetry
   /** On `usageLimitReached`: which limit, and when it resets. */
   usageLimit?: AgentSessionUsageLimit

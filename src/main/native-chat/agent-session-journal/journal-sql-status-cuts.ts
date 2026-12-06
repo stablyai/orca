@@ -155,6 +155,28 @@ export function readJournalSqlUsageLimitCutBounded(
     : { bounded: latest.kind === 'bounded', cut: null }
 }
 
+/** A failed turn whose next agent-mail turn would fail the same way, account-wide: a usage limit,
+ *  or a credential the provider refused (signed out, or a 403 such as a banned account). */
+export function journalSqlTurnFailureHoldsMail(
+  state: JournalSqlStatusContext,
+  turnItemId: string
+): boolean {
+  const { scope } = state
+  const row = scope.db
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+      AND (json_extract(payload_json,'$.body.failure.kind') IN ('usageLimitReached','notSignedIn')
+        OR (json_extract(payload_json,'$.body.failure.kind')='providerResponseFailed'
+          AND json_extract(payload_json,'$.body.failure.retry.status') IN (401,403)))
+    LIMIT 1`)
+    .get(...scope.prefix, turnItemId)
+  if (typeof row?.item_id !== 'string') {
+    return false
+  }
+  scope.examined(row)
+  return true
+}
+
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
 function readUsageLimitChain(
   state: JournalSqlStatusContext,
