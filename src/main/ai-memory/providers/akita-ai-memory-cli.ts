@@ -138,25 +138,37 @@ export async function runAkitaCli(
 }
 
 export async function readAkitaRepoMarker(repoPath: string): Promise<DetectedRepoMarker | null> {
-  const markerPath = path.join(repoPath, MARKER_FILENAME)
-  try {
-    const raw = await readFile(markerPath, 'utf8')
-    const parsed = parseToml(raw)
-    if (!isRecord(parsed)) {
+  const homeDir = path.resolve(os.homedir()).toLowerCase()
+  let currentDir = path.resolve(repoPath)
+
+  while (true) {
+    const markerPath = path.join(currentDir, MARKER_FILENAME)
+    try {
+      const raw = await readFile(markerPath, 'utf8')
+      const parsed = parseToml(raw)
+      if (isRecord(parsed)) {
+        const project =
+          typeof parsed.project === 'string' && parsed.project.trim() ? parsed.project.trim() : null
+        if (project) {
+          const workspace =
+            typeof parsed.workspace === 'string' && parsed.workspace.trim()
+              ? parsed.workspace.trim()
+              : 'default'
+          return { workspace, project, markerPath }
+        }
+      }
+    } catch {
+      // No marker at this level; keep walking up like ai-memory natively does.
+    }
+
+    if (currentDir.toLowerCase() === homeDir) {
       return null
     }
-    const workspace =
-      typeof parsed.workspace === 'string' && parsed.workspace.trim()
-        ? parsed.workspace.trim()
-        : 'default'
-    const project =
-      typeof parsed.project === 'string' && parsed.project.trim() ? parsed.project.trim() : null
-    if (!project) {
+    const parentDir = path.dirname(currentDir)
+    if (parentDir === currentDir) {
       return null
     }
-    return { workspace, project, markerPath }
-  } catch {
-    return null
+    currentDir = parentDir
   }
 }
 

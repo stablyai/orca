@@ -107,11 +107,18 @@ export function RepositoryAiMemorySection({
                       : t('settings.repoAiMemory.unlinked', 'No memory project linked')}
                   </span>
                   {link ? (
-                    <Badge variant="secondary">
-                      <span className="font-mono">
-                        {link.workspace}/{link.project}
-                      </span>
-                    </Badge>
+                    <>
+                      <Badge variant="secondary">
+                        <span className="font-mono">
+                          {link.workspace}/{link.project}
+                        </span>
+                      </Badge>
+                      {link.source === 'auto' ? (
+                        <Badge variant="outline">
+                          {t('settings.aiMemory.autoMatched', 'Auto')}
+                        </Badge>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
                 <p className="text-2xs text-muted-foreground">
@@ -144,7 +151,7 @@ export function RepositoryAiMemorySection({
                     ? t('settings.aiMemory.changeLink', 'Change')
                     : t('settings.aiMemory.link', 'Link')}
                 </Button>
-                {link ? (
+                {link && link.source !== 'auto' ? (
                   <Button
                     type="button"
                     size="icon-sm"

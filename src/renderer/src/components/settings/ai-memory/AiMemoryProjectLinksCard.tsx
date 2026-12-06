@@ -49,11 +49,18 @@ export function AiMemoryProjectLinksCard({
                       : repo.repoName}
                   </span>
                   {repo.link ? (
-                    <Badge variant="secondary">
-                      <span className="font-mono">
-                        {repo.link.workspace}/{repo.link.project}
-                      </span>
-                    </Badge>
+                    <>
+                      <Badge variant="secondary">
+                        <span className="font-mono">
+                          {repo.link.workspace}/{repo.link.project}
+                        </span>
+                      </Badge>
+                      {repo.link.source === 'auto' ? (
+                        <Badge variant="outline">
+                          {t('settings.aiMemory.autoMatched', 'Auto')}
+                        </Badge>
+                      ) : null}
+                    </>
                   ) : (
                     <Badge variant="outline">
                       {t('settings.aiMemory.notLinked', 'Not linked')}
@@ -76,7 +83,7 @@ export function AiMemoryProjectLinksCard({
                     ? t('settings.aiMemory.changeLink', 'Change')
                     : t('settings.aiMemory.link', 'Link')}
                 </Button>
-                {repo.link ? (
+                {repo.link && repo.link.source !== 'auto' ? (
                   <Button
                     type="button"
                     size="icon-sm"

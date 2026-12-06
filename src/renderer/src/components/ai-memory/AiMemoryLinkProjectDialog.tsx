@@ -49,14 +49,22 @@ function formatRepoDisplayLabel(repo: AiMemoryLinkedRepoView): string {
   return repo.projectGroupName ? `${repo.projectGroupName} / ${repo.repoName}` : repo.repoName
 }
 
+function getRepoFolderSlug(repoPath: string): string {
+  const parts = repoPath
+    .trim()
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+  return slugifyRepoName(parts.at(-1) ?? '')
+}
+
 function findMatchingRepoForProject(
   repos: AiMemoryLinkedRepoView[],
   projectName: string
 ): AiMemoryLinkedRepoView | undefined {
   const normalized = slugifyRepoName(projectName)
   return (
-    repos.find((repo) => slugifyRepoName(repo.repoName) === normalized) ??
-    repos.find((repo) => normalized.endsWith(`-${slugifyRepoName(repo.repoName)}`))
+    repos.find((repo) => getRepoFolderSlug(repo.repoPath) === normalized) ??
+    repos.find((repo) => normalized.endsWith(`-${getRepoFolderSlug(repo.repoPath)}`))
   )
 }
 

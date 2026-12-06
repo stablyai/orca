@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { getFolderBasename, resolveAutoMatchedProject } from './ai-memory-auto-link'
 import { AiMemoryConfigStore } from './ai-memory-config-store'
 import {
   DEFAULT_AI_MEMORY_PROVIDER_ID,
@@ -112,5 +113,68 @@ describe('ai-memory-provider-registry', () => {
     const ids = listAiMemoryProviders().map((item) => item.id)
     expect(ids).toContain('akita-ai-memory')
     expect(ids).toContain('custom-test-memory')
+  })
+})
+
+describe('ai-memory automatic folder-name linking', () => {
+  it('extracts folder basename across Windows and POSIX paths', () => {
+    expect(getFolderBasename('I:\\Repos\\bidchex-repos\\bidchex-backend\\')).toBe('bidchex-backend')
+    expect(getFolderBasename('/home/dev/repos/ai-memory/')).toBe('ai-memory')
+  })
+
+  it('auto-matches by exact folder name and prefers default workspace when no git remote exists', async () => {
+    const projects = [
+      { workspace: 'other', project: 'my-service', pageCount: 20 },
+      { workspace: 'default', project: 'my-service', pageCount: 5 },
+      { workspace: 'default', project: 'acme-my-service', pageCount: 50 }
+    ]
+    const matched = await resolveAutoMatchedProject(
+      '/nonexistent/repos/my-service',
+      projects,
+      'default'
+    )
+    expect(matched).toEqual({ workspace: 'default', project: 'my-service', pageCount: 5 })
+  })
+
+  it('auto-matches <org>-<folder> via .git/config remote or unambiguous suffix', async () => {
+    const dir = await createTempDir()
+    const repoDir = path.join(dir, 'bidchex-backend')
+    await mkdir(path.join(repoDir, '.git'), { recursive: true })
+    await writeFile(
+      path.join(repoDir, '.git', 'config'),
+      '[remote "origin"]\n\turl = git@github.com:bidchex/bidchex-backend.git\n',
+      'utf8'
+    )
+
+    const projects = [
+      { workspace: 'default', project: 'bidchex-backend', pageCount: 2 },
+      { workspace: 'default', project: 'other-bidchex-backend', pageCount: 3 },
+      { workspace: 'default', project: 'bidchex-bidchex-backend', pageCount: 12 }
+    ]
+    const matched = await resolveAutoMatchedProject(repoDir, projects, 'default')
+    expect(matched?.project).toBe('bidchex-bidchex-backend')
+  })
+
+  it('walks up ancestor directories to find .ai-memory.toml like ai-memory natively does', async () => {
+    const rootDir = await createTempDir()
+    const nestedDir = path.join(rootDir, 'packages', 'api')
+    await mkdir(nestedDir, { recursive: true })
+    const markerPath = await writeAkitaRepoMarker(rootDir, 'default', 'parent-monorepo')
+
+    const detected = await readAkitaRepoMarker(nestedDir)
+    expect(detected).toEqual({
+      workspace: 'default',
+      project: 'parent-monorepo',
+      markerPath
+    })
+  })
+
+  it('does not guess when multiple ambiguous suffix projects exist without exact match or remote', async () => {
+    const projects = [
+      { workspace: 'default', project: 'org-a-api', pageCount: 3 },
+      { workspace: 'default', project: 'org-b-api', pageCount: 12 }
+    ]
+    const matched = await resolveAutoMatchedProject('/nonexistent/path/api', projects, 'default')
+    expect(matched).toBeNull()
   })
 })

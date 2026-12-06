@@ -21,6 +21,7 @@ import type {
   AiMemoryWritePageInput
 } from '../../shared/ai-memory/ai-memory-types'
 import { AiMemoryConfigStore } from './ai-memory-config-store'
+import { resolveAutoMatchedProject } from './ai-memory-auto-link'
 import type { AiMemoryProvider } from './ai-memory-provider'
 import { getAiMemoryProvider, listAiMemoryProviders } from './ai-memory-provider-registry'
 
@@ -117,34 +118,58 @@ export class AiMemoryService {
         projects = []
       }
     }
-    const linkedRepos = await this.buildLinkedRepos(config, provider, providerConfig)
+    const linkedRepos = await this.buildLinkedRepos(config, provider, providerConfig, projects)
     return { config, providers, status, projects, linkedRepos }
   }
 
   private async buildLinkedRepos(
     config: AiMemoryGlobalConfig,
     provider: AiMemoryProvider,
-    providerConfig: AiMemoryProviderConfig
+    providerConfig: AiMemoryProviderConfig,
+    projects: AiMemoryRemoteProject[]
   ): Promise<AiMemoryLinkedRepoView[]> {
     const repos = await expandMultiRootFolders(this.getKnownRepos())
     return Promise.all(
       repos.map(async (repo) => {
         const detectedMarker = await provider.detectRepoLink(providerConfig, repo.path)
-        const savedLink = config.projectLinks[repo.id] ?? null
-        const effectiveLink: AiMemoryProjectLink | null =
-          savedLink ??
-          (detectedMarker
-            ? {
-                repoId: repo.id,
-                repoPath: repo.path,
-                repoName: repo.name,
-                providerId: config.activeProviderId,
-                workspace: detectedMarker.workspace,
-                project: detectedMarker.project,
-                markerPath: detectedMarker.markerPath,
-                linkedAt: new Date().toISOString()
-              }
-            : null)
+        const savedLink = config.projectLinks[repo.id]
+          ? { ...config.projectLinks[repo.id], source: 'manual' as const }
+          : null
+
+        let effectiveLink: AiMemoryProjectLink | null = savedLink
+        if (!effectiveLink && detectedMarker) {
+          effectiveLink = {
+            repoId: repo.id,
+            repoPath: repo.path,
+            repoName: repo.name,
+            providerId: config.activeProviderId,
+            workspace: detectedMarker.workspace,
+            project: detectedMarker.project,
+            markerPath: detectedMarker.markerPath,
+            source: 'marker',
+            linkedAt: new Date().toISOString()
+          }
+        }
+        if (!effectiveLink && projects.length > 0) {
+          const autoMatched = await resolveAutoMatchedProject(
+            repo.path,
+            projects,
+            providerConfig.defaultWorkspace
+          )
+          if (autoMatched) {
+            effectiveLink = {
+              repoId: repo.id,
+              repoPath: repo.path,
+              repoName: repo.name,
+              providerId: config.activeProviderId,
+              workspace: autoMatched.workspace,
+              project: autoMatched.project,
+              source: 'auto',
+              linkedAt: new Date().toISOString()
+            }
+          }
+        }
+
         return {
           repoId: repo.id,
           repoName: repo.name,

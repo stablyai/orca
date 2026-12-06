@@ -29,6 +29,8 @@ export type AiMemoryProviderConfig = {
   defaultWorkspace: string
 }
 
+export type AiMemoryProjectLinkSource = 'manual' | 'marker' | 'auto'
+
 export type AiMemoryProjectLink = {
   repoId: string
   repoPath: string
@@ -37,6 +39,7 @@ export type AiMemoryProjectLink = {
   workspace: string
   project: string
   markerPath?: string
+  source?: AiMemoryProjectLinkSource
   linkedAt: string
 }
 
