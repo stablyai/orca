@@ -31,8 +31,7 @@ type AnsweredRequest = { key: string; record: ProviderRelayRecord }
 export class ProviderRelayPendingRequests {
   private readonly pending = new Map<string, ProviderRelayRecord>()
   private pendingChars = 0
-  private readonly extensionUiKeys = new Set<string>()
-  private extensionUiChars = 0
+  private readonly extensionUi = new lineGate.ExtensionUiDialogState()
   private initializeKey: string | null = null
   private clientLinePartial = ''
   private skippingClientLine = false
@@ -83,8 +82,7 @@ export class ProviderRelayPendingRequests {
     this.writing.clear()
     this.starts.clear()
     this.pendingChars = 0
-    this.extensionUiKeys.clear()
-    this.extensionUiChars = 0
+    this.extensionUi.clear()
   }
 
   /** Answers a request the keep spec gives a fixed reply, while no app is attached to. */
@@ -101,8 +99,7 @@ export class ProviderRelayPendingRequests {
     this.pending.set(key, record)
     this.pendingChars += record.line.length
     if (lineGate.isExtensionUiKey(key)) {
-      this.extensionUiKeys.add(key)
-      this.extensionUiChars += record.line.length
+      this.extensionUi.recordHeld(key, record.line.length)
     }
     if (method !== undefined) {
       this.starts.hold(key, method, params)
@@ -123,38 +120,34 @@ export class ProviderRelayPendingRequests {
       this.pending.delete(key)
       this.pendingChars -= held.line.length
       if (lineGate.isExtensionUiKey(key)) {
-        this.extensionUiKeys.delete(key)
-        this.extensionUiChars -= held.line.length
+        this.extensionUi.deleteHeld(key, held.line.length)
       }
       this.answered.add(held.seq)
+    } else if (lineGate.isExtensionUiKey(key)) {
+      const oversized = this.extensionUi.deleteOversized(key)
+      if (oversized) {
+        this.answered.add(oversized.seq)
+      }
     }
     this.starts.release(key)
   }
 
-  private holdExtensionUiDialog(key: string, record: ProviderRelayRecord): void {
+  private dropExtensionUi(key: string): void {
     this.writing.delete(key)
     this.release(key)
-    if (record.line.length > lineGate.MAX_EXTENSION_UI_CHARS) {
-      return
-    }
-    lineGate.pruneExtensionUiDialogs(
-      this.extensionUiKeys,
-      () =>
-        this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
-        this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
-      (oldest) => {
-        this.writing.delete(oldest)
-        this.release(oldest)
-      }
-    )
-    this.hold(key, record)
   }
 
-  private releaseExtensionUiDialogs(): void {
-    for (const key of this.extensionUiKeys) {
-      this.writing.delete(key)
-      this.release(key)
+  private holdExtensionUiDialog(key: string, record: ProviderRelayRecord): void {
+    this.dropExtensionUi(key)
+    if (record.line.length > lineGate.MAX_EXTENSION_UI_CHARS) {
+      this.extensionUi.trackOversized(key, record.seq, (oldestKey, oldestSeq) => {
+        this.writing.delete(oldestKey)
+        this.answered.add(oldestSeq)
+      })
+      return
     }
+    this.extensionUi.pruneFor(record.line.length, (oldest) => this.dropExtensionUi(oldest))
+    this.hold(key, record)
   }
 
   /**
@@ -182,7 +175,7 @@ export class ProviderRelayPendingRequests {
       return
     }
     if (type === 'agent_end') {
-      this.releaseExtensionUiDialogs()
+      this.extensionUi.sweepAll((key) => this.dropExtensionUi(key))
       return
     }
     if (method === lineGate.RESOLVED_METHOD) {
@@ -235,7 +228,7 @@ export class ProviderRelayPendingRequests {
     return lineGate.mayClassifyAgentLine(line, {
       awaitingAnswer: this.awaitingAnswer,
       awaitingInitialize: this.awaitingInitialize,
-      hasExtensionUiDialogs: this.extensionUiKeys.size > 0
+      hasExtensionUiDialogs: this.extensionUi.hasAny
     })
   }
 
@@ -250,7 +243,9 @@ export class ProviderRelayPendingRequests {
     while (newline !== -1) {
       if (!this.skippingClientLine) {
         const key = this.observeClientLine(this.clientLinePartial + data.slice(start, newline))
-        const record = key ? this.pending.get(key) : undefined
+        const record = key
+          ? (this.pending.get(key) ?? this.extensionUi.getOversized(key))
+          : undefined
         if (key && record) {
           answered.push({ key, record })
           this.writing.set(key, record)
@@ -304,7 +299,7 @@ export class ProviderRelayPendingRequests {
       if (this.writing.get(key) === record) {
         this.writing.delete(key)
       }
-      if (this.pending.get(key) === record) {
+      if (this.pending.get(key) === record || this.extensionUi.getOversized(key) === record) {
         this.release(key)
       }
     }

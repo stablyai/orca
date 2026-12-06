@@ -535,18 +535,44 @@ describe('provider relay pending requests', () => {
     await tick()
     expect(relay.info().pendingCount).toBe(0)
 
-    // A single oversized dialog (>4 MiB) is not pinned in pending and never wedges stdout past ack.
-    const huge = 'x'.repeat(5 * 1024 * 1024)
-    stdout.write(
-      `{"type":"extension_ui_request","id":"huge-1","method":"confirm","title":"T","message":"${huge}","timeout":1}\n`
-    )
-    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(259))
+    // Oversized dialogs (>4 MiB) never pin memory or wedge pending.full, yet answers and agent_end
+    // still suppress them on pre-ack spool replay.
     relay.ack(relay.info().nextSeq - 1)
+    const huge = 'x'.repeat(5 * 1024 * 1024)
+    const beforeAns = relay.info().nextSeq - 1
+    stdout.write(
+      `{"type":"extension_ui_request","id":"huge-ans","method":"confirm","title":"T","message":"${huge}"}\n`
+    )
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(beforeAns + 2))
+    expect(relay.info().pendingCount).toBe(0)
+    relay.write('{"type":"extension_ui_response","id":"huge-ans","confirmed":true}\n')
+    await tick()
+    await relay.detach()
+    const ansSocket = new PassThrough()
+    const ansChunks: Buffer[] = []
+    ansSocket.on('data', (chunk: Buffer) => ansChunks.push(chunk))
+    await relay.attach('app-2', { socket: ansSocket }, beforeAns)
+    await tick()
+    expect(Buffer.concat(ansChunks).toString('utf8')).not.toContain('huge-ans')
+
+    // While detached, an oversized timed-out dialog never pauses stdout and agent_end sweeps it.
+    relay.ack(relay.info().nextSeq - 1)
+    await relay.detach()
+    const beforeEnd = relay.info().nextSeq - 1
+    stdout.write(
+      `{"type":"extension_ui_request","id":"huge-end","method":"confirm","title":"T","message":"${huge}","timeout":1}\n`
+    )
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(beforeEnd + 2))
     expect(relay.info().pendingCount).toBe(0)
     expect(stdout.isPaused()).toBe(false)
     stdout.write('{"type":"agent_end","messages":[]}\n')
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(beforeEnd + 3))
+    const endSocket = new PassThrough()
+    const endChunks: Buffer[] = []
+    endSocket.on('data', (chunk: Buffer) => endChunks.push(chunk))
+    await relay.attach('app-3', { socket: endSocket }, beforeEnd)
     await tick()
-    expect(relay.info().pendingCount).toBe(0)
+    expect(Buffer.concat(endChunks).toString('utf8')).not.toContain('huge-end')
     await relay.dispose()
   })
 })
