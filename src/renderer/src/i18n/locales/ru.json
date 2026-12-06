@@ -20845,6 +20845,8 @@
               "searchProjects": "Поиск проектов",
               "noMatches": "Проекты не найдены.",
               "chooseSource": "Выберите источник задачи",
+              "only": "Только",
+              "onlyProject": "Только {{project}}",
               "hostCount_one": "{{count}} сервер",
               "hostCount_other": "{{count}} сервера",
               "hostCount_few": "{{count}} сервера",
