@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -83,7 +84,7 @@ export async function readBoundedStdin(
     }
     chunks.push(buf)
   }
-  return Buffer.concat(chunks, total).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks, total), 'stdin')
 }
 
 async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES): Promise<string> {
@@ -114,7 +115,7 @@ async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES)
       }
       chunks.push(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead))
     }
-    return Buffer.concat(chunks, total).toString('utf8')
+    return decodeInputText(Buffer.concat(chunks, total), resolved)
   } catch (error) {
     if (error instanceof RuntimeClientError) {
       throw error

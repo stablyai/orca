@@ -13,6 +13,7 @@ import type {
 import { WORKSPACE_CLEANUP_PASS_READ_BUDGET } from './workspace-cleanup-git-evidence-budget'
 import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import { mapWorkspaceCleanupWithConcurrency } from './workspace-cleanup-scan-primitives'
 
 // Perf contract for the cleanup runner's Git read budget: a profile with 746 worktrees ran ~192 git
 // subprocesses a minute because every pass re-read every unlanded row after any fetch, and a fresh
@@ -144,19 +145,18 @@ it('reads at most one budget of a 750-worktree fleet per pass, resumes where it 
       dirtyFileCount: 0,
       atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
     }
-    const answers = await Promise.all(
-      worktrees.map((worktree) =>
-        reuse.read(worktree, null, {
-          readLocal: async () => {
-            bump(localReads, worktree.id)
-            return local
-          },
-          readRefs: async () => {
-            bump(refReads, worktree.id)
-            return refs
-          }
-        })
-      )
+    // Match the scan's bounded fan-out so the tail cannot spend the queue's share first.
+    const answers = await mapWorkspaceCleanupWithConcurrency(worktrees, 3, (worktree) =>
+      reuse.read(worktree, null, {
+        readLocal: async () => {
+          bump(localReads, worktree.id)
+          return local
+        },
+        readRefs: async () => {
+          bump(refReads, worktree.id)
+          return refs
+        }
+      })
     )
     const deferred = answers.filter((halves) => halves === 'deferred').length
     pass.commit(worktrees.map((worktree) => worktree.id))
@@ -221,16 +221,14 @@ it('keeps a changed checkout ahead of the queue after one pass had no read left 
     }
     const pass = memo.beginPass({ reuse: true, now, readBudget: budget })
     const reuse = pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
-    await Promise.all(
-      worktrees.map((worktree) =>
-        reuse.read(worktree, null, {
-          readLocal: async () => {
-            localReads.set(worktree.id, (localReads.get(worktree.id) ?? 0) + 1)
-            return local
-          },
-          readRefs: async () => refs
-        })
-      )
+    await mapWorkspaceCleanupWithConcurrency(worktrees, 3, (worktree) =>
+      reuse.read(worktree, null, {
+        readLocal: async () => {
+          localReads.set(worktree.id, (localReads.get(worktree.id) ?? 0) + 1)
+          return local
+        },
+        readRefs: async () => refs
+      })
     )
     pass.commit(worktrees.map((worktree) => worktree.id))
   }

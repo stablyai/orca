@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, realpath } from './asar-transparent-fs'
 import type { Stats } from 'node:fs'
 import { basename, dirname } from 'node:path'
 

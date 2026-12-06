@@ -1,7 +1,8 @@
 import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { constants } from 'node:fs'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { copyFile } from '../../../filesystem/asar-transparent-fs'
 import { basename, dirname } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import {

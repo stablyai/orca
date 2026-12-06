@@ -272,3 +272,28 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: pnpm exec vercel deploy --prebuilt --prod --yes --non-interactive
+
+      - name: Purge Cloudflare cache for orca.dev
+        if: ${{ success() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID || secrets.CLOUDFLARE_ZONE_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" || -z "${CLOUDFLARE_ZONE_ID:-}" ]]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ZONE_ID is not configured for docs-production; skipping Cloudflare cache purge."
+            exit 0
+          fi
+          response="$(curl --silent --show-error --write-out $'\n%{http_code}' \
+            -X POST "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"hosts":["orca.dev"]}')"
+          status="${response##*$'\n'}"
+          body="${response%$'\n'*}"
+          if [[ "$status" -lt 200 || "$status" -ge 300 ]] || ! jq -e '.success == true' <<<"$body" >/dev/null; then
+            echo "::error::Cloudflare cache purge failed with HTTP ${status}: ${body}"
+            exit 1
+          fi
+          echo "Purged Cloudflare cache for orca.dev."

@@ -10,6 +10,7 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { finishWorktreeNameSegment } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
@@ -22,9 +23,7 @@ function sanitizeWorkspaceSegment(raw: string, fallback: string): string {
     .toLowerCase()
     .replaceAll(/[\\/\s]+/g, '-')
     .replaceAll(/[^a-z0-9._-]+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '')
-  return cleaned || fallback
+  return finishWorktreeNameSegment(cleaned, process.platform) || fallback
 }
 
 function sanitizeBranchName(raw: string, fallback: string): string {
@@ -32,9 +31,10 @@ function sanitizeBranchName(raw: string, fallback: string): string {
     .trim()
     .replaceAll(/\s+/g, '-')
     .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
-    .replaceAll(/\/{2,}/g, '/')
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/^-+|-+$/g, '')
+    .split('/')
+    .map((segment) => finishWorktreeNameSegment(segment, process.platform))
+    .filter(Boolean)
+    .join('/')
   return cleaned || fallback
 }
 
