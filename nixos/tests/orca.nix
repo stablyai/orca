@@ -19,6 +19,11 @@ in
       {
         imports = [ orcaModule ];
 
+        # nix-ld is how a NixOS host lets orcad's FHS Node exec; the module
+        # re-exports its loader variables because session variables never
+        # reach a system service. Both halves are asserted below.
+        programs.nix-ld.enable = true;
+
         services.orca-server.servers = {
           default = {
             enable = true;
@@ -85,9 +90,13 @@ in
         # lock.
         env = server.succeed("systemctl show -p Environment --value orca-server-default.service")
         assert "/var/lib/orca-server-default/profile" in env, env
-        # orcad's pinned Node is downloaded at runtime and NixOS cannot exec a
-        # generic-glibc binary, so the runtime is pinned to Electron.
+        # Electron is the module's runtime default; nix-ld (asserted next) is what
+        # makes the orcad opt-in through extraEnv possible on a NixOS host.
         assert "ORCA_SERVE_RUNTIME=electron" in env, env
+        # nix-ld's loader variables reach the unit only through the module:
+        # session variables never cross into a systemd system service.
+        assert "NIX_LD=/run/current-system" in env, env
+        assert "NIX_LD_LIBRARY_PATH=/run/current-system" in env, env
         server.succeed("test -d /var/lib/orca-server-default")
 
     with subtest("the two instances do not share a profile"):
