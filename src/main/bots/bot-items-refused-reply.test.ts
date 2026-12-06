@@ -156,3 +156,52 @@ it('retargets the comment box to the ask the host waits on, and a reply bound to
   await item.settled()
   expect(item.answered()).toEqual([item.b])
 })
+
+it('refuses a question-bound reply once the item closed or stopped waiting without creating a comment or mail', () => {
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const { uid } = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: AGENT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Ship it',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  )
+  const asked = {
+    questions: [{ prompt: 'Merge it?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+  }
+  store.set(uid, { status: 'needs_you', ask: asked }, AGENT, NOW)
+  const questionEventId = store.get(uid)!.questionEvent!
+  store.ownerStatus({ uids: [uid], to: 'done' }, OWNER, NOW)
+  const mailBefore = store.owedMail(0).mails.length
+
+  expect(() =>
+    store.ownerComment(uid, 'Yes', OWNER, [], NOW, undefined, questionEventId)
+  ).toThrowError(expect.objectContaining({ code: 'item_closed' }))
+  expect(
+    store
+      .events(uid, 0, 200)
+      .filter((event) => event.actor.kind === 'owner' && event.kind === 'commented')
+  ).toEqual([])
+  expect(store.owedMail(0).mails.length).toBe(mailBefore)
+
+  // Reopen, ask again, then move to working without answering: a delayed reply naming the ended ask is refused.
+  store.ownerStatus({ uids: [uid], to: 'working' }, OWNER, NOW)
+  store.set(uid, { status: 'needs_you', ask: asked }, AGENT, NOW)
+  const secondQuestionId = store.get(uid)!.questionEvent!
+  store.set(uid, { status: 'working' }, AGENT, NOW)
+
+  expect(() =>
+    store.ownerComment(uid, 'Yes', OWNER, [], NOW, undefined, secondQuestionId)
+  ).toThrowError(expect.objectContaining({ code: 'item_changed' }))
+  expect(
+    store
+      .events(uid, 0, 200)
+      .filter((event) => event.actor.kind === 'owner' && event.kind === 'commented')
+  ).toEqual([])
+})

@@ -4,7 +4,7 @@ import { LIST_ROW_PADDING, ListGroup, ListRow, SectionHeader } from '../componen
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing } from '../theme/mobile-theme'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../src/shared/bots/bot-templates'
 import {
@@ -14,7 +14,7 @@ import {
   botTemplateSkillName,
   botTemplateWord
 } from '../../../src/shared/bots/bot-template-text'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 export function MobileBotTemplateDetail(props: {
@@ -40,7 +40,7 @@ export function MobileBotTemplateDetail(props: {
       />
       <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.picture}>
-          <MobileBotAvatar avatar={{ kind: 'mascot', id: template.mascot }} size={56} />
+          <MobileBotAvatar avatar={{ kind: 'mascot', id: template.mascot }} size={BOT_HERO_FACE} />
         </View>
         <Text style={[styles.body, styles.line]}>{botTemplateWord(template, 'line', t)}</Text>
         <View style={styles.use}>
@@ -124,10 +124,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   scroll: { flex: 1 },
   picture: { alignItems: 'center', paddingBottom: spacing.sm },
-  body: { fontSize: 14, color: colors.textPrimary, marginTop: spacing.xs },
+  body: { ...type.emptyBody, color: colors.textPrimary, marginTop: spacing.xs },
   line: { textAlign: 'center' },
   inset: { paddingHorizontal: LIST_ROW_PADDING },
-  note: { fontSize: 13, color: colors.textMuted, marginTop: spacing.sm },
+  note: { ...type.footnote, color: colors.textMuted, marginTop: spacing.sm },
   example: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,

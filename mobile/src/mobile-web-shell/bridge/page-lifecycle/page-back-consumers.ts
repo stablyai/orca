@@ -1,8 +1,14 @@
 export type PageBackConsumer = () => boolean
 
 // One LIFO stack per page client matches native BackHandler false-fallthrough. Publish shell claim changes only on empty/nonempty edges so stacked sheets cannot flicker native key registration.
+// 'default-pop' goes under the claims its own screen already holds, so a late-mounted one cannot pop past a leave guard or an open sheet; it still sits above the screens beneath.
+export type PageBackHold = Readonly<{
+  scope: string | null
+  placement: 'top' | 'default-pop'
+}>
+
 export type PageBackConsumers = {
-  readonly claim: (consumer: PageBackConsumer) => () => void
+  readonly claim: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
   readonly press: () => void
   // Reassert held state after init because ready clears the shell claim; when unheld, its false state is already established and needs no extra frame.
   readonly reassert: () => void
@@ -15,7 +21,7 @@ export function createPageBackConsumers(args: {
   // Return an unhandled press to native navigation; a sheet may have closed after claiming it.
   onUnclaimed: () => void
 }): PageBackConsumers {
-  const held: { consumer: PageBackConsumer }[] = []
+  const held: { consumer: PageBackConsumer; hold: PageBackHold | null }[] = []
 
   function publish(before: number): void {
     if ((before === 0) !== (held.length === 0)) {
@@ -24,10 +30,18 @@ export function createPageBackConsumers(args: {
   }
 
   return {
-    claim: (consumer) => {
-      const entry = { consumer }
+    claim: (consumer, hold) => {
+      const entry = { consumer, hold: hold ?? null }
       const before = held.length
-      held.push(entry)
+      const guard =
+        hold?.placement === 'default-pop'
+          ? held.findIndex(
+              (other) =>
+                other.hold?.placement !== 'default-pop' &&
+                (other.hold?.scope ?? null) === hold.scope
+            )
+          : -1
+      held.splice(guard === -1 ? held.length : guard, 0, entry)
       publish(before)
       return () => {
         const at = held.indexOf(entry)

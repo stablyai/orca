@@ -10,7 +10,7 @@ import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
-import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
@@ -46,19 +46,18 @@ export class AcpTimelineTranslator {
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
   readonly children: AcpChildSessions
-  protected readonly ownership: AcpTimelineOwnership
+  readonly ownership: AcpTimelineOwnership
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private loading = false
   private readonly context = new AcpContextTimeline()
   private readonly threadGoal = new AcpThreadGoalTimeline()
   protected activeTurn?: string
   private readonly agentTurns: AcpAgentTurns
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
-    this.ownership = new AcpTimelineOwnership()
     this.dialect = options.dialect ?? GENERIC_ACP_DIALECT
+    this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
     this.failures = new AcpTurnFailures(options.sessionId, this.dialect, options.agentName)
@@ -82,7 +81,7 @@ export class AcpTimelineTranslator {
     at: number,
     ...open: AcpPromptOpening
   ): { promptId: string; events: ProviderTimelineEvent[] } {
-    if (this.loading) {
+    if (this.context.loading) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
@@ -95,9 +94,9 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn'): ProviderTimelineEvent[] {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at }) : []
+    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
@@ -107,13 +106,13 @@ export class AcpTimelineTranslator {
 
   promptResult(
     clientMessageId: string,
-    result: PromptResponse,
+    { stopReason, _meta }: PromptResponse,
     at: number,
-    cancelRequested = false
+    cancel?: AcpPromptCancel,
+    nextTurn?: string
   ): ProviderTimelineEvent[] {
-    const { stopReason, _meta } = result
-    const ending = { stopReason, at, hookBlock: this.dialect.hookBlock?.(_meta), cancelRequested }
-    return this.finishPrompt(clientMessageId, ending)
+    const hookBlock = this.dialect.hookBlock?.(_meta)
+    return this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
   }
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */
@@ -147,14 +146,9 @@ export class AcpTimelineTranslator {
     this.context.models(models, at, this.dialect, { thread: this.options.sessionId })
 
   /** Discard loaded history except context-window information. */
-  beginLoad(): void {
-    if (this.prompts.current || this.loading) {
-      throw new Error('ACP load overlaps a prompt or load')
-    }
-    this.loading = true
-  }
+  beginLoad = (): void => this.context.beginLoad(Boolean(this.prompts.current))
 
-  finishLoad = (): void => void (this.loading = false)
+  finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
 
   reconcileSubagent(
     id: string,
@@ -182,7 +176,8 @@ export class AcpTimelineTranslator {
     }
     const extension = this.dialect.notification?.(method, params, at)
     const open = this.prompts.current?.opened ? this.prompts.current.turn : this.activeTurn
-    const child = this.children.notification(method, params, extension, this.loading, open, at)
+    const { loading } = this.context
+    const child = this.children.notification(method, params, extension, loading, open, at)
     if (child) {
       return child
     }
@@ -198,7 +193,7 @@ export class AcpTimelineTranslator {
     const update = standard?.update
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
-    if (markedReplay || (extension?.replay === undefined && this.loading)) {
+    if (markedReplay || (extension?.replay === undefined && loading)) {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
     }
     const providerTurn = extension?.turn
@@ -234,9 +229,7 @@ export class AcpTimelineTranslator {
     if (extension?.subagents) {
       events.push(...this.subagents.translate(extension.subagents, join, at))
     }
-    if (extension?.usage) {
-      events.push(...this.context.update(extension.usage, join))
-    }
+    events.push(...this.context.update(extension?.usage, join))
     events.push(...this.threadGoal.update(extension?.threadGoal, join, at))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
@@ -253,24 +246,24 @@ export class AcpTimelineTranslator {
       return events
     }
     if (standard) {
-      const messageKey =
-        this.dialect.injectedPromptIdentity || this.options.numbersMessages
-          ? this.ownership.messages.key(turn, standard.update, this.prompts.current?.turn)
-          : undefined
-      // A relayed chat's finished message leaves the text streams, as an unnumbered one would.
-      const ended = this.ownership.messages.takeEnded()
-      if (ended && this.options.numbersMessages) {
-        events.push({ type: 'text.close', item: { id: ended }, join })
-      }
+      const prepared = this.ownership.prepareUpdate({
+        turn,
+        update: standard.update,
+        running: this.prompts.current?.turn,
+        join,
+        numbersMessages: this.options.numbersMessages === true
+      })
       return [
         ...events,
+        ...prepared.events,
         ...acpSessionUpdate(standard, turn, at, {
           tools: this.ownership.tools,
+          usage: this.context,
           dialect: this.dialect,
           backgroundTasks: this.backgroundTasks,
           subagents: this.subagents,
           failures: this.failures,
-          messageKey
+          messageKey: prepared.messageKey
         })
       ]
     }
@@ -292,6 +285,13 @@ export class AcpTimelineTranslator {
         tools: this.ownership.tools
       })
     )
+  }
+
+  /** The running prompt whose end abandons this request, when the agent never withdraws it. */
+  abandoningPrompt(method: string, params: unknown): string | undefined {
+    return this.dialect.requestEndsWithPrompt?.(method, params)
+      ? this.prompts.current?.clientMessageId
+      : undefined
   }
 
   // Write failure reasons before ending the turn so their rows join it.
@@ -320,6 +320,7 @@ export class AcpTimelineTranslator {
       return []
     }
     if (this.activeTurn && this.activeTurn !== turn) {
+      this.agentTurns.demote(this.activeTurn, at)
       this.end(this.activeTurn)
     }
     operation.open(turn)
@@ -333,6 +334,7 @@ export class AcpTimelineTranslator {
 
   private end(turn: string): void {
     this.ownership.end(turn)
+    this.context.clearEmitted()
     if (this.activeTurn === turn) {
       this.activeTurn = undefined
     }

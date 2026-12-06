@@ -2,7 +2,7 @@ import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withCodexReadingAccount } from './codex-reading-account'
+import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   buildWslExecArgs,
@@ -42,6 +42,7 @@ import {
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 import {
   getHiddenProbeWslCwdSetupCommands,
+  recoverHiddenProbeCwd,
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -128,27 +129,40 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
     return abortedCodexRateLimitResult()
   }
   const codexCommand = wslCodex ? 'codex' : resolveCodexCommand()
-  // Worker spawn avoids cold Windows process-creation stalls (#27362); bare npm shims stay visible to spawnProcess.
-  const child = spawnProcessOnWorkerThread({
-    program: wslCodex ? wslCodex.command : codexCommand,
-    args: wslCodex ? wslCodex.args : codexArgs,
-    // wsl.exe holds cwd busy for ~60s; keep probes outside profile folders (#29845).
-    cwd: wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd(),
-    env: withCliRuntimeOnPath(codexCommand, {
-      ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
-      // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
-      ...(wslCodex ? {} : buildConfiguredProxyEnv(options?.networkProxySettings)),
-      ...(options?.codexHomePath && !wslCodex ? { CODEX_HOME: options.codexHomePath } : {})
+  const env = withCliRuntimeOnPath(codexCommand, {
+    ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
+    // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
+    ...(wslCodex ? {} : buildConfiguredProxyEnv(options?.networkProxySettings)),
+    ...(options?.codexHomePath && !wslCodex ? { CODEX_HOME: options.codexHomePath } : {})
+  })
+  const runRpcProbe = async (cwd: string | undefined) => {
+    let spawnError: Error | null = null
+    // Worker spawn avoids cold Windows process-creation stalls (#27362); bare npm shims stay visible to spawnProcess.
+    const child = spawnProcessOnWorkerThread({
+      program: wslCodex ? wslCodex.command : codexCommand,
+      args: wslCodex ? wslCodex.args : codexArgs,
+      // wsl.exe holds cwd busy for ~60s; keep probes outside profile folders (#29845).
+      cwd,
+      env
     })
-  })
-  return readCodexRateLimitsViaRpc({
-    child,
-    codexCommand,
-    initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
-    rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : RPC_TIMEOUT_MS,
-    fetchOptions: options,
-    terminate: () => terminateCodexProbeChild(child)
-  })
+    const result = await readCodexRateLimitsViaRpc({
+      child,
+      codexCommand,
+      initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
+      rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : RPC_TIMEOUT_MS,
+      fetchOptions: options,
+      onSpawnError: (error) => (spawnError ??= error),
+      terminate: () => terminateCodexProbeChild(child)
+    })
+    return { result, spawnError }
+  }
+  const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
+  const first = await runRpcProbe(cwd)
+  const recoveredCwd =
+    !wslCodex && !options?.signal?.aborted && first.spawnError
+      ? await recoverHiddenProbeCwd(cwd, first.spawnError)
+      : null
+  return recoveredCwd !== null ? (await runRpcProbe(recoveredCwd)).result : first.result
 }
 
 export function consumeCodexRateLimitResetCredit(options: {
@@ -197,7 +211,7 @@ async function fetchBackendUsage(
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withCodexReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
 }
 
 async function readCodexRateLimits(
@@ -292,11 +306,14 @@ async function readCodexRateLimits(
         : (wslBackendResult ?? rejection)
     }
     rpcFailure = rpcResult
-  } catch {
+  } catch (error) {
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    rpcFailure = codexUnavailable('RPC failed', 'error')
+    rpcFailure = codexUnavailable(
+      error instanceof Error && error.message ? error.message : 'RPC failed',
+      'error'
+    )
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).

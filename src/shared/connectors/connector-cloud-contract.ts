@@ -5,10 +5,12 @@ import type { ConnectorPrompt } from '../connector-prompt-contract'
 export * from '../connector-prompt-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
+import type { AgentCard } from '../bots/agent-card-contract'
 import type { ConnectorWebhookTrigger } from '../connector-webhook-contract'
 import type { ConnectorWorkLink } from '../connector-work-link-contract'
 import type { AutomationConnectorEventTrigger } from '../automation-event-triggers'
 import type { JournalConnectorReplyOutcome } from '../agent-session/journal/journal-connector-reply'
+import type { ConnectorBotShare } from '../connector-share-contract'
 import type { ConnectorActsFor, ConnectorConversation } from './connector-cloud-schemas'
 
 export {
@@ -34,8 +36,10 @@ export { CONNECTOR_PATHS } from './connector-cloud-paths'
 
 /** The services a person connects in one browser trip (connect-messages.ts in the cloud contract;
  *  connector-mirrored-constants.test.ts keeps them equal). */
-export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
-export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
+export { CONNECTOR_CONNECT_SOURCES, type ConnectorConnectSource } from './connector-return-link-url'
+
+/** An operation fenced to an Orca account that is no longer active. */
+export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 export const CONNECTOR_FEATURES = [
   'answer',
@@ -52,41 +56,7 @@ export const CONNECTOR_FEATURES = [
   'askerNote'
 ] as const
 
-export const CONNECTOR_CLIENT_LIMITS = {
-  pollTimeoutMs: 70_000,
-  minDeadlineLeftMs: 10_000,
-  maxLastAssistantMessageBytes: 8 * 1024,
-  // One reply event's deliveries.
-  maxReplyDeliveryIds: 100,
-  // The cloud refuses a larger request body with 413.
-  maxRequestBytes: 1024 * 1024,
-  // One event's JSON, so any single event fits in an events request.
-  maxEventBytes: 192 * 1024,
-  // A snapshot lists linked conversations active in the last 7 days, newest first, up to this many.
-  maxSnapshotConversations: 200,
-  snapshotActiveWindowMs: 7 * 24 * 60 * 60 * 1000,
-  maxDisplayTextLength: 200,
-  // A hello (or one bot page) lists at most this many bots, each with at most maxBotMembers member ids.
-  maxHelloBots: 20,
-  // Pages of maxHelloBots bots a hello may name, to a cloud listing `bots.pages`.
-  maxBotPages: 100,
-  maxBotIdLength: 128,
-  maxBotMembers: 200,
-  maxBotMemberIdLength: 32,
-  maxBotWorkspaceMemberIdLength: 64,
-  maxBotWorkspaceMembers: 50,
-  maxBotHandleLength: 64,
-  // A reply's inline review notes.
-  maxReviewComments: 30,
-  maxReviewPathLength: 256,
-  maxReviewCommentChars: 1_000,
-  // One per Linear workspace or GitHub installation.
-  maxBotWorkspaces: 8,
-  // Slack's rows beside those, from a cloud with `slack.teams`: together at most maxBotMembers people.
-  maxBotSlackWorkspaces: 8,
-  // A hello lists at most this many event rules of bot automations.
-  maxHelloTriggers: 100
-} as const
+export { CONNECTOR_CLIENT_LIMITS } from './connector-client-limits'
 
 // Each hello gets a revision above every earlier one for this machine; polls, acks and events carry it.
 // features: what this cloud takes beyond the contract version.
@@ -130,6 +100,12 @@ export type ConnectorBot = {
   handle?: string
   /** Workspaces of a shared-app source (Linear, GitHub installations) it answers in, with who may ask there. */
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
+  /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
+  sharedWith?: ConnectorBotShare[]
+  /** What it is for, shown to the people it is shared with; absent when it says nothing. */
+  botPurpose?: string
+  /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
+  agentCard?: AgentCard
 }
 
 /** One event rule of a bot automation here; the cloud sends a match to this machine alone. */
@@ -157,7 +133,7 @@ export type ConnectorBotWorkspace = {
 }
 
 export type ConnectorDeliveryResult =
-  | { outcome: 'accepted'; reopened?: true; inTurn?: true }
+  | { outcome: 'accepted'; reopened?: true; inTurn?: true; muted?: true }
   | { outcome: 'refused'; reason: string; failure?: ConnectorFailure }
   | { outcome: 'unknown'; reason: string }
   | { outcome: 'expired' | 'unsupported' }

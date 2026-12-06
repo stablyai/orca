@@ -16,6 +16,8 @@ export type OrcaHookTrustPrompt = {
   previouslyApproved: boolean
   /** Same-id repos on several hosts: approvals stay per version and Always trust can't cover them. */
   versionOnly: boolean
+  /** A folder owner's archive runs in the folder every workspace shares; null when the host can't name it. */
+  sharedFolder?: string | null
   /** The workspace exists but its create skipped this branch's setup, which differs from what was approved. */
   review?: 'created-branch'
 }
@@ -172,10 +174,7 @@ function hookTrustCopy(
             'Run archive script from {{repoName}}?',
             repoName
           ),
-      description: t(
-        'components.setupHookTrustDrawer.archiveDescription',
-        "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
-      ),
+      description: archiveDescription(t, prompt.sharedFolder),
       scriptLabel: changed
         ? t('components.setupHookTrustDrawer.newArchiveScriptLabel', 'New archive script')
         : t('components.setupHookTrustDrawer.archiveScriptLabel', 'Archive script')
@@ -270,3 +269,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: spacing.md
   }
 }))
+
+function archiveDescription(t: Translate, sharedFolder: string | null | undefined): string {
+  if (sharedFolder === undefined) {
+    return t(
+      'components.setupHookTrustDrawer.archiveDescription',
+      "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
+    )
+  }
+  return sharedFolder === null
+    ? t(
+        'components.setupHookTrustDrawer.archiveSharedFolderUnnamedDescription',
+        "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+      )
+    : t(
+        'components.setupHookTrustDrawer.archiveSharedFolderDescription',
+        "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+        { folder: sharedFolder }
+      )
+}

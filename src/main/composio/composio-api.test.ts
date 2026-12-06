@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { ComposioApi, ComposioKeyScopeError, ComposioUnavailableError } from './composio-api'
 import { ComposioKeyHealth } from './composio-key-health'
 
@@ -50,5 +51,33 @@ describe('Composio 403s', () => {
     const error = await api.app('notion').catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(ComposioUnavailableError)
     expect(error).toMatchObject({ message: 'Composio: This project is suspended.' })
+  })
+})
+
+describe('Composio HTTP client', () => {
+  afterEach(() => {
+    setMainHttpClient(null)
+    vi.unstubAllGlobals()
+  })
+
+  it('reads Composio through the main HTTP client without cookies', async () => {
+    const seen: [string, RequestInit['credentials']][] = []
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        seen.push([url, init?.credentials])
+        throw new Error('main client')
+      },
+      proxySession: () => null
+    })
+    vi.stubGlobal('fetch', () => {
+      throw new Error('global fetch')
+    })
+
+    await expect(new ComposioApi('k').apps({ limit: 1 })).rejects.toThrow(
+      'Composio didn’t answer. Check your connection.'
+    )
+    expect(seen).toEqual([
+      ['https://backend.composio.dev/api/v3.1/toolkits?sort_by=usage&limit=1', 'omit']
+    ])
   })
 })

@@ -11,6 +11,7 @@ export function getRequiredReleaseAssetNames(tag) {
     'latest-linux-arm64.yml',
     'latest-mac.yml',
     'latest.yml',
+    'latest-arm64.yml',
     'orca-linux.AppImage',
     'orca-linux-arm64.AppImage',
     `orca-ide_${version}_amd64.deb`,
@@ -19,6 +20,8 @@ export function getRequiredReleaseAssetNames(tag) {
     `orca-ide-${version}.aarch64.rpm`,
     'orca-windows-setup.exe',
     'orca-windows-setup.exe.blockmap',
+    'orca-windows-setup-arm64.exe',
+    'orca-windows-setup-arm64.exe.blockmap',
     `Orca-${version}-mac.zip`,
     `Orca-${version}-mac.zip.blockmap`,
     `Orca-${version}-arm64-mac.zip`,
@@ -94,7 +97,8 @@ export async function verifyRequiredReleaseAssets({ repo, tag, token }) {
     'latest-linux.yml',
     'latest-linux-arm64.yml',
     'latest-mac.yml',
-    'latest.yml'
+    'latest.yml',
+    'latest-arm64.yml'
   ]
 
   for (const manifestName of manifestNames) {

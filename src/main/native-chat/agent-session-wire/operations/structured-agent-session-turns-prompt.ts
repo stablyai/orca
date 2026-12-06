@@ -1,8 +1,13 @@
+import { stat } from 'node:fs/promises'
+import { basename, isAbsolute } from 'node:path'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
   agentSessionPromptQuestions,
+  agentSessionProviderQuestionAnswers,
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers,
   legacyAgentSessionSelectedOptionId,
@@ -18,6 +23,7 @@ import { refuse } from '../../../../shared/agent-session/failures/agent-session-
 import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import '../providers/structured-agent-session-adapter'
+import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -37,6 +43,7 @@ export type AgentSessionPromptRequest = {
   /** Legacy clients pack question answers into optionId. */
   optionId?: string
   answers?: AgentSessionQuestionAnswer[]
+  feedback?: string
 }
 
 function invalid(
@@ -46,14 +53,24 @@ function invalid(
   return { ok: false, refusal: refuse('agent_session_operation_invalid', { reason }, message) }
 }
 
+/** `response` is what the provider gets; `answers` is what the journal keeps, files and all. */
 function readPromptChoice(
   prompt: AgentJournalApprovalItem | AgentJournalQuestionItem,
   input: AgentSessionPromptRequest
-): { response: AgentSessionPromptResponse; selectedOptionId: string } | null {
+): {
+  response: AgentSessionPromptResponse
+  selectedOptionId: string
+  answers?: AgentSessionQuestionAnswer[]
+} | null {
   if (prompt.kind === 'approval') {
-    const optionId = input.optionId
-    return optionId !== undefined && prompt.options.some((option) => option.id === optionId)
-      ? { response: { kind: 'option', optionId }, selectedOptionId: optionId }
+    const { optionId, feedback } = input
+    const option = prompt.options.find((entry) => entry.id === optionId)
+    // Words go only with the decline of an approval whose agent takes them.
+    const takesWords =
+      feedback === undefined ||
+      (prompt.declineFeedback && option?.intent === 'reject_once' && feedback.trim())
+    return optionId !== undefined && option && takesWords
+      ? { response: { kind: 'option', optionId, feedback }, selectedOptionId: optionId }
       : null
   }
   const answers =
@@ -61,16 +78,32 @@ function readPromptChoice(
     (input.optionId === undefined
       ? null
       : legacyAgentSessionQuestionAnswers(prompt, input.optionId))
-  if (
-    !answers ||
-    !isValidAgentSessionQuestionAnswers(agentSessionPromptQuestions(prompt), answers)
-  ) {
+  const questions = agentSessionPromptQuestions(prompt)
+  if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
     return null
   }
-  const selectedOptionId = legacyAgentSessionSelectedOptionId(prompt, answers)
+  const delivered = agentSessionProviderQuestionAnswers(questions, answers)
+  // A grouped answer packs whole (paths included); a lone question packs its delivered text.
+  const selectedOptionId = legacyAgentSessionSelectedOptionId(
+    prompt,
+    prompt.questions ? answers : delivered
+  )
   return selectedOptionId === null
     ? null
-    : { response: { kind: 'answers', answers }, selectedOptionId }
+    : { response: { kind: 'answers', answers: delivered }, selectedOptionId, answers }
+}
+
+async function missingAttachments(
+  answers: readonly AgentSessionQuestionAnswer[] | undefined
+): Promise<string[]> {
+  const paths = [...new Set(answers?.flatMap((answer) => answer.attachments ?? []))]
+  const found = await Promise.all(
+    paths.map(
+      async (path) =>
+        isAbsolute(path) && (await stat(windowsFsPath(path)).catch(() => null))?.isFile()
+    )
+  )
+  return paths.filter((_, index) => !found[index])
 }
 
 async function resolvedWithSameChoice(
@@ -83,7 +116,13 @@ async function resolvedWithSameChoice(
   }
   const { item, prompt } = settled
   const choice = readPromptChoice(prompt, input)
-  return choice?.selectedOptionId === prompt.resolution.selectedOptionId
+  // The packed id can match while the files differ; a retry carries the same files.
+  const files = (answers?: AgentSessionQuestionAnswer[]) =>
+    JSON.stringify(answers?.flatMap((answer) => answer.attachments ?? []) ?? [])
+  // Another person's different words on the same decline never reached the agent.
+  return choice?.selectedOptionId === prompt.resolution.selectedOptionId &&
+    files(choice.answers) === files(prompt.resolution.answers) &&
+    input.feedback === prompt.resolution.feedback
     ? { itemId: item.itemId, revision: item.revision, resolution: prompt.resolution }
     : null
 }
@@ -120,6 +159,25 @@ export async function performPrompt(
     )
   }
   const { response } = choice
+  // File lines can push a typed answer past what a provider's reply holds.
+  if (
+    choice.answers?.some((answer) => answer.attachments?.length) &&
+    response.kind === 'answers' &&
+    response.answers.some(
+      ({ other }) =>
+        other !== undefined &&
+        Buffer.byteLength(other, 'utf8') > AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
+    )
+  ) {
+    return invalid('optionRejected', 'The answer is too long with its files. Shorten it.')
+  }
+  const missing = await missingAttachments(choice.answers)
+  if (missing.length > 0) {
+    return invalid(
+      'attachmentExpired',
+      `${missing.map((path) => basename(path)).join(', ')} is no longer on the host. Attach it again.`
+    )
+  }
   const identity = parseAgentJournalItemKey(input.itemId)
   if (!identity) {
     return invalid('requestMalformed', `Item id ${input.itemId} is not a well-formed item key.`)
@@ -128,7 +186,8 @@ export async function performPrompt(
   const resolution: AgentJournalResolution = {
     state: 'resolved',
     selectedOptionId: choice.selectedOptionId,
-    ...(response.kind === 'answers' ? { answers: response.answers } : {}),
+    ...(choice.answers ? { answers: choice.answers } : {}),
+    ...(response.kind === 'option' && response.feedback ? { feedback: response.feedback } : {}),
     resolvedBy: ctx.resolvedBy,
     resolvedAt: ctx.now()
   }
@@ -163,6 +222,16 @@ export async function performPrompt(
     }
     if (!committed.item && error instanceof AgentSessionPromptAnswerRejectedError) {
       return invalid('optionRejected', error.message)
+    }
+    if (!committed.item && isAgentSessionAttachmentExpiredError(error)) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'attachmentExpired', expiredAttachments: error.expired },
+          'A file attached to this answer is no longer stored on the host. Attach it again.'
+        )
+      }
     }
     if (!committed.item) {
       throw error

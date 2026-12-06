@@ -7,15 +7,15 @@ import { readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import type { BotToolServer } from '../../shared/bot-tools'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {
   type Entry,
-  openEntry,
-  parseEnvelopes,
+  parseStoredFile,
   refuseUnsealedSecrets,
   sealEntry,
-  type Stored
+  serializeStoredFile,
+  type Stored,
+  type StoredFile
 } from './bot-tool-credential-envelope'
 import { announceIfShownChanged } from './bot-tool-sign-in-changed'
 import {
@@ -72,24 +72,8 @@ function readFileText(path: string): string | null {
   }
 }
 
-/** The file's entries, each opened the first time it is read: most reads and writes touch one. */
-function parseStored(folder: string, text: string | null): Stored {
-  return Object.fromEntries(
-    Object.entries(parseEnvelopes(text)).map(([id, envelope]) => {
-      let opened: Entry | null | undefined
-      const slot = {
-        envelope,
-        get entry() {
-          return opened === undefined ? (opened = openEntry(folder, id, envelope)) : opened
-        }
-      }
-      return [id, slot]
-    })
-  )
-}
-
 const readSealed = (folder: string): Stored =>
-  parseStored(folder, readFileText(botToolCredentialsPath(folder)))
+  parseStoredFile(folder, readFileText(botToolCredentialsPath(folder))).stored
 
 const entryOf = (stored: Stored, id: string): Entry | null =>
   Object.hasOwn(stored, id) ? stored[id]!.entry : null
@@ -98,21 +82,19 @@ const entryOf = (stored: Stored, id: string): Entry | null =>
  * Publishes `next` only while the file still holds `expected`, so a write from another Orca on the
  * same home folder is never overwritten with what this one read before it. Answers whether it did.
  */
-function publish(folder: string, expected: string | null, next: Stored): boolean {
+function publish(folder: string, expected: string | null, next: StoredFile): boolean {
   const path = botToolCredentialsPath(folder)
   const unchanged = () => readFileText(path) === expected
-  if (Object.keys(next).length === 0) {
+  const serialized = serializeStoredFile(next)
+  if (serialized === null) {
     if (!unchanged()) {
       return false
     }
     rmSync(path, { force: true })
     return true
   }
-  const credentials = Object.fromEntries(
-    Object.entries(next).map(([id, slot]) => [id, slot.envelope])
-  )
   let published = false
-  writeSecureFile(path, `${JSON.stringify({ version: 2, credentials }, null, 2)}\n`, {
+  writeSecureFile(path, serialized, {
     durable: true,
     shouldPublish: () => (published = unchanged())
   })
@@ -147,9 +129,13 @@ export const readBotToolCredential = (folder: string, id: string) =>
 export const readBotToolOAuth = (folder: string, id: string) =>
   botToolCredentialsReader(folder).oauth(id)
 
-type BotToolCredentialsReader = {
+export type BotToolCredentialsReader = {
   credential: (id: string) => BotToolCredential | null
   oauth: (id: string) => BotToolOAuthEntry | null
+  /** An entry is stored under `id` but doesn't open here (sealed under another keychain, or moved). */
+  unreadable: (id: string) => boolean
+  /** Anything is stored under `id`, opened or not. */
+  has: (id: string) => boolean
 }
 
 /**
@@ -158,8 +144,14 @@ type BotToolCredentialsReader = {
  */
 export function botToolCredentialsReader(folder: string): BotToolCredentialsReader {
   let sealed: Stored | undefined
-  const entry = (id: string) => entryOf((sealed ??= readSealed(folder)), id)
-  return { credential: (id) => credentialOf(entry(id)), oauth: (id) => oauthOf(entry(id)) }
+  const store = () => (sealed ??= readSealed(folder))
+  const entry = (id: string) => entryOf(store(), id)
+  return {
+    credential: (id) => credentialOf(entry(id)),
+    oauth: (id) => oauthOf(entry(id)),
+    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
+    has: (id) => Object.hasOwn(store(), id)
+  }
 }
 
 function credentialOf(entry: Entry | null): BotToolCredential | null {
@@ -261,18 +253,26 @@ export function changeBotToolCredentials(
   )
   const path = botToolCredentialsPath(folder)
   const text = readFileText(path)
-  const current = parseStored(folder, text)
+  const file = parseStoredFile(folder, text)
+  const current = file.stored
   for (const id of added.keys()) {
-    if (current[id]?.entry?.kind === 'oauth') {
+    if (entryOf(current, id)?.kind === 'oauth') {
       throw signInManaged()
     }
   }
-  const dropped = [...removed].flatMap((id) => {
-    const entry = oauthOf(entryOf(current, id))
-    return entry ? [entry] : []
-  })
-  const ended = [...removed].filter((id) => id in current)
+  const dropped: BotToolOAuthEntry[] = []
+  const ended: string[] = []
   for (const id of removed) {
+    const opened = entryOf(current, id)
+    // Never delete an entry that doesn't open here: keep unreadable envelopes untouched on disk.
+    if (!opened) {
+      continue
+    }
+    const oauth = oauthOf(opened)
+    if (oauth) {
+      dropped.push(oauth)
+    }
+    ended.push(id)
     delete current[id]
   }
   for (const [id, credential] of added) {
@@ -285,7 +285,10 @@ export function changeBotToolCredentials(
         : { kind: 'headers', url: credential.url, headers }
     )
   }
-  if (!publish(folder, text, current)) {
+  if (added.size === 0 && ended.length === 0) {
+    return []
+  }
+  if (!publish(folder, text, file)) {
     throw new BotFailureError('toolCredentialsRaced')
   }
   announceBotToolCredentialsEnded(folder, ended)
@@ -296,6 +299,7 @@ export function changeBotToolCredentials(
  * Commits a sign-in in one step: `change` gets the stored entry (null when there is none) and answers
  * the next one, null to remove it, or `undefined` to leave it as it is. Each commit bumps the revision,
  * except a `statusOnly` one (no tokens change), so a refresh under way still commits its tokens.
+ * `replaceUnreadable`: commit only over an entry that doesn't open here, which `change` sees as null.
  * Answers the entry as committed, or `undefined` when nothing was written.
  */
 export function commitBotToolOAuth(
@@ -304,12 +308,24 @@ export function commitBotToolOAuth(
   change: (
     current: BotToolOAuthEntry | null
   ) => { url: string; grant: number; record: BotToolOAuthRecord } | null | undefined,
-  { statusOnly = false }: { statusOnly?: boolean } = {}
+  {
+    statusOnly = false,
+    replaceUnreadable = false
+  }: { statusOnly?: boolean; replaceUnreadable?: boolean } = {}
 ): BotToolOAuthEntry | null | undefined {
   const path = botToolCredentialsPath(folder)
   const text = readFileText(path)
-  const stored = parseStored(folder, text)
+  const file = parseStoredFile(folder, text)
+  const stored = file.stored
   const existing = entryOf(stored, id)
+  if (Object.hasOwn(file.unparsedEnvelopes, id)) {
+    return undefined
+  }
+  const unreadable = existing === null && Object.hasOwn(stored, id)
+  // Only an entry stored under `id` that doesn't open here (a reset keychain) is replaced.
+  if (replaceUnreadable ? !unreadable : unreadable) {
+    return undefined
+  }
   if (existing && existing.kind !== 'oauth') {
     throw signInManaged()
   }
@@ -320,6 +336,9 @@ export function commitBotToolOAuth(
   }
   const revision = (current?.revision ?? 0) + (statusOnly && current ? 0 : 1)
   if (next === null) {
+    if (!Object.hasOwn(stored, id)) {
+      return undefined
+    }
     delete stored[id]
   } else {
     const record = BotToolOAuthRecordSchema.parse(next.record)
@@ -332,7 +351,7 @@ export function commitBotToolOAuth(
       record
     })
   }
-  if (!publish(folder, text, stored)) {
+  if (!publish(folder, text, file)) {
     return undefined
   }
   if (current && (next === null || next.grant !== current.grant || next.url !== current.url)) {
@@ -359,25 +378,4 @@ export function forgetBotToolCredentials(folder: string): BotToolOAuthEntry[] {
   rmSync(botToolCredentialsPath(folder), { force: true })
   announceBotToolCredentialsEnded(folder, ids)
   return entries
-}
-
-/**
- * A stored tool as an edit starts from: its saved values and the address they're bound to, and a
- * credential id only for Orca's own sign-in, which the edit keeps.
- */
-export function withSavedBotToolHeaders(folder: string, server: BotToolServer): BotToolServer {
-  if (!('url' in server) || !server.credential) {
-    return server
-  }
-  if (readBotToolOAuth(folder, server.credential)) {
-    // Its tokens are Orca's own sign-in; a generic edit keeps the id and changes no values.
-    return server
-  }
-  const { credential, ...rest } = server
-  const saved = readBotToolCredential(folder, credential)
-  if (saved?.source) {
-    // Its headers come from a source Orca fills per call; a generic edit would drop them.
-    throw new BotFailureError('toolSourceManaged')
-  }
-  return saved ? { ...rest, url: saved.url, headers: saved.headers } : rest
 }

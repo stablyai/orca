@@ -20,6 +20,8 @@ module.exports = {
   readGenericCredential: (target) => getAddon().readGenericCredential(target),
   writeGenericCredential: (target, user, data) =>
     getAddon().writeGenericCredential(target, user, data),
+  compareAndWriteGenericCredential: (target, user, data, expected) =>
+    getAddon().compareAndWriteGenericCredential(target, user, data, expected),
   grantAccess: (path, sid, mask, options) => getAddon().grantAccess(path, sid, mask, options),
   grantAccessAsync: (path, sid, mask, options) =>
     getAddon().grantAccessAsync(path, sid, mask, options),

@@ -21,13 +21,18 @@ export const BrowserTabCreateParams = lazyZodSchema(() =>
     // Why optional: older hosts drop unknown fields and fall back to a plain tab, which is safe.
     split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),
     // The terminal tab the split is placed beside; absent or stale falls back to the active pane.
-    splitFromTabId: OptionalString
+    splitFromTabId: OptionalString,
+    // Layout owner: the server tab the page joins, else the one a new tab follows. Older hosts drop both.
+    browserTabId: OptionalString,
+    afterTabId: OptionalString
   })
 )
 
 export const BrowserOpenUrlParams = lazyZodSchema(() =>
   z.object({
     url: z.url(),
-    worktree: z.string().min(1)
+    worktree: z.string().min(1),
+    // The terminal tab that opened it: only screens showing it move to a page the server opens. Older hosts drop it.
+    fromTabId: OptionalString
   })
 )

@@ -33,8 +33,9 @@ export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string):
     return formatUiRelativeTime(diffMs, intlLocale)
   }
   const formatter = getUiRelativeTimeFormatter(intlLocale)
-  if (Math.abs(diffDays) < 365) {
-    return formatter.format(Math.round(diffDays / 30), 'month')
+  const diffMonths = Math.round(diffDays / 30)
+  if (Math.abs(diffMonths) < 12) {
+    return formatter.format(diffMonths, 'month')
   }
   return formatter.format(Math.round(diffDays / 365), 'year')
 }
@@ -86,4 +87,20 @@ export function formatUiNarrowDuration(
     narrowDurationCache.set(key, formatter)
   }
   return formatter.format(value)
+}
+
+// Compact duration rolled up to the largest whole unit ("30s", "2m", "1h", "1d").
+export function formatUiNarrowDurationFromSeconds(seconds: number, intlLocale?: string): string {
+  if (seconds < 60) {
+    return formatUiNarrowDuration(seconds, 'second', intlLocale)
+  }
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) {
+    return formatUiNarrowDuration(minutes, 'minute', intlLocale)
+  }
+  const hours = Math.round(seconds / 3600)
+  if (hours < 24) {
+    return formatUiNarrowDuration(hours, 'hour', intlLocale)
+  }
+  return formatUiNarrowDuration(Math.round(seconds / 86400), 'day', intlLocale)
 }

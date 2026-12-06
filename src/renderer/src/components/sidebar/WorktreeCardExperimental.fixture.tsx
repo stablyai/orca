@@ -38,7 +38,7 @@ const FLAT: WorkspaceSeed[] = [
         toolInput: 'agent-host-review.ts'
       },
       {
-        agentType: 'antigravity',
+        agentType: 'gemini',
         state: 'done',
         minutesAgo: 50,
         message: 'Checked the reviewer list'

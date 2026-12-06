@@ -1,34 +1,24 @@
-import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { app, type Event } from 'electron'
-import { shutdownPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
-import { closeAllPairedPortForwards } from '../../ports/paired-forwards/paired-port-forwards'
-import { disposeDesktopBrowserBridge } from '../../ipc/browser/desktop-browser-bridge-wiring'
+import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-browser-bridge-reconcile'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
+  quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
-import { abortPluginGitForShutdown } from '../../plugins/installation/plugin-git-repository'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
-import { shutdownTelemetry } from '../../telemetry/client'
-import { shutdownObservability } from '../../observability/index'
-import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service'
+import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
+import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
-import { pendingServeSupervisorQuitCommit } from '../../updater/lifecycle/serve-supervisor-install-park'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
-import { closeBrowserExtensionProfileDocumentStores } from '../../browser/extensions/profile-storage/browser-extension-profile-document-store'
-import { closeBrowserExtensionProfileStateStore } from '../../browser/extensions/profile-storage/browser-extension-profile-state-store'
-import { flushBrowserSessionCookiesOnQuit } from '../../browser/cookies/session-restore/browser-session-cookie-restore'
-import {
-  beginDesktopCoreShutdown,
-  fenceDesktopCore
-} from '../../core-desktop/desktop-core-shutdown'
+import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -72,10 +62,14 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
+  setUnreadDockBadgeCount(0)
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
-  const browserSessionCookieFlush = flushBrowserSessionCookiesOnQuit()
+  const browserSessionCookieFlush =
+    import('../../browser/cookies/session-restore/browser-session-cookie-restore').then(
+      ({ flushBrowserSessionCookiesOnQuit }) => flushBrowserSessionCookiesOnQuit()
+    )
   // Await per-session close children so browser daemons cannot retain ports/state after quit (#16367); retire headless owners first to avoid duplicate fanout.
   const browserShutdown = (async (): Promise<void> => {
     await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
@@ -87,6 +81,7 @@ function retireBrowsers(): NamedQuitTeardown[] {
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
+  browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [
@@ -107,55 +102,110 @@ function installWillQuitHandler(): void {
       return
     }
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
-    abortPluginGitForShutdown()
+    void import('../../plugins/installation/plugin-git-repository')
+      .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
+      .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
-    const coreTeardowns = beginDesktopCoreShutdown(
-      state.core,
-      {
-        store: state.store,
-        releaseAdmission: () => {
-          state.profileStateAdmission?.release()
-          state.profileStateAdmission = undefined
+    void (async () => {
+      try {
+        const { beginDesktopCoreShutdown } =
+          await import('../../core-desktop/desktop-core-shutdown')
+        const coreTeardowns = beginDesktopCoreShutdown(
+          state.core,
+          {
+            store: state.store,
+            releaseAdmission: () => {
+              state.profileStateAdmission?.release()
+              state.profileStateAdmission = undefined
+            }
+          },
+          updateQuitInProgress ? 'update' : 'quit',
+          {
+            afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
+            retireBrowsers,
+            stopUsageBackend: () => state.backend?.stop(),
+            retireBrowserClientHosts: () => {
+              disposeDesktopBrowserBridgeControl()
+              return [
+                {
+                  name: 'browser-client-hosts',
+                  promise:
+                    import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime').then(
+                      ({ shutdownPairedRuntimeBrowserClientHosts }) =>
+                        shutdownPairedRuntimeBrowserClientHosts()
+                    )
+                },
+                {
+                  name: 'paired-port-forwards',
+                  promise: import('../../ports/paired-forwards/paired-port-forwards').then(
+                    ({ closeAllPairedPortForwards }) => closeAllPairedPortForwards()
+                  )
+                }
+              ]
+            },
+            isDevParentShutdown: isDevParentShutdownRequested
+          }
+        )
+        // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
+        const { teardownsFulfilled } = await finishQuitTeardown({
+          teardowns: [
+            ...coreTeardowns,
+            // Set by afterPushStopped above; quit observes the helper's exit.
+            { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
+            {
+              name: 'install-park',
+              promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(
+                ({ pendingServeSupervisorQuitCommit }) => pendingServeSupervisorQuitCommit()
+              )
+            }
+          ],
+          deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),
+          // After the teardown, so they save every write it accepted; each never rejects.
+          closeDataStores: async () => {
+            const [
+              { closeBrowserExtensionProfileDocumentStores },
+              { closeBrowserExtensionProfileStateStore }
+            ] = await Promise.all([
+              import('../../browser/extensions/profile-storage/browser-extension-profile-document-store'),
+              import('../../browser/extensions/profile-storage/browser-extension-profile-state-store')
+            ])
+            await Promise.all([
+              closeBrowserExtensionProfileDocumentStores(),
+              closeBrowserExtensionProfileStateStore()
+            ])
+          },
+          closeWorkerStores: async () => {
+            const { closeEnvironmentStore } =
+              await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
+            await closeEnvironmentStore()
+          },
+          workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(updateQuitInProgress),
+          shutdownDiagnostics: async () => {
+            const [{ shutdownTelemetry }, { shutdownObservability }] = await Promise.all([
+              import('../../telemetry/client'),
+              import('../../observability/index')
+            ])
+            await Promise.allSettled([shutdownTelemetry(), shutdownObservability()])
+          },
+          diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(updateQuitInProgress)
+        })
+        // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
+        // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
+        // update restarts so the update exit watchdog has room and the updating bundle is not re-spawned.
+        if (teardownsFulfilled && !isDevParentShutdownRequested()) {
+          const { maintainOrchestrationDbAtQuit } =
+            await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+            convert: !state.isServeMode && !updateQuitInProgress
+          })
         }
-      },
-      updateQuitInProgress ? 'update' : 'quit',
-      {
-        afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
-        retireBrowsers,
-        stopUsageBackend: () => state.backend?.stop(),
-        retireBrowserClientHosts: () => {
-          disposeDesktopBrowserBridge()
-          return [
-            { name: 'browser-client-hosts', promise: shutdownPairedRuntimeBrowserClientHosts() },
-            { name: 'paired-port-forwards', promise: closeAllPairedPortForwards() }
-          ]
-        },
-        isDevParentShutdown: isDevParentShutdownRequested
+      } catch (error) {
+        console.error('[quit] Desktop core shutdown failed:', error)
+      } finally {
+        daemonDisconnectDone = true
+        app.quit()
       }
-    )
-    // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
-    void finishQuitTeardown({
-      teardowns: [
-        ...coreTeardowns,
-        { name: 'install-park', promise: pendingServeSupervisorQuitCommit() }
-      ],
-      deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),
-      // After the teardown, so they save every write it accepted; each never rejects.
-      closeDataStores: () =>
-        Promise.all([
-          closeBrowserExtensionProfileDocumentStores(),
-          closeBrowserExtensionProfileStateStore()
-        ]),
-      closeWorkerStores: closeEnvironmentStore,
-      workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(updateQuitInProgress),
-      shutdownDiagnostics: async () => {
-        await shutdownTelemetry()
-        await shutdownObservability()
-      }
-    }).then(() => {
-      daemonDisconnectDone = true
-      app.quit()
-    })
+    })()
   })
 }
 

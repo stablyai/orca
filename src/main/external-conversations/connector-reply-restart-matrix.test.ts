@@ -343,15 +343,22 @@ describe('a bot’s words before its quiet marker across a pause', () => {
     })
   })
 
-  it('keeps a continue that wrote only the marker quiet', async () => {
-    expect(await pausedThenContinued('NO_REPLY')).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
-  })
+  // Some models glue stray characters onto the marker; the thread still hears nothing.
+  it.each(['NO_REPLY', 'NO_REPLYgm\n'])(
+    'keeps a continue that wrote only the marker quiet (%j)',
+    async (said) => {
+      expect(await pausedThenContinued(said)).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
+    }
+  )
 })
 
 describe('an upgrade restart between a bot’s quiet reply and its fill', () => {
   // The thread asks; the turn ends with words and the marker while the app restarts, and the next
   // launch's recovery fills the row. `olderBuild`: the row was admitted before the trailing rule.
-  const recoveredAfterUpgrade = async (olderBuild: boolean) => {
+  const recoveredAfterUpgrade = async (
+    olderBuild: boolean,
+    said: string | readonly string[] = 'Checked it.\n\nNO_REPLY'
+  ) => {
     const before = start({ bot: true })
     admit(before.db, 'm1', asked('d1'))
     if (olderBuild) {
@@ -359,7 +366,7 @@ describe('an upgrade restart between a bot’s quiet reply and its fill', () => 
     }
     before.db.close()
     const p = start({ bot: true, continuationsSettled: Promise.resolve() })
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'completed', 'Checked it.\n\nNO_REPLY')])
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'completed', said)])
     await p.recovery.boot()
     return p.outcomes()
   }
@@ -370,6 +377,19 @@ describe('an upgrade restart between a bot’s quiet reply and its fill', () => 
 
   it('posts the words before the marker for a reply this build admitted', async () => {
     expect(await recoveredAfterUpgrade(false)).toEqual({
+      d1: { outcome: 'answered', prose: 'Checked it.', head: 'd1' }
+    })
+  })
+
+  // The answer leaves out a last message of only the marker; the older rule still reads it.
+  it('keeps quiet an older build’s reply whose last message is only the marker', async () => {
+    expect(await recoveredAfterUpgrade(true, ['Checked it.', 'NO_REPLY'])).toEqual({
+      d1: { outcome: 'quiet', head: 'd1' }
+    })
+  })
+
+  it('posts the answer before a marker-only message for a reply this build admitted', async () => {
+    expect(await recoveredAfterUpgrade(false, ['Checked it.', 'NO_REPLY'])).toEqual({
       d1: { outcome: 'answered', prose: 'Checked it.', head: 'd1' }
     })
   })

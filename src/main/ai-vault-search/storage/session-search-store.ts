@@ -6,6 +6,7 @@ import type {
   SessionSearchStateCounts
 } from './session-search-store-types'
 import type SyncDatabase from '../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
@@ -24,14 +25,21 @@ import {
   SessionSearchOrphanCleanup
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
+import { SessionSearchFileRecords } from './session-search-file-records'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
 
 export class SessionSearchStore {
   private readonly db: SyncDatabase
   private readonly writer: SessionSearchIndexWriter
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
   private closed = false
   private retentionCutoffMs: number | null = null
   private readonly orphanCleanup: SessionSearchOrphanCleanup
+  private coversTranscriptStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private resumableCursorStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private markFailedFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateFileStateStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private readonly records: SessionSearchFileRecords
 
   constructor(
     path: string,
@@ -51,6 +59,7 @@ export class SessionSearchStore {
       onMessagesChanged,
       this.onError
     )
+    this.records = new SessionSearchFileRecords(this.db)
     this.writer = new SessionSearchIndexWriter(
       this.db,
       SESSION_SEARCH_COMMIT_CHARS,
@@ -58,11 +67,19 @@ export class SessionSearchStore {
       onMessagesChanged
     )
     this.orphanCleanup.request()
+    this.scheduleIdleShrink()
   }
 
   /** Keep reads synchronous: transactions or iterators held across awaits pin the WAL. */
   get connection(): SyncDatabase {
+    this.scheduleIdleShrink()
     return this.db
+  }
+
+  private scheduleIdleShrink(): void {
+    if (!this.closed) {
+      this.idleShrink.schedule(() => (this.closed ? null : this.db))
+    }
   }
 
   setRetentionCutoffMs(cutoffMs: number | null): void {
@@ -90,22 +107,21 @@ export class SessionSearchStore {
     }
     const identity = fileIdentity(file)
     try {
-      return (
-        this.db
-          .prepare(
-            // With a known file identity, a missing stored identity must force a rewrite.
-            `SELECT 1 FROM files WHERE path = ? AND state = 'current'
+      this.coversTranscriptStmt ??= this.db.prepare(
+        // With a known file identity, a missing stored identity must force a rewrite.
+        `SELECT 1 FROM files WHERE path = ? AND state = 'current'
            AND mtime_ms = ? AND size_bytes = ? AND byte_offset = size_bytes
            AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
-          )
-          .get(
-            file.path,
-            file.mtimeMs,
-            file.sizeBytes,
-            identity?.dev ?? null,
-            identity?.dev ?? null,
-            identity?.ino ?? null
-          ) !== undefined
+      )
+      return (
+        this.coversTranscriptStmt.get(
+          file.path,
+          file.mtimeMs,
+          file.sizeBytes,
+          identity?.dev ?? null,
+          identity?.dev ?? null,
+          identity?.ino ?? null
+        ) !== undefined
       )
     } catch (error) {
       this.onError(error)
@@ -121,21 +137,20 @@ export class SessionSearchStore {
     }
     const identity = fileIdentity(file)
     try {
-      const row = asRecord(
-        this.db
-          .prepare(
-            `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files
+      this.resumableCursorStmt ??= this.db.prepare(
+        `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files
              WHERE path = ? AND state = 'current' AND prefix_hash IS NOT NULL
              AND byte_offset > 0 AND byte_offset <= ?
              AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
-          )
-          .get(
-            file.path,
-            file.sizeBytes,
-            identity?.dev ?? null,
-            identity?.dev ?? null,
-            identity?.ino ?? null
-          )
+      )
+      const row = asRecord(
+        this.resumableCursorStmt.get(
+          file.path,
+          file.sizeBytes,
+          identity?.dev ?? null,
+          identity?.dev ?? null,
+          identity?.ino ?? null
+        )
       )
       return typeof row?.byteOffset === 'number' && typeof row.prefixHash === 'string'
         ? { byteOffset: row.byteOffset, prefixHash: row.prefixHash }
@@ -171,6 +186,7 @@ export class SessionSearchStore {
   /** Mark current after commit; a crash in between causes a harmless reread. */
   writeCommitted(candidate: SessionFileCandidate): void {
     this.setFileState(candidate.file.path, 'current')
+    this.scheduleIdleShrink()
   }
 
   reportWriteFailure(error: unknown): void {
@@ -178,54 +194,28 @@ export class SessionSearchStore {
   }
 
   files(): SessionSearchFileRow[] {
-    return (
-      this.db
-        .prepare(
-          // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
-          `SELECT path, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-                  mtime_ms AS mtimeMs, size_bytes AS sizeBytes,
-                  state, fail_count AS failCount, failed_mtime_ms AS failedMtimeMs
-           FROM files`
-        )
-        .all() as (Omit<SessionSearchFileRow, 'identity'> & {
-        dev: number | null
-        ino: number | null
-      })[]
-    ).map((row) => ({
-      path: row.path,
-      identity:
-        typeof row.dev === 'number' && typeof row.ino === 'number'
-          ? { dev: row.dev, ino: row.ino }
-          : null,
-      mtimeMs: row.mtimeMs,
-      sizeBytes: row.sizeBytes,
-      state: row.state,
-      failCount: row.failCount,
-      failedMtimeMs: row.failedMtimeMs
-    }))
+    return this.records.files()
   }
 
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
     try {
       if (state === 'failed') {
         // Persist initial failures too, or unreadable new files retry forever.
-        this.db
-          .prepare(
-            `INSERT INTO files(path, byte_offset, mtime_ms, state, fail_count, failed_mtime_ms)
+        this.markFailedFileStmt ??= this.db.prepare(
+          `INSERT INTO files(path, byte_offset, mtime_ms, state, fail_count, failed_mtime_ms)
              VALUES (?, 0, ?, 'failed', 1, ?)
              ON CONFLICT(path) DO UPDATE SET
                state = 'failed',
                fail_count = files.fail_count + 1,
                failed_mtime_ms = excluded.failed_mtime_ms`
-          )
-          .run(path, atMtimeMs ?? 0, atMtimeMs ?? null)
+        )
+        this.markFailedFileStmt.run(path, atMtimeMs ?? 0, atMtimeMs ?? null)
         return
       }
-      this.db
-        .prepare(
-          'UPDATE files SET state = ?, fail_count = 0, failed_mtime_ms = NULL WHERE path = ?'
-        )
-        .run(state, path)
+      this.updateFileStateStmt ??= this.db.prepare(
+        'UPDATE files SET state = ?, fail_count = 0, failed_mtime_ms = NULL WHERE path = ?'
+      )
+      this.updateFileStateStmt.run(state, path)
     } catch (error) {
       this.onError(error)
     }
@@ -271,8 +261,33 @@ export class SessionSearchStore {
     try {
       this.writer.removeFile(path)
       this.orphanCleanup.checkCompaction()
+      this.scheduleIdleShrink()
     } catch (error) {
       this.onError(error)
+    }
+  }
+
+  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
+    if (this.closed || updates.length === 0) {
+      return []
+    }
+    const updated = this.records.updateSessionCwds(updates)
+    if (updated.length > 0) {
+      this.scheduleIdleShrink()
+    }
+    return updated
+  }
+
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+    if (this.closed) {
+      return Promise.resolve(false)
+    }
+    try {
+      this.applySessionCwds(updates)
+      return Promise.resolve(true)
+    } catch (error) {
+      this.onError(error)
+      return Promise.resolve(false)
     }
   }
 
@@ -287,6 +302,7 @@ export class SessionSearchStore {
         false
       )
       this.orphanCleanup.request()
+      this.scheduleIdleShrink()
     } catch (error) {
       if (!this.closed) {
         this.onError(error)
@@ -300,7 +316,13 @@ export class SessionSearchStore {
       return
     }
     this.closed = true
+    this.idleShrink.clear()
+    this.coversTranscriptStmt = null
+    this.resumableCursorStmt = null
+    this.markFailedFileStmt = null
+    this.updateFileStateStmt = null
     this.orphanCleanup.close()
+    this.records.close()
     this.writer.close()
     this.db.close()
   }

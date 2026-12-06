@@ -8,12 +8,21 @@ export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist.
+// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched so a
+// user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
 const MISSING_COMMAND_PATTERNS = [
   /command not found/i,
   /^\S+: \d+: \S+: not found$/i,
   /unknown command/i,
   /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
+]
+// Windows refusals that quote the refused command, so it must be the agent's exactly. Windows PowerShell 5.1's message
+// row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
+const NAMED_MISSING_COMMAND_PATTERNS = [
+  /'([^']+)' is not recognized as a name of a cmdlet/i,
+  // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
+  /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
 ]
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
@@ -61,6 +70,9 @@ export function findMissingCommandLine(
       (line) =>
         (MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
           names.some((name) => line.includes(name))) ||
+        NAMED_MISSING_COMMAND_PATTERNS.some((pattern) =>
+          names.includes(pattern.exec(line)?.[1] ?? '')
+        ) ||
         STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null
   )

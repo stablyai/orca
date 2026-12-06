@@ -2,8 +2,10 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import { createHash } from 'node:crypto'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
@@ -62,18 +64,23 @@ export async function readResumableTranscript(
 ): Promise<ResumableTranscriptRead> {
   const { file } = args.candidate
   const resume = args.resume
-  // Codex .jsonl.zst archives never grow; decoded offsets cannot address their compressed bytes.
+  // Codex .jsonl.zst archives never grow; DSH v4 .jsonl.zstd appends standalone Zstandard frames at byte boundaries.
   const archived = isZstdTranscriptPath(file.path)
+  const compressedFrameResume = archived && args.candidate.agent === 'dsh'
   const canResume =
-    !archived &&
     resume !== null &&
     typeof file.sizeBytes === 'number' &&
     file.sizeBytes >= resume.byteOffset &&
     file.mtimeMs >= resume.mtimeMs &&
-    // A changed timestamp without growth signals a rewrite, even at a valid line boundary.
+    // A changed timestamp without growth signals a rewrite, even at a valid boundary.
     (file.mtimeMs === resume.mtimeMs || file.sizeBytes > (resume.sizeBytes ?? resume.byteOffset)) &&
-    (resume.byteOffset === 0 ||
-      (await endsWithNewlineAt(file.path, resume.byteOffset, args.signal)))
+    (archived
+      ? compressedFrameResume &&
+        resume.byteOffset > 0 &&
+        file.sizeBytes > resume.byteOffset &&
+        (await startsWithZstdFrameMagicAt(file.path, resume.byteOffset, args.signal))
+      : resume.byteOffset === 0 ||
+        (await endsWithNewlineAt(file.path, resume.byteOffset, args.signal)))
 
   // Isolate cached state so failed reads cannot double-count lines on retry.
   const channel = canResume ? resume.channel : new TranscriptMessageChannel()
@@ -110,9 +117,14 @@ export async function readResumableTranscript(
   try {
     // Archives are covered through their compressed size, which search cursors compare to stat size.
     const coveredThrough = archived ? (file.sizeBytes ?? 0) : null
+    const rawEnd =
+      compressedFrameResume && typeof file.sizeBytes === 'number' && file.sizeBytes > startOffset
+        ? file.sizeBytes - 1
+        : undefined
     const readResult = await consumeCompleteJsonlLines({
       path: file.path,
       start: startOffset,
+      end: rawEnd,
       prefixHash,
       prefixCheckpoints: prefixOffsets && {
         offsets: prefixOffsets,
@@ -123,11 +135,13 @@ export async function readResumableTranscript(
       // Preserve `this` for parsers that implement these hooks as methods.
       onLineBytes: state.consumeLineBytes?.bind(state),
       shouldStop: state.shouldStop?.bind(state),
+      allowCompressedFrameResume: compressedFrameResume && canResume,
       signal: args.signal
     })
     if (args.stats) {
       args.stats.bytesRead += readResult.bytesRead
     }
+    noteAiVaultScanContentRead(args.signal, readResult.bytesRead)
 
     state.touchFile(file)
 
@@ -176,6 +190,28 @@ export async function readResumableTranscript(
         args.signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')
     })
     throwIfAiVaultScanCancelled(args.signal)
+    // A torn or rewritten appended zstd frame falls back cleanly to a full read from byte 0;
+    // if even a full read hits an unfinished trailing frame after a valid header, keep the committed prefix.
+    if (compressedFrameResume && !(error instanceof WslTranscriptFsError)) {
+      if (canResume) {
+        return readResumableTranscript({ ...args, resume: null })
+      }
+      const committed = await state.finalize(args.platform, { signal: args.signal })
+      if (committed) {
+        return {
+          session: committed,
+          resume: {
+            state,
+            byteOffset: 0,
+            mtimeMs: file.mtimeMs,
+            sizeBytes: file.sizeBytes,
+            channel,
+            skippedRecords: [],
+            prefixHash: null
+          }
+        }
+      }
+    }
     throw error
   }
 }
@@ -195,6 +231,7 @@ export async function readWholeTranscript(
     args.stats.fullParses++
     args.stats.bytesRead += file.sizeBytes ?? 0
   }
+  noteAiVaultScanContentRead(args.signal, file.sizeBytes ?? 0)
   const channel = new TranscriptMessageChannel()
   channel.beginRead({
     candidate: args.candidate,
@@ -236,6 +273,30 @@ export async function readWholeTranscript(
 
 function nonEmpty(offsets: ReadonlySet<number>): ReadonlySet<number> | undefined {
   return offsets.size > 0 ? offsets : undefined
+}
+
+// Zstandard frame magic (little-endian 0xFD2FB528) marks a standalone concatenated frame boundary.
+async function startsWithZstdFrameMagicAt(
+  path: string,
+  offset: number,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const slice = await waitForAiVaultScan(
+      readTranscriptSlice(path, offset, 4, 'scan', signal),
+      signal
+    )
+    return (
+      slice.length === 4 &&
+      slice[0] === 0x28 &&
+      slice[1] === 0xb5 &&
+      slice[2] === 0x2f &&
+      slice[3] === 0xfd
+    )
+  } catch (error) {
+    noteTranscriptSourceFailure(error)
+    throw error
+  }
 }
 
 // Heuristic: a growing rewrite can preserve this newline and evade detection until cache invalidation.

@@ -1,6 +1,7 @@
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
+import { getUnavailableKeybindingActionIds } from '../../keybindings/keybinding-feature-gates'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -8,13 +9,16 @@ import {
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
+import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
+import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
 import { createDesktopOrcaAccountService } from '../desktop-orca-account-service'
-import { installOrcaServerSignIn, OrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
-import { GoogleConnect, installGoogleConnect } from '../../google/google-connect'
-import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-flows'
+import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
+import { installGoogleConnect } from '../../google/google-connect-slot'
+import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-browser-slot'
 
 export type DesktopAccountServiceDeps = {
   store: Store
@@ -56,9 +60,16 @@ export async function initializeMainProcessAccountServices(
   core.claudeRuntimeAuth = services.claudeRuntimeAuth
   core.claudeAccounts = services.claudeAccounts
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
+  const orcaAccount = core.orcaAccount
   // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
-  installOrcaServerSignIn(new OrcaServerSignIn({ account: core.orcaAccount }))
-  installGoogleConnect(new GoogleConnect({ openBrowser: openExternal }))
+  installOrcaServerSignIn(async () => {
+    const { OrcaServerSignIn } = await import('../../orca-profiles/orca-server-sign-in')
+    return new OrcaServerSignIn({ account: orcaAccount })
+  })
+  installGoogleConnect(async () => {
+    const { GoogleConnect } = await import('../../google/google-connect')
+    return new GoogleConnect({ openBrowser: openExternal })
+  })
   setBotToolSignInBrowser(openExternal)
   // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
   core.codexSessionMigration.scheduleInitialRun()
@@ -75,7 +86,16 @@ export async function initializeMainProcessAccountServices(
     legacySearchDefaults:
       (process.platform === 'darwin'
         ? store.getSettings().searchKeybindingSeed
-        : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy'
+        : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
+    getFloatingWorkspaceShortcutsActive: () =>
+      areFloatingWorkspaceShortcutsActive(store.getSettings()),
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
   })
-  browserManager.setSettingsResolver(() => ({ keybindings: core.keybindings?.getOverrides() }))
+  // Map first, then the predicate committed with it, so guests never pair a stale map with it.
+  browserManager.setSettingsResolver(() => ({
+    keybindings: core.keybindings?.getOverrides(),
+    floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+  }))
+  setAgentBrowserUseEnabledResolver(() => store.getSettings().agentBrowserUseEnabled !== false)
+  setGiteaApiBaseUrlResolver(() => store.getSettings().giteaApiBaseUrl)
 }
