@@ -47,6 +47,9 @@ export type ListRowProps = {
   trailing?: ReactNode
   onPress?: () => void
   onLongPress?: () => void
+  // A choice in a single- or multi-select list announces as a radio or checkbox (`selected` is its
+  // state); a row that opens a URL announces as a link.
+  role?: 'button' | 'radio' | 'checkbox' | 'link'
   disabled?: boolean
   accessibilityLabel?: string
   accessibilityHint?: string
@@ -88,6 +91,7 @@ export function ListRow({
   trailing,
   onPress,
   onLongPress,
+  role = 'button',
   disabled = false,
   accessibilityLabel,
   accessibilityHint,
@@ -188,10 +192,18 @@ export function ListRow({
   }
   return (
     <Pressable
-      accessibilityRole={toggle ? 'switch' : 'button'}
+      accessibilityRole={toggle ? 'switch' : role}
       accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled, selected: selected || undefined, checked: toggle?.value }}
+      accessibilityState={{
+        disabled,
+        selected: role === 'radio' || role === 'checkbox' ? undefined : selected || undefined,
+        checked: toggle
+          ? toggle.value
+          : role === 'radio' || role === 'checkbox'
+            ? selected
+            : undefined
+      }}
       onPress={onRowPress}
       onLongPress={onLongPress}
       disabled={disabled || toggle?.pending}

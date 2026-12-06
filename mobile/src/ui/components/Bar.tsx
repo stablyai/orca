@@ -19,13 +19,21 @@ export type BarProps = {
   trailing?: ReactNode
   // Symbol sides are 88 wide (two 44 buttons) inside a 4 inset; text sides are 80 inside a 16 inset.
   sides?: 'symbols' | 'text'
-  // A page's bar sits on the background, a sheet's on the popover.
-  surface?: 'screen' | 'sheet'
+  // A page's bar sits on the background, a sheet's on the popover, a settings page's on the grouped background.
+  surface?: 'screen' | 'sheet' | 'grouped'
+  // Replaces the title with a control in the same centred slot (a title menu button).
+  center?: ReactNode
   // A large-title page passes barTitleOpacity, so the inline title shows once the LargeTitle folds.
   titleOpacity?: BarOpacity
   // Shown only while content is scrolled under the bar: a flag, or barDividerOpacity to follow it.
   hairline?: boolean | BarOpacity
 }
+
+const SURFACE_CLASS = {
+  screen: 'bg-background',
+  sheet: 'bg-popover',
+  grouped: 'bg-background-grouped'
+} as const
 
 const SIDE_CLASS = {
   symbols: 'w-22 flex-row items-center',
@@ -39,17 +47,23 @@ export function Bar({
   trailing,
   sides = 'symbols',
   surface = 'screen',
+  center,
   titleOpacity,
   hairline = false
 }: BarProps) {
   return (
-    <View className={surface === 'sheet' ? 'bg-popover' : 'bg-background'}>
+    <View className={SURFACE_CLASS[surface]}>
       <View className={cn('h-11 flex-row items-center', sides === 'text' ? 'px-4' : 'px-1')}>
         <View className={SIDE_CLASS[sides]}>{leading}</View>
-        <View className="min-w-0 flex-1 basis-0">
-          {title !== undefined ? (
+        <View className="min-w-0 flex-1 basis-0 items-center">
+          {center !== undefined ? (
+            center
+          ) : title !== undefined ? (
             <Animated.View
-              style={titleOpacity === undefined ? undefined : { opacity: titleOpacity }}
+              style={[
+                { alignSelf: 'stretch' },
+                titleOpacity === undefined ? null : { opacity: titleOpacity }
+              ]}
             >
               <Text
                 variant="headline"
