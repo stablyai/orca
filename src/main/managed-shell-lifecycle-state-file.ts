@@ -1,93 +1,20 @@
 import { constants } from 'node:fs'
-import { access, open, lstat, mkdtemp, writeFile, unlink, rmdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { access, open, lstat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 
-export const SHELL_LIFECYCLE_BINDING_ENV = '_ORCA_SHELL_LIFECYCLE_BINDING'
-export const SHELL_LIFECYCLE_STATE_ENV = '_ORCA_SHELL_LIFECYCLE_STATE'
-const owned = new Map<
-  string,
-  { dev: number; ino: number; dirDev: number; dirIno: number; claimed: boolean }
->()
-
-export async function createShellLifecycleStateFile(): Promise<string | undefined> {
-  let directory: string | undefined
-  try {
-    directory = await mkdtemp(join(tmpdir(), 'orca-shell-lifecycle-'))
-    const path = join(directory, 'state')
-    await writeFile(path, '', { flag: 'wx', mode: 0o600 })
-    const file = await lstat(path)
-    const dir = await lstat(directory)
-    owned.set(path, {
-      dev: file.dev,
-      ino: file.ino,
-      dirDev: dir.dev,
-      dirIno: dir.ino,
-      claimed: false
-    })
-    return path
-  } catch {
-    if (directory) {
-      try {
-        await rmdir(directory)
-      } catch {}
-    }
-    return undefined
-  }
-}
-
-export function claimShellLifecycleStateFile(path: string | undefined): string | undefined {
-  const owner = path ? owned.get(path) : undefined
-  if (!owner) {
-    return undefined
-  }
-  owner.claimed = true
-  return path
-}
-
-export async function releaseShellLifecycleStateFile(
-  path: string | undefined,
-  unclaimedOnly = false
-): Promise<void> {
-  const owner = path ? owned.get(path) : undefined
-  if (!path || !owner || (unclaimedOnly && owner.claimed)) {
-    return
-  }
-  owned.delete(path)
-  try {
-    const dir = await lstat(dirname(path))
-    if (dir.dev !== owner.dirDev || dir.ino !== owner.dirIno) {
-      return
-    }
-    const file = await lstat(path)
-    if (file.dev !== owner.dev || file.ino !== owner.ino) {
-      return
-    }
-    await unlink(path)
-    await rmdir(dirname(path))
-  } catch {}
-}
-
-export async function withShellLifecycleStateFile<T>(
-  env: Record<string, string>,
-  operation: () => Promise<T>
-): Promise<T> {
-  let path = env[SHELL_LIFECYCLE_STATE_ENV]
-  if (!path && env[SHELL_LIFECYCLE_BINDING_ENV]) {
-    const created = await createShellLifecycleStateFile()
-    if (created) {
-      path = created
-      env[SHELL_LIFECYCLE_STATE_ENV] = created
-    } else {
-      delete env[SHELL_LIFECYCLE_BINDING_ENV]
-    }
-  }
-  try {
-    return await operation()
-  } finally {
-    await releaseShellLifecycleStateFile(path, true)
-  }
-}
+export {
+  SHELL_LIFECYCLE_BINDING_ENV,
+  SHELL_LIFECYCLE_STATE_ENV,
+  createShellLifecycleStateFile,
+  claimShellLifecycleStateFile,
+  releaseShellLifecycleStateFile,
+  withShellLifecycleStateFile,
+  trackShellLifecycleStateLease,
+  prepareShellLifecycleStateLease,
+  validateShellLifecycleStateLease,
+  registerImportedShellLifecycleStateLease
+} from './managed-shell-lifecycle-state-lease'
+export type { ShellLifecycleLeaseReceipt } from './managed-shell-lifecycle-state-lease'
 
 export async function readShellLifecycleStateFile(
   path: string | undefined
@@ -164,21 +91,5 @@ export async function readShellLifecycleStateFile(
     }
   } catch {
     return null
-  }
-}
-
-export function trackShellLifecycleStateLease(
-  env: Record<string, string>,
-  completion: Promise<unknown>
-) {
-  const path = env[SHELL_LIFECYCLE_STATE_ENV]
-  if (path) {
-    void completion.then(() => releaseShellLifecycleStateFile(path))
-  }
-  return {
-    path,
-    binding: env[SHELL_LIFECYCLE_BINDING_ENV],
-    claim: () => claimShellLifecycleStateFile(path),
-    release: () => releaseShellLifecycleStateFile(path)
   }
 }

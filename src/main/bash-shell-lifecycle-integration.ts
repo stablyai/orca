@@ -4,9 +4,11 @@ case $- in *x*) __orca_lifecycle_init_xtrace=1; set +x ;; esac
 __orca_lifecycle_binding="\${_ORCA_SHELL_LIFECYCLE_BINDING:-}"
 __orca_lifecycle_state="\${_ORCA_SHELL_LIFECYCLE_STATE:-}"
 unset _ORCA_SHELL_LIFECYCLE_BINDING _ORCA_SHELL_LIFECYCLE_STATE
+__orca_lifecycle_enabled=""
+[[ -z "$__orca_lifecycle_binding" ]] || __orca_lifecycle_enabled=1
 __orca_lifecycle_sequence=0
 __orca_lifecycle_shell=$$
-builtin export -n __orca_lifecycle_binding __orca_lifecycle_state __orca_lifecycle_sequence __orca_lifecycle_shell
+builtin export -n __orca_lifecycle_enabled __orca_lifecycle_binding __orca_lifecycle_state __orca_lifecycle_sequence __orca_lifecycle_shell
 [[ -z "$__orca_lifecycle_init_xtrace" ]] || set -x
 unset __orca_lifecycle_init_xtrace
 `

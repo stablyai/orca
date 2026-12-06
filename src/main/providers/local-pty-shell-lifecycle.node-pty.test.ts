@@ -23,7 +23,6 @@ describe.skipIf(process.platform === 'win32')('direct local Bash lifecycle', () 
       const home = mkdtempSync(join(tmpdir(), 'orca-direct-lifecycle-'))
       const original = process.env.ORCA_USER_DATA_PATH
       process.env.ORCA_USER_DATA_PATH = join(home, 'orca-data')
-      writeFileSync(join(home, '.bash_profile'), "unset HISTFILE; PS1='DIRECT_PROMPT> '\n")
       let output = ''
       const fallback = new LocalPtyProvider({
         getDefaultShell: () => '/bin/bash',
@@ -40,6 +39,7 @@ describe.skipIf(process.platform === 'win32')('direct local Bash lifecycle', () 
         : fallback
       let id: string | undefined
       try {
+        writeFileSync(join(home, '.bash_profile'), "unset HISTFILE; PS1='DIRECT_PROMPT> '\n")
         const spawned = await provider.spawn({
           cols: 80,
           rows: 24,
@@ -68,7 +68,11 @@ describe.skipIf(process.platform === 'win32')('direct local Bash lifecycle', () 
           expectedIncarnationId: 'retired',
           includeShellLifecycle: true
         })
-        expect(mismatch.shellLifecycle?.phase).not.toBe('prompt')
+        expect(mismatch.shellLifecycle).toMatchObject({
+          phase: 'unknown',
+          confidence: 'none',
+          reason: 'incarnation-mismatch'
+        })
         const before = output.split('DIRECT_PROMPT> ').length
         provider.write(spawned.id, 'done\r')
         await vi.waitFor(() =>
@@ -79,19 +83,22 @@ describe.skipIf(process.platform === 'win32')('direct local Bash lifecycle', () 
         )
         expect(output).not.toContain('orca-shell-lifecycle;')
       } finally {
-        if (id) {
-          await provider.shutdown(id, { immediate: true })
+        try {
+          if (id) {
+            await provider.shutdown(id, { immediate: true })
+          }
+        } finally {
+          if (provider instanceof DegradedDaemonPtyProvider) {
+            provider.disposeProviderOnly()
+          }
+          unavailable.dispose()
+          if (original === undefined) {
+            delete process.env.ORCA_USER_DATA_PATH
+          } else {
+            process.env.ORCA_USER_DATA_PATH = original
+          }
+          rmSync(home, { recursive: true, force: true })
         }
-        if (provider instanceof DegradedDaemonPtyProvider) {
-          provider.disposeProviderOnly()
-        }
-        unavailable.dispose()
-        if (original === undefined) {
-          delete process.env.ORCA_USER_DATA_PATH
-        } else {
-          process.env.ORCA_USER_DATA_PATH = original
-        }
-        rmSync(home, { recursive: true, force: true })
       }
     },
     15_000
@@ -102,53 +109,75 @@ describe.skipIf(process.platform === 'win32')('direct local Bash lifecycle', () 
     'keeps a legacy startup builtin running and private (%s)',
     async (profileOptions) => {
       const home = mkdtempSync(join(tmpdir(), 'orca-legacy-startup-'))
-      const state = await createShellLifecycleStateFile()
-      if (!state) {
-        throw new Error('state fixture not allocated')
-      }
-      const gate = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
-      const wrapper = getBashShellReadyRcfileContent()
-      if (!wrapper.includes(gate)) {
-        throw new Error('legacy fixture selector unavailable')
-      }
-      writeFileSync(join(home, 'rcfile'), wrapper.replaceAll(gate, '0'))
-      writeFileSync(
-        join(home, '.bash_profile'),
-        `${profileOptions}\nunset HISTFILE; unset PROMPT_COMMAND; codex() { builtin read -e -r -p 'ACTIVE_STARTUP> ' answer; }\n`
-      )
-      const lifecycle = new ManagedShellLifecycle('legacy-fixture', state)
-      const proc = pty.spawn('/bin/bash', ['--noprofile', '--rcfile', join(home, 'rcfile'), '-i'], {
-        cols: 80,
-        rows: 24,
-        cwd: home,
-        env: {
-          HOME: home,
-          SHELL: '/bin/bash',
-          TERM: 'xterm-256color',
-          PATH: process.env.PATH ?? '/usr/bin:/bin',
-          ORCA_SHELL_FEATURES: 'ready',
-          ORCA_POSIX_SHELL_STARTUP_COMMAND: 'codex',
-          _ORCA_SHELL_LIFECYCLE_BINDING: 'legacy-fixture',
-          _ORCA_SHELL_LIFECYCLE_STATE: state
-        }
-      })
-      const exited = new Promise<void>((resolve) => {
-        proc.onExit(() => resolve())
-      })
-      let output = ''
-      proc.onData((data) => {
-        output += lifecycle.accept(data)
-      })
+      let state: string | undefined
+      let proc: pty.IPty | undefined
+      let exited: Promise<void> | undefined
       try {
+        state = await createShellLifecycleStateFile()
+        if (!state) {
+          throw new Error('state fixture not allocated')
+        }
+        const gate = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
+        const wrapper = getBashShellReadyRcfileContent()
+        if (!wrapper.includes(gate)) {
+          throw new Error('legacy fixture selector unavailable')
+        }
+        writeFileSync(join(home, 'rcfile'), wrapper.replaceAll(gate, '0'))
+        writeFileSync(
+          join(home, '.bash_profile'),
+          `${profileOptions}\nunset HISTFILE; unset PROMPT_COMMAND; codex() { builtin read -e -r -p 'ACTIVE_STARTUP> ' answer; }\n`
+        )
+        const lifecycle = new ManagedShellLifecycle('legacy-fixture', state)
+        const child = pty.spawn(
+          '/bin/bash',
+          ['--noprofile', '--rcfile', join(home, 'rcfile'), '-i'],
+          {
+            cols: 80,
+            rows: 24,
+            cwd: home,
+            env: {
+              HOME: home,
+              SHELL: '/bin/bash',
+              TERM: 'xterm-256color',
+              PATH: process.env.PATH ?? '/usr/bin:/bin',
+              ORCA_SHELL_FEATURES: 'ready',
+              ORCA_POSIX_SHELL_STARTUP_COMMAND: 'codex',
+              _ORCA_SHELL_LIFECYCLE_BINDING: 'legacy-fixture',
+              _ORCA_SHELL_LIFECYCLE_STATE: state
+            }
+          }
+        )
+        proc = child
+        exited = new Promise<void>((resolve) => {
+          child.onExit(() => resolve())
+        })
+        let output = ''
+        child.onData((data) => {
+          output += lifecycle.accept(data)
+        })
         await vi.waitFor(() => expect(output).toContain('ACTIVE_STARTUP> '), { timeout: 5_000 })
         expect(await lifecycle.observe('no-children')).toMatchObject({ phase: 'running' })
         expect(output).not.toContain('legacy-fixture')
       } finally {
-        expect(proc.pid).toBeGreaterThan(1)
-        proc.kill('SIGKILL')
-        await exited
-        await releaseShellLifecycleStateFile(state)
-        rmSync(home, { recursive: true, force: true })
+        try {
+          if (proc) {
+            proc.kill('SIGKILL')
+            let timeout: ReturnType<typeof setTimeout> | undefined
+            try {
+              await Promise.race([
+                exited,
+                new Promise<never>((_, reject) => {
+                  timeout = setTimeout(() => reject(new Error('PTY exit timed out')), 3_000)
+                })
+              ])
+            } finally {
+              clearTimeout(timeout)
+            }
+          }
+        } finally {
+          await releaseShellLifecycleStateFile(state)
+          rmSync(home, { recursive: true, force: true })
+        }
       }
     },
     10_000

@@ -35,6 +35,7 @@ export function getBashStartupCommandPromptBlock(): string {
     eval "$__orca_command"
     __orca_status=$?
     unset -f __orca_run_startup_command
+    __orca_osc133_observe prompt
     return "$__orca_status"
   }
   __orca_append_prompt_command "__orca_run_startup_command"

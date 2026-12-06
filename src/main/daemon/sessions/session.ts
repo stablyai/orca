@@ -52,7 +52,7 @@ export class Session extends SessionProcessInspection {
   private readonly focusReport = new SessionFocusReport()
 
   constructor(opts: SessionOptions) {
-    super(opts.subprocess)
+    super(opts.subprocess, opts.handoverShellLifecycle)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
     this.incarnationId = opts.incarnationId ?? randomUUID()
@@ -303,8 +303,16 @@ export class Session extends SessionProcessInspection {
     handleSessionSubprocessExit(this.teardownContext(), code, cause)
   }
 
-  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>
-    exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
+  exportHandoverRecord = async (): Promise<HandoverSessionRecord | null> => {
+    const record = await exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    )
+    const shellLifecycle = record ? this.prepareShellLifecycleHandover() : undefined
+    return record && shellLifecycle ? { ...record, shellLifecycle } : record
+  }
 
   detachForHandover = (): void => {
     if (this._disposed) {

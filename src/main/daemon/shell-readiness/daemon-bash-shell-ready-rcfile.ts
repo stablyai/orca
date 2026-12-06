@@ -24,6 +24,7 @@ __orca_ready_marker=""
 __orca_want_markers=""
 __orca_has_feature ready && __orca_ready_marker=1
 __orca_has_feature markers && __orca_want_markers=1
+__orca_public_markers="$__orca_want_markers$__orca_ready_marker"
 unset _orca_shell_features
 unset -f __orca_has_feature
 # A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
@@ -59,7 +60,12 @@ ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
-if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
+__orca_prompt_declaration="$(declare -p PROMPT_COMMAND 2>/dev/null)" || :
+case "\${__orca_prompt_declaration%% PROMPT_COMMAND=*}" in
+  "declare -"*r*) __orca_lifecycle_enabled="" ;;
+esac
+unset __orca_prompt_declaration
+if [[ -n "$__orca_public_markers" || -n "$__orca_lifecycle_enabled" ]]; then
 ${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 __orca_initializing_wrapper=1
@@ -71,12 +77,12 @@ __orca_osc133_precmd() {
     PS1="\${PS1%'\\[\\e]777;orca-shell-ready\\a\\]'}"
     unset __orca_restore_ready_ps1
   fi
-  __orca_osc133_cwd_report
+  [[ -z "$__orca_public_markers" ]] || __orca_osc133_cwd_report
   if [[ -n "\${__orca_in_command:-}" ]]; then
-    printf "\\033]133;D;%s\\007" "$exit_code"
+    [[ -z "$__orca_public_markers" ]] || printf "\\033]133;D;%s\\007" "$exit_code"
     unset __orca_in_command
   fi
-  printf "\\033]133;A\\007"
+  [[ -z "$__orca_public_markers" ]] || printf "\\033]133;A\\007"
   return "$exit_code"
 }
 __orca_osc133_preexec() {
@@ -124,7 +130,7 @@ __orca_osc133_preexec() {
   [[ -z "\${__orca_in_command:-}" ]] || return 0
   # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __orca_in_command here.
   (( BASH_SUBSHELL == 0 )) || return 0
-  printf "\\033]133;C\\007"
+  [[ -z "$__orca_public_markers" ]] || printf "\\033]133;C\\007"
   __orca_in_command=1
 }
 # Adopt the latest user trap before reclaiming lifecycle ownership.

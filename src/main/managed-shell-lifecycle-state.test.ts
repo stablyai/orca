@@ -83,6 +83,7 @@ describe.skipIf(process.platform === 'win32')('live shell lifecycle corroboratio
       const other = join(root, 'other')
       state(1, 'prompt')
       writeFileSync(other, 'fixture-binding;1;prompt\n', { mode: 0o600 })
+      utimesSync(other, new Date(FIXED_TIME), new Date(FIXED_TIME))
       unlinkSync(statePath)
       symlinkSync(other, statePath)
     }

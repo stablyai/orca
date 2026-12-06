@@ -27,6 +27,18 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+export function parseDroppedOutputPtyIds(value: unknown): number[] {
+  if (!isRecord(value) || !isRecord(value.droppedBytesByPty)) {
+    return []
+  }
+  return Object.entries(value.droppedBytesByPty).flatMap(([id, dropped]) => {
+    const ptyId = Number(id)
+    return Number.isSafeInteger(ptyId) && ptyId > 0 && typeof dropped === 'number' && dropped > 0
+      ? [ptyId]
+      : []
+  })
+}
+
 export function invokeListenerSafely<T>(listeners: Iterable<(arg: T) => void>, arg: T): void {
   for (const listener of Array.from(listeners)) {
     try {

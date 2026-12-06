@@ -1,3 +1,12 @@
+import { isManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
+import {
+  validateShellLifecycleStateLease,
+  registerImportedShellLifecycleStateLease,
+  releaseShellLifecycleStateFile,
+  SHELL_LIFECYCLE_BINDING_ENV,
+  SHELL_LIFECYCLE_STATE_ENV,
+  type ShellLifecycleLeaseReceipt
+} from '../../managed-shell-lifecycle-state-file'
 import { randomBytes } from 'node:crypto'
 import { chmod, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -16,7 +25,7 @@ import { Session } from '../sessions/session'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 
 export type TerminalHostHandoverBundle = {
-  version: 1
+  version: 1 | 2
   sessions: HandoverSessionRecord[]
   killedTombstones: string[]
 }
@@ -28,6 +37,22 @@ export type TerminalHostHandoverAccess = {
   addKilledTombstone: (sessionId: string) => void
   onAdoptedSessionExit: (sessionId: string) => void
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
+}
+
+function invalidateLifecycleOnGap(sessions: readonly Session[]) {
+  return (ptyId: number) => {
+    for (const session of sessions) {
+      session.invalidateShellLifecycleOutputGap(ptyId)
+    }
+  }
+}
+
+const preparedSessions = new WeakMap<Map<string, Session>, Session[]>()
+
+async function abortPreparedSessions(access: TerminalHostHandoverAccess): Promise<void> {
+  const sessions = preparedSessions.get(access.sessions) ?? []
+  preparedSessions.delete(access.sessions)
+  await Promise.all(sessions.map((session) => session.abortShellLifecycleHandover()))
 }
 
 function isInsideDir(candidatePath: string, expectedDir: string): boolean {
@@ -63,23 +88,27 @@ export async function exportTerminalHostHandover(
     }
   }
 
+  const onOutputGap = invalidateLifecycleOnGap(liveSessions)
   await rustClient.prepareHandover()
+  preparedSessions.set(access.sessions, liveSessions)
   try {
     if (access.pendingCreations.size > 0) {
-      await rustClient.abortHandover().catch(() => {})
+      await abortPreparedSessions(access)
+      await rustClient.abortHandover(5_000, onOutputGap).catch(() => {})
       return { ok: false, reason: 'spawns_in_flight' }
     }
     const records: HandoverSessionRecord[] = []
     for (const session of liveSessions) {
       const record = await session.exportHandoverRecord()
       if (!record) {
-        await rustClient.abortHandover().catch(() => {})
+        await abortPreparedSessions(access)
+        await rustClient.abortHandover(5_000, onOutputGap).catch(() => {})
         return { ok: false, reason: 'session_export_incomplete' }
       }
       records.push(record)
     }
     const bundle: TerminalHostHandoverBundle = {
-      version: 1,
+      version: records.some((record) => record.shellLifecycle) ? 2 : 1,
       sessions: records,
       killedTombstones: access.getKilledTombstoneIds()
     }
@@ -95,19 +124,26 @@ export async function exportTerminalHostHandover(
       rustHostEndpoint: rustClient.endpoint
     }
   } catch (error) {
-    await rustClient.abortHandover().catch(() => {})
+    await abortPreparedSessions(access)
+    await rustClient.abortHandover(5_000, onOutputGap).catch(() => {})
     throw error
   }
 }
 
-export async function abortTerminalHostHandover(): Promise<void> {
+export async function abortTerminalHostHandover(access: TerminalHostHandoverAccess): Promise<void> {
+  const sessions = preparedSessions.get(access.sessions) ?? [...access.sessions.values()]
+  await abortPreparedSessions(access)
   const rustClient = getActiveRustPtyHostClient()
   if (rustClient && rustClient.isDetachedHost && !rustClient.isClosed) {
-    await rustClient.abortHandover()
+    await rustClient.abortHandover(5_000, invalidateLifecycleOnGap(sessions))
   }
 }
 
 export function detachTerminalHostSessionsForHandover(access: TerminalHostHandoverAccess): void {
+  for (const session of preparedSessions.get(access.sessions) ?? []) {
+    session.commitShellLifecycleHandover()
+  }
+  preparedSessions.delete(access.sessions)
   for (const session of access.sessions.values()) {
     session.detachForHandover()
   }
@@ -119,7 +155,7 @@ function isHandoverBundle(value: unknown): value is TerminalHostHandoverBundle {
     typeof value === 'object' &&
     value !== null &&
     'version' in value &&
-    value.version === 1 &&
+    (value.version === 1 || value.version === 2) &&
     'sessions' in value &&
     Array.isArray(value.sessions)
   )
@@ -146,6 +182,23 @@ export async function importTerminalHostHandover(
     throw new Error('Unsupported handover bundle format')
   }
   const bundle = parsed
+  const leases = new Map<HandoverSessionRecord, ShellLifecycleLeaseReceipt>()
+  for (const record of bundle.sessions) {
+    const lifecycle = record.shellLifecycle
+    if (lifecycle === undefined) {
+      continue
+    }
+    if (
+      bundle.version !== 2 ||
+      !lifecycle ||
+      !isManagedShellLifecycleHandoverState(lifecycle.filter)
+    ) {
+      throw new Error('Invalid shell lifecycle handover')
+    }
+    if (lifecycle.lease !== undefined) {
+      leases.set(record, await validateShellLifecycleStateLease(lifecycle.lease))
+    }
+  }
 
   const rustClient = await adoptSharedRustPtyHostClient(rustHostEndpoint, {
     claimController: true,
@@ -167,10 +220,17 @@ export async function importTerminalHostHandover(
     if (access.sessions.has(record.sessionId)) {
       continue
     }
+    const lease = leases.get(record)
+    if (lease) {
+      registerImportedShellLifecycleStateLease(lease)
+    }
     const rustLive = liveById.get(record.rustPty.ptyId)
     const rustExited = exitedById.get(record.rustPty.ptyId)
     if (!rustLive && !rustExited) {
       // Session exited and was already reaped before controller takeover; skip cleanly.
+      if (lease) {
+        await releaseShellLifecycleStateFile(lease.path)
+      }
       continue
     }
     const carry = record.rustPty.utf8CarryBase64
@@ -188,11 +248,20 @@ export async function importTerminalHostHandover(
       initialFgPgid: rustLive?.fgPgid ?? record.rustPty.fgPgid,
       initialUtf8Carry: carry
     })
+    const env: Record<string, string> = record.rustPty.shellPathEnv
+      ? { PATH: record.rustPty.shellPathEnv }
+      : {}
+    if (record.shellLifecycle) {
+      env[SHELL_LIFECYCLE_BINDING_ENV] = record.shellLifecycle.filter.binding
+    }
+    if (lease) {
+      env[SHELL_LIFECYCLE_STATE_ENV] = lease.path
+    }
     const subprocess = createDaemonPtySubprocessHandle({
       process: handle,
       shellPath: record.rustPty.shellPath,
       spawnCwd: record.rustPty.shellCwd,
-      env: record.rustPty.shellPathEnv ? { PATH: record.rustPty.shellPathEnv } : {},
+      env,
       startupCommandDeliveredInShellArgs: record.rustPty.startupCommandDeliveredInShellArgs,
       reportsChildExitStatus: record.rustPty.reportsChildExitStatus,
       sessionId: record.sessionId,
@@ -202,6 +271,7 @@ export async function importTerminalHostHandover(
       sessionId: record.sessionId,
       incarnationId: record.incarnationId,
       handoverOutput: hydrateOutputPlaneHandoverState(record.output),
+      handoverShellLifecycle: record.shellLifecycle?.filter,
       cols: record.cols,
       rows: record.rows,
       ...(record.terminalHandle ? { terminalHandle: record.terminalHandle } : {}),
@@ -219,7 +289,7 @@ export async function importTerminalHostHandover(
   }
 
   // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
-  await rustClient.resumeStream()
+  await rustClient.resumeStream(5_000, invalidateLifecycleOnGap([...access.sessions.values()]))
   await rm(bundlePath, { force: true }).catch(() => {})
   return { importedCount }
 }

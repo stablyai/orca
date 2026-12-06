@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ManagedShellLifecycle } from './managed-shell-lifecycle'
@@ -77,7 +77,20 @@ describe.skipIf(process.platform === 'win32')('managed shell lifecycle', () => {
     try {
       const lifecycle = new ManagedShellLifecycle('test-launch', statePath)
       lifecycle.accept(event(1, 'prompt'))
-      vi.advanceTimersByTime(30_001)
+      vi.advanceTimersByTime(5_000)
+      utimesSync(statePath, new Date(), new Date())
+      expect(await lifecycle.observe('no-children')).toMatchObject({
+        phase: 'prompt',
+        signalAgeMs: 5_000
+      })
+      vi.advanceTimersByTime(5_000)
+      utimesSync(statePath, new Date(), new Date())
+      expect(await lifecycle.observe('no-children')).toMatchObject({
+        phase: 'prompt',
+        signalAgeMs: 10_000
+      })
+      vi.advanceTimersByTime(20_001)
+      utimesSync(statePath, new Date(), new Date())
       expect(await lifecycle.observe('no-children')).toMatchObject({
         phase: 'unknown',
         reason: 'stale',
@@ -101,6 +114,10 @@ describe.skipIf(process.platform === 'win32')('managed shell lifecycle', () => {
   it('bounds and suppresses oversized private events before recovering', async () => {
     const lifecycle = new ManagedShellLifecycle('test-launch', statePath)
     expect(lifecycle.accept(`\x1b]777;orca-shell-lifecycle;${'x'.repeat(10_000)}`)).toBe('')
+    expect(await lifecycle.observe('no-children')).toMatchObject({
+      phase: 'unknown',
+      reason: 'invalid-event'
+    })
     expect(lifecycle.accept('more-private-data\x07public')).toBe('public')
     expect(await lifecycle.observe('no-children')).toMatchObject({ phase: 'unknown' })
   })

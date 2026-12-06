@@ -13,9 +13,11 @@ describe.skipIf(process.platform === 'win32')('shell lifecycle producer ordering
       const home = mkdtempSync(join(tmpdir(), 'orca-lifecycle-ordering-'))
       const originalUserData = process.env.ORCA_USER_DATA_PATH
       process.env.ORCA_USER_DATA_PATH = join(home, 'orca-data')
-      writeFileSync(
-        join(home, '.bash_profile'),
-        `unset HISTFILE; PS1='ORDER_PROMPT> '
+      let session: Session | undefined
+      try {
+        writeFileSync(
+          join(home, '.bash_profile'),
+          `unset HISTFILE; PS1='ORDER_PROMPT> '
 ${
   debugHook
     ? `__fixture_debug() { if [[ "\${__fixture_block:-}" == 1 && "$1" == "read -e -r -p "* ]]; then unset __fixture_block; read -e -r -p 'ORDER_READ_ACTIVE> ' debug_answer; fi; }
@@ -23,9 +25,7 @@ trap '__fixture_debug "$BASH_COMMAND"' DEBUG`
     : ''
 }
 `
-      )
-      let session: Session | undefined
-      try {
+        )
         const subprocess = await createPtySubprocess({
           sessionId: 'ordering-fixture',
           cols: 80,
@@ -97,16 +97,22 @@ trap '__fixture_debug "$BASH_COMMAND"' DEBUG`
         expect(result.shellLifecycle?.phase).not.toBe('prompt')
         expect(result.shellLifecycle?.confidence).toBe('none')
       } finally {
-        if (session) {
-          await session.forceKillAndWaitForExit(3_000)
-          session.dispose()
+        try {
+          if (session) {
+            try {
+              await session.forceKillAndWaitForExit(3_000)
+            } finally {
+              session.dispose()
+            }
+          }
+        } finally {
+          if (originalUserData === undefined) {
+            delete process.env.ORCA_USER_DATA_PATH
+          } else {
+            process.env.ORCA_USER_DATA_PATH = originalUserData
+          }
+          rmSync(home, { recursive: true, force: true })
         }
-        if (originalUserData === undefined) {
-          delete process.env.ORCA_USER_DATA_PATH
-        } else {
-          process.env.ORCA_USER_DATA_PATH = originalUserData
-        }
-        rmSync(home, { recursive: true, force: true })
       }
     },
     15_000

@@ -105,7 +105,7 @@ export class DaemonHandoverController {
   private async abortState(ctx: DaemonHandoverContext): Promise<{ ok: true }> {
     this.exporting = false
     this.exportedRustClient = null
-    await abortTerminalHostHandover()
+    await abortTerminalHostHandover(ctx.hostHandover())
     ctx.log().log('handover-aborted')
     return { ok: true }
   }

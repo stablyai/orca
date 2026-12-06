@@ -17,6 +17,7 @@ import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { spawnRustPtyOverRpc } from './rust-pty-spawn-rpc'
 import {
   isRecord,
+  parseDroppedOutputPtyIds,
   parseHostEventMessage,
   resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
@@ -156,13 +157,26 @@ export class RustPtyHostClient {
     return { controllerEpoch: payload.controllerEpoch }
   }
 
-  async abortHandover(timeoutMs = 5_000): Promise<void> {
+  async abortHandover(timeoutMs = 5_000, onOutputGap?: (ptyId: number) => void): Promise<void> {
     this.handoverPrepared = false
-    await this.rpc.call({ op: 'abortHandover' }, timeoutMs)
+    await this.resumeBufferedOutput('abortHandover', timeoutMs, onOutputGap)
   }
 
-  async resumeStream(timeoutMs = 5_000): Promise<void> {
-    await this.rpc.call({ op: 'resumeStream' }, timeoutMs)
+  async resumeStream(timeoutMs = 5_000, onOutputGap?: (ptyId: number) => void): Promise<void> {
+    await this.resumeBufferedOutput('resumeStream', timeoutMs, onOutputGap)
+  }
+
+  private async resumeBufferedOutput(
+    op: string,
+    timeoutMs: number,
+    onOutputGap?: (ptyId: number) => void
+  ): Promise<void> {
+    await this.rpc.call({ op }, timeoutMs, undefined, (payload) => {
+      // The decoder may deliver replay data in this same socket read.
+      for (const ptyId of parseDroppedOutputPtyIds(payload)) {
+        onOutputGap?.(ptyId)
+      }
+    })
   }
 
   adoptPty(params: {

@@ -36,8 +36,11 @@ describe.skipIf(process.platform === 'win32')('managed Bash lifecycle on a real 
         phase: 'unknown'
       })
     } finally {
-      await current.forceKillAndWaitForExit(3_000)
-      current.dispose()
+      try {
+        await current.forceKillAndWaitForExit(3_000)
+      } finally {
+        current.dispose()
+      }
     }
   })
   it.each([
@@ -52,14 +55,14 @@ describe.skipIf(process.platform === 'win32')('managed Bash lifecycle on a real 
       const home = mkdtempSync(join(tmpdir(), 'orca-shell-lifecycle-'))
       const originalUserData = process.env.ORCA_USER_DATA_PATH
       process.env.ORCA_USER_DATA_PATH = join(home, 'orca-data')
-      writeFileSync(
-        join(home, '.bash_profile'),
-        `PS1='LIFECYCLE_PROMPT> '\nunset HISTFILE\n${functrace ? 'set -T' : ''}\n${xtrace ? 'set -x' : ''}\n${noclobber ? 'set -C' : ''}\n/bin/bash -c 'if [[ -n "\${__orca_lifecycle_binding+x}\${__orca_lifecycle_state+x}" ]]; then printf "%s%s" PRIVATE_EXPORT_ LEAK; fi'\n`
-      )
       let session: Session | undefined
       let output = ''
       let lifecycleStatePath: string | undefined
       try {
+        writeFileSync(
+          join(home, '.bash_profile'),
+          `PS1='LIFECYCLE_PROMPT> '\nunset HISTFILE\n${functrace ? 'set -T' : ''}\n${xtrace ? 'set -x' : ''}\n${noclobber ? 'set -C' : ''}\n/bin/bash -c 'if [[ -n "\${__orca_lifecycle_binding+x}\${__orca_lifecycle_state+x}" ]]; then printf "%s%s" PRIVATE_EXPORT_ LEAK; fi'\n`
+        )
         const subprocess = await createPtySubprocess({
           sessionId: 'lifecycle-fixture',
           cols: 80,
@@ -208,20 +211,26 @@ describe.skipIf(process.platform === 'win32')('managed Bash lifecycle on a real 
         expect(lifecycleStatePath).toEqual(expect.any(String))
         expect(output).not.toContain(lifecycleStatePath)
       } finally {
-        if (session) {
-          await session.forceKillAndWaitForExit(3_000)
-          session.dispose()
-          const statePath = lifecycleStatePath
-          if (statePath) {
-            await vi.waitFor(() => expect(existsSync(statePath)).toBe(false))
+        try {
+          if (session) {
+            try {
+              await session.forceKillAndWaitForExit(3_000)
+            } finally {
+              session.dispose()
+            }
+            const statePath = lifecycleStatePath
+            if (statePath) {
+              await vi.waitFor(() => expect(existsSync(statePath)).toBe(false))
+            }
           }
+        } finally {
+          if (originalUserData === undefined) {
+            delete process.env.ORCA_USER_DATA_PATH
+          } else {
+            process.env.ORCA_USER_DATA_PATH = originalUserData
+          }
+          rmSync(home, { recursive: true, force: true })
         }
-        if (originalUserData === undefined) {
-          delete process.env.ORCA_USER_DATA_PATH
-        } else {
-          process.env.ORCA_USER_DATA_PATH = originalUserData
-        }
-        rmSync(home, { recursive: true, force: true })
       }
     },
     15_000

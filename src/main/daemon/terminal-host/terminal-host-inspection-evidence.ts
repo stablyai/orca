@@ -1,10 +1,8 @@
+import { clearSteadyStateAnchor } from './terminal-host-steady-state-anchor'
+import { paneActivity } from './terminal-host-idle-shell-proof'
 import type { PtyProcessInspectionOptions } from '../../providers/pty/process-inspection'
 import { inspectSpawnFileChildProcessesFromRows } from '../pty-subprocess/spawn-file-child-processes'
-import {
-  getStrictProcessTableSnapshotWithAge,
-  getFreshProcessTableSnapshot,
-  withEvidenceBudget
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+import { getStrictProcessTableSnapshotWithAge } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
 import type { Session } from '../sessions/session'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { HostShellLifecycleObservation } from '../../../shared/terminal-shell-lifecycle'
@@ -77,10 +75,51 @@ export async function captureProcessTableForShellLifecycle(
     }
   }
   const started = Date.now()
-  const rows = await withEvidenceBudget(getFreshProcessTableSnapshot(true))
+  const snapshot = await getStrictProcessTableSnapshotWithAge(
+    Math.max(started, options.runningWorkSinceMs ?? started),
+    options.signal
+  )
   return {
-    rows,
-    capturedAgeMs: Date.now() - started,
-    lifecycleChildren: inspectSpawnFileChildProcessesFromRows(rows, pid, 'bash')
+    ...snapshot,
+    lifecycleChildren: inspectSpawnFileChildProcessesFromRows(snapshot.rows, pid, 'bash')
   }
+}
+
+export function fenceShellLifecycleInspection(
+  args: Parameters<typeof unverifiableEvidence>[0] & {
+    session: Session
+    currentSession?: () => Session | undefined
+    activity: number | undefined
+  },
+  result: {
+    foregroundProcess: string | null
+    childProcessEvidence: PtyChildProcessVerdict | undefined
+    evidence: RemoteForegroundEvidence
+    idleShellProven: boolean
+    shellLifecycle: HostShellLifecycleObservation | undefined
+  }
+) {
+  const { session } = args
+  const sessionChanged =
+    !session.isAlive || (args.currentSession && args.currentSession() !== session)
+  if (sessionChanged || (args.activity !== undefined && paneActivity(session) !== args.activity)) {
+    result.foregroundProcess = null
+    result.childProcessEvidence = 'unverifiable'
+    result.evidence = unverifiableEvidence(
+      args,
+      session,
+      sessionChanged ? 'session_changed' : 'activity_changed'
+    )
+    result.idleShellProven = false
+    clearSteadyStateAnchor(session)
+    if (result.shellLifecycle?.phase === 'prompt') {
+      result.shellLifecycle = {
+        ...result.shellLifecycle,
+        phase: 'unknown',
+        confidence: 'none',
+        reason: 'activity-changed'
+      }
+    }
+  }
+  return result
 }

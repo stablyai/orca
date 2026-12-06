@@ -7,6 +7,36 @@ const PREFIX = '\x1b]777;orca-shell-lifecycle;'
 const MAX_EVENT_LENGTH = 512
 const MAX_SIGNAL_AGE_MS = 30_000
 
+export type ManagedShellLifecycleHandoverState = {
+  binding: string
+  tail: string
+  dropping: boolean
+  sequence: number
+}
+
+export function isManagedShellLifecycleHandoverState(
+  value: unknown
+): value is ManagedShellLifecycleHandoverState {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  return (
+    'binding' in value &&
+    typeof value.binding === 'string' &&
+    value.binding.length > 0 &&
+    value.binding.length <= MAX_EVENT_LENGTH &&
+    'tail' in value &&
+    typeof value.tail === 'string' &&
+    value.tail.length <= MAX_EVENT_LENGTH &&
+    'dropping' in value &&
+    typeof value.dropping === 'boolean' &&
+    'sequence' in value &&
+    typeof value.sequence === 'number' &&
+    Number.isSafeInteger(value.sequence) &&
+    value.sequence >= 0
+  )
+}
+
 /** Live process-host evidence only; never restore this state from terminal history. */
 export class ManagedShellLifecycle {
   private tail = ''
@@ -19,8 +49,21 @@ export class ManagedShellLifecycle {
 
   constructor(
     private readonly binding: string | undefined,
-    private readonly statePath?: string
-  ) {}
+    private readonly statePath?: string,
+    handover?: ManagedShellLifecycleHandoverState
+  ) {
+    if (handover) {
+      this.tail = handover.tail
+      this.dropping = handover.dropping
+      this.sequence = handover.sequence
+    }
+  }
+
+  exportHandoverState(): ManagedShellLifecycleHandoverState | undefined {
+    return this.binding
+      ? { binding: this.binding, tail: this.tail, dropping: this.dropping, sequence: this.sequence }
+      : undefined
+  }
 
   get generation(): number {
     return this.revision
@@ -78,6 +121,12 @@ export class ManagedShellLifecycle {
       input = input.slice(end + (end === st ? 2 : 1))
     }
     return output
+  }
+
+  invalidateOutputGap(): void {
+    this.tail = ''
+    this.dropping = false
+    this.invalidate('output-gap')
   }
 
   invalidateInput(): void {

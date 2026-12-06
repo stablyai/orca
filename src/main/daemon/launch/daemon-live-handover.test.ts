@@ -185,6 +185,10 @@ describe.skipIf(process.platform === 'win32')(
       const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-'))
       tempDirs.push(dir)
       configureDetachedRustPtyHost(dir)
+      await writeFile(
+        join(dir, '.bash_profile'),
+        "unset HISTFILE; unset PROMPT_COMMAND; PS0=''; PS1='DAEMON> '\n"
+      )
 
       const sock69 = join(dir, 'daemon-v69.sock')
       const tok69 = join(dir, 'daemon-v69.token')
@@ -220,7 +224,14 @@ describe.skipIf(process.platform === 'win32')(
           cols: 80,
           rows: 24,
           useRustPtyHost: true,
-          env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'DAEMON> ' }
+          shellOverride: '/bin/bash',
+          env: {
+            HOME: dir,
+            SHELL: '/bin/bash',
+            PATH: '/usr/bin:/bin',
+            TERM: 'xterm-256color',
+            PS1: 'DAEMON> '
+          }
         }
       )
       expect(created.pid).toBeGreaterThan(0)
@@ -343,6 +354,22 @@ describe.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(outputC).toContain('AFTER_BOTH=yes_v69_to_v70'), {
         timeout: 5_000
       })
+
+      expect(outputC).not.toContain('orca-shell-lifecycle;')
+      await vi.waitFor(
+        async () => {
+          const observed = await clientC.request<{ shellLifecycle?: { phase: string } }>(
+            'inspectProcess',
+            {
+              sessionId: 'sess-handover-1',
+              expectedIncarnationId: originalIncarnation,
+              includeShellLifecycle: true
+            }
+          )
+          expect(observed.shellLifecycle?.phase).toBe('prompt')
+        },
+        { timeout: 5_000 }
+      )
 
       // Cleanly kill shell and tear down daemonC + detached Rust host.
       await clientC.request('kill', { sessionId: 'sess-handover-1' })

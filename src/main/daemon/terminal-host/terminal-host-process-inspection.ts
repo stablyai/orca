@@ -1,5 +1,6 @@
 import {
   observeShellLifecycle,
+  fenceShellLifecycleInspection,
   unverifiableEvidence,
   captureProcessTableForShellLifecycle
 } from './terminal-host-inspection-evidence'
@@ -157,6 +158,7 @@ export async function inspectTerminalHostProcess(args: {
   }
   args.onTier?.('full')
 
+  const lifecycleActivity = args.includeShellLifecycle ? paneActivity(session) : undefined
   const windowsDecision = process.platform === 'win32' && args.steadyState !== true
   let foregroundProcess = windowsDecision ? null : session.getForegroundProcess()
   const decidingRunningWork = args.runningWorkSinceMs !== undefined
@@ -290,11 +292,21 @@ export async function inspectTerminalHostProcess(args: {
       clearSteadyStateAnchor(session)
     }
   }
-  if (!session.isAlive || (args.currentSession && args.currentSession() !== session)) {
-    childProcessEvidence = 'unverifiable'
-    evidence = unverifiableEvidence(args, session, 'session_changed')
-    idleShellProven = false
-  }
+  let shellLifecycle = args.includeShellLifecycle
+    ? await observeShellLifecycle({ ...args, session }, childProcessEvidence, lifecycleGeneration)
+    : undefined
+  args.signal?.throwIfAborted()
+  const fenced = fenceShellLifecycleInspection(
+    { ...args, session, activity: lifecycleActivity },
+    {
+      foregroundProcess,
+      childProcessEvidence,
+      evidence,
+      idleShellProven,
+      shellLifecycle
+    }
+  )
+  ;({ foregroundProcess, childProcessEvidence, evidence, idleShellProven, shellLifecycle } = fenced)
   const nonShellForeground = foregroundProcess !== null && !isShellProcess(foregroundProcess)
   // Agent-only evidence must not erase an ordinary foreground command.
   const ordinaryForeground =
@@ -310,15 +322,7 @@ export async function inspectTerminalHostProcess(args: {
         : childProcessEvidence !== 'no-children',
     ...(childProcessEvidence === undefined ? {} : { childProcessEvidence }),
     foregroundProcessEvidence: evidence,
-    ...(args.includeShellLifecycle
-      ? {
-          shellLifecycle: await observeShellLifecycle(
-            { ...args, session },
-            childProcessEvidence,
-            lifecycleGeneration
-          )
-        }
-      : {}),
+    ...(shellLifecycle ? { shellLifecycle } : {}),
     ...(idleShellProven ? { idleShellProven: true as const } : {})
   }
 }

@@ -135,7 +135,8 @@ export class RustPtyRpcChannel {
   call(
     command: Record<string, unknown>,
     timeoutMs = DEFAULT_RPC_TIMEOUT_MS,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    beforeResolve?: (payload: unknown) => void
   ): Promise<unknown> {
     if (this.isClosed() || this.stdin.destroyed) {
       return Promise.reject(new Error('orca-terminal-host bridge is closed'))
@@ -164,7 +165,12 @@ export class RustPtyRpcChannel {
       this.pendingReplies.set(id, {
         resolve: (value) => {
           cleanup()
-          resolve(value)
+          try {
+            beforeResolve?.(value)
+            resolve(value)
+          } catch (error) {
+            reject(error)
+          }
         },
         reject: (err) => {
           cleanup()
