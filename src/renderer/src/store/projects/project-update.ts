@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { toast } from 'sonner'
 import type { AppState } from '../types'
 import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -87,8 +88,9 @@ export function createProjectUpdateActions(
               .map((setup) => setup.hostId)
           )
           if (siblingHostIds.size > 0) {
-            await Promise.allSettled(
-              [...siblingHostIds].map((siblingHostId) => {
+            const siblingList = [...siblingHostIds]
+            const mirrorResults = await Promise.allSettled(
+              siblingList.map((siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
                 return siblingTarget.kind === 'local'
                   ? window.api.projects.update({ projectId, updates: { config: updates.config } })
@@ -96,10 +98,29 @@ export function createProjectUpdateActions(
                       siblingTarget,
                       'project.update',
                       { projectId, updates: { config: updates.config } },
-                      { timeoutMs: 10_000 }
+                      { timeoutMs: 10_000, background: true }
                     )
               })
             )
+            const failedLabels: string[] = []
+            const runtimeEnvs = get().runtimeEnvironments
+            for (let i = 0; i < mirrorResults.length; i += 1) {
+              if (mirrorResults[i]?.status === 'rejected') {
+                const failedId = siblingList[i]!
+                const parsed = parseExecutionHostId(failedId)
+                const label =
+                  parsed?.kind === 'runtime'
+                    ? (runtimeEnvs.find((e) => e.id === parsed.environmentId)?.name ??
+                      parsed.environmentId)
+                    : 'This device'
+                failedLabels.push(label)
+              }
+            }
+            if (failedLabels.length > 0) {
+              toast.warning(
+                `Updated project settings, but could not sync to: ${failedLabels.join(', ')}`
+              )
+            }
           }
         }
         return true

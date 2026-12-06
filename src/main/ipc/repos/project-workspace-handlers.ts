@@ -68,21 +68,29 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
       ).filter((root): root is string => root !== null)
       const authorizeAsync = async (
         candidate: string,
-        allowMissing = false
+        options?: { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
       ): Promise<string | null> => {
         const stat = await fs.lstat(candidate).catch(() => null)
         if (!stat) {
-          if (allowMissing) {
+          if (options?.allowMissing) {
             return null
           }
           throw new Error('Access denied: path does not exist')
         }
-        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        if (!options?.allowSymlinkLeaf && (stat.isSymbolicLink() || !stat.isDirectory())) {
           throw new Error('Access denied: path is not a real directory')
         }
         const real = await fs.realpath(candidate).catch(() => null)
-        const allowed =
-          real !== null && canonicalRoots.some((root) => isCanonicalPathContained(real, root))
+        if (!real) {
+          throw new Error('Access denied: path could not be resolved')
+        }
+        if (options?.allowSymlinkLeaf) {
+          const targetStat = await fs.stat(real).catch(() => null)
+          if (!targetStat || !targetStat.isDirectory()) {
+            throw new Error('Access denied: path is not a directory')
+          }
+        }
+        const allowed = canonicalRoots.some((root) => isCanonicalPathContained(real, root))
         if (!allowed) {
           throw new Error('Access denied: path is outside authorized workspace roots')
         }
@@ -99,7 +107,7 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           members
             .filter((member) => member.kind === 'git')
             .map(async (member) => {
-              const authorized = await authorizeAsync(member.checkoutPath, true)
+              const authorized = await authorizeAsync(member.checkoutPath, { allowMissing: true })
               // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
               // still match WorktreeMeta.taskFolderMembers and anchorCheckoutPath in Source Control actions.
               return authorized ? member : null
@@ -126,7 +134,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           }
         })
       }
-      await authorizeAsync(args.workspaceRoot)
+      // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
+      await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
       const authorizedMembers = await authorizeMembers(args.explicitMembers)
       return collectMultiRepoWorkspaceStatus({
         workspaceRoot: path.resolve(args.workspaceRoot),

@@ -86,12 +86,14 @@ export async function discoverNestedGitRoots(
   workspaceRoot: string,
   options: NestedGitDiscoveryOptions = {}
 ): Promise<DiscoveredGitRepoRoot[]> {
-  const rootStat = await fs.lstat(workspaceRoot).catch(() => null)
-  if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    return []
-  }
+  // Resolve the root itself (a folder workspace may be registered via a symlink path) while still
+  // refusing symlinked subdirectories during traversal so discovery never escapes `canonicalRoot`.
   const canonicalRoot = await fs.realpath(workspaceRoot).catch(() => null)
   if (!canonicalRoot) {
+    return []
+  }
+  const rootStat = await fs.stat(canonicalRoot).catch(() => null)
+  if (!rootStat || !rootStat.isDirectory()) {
     return []
   }
 

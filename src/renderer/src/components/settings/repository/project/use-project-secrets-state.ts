@@ -189,6 +189,16 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   }
 
   const saveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
+    // Ensure a newly paired remote host has the project's portable secretConnectors before binding an external provider.
+    if (
+      project?.config &&
+      activeTarget?.isRemote &&
+      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+    ) {
+      await useAppStore
+        .getState()
+        .updateProject(project.id, { config: project.config }, activeHostId)
+    }
     await setProjectSecretBinding(input, activeHostId)
     clearReadinessFor(input.name)
     await loadBindings()
