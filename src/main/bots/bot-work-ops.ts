@@ -12,7 +12,10 @@ export const BOT_WORK_OPS = [
   'bind',
   'close',
   'closeBatch',
-  'makeCurrent'
+  'makeCurrent',
+  'exportMoveRows',
+  'importMoveRows',
+  'dropMoveRows'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 
 export type BotWorkOp = (typeof BOT_WORK_OPS)[number]

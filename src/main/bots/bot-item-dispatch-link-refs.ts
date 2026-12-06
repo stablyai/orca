@@ -4,7 +4,13 @@
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
 import type { BotItemWriteRevisions } from './bot-item-write-revisions'
 
-type BotItemsDispatchLinkBehavior = 'neutral' | 'write' | 'add' | 'link' | 'linkStartedWorker'
+type BotItemsDispatchLinkBehavior =
+  | 'neutral'
+  | 'write'
+  | 'add'
+  | 'link'
+  | 'linkStartedWorker'
+  | 'import'
 
 const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Reads
@@ -39,6 +45,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   prWatchMarkTerminal: 'neutral',
   prWatchSync: 'neutral',
   prWatchForgetBot: 'neutral',
+  exportMoveRows: 'neutral',
   // Writes that never insert rows into item_links
   set: 'write',
   comment: 'write',
@@ -51,10 +58,13 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerStatus: 'write',
   ownerSnooze: 'write',
   markMailSent: 'write',
+  dropMoveRows: 'write',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',
-  linkStartedWorker: 'linkStartedWorker'
+  linkStartedWorker: 'linkStartedWorker',
+  // A moved bot's item_links rows, Dispatch links among them.
+  importMoveRows: 'import'
 }
 
 function isDispatchLink(entry: unknown): entry is { kind: 'dispatch'; ref: string } {
@@ -87,6 +97,12 @@ function extractAddedDispatchRefs(
   }
   if (behavior === 'link') {
     return extractDispatchRefsFromLinks(args[1])
+  }
+  if (behavior === 'import') {
+    const input = args[0]
+    return typeof input === 'object' && input !== null && 'links' in input
+      ? extractDispatchRefsFromLinks(input.links)
+      : []
   }
   return typeof args[1] === 'string' ? [args[1]] : []
 }
