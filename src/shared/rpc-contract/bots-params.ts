@@ -1,17 +1,12 @@
 import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import {
-  BOT_AGENTS,
-  botMemberSource,
-  botSlackApps,
-  withoutBotMember,
-  withSlackMembersTagged,
-  type Bot,
-  type BotMember
-} from '../bot-types'
+import { BOT_AGENTS, withoutBotMember, type Bot, type BotMember } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
+import { membersInDiscordGuilds } from '../bots/bot-discord-members'
+import { withDiscordGuildLimits } from '../bots/bot-discord-guild'
+import { membersInSlackWorkspaces } from '../bots/bot-slack-members'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
@@ -150,9 +145,12 @@ export const BotTakeOverParams = lazyZodSchema(() =>
 export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
- *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
+ *  the host MCP list, which only bots.tools.setHostMcpServers sets, or the Discord record, which only
+ *  bots.discord.* sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
+  /** The bot's Discord bot and servers, as Orca Cloud reports them; a server's people go with it. */
+  Pick<Bot, 'discord'> &
   Pick<
     Bot,
     'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
@@ -204,6 +202,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     lookAround,
     tidyUp,
     offerAnswer,
+    discordGuildLimits,
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
@@ -228,6 +227,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (offerAnswer) {
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)
   }
+  if (discordGuildLimits && next.discord) {
+    next.discord = withDiscordGuildLimits(next.discord, discordGuildLimits)
+  }
   if (cancelledWait) {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
   }
@@ -237,7 +239,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (tidyUp) {
     next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())
   }
-  next.members = applyBotMemberUpdates(next.members, { removeMember, removeMembers, addMembers })
+  next.members = applyBotMemberUpdates(next.members, {
+    removeMember,
+    removeMembers,
+    addMembers
+  })
   // `slack` and `linear` mirror the first of their lists, for readers that know one workspace.
   if (rest.slackApps) {
     next.slack = rest.slackApps[0] ?? null
@@ -246,20 +252,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (next.slackApps) {
     // A workspace's people go with it, so a removed workspace never hands them to another.
-    // Untagged people are the first workspace's as it was before this update.
-    const first = botSlackApps(bot)[0] ?? botSlackApps(next)[0]
-    const teams = new Set(next.slackApps.map((app) => app.teamId))
-    const tagged = withSlackMembersTagged({
-      members: next.members,
-      slack: null,
-      slackApps: first ? [first] : []
-    }).members
-    next.members = tagged.filter(
-      (member) =>
-        botMemberSource(member) !== 'slack' ||
-        member.workspaceId === undefined ||
-        teams.has(member.workspaceId)
-    )
+    next.members = membersInSlackWorkspaces(bot, next)
+  }
+  if (rest.discord !== undefined) {
+    next.members = membersInDiscordGuilds(next)
   }
   if (rest.linearWorkspaces) {
     next.linear = rest.linearWorkspaces[0] ?? null

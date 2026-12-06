@@ -13,6 +13,7 @@ import {
 } from '../../bots/bot-change-notices'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
+import { discordCloudClient } from '../../connector-cloud/discord-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
 import { cloudTriggerPeopleSearch } from '../../automations/bot-trigger-people'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
@@ -176,6 +177,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.connectorCloud = cloud
     this.automation.takesThreadReplies = () => cloud?.takesThreadReplies() ?? false
     this.automation.placeRefs = () => cloud?.refResolver() ?? null
+    this.automation.discordChannels = async (botId, guildId) => {
+      const answer = cloud ? await discordCloudClient(cloud).discordGuild(botId, guildId) : null
+      return answer?.ok ? answer.value.channels : null
+    }
     this.automation.triggerPeople = (bot) =>
       cloud?.cloudFeatures()?.has('triggers.people' satisfies ConnectorCloudFeature)
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)

@@ -175,12 +175,13 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   if (place && kind === 'channel') {
     return { channel: legacyPlaceOf('slack', place) ?? place }
   }
-  if (place && kind === 'linear') {
-    return { linearIssue: place }
+  // A Discord channel's link; the host checks it against the bot's servers and saves its ref.
+  if (place && (kind === 'linear' || kind === 'discord')) {
+    return kind === 'linear' ? { linearIssue: place } : { discordChannel: place }
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, none, channel:<channel>, linear:<issue> or discord:<channel link>'
   )
 }
 

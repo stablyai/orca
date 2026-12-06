@@ -153,7 +153,8 @@ export const storedAutomationSaved = {
       .union([
         z.string(),
         z.object({ channel: z.string(), ...resultPlace }),
-        z.object({ linearIssue: z.string(), ...resultPlace })
+        z.object({ linearIssue: z.string(), ...resultPlace }),
+        z.object({ discordChannel: z.string(), ...resultPlace })
       ])
       .optional()
   ),

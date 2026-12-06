@@ -1,6 +1,7 @@
 // Where an agent's automation runs and where its results go: the desktop sidebar's Runs in, Agent and
 // Send results to, in its order, offering only the places this agent can send to.
 import type { ReactNode } from 'react'
+import { Text } from 'react-native'
 import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-native'
 import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session/options/agent-session-option-catalog'
@@ -13,6 +14,10 @@ import {
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
 import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
+import {
+  discordResultsAvailability,
+  discordResultsChannelOfPlace
+} from '../../../src/shared/bots/bot-discord-results-place'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
@@ -166,12 +171,45 @@ export function BotAutomationTargetRows(props: {
           }
         ]
       : []),
+    // A Discord post goes through the agent's own Discord bot, in a server it is in.
+    ...(bot.discord?.guilds.length || choice === 'discord'
+      ? [
+          {
+            value: 'discord' as const,
+            label: t('automations.botTarget.resultsToDiscord', 'A Discord channel'),
+            renderIcon: () => <MobileConnectorSourceIcon source="discord" size={16} />
+          }
+        ]
+      : []),
     {
       value: 'none',
       label: t('automations.botTarget.resultsToNone', 'Nowhere'),
       renderIcon: icon(CircleOff)
     }
   ]
+  // A saved Discord place the agent can no longer post to: its server left or its channel limited.
+  const discordChannel =
+    posted && 'discordChannel' in posted ? discordResultsChannelOfPlace(posted) : null
+  const discordAvailability = discordChannel
+    ? discordResultsAvailability(bot, discordChannel)
+    : 'available'
+  const discordUnavailable =
+    discordAvailability === 'available'
+      ? null
+      : discordAvailability === 'channel_not_allowed'
+        ? t(
+            'automations.botTarget.discordChannelNotAllowed',
+            'The bot no longer answers in this channel, so results aren’t posted. Pick another place.'
+          )
+        : discordAvailability === 'left_server'
+          ? t(
+              'automations.botTarget.discordLeftServer',
+              'The bot is no longer in this server, so results aren’t posted. Pick another place.'
+            )
+          : t(
+              'automations.botTarget.discordRemoved',
+              'The bot has no Discord bot now, so results aren’t posted. Pick another place.'
+            )
   const resultsTitle = t('automations.botTarget.resultsTo', 'Send results to')
   const runsInTitle = t('automations.botTarget.runsIn', 'Runs in')
   const agentTitle = t('automations.botTarget.agent', 'Agent')
@@ -267,15 +305,22 @@ export function BotAutomationTargetRows(props: {
           placeholder={
             choice === 'channel'
               ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
-              : t(
-                  'automations.botTarget.linearIssuePlaceholder',
-                  'Issue key (e.g. ENG-123) or a Linear link'
-                )
+              : choice === 'discord'
+                ? t(
+                    'automations.botTarget.discordChannelLinkPlaceholder',
+                    'A Discord channel link (Copy Link on the channel)'
+                  )
+                : t(
+                    'automations.botTarget.linearIssuePlaceholder',
+                    'Issue key (e.g. ENG-123) or a Linear link'
+                  )
           }
           accessibilityLabel={
             choice === 'channel'
               ? t('automations.botTarget.channelLabel', 'Channel')
-              : t('automations.botTarget.linearIssueLabel', 'Linear issue')
+              : choice === 'discord'
+                ? t('automations.botTarget.discordChannelLabel', 'Discord channel')
+                : t('automations.botTarget.linearIssueLabel', 'Linear issue')
           }
           autoCapitalize="none"
           autoCorrect={false}
@@ -284,6 +329,9 @@ export function BotAutomationTargetRows(props: {
             onChange({ ...target, resultsTo: withBotResultsPlace(posted, place) })
           }
         />
+      ) : null}
+      {discordUnavailable ? (
+        <Text style={[styles.error, styles.placeField]}>{discordUnavailable}</Text>
       ) : null}
     </>
   )

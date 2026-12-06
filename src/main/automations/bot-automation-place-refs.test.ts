@@ -65,3 +65,20 @@ describe('withPlaceRefs: project=', () => {
     expect(resolve).toHaveBeenCalledWith('agent-1', 'linear', 'project', teamRef)
   })
 })
+
+describe('withPlaceRefs: a Discord results place', () => {
+  it('keeps the place the host checked, and asks the cloud nothing', async () => {
+    const resolve = vi.fn<ConnectorRefResolver>()
+    const place = { discordChannel: '222', ref: 'discord:111:222', label: 'Team › #reports' }
+    await expect(withPlaceRefs(resolve, 'agent-1', { resultsTo: place })).resolves.toEqual({
+      resultsTo: place
+    })
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('refuses one the host didn’t check', async () => {
+    await expect(
+      withPlaceRefs(null, 'agent-1', { resultsTo: { discordChannel: '222' } })
+    ).rejects.toThrow('pick one from the bot')
+  })
+})

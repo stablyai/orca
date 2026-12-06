@@ -27,33 +27,24 @@ import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
-import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
-import type { Bot } from '../../../../shared/bot-types'
-import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
-import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
+import { RuntimeAutomationConnectorLookups } from './runtime-automation-connector-lookups'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
-export class RuntimeAutomationController {
+export class RuntimeAutomationController extends RuntimeAutomationConnectorLookups {
   /** Null until the runtime starts automations. */
   service: AutomationService | null = null
   /** Set once this host can make webhooks. */
   readonly webhooks = new AutomationWebhookSaves()
 
-  /** Whether this host's Orca Cloud binds an event run to its thread; set with the connector. */
-  takesThreadReplies: () => boolean = () => false
-  /** Looks places up as refs where this host's Orca Cloud takes them; set with the connector. */
-  placeRefs: () => ConnectorRefResolver | null = () => null
-  /** Who a rule's from= names, where this host's Orca Cloud takes it; set with the connector. */
-  triggerPeople: (bot: Bot) => TriggerPeopleSearch | null = () => null
-  /** Which rules this host's Orca Cloud takes (CloudTriggers); set with the connector. */
-  cloudTriggers = () => NO_CLOUD_TRIGGERS
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
   botChat: BotChatLookup = async () => null
 
   constructor(
     private readonly store: RuntimeStore | null,
     private readonly resolvers: RuntimeAutomationTargetResolvers
-  ) {}
+  ) {
+    super()
+  }
 
   setService(service: AutomationService): void {
     this.service = service

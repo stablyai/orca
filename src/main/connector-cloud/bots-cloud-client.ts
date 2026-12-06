@@ -43,6 +43,7 @@ import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
 import { connectorLinksClient } from './connector-links-cloud-client'
 import type { ConnectorCallOptions } from './connector-transport'
 import type { ConnectorCloud } from './connector-cloud'
+import { discordCloudClient } from './discord-cloud-client'
 import type { ConnectorResult } from './connector-cloud-request'
 
 // Creating an app makes several Slack calls in a row.
@@ -84,6 +85,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
   const botSlack = (botId: string): string =>
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/slack`
   return {
+    ...discordCloudClient(cloud),
     /** Hands the cloud a config refresh token; it keeps only its rotation, encrypted, for this workspace. */
     saveSlackGrant: async (refreshToken: string) =>
       answer(

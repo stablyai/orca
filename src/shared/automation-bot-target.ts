@@ -4,22 +4,34 @@ import type { BotAgentSetup } from './bots/bot-agent-setup'
  *  chat the target names. */
 export type AutomationBotRunsIn = 'new' | 'chat'
 /**
- * A channel goes through the bot's Slack app; a Linear issue through Orca's Linear app. channel and
- * linearIssue keep the id or key (C0123ABCD, ENG-123) older clients read and save back; where the
- * host's Orca Cloud takes refs, ref (slack:T1:C1, linear:<org>:<issueId>) is where it posts, and label
- * what people see. 'thread' answers in the Slack thread, pull request or issue the event happened on.
+ * A channel goes through the bot's Slack app; a Linear issue through Orca's Linear app; a Discord
+ * channel through the bot's own Discord bot. channel and linearIssue keep the id or key (C0123ABCD,
+ * ENG-123) older clients read and save back; where the host's Orca Cloud takes refs, ref (slack:T1:C1,
+ * linear:<org>:<issueId>) is where it posts, and label what people see. discordChannel keeps the
+ * channel's id, and its ref (discord:<server id>:<channel id>) is always saved: the host checks it
+ * against the server's channel limits. 'thread' answers in the Slack thread, pull request or issue the
+ * event happened on.
  */
 type ResultPlace = { ref?: string; label?: string }
 export type AutomationBotResultsTo =
   | 'chat'
   | ({ channel: string } & ResultPlace)
   | ({ linearIssue: string } & ResultPlace)
+  | ({ discordChannel: string } & ResultPlace)
   | 'none'
   | 'thread'
 
 /** The channel or Linear issue a result posts to, by its label where the host saved it as a ref. */
 export function botResultsPlace(resultsTo: Extract<AutomationBotResultsTo, object>): string {
-  return resultsTo.label ?? ('channel' in resultsTo ? resultsTo.channel : resultsTo.linearIssue)
+  return resultsTo.label ?? botResultsPlaceValue(resultsTo)
+}
+
+/** The id, key or typed text a posted result names, without its label. */
+export function botResultsPlaceValue(resultsTo: Extract<AutomationBotResultsTo, object>): string {
+  if ('channel' in resultsTo) {
+    return resultsTo.channel
+  }
+  return 'discordChannel' in resultsTo ? resultsTo.discordChannel : resultsTo.linearIssue
 }
 
 /** The bot an automation runs as: its folder, agent and preamble replace the project target. */

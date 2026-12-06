@@ -28,7 +28,10 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       z.literal('thread'),
       // An id or key, or a link or #name the host looks up; ref and label as the host saved them.
       z.object({ channel: requiredString('Missing channel'), ...ResultPlaceRef }),
-      z.object({ linearIssue: requiredString('Missing Linear issue'), ...ResultPlaceRef })
+      z.object({ linearIssue: requiredString('Missing Linear issue'), ...ResultPlaceRef }),
+      // A channel's id, link or discord:<server id>:<channel id> ref; the host checks it against the
+      // server's channel limits and saves its ref.
+      z.object({ discordChannel: requiredString('Missing Discord channel'), ...ResultPlaceRef })
     ])
   })
 })
