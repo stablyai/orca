@@ -18,6 +18,7 @@ import type {
   CodexUsageApi,
   MuseUsageApi,
   OpenCodeUsageApi,
+  QwenUsageApi,
   RateLimitsApi
 } from './api/agent-usage/agent-usage-api'
 import type { AiVaultApi } from './api/ai-vault/ai-vault-api'
@@ -181,6 +182,7 @@ export type PreloadApi = {
   codexUsage: CodexUsageApi
   openCodeUsage: OpenCodeUsageApi
   museUsage: MuseUsageApi
+  qwenUsage: QwenUsageApi
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']

@@ -17,5 +17,6 @@ export type UsageStoreHost = {
   readCatalog(): Promise<UsageWorktreeCatalog>
   claudeProfileDirs(): Promise<string[]>
   openCodeAccountDataDirs(): Promise<string[]>
+  qwenAccountHomes(): Promise<string[]>
   telemetry: UsageTelemetryHost
 }

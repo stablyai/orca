@@ -7,6 +7,7 @@ import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { QwenUsagePane } from './QwenUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -67,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'qwen-code' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -98,6 +99,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'qwen-code',
+    get label() {
+      return translate('auto.lib.agent.catalog.bee242fe3d', 'Qwen Code')
     }
   },
   {
@@ -267,6 +274,8 @@ function StatsPaneContent({
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageTab === 'qwen-code' ? (
+            <QwenUsagePane />
           ) : (
             <GrokUsagePane />
           )}

@@ -131,6 +131,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     codexUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'codexUsage'),
     openCodeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'openCodeUsage'),
     museUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'museUsage'),
+    qwenUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'qwenUsage'),
     preflight: createPreflightApi(),
     notifications: createNotificationsApi(),
     rateLimits: createRateLimitsApi(),

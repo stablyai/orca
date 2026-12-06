@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { resetQwenSessionCwdIndexCacheForTests } from './qwen-session-cwd-index'
+import { scanQwenUsageFiles } from './scanner'
+
+let root: string
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-qwen-usage-scan-')))
+  resetQwenSessionCwdIndexCacheForTests()
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('scanQwenUsageFiles', () => {
+  it('aggregates token usage from monthly jsonl shards with worktree attribution', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    mkdirSync(usageDir, { recursive: true })
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    writeFileSync(
+      join(usageDir, 'token-usage-2025-06.jsonl'),
+      `${[
+        JSON.stringify({
+          schemaVersion: 1,
+          id: 'e1',
+          sessionId: 'sess-1',
+          timestamp: '2025-06-15T10:00:00.000Z',
+          model: 'qwen3',
+          authType: 'openai',
+          inputTokens: 100,
+          outputTokens: 20,
+          cachedTokens: 10,
+          thoughtsTokens: 5
+        }),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: 'e2',
+          sessionId: 'sess-1',
+          timestamp: '2025-06-15T11:00:00.000Z',
+          model: 'qwen3',
+          inputTokens: 50,
+          outputTokens: 10
+        })
+      ].join('\n')}\n`,
+      'utf8'
+    )
+    mkdirSync(join(qwenHome, 'projects', 'app', 'chats'), { recursive: true })
+    writeFileSync(
+      join(qwenHome, 'projects', 'app', 'chats', 'sess-1.jsonl'),
+      `${JSON.stringify({ cwd: worktreePath })}\n`,
+      'utf8'
+    )
+
+    const result = await scanQwenUsageFiles(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      [],
+      undefined,
+      [qwenHome]
+    )
+
+    expect(result.processedFiles).toHaveLength(1)
+    expect(result.sessions).toHaveLength(1)
+    expect(result.sessions[0]).toMatchObject({
+      sessionId: 'sess-1',
+      primaryWorktreeId: 'wt-1',
+      eventCount: 2,
+      totalInputTokens: 150,
+      totalCachedInputTokens: 10,
+      totalOutputTokens: 30,
+      totalReasoningOutputTokens: 5,
+      totalTokens: 180
+    })
+    expect(result.dailyAggregates[0]).toMatchObject({
+      day: '2025-06-15',
+      inputTokens: 150,
+      cachedInputTokens: 10,
+      outputTokens: 30,
+      reasoningOutputTokens: 5,
+      totalTokens: 180
+    })
+  })
+
+  it('attributes calls from usage_record project paths without adding rollup tokens', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    mkdirSync(usageDir, { recursive: true })
+    const recordedWorktree = join(root, 'repo', 'from-record')
+    const liveWorktree = join(root, 'repo', 'from-chat')
+    mkdirSync(recordedWorktree, { recursive: true })
+    mkdirSync(liveWorktree, { recursive: true })
+    writeFileSync(
+      join(usageDir, 'token-usage-2025-08.jsonl'),
+      `${[
+        JSON.stringify({
+          schemaVersion: 1,
+          id: 'call-record',
+          sessionId: 'sess-record',
+          timestamp: '2025-08-02T08:00:00.000Z',
+          model: 'qwen3-coder',
+          authType: 'openai',
+          inputTokens: 30,
+          outputTokens: 10,
+          cachedTokens: 4,
+          thoughtsTokens: 2
+        }),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: 'call-live',
+          sessionId: 'sess-live',
+          timestamp: '2025-08-02T09:00:00.000Z',
+          inputTokens: 8,
+          outputTokens: 2
+        })
+      ].join('\n')}\n`,
+      'utf8'
+    )
+    writeFileSync(
+      join(qwenHome, 'usage_record.jsonl'),
+      `${JSON.stringify({
+        sessionId: 'sess-record',
+        project: recordedWorktree,
+        models: { 'qwen3-coder': { inputTokens: 1_000_000, outputTokens: 1_000_000 } }
+      })}\n`,
+      'utf8'
+    )
+    mkdirSync(join(qwenHome, 'projects', 'app', 'chats'), { recursive: true })
+    writeFileSync(
+      join(qwenHome, 'projects', 'app', 'chats', 'sess-live.jsonl'),
+      `${JSON.stringify({ cwd: liveWorktree })}\n`,
+      'utf8'
+    )
+
+    const result = await scanQwenUsageFiles(
+      [
+        {
+          repoId: 'repo-1',
+          worktreeId: 'wt-record',
+          path: recordedWorktree,
+          displayName: 'from-record'
+        },
+        { repoId: 'repo-1', worktreeId: 'wt-live', path: liveWorktree, displayName: 'from-chat' }
+      ],
+      [],
+      undefined,
+      [qwenHome]
+    )
+
+    const byId = new Map(result.sessions.map((session) => [session.sessionId, session]))
+    expect(byId.get('sess-record')).toMatchObject({
+      primaryWorktreeId: 'wt-record',
+      eventCount: 1,
+      totalTokens: 40,
+      totalCachedInputTokens: 4,
+      totalReasoningOutputTokens: 2
+    })
+    expect(byId.get('sess-live')).toMatchObject({
+      primaryWorktreeId: 'wt-live',
+      eventCount: 1,
+      totalTokens: 10
+    })
+    expect(result.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(50)
+  })
+
+  it('reparses when project chat metadata arrives after the usage shard was cached', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    const worktreePath = join(root, 'repo', 'late-meta')
+    mkdirSync(usageDir, { recursive: true })
+    mkdirSync(worktreePath, { recursive: true })
+    const shard = join(usageDir, 'token-usage-2025-09.jsonl')
+    writeFileSync(
+      shard,
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id: 'late-1',
+        sessionId: 'sess-late',
+        timestamp: '2025-09-01T00:00:00.000Z',
+        inputTokens: 12,
+        outputTokens: 3
+      })}\n`,
+      'utf8'
+    )
+
+    const worktrees = [{ repoId: 'r', worktreeId: 'w', path: worktreePath, displayName: 'late' }]
+    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
+    expect(first.sessions[0]?.primaryWorktreeId).toBeNull()
+
+    mkdirSync(join(qwenHome, 'projects', 'app', 'chats'), { recursive: true })
+    writeFileSync(
+      join(qwenHome, 'projects', 'app', 'chats', 'sess-late.jsonl'),
+      `${JSON.stringify({ cwd: worktreePath })}\n`,
+      'utf8'
+    )
+    resetQwenSessionCwdIndexCacheForTests()
+    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
+
+    expect(second.sessions[0]).toMatchObject({
+      sessionId: 'sess-late',
+      primaryWorktreeId: 'w',
+      totalTokens: 15
+    })
+  })
+
+  it('appends to a shard incrementally without double counting', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    mkdirSync(usageDir, { recursive: true })
+    const shard = join(usageDir, 'token-usage-2025-07.jsonl')
+    writeFileSync(
+      shard,
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id: 'dup-1',
+        sessionId: 'sess-dup',
+        timestamp: '2025-07-01T00:00:00.000Z',
+        inputTokens: 30,
+        outputTokens: 10
+      })}\n`,
+      'utf8'
+    )
+
+    const worktrees = [
+      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
+    ]
+    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
+    appendFileSync(
+      shard,
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id: 'dup-2',
+        sessionId: 'sess-dup',
+        timestamp: '2025-07-01T01:00:00.000Z',
+        inputTokens: 5,
+        outputTokens: 2
+      })}\n`
+    )
+    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
+
+    expect(second.sessions[0]?.totalTokens).toBe(47)
+    expect(second.sessions[0]?.eventCount).toBe(2)
+  })
+
+  it('discovers shards from multiple runtime roots', async () => {
+    const primary = join(root, 'primary')
+    const managed = join(root, 'managed-account')
+    for (const home of [primary, managed]) {
+      mkdirSync(join(home, 'usage'), { recursive: true })
+    }
+    writeFileSync(
+      join(primary, 'usage', 'token-usage-2025-05.jsonl'),
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id: 'p1',
+        sessionId: 'sess-p',
+        timestamp: '2025-05-01T00:00:00.000Z',
+        inputTokens: 1,
+        outputTokens: 1
+      })}\n`,
+      'utf8'
+    )
+    writeFileSync(
+      join(managed, 'usage', 'token-usage-2025-05.jsonl'),
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id: 'm1',
+        sessionId: 'sess-m',
+        timestamp: '2025-05-01T01:00:00.000Z',
+        inputTokens: 2,
+        outputTokens: 3
+      })}\n`,
+      'utf8'
+    )
+
+    const result = await scanQwenUsageFiles(
+      [{ repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }],
+      [],
+      undefined,
+      [primary, managed]
+    )
+
+    expect(result.processedFiles).toHaveLength(2)
+    expect(result.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(7)
+  })
+})
