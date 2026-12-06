@@ -17,6 +17,36 @@ type RemovalContext = {
   notify: (bot: string) => void
 }
 
+const REACTION_CLEANUP_TIMEOUT_MS = 30_000
+
+async function clearReactionsBeforeStop(connection: RemovalConnection): Promise<void> {
+  const cleanup = connection.clearReactions().then(
+    () => ({ ok: true as const }),
+    (error: unknown) => ({ ok: false as const, error })
+  )
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<{ ok: false; error: Error }>((resolve) => {
+    timer = setTimeout(
+      () =>
+        resolve({
+          ok: false,
+          error: new Error('Feishu reaction cleanup timed out; disconnect can be retried')
+        }),
+      REACTION_CLEANUP_TIMEOUT_MS
+    )
+  })
+  try {
+    const outcome = await Promise.race([cleanup, timeout])
+    if (!outcome.ok) {
+      throw outcome.error
+    }
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+  }
+}
+
 /** Stops the bot's listener and drops its local binding. */
 export async function removeFeishuLocal(context: RemovalContext, bot: string): Promise<void> {
   await context.opening
@@ -29,17 +59,25 @@ export async function removeFeishuLocal(context: RemovalContext, bot: string): P
     await pending
     return
   }
-  const removal = connection
-    .stop()
-    .then(() => connection.clearReactions())
-    .then(async () => {
-      await context.inbox.remove(context.scope, bot, connection.binding.account)
-      context.failedRemovals.delete(bot)
-      if (context.active.get(bot) === connection) {
-        context.active.delete(bot)
-      }
-      context.notify(bot)
-    })
+  const removal = (async () => {
+    let cleanupError: unknown
+    try {
+      await clearReactionsBeforeStop(connection)
+    } catch (error) {
+      cleanupError = error
+    } finally {
+      await connection.stop()
+    }
+    if (cleanupError !== undefined) {
+      throw cleanupError
+    }
+    await context.inbox.remove(context.scope, bot, connection.binding.account)
+    context.failedRemovals.delete(bot)
+    if (context.active.get(bot) === connection) {
+      context.active.delete(bot)
+    }
+    context.notify(bot)
+  })()
     .catch((error: unknown) => {
       context.failedRemovals.add(bot)
       context.notify(bot)
