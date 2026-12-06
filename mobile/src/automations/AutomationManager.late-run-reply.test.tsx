@@ -23,8 +23,20 @@ vi.mock('react-native', () => {
       addEventListener: () => ({ remove: () => {} })
     },
     ActivityIndicator: 'ActivityIndicator',
+    Animated: {
+      View: 'AnimatedView',
+      Value: class {
+        interpolate() {
+          return '0deg'
+        }
+      },
+      loop: () => ({ start: () => {}, stop: () => {} }),
+      timing: () => ({})
+    },
+    Easing: { linear: (t: number) => t },
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     Keyboard: { addListener: () => ({ remove: () => {} }) },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
     Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
     Pressable,
     ScrollView: 'ScrollView',
@@ -33,6 +45,7 @@ vi.mock('react-native', () => {
       hairlineWidth: 1,
       absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }
     },
+    Switch: 'Switch',
     Text: 'Text',
     TextInput: 'TextInput',
     View: 'View'
@@ -45,8 +58,29 @@ vi.mock('react-native-gesture-handler', () => ({
   ScrollView: 'ScrollView'
 }))
 
+// The design-system primitives wrap react-native through react-native-css; route them to the stubs above.
+vi.mock('react-native-css/components', async () => ({
+  ...(await import('react-native')),
+  Image: 'Image',
+  KeyboardAvoidingView: 'KeyboardAvoidingView'
+}))
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
+// The shared svg mock plus the Circle that Run now's Button spinner draws.
+vi.mock('react-native-svg', () => ({
+  default: 'Svg',
+  Svg: 'Svg',
+  Circle: 'Circle',
+  Defs: 'Defs',
+  G: 'G',
+  LinearGradient: 'LinearGradient',
+  Path: 'Path',
+  Rect: 'Rect',
+  Stop: 'Stop'
+}))
+
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
+  cubicBezier: () => 'cubic-bezier',
   Easing: { bezier: () => (t: number) => t },
   runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedStyle: () => ({}),

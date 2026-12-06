@@ -1,7 +1,6 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRef, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
-import { View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,18 +12,17 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { NavBar, NavBarTitleButton } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { Bar } from '../ui/components/Bar'
+import { IconButton } from '../ui/components/IconButton'
+import { View } from '../ui/primitives'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { useAutomationServer } from './use-automation-server'
 import { AutomationManager } from './AutomationManager'
 import { leaveThrough, type AutomationLeaveGuard } from './AutomationEditorNavigation'
-import { automationStylesSheet } from './automation-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 
 export function MobileAutomationsScreen() {
-  const styles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{
     hostId?: string | string[]
@@ -93,7 +91,8 @@ export function MobileAutomationsScreen() {
         : ''
       : hostOptions.find((option) => option.value === authority)?.label
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    // Each page draws its own safe areas, since a run's page is on the plain background.
+    <View className="flex-1 bg-background-grouped">
       {/* A selected server is named in its update notices; its computer updates it. */}
       <HostUpdateServerContext.Provider
         value={authority === 'paired' ? undefined : selected?.label}
@@ -108,17 +107,30 @@ export function MobileAutomationsScreen() {
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)
           }
-          renderHeader={(tabs, bar) =>
-            bar.page ? (
+          renderHeader={(tabs, bar) => {
+            const back = (onPress: () => void) => (
+              <IconButton
+                icon={ChevronLeft}
+                accessibilityLabel={t('automations.mobile.back', 'Back')}
+                onPress={onPress}
+              />
+            )
+            if (bar.page?.kind === 'run') {
+              return (
+                <View className="bg-background" style={{ paddingTop: insets.top }}>
+                  <Bar
+                    title={bar.page.title}
+                    leading={back(bar.page.onBack)}
+                    trailing={bar.trailing}
+                  />
+                </View>
+              )
+            }
+            // NavBar, not Bar: the grouped surface, the subtitle and the host picker's title button.
+            const header = bar.page ? (
               <NavBar
                 grouped
-                leading={
-                  <NavBarButton
-                    icon={ChevronLeft}
-                    accessibilityLabel={t('automations.mobile.back', 'Back')}
-                    onPress={bar.page.onBack}
-                  />
-                }
+                leading={back(bar.page.onBack)}
                 title={bar.page.title}
                 subtitle={bar.page.subtitle}
                 trailing={bar.trailing}
@@ -126,13 +138,7 @@ export function MobileAutomationsScreen() {
             ) : (
               <NavBar
                 grouped
-                leading={
-                  <NavBarButton
-                    icon={ChevronLeft}
-                    accessibilityLabel={t('automations.mobile.back', 'Back')}
-                    onPress={() => router.back()}
-                  />
-                }
+                leading={back(() => router.back())}
                 title={title}
                 subtitle={hostLabel}
                 center={
@@ -153,7 +159,8 @@ export function MobileAutomationsScreen() {
                 accessory={tabs}
               />
             )
-          }
+            return <View style={{ paddingTop: insets.top }}>{header}</View>
+          }}
         />
       </HostUpdateServerContext.Provider>
       <PickerModal

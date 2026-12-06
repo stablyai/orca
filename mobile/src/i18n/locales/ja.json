@@ -1717,8 +1717,7 @@
       "project": "プロジェクト",
       "runOn": "実行先",
       "selectProject": "プロジェクトを選択",
-      "selectRunTarget": "実行先を選択",
-      "where": "場所"
+      "selectRunTarget": "実行先を選択"
     },
     "prSidebar": {
       "loading": "PR を読み込み中…",
@@ -5827,7 +5826,6 @@
       "setupRun": "実行",
       "setupSkip": "スキップ",
       "agentArguments": "Agent の引数",
-      "beforeEachRun": "各実行の前",
       "checkCommand": "チェックコマンド",
       "timeLimit": "制限時間",
       "existingWorkspaces": "既存のワークスペース",
@@ -5911,7 +5909,6 @@
       "deletedBot": "削除されたボット",
       "prompt": "何をさせますか？",
       "promptMissing": "実行する内容を入力してください。",
-      "when": "タイミング",
       "noSchedule": "イベント発生時のみ",
       "never": "実行しない",
       "onEvents": "何かが起きたとき…",
@@ -5936,8 +5933,7 @@
       "letBotReact": "{{name}} に反応させる",
       "letBotReactHelp": "結果ごとにターンが始まり、{{name}} がそれに対応できます。",
       "time": "時刻",
-      "minute": "分",
-      "runs": "実行"
+      "minute": "分"
     },
     "botEvents": {
       "label": "イベント",

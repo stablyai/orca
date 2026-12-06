@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
-import { RefreshControl, SectionList, View } from 'react-native'
-import { spacing } from '../theme/mobile-theme'
-import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
+import { RefreshControl, SectionList, StyleSheet } from 'react-native'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { MobileAgentHistorySection } from './agent-history-sections'
@@ -10,8 +9,8 @@ import type {
   MobileAgentHistoryResumeActionState
 } from './agent-history-session-card'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
-import { stylesSheet } from './agent-history-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 type Props = {
   sections: MobileAgentHistorySection[]
@@ -39,7 +38,7 @@ export function MobileAgentSessionHistoryList({
   onRefresh,
   bottomPadding = 0
 }: Props) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const colorScheme = useMobileColorScheme()
 
   const renderItem = useCallback(
@@ -70,14 +69,15 @@ export function MobileAgentSessionHistoryList({
       extraData={colorScheme}
       keyExtractor={(card) => card.id}
       stickySectionHeadersEnabled={false}
-      contentContainerStyle={{ paddingBottom: spacing.xl + bottomPadding }}
+      contentContainerStyle={{ paddingBottom: 24 + bottomPadding }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={onRefresh}
-          tintColor={colors.textSecondary}
+          tintColor={colors.mutedForeground}
         />
       }
+      // Kept: the count trailing the header is something ListSection's header doesn't draw.
       renderSectionHeader={({ section }) => (
         <SectionHeader
           title={section.label}
@@ -93,7 +93,7 @@ export function MobileAgentSessionHistoryList({
   )
 }
 
+// Paper list hairline, inset to the text after the 40 agent mark (16 + 40 + 12).
 function RowSeparator() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.separator} />
+  return <View className="ml-17 bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
 }

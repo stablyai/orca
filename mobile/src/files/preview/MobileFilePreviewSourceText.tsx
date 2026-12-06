@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
+import { FlatList, Platform, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileHighlightedDiffLine } from '../session-documents/mobile-file-syntax'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
@@ -17,18 +17,22 @@ import {
   scrollOffsetForPreviewLine
 } from './mobile-file-preview-line-column'
 import { buildMobileFilePreviewLines } from './mobile-file-preview-syntax'
-import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 
 type PreviewLine = MobileHighlightedDiffLine<MobileDiffLine>
 
 const NO_NOTES: readonly never[] = []
 const NO_STALE: ReadonlySet<string> = new Set()
 const noop = () => {}
-// codeListContent's top padding: room above line 1, so it doesn't sit against the bar.
-const LIST_TOP = spacing.sm
+// Room above line 1, so it doesn't sit against the bar; getItemLayout offsets rows by it.
+const LIST_TOP = 8
+// Rows run as wide as the longest line and scroll sideways together under the pinned gutter, as on the diff screen.
+const LIST_CONTENT = {
+  paddingTop: LIST_TOP,
+  ...(Platform.OS === 'web' ? { overflowX: 'auto' as const } : {})
+}
 
 /** Source on the diff screen's renderer: a pinned line-number gutter, lines that scroll sideways, the target line tinted. */
 export function MobileFilePreviewSourceText({
@@ -44,7 +48,6 @@ export function MobileFilePreviewSourceText({
   byteLength?: number
   initialLine?: number
 }) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
   const lines = useMemo(
     () => buildMobileFilePreviewLines(relativePath, content),
@@ -74,7 +77,7 @@ export function MobileFilePreviewSourceText({
   const target = initialLine && initialLine <= lines.length ? initialLine : null
   // A line past what loaded (a truncated file, or one that shrank since the link) opens at the end, saying so.
   const pastEnd = initialLine !== undefined && initialLine > lines.length
-  const bottomPadding = insets.bottom + spacing.xl
+  const bottomPadding = insets.bottom + 24
 
   // One jump per file and target, once the list knows its height.
   const listRef = useRef<FlatList<PreviewLine>>(null)
@@ -95,12 +98,12 @@ export function MobileFilePreviewSourceText({
   }
 
   return (
-    <View style={styles.scroll}>
+    <View className="flex-1 bg-background">
       {truncated ? (
         <MobileFilePreviewTruncatedNote byteLength={byteLength ?? content.length} bar />
       ) : null}
       {pastEnd ? (
-        <Text style={styles.truncatedBar}>
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
           {truncated
             ? t(
                 'files.filePreviewSourceText.lineNotLoaded',
@@ -118,8 +121,7 @@ export function MobileFilePreviewSourceText({
       <FlatList<PreviewLine>
         ref={listRef}
         data={lines}
-        style={styles.scroll}
-        contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
+        contentContainerStyle={[LIST_CONTENT, { paddingBottom: bottomPadding }]}
         keyExtractor={(line) => String(line.newLineNumber)}
         getItemLayout={(_data, index) => ({
           length: MOBILE_FILE_PREVIEW_LINE_HEIGHT,
@@ -157,11 +159,10 @@ export function MobileFilePreviewTruncatedNote({
   /** Above the code list, on the page's edge instead of inside a padded scroll. */
   bar?: boolean
 }) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   return (
-    <Text style={bar ? styles.truncatedBar : styles.truncatedNote}>
+    <Text variant="footnote" tone="muted" className={bar ? 'px-4 pt-2' : 'mb-3'}>
       {t('files.filePreviewSourceText.truncatedNote', 'Preview truncated. File size: {{size}}.', {
         size: formatPreviewByteLength(byteLength, t, locale)
       })}

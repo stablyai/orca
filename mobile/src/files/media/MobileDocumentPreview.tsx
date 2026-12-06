@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { ActivityIndicator, Text, View } from 'react-native'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useDocumentOpener } from '../../platform/document-viewing/document-opener'
 import {
   DocumentHostOutdatedError,
@@ -11,11 +9,13 @@ import {
 } from '../../platform/document-viewing/document-opener-contract'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { MobileWorktreeFileMedia } from './mobile-file-media'
-import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
-import { MobileLoadErrorState, MobileStateButton } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
+import { View } from '../../ui/primitives'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { MobileMediaMessage } from './MobileMediaStates'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type State =
   | { status: 'opening' }
@@ -67,8 +67,6 @@ export function MobileDocumentPreview({
   media: Pick<MobileWorktreeFileMedia, 'worktreeId' | 'relativePath'> | { attachmentPath: string }
   kind: DocumentKind
 }) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
-  const colors = useMobileColors()
   const copy = useDocumentCopy(kind)
   const opener = useDocumentOpener(kind)
   const [state, setState] = useState<State>({ status: 'idle' })
@@ -114,11 +112,7 @@ export function MobileDocumentPreview({
   useFocusEffect(useCallback(() => () => stopPending.current?.(), []))
   useEffect(() => onPageAppInactive(() => stopPending.current?.()), [])
   if (!opener) {
-    return (
-      <View style={styles.state}>
-        <Text style={styles.stateText}>{copy.updateRequired}</Text>
-      </View>
-    )
+    return <MobileMediaMessage text={copy.updateRequired} />
   }
   if (state.status === 'failed' && state.hostOutdated) {
     return <HostUpdateNotice variant="screen" feature={copy.needsNewerOrca} />
@@ -128,15 +122,14 @@ export function MobileDocumentPreview({
   }
   if (state.status === 'opening') {
     return (
-      <View style={styles.state}>
-        <ActivityIndicator color={colors.textSecondary} />
-        <Text style={styles.stateText}>{copy.opening}</Text>
+      <View className="flex-1 items-center justify-center px-8">
+        <Spinner label={copy.opening} />
       </View>
     )
   }
   return (
-    <View style={styles.state}>
-      <MobileStateButton label={copy.open} onPress={open} />
+    <View className="flex-1 items-center justify-center px-8">
+      <Button label={copy.open} onPress={open} />
     </View>
   )
 }

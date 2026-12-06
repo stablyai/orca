@@ -1,8 +1,7 @@
 import { useMemo } from 'react'
-import { View } from 'react-native'
+import { View } from '../../../ui/primitives'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobilePreviewMode } from './MobilePreviewSourceTabs'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
 import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
@@ -28,7 +27,6 @@ export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
 // Inherited img/font/connect/script policies still constrain artifact; https images can report view through fixed author URL, but scripts cannot add dynamic data.
 // Shell Referrer-Policy:no-referrer is required: WebKit ignores iframe referrerPolicy for srcdoc images, unlike Chromium.
 export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHtmlPreviewProps) {
-  const styles = useThemedStyles(stylesSheet)
   // Read immutable session grants once after init, before page mounts.
   const linksOpen = useHtmlPreviewLinkGrant()
   // Keep the rewrite across mode switches, but defer parsing until Preview is shown.
@@ -38,7 +36,7 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
   }, [html, linksOpen])
 
   return (
-    <View style={styles.container}>
+    <View className="flex-1">
       {/* Show author’s original source; inert-link rewrite is only this shell’s rendering policy. */}
       {mode === 'preview' ? (
         <>
@@ -55,9 +53,8 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
 // Use DOM iframe: RN has no primitive. Set srcdoc attribute to parse untrusted content only inside sealed frame.
 function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.frame}>
+    <View className="flex-1">
       <iframe
         title={t('components.htmlPreview.title', 'HTML preview')}
         sandbox={linksOpen ? MOBILE_HTML_PREVIEW_SANDBOX : MOBILE_HTML_PREVIEW_SEALED_SANDBOX}
@@ -78,8 +75,3 @@ const IFRAME_STYLE = {
   // The artifact decides its own background; an unset one here would show the panel through it.
   backgroundColor: '#ffffff'
 } as const
-
-const stylesSheet = themedStyleSheet(() => ({
-  container: { flex: 1 },
-  frame: { flex: 1, backgroundColor: '#ffffff' }
-}))

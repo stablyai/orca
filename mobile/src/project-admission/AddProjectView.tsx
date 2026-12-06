@@ -1,11 +1,11 @@
 // Add project's views, shown as the content of the drawer that opened them (New workspace's, or Tasks' Not in
 // Orca): choose a way, then a folder on the computer, a clone, or a new repo. Never a sheet over that drawer.
-import { View } from 'react-native'
 import { WifiOff } from 'lucide-react-native'
-import { MobileStateView } from '../components/feedback/MobileStateView'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { EmptyState } from '../ui/components/EmptyState'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import { middleClipName } from '../components/list/MiddleClippedText'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
@@ -27,7 +27,6 @@ export function addProjectViewBusy<Tag>(flow: AddProjectFlow<Tag>): boolean {
 
 export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const { page, host } = flow
 
   if (page === null) {
@@ -41,7 +40,7 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
           title={t('projectAdmission.addProject', 'Add project')}
           onBack={{ label: t('common.back', 'Back'), onPress: flow.exit }}
         />
-        <MobileStateView
+        <EmptyState
           icon={WifiOff}
           title={t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')}
           action={{ label: t('common.close', 'Close'), onPress: flow.exit }}
@@ -98,25 +97,28 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
       />
       {flow.hosts.length > 1 ? (
         <>
-          <SectionHeader first title={t('projectAdmission.computer', 'Computer')} />
-          <ListGroup>
-            {flow.hosts.map((candidate) => (
-              <ListRow
-                key={candidate.key}
-                title={candidate.label}
-                selected={candidate.key === host.key}
-                onPress={() => flow.chooseHost(candidate.key)}
-              />
-            ))}
-          </ListGroup>
-          <View style={styles.gap} />
+          {/* ListSection's grouped header and card, on the drawer's own 16 margin. */}
+          <View className="px-4 pt-4 pb-2">
+            <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+              {t('projectAdmission.computer', 'Computer')}
+            </Text>
+          </View>
+          <View className="overflow-hidden rounded-lg bg-card">
+            <ListSection variant="plain">
+              {flow.hosts.map((candidate) => (
+                <ListRow
+                  key={candidate.key}
+                  title={candidate.label}
+                  selected={candidate.key === host.key}
+                  onPress={() => flow.chooseHost(candidate.key)}
+                />
+              ))}
+            </ListSection>
+          </View>
+          <View className="h-6" />
         </>
       ) : null}
       <AddProjectChoices onPick={(way) => flow.go(way)} />
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  gap: { height: spacing.lg }
-}))

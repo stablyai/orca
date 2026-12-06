@@ -1703,8 +1703,7 @@
       "project": "项目",
       "runOn": "运行于",
       "selectProject": "选择项目",
-      "selectRunTarget": "选择运行目标",
-      "where": "位置"
+      "selectRunTarget": "选择运行目标"
     },
     "prSidebar": {
       "loading": "正在加载 PR…",
@@ -5817,7 +5816,6 @@
       "setupRun": "运行",
       "setupSkip": "跳过",
       "agentArguments": "智能体参数",
-      "beforeEachRun": "每次运行前",
       "checkCommand": "检查命令",
       "timeLimit": "时间限制",
       "existingWorkspaces": "已有工作区",
@@ -5901,7 +5899,6 @@
       "deletedBot": "已删除的 bot",
       "prompt": "它要做什么？",
       "promptMissing": "请输入它要做什么",
-      "when": "运行时机",
       "noSchedule": "仅由事件触发",
       "never": "从不",
       "onEvents": "有事件发生时…",
@@ -5926,8 +5923,7 @@
       "letBotReact": "让 {{name}} 做出回应",
       "letBotReactHelp": "每个结果都会开启一个新回合，让 {{name}} 据此采取行动",
       "time": "时间",
-      "minute": "分钟",
-      "runs": "运行设置"
+      "minute": "分钟"
     },
     "botEvents": {
       "label": "事件",

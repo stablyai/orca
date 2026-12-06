@@ -2,9 +2,8 @@ import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useEffect, useRef, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { StyleSheet, type HostInstance } from 'react-native'
 import { Ellipsis, History, Pencil, Play, Trash2 } from 'lucide-react-native'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
@@ -13,22 +12,25 @@ import {
   workspaceMatchesSetup,
   type AutomationTargets
 } from './automation-target-inventory'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListRow } from '../components/list/ListGroup'
-import type { AutomationHeaderBar } from './AutomationControls'
-import { automationNextRunShortLabel } from './automation-next-run-label'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { Button } from '../ui/components/Button'
+import { Dialog } from '../ui/components/Dialog'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Text } from '../ui/components/Text'
+import { ChevronRightGlyph } from '../ui/glyphs'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { pressFillStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
+import { AutomationNote, type AutomationHeaderBar } from './AutomationControls'
+import { automationNextRunShortLabel } from './automation-next-run-label'
 import { automationScheduleText } from './automation-schedule-label'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationEditorSection } from './AutomationEditor'
-import { automationStylesSheet } from './automation-styles'
 
 export function AutomationDetail(props: {
   row: MobileAutomationRow
@@ -128,47 +130,49 @@ export function AutomationDetail(props: {
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
-    editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
+    editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
   return (
     <>
       {item.selector.kind === 'orphan' ? (
-        <SettingsNote error>{automationOrphanIssueText(item.selector.issue, t)}</SettingsNote>
+        <AutomationNote error className="px-8 pt-4">
+          {automationOrphanIssueText(item.selector.issue, t)}
+        </AutomationNote>
       ) : null}
-      <SettingsSection first>
+      <ListSection first>
         <ListRow
           title={t('automations.mobile.on', 'On')}
-          accessory={
-            <MobileSwitch
-              accessibilityLabel={t(
-                'automations.mobile.runOnSchedule',
-                'Run {{name}} on schedule',
-                { name: automation.name }
-              )}
-              value={automation.enabled}
-              onValueChange={props.onToggle}
-              disabled={props.disabled}
-            />
-          }
+          disabled={props.disabled}
+          toggle={{
+            accessibilityLabel: t('automations.mobile.runOnSchedule', 'Run {{name}} on schedule', {
+              name: automation.name
+            }),
+            value: automation.enabled,
+            onValueChange: props.onToggle,
+            disabled: props.disabled
+          }}
         />
-      </SettingsSection>
-      <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
+      </ListSection>
+      <ListSection header={t('automations.mobile.schedule', 'Schedule')}>
         <ListRow
+          key="repeats"
           title={t('automations.mobile.repeats', 'Repeats')}
           value={automationScheduleText(automation, t, intlLocale)}
           {...drill('when')}
         />
         <ListRow
+          key="agent"
           title={t('automations.mobile.agent', 'Agent')}
           value={mobileTuiAgentLabel(automation.agentId)}
-          valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />
         <ListRow
+          key="project"
           title={t('automations.mobile.project', 'Project')}
           value={props.projectName ?? setup?.label ?? unavailable}
           {...drill('where')}
         />
         <ListRow
+          key="workspace"
           title={t('automations.mobile.workspace', 'Workspace')}
           value={
             automation.workspaceMode === 'existing'
@@ -177,11 +181,37 @@ export function AutomationDetail(props: {
           }
           {...drill('where')}
         />
-      </SettingsSection>
-      <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow title={automation.prompt} wrapTitle {...drill('prompt')} />
-      </SettingsSection>
+      </ListSection>
+      <ListSection header={t('automations.mobile.instructions', 'Instructions')}>
+        <AutomationTextRow
+          text={automation.prompt}
+          onPress={editable ? () => props.onEdit('prompt') : undefined}
+        />
+      </ListSection>
     </>
+  )
+}
+
+/** A row holding a whole paragraph, which ListRow would clip to one line. */
+function AutomationTextRow(props: { text: string; onPress?: () => void }) {
+  const colors = useUiColors()
+  const content = (pressed: boolean) => (
+    <MotionSurface
+      className="min-h-11 flex-row items-center gap-3 px-4 py-3"
+      style={pressFillStyle(pressed, colors.fillPressed)}
+    >
+      <Text className="min-w-0 flex-1">{props.text}</Text>
+      {props.onPress ? (
+        <Icon icon={ChevronRightGlyph} size={20} color={colors.faintForeground} />
+      ) : null}
+    </MotionSurface>
+  )
+  return props.onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={props.text} onPress={props.onPress}>
+      {({ pressed }) => content(pressed)}
+    </Pressable>
+  ) : (
+    <View>{content(false)}</View>
   )
 }
 
@@ -202,6 +232,7 @@ export function automationDetailBar(
 ): AutomationHeaderBar {
   return {
     page: {
+      kind: 'automation',
       title: row.automation.name,
       subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
       onBack
@@ -218,7 +249,7 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
   const anchor = useRef<HostInstance>(null)
   return (
     <>
-      <ConfirmModal
+      <Dialog
         visible={confirming}
         title={t('common.delete', 'Delete')}
         message={t(
@@ -226,20 +257,19 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
           'Delete “{{name}}” and its retained runs?',
           { name: props.name }
         )}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('common.delete', 'Delete')}
         destructive
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false)
-          props.onDelete()
-        }}
+        onClose={() => setConfirming(false)}
+        onConfirm={props.onDelete}
       />
-      <NavBarButton
-        ref={anchor}
-        icon={Ellipsis}
-        accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
-        onPress={() => setOpen(true)}
-      />
+      <View ref={anchor} collapsable={false}>
+        <IconButton
+          icon={Ellipsis}
+          accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
+          onPress={() => setOpen(true)}
+        />
+      </View>
       <PullDownMenu
         visible={open}
         anchorRef={anchor}
@@ -274,20 +304,45 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
   )
 }
 
-/** Run now, the detail's one action, in the bar at the foot of the screen. */
-export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {
+/** Run now, the detail's one action, in the toolbar at the foot of the screen. BottomToolbar's
+ *  frame, with a Button that can show its own spinner while the run starts. */
+export function AutomationRunNowBar(props: {
+  disabled: boolean
+  onRun: () => Promise<boolean>
+  bottomInset: number
+}) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(automationStylesSheet)
   const control = useMobilePendingControl<'run'>()
   return (
-    <View style={styles.bottomBar}>
-      <SheetPrimaryButton
+    <AutomationToolbar bottomInset={props.bottomInset}>
+      <Button
         label={t('automations.mobile.runNow', 'Run now')}
         icon={Play}
-        busy={control.pending === 'run'}
+        loading={control.pending === 'run'}
         disabled={props.disabled}
         onPress={() => void control.run('run', props.onRun)}
       />
+    </AutomationToolbar>
+  )
+}
+
+/** BottomToolbar's frame (hairline, 8 above, trailing action) around a Button of the page's own. */
+export function AutomationToolbar(props: {
+  children: ReactNode
+  bottomInset: number
+  onHeight?: (height: number) => void
+}) {
+  return (
+    <View
+      className="bg-background"
+      style={{ paddingBottom: props.bottomInset }}
+      onLayout={(event) => props.onHeight?.(event.nativeEvent.layout.height)}
+    >
+      <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+      <View className="flex-row items-center pt-2 pr-4 pl-1">
+        <View className="flex-1" />
+        {props.children}
+      </View>
     </View>
   )
 }

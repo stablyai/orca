@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { Text } from '../../ui/components/Text'
+import { TextInput, View } from '../../ui/primitives'
 import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
 import { textOffsetForLineColumn } from './mobile-file-preview-line-column'
-import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
   title: string
@@ -21,7 +20,6 @@ export function MobileFilePreviewEditableSource({
   saveError,
   onDraftChange
 }: Props) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const selectionTargetKey = lineColumn
     ? `${title}:${lineColumn.line}:${lineColumn.column ?? ''}`
@@ -41,10 +39,15 @@ export function MobileFilePreviewEditableSource({
   }, [draftContent, lineColumn, revealedTargetKey, selectionTargetKey])
 
   return (
-    <View style={styles.editContainer}>
-      {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
+    <View className="flex-1 bg-background p-4">
+      {saveError ? (
+        <Text variant="footnote" tone="danger" className="mb-2">
+          {saveError}
+        </Text>
+      ) : null}
+      {/* Body size, not mono 13: iOS zooms the page when a field under 16 takes focus. */}
       <TextInput
-        style={styles.editInput}
+        className="flex-1 p-0 font-mono text-body text-foreground"
         value={draftContent}
         onChangeText={onDraftChange}
         multiline

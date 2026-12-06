@@ -1,23 +1,21 @@
 // Clone from URL and New repository as views of the owning drawer: New bot's shape (Cancel · title · commit),
-// one group of fields, one line for the result.
+// Paper's form-sheet fields, one line for the result under the last.
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
-import { TextField } from '../components/composer-input/TextField'
-import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import { IndeterminateProgressBar } from '../components/feedback/IndeterminateProgressBar'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
 import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { SettingsNote } from '../settings/settings-screen-frame'
-import { spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { TextField } from '../ui/components/TextField'
+import { View } from '../ui/primitives'
 import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
+import { FormNote, FormSelectField } from './add-project-form-fields'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -49,9 +47,6 @@ function gitServiceName(url: string): string {
 
 export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subtitle: string }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const fieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { flow } = props
   const form = flow.cloneForm
   const { job, check } = form
@@ -67,21 +62,19 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
   if (job.status === 'cloning' || job.status === 'lost') {
     const cancelControls = job.canCancel ? (
       <>
-        <ListGroup style={styles.cancelGroup}>
+        <View className="mt-1 self-stretch overflow-hidden rounded-lg bg-card">
           <ListRow
             title={t('projectAdmission.cancelClone', 'Cancel clone')}
-            busy={form.cancelling}
-            accessory={
-              form.cancelling ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : undefined
-            }
+            trailing={form.cancelling ? <Spinner /> : undefined}
+            // cancel() ignores a second tap while the first is out.
             onPress={() => void form.cancel()}
           />
-        </ListGroup>
+        </View>
         {form.cancelUnconfirmed ? (
           <Text
-            style={[styles.caption, styles.unconfirmedCaption]}
+            variant="caption"
+            tone="muted"
+            className="text-center"
             accessibilityLiveRegion="polite"
           >
             {t(
@@ -105,13 +98,14 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         />
         {job.status === 'cloning' ? (
-          <View style={styles.progress}>
+          // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
+          <View className="min-h-24 items-center justify-center gap-2">
             <IndeterminateProgressBar
               accessibilityLabel={t('projectAdmission.cloningName', 'Cloning {{name}}', {
                 name: job.name
               })}
             />
-            <Text style={styles.caption}>
+            <Text variant="caption" tone="muted" className="tabular-nums">
               {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
             </Text>
             {cancelControls}
@@ -149,26 +143,20 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           disabled: !failed && !free
         }}
       />
-      <ListGroup style={fieldStyles.underHeader}>
+      <View className="gap-6 pt-4">
         <TextField
-          key="url"
+          label={t('projectAdmission.repositoryUrl', 'Repository URL')}
           value={form.url}
           onChangeText={form.setUrl}
           placeholder="https://github.com/owner/repo"
-          accessibilityLabel={t('projectAdmission.repositoryUrl', 'Repository URL')}
-          monospace
           autoFocus={form.url === ''}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
           returnKeyType="done"
           maxLength={4096}
-          style={fieldStyles.line}
         />
-      </ListGroup>
-      <ListGroup style={styles.group}>
         <TextField
-          key="name"
           label={t('projectAdmission.name', 'Name')}
           value={form.name}
           onChangeText={form.setName}
@@ -176,66 +164,59 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={255}
-          style={fieldStyles.line}
         />
-        <ListRow
-          key="into"
-          title={t('projectAdmission.into', 'Into')}
-          value={form.into ? shown(form.into) : undefined}
-          navigates={check?.status !== 'checking'}
-          accessory={
-            check?.status === 'checking' ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : undefined
-          }
-          disabled={!form.into}
-          onPress={() => flow.go('cloneInto')}
-        />
-      </ListGroup>
-      {failed ? (
-        <>
-          <SettingsNote error>
-            {isGitAccessFailure(failed.error)
-              ? t(
-                  'projectAdmission.cloneAccessFailed',
-                  'Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.',
-                  {
-                    service: gitServiceName(failed.retry.target.url),
-                    host: failed.retry.host.label
-                  }
-                )
-              : t('projectAdmission.cloneFailedLine', 'Couldn’t clone {{name}}.', {
-                  name: failed.name
-                })}
-          </SettingsNote>
-          {/* Git's own words, for whoever needs the detail. */}
-          <Text style={styles.gitText} selectable>
-            {failed.error}
-          </Text>
-        </>
-      ) : flow.placesError ? (
-        <SettingsNote error>{flow.placesError}</SettingsNote>
-      ) : check?.status === 'error' ? (
-        <SettingsNote error>{check.error}</SettingsNote>
-      ) : check?.status === 'checked' && check.check.status === 'taken' && clonePath ? (
-        <SettingsNote error>
-          {t('projectAdmission.cloneTargetTaken', '{{path}} already exists. Change the name.', {
-            path: shown(clonePath)
-          })}
-        </SettingsNote>
-      ) : clonePath ? (
-        <SettingsNote>
-          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(clonePath) })}
-        </SettingsNote>
-      ) : null}
+        <View className="gap-2">
+          <FormSelectField
+            label={t('projectAdmission.into', 'Into')}
+            value={form.into ? shown(form.into) : undefined}
+            checking={check?.status === 'checking'}
+            disabled={!form.into}
+            onPress={() => flow.go('cloneInto')}
+          />
+          {failed ? (
+            <>
+              <FormNote error>
+                {isGitAccessFailure(failed.error)
+                  ? t(
+                      'projectAdmission.cloneAccessFailed',
+                      'Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.',
+                      {
+                        service: gitServiceName(failed.retry.target.url),
+                        host: failed.retry.host.label
+                      }
+                    )
+                  : t('projectAdmission.cloneFailedLine', 'Couldn’t clone {{name}}.', {
+                      name: failed.name
+                    })}
+              </FormNote>
+              {/* Git's own words, for whoever needs the detail. */}
+              <Text variant="caption" tone="muted" selectable>
+                {failed.error}
+              </Text>
+            </>
+          ) : flow.placesError ? (
+            <FormNote error>{flow.placesError}</FormNote>
+          ) : check?.status === 'error' ? (
+            <FormNote error>{check.error}</FormNote>
+          ) : check?.status === 'checked' && check.check.status === 'taken' && clonePath ? (
+            <FormNote error>
+              {t('projectAdmission.cloneTargetTaken', '{{path}} already exists. Change the name.', {
+                path: shown(clonePath)
+              })}
+            </FormNote>
+          ) : clonePath ? (
+            <FormNote>
+              {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(clonePath) })}
+            </FormNote>
+          ) : null}
+        </View>
+      </View>
     </>
   )
 }
 
 export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subtitle: string }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const fieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { flow } = props
   const form = flow.createForm
   const home = flow.hostPlaces?.home ?? null
@@ -262,62 +243,38 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
           busy: form.creating
         }}
       />
-      <ListGroup style={fieldStyles.underHeader}>
+      <View className="gap-6 pt-4">
         <TextField
-          key="name"
+          label={t('projectAdmission.name', 'Name')}
           value={form.name}
           onChangeText={form.setName}
-          placeholder={t('projectAdmission.name', 'Name')}
           autoFocus
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={255}
           returnKeyType="done"
           onSubmitEditing={() => void form.create()}
-          style={fieldStyles.line}
         />
-      </ListGroup>
-      <ListGroup style={styles.group}>
-        <ListRow
-          key="in"
-          title={t('projectAdmission.in', 'In')}
-          value={form.parent ? hostHomeRelativePath(form.parent, home) : undefined}
-          navigates
-          disabled={!form.parent || form.creating}
-          onPress={() => flow.go('createIn')}
-        />
-      </ListGroup>
-      {flow.placesError ? (
-        <SettingsNote error>{flow.placesError}</SettingsNote>
-      ) : form.error ? (
-        <SettingsNote error>{form.error}</SettingsNote>
-      ) : createPath ? (
-        <SettingsNote>
-          {t('projectAdmission.createsWithGit', 'Creates {{path}} with Git.', {
-            path: hostHomeRelativePath(createPath, home)
-          })}
-        </SettingsNote>
-      ) : null}
+        <View className="gap-2">
+          <FormSelectField
+            label={t('projectAdmission.in', 'In')}
+            value={form.parent ? hostHomeRelativePath(form.parent, home) : undefined}
+            disabled={!form.parent || form.creating}
+            onPress={() => flow.go('createIn')}
+          />
+          {flow.placesError ? (
+            <FormNote error>{flow.placesError}</FormNote>
+          ) : form.error ? (
+            <FormNote error>{form.error}</FormNote>
+          ) : createPath ? (
+            <FormNote>
+              {t('projectAdmission.createsWithGit', 'Creates {{path}} with Git.', {
+                path: hostHomeRelativePath(createPath, home)
+              })}
+            </FormNote>
+          ) : null}
+        </View>
+      </View>
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { marginTop: spacing.lg },
-  // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
-  progress: { minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
-  cancelGroup: { alignSelf: 'stretch', marginTop: spacing.xs },
-  unconfirmedCaption: { textAlign: 'center' },
-  caption: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  },
-  gitText: {
-    fontSize: typography.metaSize,
-    lineHeight: 16,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs
-  }
-}))

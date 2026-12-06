@@ -1,6 +1,7 @@
 // The pickers and confirms an agent's automation rows and editor open. They render beside the
 // drawer that holds those rows (a drawer drawn inside another lands inside its content), so the
-// rows ask for one and the drawer's owner draws it.
+// rows ask for one and the drawer's owner draws it. ConfirmModal, not Dialog: it stacks in the
+// drawer's modal host, where iOS can't present a second native modal over it reliably.
 import { useState } from 'react'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'

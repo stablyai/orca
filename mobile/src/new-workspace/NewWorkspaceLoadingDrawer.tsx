@@ -1,18 +1,7 @@
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useEffect, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions
-} from 'react-native'
+import { Animated, Easing, PanResponder, StyleSheet, useWindowDimensions } from 'react-native'
 import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
-import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
@@ -21,9 +10,9 @@ import {
   downloadedMegabytesCaption
 } from '../mobile-web-shell/presentation/DownloadProgressBar'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { cn, Pressable, View } from '../ui/primitives'
 
 const CANCEL_DRAG_DISTANCE = 40
 // Longer than the page cover's fade: the overlay WebView itself is still taking its first frames.
@@ -40,9 +29,6 @@ export function NewWorkspaceLoadingDrawer({
   onCancel: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const bottomDrawerStyles = useThemedStyles(bottomDrawerStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const { height: screenHeight } = useWindowDimensions()
@@ -87,45 +73,47 @@ export function NewWorkspaceLoadingDrawer({
       pointerEvents={visible ? 'auto' : 'none'}
       testID="new-workspace-loading-drawer"
     >
-      <Animated.View style={[bottomDrawerStyles.backdrop, { opacity: progress }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
         <Pressable
-          style={bottomDrawerStyles.backdropPressable}
+          className="absolute inset-0 bg-overlay"
           onPress={onCancel}
           accessibilityLabel={t('common.cancel', 'Cancel')}
         />
       </Animated.View>
+      {/* Paper Sheet chrome: popover, 28 top corners, a 32×4 grabber in a 20 row, no shadow. */}
       <View
-        style={[
-          bottomDrawerStyles.anchor,
-          isWideLayout && bottomDrawerStyles.anchorWide,
-          { paddingLeft: insets.left, paddingRight: insets.right }
-        ]}
+        className={cn('flex-1 justify-end', isWideLayout && 'items-center')}
+        style={{ paddingLeft: insets.left, paddingRight: insets.right }}
         pointerEvents="box-none"
       >
         <Animated.View
-          style={[
-            bottomDrawerStyles.drawer,
-            {
-              width: '100%',
-              maxWidth: isWideLayout ? modalMaxWidth : undefined,
-              paddingBottom: insets.bottom + spacing.lg,
-              transform: [{ translateY: slide }]
-            }
-          ]}
+          style={{
+            width: '100%',
+            maxWidth: isWideLayout ? modalMaxWidth : undefined,
+            transform: [{ translateY: slide }]
+          }}
           {...dragToCancel.panHandlers}
         >
-          <View style={bottomDrawerStyles.handleHitArea}>
-            <View style={bottomDrawerStyles.handle} />
-          </View>
-          <View style={styles.body}>
-            {download === null ? (
-              <ActivityIndicator
-                color={colors.textSecondary}
-                accessibilityLabel={t('newWorkspace.loadingDrawer.loading', 'Loading')}
-              />
-            ) : (
-              <DownloadProgress download={download} />
-            )}
+          <View
+            className="rounded-t-xl bg-popover px-4"
+            style={{ paddingBottom: insets.bottom + 16 }}
+          >
+            <View className="h-5 items-center pt-2">
+              <View className="h-1 w-8 rounded-full bg-input" />
+            </View>
+            <View className="h-24 items-center justify-center gap-2">
+              {download === null ? (
+                <View
+                  accessible
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={t('newWorkspace.loadingDrawer.loading', 'Loading')}
+                >
+                  <Spinner />
+                </View>
+              ) : (
+                <DownloadProgress download={download} />
+              )}
+            </View>
           </View>
         </Animated.View>
       </View>
@@ -136,7 +124,6 @@ export function NewWorkspaceLoadingDrawer({
 function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <DownloadProgressBar
@@ -145,7 +132,7 @@ function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
         totalBytes={download.totalBytes}
         accessibilityLabel={t('newWorkspace.loadingDrawer.downloading', 'Downloading')}
       />
-      <Text style={styles.caption}>
+      <Text variant="caption" tone="muted" className="tabular-nums">
         {t('newWorkspace.loadingDrawer.downloadProgress', 'Downloading… {{progress}}', {
           progress: downloadedMegabytesCaption(
             download.receivedBytes,
@@ -158,17 +145,3 @@ function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  body: {
-    height: 96,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm
-  },
-  caption: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  }
-}))

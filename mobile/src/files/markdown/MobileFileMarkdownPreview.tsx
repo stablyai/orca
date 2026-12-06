@@ -1,7 +1,7 @@
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
-import { ScrollView } from 'react-native'
+import { ScrollView } from '../../ui/primitives'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
@@ -9,8 +9,6 @@ import {
   MobileFilePreviewTruncatedNote
 } from '../preview/MobileFilePreviewSourceText'
 import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSourceTabs'
-import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
   mode: MobilePreviewMode
@@ -35,9 +33,8 @@ export function MobileFileMarkdownPreview({
   worktreeId,
   onOpenFile
 }: Props) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   return mode === 'preview' ? (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
+    <ScrollView className="flex-1 bg-background" contentContainerClassName="p-4 pb-6">
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
         content={content}

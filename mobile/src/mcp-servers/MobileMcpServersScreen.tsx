@@ -2,7 +2,6 @@
 // over that, and Add and Sign in as sheets. Shown only when the host lists mcp-servers.v1 (an older
 // host doesn't).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
@@ -14,21 +13,22 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
-import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import {
   HostOfflineBanner,
   useHostOfflineBanner
 } from '../components/host-connection/HostOfflineBanner'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { firstParam } from '../navigation/route-param-reader'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
+import { Dialog } from '../ui/components/Dialog'
+import { EmptyState } from '../ui/components/EmptyState'
+import { Toast, useToast } from '../ui/components/Toast'
+import { View } from '../ui/primitives'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { McpPageFrame } from './McpPageFrame'
@@ -43,7 +43,6 @@ import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostName } from './use-mcp-host-name'
 
 export function MobileMcpServersScreen() {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -58,7 +57,12 @@ export function MobileMcpServersScreen() {
   const { statusPending, statusReadable } = useHostProtocolGates()
   const capable = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const data = useMcpServersData(hostId, client, capable, { executionHost, online })
-  const { message, action, showToast, showActionToast } = useTransientToast()
+  const { toast, showToast, dismiss: dismissToast } = useToast()
+  const showActionToast = useCallback(
+    (message: string, action?: { label: string; onPress: () => void }) =>
+      showToast({ message, action }),
+    [showToast]
+  )
   const actions = useMcpServerActions({
     client,
     list: data.list,
@@ -180,7 +184,7 @@ export function MobileMcpServersScreen() {
           onCopy={actions.copy}
         />
       ) : provenUnavailable ? (
-        <MobileStateView
+        <EmptyState
           icon={Server}
           title={t('mcpServers.unavailable', 'MCP servers aren’t on {{host}}', { host: hostName })}
         />
@@ -240,10 +244,12 @@ export function MobileMcpServersScreen() {
 
   return (
     <BottomDrawerModalHost>
-      <View style={styles.page}>
+      <View className="flex-1 bg-background-grouped">
         <OptionPager pager={pager} fill main={list} page={pager.page ? serverPage : null} />
-        <TransientToast message={message} action={action} bottomInset={insets.bottom} />
+        <Toast toast={toast} bottomInset={insets.bottom} onDismiss={dismissToast} />
       </View>
+      {/* Kept BottomDrawer: Add pins its search bar through SheetPageScroll's footer and fills the
+          screen, which Sheet doesn't do. */}
       <BottomDrawer
         visible={adding}
         onClose={() => setAdding(false)}
@@ -255,8 +261,8 @@ export function MobileMcpServersScreen() {
         contentScrollable={false}
         dragContentToDismiss={false}
       >
-        <View style={styles.sheet}>
-          <SheetPageScroll style={styles.sheet}>
+        <View className="flex-1">
+          <SheetPageScroll style={{ flex: 1 }}>
             <MobileMcpAddSheet
               client={client}
               hostName={hostName}
@@ -301,13 +307,14 @@ export function MobileMcpServersScreen() {
           showToast(t('mcpServers.signedInTo', 'Signed in to {{app}}', { app: server }))
         }}
       />
-      <ConfirmModal
+      <Dialog
         visible={actions.confirm !== null}
         title={actions.confirm?.title ?? ''}
         message={actions.confirm?.message}
-        confirmLabel={actions.confirm?.confirmLabel}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        confirmLabel={actions.confirm?.confirmLabel ?? ''}
         destructive={actions.confirm?.destructive}
-        onCancel={actions.closeConfirm}
+        onClose={actions.closeConfirm}
         onConfirm={() => {
           const confirmed = actions.confirm
           actions.closeConfirm()
@@ -317,8 +324,3 @@ export function MobileMcpServersScreen() {
     </BottomDrawerModalHost>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  sheet: { flex: 1 }
-}))

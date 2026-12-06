@@ -1821,8 +1821,7 @@
       "project": "Проект",
       "runOn": "Запустить на",
       "selectProject": "Выберите проект",
-      "selectRunTarget": "Выберите сервер для запуска",
-      "where": "Где"
+      "selectRunTarget": "Выберите сервер для запуска"
     },
     "prSidebar": {
       "loading": "Загрузка пул-реквеста…",
@@ -6164,7 +6163,6 @@
       "setupRun": "Запустить",
       "setupSkip": "Пропустить",
       "agentArguments": "Аргументы агента",
-      "beforeEachRun": "Перед каждым запуском",
       "checkCommand": "Команда проверки",
       "timeLimit": "Лимит времени",
       "existingWorkspaces": "Существующие рабочие пространства",
@@ -6245,13 +6243,11 @@
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
     "wontFire": "Не запустится: нужен коннектор {{connectors}}",
     "botTarget": {
-      "when": "Когда",
       "never": "Никогда",
       "agent": "Агент",
       "linearIssueLabel": "Задача Linear",
       "time": "Время",
       "minute": "Минута",
-      "runs": "Запуски",
       "fieldLabel": "Бот или проект",
       "option": "Бот · {{name}}",
       "deletedBot": "Удалённый бот",

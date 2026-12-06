@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { View, ScrollView, ActivityIndicator } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
@@ -13,12 +12,8 @@ import {
 } from '../components/host-connection/HostOfflineBanner'
 import { useRefreshHint } from '../query/refresh-hint'
 import { MobileAccountsLoadState } from './MobileAccountsLoadState'
-import { spacing } from '../theme/mobile-theme'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { stylesSheet } from './mobile-accounts-screen-styles'
 import { useNow } from '../hooks/use-now'
-import { ClaudeIcon, OpenAIIcon } from '../components/icons/AgentIcons'
 import {
   type ProviderKey,
   getAccountUsageReadings,
@@ -37,10 +32,15 @@ import { CodexResetCreditAction } from './usage/CodexResetCreditAction'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
-import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
-import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
+import { Dialog } from '../ui/components/Dialog'
+import { IconButton } from '../ui/components/IconButton'
+import { ListSection } from '../ui/components/ListSection'
+import { Spinner } from '../ui/components/Progress'
+import { Toast, useToast } from '../ui/components/Toast'
+import { ScrollView, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
+import { AccountRow } from './account-row'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
@@ -52,16 +52,14 @@ import {
   getCodexAccountDisplayDetail,
   getCodexAccountDisplayLabel
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
-import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
 
 type AccountsNotice = { title: string; message: string }
 
-// Use page ConfirmModal because RN Web Alert.alert is a no-op; Back must hand off to shell’s native stack.
+// Use page dialogs because RN Web Alert.alert is a no-op; Back must hand off to shell’s native stack.
 export function MobileAccountsScreen() {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const uiColors = useUiColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -79,7 +77,7 @@ export function MobileAccountsScreen() {
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
-  const { message: toastMessage, showToast } = useTransientToast()
+  const { toast, showToast, dismiss: dismissToast } = useToast()
 
   const accounts = useMobileAccountsSnapshot({
     hostId,
@@ -220,143 +218,132 @@ export function MobileAccountsScreen() {
     const activeAcct = state.accounts.find((a) => a.id === activeAccountId) ?? null
     const sel = activeAcct ? readingFor(activeAcct) : sysUsage.limits
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
-    const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
-    const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
+    const spinner = <Spinner />
     return (
-      <View>
-        <SectionHeader
-          title={getProviderDisplayName(provider)}
-          icon={<Icon size={14} />}
-          first={provider === 'claude'}
-        />
-        <ListGroup>
-          {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
-          <ListRow
-            key="default"
-            title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
-            detail={
-              hasActiveProviderUsage(sysUsage.limits) ? (
-                <ProviderUsageWindows
-                  limits={sysUsage.limits}
-                  now={now}
-                  isFetching={sysUsage.isFetching}
-                  showEmptyWindows
-                />
-              ) : undefined
-            }
-            accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
-            selected={activeAccountId === null}
-            onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
-          />
-          {accounts.orderedAccounts[provider].map((account) => {
-            const isActive = activeAccountId === account.id
-            const inactiveEntry = !isActive
-              ? getInactiveProviderUsage(snapshot, provider, account.id)
-              : null
-            const usage = readingFor(account)
-            const isFetching =
-              (isActive && activeUsage?.status === 'fetching') ||
-              (!isActive && inactiveEntry?.isFetching === true)
-            const title = getManagedAccountPrimaryLabel(account)
-            // Codex logins can share an email across workspaces; desktop tells them apart the same way.
-            const detail =
-              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null
-            const signedOutRow = signIn.rowFor(provider, account, activeAccountId, snapshot)
-            const { signedOut, offerSignIn } = signedOutRow
-            return (
-              <ListRow
-                key={account.id}
-                title={title}
-                titleEllipsis="email"
-                subtitle={
-                  [title === account.email ? null : account.email, detail, signedOutRow.note]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-                }
-                {...signedOutRow.props}
-                accessibilityLabel={signedOutRow.label(
-                  provider === 'codex'
-                    ? getCodexAccountDisplayLabel(account, state.accounts)
-                    : getManagedAccountInlineLabel(account)
-                )}
-                // A signed-out account has no usage to show until it signs in again.
-                detail={
-                  signedOut ? undefined : (
-                    <>
-                      <ProviderUsageWindows
-                        limits={usage}
-                        now={now}
-                        isFetching={isFetching}
-                        showEmptyWindows
-                      />
-                      {usage ? <UsageStatusNote limits={usage} /> : null}
-                    </>
-                  )
-                }
-                accessory={busyAccountId === account.id ? spinner : undefined}
-                selected={isActive}
-                onPress={
-                  offerSignIn
-                    ? () => signIn.start({ provider, accountId: account.id })
-                    : switchBlocked || isActive || signedOut
-                      ? undefined
-                      : () => void selectAccount(provider, account.id)
-                }
+      <ListSection header={getProviderDisplayName(provider)} first={provider === 'claude'}>
+        {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
+        <AccountRow
+          key="default"
+          title={t('accounts.screen.default', 'System default')}
+          subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+          detail={
+            hasActiveProviderUsage(sysUsage.limits) ? (
+              <ProviderUsageWindows
+                limits={sysUsage.limits}
+                now={now}
+                isFetching={sysUsage.isFetching}
+                showEmptyWindows
               />
-            )
-          })}
-          {signIn.addRow(provider, state.accounts)}
-          {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
-            <CodexResetCreditAction
-              key="codex-reset"
-              summary={resetCredit}
-              scopeLabel={resetScopeLabel}
-              busy={resettingCodex}
-              disabled={resettingCodex || busyAccountId !== null || connState !== 'connected'}
-              onPress={confirmCodexReset}
+            ) : undefined
+          }
+          accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
+          selected={activeAccountId === null}
+          onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
+        />
+        {accounts.orderedAccounts[provider].map((account) => {
+          const isActive = activeAccountId === account.id
+          const inactiveEntry = !isActive
+            ? getInactiveProviderUsage(snapshot, provider, account.id)
+            : null
+          const usage = readingFor(account)
+          const isFetching =
+            (isActive && activeUsage?.status === 'fetching') ||
+            (!isActive && inactiveEntry?.isFetching === true)
+          const title = getManagedAccountPrimaryLabel(account)
+          // Codex logins can share an email across workspaces; desktop tells them apart the same way.
+          const detail =
+            provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null
+          const signedOutRow = signIn.rowFor(provider, account, activeAccountId, snapshot)
+          const { signedOut, offerSignIn } = signedOutRow
+          return (
+            <AccountRow
+              key={account.id}
+              title={title}
+              titleEllipsis="email"
+              subtitle={
+                [title === account.email ? null : account.email, detail, signedOutRow.note]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
+              {...signedOutRow.props}
+              accessibilityLabel={signedOutRow.label(
+                provider === 'codex'
+                  ? getCodexAccountDisplayLabel(account, state.accounts)
+                  : getManagedAccountInlineLabel(account)
+              )}
+              // A signed-out account has no usage to show until it signs in again.
+              detail={
+                signedOut ? undefined : (
+                  <>
+                    <ProviderUsageWindows
+                      limits={usage}
+                      now={now}
+                      isFetching={isFetching}
+                      showEmptyWindows
+                    />
+                    {usage ? <UsageStatusNote limits={usage} /> : null}
+                  </>
+                )
+              }
+              accessory={busyAccountId === account.id ? spinner : undefined}
+              selected={isActive}
+              onPress={
+                offerSignIn
+                  ? () => signIn.start({ provider, accountId: account.id })
+                  : switchBlocked || isActive || signedOut
+                    ? undefined
+                    : () => void selectAccount(provider, account.id)
+              }
             />
-          ) : null}
-        </ListGroup>
-      </View>
+          )
+        })}
+        {signIn.addRow(provider, state.accounts)}
+        {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
+          <CodexResetCreditAction
+            key="codex-reset"
+            summary={resetCredit}
+            scopeLabel={resetScopeLabel}
+            busy={resettingCodex}
+            disabled={resettingCodex || busyAccountId !== null || connState !== 'connected'}
+            onPress={confirmCodexReset}
+          />
+        ) : null}
+      </ListSection>
     )
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* The bar takes the grouped page's grey, so its buttons need the fill that reads on it. */}
-      <NavBarButtonOnSheetContext.Provider value>
-        <NavBar
-          style={styles.bar}
-          leading={
-            <NavBarButton
-              icon={ChevronLeft}
-              onPress={() => router.back()}
-              accessibilityLabel={t('common.back', 'Back')}
-            />
-          }
-          title={t('accounts.screen.title', 'Accounts')}
-          subtitle={hostName || undefined}
-          refreshing={showRefreshLine}
-          trailing={
-            <NavBarButton
-              icon={refreshing ? RefreshingIcon : RefreshCw}
-              onPress={() => void refresh()}
-              disabled={!client || refreshing || connState !== 'connected'}
-              accessibilityLabel={t('accounts.screen.refreshAccounts', 'Refresh accounts')}
-            />
-          }
-        />
-      </NavBarButtonOnSheetContext.Provider>
+    <View className="flex-1 bg-background-grouped" style={{ paddingTop: insets.top }}>
+      <NavBar
+        grouped
+        style={{ backgroundColor: uiColors.backgroundGrouped }}
+        leading={
+          <IconButton
+            icon={ChevronLeft}
+            onPress={() => router.back()}
+            accessibilityLabel={t('common.back', 'Back')}
+          />
+        }
+        title={t('accounts.screen.title', 'Accounts')}
+        subtitle={hostName || undefined}
+        refreshing={showRefreshLine}
+        trailing={
+          <IconButton
+            icon={refreshing ? RefreshingIcon : RefreshCw}
+            onPress={() => void refresh()}
+            disabled={!client || refreshing || connState !== 'connected'}
+            accessibilityLabel={t('accounts.screen.refreshAccounts', 'Refresh accounts')}
+          />
+        }
+      />
 
       <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          !showsAccounts && { flexGrow: 1 },
-          { paddingBottom: insets.bottom + spacing.xl }
-        ]}
+        contentContainerStyle={{
+          flexGrow: showsAccounts ? undefined : 1,
+          paddingBottom: insets.bottom + 24
+        }}
       >
         {!showsAccounts ? (
           <MobileAccountsLoadState
@@ -370,12 +357,14 @@ export function MobileAccountsScreen() {
         ) : (
           <>
             {offlineBanner ? (
-              <HostOfflineBanner
-                hostName={hostName}
-                offline={offlineBanner.offline}
-                asOf={offlineBanner.asOf}
-                onRetry={offlineBanner.retry}
-              />
+              <View className="px-4 pt-2">
+                <HostOfflineBanner
+                  hostName={hostName}
+                  offline={offlineBanner.offline}
+                  asOf={offlineBanner.asOf}
+                  onRetry={offlineBanner.retry}
+                />
+              </View>
             ) : null}
             {renderProviderSection('claude')}
             {renderProviderSection('codex')}
@@ -397,15 +386,17 @@ export function MobileAccountsScreen() {
         )}
       </ScrollView>
       {signIn.overlay}
-      <ConfirmModal
+      <Dialog
         visible={codexResetConfirmation !== null}
         title={codexResetConfirmation?.title ?? ''}
         message={codexResetConfirmation?.message}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('accounts.screen.useReset', 'Use reset')}
         onConfirm={acceptCodexReset}
-        onCancel={cancelCodexReset}
+        onClose={cancelCodexReset}
       />
-      <TransientToast message={toastMessage} bottomInset={insets.bottom} />
+      <Toast toast={toast} bottomInset={insets.bottom} onDismiss={dismissToast} />
+      {/* Dialog has no single-button form, so the after-the-fact notice keeps ConfirmModal. */}
       <ConfirmModal
         visible={notice !== null}
         title={notice?.title ?? ''}
@@ -414,10 +405,10 @@ export function MobileAccountsScreen() {
         cancelLabel={null}
         onCancel={() => setNotice(null)}
       />
-    </SafeAreaView>
+    </View>
   )
 }
 
-function RefreshingIcon({ color }: { color?: string }) {
-  return <ActivityIndicator size="small" color={color} />
+function RefreshingIcon() {
+  return <Spinner />
 }

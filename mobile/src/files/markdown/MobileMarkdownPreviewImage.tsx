@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { Image } from 'react-native'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
-import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { MobileImageViewer } from '../media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
@@ -20,7 +22,7 @@ type Props = {
 }
 
 export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, href, alt }: Props) {
-  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const [load, setLoad] = useState<{ uri?: string; error?: string }>({})
   const [attempt, setAttempt] = useState(0)
@@ -60,7 +62,7 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
   }, [client, worktreeId, documentPath, href, attempt])
 
   return (
-    <View style={styles.frame}>
+    <View className="gap-1">
       {load.error ? (
         <MobileLoadErrorState
           error={load.error}
@@ -71,7 +73,6 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
         />
       ) : (
         <Pressable
-          style={({ pressed }) => pressed && pressedStyle}
           disabled={!load.uri}
           onPress={() => setExpanded(true)}
           accessibilityRole="button"
@@ -81,19 +82,32 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
               : t('files.markdownPreviewImage.expandFallback', 'Expand image')
           }
         >
-          <ImageFadeIn
-            uri={load.uri}
-            aspectRatio={aspectRatio}
-            accessibilityLabel={alt || t('files.markdownPreviewImage.imageLabel', 'Markdown image')}
-            onError={() =>
-              setLoad({
-                error: translate('files.markdownPreviewImage.loadFailed', 'Unable to load image')
-              })
-            }
-          />
+          {({ pressed }) => (
+            <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+              <ImageFadeIn
+                uri={load.uri}
+                aspectRatio={aspectRatio}
+                accessibilityLabel={
+                  alt || t('files.markdownPreviewImage.imageLabel', 'Markdown image')
+                }
+                onError={() =>
+                  setLoad({
+                    error: translate(
+                      'files.markdownPreviewImage.loadFailed',
+                      'Unable to load image'
+                    )
+                  })
+                }
+              />
+            </MotionSurface>
+          )}
         </Pressable>
       )}
-      {alt ? <Text style={styles.caption}>{alt}</Text> : null}
+      {alt ? (
+        <Text variant="caption" tone="muted">
+          {alt}
+        </Text>
+      ) : null}
       {expanded && load.uri ? (
         <MobileImageViewer
           uri={load.uri}
@@ -105,8 +119,3 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  frame: { gap: spacing.xs },
-  caption: { color: colors.textSecondary, fontSize: typography.metaSize }
-}))

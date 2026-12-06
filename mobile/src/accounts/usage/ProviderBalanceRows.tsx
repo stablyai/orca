@@ -1,20 +1,18 @@
-import { Text, View } from 'react-native'
 import type { PrepaidAccountBalance } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../src/shared/agent-usage/display/currency-format'
 import { formatPrepaidBalanceEntry } from '../../../../src/shared/agent-usage/display/prepaid-balance-format'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 
 /** Renders prepaid balance rows (e.g. DeepSeek USD/CNY balances) in mobile usage cards. */
 export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalance }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
 
   if (balance.entries.length === 0) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.breakdown}>
+      <View className="mt-1 gap-1">
+        <Text variant="caption" tone="muted" className="tabular-nums">
           {balance.available
             ? t('accounts.usage.noBalanceReported', 'No balance reported')
             : t('accounts.usage.insufficientBalance', 'Insufficient balance for API calls')}
@@ -24,20 +22,22 @@ export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalanc
   }
 
   return (
-    <View style={styles.container}>
+    <View className="mt-1 gap-1">
       {balance.entries.map((entry) => (
-        <View key={entry.currencyCode} style={styles.entry}>
-          <View style={styles.row}>
-            <Text style={styles.label}>
+        <View key={entry.currencyCode} className="gap-0.5">
+          <View className="flex-row items-baseline justify-between gap-2">
+            <Text variant="caption" tone="muted">
               {balance.entries.length > 1
                 ? t('accounts.usage.currencyBalance', 'Balance ({{currency}})', {
                     currency: entry.currencyCode
                   })
                 : t('accounts.usage.balance', 'Balance')}
             </Text>
-            <Text style={styles.total}>{formatPrepaidBalanceEntry(entry)}</Text>
+            <Text variant="headline" className="tabular-nums">
+              {formatPrepaidBalanceEntry(entry)}
+            </Text>
           </View>
-          <Text style={styles.breakdown}>
+          <Text variant="caption" tone="muted" className="tabular-nums">
             {t('accounts.usage.balanceBreakdown', 'Topped up {{toppedUp}} · Granted {{granted}}', {
               toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode),
               granted: formatCurrencyAmount(entry.granted, entry.currencyCode)
@@ -46,45 +46,10 @@ export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalanc
         </View>
       ))}
       {!balance.available ? (
-        <Text style={styles.warning}>
+        <Text variant="caption" tone="warning">
           {t('accounts.usage.insufficientBalance', 'Insufficient balance for API calls')}
         </Text>
       ) : null}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: {
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  entry: {
-    gap: 2
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.sm
-  },
-  label: {
-    ...type.meta,
-    color: colors.textSecondary
-  },
-  total: {
-    ...type.rowValue,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums']
-  },
-  breakdown: {
-    ...type.meta,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
-  warning: {
-    ...type.meta,
-    color: colors.statusAmberText
-  }
-}))

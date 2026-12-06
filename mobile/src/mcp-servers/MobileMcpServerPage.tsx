@@ -1,29 +1,28 @@
 // One server's page: how it connects (its account, or its command or address), where it's on, a
 // switch per installed agent, and Remove. A server from a plugin is the plugin's to change or remove.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, Text, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native'
 import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
-import { ListRow, SectionHeader } from '../components/list/ListGroup'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { pressedStyle } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { BottomToolbar } from '../ui/components/Bar'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Menu } from '../ui/components/Menu'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   mcpServerDetailsRead,
   type PhoneMcpServer,
   type PhoneMcpServerList
 } from './mcp-server-operations'
-import { McpDetailRow, McpStatusDot } from './mcp-server-row-parts'
+import { McpDetailRow, mcpLeading, McpNote } from './mcp-server-row-parts'
 import { McpPageFrame } from './McpPageFrame'
 import { MobileMcpSecretSheet } from './MobileMcpSecretSheet'
 import {
@@ -52,8 +51,7 @@ export function MobileMcpServerPage(props: {
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const insets = useSafeAreaInsets()
   const { server, actions, list } = props
   const title = mcpServerTitle(server)
   const [detailsRevision, setDetailsRevision] = useState(0)
@@ -111,6 +109,7 @@ export function MobileMcpServerPage(props: {
     />
   )
   const isHttpDetails = details !== null && 'url' in details.server
+  const agentsLocked = locked || actions.agentsBusy
   return (
     <McpPageFrame
       title={title}
@@ -119,28 +118,46 @@ export function MobileMcpServerPage(props: {
       onBack={props.onBack}
       trailing={
         menu.length > 0 ? (
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            accessibilityLabel={t('mcpServers.moreFor', 'More for {{name}}', { name: title })}
-            onPress={() => setMenuOpen(true)}
-            active={menuOpen}
-            disabled={locked}
-          />
+          <View ref={moreRef} collapsable={false}>
+            <IconButton
+              icon={MoreHorizontal}
+              accessibilityLabel={t('mcpServers.moreFor', 'More for {{name}}', { name: title })}
+              onPress={() => setMenuOpen(true)}
+              disabled={locked}
+            />
+          </View>
         ) : undefined
       }
       footer={
         canSignIn ? (
-          <SheetPrimaryButton
-            label={t('mcpServers.signIn', 'Sign in')}
-            disabled={locked}
-            onPress={props.onSignIn}
+          <BottomToolbar
+            action={{
+              label: t('mcpServers.signIn', 'Sign in'),
+              disabled: locked,
+              onPress: props.onSignIn
+            }}
+            bottomInset={insets.bottom}
           />
         ) : undefined
       }
     >
       {signIn ? (
-        <SettingsSection first>
+        <ListSection
+          first
+          footer={
+            unreadable
+              ? server.transport === 'command'
+                ? t(
+                    'mcpServers.unreadableCommand',
+                    'Saved environment values can’t be opened. Re-enter them below.'
+                  )
+                : t(
+                    'mcpServers.unreadableHttp',
+                    'Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.'
+                  )
+              : undefined
+          }
+        >
           <ListRow
             key="account"
             title={
@@ -148,30 +165,19 @@ export function MobileMcpServerPage(props: {
                 ? t('mcpServers.credentials', 'Credentials')
                 : t('mcpServers.account', 'Account')
             }
-            subtitle={
+            status={
               unreadable
-                ? server.transport === 'command'
-                  ? t(
-                      'mcpServers.unreadableCommand',
-                      'Saved environment values can’t be opened. Re-enter them below.'
-                    )
-                  : t(
-                      'mcpServers.unreadableHttp',
-                      'Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.'
-                    )
+                ? undefined
                 : needsSignIn
-                  ? t('mcpServers.needsSignIn', 'Needs sign-in')
-                  : undefined
+                  ? { label: t('mcpServers.needsSignIn', 'Needs sign-in'), tone: 'warning' }
+                  : { label: t('mcpServers.signedIn', 'Signed in'), tone: 'success' }
             }
-            subtitleIcon={needsSignIn ? <McpStatusDot tone="amber" /> : undefined}
-            subtitleLines={3}
-            value={needsSignIn ? undefined : t('mcpServers.signedIn', 'Signed in')}
           />
           {unreadable ? null : workspacesRow}
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {details ? (
-        <SettingsSection first={!signIn}>
+        <ListSection first={!signIn}>
           {detailRows(details, t)}
           {canRecoverSecret ? (
             <ListRow
@@ -181,7 +187,8 @@ export function MobileMcpServerPage(props: {
                   ? t('mcpServers.reenterHeader', 'Re-enter headers')
                   : t('mcpServers.reenterEnv', 'Re-enter environment value')
               }
-              leading={<KeyRound size={17} color={colors.textMuted} />}
+              tone="action"
+              leading={{ kind: 'icon', icon: KeyRound }}
               disabled={locked}
               onPress={() =>
                 setEditingSecret({
@@ -193,117 +200,105 @@ export function MobileMcpServerPage(props: {
               }
             />
           ) : null}
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {!signIn || unreadable ? (
-        <SettingsSection first={!signIn && !details}>{workspacesRow}</SettingsSection>
+        <ListSection first={!signIn && !details}>{workspacesRow}</ListSection>
       ) : null}
       {props.agentsFailed ? (
-        <>
-          <SectionHeader title={t('mcpServers.agents', 'Agents')} />
-          <SettingsNote error>
+        <View className="pt-6">
+          <Text
+            variant="footnote"
+            tone="muted"
+            accessibilityRole="header"
+            numberOfLines={1}
+            className="px-8 pb-2"
+          >
+            {t('mcpServers.agents', 'Agents')}
+          </Text>
+          <McpNote error>
             {t('mcpServers.agentsUnread', 'Couldn’t read the agents on this computer.')}
-          </SettingsNote>
-        </>
+          </McpNote>
+        </View>
       ) : agents.length > 0 ? (
-        <>
-          <SectionHeader
-            title={t('mcpServers.agents', 'Agents')}
-            trailing={
-              agents.length > 1 ? (
-                <Pressable
-                  onPress={() =>
-                    allOn
-                      ? actions.setAgents(server, agents, false)
-                      : actions.setAgents(server, off, true)
-                  }
-                  disabled={locked || actions.agentsBusy}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  style={({ pressed }) => pressed && pressedStyle}
-                >
-                  <Text style={styles.turnAllOn}>
-                    {allOn
-                      ? t('mcpServers.turnAllOff', 'Turn all off')
-                      : t('mcpServers.turnAllOn', 'Turn all on')}
-                  </Text>
-                </Pressable>
-              ) : undefined
-            }
-          />
-          <SettingsSection first>
-            {agents.map((agent) => {
-              const problem = list.agentProblems?.[agent]
-              const on = !server.agentsOff.includes(agent)
-              const name = mcpAgentName(agent)
-              return (
-                <ListRow
-                  key={agent}
-                  title={name}
-                  subtitle={
-                    problem?.kind === 'blocked' && agent === 'claude'
-                      ? t(
-                          'mcpServers.agentBlocked',
-                          'Blocked by your organization’s Claude settings'
-                        )
-                      : problem?.detail
-                  }
-                  subtitleIcon={
-                    problem && problem.kind !== 'terminal-off' ? (
-                      <McpStatusDot tone="amber" />
-                    ) : undefined
-                  }
-                  // Two lines at most, as the org-policy one takes.
-                  subtitleLines={2}
-                  leading={<MobileAgentIcon agentId={agent} size={18} />}
-                  accessory={
-                    <MobileSwitch
-                      value={on}
-                      disabled={locked || actions.agentsBusy}
-                      accessibilityLabel={name}
-                      onValueChange={(next) => actions.setAgents(server, [agent], next)}
-                    />
-                  }
-                />
-              )
-            })}
-          </SettingsSection>
-        </>
+        <ListSection header={t('mcpServers.agents', 'Agents')}>
+          {agents.map((agent) => {
+            const problem = list.agentProblems?.[agent]
+            const on = !server.agentsOff.includes(agent)
+            const name = mcpAgentName(agent)
+            return (
+              <ListRow
+                key={agent}
+                title={name}
+                subtitle={
+                  problem?.kind === 'blocked' && agent === 'claude'
+                    ? t('mcpServers.agentBlocked', 'Blocked by your organization’s Claude settings')
+                    : problem?.detail
+                }
+                // Two lines at most, as the org-policy one takes.
+                subtitleLines={2}
+                leading={mcpLeading(<MobileAgentIcon agentId={agent} size={20} />)}
+                disabled={agentsLocked}
+                toggle={{
+                  value: on,
+                  disabled: agentsLocked,
+                  accessibilityLabel: name,
+                  onValueChange: (next) => actions.setAgents(server, [agent], next)
+                }}
+              />
+            )
+          })}
+          {/* ListSection headers take no action, so Turn all on/off is the group's action row. */}
+          {agents.length > 1 ? (
+            <ListRow
+              key="all"
+              title={
+                allOn
+                  ? t('mcpServers.turnAllOff', 'Turn all off')
+                  : t('mcpServers.turnAllOn', 'Turn all on')
+              }
+              tone="action"
+              leading={mcpLeading(null)}
+              disabled={agentsLocked}
+              onPress={() =>
+                allOn
+                  ? actions.setAgents(server, agents, false)
+                  : actions.setAgents(server, off, true)
+              }
+            />
+          ) : null}
+        </ListSection>
       ) : null}
       {server.transport === 'command' ? (
-        <SettingsSection title={t('mcpServers.advanced', 'Advanced')}>
+        <ListSection
+          header={t('mcpServers.advanced', 'Advanced')}
+          footer={t(
+            'mcpServers.sharedProcessNote',
+            'Uses less memory. Runs outside the workspace folder.'
+          )}
+        >
           <ListRow
             title={t('mcpServers.sharedProcess', 'Share one process across agents')}
-            wrapTitle
-            subtitle={t(
-              'mcpServers.sharedProcessNote',
-              'Uses less memory. Runs outside the workspace folder.'
-            )}
-            accessory={
-              <MobileSwitch
-                value={server.sharedProcess}
-                disabled={locked || actions.sharedBusy}
-                accessibilityLabel={t(
-                  'mcpServers.sharedProcess',
-                  'Share one process across agents'
-                )}
-                onValueChange={(next) => actions.setShared(server, next)}
-              />
-            }
+            disabled={locked || actions.sharedBusy}
+            toggle={{
+              value: server.sharedProcess,
+              disabled: locked || actions.sharedBusy,
+              onValueChange: (next) => actions.setShared(server, next)
+            }}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {server.plugin ? null : (
-        <SettingsSection>
+        <ListSection>
           <ListRow
             title={t('mcpServers.removeServer', 'Remove server')}
-            destructive
+            tone="destructive"
             disabled={locked}
             onPress={() => actions.remove(server, props.onBack)}
           />
-        </SettingsSection>
+        </ListSection>
       )}
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         onClose={() => setMenuOpen(false)}
@@ -388,7 +383,3 @@ function useServerDetails(
   }, [client, key, online, readsDetails, server.id])
   return readsDetails && loaded?.key === key ? loaded.details : null
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  turnAllOn: { fontSize: 13, fontWeight: '600', color: colors.textPrimary }
-}))

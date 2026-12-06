@@ -1,4 +1,4 @@
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { Dialog } from '../../ui/components/Dialog'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export function MobileFilePreviewDiscardModal(props: {
@@ -9,7 +9,7 @@ export function MobileFilePreviewDiscardModal(props: {
 }) {
   const t = useMobileTranslation()
   return (
-    <ConfirmModal
+    <Dialog
       visible={props.visible}
       title={t('files.filePreviewScreen.discardTitle', 'Discard changes?')}
       message={
@@ -24,7 +24,7 @@ export function MobileFilePreviewDiscardModal(props: {
       cancelLabel={t('files.filePreviewScreen.stay', 'Stay')}
       destructive
       onConfirm={props.onConfirm}
-      onCancel={props.onCancel}
+      onClose={props.onCancel}
     />
   )
 }

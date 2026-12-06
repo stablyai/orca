@@ -1,18 +1,20 @@
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { StatusBadge } from '../ui/components/Badge'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { pressFillStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type {
   MobileAgentHistoryCard,
   MobileAgentHistoryResumeActionState
 } from './agent-history-session-card'
-import { stylesSheet } from './agent-history-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
   card: MobileAgentHistoryCard
@@ -25,7 +27,8 @@ type Props = {
   onLongPress?: (session: AiVaultSession) => void
 }
 
-// One session as a list row: the agent, its title, the last thing said and when; a tap resumes or picks it.
+// One session as Paper's two-line list row: the agent's mark, its title, the last thing said, and
+// when; a tap resumes or picks it. Drawn here because a fork's title carries a muted mark.
 export function AgentHistorySessionRow({
   card,
   session,
@@ -35,8 +38,7 @@ export function AgentHistorySessionRow({
   primaryAction = 'resume',
   onLongPress
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const count = card.messageCount
   const messages =
@@ -78,32 +80,41 @@ export function AgentHistorySessionRow({
       accessibilityState={{ disabled, busy }}
       accessibilityLabel={card.forked ? mobileForkAccessibleName(card.title, t) : card.title}
       accessibilityHint={action}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <View style={styles.leading}>
-        <MobileAgentIcon agentId={card.agent} size={18} />
-      </View>
-      <View style={styles.main}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title} numberOfLines={1}>
-            {card.forked ? <MobileForkMarkedName name={card.title} /> : card.title}
-          </Text>
-          {busy ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : card.timeAgo ? (
-            <Text style={styles.timeAgo}>{card.timeAgo}</Text>
-          ) : null}
-        </View>
-        <Text style={styles.detail} numberOfLines={1}>
-          {here ? (
-            <Text style={styles.here}>
-              {t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}
-              {' · '}
+      {({ pressed }) => (
+        <MotionSurface
+          className="flex-row items-center gap-3 px-4 py-3"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          <View className="w-10 items-center">
+            <MobileAgentIcon agentId={card.agent} size={24} />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text variant="headline" numberOfLines={1}>
+              {card.forked ? <MobileForkMarkedName name={card.title} /> : card.title}
             </Text>
+            <Text variant="subhead" tone="muted" numberOfLines={1}>
+              {detail}
+            </Text>
+          </View>
+          {busy || card.timeAgo || here ? (
+            <View className="shrink-0 items-end gap-0.5 self-start pt-0.5">
+              {busy ? (
+                <Spinner />
+              ) : card.timeAgo ? (
+                <Text variant="footnote" tone="muted" numberOfLines={1} className="tabular-nums">
+                  {card.timeAgo}
+                </Text>
+              ) : null}
+              {here ? (
+                <StatusBadge
+                  label={t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}
+                />
+              ) : null}
+            </View>
           ) : null}
-          {detail}
-        </Text>
-      </View>
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }

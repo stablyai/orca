@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
+import { View } from '../../ui/primitives'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
@@ -52,7 +52,6 @@ function MobileRichMarkdownEditorWebInner({
 }: MobileRichMarkdownEditorComponentProps) {
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
-  const styles = useThemedStyles(stylesSheet)
   const hostRef = useRef<HostInstance>(null)
   const documentRef = useRef<RichMarkdownWebDocument | null>(null)
   // Document reports ready synchronously during mount before documentRef exists; queue controller content/editable calls until handle arrives or editor stays empty.
@@ -197,10 +196,13 @@ function MobileRichMarkdownEditorWebInner({
   }, [editing, onEditingChange])
 
   return (
-    <View style={[styles.container, editing && { paddingBottom: formatRowBottom }]}>
+    <View
+      className="min-h-0 flex-1 bg-background"
+      style={editing ? { paddingBottom: formatRowBottom } : undefined}
+    >
       {/* The document's sheet gives its host min-height: 100%, so the host gets a box of its own beside the row. */}
-      <View style={styles.hostFrame}>
-        <View ref={hostRef} style={styles.host} />
+      <View className="min-h-0 flex-1">
+        <View ref={hostRef} className="min-h-0 flex-1 bg-background" />
       </View>
       {editing ? (
         <MobileRichMarkdownToolbar
@@ -230,9 +232,3 @@ function MobileRichMarkdownEditorWebInner({
 }
 
 export const MobileRichMarkdownEditor = memo(MobileRichMarkdownEditorWebInner)
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas },
-  hostFrame: { flex: 1, minHeight: 0 },
-  host: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas }
-}))

@@ -1,17 +1,14 @@
 // Accounts' Add account and Sign in: the computer's login, relayed through the sign-in sheet.
 import type { ReactNode } from 'react'
-import { Text } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { getCodexAccountAuthWarning } from '../../../../src/shared/agent-accounts/codex/codex-account-auth-warning'
 import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
-import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { MobilePalette } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../theme/themed-styles'
-import { stylesSheet } from '../mobile-accounts-screen-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { Text } from '../../ui/components/Text'
+import { Toast, useToast } from '../../ui/components/Toast'
+import { View } from '../../ui/primitives'
 import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { AccountsSnapshot } from '../accounts-snapshot'
@@ -49,7 +46,7 @@ export function useAccountsScreenSignIn(input: {
     input.connected,
     MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
-  const toast = useTransientToast()
+  const toast = useToast()
   const signIn = useHostAccountSignIn(input.client, (account) => {
     input.onSignedIn()
     if (account) {
@@ -58,7 +55,6 @@ export function useAccountsScreenSignIn(input: {
       )
     }
   })
-  const colors = useMobileColors()
   const canSignIn = supported && input.live
   return {
     supported,
@@ -67,7 +63,6 @@ export function useAccountsScreenSignIn(input: {
       signedOutRowProps(
         accountSignedOut(provider, account, activeAccountId, snapshot),
         canSignIn,
-        colors,
         t
       ),
     addRow: (provider, accounts) =>
@@ -85,25 +80,24 @@ export function useAccountsScreenSignIn(input: {
           onRetry={signIn.start}
           submitCode={signIn.submitCode}
         />
-        <TransientToast message={toast.message} bottomInset={input.bottomInset} />
+        <Toast toast={toast.toast} bottomInset={input.bottomInset} onDismiss={toast.dismiss} />
       </>
     )
   }
 }
 
-/** The blue row that ends a provider's group, as Home's "Pair a computer" ends its list. */
+/** The action row that ends a provider's group, as Home's "Pair a computer" ends its list. */
 function AddAccountRow(props: {
   provider: ProviderKey
   accounts: readonly { id: string }[]
   start: (target: HostAccountSignInTarget) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   return (
     <ListRow
-      leading={<Plus size={18} color={colors.accentBlue} strokeWidth={2.2} />}
+      leading={{ kind: 'icon', icon: Plus }}
       title={t('accounts.screen.addAccount', 'Add account')}
-      accent
+      tone="action"
       onPress={() =>
         props.start({
           provider: props.provider,
@@ -115,12 +109,7 @@ function AddAccountRow(props: {
 }
 
 /** A signed-out account in red, with Sign in where the computer can do it from here. */
-function signedOutRowProps(
-  signedOut: boolean,
-  canSignIn: boolean,
-  colors: MobilePalette,
-  t: Translate
-) {
+function signedOutRowProps(signedOut: boolean, canSignIn: boolean, t: Translate) {
   const offerSignIn = signedOut && canSignIn
   return {
     signedOut,
@@ -131,9 +120,9 @@ function signedOutRowProps(
       offerSignIn ? `${account}, ${t('accounts.screen.signIn', 'Sign in')}` : account,
     props: {
       accessibilityRole: offerSignIn ? ('button' as const) : undefined,
-      subtitleColor: signedOut ? colors.statusRed : undefined,
+      subtitleTone: signedOut ? ('danger' as const) : undefined,
       value: offerSignIn ? t('accounts.screen.signIn', 'Sign in') : undefined,
-      valueColor: offerSignIn ? colors.accentBlue : undefined
+      valueTone: offerSignIn ? ('brand' as const) : undefined
     }
   }
 }
@@ -141,14 +130,16 @@ function signedOutRowProps(
 /** A computer that can't sign accounts in from here: the desktop does it. */
 export function ManageOnDesktopHint() {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
+  // Paper's section footer: 13/18 muted at the rows' text edge.
   return (
-    <Text style={styles.groupNote}>
-      {t(
-        'accounts.screen.manageAccountsHint',
-        'Add or re-authenticate accounts from desktop Settings → Accounts.'
-      )}
-    </Text>
+    <View className="px-8 pt-2">
+      <Text variant="footnote" tone="muted">
+        {t(
+          'accounts.screen.manageAccountsHint',
+          'Add or re-authenticate accounts from desktop Settings → Accounts.'
+        )}
+      </Text>
+    </View>
   )
 }
 

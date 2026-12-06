@@ -1771,8 +1771,7 @@
       "project": "Projeto",
       "runOn": "Executar em",
       "selectProject": "Selecione um projeto",
-      "selectRunTarget": "Selecione um destino de execução",
-      "where": "Onde"
+      "selectRunTarget": "Selecione um destino de execução"
     },
     "prSidebar": {
       "loading": "Carregando pull request…",
@@ -6003,7 +6002,6 @@
       "setupRun": "Executar",
       "setupSkip": "Pular",
       "agentArguments": "Argumentos do agente",
-      "beforeEachRun": "Antes de cada execução",
       "checkCommand": "Comando de verificação",
       "timeLimit": "Tempo limite",
       "existingWorkspaces": "Espaços de trabalho existentes",
@@ -6088,7 +6086,6 @@
       "deletedBot": "Bot excluído",
       "prompt": "O que deve fazer?",
       "promptMissing": "Informe o que deve fazer.",
-      "when": "Quando",
       "noSchedule": "Apenas em eventos",
       "never": "Nunca",
       "onEvents": "Quando algo acontecer…",
@@ -6113,8 +6110,7 @@
       "letBotReact": "Deixar {{name}} reagir",
       "letBotReactHelp": "Cada resultado inicia um turno para que {{name}} possa agir sobre ele.",
       "time": "Horário",
-      "minute": "Minuto",
-      "runs": "Execuções"
+      "minute": "Minuto"
     },
     "botEvents": {
       "label": "Eventos",

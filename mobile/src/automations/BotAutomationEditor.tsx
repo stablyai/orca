@@ -2,7 +2,6 @@
 // its events (changed by chatting with the agent), where it runs and where its results go.
 import { translate } from '../i18n/mobile-i18n'
 import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { AutomationEventSource } from '../../../src/shared/automation-event-triggers'
@@ -11,13 +10,12 @@ import {
   missingBotResultsPlace
 } from '../../../src/shared/automations/bot-automation-target-edit'
 import type { BotAgent } from '../../../src/shared/bot-types'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { SheetField, SheetForm } from '../ui/components/sheet-form'
+import { TextArea, TextField } from '../ui/components/TextField'
+import { View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -27,7 +25,12 @@ import { readBotAgentChoices } from '../bots/new-bot-host-reads'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationShowRead, automationUpdateWrite } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
-import { automationStylesSheet } from './automation-styles'
+import {
+  AutomationFormGroup,
+  AutomationFormHeader,
+  AutomationNote,
+  AutomationSelectField
+} from './AutomationControls'
 import {
   botAutomationChanged,
   botAutomationDraft,
@@ -75,9 +78,6 @@ export function BotAutomationEditor(props: {
   /** In a sheet of its own: Cancel instead of Back, and told while edits or a save are pending. */
   sheet?: { onChanged: (changed: boolean) => void }
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
@@ -207,54 +207,54 @@ export function BotAutomationEditor(props: {
     }
   }
 
-  const header = (
+  const saveAction = {
+    label: t('common.save', 'Save'),
+    onPress: () => void save(),
+    disabled: busy || disabled || !changed || !draft?.name.trim()
+  }
+  const header = props.sheet ? (
+    <AutomationFormHeader
+      title={t('automations.mobile.editAutomation', 'Edit automation')}
+      cancel={{
+        label: t('automations.mobile.cancel', 'Cancel'),
+        onPress: () => leave(props.onBack),
+        disabled: busy
+      }}
+      confirm={saveAction}
+    />
+  ) : (
+    // The old header: a page pushed inside the agent's sheet goes back, which Paper's form header can't.
     <SheetHeader
       title={t('automations.mobile.editAutomation', 'Edit automation')}
       subtitle={bot?.name}
-      {...(props.sheet
-        ? {
-            leading: {
-              label: t('automations.mobile.cancel', 'Cancel'),
-              onPress: () => leave(props.onBack),
-              disabled: busy
-            }
-          }
-        : {
-            onBack: {
-              label: t('automations.mobile.back', 'Back'),
-              onPress: () => leave(props.onBack)
-            }
-          })}
-      trailing={{
-        label: t('common.save', 'Save'),
-        onPress: () => void save(),
-        disabled: disabled || !changed || !draft?.name.trim(),
-        busy
-      }}
+      onBack={{ label: t('automations.mobile.back', 'Back'), onPress: () => leave(props.onBack) }}
+      trailing={{ ...saveAction, busy }}
     />
   )
 
   if (!draft || !saved) {
     return (
-      <View>
+      <View className="pb-6">
         {header}
-        <View style={styles.content}>
+        <SheetForm>
           {error ? (
             <>
-              <Text accessibilityRole="alert" style={automationStyles.error}>
+              <AutomationNote error className="">
                 {error}
-              </Text>
-              <ListGroup>
+              </AutomationNote>
+              <AutomationFormGroup>
                 <ListRow
                   title={t('automations.mobile.refresh', 'Refresh')}
                   onPress={() => setReload((value) => value + 1)}
                 />
-              </ListGroup>
+              </AutomationFormGroup>
             </>
           ) : (
-            <Text style={automationStyles.meta}>{t('automations.mobile.loading', 'Loading…')}</Text>
+            <AutomationNote className="">
+              {t('automations.mobile.loading', 'Loading…')}
+            </AutomationNote>
           )}
-        </View>
+        </SheetForm>
       </View>
     )
   }
@@ -284,49 +284,38 @@ export function BotAutomationEditor(props: {
         }
       }
     })
+  // A saved automation moves only to another agent, never to a project.
+  const canPickBot = bot !== null && props.bots.length > 1
   const botRow = (
-    <ListRow
-      title={t('automations.botTarget.fieldLabel', 'Bot or project')}
-      subtitle={bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')}
-      subtitleLines={1}
-      accessibilityLabel={`${t('automations.botTarget.fieldLabel', 'Bot or project')}, ${
-        bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')
-      }`}
-      subtitleIcon={
-        bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} /> : undefined
-      }
-      // A saved automation moves only to another agent, never to a project.
-      picker={bot !== null && props.bots.length > 1}
-      onPress={bot !== null && props.bots.length > 1 && !disabled ? pickBot : undefined}
+    <AutomationSelectField
+      label={t('automations.botTarget.fieldLabel', 'Bot or project')}
+      value={bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')}
+      leading={bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={20} /> : undefined}
+      disabled={canPickBot && disabled}
+      onPress={canPickBot ? pickBot : undefined}
     />
   )
   return (
-    <View>
+    <View className="pb-6">
       {header}
-      <View style={styles.content}>
+      <SheetForm>
         {error ? (
-          <Text accessibilityRole="alert" style={automationStyles.error}>
+          <AutomationNote error className="">
             {error}
-          </Text>
+          </AutomationNote>
         ) : null}
-        <SectionHeader title={t('automations.mobile.name', 'Name')} first />
-        <FieldTextInput
-          style={automationStyles.input}
+        <TextField
+          label={t('automations.mobile.name', 'Name')}
           value={draft.name}
           onChangeText={(name) => change({ name })}
-          editable={!disabled}
-          accessibilityLabel={t('automations.mobile.name', 'Name')}
+          disabled={disabled}
         />
-        <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
-        <FieldTextInput
-          style={[automationStyles.input, automationStyles.multiline]}
+        <TextArea
+          label={t('automations.botTarget.prompt', 'What should it do?')}
           value={draft.prompt}
           onChangeText={(prompt) => change({ prompt })}
-          multiline
-          editable={!disabled}
-          accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
+          disabled={disabled}
         />
-        <SectionHeader title={t('automations.botTarget.when', 'When')} />
         <BotAutomationWhenRows
           draft={draft}
           hasEvents={events.length > 0}
@@ -349,16 +338,14 @@ export function BotAutomationEditor(props: {
           }
         />
         {events.length > 0 ? (
-          <>
-            <SectionHeader title={t('automations.botEvents.label', 'Events')} />
-            <ListGroup>
+          <SheetField label={t('automations.botEvents.label', 'Events')}>
+            <AutomationFormGroup>
               {[
                 ...events.map((trigger) => (
                   <ListRow
                     key={trigger.id}
                     title={eventLabel(trigger, t)}
-                    wrapTitle
-                    leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
+                    leading={{ kind: 'icon', icon: Zap }}
                   />
                 )),
                 ...(askInChat
@@ -366,7 +353,7 @@ export function BotAutomationEditor(props: {
                       <ListRow
                         key="edit-in-chat"
                         title={t('automations.botEvents.editInChat', 'Edit in chat')}
-                        accent
+                        tone="action"
                         onPress={() =>
                           leave(() =>
                             askInChat(
@@ -382,8 +369,8 @@ export function BotAutomationEditor(props: {
                     ]
                   : [])
               ]}
-            </ListGroup>
-          </>
+            </AutomationFormGroup>
+          </SheetField>
         ) : null}
         {target && bot ? (
           <BotAutomationTargetRows
@@ -398,16 +385,9 @@ export function BotAutomationEditor(props: {
             onChange={(next) => change({ target: next })}
           />
         ) : (
-          <>
-            <SectionHeader title={t('automations.botTarget.runs', 'Runs')} />
-            <ListGroup>{botRow}</ListGroup>
-          </>
+          botRow
         )}
-      </View>
+      </SheetForm>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl }
-}))

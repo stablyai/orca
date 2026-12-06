@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { View } from 'react-native'
-import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
+import { SegmentedControl } from '../../../ui/components/SegmentedControl'
+import { View } from '../../../ui/primitives'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileFilePreviewResult } from '../mobile-file-preview-response'
-import { filePreviewStylesSheet } from '../mobile-file-preview-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 export type MobilePreviewMode = 'preview' | 'source'
 
@@ -62,11 +60,10 @@ type Props = {
 
 /** The one Preview / Source switch for Markdown, HTML and SVG, under the preview's nav bar. */
 export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sourceLabel }: Props) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   return (
-    <View style={styles.modeBar}>
-      <MobileSegmentedControl
+    <View className="px-4 pt-1">
+      <SegmentedControl<MobilePreviewMode>
         segments={[
           {
             value: 'preview',
@@ -81,9 +78,7 @@ export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sour
         ]}
         selected={mode}
         onSelect={onModeChange}
-        fill
         tabs
-        style={styles.modeSwitch}
       />
     </View>
   )

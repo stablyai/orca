@@ -1,18 +1,12 @@
-import { View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  SectionHeader,
-  ListRow
-} from '../../../components/list/ListGroup'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { SheetField } from '../../../ui/components/sheet-form'
+import { View } from '../../../ui/primitives'
+import { NewWorkspaceSelectField } from './NewWorkspaceSelectField'
 
 type Selection = { label: string; detail?: string }
 
-/** The form's "Where" group: which project, and which host it runs on. */
+/** The form's project and the host it runs on. */
 export function NewWorktreeProjectTargetFields({
   project,
   runTarget,
@@ -26,7 +20,6 @@ export function NewWorktreeProjectTargetFields({
   onOpenProject: () => void
   onOpenRunTarget: (() => void) | undefined
 }) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const projectTitle = t('components.newWorktreeProjectTargetFields.project', 'Project')
   const runOnTitle = t('components.newWorktreeProjectTargetFields.runOn', 'Run on')
@@ -38,33 +31,34 @@ export function NewWorktreeProjectTargetFields({
     t('components.newWorktreeProjectTargetFields.selectRunTarget', 'Select a run target')
   return (
     <>
-      <SectionHeader title={t('components.newWorktreeProjectTargetFields.where', 'Where')} first />
-      <ListGroup separatorInset={LIST_LEADING_INSET}>
-        <ListRow
-          key="project"
-          title={projectTitle}
+      <SheetField label={projectTitle}>
+        <NewWorkspaceSelectField
+          value={projectValue}
+          placeholder={project === null}
           leading={
             projectBadgeColor ? (
-              <View style={[styles.repoDot, { backgroundColor: projectBadgeColor }]} />
+              // The repo's own badge colour (domain), as on desktop.
+              <View
+                className="size-2.5 rounded-full"
+                style={{ backgroundColor: projectBadgeColor }}
+              />
             ) : null
           }
-          value={projectValue}
-          picker
           onPress={onOpenProject}
           accessibilityLabel={`${projectTitle}, ${projectValue}`}
         />
-        <ListRow
-          key="runTarget"
-          title={runOnTitle}
-          leading={<HostKindIcon hostId={runTarget?.hostId} size={18} />}
+      </SheetField>
+      <SheetField label={runOnTitle}>
+        <NewWorkspaceSelectField
           value={runTargetValue}
-          picker={onOpenRunTarget !== undefined}
+          placeholder={runTarget === null}
+          leading={<HostKindIcon hostId={runTarget?.hostId} size={20} />}
           // A run target belongs to a project; until one is picked there is nothing to choose.
           disabled={project === null}
           onPress={onOpenRunTarget}
           accessibilityLabel={`${runOnTitle}, ${runTargetValue}`}
         />
-      </ListGroup>
+      </SheetField>
     </>
   )
 }

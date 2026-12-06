@@ -1721,8 +1721,7 @@
       "project": "Proje",
       "runOn": "Çalıştırma yeri",
       "selectProject": "Bir proje seçin",
-      "selectRunTarget": "Çalıştırma yerini seçin",
-      "where": "Nerede"
+      "selectRunTarget": "Çalıştırma yerini seçin"
     },
     "prSidebar": {
       "loading": "Pull request yükleniyor…",
@@ -5845,7 +5844,6 @@
       "setupRun": "Çalıştır",
       "setupSkip": "Atla",
       "agentArguments": "Ajan bağımsız değişkenleri",
-      "beforeEachRun": "Her çalıştırmadan önce",
       "checkCommand": "Kontrol komutu",
       "timeLimit": "Süre sınırı",
       "existingWorkspaces": "Mevcut çalışma alanları",
@@ -5931,7 +5929,6 @@
       "deletedBot": "Silinmiş bot",
       "prompt": "Ne yapmalı?",
       "promptMissing": "Ne yapması gerektiğini yazın.",
-      "when": "Ne zaman",
       "noSchedule": "Yalnızca olay olduğunda",
       "never": "Hiçbir zaman",
       "onEvents": "Bir olay gerçekleştiğinde…",
@@ -5956,8 +5953,7 @@
       "letBotReact": "{{name}} tepki verebilsin",
       "letBotReactHelp": "Her sonuç yeni bir sohbet turu başlatır; böylece {{name}} sonuca göre işlem yapabilir.",
       "time": "Saat",
-      "minute": "Dakika",
-      "runs": "Çalıştırmalar"
+      "minute": "Dakika"
     },
     "botEvents": {
       "label": "Olay",

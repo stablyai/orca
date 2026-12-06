@@ -1,7 +1,7 @@
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { playableMobileFileMediaMime } from '../media/mobile-file-media'
 import { memo, useCallback, useLayoutEffect, useRef } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type ListRenderItem } from 'react-native'
+import type { ListRenderItem } from 'react-native'
 import {
   ChevronRight,
   CircleSlash,
@@ -19,7 +19,7 @@ import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import type { DecorateFileRow } from './use-mobile-file-explorer-decorations'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { layout, spacing, type MobilePalette } from '../../theme/mobile-theme'
+import type { MobilePalette } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   DIRECTORY_PAGE_SIZE,
@@ -30,12 +30,23 @@ import {
 } from './file-tree'
 import type { FolderPagingStatus } from './use-mobile-file-explorer-paging'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { MiddleCutFileName } from '../../components/text/MiddleCutFileName'
 import { MobileFileExplorerUploadRow } from './mobile-file-explorer-upload-row'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import {
+  EXPLORER_ROW_CLASS,
+  ExplorerInlineError,
+  ExplorerRowLeadingSpace,
+  ExplorerRowTile,
+  explorerNameStyle
+} from './mobile-file-explorer-row-parts'
 import {
   MobileFileExplorerContentHitRow,
   MobileFileExplorerContentSection
@@ -59,7 +70,9 @@ type Props = {
   onShowMore: (relativePath: string) => void
 }
 
-const INDENT_PER_LEVEL = spacing.lg
+// The screen margin, and one step in per folder level.
+const ROW_INSET = 16
+const INDENT_PER_LEVEL = 16
 
 function formatCount(count: number, locale: string): string {
   return count.toLocaleString(locale)
@@ -119,9 +132,7 @@ export function useFileExplorerRowRenderer({
 }
 
 const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const {
     item,
     maximumIndentation,
@@ -134,16 +145,15 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
     pagingStatus,
     onShowMore
   } = props
-  const paddingLeft =
-    layout.screenInset + Math.min(item.depth * INDENT_PER_LEVEL, maximumIndentation)
+  const paddingLeft = ROW_INSET + Math.min(item.depth * INDENT_PER_LEVEL, maximumIndentation)
 
   if (item.kind === 'loading') {
     return (
-      <View style={[styles.inlineStatusRow, { paddingLeft }]}>
-        <View style={styles.iconSlot}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-        <Text style={styles.inlineStatusText}>
+      <View className={EXPLORER_ROW_CLASS} style={{ paddingLeft }}>
+        <ExplorerRowLeadingSpace>
+          <Spinner />
+        </ExplorerRowLeadingSpace>
+        <Text variant="footnote" tone="muted">
           {t('files.fileExplorerRow.loading', 'Loading…')}
         </Text>
       </View>
@@ -152,21 +162,14 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
 
   if (item.kind === 'error') {
     return (
-      <View style={[styles.inlineStatusRow, { paddingLeft }]}>
-        <View style={styles.iconSlot} />
-        <Text style={styles.inlineErrorText} numberOfLines={1}>
-          {item.message || t('files.fileExplorerRow.loadFolderFailed', 'Unable to load folder')}
-        </Text>
-        <Pressable
-          style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
-          onPress={() => onRetryDirectory(item.relativePath)}
-          accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
-            path: item.relativePath
-          })}
-        >
-          <Text style={styles.inlineRetryText}>{t('common.retry', 'Retry')}</Text>
-        </Pressable>
-      </View>
+      <ExplorerInlineError
+        paddingLeft={paddingLeft}
+        message={
+          item.message || t('files.fileExplorerRow.loadFolderFailed', 'Unable to load folder')
+        }
+        retryPath={item.relativePath}
+        onRetry={() => onRetryDirectory(item.relativePath)}
+      />
     )
   }
 
@@ -216,9 +219,8 @@ function FolderPagingRow(props: {
   status: FolderPagingStatus | undefined
   onShowMore: (relativePath: string) => void
 }) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { item, paddingLeft, status, onShowMore } = props
   const counts = {
@@ -229,43 +231,35 @@ function FolderPagingRow(props: {
 
   if (status === 'failed') {
     return (
-      <View style={[styles.inlineStatusRow, { paddingLeft }]}>
-        <View style={styles.iconSlot} />
-        <Text style={styles.inlineErrorText} numberOfLines={1}>
-          {t('files.fileExplorerRow.loadFolderFailed', 'Unable to load folder')}
-        </Text>
-        <Pressable
-          style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
-          onPress={() => onShowMore(item.relativePath)}
-          accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
-            path: item.relativePath
-          })}
-        >
-          <Text style={styles.inlineRetryText}>{t('common.retry', 'Retry')}</Text>
-        </Pressable>
-      </View>
+      <ExplorerInlineError
+        paddingLeft={paddingLeft}
+        message={t('files.fileExplorerRow.loadFolderFailed', 'Unable to load folder')}
+        retryPath={item.relativePath}
+        onRetry={() => onShowMore(item.relativePath)}
+      />
     )
   }
 
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, { paddingLeft }, pressed && styles.rowPressed]}
-      disabled={busy}
-      onPress={() => onShowMore(item.relativePath)}
-    >
-      <View style={styles.iconSlot}>
-        {busy ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null}
-      </View>
-      <Text style={[styles.rowTextBlock, styles.showMoreText]} numberOfLines={1}>
-        {busy
-          ? t('files.fileExplorerRow.loading', 'Loading…')
-          : t('files.fileExplorerRow.showMore', 'Show {{rows}} more', {
-              rows: formatCount(Math.min(DIRECTORY_PAGE_SIZE, item.total - item.loaded), locale)
-            })}
-      </Text>
-      <Text style={styles.entryCount}>
-        {t('files.fileExplorerRow.loadedOfTotal', '{{loaded}} of {{total}}', counts)}
-      </Text>
+    <Pressable disabled={busy} onPress={() => onShowMore(item.relativePath)}>
+      {({ pressed }) => (
+        <MotionSurface
+          className={EXPLORER_ROW_CLASS}
+          style={{ paddingLeft, ...pressFillStyle(pressed && !busy, colors.fillPressed) }}
+        >
+          <ExplorerRowLeadingSpace>{busy ? <Spinner /> : null}</ExplorerRowLeadingSpace>
+          <Text tone="brand" numberOfLines={1} className="min-w-0 flex-1">
+            {busy
+              ? t('files.fileExplorerRow.loading', 'Loading…')
+              : t('files.fileExplorerRow.showMore', 'Show {{rows}} more', {
+                  rows: formatCount(Math.min(DIRECTORY_PAGE_SIZE, item.total - item.loaded), locale)
+                })}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {t('files.fileExplorerRow.loadedOfTotal', '{{loaded}} of {{total}}', counts)}
+          </Text>
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
@@ -279,6 +273,22 @@ function isTreeNode(item: FileExplorerRow): item is TreeNode {
   return item.kind === 'directory' || item.kind === 'text' || item.kind === 'binary'
 }
 
+function treeRowIcon(item: TreeNode) {
+  if (item.kind === 'directory') {
+    return Folder
+  }
+  if (item.isSymlink) {
+    return Link
+  }
+  if (item.kind === 'text') {
+    return isMarkdownPath(item.relativePath) ? FileText : File
+  }
+  if (classifyMobileArtifact(item.relativePath) === 'image') {
+    return ImageIcon
+  }
+  return playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true ? Film : File
+}
+
 function TreeRow(props: {
   item: TreeNode
   paddingLeft: number
@@ -288,9 +298,9 @@ function TreeRow(props: {
   onToggleDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
 }) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const domainColors = useMobileColors()
   const locale = intlLocaleFor(useMobileUiLocale())
   const {
     item,
@@ -306,23 +316,13 @@ function TreeRow(props: {
   const previewable =
     item.kind !== 'directory' &&
     canPreviewMobileFileRow({ kind: item.kind, relativePath: item.relativePath })
-  const isImage = item.kind === 'binary' && classifyMobileArtifact(item.relativePath) === 'image'
-  const isVideo =
-    item.kind === 'binary' &&
-    playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true
   const disabled = item.kind === 'binary' && !previewable
-  const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
   // A search result sits flush left with its folder under the name; tree rows indent instead.
   const result = item.folder !== undefined
+  const nameColor = disabled ? colors.faintForeground : colors.foreground
 
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.row,
-        result ? styles.resultRow : { paddingLeft },
-        pressed && !disabled && styles.rowPressed,
-        disabled && styles.rowDisabled
-      ]}
       // Unpreviewable files still long-press for their actions, so the row stays enabled.
       accessibilityState={{ disabled, expanded: isDirectory ? isExpanded : undefined }}
       onLongPress={() => {
@@ -349,53 +349,66 @@ function TreeRow(props: {
             : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
       }
     >
-      <View style={styles.iconSlot}>
-        {isDirectory ? (
-          <Folder size={18} color={colors.textSecondary} />
-        ) : item.isSymlink ? (
-          <Link size={18} color={colors.textSecondary} />
-        ) : markdown ? (
-          <FileText size={18} color={colors.textSecondary} />
-        ) : isImage ? (
-          <ImageIcon size={18} color={colors.textSecondary} />
-        ) : isVideo ? (
-          <Film size={18} color={colors.textSecondary} />
-        ) : (
-          <File size={18} color={colors.textSecondary} />
-        )}
-      </View>
-      <View style={styles.rowTextBlock}>
-        <MiddleCutFileName
-          name={item.name}
-          style={[styles.rowTitle, ignored && styles.rowTitleIgnored]}
-        />
-        {result && item.folder ? (
-          <TailClippedText style={styles.rowFolder}>{item.folder}</TailClippedText>
-        ) : null}
-      </View>
-      {item.entryCount !== undefined ? (
-        <Text style={styles.entryCount}>{formatCount(item.entryCount, locale)}</Text>
-      ) : null}
-      {status ? (
-        <Text style={[styles.statusLetter, { color: treeStatusColor(status, colors) }]}>
-          {STATUS_LABELS[status]}
-        </Text>
-      ) : ignored ? (
-        <CircleSlash
-          size={13}
-          color={colors.textMuted}
-          accessibilityLabel={t('files.fileExplorerRow.ignored', 'Ignored by .gitignore')}
-        />
-      ) : null}
-      {/* Files keep the disclosure's slot empty, so every letter sits on one edge. */}
-      {result ? null : (
-        <View style={styles.disclosureSlot}>
-          {isDirectory ? (
-            <DisclosureChevron expanded={isExpanded} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-            </DisclosureChevron>
+      {({ pressed }) => (
+        <MotionSurface
+          className={EXPLORER_ROW_CLASS}
+          style={{
+            paddingLeft: result ? ROW_INSET : paddingLeft,
+            ...pressFillStyle(pressed && !disabled, colors.fillPressed)
+          }}
+        >
+          <ExplorerRowTile icon={treeRowIcon(item)} colors={colors} disabled={disabled} />
+          <View className="min-w-0 flex-1">
+            <MiddleCutFileName
+              name={item.name}
+              // Desktop sets ignored names in italics as well as dimming them.
+              style={explorerNameStyle(result ? 'headline' : 'body', nameColor, ignored)}
+            />
+            {result && item.folder ? (
+              <TailClippedText
+                style={explorerNameStyle(
+                  'subhead',
+                  disabled ? colors.faintForeground : colors.mutedForeground
+                )}
+              >
+                {item.folder}
+              </TailClippedText>
+            ) : null}
+          </View>
+          {item.entryCount !== undefined ? (
+            <Text variant="caption" tone="muted">
+              {formatCount(item.entryCount, locale)}
+            </Text>
           ) : null}
-        </View>
+          {status ? (
+            // Same letter badge as the Source Control rows, in the git decoration colours.
+            <Text
+              variant="mono"
+              weight="bold"
+              tone="inherit"
+              style={{ color: treeStatusColor(status, domainColors) }}
+            >
+              {STATUS_LABELS[status]}
+            </Text>
+          ) : ignored ? (
+            <View
+              accessible
+              accessibilityLabel={t('files.fileExplorerRow.ignored', 'Ignored by .gitignore')}
+            >
+              <Icon icon={CircleSlash} size={16} color={colors.mutedForeground} />
+            </View>
+          ) : null}
+          {/* Files keep the disclosure's slot empty, so every letter sits on one edge. */}
+          {result ? null : (
+            <View className="w-5 items-center">
+              {isDirectory ? (
+                <DisclosureChevron expanded={isExpanded} collapsedDeg={0} expandedDeg={90}>
+                  <Icon icon={ChevronRight} size={20} color={colors.faintForeground} />
+                </DisclosureChevron>
+              ) : null}
+            </View>
+          )}
+        </MotionSurface>
       )}
     </Pressable>
   )

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SlidersHorizontal } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { triggerSelection } from '../platform/haptics/haptics'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Sheet } from '../ui/components/Sheet'
 import {
   AI_VAULT_AGENTS,
   aiVaultAgentLabel,
@@ -60,6 +60,7 @@ export function AgentHistoryBottomBar({
   const t = useMobileTranslation()
   const [showFilters, setShowFilters] = useState(false)
   const count = agentHistoryFilterCount(filters)
+  // Kept: SearchField has no leading filter button with a count, nor a covered-height report.
   return (
     <>
       <BottomSearchBar
@@ -111,9 +112,20 @@ function AgentHistoryFilterSheet({
     { value: 'updated', label: t('agentHistory.viewControls.lastUpdated', 'Last updated') },
     { value: 'created', label: t('agentHistory.viewControls.created', 'Created') }
   ]
+  // Picking a new option ticks; re-tapping the picked one doesn't.
+  const pick = (selected: boolean, apply: () => void) => () => {
+    if (!selected) {
+      triggerSelection()
+    }
+    apply()
+  }
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      <View style={styles.header}>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      detent="large"
+      header={
+        // Kept: ui SheetHeader's leading slot draws no disabled state for Reset.
         <SheetHeader
           title={t('agentHistory.filterSheet.title', 'Filter & sort')}
           leading={{
@@ -127,56 +139,59 @@ function AgentHistoryFilterSheet({
           }}
           trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
         />
-      </View>
-      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Sessions from')} first />
-      <ListGroup>
+      }
+    >
+      <ListSection
+        variant="plain"
+        header={t('agentHistory.filterSheet.scope', 'Sessions from')}
+        first
+      >
         {scopeOptions.map((option) => (
           <ListRow
             key={option.value}
             title={option.label}
             selected={option.value === scope}
-            onPress={() => onScopeChange(option.value)}
+            onPress={pick(option.value === scope, () => onScopeChange(option.value))}
           />
         ))}
-      </ListGroup>
-      <SectionHeader title={t('agentHistory.filterSheet.sortBy', 'Sort by')} />
-      <ListGroup>
+      </ListSection>
+      <ListSection variant="plain" header={t('agentHistory.filterSheet.sortBy', 'Sort by')}>
         {sortOptions.map((option) => (
           <ListRow
             key={option.value}
             title={option.label}
             selected={option.value === sort}
-            onPress={() => onSortChange(option.value)}
+            onPress={pick(option.value === sort, () => onSortChange(option.value))}
           />
         ))}
-      </ListGroup>
-      <SectionHeader title={t('agentHistory.viewControls.agents', 'Agents')} />
-      <ListGroup>
+      </ListSection>
+      <ListSection variant="plain" header={t('agentHistory.viewControls.agents', 'Agents')}>
         <ListRow
+          key="all"
           title={t('agentHistory.viewControls.allAgents', 'All agents')}
           selected={agentHistoryShowsEveryAgent(agents)}
-          accessibilityRole="checkbox"
-          onPress={() => onAgentsChange(AI_VAULT_AGENTS)}
+          onPress={pick(agentHistoryShowsEveryAgent(agents), () => onAgentsChange(AI_VAULT_AGENTS))}
         />
         {listedAgents.map((agent) => (
           <ListRow
             key={agent}
             title={aiVaultAgentLabel(agent)}
-            leading={<MobileAgentIcon agentId={agent} size={17} />}
+            leading={{
+              kind: 'custom',
+              node: <MobileAgentIcon agentId={agent} size={20} />,
+              width: 24
+            }}
             selected={agents.includes(agent)}
-            accessibilityRole="checkbox"
-            onPress={() =>
+            onPress={pick(agents.includes(agent), () =>
               onAgentsChange(
                 agents.includes(agent)
                   ? agents.filter((candidate) => candidate !== agent)
                   : [...agents, agent]
               )
-            }
+            )}
           />
         ))}
-      </ListGroup>
-    </BottomDrawer>
+      </ListSection>
+    </Sheet>
   )
 }
-
-const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })

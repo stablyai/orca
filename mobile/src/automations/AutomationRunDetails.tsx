@@ -6,7 +6,8 @@ import {
   sayAutomationRunEnglish
 } from '../../../src/shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
@@ -14,22 +15,23 @@ import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
-import { TransientToast } from '../components/feedback/TransientToast'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import type { AutomationHeaderBar } from './AutomationControls'
+import { Button } from '../ui/components/Button'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Menu } from '../ui/components/Menu'
+import { Text } from '../ui/components/Text'
+import { Toast, type ToastRequest } from '../ui/components/Toast'
+import { ScrollView, Text as CssText, View } from '../ui/primitives'
+import { AutomationNote, type AutomationHeaderBar } from './AutomationControls'
+import { AutomationToolbar } from './AutomationDetail'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
 import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
-import { automationStylesSheet as stylesSheet } from './automation-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 import {
   nativeChatFontScale,
   useNativeChatTextSettingsFollowingShell
@@ -46,9 +48,10 @@ export function AutomationRunDetails(props: {
   /** The page's offline and failure notes, above the run. */
   notes: ReactNode
   /** The menu's Copied toast, drawn above Open agent's bar. */
-  toast: string | null
+  toast: ToastRequest | null
+  onDismissToast: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const insets = useSafeAreaInsets()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const outputFontScale = nativeChatFontScale(useNativeChatTextSettingsFollowingShell().size)
@@ -174,26 +177,37 @@ export function AutomationRunDetails(props: {
   const canOpen = props.connected && Boolean(run.terminalPaneKey) && Boolean(run.workspaceId)
   return (
     <>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.grouped}>
+      <ScrollView className="flex-1" contentContainerClassName="grow pb-6">
         {props.notes}
-        {history.error ? <SettingsNote error>{history.error}</SettingsNote> : null}
+        {history.error ? (
+          <AutomationNote error className="px-4 pt-2">
+            {history.error}
+          </AutomationNote>
+        ) : null}
         {history.unavailable ? (
-          <SettingsNote>
+          <AutomationNote className="px-4 pt-2">
             {t(
               'automations.mobile.runNoLongerRetained',
               'This run is no longer in the host’s history.'
             )}
-          </SettingsNote>
+          </AutomationNote>
         ) : null}
-        <SettingsSection
-          first
-          footer={runError ? <SettingsNote error>{runError}</SettingsNote> : undefined}
-        >
+        <View className="gap-0.5 px-4 pt-4 pb-2">
+          <Text variant="title" accessibilityRole="header">
+            {run.title}
+          </Text>
+          <Text variant="subhead" tone="muted">
+            {automationRunStatusLabel(run.status, t)}
+          </Text>
+        </View>
+        <ListSection variant="plain">
           <ListRow
+            key="status"
             title={t('automations.mobile.status', 'Status')}
             value={automationRunStatusLabel(run.status, t)}
           />
           <ListRow
+            key="started"
             title={
               run.startedAt !== null
                 ? t('automations.mobile.started', 'Started')
@@ -201,54 +215,76 @@ export function AutomationRunDetails(props: {
             }
             value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
-          <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
+          <ListRow
+            key="trigger"
+            title={t('automations.mobile.trigger', 'Trigger')}
+            value={trigger}
+          />
           {workspace ? (
-            <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
+            <ListRow
+              key="workspace"
+              title={t('automations.mobile.workspace', 'Workspace')}
+              value={workspace}
+            />
           ) : null}
-        </SettingsSection>
+        </ListSection>
+        {runError ? (
+          <AutomationNote error className="px-4 pt-2">
+            {runError}
+          </AutomationNote>
+        ) : null}
         {output === runError ? null : (
-          <>
-            <SectionHeader title={t('automations.mobile.output', 'Output')} />
-            <ListGroup>
-              <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
-                {output}
-              </Text>
-            </ListGroup>
-          </>
+          <ListSection variant="plain" header={t('automations.mobile.output', 'Output')}>
+            {/* The chat text size setting scales it, so its size is set at run time. */}
+            <CssText
+              selectable
+              className="px-4 py-3 font-mono text-foreground"
+              style={scaledType(13, outputFontScale, 6)}
+            >
+              {output}
+            </CssText>
+          </ListSection>
         )}
         {full.failed ? (
           <>
-            <SettingsNote error>
+            <AutomationNote error className="px-4 pt-2">
               {t('automations.mobile.fullOutputUnavailable', "Couldn't load the full output.")}
-            </SettingsNote>
-            <SettingsSection>
+            </AutomationNote>
+            <ListSection variant="plain">
               <ListRow
                 title={t('automations.mobile.retryFullOutput', 'Retry')}
-                accent
+                tone="action"
                 disabled={!props.connected}
                 onPress={full.retry}
               />
-            </SettingsSection>
+            </ListSection>
           </>
         ) : truncated ? (
-          <SettingsNote>{truncated}</SettingsNote>
+          <AutomationNote className="px-4 pt-2">{truncated}</AutomationNote>
         ) : null}
-        {error ? <SettingsNote error>{error}</SettingsNote> : null}
+        {error ? (
+          <AutomationNote error className="px-4 pt-2">
+            {error}
+          </AutomationNote>
+        ) : null}
       </ScrollView>
       {canOpen ? (
-        <View
-          style={styles.bottomBar}
-          onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
-        >
-          <SheetPrimaryButton
+        <AutomationToolbar bottomInset={insets.bottom} onHeight={setBarHeight}>
+          <Button
             label={t('automations.mobile.openAgent', 'Open agent')}
             icon={SquareTerminal}
-            busy={opening}
+            loading={opening}
             onPress={() => void openAgent()}
           />
-        </View>
-      ) : null}
-      <TransientToast message={props.toast} bottomInset={canOpen ? barHeight : 0} />
+        </AutomationToolbar>
+      ) : (
+        <View style={{ height: insets.bottom }} />
+      )}
+      <Toast
+        toast={props.toast}
+        bottomInset={canOpen ? barHeight : insets.bottom}
+        onDismiss={props.onDismissToast}
+      />
     </>
   )
 }
@@ -261,7 +297,12 @@ export function automationRunBar(
   t: Translate
 ): AutomationHeaderBar {
   return {
-    page: { title: run.title, subtitle: automationRunStatusLabel(run.status, t), onBack },
+    page: {
+      kind: 'run',
+      title: run.title,
+      subtitle: automationRunStatusLabel(run.status, t),
+      onBack
+    },
     trailing: <AutomationRunMenu runId={run.id} showToast={showToast} />
   }
 }
@@ -273,13 +314,14 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
   const anchor = useRef<HostInstance>(null)
   return (
     <>
-      <NavBarButton
-        ref={anchor}
-        icon={Ellipsis}
-        accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
-        onPress={() => setOpen(true)}
-      />
-      <PullDownMenu
+      <View ref={anchor} collapsable={false}>
+        <IconButton
+          icon={Ellipsis}
+          accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
+          onPress={() => setOpen(true)}
+        />
+      </View>
+      <Menu
         visible={open}
         anchorRef={anchor}
         onClose={() => setOpen(false)}

@@ -1,10 +1,9 @@
-import { ActivityIndicator, View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListSection } from '../ui/components/ListSection'
+import { Spinner } from '../ui/components/Progress'
+import { AccountRow } from './account-row'
 
 export type ManagedDataProvider = 'opencode' | 'devin'
 
@@ -27,7 +26,6 @@ export function ManagedDataAccountSection({
   onSelect: (provider: ManagedDataProvider, accountId: string | null) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const state = snapshot[provider]
   if (!state || state.accounts.length === 0) {
     return null
@@ -47,30 +45,22 @@ export function ManagedDataAccountSection({
     }))
   ]
   return (
-    <View>
-      <SectionHeader
-        title={TUI_AGENT_DISPLAY_NAMES[provider]}
-        icon={<MobileAgentIcon agentId={provider} size={14} />}
-      />
-      <ListGroup>
-        {rows.map((row) => {
-          const selected = state.activeAccountId === row.id
-          return (
-            <ListRow
-              key={row.id ?? 'default'}
-              title={row.title}
-              subtitle={row.subtitle}
-              accessory={
-                busyAccountId === managedDataBusyId(provider, row.id) ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : undefined
-              }
-              selected={selected}
-              onPress={switchBlocked || selected ? undefined : () => onSelect(provider, row.id)}
-            />
-          )
-        })}
-      </ListGroup>
-    </View>
+    <ListSection header={TUI_AGENT_DISPLAY_NAMES[provider]}>
+      {rows.map((row) => {
+        const selected = state.activeAccountId === row.id
+        return (
+          <AccountRow
+            key={row.id ?? 'default'}
+            title={row.title}
+            subtitle={row.subtitle}
+            accessory={
+              busyAccountId === managedDataBusyId(provider, row.id) ? <Spinner /> : undefined
+            }
+            selected={selected}
+            onPress={switchBlocked || selected ? undefined : () => onSelect(provider, row.id)}
+          />
+        )
+      })}
+    </ListSection>
   )
 }

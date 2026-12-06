@@ -1,10 +1,11 @@
-import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import { workspaceSshStatusLabel } from '../workspace-ssh-gate'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
-import { pressedStyle } from '../../../theme/mobile-theme'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { Button } from '../../../ui/components/Button'
+import { ListRow } from '../../../ui/components/ListRow'
+import { SheetField } from '../../../ui/components/sheet-form'
+import { Text } from '../../../ui/components/Text'
+import { cn, View } from '../../../ui/primitives'
 
 export function NewWorkspaceSshConnectionField({
   repoName,
@@ -15,59 +16,66 @@ export function NewWorkspaceSshConnectionField({
   sshGate: WorkspaceSshGate
   onConnect: () => void
 }) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const connected = sshGate.status === 'connected'
   return (
-    <View style={styles.field}>
-      <Text style={styles.label}>
-        {t('components.newWorkspaceSshConnectionField.label', 'SSH Connection')}
-      </Text>
-      <View style={styles.sshBox}>
-        <View style={styles.sshRow}>
-          <View
-            style={[
-              styles.sshDot,
-              sshGate.status === 'connected'
-                ? styles.sshDotConnected
-                : sshGate.connectInProgress
-                  ? styles.sshDotProgress
-                  : styles.sshDotDisconnected
-            ]}
-          />
-          <View style={styles.sshCopy}>
-            <Text style={styles.sshTitle} numberOfLines={1}>
-              {repoName}
-            </Text>
-            <Text style={styles.sshSubtitle}>{workspaceSshStatusLabel(sshGate.status, t)}</Text>
-          </View>
-          {sshGate.status === 'connected' ? null : (
-            <Pressable
-              style={({ pressed }) => [
-                styles.sshConnectButton,
-                sshGate.connectInProgress && styles.disabled,
-                pressed && pressedStyle
-              ]}
-              disabled={sshGate.connectInProgress}
-              onPress={onConnect}
-            >
-              <Text style={styles.sshConnectText}>
-                {sshGate.connectInProgress
-                  ? t('components.newWorkspaceSshConnectionField.connecting', 'Connecting...')
-                  : t('components.newWorkspaceSshConnectionField.connect', 'Connect')}
+    <SheetField label={t('components.newWorkspaceSshConnectionField.label', 'SSH Connection')}>
+      <View className="overflow-hidden rounded-lg bg-card">
+        <ListRow
+          title={repoName}
+          subtitle={workspaceSshStatusLabel(sshGate.status, t)}
+          leading={{
+            kind: 'custom',
+            width: 24,
+            node: (
+              <View className="size-6 items-center justify-center">
+                <View
+                  className={cn(
+                    'size-2 rounded-full',
+                    connected
+                      ? 'bg-success'
+                      : sshGate.connectInProgress
+                        ? 'bg-warning'
+                        : 'bg-danger'
+                  )}
+                />
+              </View>
+            )
+          }}
+          trailing={
+            connected ? null : (
+              <Button
+                size="sm"
+                variant="secondary"
+                label={t('components.newWorkspaceSshConnectionField.connect', 'Connect')}
+                loading={sshGate.connectInProgress}
+                loadingLabel={t(
+                  'components.newWorkspaceSshConnectionField.connecting',
+                  'Connecting...'
+                )}
+                onPress={onConnect}
+              />
+            )
+          }
+        />
+        {sshGate.error || sshGate.needsDesktopServerRecovery ? (
+          <View className="gap-1 px-4 pb-3">
+            {sshGate.error ? (
+              <Text variant="footnote" tone="danger">
+                {sshGate.error}
               </Text>
-            </Pressable>
-          )}
-        </View>
-        {sshGate.error ? <Text style={styles.errorInline}>{sshGate.error}</Text> : null}
-        {sshGate.needsDesktopServerRecovery ? (
-          <Text style={styles.sshSubtitle}>
-            {t(
-              'components.newWorkspaceSshConnectionField.serverRecovery',
-              'Its server needs recovering from the desktop: Settings → SSH hosts → Recover server.'
-            )}
-          </Text>
+            ) : null}
+            {sshGate.needsDesktopServerRecovery ? (
+              <Text variant="footnote" tone="muted">
+                {t(
+                  'components.newWorkspaceSshConnectionField.serverRecovery',
+                  'Its server needs recovering from the desktop: Settings → SSH hosts → Recover server.'
+                )}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </View>
-    </View>
+    </SheetField>
   )
 }

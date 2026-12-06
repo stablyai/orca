@@ -1,11 +1,9 @@
 // The editor's Advanced page: time zone, catch-up, the workspace's setup and the precheck.
-import { View } from 'react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { ListRow } from '../ui/components/ListRow'
+import { SheetForm } from '../ui/components/sheet-form'
+import { AutomationFormGroup, AutomationSelectField } from './AutomationControls'
 import type { AutomationDraft } from './automation-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { PickerRow } from './BotAutomationWhenRows'
@@ -27,7 +25,6 @@ export function AutomationAdvancedRows({
   disabled: boolean
   extraArgs: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const none = t('automations.mobile.none', 'None')
   const graceLabel = (minutes: number) =>
@@ -49,125 +46,104 @@ export function AutomationAdvancedRows({
     onSubmit: (value: string) => void
   ) => present({ kind: 'text', title, value, placeholder, onSubmit })
   return (
-    <View style={styles.content}>
-      <SectionHeader title={t('automations.mobile.schedule', 'Schedule')} first />
-      <ListGroup>
-        <AutomationTimeZoneRow
-          draft={draft}
-          change={change}
-          present={present}
-          disabled={disabled}
-        />
-        <PickerRow
-          label={t('automations.mobile.catchUp', 'Catch up missed runs')}
-          value={draft.grace}
-          options={graces.map((minutes) => ({
-            value: String(minutes),
-            label: graceLabel(minutes)
-          }))}
-          present={present}
-          disabled={disabled}
-          onSelect={(grace) => change({ grace })}
-        />
-      </ListGroup>
-      <SectionHeader title={t('automations.mobile.workspace', 'Workspace')} />
-      <ListGroup>
-        {draft.workspaceMode === 'new_per_run' ? (
-          <ListRow
-            key="branch"
-            title={t('automations.mobile.baseBranch', 'Base branch')}
-            value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
-            picker
-            disabled={disabled}
-            onPress={() =>
-              text(
-                t('automations.mobile.baseBranch', 'Base branch'),
-                draft.baseBranch,
-                t('automations.mobile.defaultBranch', 'Default'),
-                (baseBranch) => change({ baseBranch })
-              )
-            }
-          />
-        ) : null}
-        <PickerRow
-          key="setup"
-          label={t('automations.mobile.setupScript', 'Setup script')}
-          value={draft.setupDecision}
-          options={[
-            { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
-            { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
-            { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
-          ]}
-          present={present}
-          disabled={disabled}
-          onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
-        />
-        {draft.workspaceMode === 'existing' ? (
-          <ListRow
-            key="reuse"
-            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.reuseAgentSession',
-                  'Reuse agent session'
-                )}
-                value={draft.reuseSession}
-                onValueChange={(reuseSession) => change({ reuseSession })}
-                disabled={disabled}
-              />
-            }
-          />
-        ) : null}
-        {extraArgs ? (
-          <ListRow
-            key="args"
-            title={t('automations.mobile.agentArguments', 'Agent arguments')}
-            value={draft.extraAgentArgs || none}
-            picker
-            disabled={disabled}
-            onPress={() =>
-              text(
-                t('automations.mobile.agentArguments', 'Agent arguments'),
-                draft.extraAgentArgs,
-                none,
-                (extraAgentArgs) => change({ extraAgentArgs })
-              )
-            }
-          />
-        ) : null}
-      </ListGroup>
-      <SectionHeader title={t('automations.mobile.beforeEachRun', 'Before each run')} />
-      <ListGroup>
-        <ListRow
-          title={t('automations.mobile.checkCommand', 'Check command')}
-          value={draft.precheckCommand || none}
-          picker
+    <SheetForm>
+      <AutomationTimeZoneRow draft={draft} change={change} present={present} disabled={disabled} />
+      <PickerRow
+        label={t('automations.mobile.catchUp', 'Catch up missed runs')}
+        value={draft.grace}
+        options={graces.map((minutes) => ({
+          value: String(minutes),
+          label: graceLabel(minutes)
+        }))}
+        present={present}
+        disabled={disabled}
+        onSelect={(grace) => change({ grace })}
+      />
+      {draft.workspaceMode === 'new_per_run' ? (
+        <AutomationSelectField
+          key="branch"
+          label={t('automations.mobile.baseBranch', 'Base branch')}
+          value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
           disabled={disabled}
           onPress={() =>
             text(
-              t('automations.mobile.checkCommand', 'Check command'),
-              draft.precheckCommand,
-              none,
-              (precheckCommand) => change({ precheckCommand })
+              t('automations.mobile.baseBranch', 'Base branch'),
+              draft.baseBranch,
+              t('automations.mobile.defaultBranch', 'Default'),
+              (baseBranch) => change({ baseBranch })
             )
           }
         />
-        {draft.precheckCommand ? (
-          <PickerRow
-            label={t('automations.mobile.timeLimit', 'Time limit')}
-            value={draft.precheckTimeout}
-            options={timeouts.map((seconds) => ({
-              value: String(seconds),
-              label: timeoutLabel(seconds)
-            }))}
-            present={present}
+      ) : null}
+      <PickerRow
+        key="setup"
+        label={t('automations.mobile.setupScript', 'Setup script')}
+        value={draft.setupDecision}
+        options={[
+          { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
+          { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
+          { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
+        ]}
+        present={present}
+        disabled={disabled}
+        onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
+      />
+      {draft.workspaceMode === 'existing' ? (
+        <AutomationFormGroup key="reuse">
+          <ListRow
+            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
             disabled={disabled}
-            onSelect={(precheckTimeout) => change({ precheckTimeout })}
+            toggle={{
+              value: draft.reuseSession,
+              onValueChange: (reuseSession) => change({ reuseSession }),
+              disabled
+            }}
           />
-        ) : null}
-      </ListGroup>
-    </View>
+        </AutomationFormGroup>
+      ) : null}
+      {extraArgs ? (
+        <AutomationSelectField
+          key="args"
+          label={t('automations.mobile.agentArguments', 'Agent arguments')}
+          value={draft.extraAgentArgs || none}
+          disabled={disabled}
+          onPress={() =>
+            text(
+              t('automations.mobile.agentArguments', 'Agent arguments'),
+              draft.extraAgentArgs,
+              none,
+              (extraAgentArgs) => change({ extraAgentArgs })
+            )
+          }
+        />
+      ) : null}
+      <AutomationSelectField
+        label={t('automations.mobile.checkCommand', 'Check command')}
+        value={draft.precheckCommand || none}
+        disabled={disabled}
+        onPress={() =>
+          text(
+            t('automations.mobile.checkCommand', 'Check command'),
+            draft.precheckCommand,
+            none,
+            (precheckCommand) => change({ precheckCommand })
+          )
+        }
+      />
+      {draft.precheckCommand ? (
+        <PickerRow
+          label={t('automations.mobile.timeLimit', 'Time limit')}
+          value={draft.precheckTimeout}
+          options={timeouts.map((seconds) => ({
+            value: String(seconds),
+            label: timeoutLabel(seconds)
+          }))}
+          present={present}
+          disabled={disabled}
+          onSelect={(precheckTimeout) => change({ precheckTimeout })}
+        />
+      ) : null}
+    </SheetForm>
   )
 }
 
@@ -212,7 +188,3 @@ function timeZoneOptions(current: string): PickerOption[] {
     }
   })
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl }
-}))

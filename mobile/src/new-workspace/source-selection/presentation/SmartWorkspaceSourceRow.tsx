@@ -1,14 +1,13 @@
 import { branchRefLabel } from '../../../../../src/shared/git/refs/branch-ref-label'
-import { Text, View } from 'react-native'
 import { GitBranch, Sparkles } from 'lucide-react-native'
 import type { SmartWorkspaceSourceRow as SourceRow } from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
-import { radii, spacing, type MobilePalette } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { TaskProviderLogo } from '../../../components/icons/TaskProviderLogo'
-import { ListRow } from '../../../components/list/ListGroup'
+import { Icon } from '../../../ui/icon'
+import { ListRow } from '../../../ui/components/ListRow'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import type { UiColors } from '../../../ui/theme/tokens'
 
 type Props = {
   row: SourceRow
@@ -22,11 +21,11 @@ type RowContent = {
   status?: string
 }
 
-function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette): RowContent {
+function resolveRowContent(row: SourceRow, t: Translate, colors: UiColors): RowContent {
   switch (row.kind) {
     case 'use-name':
       return {
-        icon: <Sparkles size={18} color={colors.textSecondary} />,
+        icon: <Icon icon={Sparkles} size={24} color={colors.mutedForeground} />,
         title: t('components.smartWorkspaceSourceRow.useName', 'Use "{{name}}"', {
           name: row.name
         }),
@@ -34,7 +33,7 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
       }
     case 'create-branch':
       return {
-        icon: <GitBranch size={18} color={colors.accentBlue} />,
+        icon: <Icon icon={GitBranch} size={24} color={colors.brandText} />,
         title: t('components.smartWorkspaceSourceRow.createBranch', 'Create branch "{{name}}"', {
           name: row.name
         }),
@@ -42,7 +41,7 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
       }
     case 'github':
       return {
-        icon: <TaskProviderLogo provider="github" size={18} color={colors.textSecondary} />,
+        icon: <TaskProviderLogo provider="github" size={24} color={colors.mutedForeground} />,
         title: row.item.title,
         subtitle:
           row.item.type === 'pr'
@@ -56,7 +55,7 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
       }
     case 'gitlab':
       return {
-        icon: <TaskProviderLogo provider="gitlab" size={18} color={colors.textSecondary} />,
+        icon: <TaskProviderLogo provider="gitlab" size={24} color={colors.mutedForeground} />,
         title: row.item.title,
         subtitle:
           row.item.type === 'mr'
@@ -70,21 +69,21 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
       }
     case 'branch':
       return {
-        icon: <GitBranch size={18} color={colors.textSecondary} />,
+        icon: <Icon icon={GitBranch} size={24} color={colors.mutedForeground} />,
         title: row.label ?? branchRefLabel(row.refName),
         subtitle:
           row.localBranchName !== branchRefLabel(row.refName) ? row.localBranchName : undefined
       }
     case 'linear':
       return {
-        icon: <TaskProviderLogo provider="linear" size={18} color={colors.textSecondary} />,
+        icon: <TaskProviderLogo provider="linear" size={24} color={colors.mutedForeground} />,
         title: row.issue.title,
         subtitle: `${row.issue.identifier} · ${row.issue.team?.key ?? 'Linear'}`,
         status: row.issue.state?.name
       }
     case 'jira':
       return {
-        icon: <TaskProviderLogo provider="jira" size={18} color={colors.textSecondary} />,
+        icon: <TaskProviderLogo provider="jira" size={24} color={colors.mutedForeground} />,
         title: row.issue.title,
         subtitle: `${row.issue.key} · ${row.issue.project?.key ?? 'Jira'}`,
         status: row.issue.status?.name
@@ -92,42 +91,27 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
   }
 }
 
+// CSS capitalize, as the old pill drew a host's lowercase states ("open" → "Open").
+function capitalizeWords(text: string): string {
+  return text.replace(
+    /(^|\s)(\S)/g,
+    (_match, space: string, first: string) => space + first.toUpperCase()
+  )
+}
+
 export function SmartWorkspaceSourceRow({ row, onPress }: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const content = resolveRowContent(row, t, colors)
   return (
     <ListRow
       title={content.title}
       subtitle={content.subtitle}
-      leading={content.icon}
-      accessory={
-        content.status ? (
-          <View style={styles.pill}>
-            <Text style={styles.pillText} numberOfLines={1}>
-              {content.status}
-            </Text>
-          </View>
-        ) : undefined
-      }
+      leading={{ kind: 'custom', width: 24, node: content.icon }}
+      {...(content.status
+        ? { status: { label: capitalizeWords(content.status), tone: 'neutral' as const } }
+        : {})}
       onPress={onPress}
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  pill: {
-    backgroundColor: colors.sheetSurface,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    maxWidth: 120
-  },
-  pillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'capitalize'
-  }
-}))

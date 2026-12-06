@@ -2,15 +2,14 @@
 // "When something happens…", which drafts the change in the agent's chat.
 import { describeAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
 import { buildAutomationCronSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-occurrences'
-import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
-import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { BotAutomationDraft } from './bot-automation-edit-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
+import { AutomationSelectField } from './AutomationControls'
 
-/** A row naming its choice; tapping it opens the choices in a sheet. */
+/** A select field naming its choice; tapping it opens the choices in a picker sheet. */
 export function PickerRow<Value extends string>(props: {
   label: string
   value: Value
@@ -21,7 +20,7 @@ export function PickerRow<Value extends string>(props: {
   searchable?: boolean
 }) {
   return (
-    <DrillRow
+    <AutomationSelectField
       label={props.label}
       value={props.options.find((option) => option.value === props.value)?.label ?? ''}
       onPress={() =>
@@ -40,7 +39,6 @@ export function PickerRow<Value extends string>(props: {
         })
       }
       disabled={props.disabled}
-      picker
     />
   )
 }
@@ -130,7 +128,7 @@ export function BotAutomationWhenRows(props: {
   const minutes = QUARTERS.includes(minute) ? QUARTERS : [...QUARTERS, minute].sort((a, b) => a - b)
 
   return (
-    <ListGroup>
+    <>
       <PickerRow
         label={t('automations.mobile.cadence', 'Cadence')}
         value={cadence}
@@ -187,6 +185,6 @@ export function BotAutomationWhenRows(props: {
           }
         />
       ) : null}
-    </ListGroup>
+    </>
   )
 }

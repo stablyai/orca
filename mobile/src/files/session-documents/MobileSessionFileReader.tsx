@@ -1,16 +1,13 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import {
-  FlatList,
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  Platform,
-  type ListRenderItem
-} from 'react-native'
+import { FlatList, Platform, StyleSheet, type ListRenderItem } from 'react-native'
 import { Copy, MessageSquare, Send } from 'lucide-react-native'
+import { ScrollView, View } from '../../ui/primitives'
+import { Button } from '../../ui/components/Button'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileSyntaxSegments } from '../../components/code-presentation/MobileSyntaxSegments'
 import {
   buildPlainMobileDiffSyntaxLines,
@@ -25,10 +22,7 @@ import {
   MobilePreviewSourceTabs,
   type MobilePreviewMode
 } from '../preview/documents/MobilePreviewSourceTabs'
-import { pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { stylesSheet } from '../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
@@ -40,7 +34,6 @@ import { DiffLineRow } from '../../source-control/review/review-notes/MobileSess
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -69,8 +62,7 @@ function FileReaderDocument({
   diffCommentActions,
   noteDraftKey
 }: FileReaderProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const syntaxLanguage = useMemo(
     () => resolveMobileSyntaxLanguage(relativePath || title, language),
@@ -214,70 +206,65 @@ function FileReaderDocument({
     const canCopyNotes = count > 0 && !commentsBusy
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
-      <View style={styles.markdownEditor}>
+      <View className="relative flex-1">
         {diffCommentActions ? (
-          <View style={styles.diffNotesToolbar}>
-            <View style={styles.diffNotesTitleRow}>
-              <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
-              <Text style={styles.diffNotesTitle}>
-                {count === 0
-                  ? t('session.fileReader.noReviewNotes', 'No review notes')
-                  : count === 1
-                    ? t('session.fileReader.reviewNotes_one', '{{count}} review note', { count })
-                    : t('session.fileReader.reviewNotes_other', '{{count}} review notes', {
-                        count
-                      })}
-              </Text>
-            </View>
-            <View style={styles.diffNotesActions}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.diffNotesActionButton,
-                  !canCopyNotes && styles.diffCommentButtonDisabled,
-                  pressed && pressedStyle
-                ]}
-                disabled={!canCopyNotes}
-                onPress={() => void diffCommentActions.onCopyAll()}
-                accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
-              >
-                <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                <Text style={styles.diffNotesActionText}>{t('common.copy', 'Copy')}</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.diffNotesActionButton,
-                  !canSendNotes && styles.diffCommentButtonDisabled,
-                  pressed && pressedStyle
-                ]}
-                disabled={!canSendNotes}
-                onPress={diffCommentActions.onSendAll}
-                accessibilityLabel={t(
-                  'session.fileReader.sendReviewNotes',
-                  'Send review notes to AI'
-                )}
-              >
-                <Send size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                <Text style={styles.diffNotesActionText}>
-                  {t('session.fileReader.send', 'Send')}
+          <>
+            <View className="flex-row items-center justify-between gap-2 bg-card px-4 py-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-1">
+                <Icon icon={MessageSquare} size={16} color={colors.mutedForeground} />
+                <Text variant="footnote" tone="muted" weight="semibold" numberOfLines={1}>
+                  {count === 0
+                    ? t('session.fileReader.noReviewNotes', 'No review notes')
+                    : count === 1
+                      ? t('session.fileReader.reviewNotes_one', '{{count}} review note', { count })
+                      : t('session.fileReader.reviewNotes_other', '{{count}} review notes', {
+                          count
+                        })}
                 </Text>
-              </Pressable>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <Button
+                  label={t('common.copy', 'Copy')}
+                  icon={Copy}
+                  size="sm"
+                  variant="secondary"
+                  disabled={!canCopyNotes}
+                  onPress={() => void diffCommentActions.onCopyAll()}
+                  accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
+                />
+                <Button
+                  label={t('session.fileReader.send', 'Send')}
+                  icon={Send}
+                  size="sm"
+                  variant="secondary"
+                  disabled={!canSendNotes}
+                  onPress={diffCommentActions.onSendAll}
+                  accessibilityLabel={t(
+                    'session.fileReader.sendReviewNotes',
+                    'Send review notes to AI'
+                  )}
+                />
+              </View>
             </View>
-          </View>
+            <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+          </>
         ) : null}
-        <FlatList
-          data={activeDiffSyntax ?? plainDiffLines}
-          style={styles.filePreviewScroll}
-          contentContainerStyle={styles.filePreviewContent}
-          keyExtractor={(line, index) =>
-            `${index}:${line.kind}:${line.oldLineNumber ?? ''}:${line.newLineNumber ?? ''}`
-          }
-          renderItem={renderDiffLine}
-          initialNumToRender={32}
-          maxToRenderPerBatch={48}
-          windowSize={7}
-          removeClippedSubviews={Platform.OS !== 'web'}
-          keyboardShouldPersistTaps="handled"
-        />
+        <View className="min-h-0 flex-1 bg-background px-4">
+          <FlatList
+            data={activeDiffSyntax ?? plainDiffLines}
+            ListHeaderComponent={<View className="h-4" />}
+            ListFooterComponent={<View className="h-6" />}
+            keyExtractor={(line, index) =>
+              `${index}:${line.kind}:${line.oldLineNumber ?? ''}:${line.newLineNumber ?? ''}`
+            }
+            renderItem={renderDiffLine}
+            initialNumToRender={32}
+            maxToRenderPerBatch={48}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS !== 'web'}
+            keyboardShouldPersistTaps="handled"
+          />
+        </View>
       </View>
     )
   }
@@ -287,7 +274,7 @@ function FileReaderDocument({
   }
   if (doc.kind === 'image') {
     return (
-      <View style={styles.imagePreviewContainer}>
+      <View className="min-h-0 flex-1 bg-background">
         <MobilePanZoomImage
           uri={doc.dataUri}
           label={t('session.fileReader.imageLabel', '{{title}} image', { title })}
@@ -297,14 +284,14 @@ function FileReaderDocument({
   }
 
   const renderSourceText = (content: string) => (
-    <View style={styles.markdownEditor}>
+    <View className="relative flex-1">
       <ScrollView
-        style={styles.filePreviewScroll}
-        contentContainerStyle={styles.filePreviewContent}
+        className="min-h-0 flex-1 bg-background"
+        contentContainerClassName="px-4 pt-4 pb-6"
       >
         <Text
+          variant="mono"
           selectable
-          style={styles.filePreviewText}
           accessibilityLabel={t('session.fileReader.previewLabel', '{{title}} preview', { title })}
         >
           <MobileSyntaxSegments
@@ -321,7 +308,7 @@ function FileReaderDocument({
 
   if (doc.kind === 'html') {
     return (
-      <View style={styles.markdownEditor}>
+      <View className="relative flex-1">
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}
@@ -339,7 +326,7 @@ function FileReaderDocument({
 
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
-      <View style={styles.markdownEditor}>
+      <View className="relative flex-1">
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}

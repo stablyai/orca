@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
@@ -9,10 +8,11 @@ import {
   getOptionalEmailAccountInlineLabel,
   getOptionalEmailAccountPrimaryLabel
 } from '../../../src/shared/agent-accounts/managed-account-display-names'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListSection } from '../ui/components/ListSection'
+import { Spinner } from '../ui/components/Progress'
+import { View } from '../ui/primitives'
+import { AccountRow } from './account-row'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from '../transport/connection/runtime-capability-probe'
 import {
@@ -20,8 +20,6 @@ import {
   listAntigravityAccounts,
   type AntigravityAccountState
 } from './provider-account-operations'
-import { useThemedStyles } from '../theme/themed-styles'
-import { stylesSheet } from './mobile-accounts-screen-styles'
 import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import type {
   AntigravityAccountRowUsage,
@@ -138,8 +136,6 @@ export function AntigravityAccountSection({
   onSelect: (accountId: string) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   if (view.rows.length === 0) {
     return null
   }
@@ -149,8 +145,8 @@ export function AntigravityAccountSection({
     }
     if (usage.kind === 'fetching') {
       return (
-        <View style={styles.fetchingDetail}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
+        <View className="mt-1 items-start">
+          <Spinner />
         </View>
       )
     }
@@ -171,52 +167,44 @@ export function AntigravityAccountSection({
     )
   }
   return (
-    <View>
-      <SectionHeader
-        title={TUI_AGENT_DISPLAY_NAMES.antigravity}
-        icon={<MobileAgentIcon agentId="antigravity" size={14} />}
-      />
-      <ListGroup>
-        {view.rows.map((row) => {
-          const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
-          const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
-          const noteText =
-            row.note === 'launchesUse'
-              ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
-              : row.note === 'loginNow'
-                ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
-                : null
-          const subtitle =
-            [row.email && title !== row.email ? row.email : null, noteText]
-              .filter(Boolean)
-              .join(' · ') || undefined
-          return (
-            <ListRow
-              key={row.id}
-              title={title}
-              titleEllipsis="email"
-              subtitle={subtitle}
-              accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
-              detail={renderUsageDetail(row.usage)}
-              accessory={
-                busyAccountId === antigravityBusyId(row.id) ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : undefined
-              }
-              selected={row.active}
-              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
-            />
-          )
-        })}
-      </ListGroup>
-      {view.changed ? (
-        <Text style={styles.groupNote}>
-          {t(
-            'accounts.screen.antigravityChanged',
-            'The native account changed. Select a saved account again before launching agy.'
-          )}
-        </Text>
-      ) : null}
-    </View>
+    <ListSection
+      header={TUI_AGENT_DISPLAY_NAMES.antigravity}
+      footer={
+        view.changed
+          ? t(
+              'accounts.screen.antigravityChanged',
+              'The native account changed. Select a saved account again before launching agy.'
+            )
+          : undefined
+      }
+    >
+      {view.rows.map((row) => {
+        const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
+        const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
+        const noteText =
+          row.note === 'launchesUse'
+            ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
+            : row.note === 'loginNow'
+              ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
+              : null
+        const subtitle =
+          [row.email && title !== row.email ? row.email : null, noteText]
+            .filter(Boolean)
+            .join(' · ') || undefined
+        return (
+          <AccountRow
+            key={row.id}
+            title={title}
+            titleEllipsis="email"
+            subtitle={subtitle}
+            accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
+            detail={renderUsageDetail(row.usage)}
+            accessory={busyAccountId === antigravityBusyId(row.id) ? <Spinner /> : undefined}
+            selected={row.active}
+            onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+          />
+        )
+      })}
+    </ListSection>
   )
 }

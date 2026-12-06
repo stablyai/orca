@@ -1,11 +1,14 @@
-import { Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
+import { CheckGlyph } from '../../../ui/glyphs'
+import { Icon } from '../../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { Switch } from '../../../ui/components/Switch'
+import { Text } from '../../../ui/components/Text'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 export function NewWorkspaceSetupScriptField({
   command,
@@ -29,7 +32,6 @@ export function NewWorkspaceSetupScriptField({
   waitForSetup: boolean | null
   onWaitForSetupChange: (wait: boolean) => void
 }) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const runLabel = t('components.newWorkspaceSetupScriptField.runSetup', 'Run setup')
   const waitLabel = t(
@@ -37,66 +39,119 @@ export function NewWorkspaceSetupScriptField({
     'Start agent after setup'
   )
   const setupRuns = runPolicy === 'ask' ? decision === 'run' : runSetup
+  // Waiting only means something when setup runs.
+  const showWait = waitForSetup !== null && setupRuns
   return (
-    <View>
-      <View style={styles.setupHeader}>
-        <Text style={styles.setupLabel}>
+    <View className="gap-2">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text variant="footnote" tone="muted">
           {t('components.newWorkspaceSetupScriptField.label', 'Setup script')}
         </Text>
-        {source === 'orca.yaml' ? <Text style={styles.setupSource}>orca.yaml</Text> : null}
+        {source === 'orca.yaml' ? (
+          <Text variant="footnote" tone="muted">
+            orca.yaml
+          </Text>
+        ) : null}
       </View>
-      <ListGroup>
+      <View className="overflow-hidden rounded-lg bg-card">
         {runPolicy === 'ask' ? (
-          [
-            <ListRow
-              key="run"
+          <>
+            <SetupRow
               title={runLabel}
-              subtitle={command}
-              subtitleMono
-              subtitleLines={0}
+              command={command}
               selected={decision === 'run'}
               onPress={() => onDecisionChange('run')}
               accessibilityLabel={`${runLabel}, ${command}`}
-            />,
-            <ListRow
-              key="skip"
+              separator
+            />
+            <SetupRow
               title={t('components.newWorkspaceSetupScriptField.skip', 'Skip')}
               selected={decision === 'skip'}
               onPress={() => onDecisionChange('skip')}
+              separator={showWait}
             />
-          ]
+          </>
         ) : (
-          <ListRow
-            key="runSetup"
+          <SetupRow
             title={runLabel}
-            subtitle={command}
-            subtitleMono
-            subtitleLines={0}
-            accessory={
-              <MobileSwitch
-                value={runSetup}
-                onValueChange={onRunSetupChange}
-                accessibilityLabel={runLabel}
-              />
-            }
+            command={command}
+            toggle={{ value: runSetup, onValueChange: onRunSetupChange }}
+            separator={showWait}
           />
         )}
-        {/* Waiting only means something when setup runs. */}
-        {waitForSetup !== null && setupRuns ? (
-          <ListRow
-            key="waitForSetup"
+        {showWait ? (
+          <SetupRow
             title={waitLabel}
-            wrapTitle
-            accessory={
-              <MobileSwitch
-                value={waitForSetup}
-                onValueChange={onWaitForSetupChange}
-                accessibilityLabel={waitLabel}
-              />
-            }
+            toggle={{ value: waitForSetup, onValueChange: onWaitForSetupChange }}
           />
         ) : null}
-      </ListGroup>
+      </View>
     </View>
+  )
+}
+
+// ListRow's anatomy, but the title wraps and the command shows in full in mono: it is what runs.
+function SetupRow({
+  title,
+  command,
+  selected,
+  toggle,
+  onPress,
+  accessibilityLabel,
+  separator = false
+}: {
+  title: string
+  command?: string
+  selected?: boolean
+  toggle?: { value: boolean; onValueChange: (value: boolean) => void }
+  onPress?: () => void
+  accessibilityLabel?: string
+  separator?: boolean
+}) {
+  const colors = useUiColors()
+  // As ListRow: the whole row toggles its switch.
+  const onRowPress = onPress ?? (toggle ? () => toggle.onValueChange(!toggle.value) : undefined)
+  const content = (pressed: boolean) => (
+    <MotionSurface
+      className="min-h-11 flex-row items-center gap-3 px-4 py-3"
+      style={pressFillStyle(pressed, colors.fillPressed)}
+    >
+      <View className="min-w-0 flex-1">
+        <Text variant={command === undefined ? 'body' : 'headline'}>{title}</Text>
+        {command !== undefined ? (
+          <Text variant="mono" tone="muted">
+            {command}
+          </Text>
+        ) : null}
+      </View>
+      {toggle ? (
+        <Switch
+          value={toggle.value}
+          onValueChange={toggle.onValueChange}
+          accessibilityLabel={title}
+        />
+      ) : null}
+      {selected ? <Icon icon={CheckGlyph} size={20} color={colors.brandText} /> : null}
+      {separator ? (
+        <View
+          pointerEvents="none"
+          className="absolute right-0 bottom-0 left-4 bg-separator"
+          style={{ height: StyleSheet.hairlineWidth }}
+        />
+      ) : null}
+    </MotionSurface>
+  )
+  if (onRowPress === undefined) {
+    return content(false)
+  }
+  return (
+    <Pressable
+      accessibilityRole={toggle ? 'switch' : 'button'}
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ selected, checked: toggle?.value }}
+      onPress={onRowPress}
+    >
+      {({ pressed }) => content(pressed)}
+    </Pressable>
   )
 }

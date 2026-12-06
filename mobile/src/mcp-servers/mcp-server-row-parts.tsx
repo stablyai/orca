@@ -1,13 +1,15 @@
-// Small pieces every MCP server screen draws: a server's mark, the tray's status dot, and a
-// label-over-value row for a command, its arguments and its secrets.
-import { Image, Text, View } from 'react-native'
+// Small pieces every MCP server screen draws: a server's mark, a label-over-value row for a command,
+// its arguments and its secrets, and the notes under a group.
+import { use, type ReactNode } from 'react'
+import { StyleSheet } from 'react-native'
 import { Globe, Lock, SquareTerminal } from 'lucide-react-native'
 import { composioLogoUrl } from '../../../src/shared/composio/composio-apps'
 import { MobileConnectorLogo } from '../bots/MobileConnectorSourceIcon'
-import { LIST_ROW_PADDING } from '../components/list/ListGroup'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRowSeparatorContext, type ListRowLeading } from '../ui/components/ListRow'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { cn, Image, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
@@ -19,36 +21,35 @@ export function McpServerMark({
 }: {
   server: Pick<PhoneMcpServer, 'name' | 'detail' | 'transport'>
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const app = mcpCatalogEntryOf(server)
   if (app) {
     return <McpAppLogo slug={app.id} />
   }
-  const Icon = server.transport === 'command' ? SquareTerminal : Globe
-  return <Icon size={18} color={colors.textSecondary} />
+  return (
+    <Icon
+      icon={server.transport === 'command' ? SquareTerminal : Globe}
+      size={20}
+      color={colors.mutedForeground}
+    />
+  )
 }
 
 export function McpAppLogo({ slug }: { slug: string }) {
-  const styles = useThemedStyles(stylesSheet)
   // Orca's own marks follow the theme; Composio's GitHub logo is black on the dark page.
   if (slug === 'github' || slug === 'linear') {
     return <MobileConnectorLogo source={slug} size={LOGO} />
   }
-  return <Image source={{ uri: composioLogoUrl(slug) }} style={styles.logo} />
+  return <Image source={{ uri: composioLogoUrl(slug) }} className="size-5 rounded-sm" />
 }
 
-/** The tray's 7 pt status dot before a line: amber needs the user, red is a failure. */
-export function McpStatusDot({ tone }: { tone: 'amber' | 'red' }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View
-      style={[
-        styles.dot,
-        { backgroundColor: tone === 'red' ? colors.statusRed : colors.statusAmber }
-      ]}
-    />
-  )
+/** A row's leading mark in a 24 slot, so logos and icons line their titles up. */
+export function mcpLeading(node: ReactNode): ListRowLeading {
+  return {
+    kind: 'custom',
+    width: 24,
+    node: <View className="size-6 items-center justify-center">{node}</View>
+  }
 }
 
 /** A detail as the mocks draw it: a small label, then the value in the code face. */
@@ -62,39 +63,54 @@ export function McpDetailRow({
   /** A saved secret: dots and a lock, never the value. */
   secret?: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const separator = use(ListRowSeparatorContext)
   return (
-    <View style={styles.detail} accessible accessibilityLabel={`${label}, ${secret ? '' : value}`}>
-      <Text style={styles.label} numberOfLines={1}>
+    <View
+      className="gap-0.5 px-4 py-3"
+      accessible
+      accessibilityLabel={`${label}, ${secret ? '' : value}`}
+    >
+      <Text variant="footnote" tone="muted" numberOfLines={1}>
         {label}
       </Text>
-      <View style={styles.valueLine}>
-        <Text style={styles.value} selectable={!secret}>
+      <View className="flex-row items-center gap-2">
+        <Text variant="mono" className="shrink" selectable={!secret}>
           {secret ? '••••••••••••' : value}
         </Text>
-        {secret ? <Lock size={13} color={colors.textSecondary} /> : null}
+        {secret ? <Icon icon={Lock} size={16} color={colors.mutedForeground} /> : null}
       </View>
+      {separator ? (
+        <View
+          pointerEvents="none"
+          className="absolute right-0 bottom-0 left-4 bg-separator"
+          style={{ height: StyleSheet.hairlineWidth }}
+        />
+      ) : null}
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  logo: { width: LOGO, height: LOGO, borderRadius: radii.mark },
-  // On the subtitle's first line, not the middle of a wrapped one.
-  dot: { width: 7, height: 7, borderRadius: 3.5, alignSelf: 'flex-start', marginTop: 4.5 },
-  detail: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: 10,
-    gap: 2
-  },
-  label: { fontSize: 12.5, color: colors.textSecondary },
-  valueLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  value: {
-    flexShrink: 1,
-    fontFamily: typography.monoFamily,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textPrimary
-  }
-}))
+/** A note lined up with a group's header; an error reads in danger and is announced. */
+export function McpNote({
+  children,
+  error = false,
+  className
+}: {
+  children: ReactNode
+  error?: boolean
+  className?: string
+}) {
+  return (
+    <Text
+      variant="footnote"
+      tone={error ? 'danger' : 'muted'}
+      accessibilityRole={error ? 'alert' : undefined}
+      // Android announces newly shown text only through a live region.
+      accessibilityLiveRegion={error ? 'polite' : undefined}
+      className={cn('px-8', className)}
+    >
+      {children}
+    </Text>
+  )
+}

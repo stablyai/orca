@@ -1,18 +1,17 @@
-import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { AutoHeight } from '../../../components/motion/AutoHeight'
-import { TextField } from '../../../components/composer-input/TextField'
-import { ChevronDown } from 'lucide-react-native'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
+import { ChevronDownGlyph } from '../../../ui/glyphs'
+import { Icon } from '../../../ui/icon'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { TextField } from '../../../ui/components/TextField'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
+import { NewWorkspaceSelectField } from './NewWorkspaceSelectField'
 import { NewWorkspaceSetupScriptField } from './NewWorkspaceSetupScriptField'
 import { SmartWorkspaceAdvancedFields } from './SmartWorkspaceAdvancedFields'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 type SetupDecision = Exclude<WorkspaceCreateSetupDecision, 'inherit'>
 
@@ -34,42 +33,36 @@ export function NewWorktreeFormOptions(props: {
   onRunSetupChange: (run: boolean) => void
   onWaitForSetupChange: (wait: boolean) => void
 }) {
-  const styles = useThemedStyles(newWorktreeFormStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
+  const optionsLabel = t('components.newWorktreeFormSheet.options', 'Options')
   return (
-    <>
-      <ListGroup style={styles.field}>
-        <ListRow
-          key="options"
-          title={t('components.newWorktreeFormSheet.options', 'Options')}
-          expanded={props.expanded}
-          accessory={
-            <DisclosureChevron expanded={props.expanded} collapsedDeg={-90} expandedDeg={0}>
-              <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
-            </DisclosureChevron>
-          }
-          onPress={() => props.onExpandedChange(!props.expanded)}
-        />
-      </ListGroup>
+    <View>
+      <NewWorkspaceSelectField
+        value={optionsLabel}
+        expanded={props.expanded}
+        trailing={
+          <DisclosureChevron expanded={props.expanded} collapsedDeg={-90} expandedDeg={0}>
+            <Icon icon={ChevronDownGlyph} size={20} color={colors.faintForeground} />
+          </DisclosureChevron>
+        }
+        onPress={() => props.onExpandedChange(!props.expanded)}
+        accessibilityLabel={optionsLabel}
+      />
       <AutoHeight open={props.expanded}>
-        <View style={styles.options}>
+        <View className="gap-6 pt-6">
           <SmartWorkspaceAdvancedFields
             composer={props.composer}
             selectedRepoIsGit={props.selectedRepoIsGit}
           />
-          <View>
-            <Text style={styles.fieldLabel}>
-              {t('components.newWorktreeFormSheet.note', 'Note')}
-            </Text>
-            <TextField
-              value={props.note}
-              onChangeText={props.onNoteChange}
-              placeholder={t('components.newWorktreeFormSheet.notePlaceholder', 'Write a note')}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+          <TextField
+            label={t('components.newWorktreeFormSheet.note', 'Note')}
+            value={props.note}
+            onChangeText={props.onNoteChange}
+            placeholder={t('components.newWorktreeFormSheet.notePlaceholder', 'Write a note')}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
           {props.setupCommand ? (
             <NewWorkspaceSetupScriptField
               command={props.setupCommand}
@@ -85,6 +78,6 @@ export function NewWorktreeFormOptions(props: {
           ) : null}
         </View>
       </AutoHeight>
-    </>
+    </View>
   )
 }

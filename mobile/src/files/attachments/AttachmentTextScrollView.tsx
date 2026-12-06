@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Platform, ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
+import { Platform, type ScrollViewInstance } from 'react-native'
+import { ScrollView, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import type {
   AttachmentTextSource,
   AttachmentTextWindow
 } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { AttachmentTextViewport } from '../../../../src/shared/attachment-text/attachment-text-viewport'
-import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 function scrollElement(view: ScrollViewInstance | null): HTMLElement | null {
   if (Platform.OS !== 'web') {
@@ -28,7 +28,6 @@ export function AttachmentTextScrollView({
   revision: number
   demand: (window: AttachmentTextWindow) => void
 }) {
-  const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
   const scroll = useRef<ScrollViewInstance>(null)
   const viewport = useRef<ScrollViewInstance>(null)
   const nativeOffset = useRef(0)
@@ -100,8 +99,8 @@ export function AttachmentTextScrollView({
     <ScrollView
       ref={viewport}
       horizontal
-      style={styles.scroll}
-      contentContainerStyle={{ flexGrow: 1 }}
+      className="flex-1 bg-background"
+      contentContainerClassName="grow"
       onLayout={(event) => {
         setWidth(event.nativeEvent.layout.width)
         const height =
@@ -111,7 +110,8 @@ export function AttachmentTextScrollView({
     >
       <ScrollView
         ref={scroll}
-        style={{ width: contentWidth, height: layout.height, flexGrow: 0, flexShrink: 0 }}
+        className="shrink-0 grow-0"
+        style={{ width: contentWidth, height: layout.height }}
         scrollEventThrottle={16}
         onScroll={(event) => {
           const top = event.nativeEvent.contentOffset.y
@@ -119,13 +119,11 @@ export function AttachmentTextScrollView({
           setProjection((old) => ({ ...old, top }))
         }}
       >
-        <View style={{ height: layout.total, position: 'relative', overflow: 'hidden' }}>
+        <View className="relative overflow-hidden" style={{ height: layout.total }}>
           <Text
+            variant="mono"
             accessible={false}
-            style={[
-              styles.textPreview,
-              { position: 'absolute', opacity: 0, alignSelf: 'flex-start' }
-            ]}
+            className="absolute self-start opacity-0"
             onTextLayout={(event) => {
               const line = event.nativeEvent.lines[0]
               if (line?.height) {
@@ -141,18 +139,15 @@ export function AttachmentTextScrollView({
               key={row.key}
               testID="attachment-text-segment"
               selectable
+              variant="mono"
               numberOfLines={1}
-              style={[
-                styles.textPreview,
-                {
-                  ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
-                  position: 'absolute',
-                  top: row.top,
-                  height: layout.rowHeight,
-                  left: 16,
-                  width: contentWidth - 32
-                }
-              ]}
+              className="absolute left-4"
+              style={{
+                ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
+                top: row.top,
+                height: layout.rowHeight,
+                width: contentWidth - 32
+              }}
             >
               {row.text.replace(/\n$/, '') || '\u00a0'}
             </Text>

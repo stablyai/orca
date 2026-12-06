@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from '../../../ui/primitives'
 import {
   readSvgIntrinsicSize,
   svgMarkupDataUri
@@ -42,7 +42,7 @@ export function MobileSvgPreview({ markup, title, renderSource, mode, notice }: 
       />
     )
   return (
-    <View style={styles.container}>
+    <View className="flex-1">
       {mode === 'preview' ? (
         <>
           {notice}
@@ -54,5 +54,3 @@ export function MobileSvgPreview({ markup, title, renderSource, mode, notice }: 
     </View>
   )
 }
-
-const styles = StyleSheet.create({ container: { flex: 1 } })

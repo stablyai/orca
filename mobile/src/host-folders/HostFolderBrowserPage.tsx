@@ -1,15 +1,20 @@
 // A folder picker on a paired computer, pushed inside a sheet: bot import's "Choose a folder", Add project's Open folder.
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { FlatList } from 'react-native'
 import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { feedback, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Button } from '../ui/components/Button'
+import { EmptyState } from '../ui/components/EmptyState'
+import { ListRow, ListRowSeparatorContext } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { PRESS_OPACITY } from '../ui/motion'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readHostDirectory, type HostDirectory } from './host-directory-read'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -56,8 +61,7 @@ export function HostFolderBrowserPage(props: {
   /** Why the last pick failed, shown above the button. */
   pickError?: string | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { client, openChild, startPath, markGitRepos } = props
   // The start first, so Back from a deeper folder reaches it; the last one shows.
@@ -175,7 +179,8 @@ export function HostFolderBrowserPage(props: {
       : null
 
   return (
-    <View style={styles.page}>
+    // The sheet's own surface: a fill pager page otherwise paints the screen colour inside the sheet.
+    <View className="flex-1 bg-popover">
       <SheetHeader
         title={
           current
@@ -213,53 +218,59 @@ export function HostFolderBrowserPage(props: {
                   hitSlop={12}
                   accessibilityRole="button"
                   accessibilityLabel={t('hostFolders.enclosingFolder', 'Enclosing folder')}
-                  style={({ pressed }) => pressed && styles.pressed}
                 >
-                  {opening === '..' ? (
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
-                  ) : (
-                    <ArrowUp size={16} color={colors.textSecondary} strokeWidth={2.2} />
+                  {({ pressed }) => (
+                    <MotionSurface style={{ opacity: pressed ? PRESS_OPACITY : 1 }}>
+                      {opening === '..' ? (
+                        <Spinner />
+                      ) : (
+                        <Icon icon={ArrowUp} size={16} color={colors.mutedForeground} />
+                      )}
+                    </MotionSurface>
                   )}
                 </Pressable>
               ) : null
             }
           />
           {/* Fills the sheet so the button stays at its foot however few folders there are. */}
-          <View style={styles.list}>
+          <View className="flex-1">
             {folders.length === 0 ? (
-              <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
+              <EmptyState icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
             ) : (
-              <FlatList
-                data={folders}
-                keyExtractor={(entry) => entry.name}
-                style={styles.group}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-                ItemSeparatorComponent={RowSeparator}
-                renderItem={({ item: entry }) => {
-                  const path = hostChildPath(current, entry.name)
-                  const Icon = entry.isGitRepo ? FolderGit2 : Folder
-                  return (
-                    <ListRow
-                      leading={<Icon size={18} color={colors.textSecondary} />}
-                      title={entry.name}
-                      navigates={opening !== path}
-                      accessory={
-                        opening === path ? (
-                          <ActivityIndicator size="small" color={colors.textSecondary} />
-                        ) : undefined
-                      }
-                      busy={busy}
-                      onPress={() => void open(path, path)}
-                    />
-                  )
-                }}
-              />
+              // The drawer already holds the 16 margin, so the card sits on it without ListSection's own.
+              <View className="shrink grow-0 overflow-hidden rounded-lg bg-card">
+                <FlatList
+                  data={folders}
+                  keyExtractor={(entry) => entry.name}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                  renderItem={({ item: entry, index }) => {
+                    const path = hostChildPath(current, entry.name)
+                    return (
+                      <ListRowSeparatorContext value={index < folders.length - 1}>
+                        <ListRow
+                          leading={{ kind: 'tile', icon: entry.isGitRepo ? FolderGit2 : Folder }}
+                          title={entry.name}
+                          navigates={opening !== path}
+                          trailing={opening === path ? <Spinner /> : undefined}
+                          // open() ignores taps while another folder opens or the pick runs.
+                          onPress={() => void open(path, path)}
+                        />
+                      </ListRowSeparatorContext>
+                    )
+                  }}
+                />
+              </View>
             )}
           </View>
-          {props.pickError ? <Text style={styles.error}>{props.pickError}</Text> : null}
-          <View style={styles.foot}>
-            <SheetPrimaryButton
+          {props.pickError ? (
+            <Text variant="footnote" tone="danger" className="px-4 pt-3">
+              {props.pickError}
+            </Text>
+          ) : null}
+          <View className="pt-3">
+            <Button
+              size="lg"
               label={
                 !folder
                   ? t('hostFolders.chooseADrive', 'Choose a drive')
@@ -268,7 +279,7 @@ export function HostFolderBrowserPage(props: {
                     : t('hostFolders.selectFolder', 'Select folder')
               }
               disabled={folder === null || opening !== null}
-              busy={props.picking}
+              loading={props.picking}
               onPress={() => folder && props.onPick(folder)}
             />
           </View>
@@ -277,34 +288,3 @@ export function HostFolderBrowserPage(props: {
     </View>
   )
 }
-
-function RowSeparator() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.separator} />
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // The sheet's own surface: a fill pager page otherwise paints the screen colour inside the sheet.
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  list: { flex: 1 },
-  group: {
-    flexGrow: 0,
-    flexShrink: 1,
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_LEADING_INSET
-  },
-  pressed: { opacity: feedback.pressedOpacity },
-  error: {
-    fontSize: 13,
-    color: colors.statusRed,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md
-  },
-  foot: { paddingTop: spacing.md }
-}))

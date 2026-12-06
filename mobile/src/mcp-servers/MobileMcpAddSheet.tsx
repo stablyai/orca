@@ -2,7 +2,6 @@
 // and the category filter in the bar under the thumb, as Add a connector has them. An app already on
 // the host says Added and opens its page; one that takes a token opens Custom server filled in.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { Plus, SlidersHorizontal, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/bot-app-lines'
 import { botMcpAppUrl } from '../../../src/shared/bots/bot-mcp-apps'
@@ -13,19 +12,24 @@ import {
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { SheetHeader as OldSheetHeader } from '../components/nav-bar/SheetHeader'
 import { useSheetPageFooter } from '../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { triggerSelection } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { SheetOptions, type SheetOption } from '../ui/components/sheet-form'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
-import { McpAppLogo } from './mcp-server-row-parts'
+import { McpAppLogo, mcpLeading, McpNote } from './mcp-server-row-parts'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
 type Page = { kind: 'catalog' } | { kind: 'filter' } | { kind: 'custom'; preset?: McpCustomPreset }
@@ -43,7 +47,7 @@ export function MobileMcpAddSheet(props: {
   onAddedMany: (servers: PhoneMcpServer[]) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const [page, setPage] = useState<Page>({ kind: 'catalog' })
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<McpServerCatalogCategory | null>(null)
@@ -172,38 +176,43 @@ export function MobileMcpAddSheet(props: {
     )
   }
   if (page.kind === 'filter') {
-    const choice = (value: McpServerCatalogCategory | null, label: string) => (
-      <ListRow
-        key={value ?? 'all'}
-        title={label}
-        selected={filter === value}
-        onPress={() => setFilter(value)}
-      />
-    )
+    const options: SheetOption<McpServerCatalogCategory | 'all'>[] = [
+      { value: 'all', label: t('mcpServers.allApps', 'All apps') },
+      ...categories.map((category) => ({ value: category, label: categoryLabel[category] }))
+    ]
+    const done = () => setPage({ kind: 'catalog' })
     return (
       <>
+        {/* Single choice, so Paper's picker ✕ stands in for Done; it still returns to the apps. */}
         <SheetHeader
+          kind="picker"
           title={t('mcpServers.filter', 'Filter')}
-          trailing={{
-            label: t('common.done', 'Done'),
-            onPress: () => setPage({ kind: 'catalog' })
+          onClose={done}
+          closeLabel={t('common.done', 'Done')}
+        />
+        <SheetOptions
+          options={options}
+          value={filter ?? 'all'}
+          onSelect={(value) => {
+            const next = value === 'all' ? null : value
+            if (next !== filter) {
+              triggerSelection()
+            }
+            setFilter(next)
           }}
         />
-        <SettingsSection first radioGroup>
-          {choice(null, t('mcpServers.allApps', 'All apps'))}
-          {categories.map((category) => choice(category, categoryLabel[category]))}
-        </SettingsSection>
       </>
     )
   }
   const addedValue = t('mcpServers.added', 'Added')
   return (
     <>
-      <SheetHeader
+      {/* Kept: ui SheetHeader has no subtitle for the host the server is added to. */}
+      <OldSheetHeader
         title={t('mcpServers.addTitle', 'Add an MCP server')}
         subtitle={props.hostName}
         leadingButton={
-          <NavBarButton
+          <IconButton
             icon={X}
             accessibilityLabel={t('common.close', 'Close')}
             onPress={props.onClose}
@@ -211,44 +220,45 @@ export function MobileMcpAddSheet(props: {
         }
       />
       {props.banner}
-      <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+      <ListSection first>
         <ListRow
           title={t('mcpServers.customServer', 'Custom server')}
           subtitle={t('mcpServers.customServerLine', 'URL, command or pasted config')}
-          leading={<Plus size={18} color={colors.textMuted} />}
+          leading={mcpLeading(<Icon icon={Plus} size={20} color={colors.mutedForeground} />)}
           navigates
           disabled={!props.online || adding !== null}
           onPress={() => setPage({ kind: 'custom' })}
         />
-      </SettingsSection>
+      </ListSection>
       {shown.length === 0 ? (
         <MobileNoMatchState
           message={t('mcpServers.noMatch', 'No app matches “{{query}}”.', { query: query.trim() })}
         />
       ) : (
-        <SettingsSection
-          title={t('mcpServers.apps', 'Apps')}
-          separatorInset={LIST_LEADING_INSET}
-          footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}
-        >
-          {shown.map((entry) => {
-            const added = onHost(entry) !== undefined
-            return (
-              <ListRow
-                key={entry.id}
-                leading={<McpAppLogo slug={entry.id} />}
-                title={entry.name}
-                subtitle={botMcpAppLine(entry, t)}
-                subtitleLines={1}
-                value={added ? addedValue : undefined}
-                navigates
-                busy={adding === entry.id}
-                disabled={!props.online && !added}
-                onPress={() => pick(entry)}
-              />
-            )
-          })}
-        </SettingsSection>
+        <>
+          <ListSection header={t('mcpServers.apps', 'Apps')}>
+            {shown.map((entry) => {
+              const added = onHost(entry) !== undefined
+              return (
+                <ListRow
+                  key={entry.id}
+                  leading={mcpLeading(<McpAppLogo slug={entry.id} />)}
+                  title={entry.name}
+                  subtitle={botMcpAppLine(entry, t)}
+                  value={added ? addedValue : undefined}
+                  navigates
+                  disabled={!props.online && !added}
+                  onPress={() => pick(entry)}
+                />
+              )
+            })}
+          </ListSection>
+          {error ? (
+            <McpNote error className="pt-2">
+              {error}
+            </McpNote>
+          ) : null}
+        </>
       )}
       <View style={{ height: barHeight }} />
     </>

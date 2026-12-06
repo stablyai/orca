@@ -5,6 +5,7 @@ import {
   MobileStateView
 } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { EmptyState } from '../ui/components/EmptyState'
 import type { ConnectionState } from '../transport/connection/connection-state'
 
 /** Accounts before its first snapshot: connecting, offline, re-pair, failed load or loading. */
@@ -32,10 +33,10 @@ export function MobileAccountsLoadState({
   }
   if (connState === 'auth-failed') {
     return (
-      <MobileStateView
+      <EmptyState
         icon={CircleAlert}
         title={t('components.hostCard.pairingInvalid', 'Pairing invalid')}
-        message={t(
+        body={t(
           'accounts.screen.pairingInvalidMessage',
           'Re-pair this phone with your desktop to see its accounts.'
         )}

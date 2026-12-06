@@ -1,12 +1,13 @@
-import { Pressable, Text, View } from 'react-native'
 import { File, RotateCw, X } from 'lucide-react-native'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { downloadedMegabytesCaption } from '../../mobile-web-shell/presentation/DownloadProgressBar'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
+import { IconButton } from '../../ui/components/IconButton'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { ExplorerRowTile } from './mobile-file-explorer-row-parts'
 import {
   dismissUpload,
   retryUpload,
@@ -31,9 +32,7 @@ export function MobileFileExplorerUploadRow({
   item: UploadNode
   paddingLeft: number
 }) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
-  const own = useThemedStyles(uploadStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { upload } = item
@@ -68,107 +67,65 @@ export function MobileFileExplorerUploadRow({
 
   const problem = failed || unconfirmed
   return (
-    <View style={[styles.row, own.row, { paddingLeft }]}>
+    <View className="flex-row items-center gap-3 pr-4" style={{ paddingLeft }}>
       <Pressable
-        style={({ pressed }) => [own.main, pressed && actionable && styles.rowPressed]}
+        className="min-w-0 flex-1 self-stretch"
         disabled={!actionable}
         onPress={() => (failed ? retryUpload(upload.id) : setClashPromptClosed([upload.id], false))}
         accessibilityRole="button"
         accessibilityState={{ disabled: !actionable }}
         accessibilityLabel={`${upload.name}, ${detail}`}
       >
-        <View style={styles.iconSlot}>
-          {failed ? (
-            <RotateCw size={18} color={colors.textSecondary} />
-          ) : (
-            <File size={18} color={colors.textSecondary} />
-          )}
-        </View>
-        <View style={styles.rowTextBlock}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
-            {upload.name}
-          </Text>
-          <View style={own.detailLine}>
-            {upload.status === 'uploading' ? (
-              <View
-                style={own.track}
-                accessibilityRole="progressbar"
-                accessibilityValue={{ min: 0, max: upload.byteLength, now: sent }}
-              >
-                <View style={[own.fill, { width: `${Math.round(fraction * 100)}%` }]} />
+        {({ pressed }) => (
+          <MotionSurface
+            className="min-h-11 flex-row items-center gap-3 py-3"
+            style={pressFillStyle(pressed && actionable, colors.fillPressed)}
+          >
+            <ExplorerRowTile icon={failed ? RotateCw : File} colors={colors} />
+            <View className="min-w-0 flex-1">
+              <Text variant="headline" numberOfLines={1}>
+                {upload.name}
+              </Text>
+              <View className="flex-row items-center gap-2">
+                {upload.status === 'uploading' ? (
+                  <View
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-fill"
+                    accessibilityRole="progressbar"
+                    accessibilityValue={{ min: 0, max: upload.byteLength, now: sent }}
+                  >
+                    <View
+                      className="h-1 rounded-full bg-brand"
+                      style={{ width: `${Math.round(fraction * 100)}%` }}
+                    />
+                  </View>
+                ) : null}
+                {/* A reason can be long; two lines keep "Tap to retry" in view. */}
+                <Text
+                  variant="subhead"
+                  tone={problem ? 'danger' : 'muted'}
+                  className={problem ? 'max-w-full shrink' : 'max-w-full shrink-0'}
+                  numberOfLines={problem ? 2 : 1}
+                  // The page announces a change of state (waiting, failed) as it happens.
+                  accessibilityLiveRegion="polite"
+                >
+                  {detail}
+                </Text>
               </View>
-            ) : null}
-            {/* A reason can be long; two lines keep "Tap to retry" in view. */}
-            <Text
-              style={[own.detail, problem && own.detailError]}
-              numberOfLines={problem ? 2 : 1}
-              // The page announces a change of state (waiting, failed) as it happens.
-              accessibilityLiveRegion="polite"
-            >
-              {detail}
-            </Text>
-          </View>
-        </View>
+            </View>
+          </MotionSurface>
+        )}
       </Pressable>
       {dismissable ? (
-        <Pressable
-          style={({ pressed }) => [own.dismiss, pressed && styles.rowPressed]}
+        // Pulled out by the 44 box's inset, so the ✕ ends on the disclosure slot's edge.
+        <IconButton
+          icon={X}
+          className="-mr-2.5"
           onPress={() => dismissUpload(upload.id)}
-          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerUpload.dismiss', "Don't upload {{name}}", {
             name: upload.name
           })}
-        >
-          <X size={16} color={colors.textMuted} />
-        </Pressable>
+        />
       ) : null}
     </View>
   )
 }
-
-// The download bar's colours, thinned to sit under a name.
-const uploadStylesSheet = themedStyleSheet((colors) => ({
-  // Two lines, so ListRow's two-line height.
-  row: { minHeight: 60 },
-  // The row's own padding and gap stay on the outer row; this fills it up to the ×.
-  main: {
-    flex: 1,
-    minWidth: 0,
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  detailLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  track: {
-    flex: 1,
-    height: 3,
-    borderRadius: 1.5,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised
-  },
-  fill: {
-    height: 3,
-    backgroundColor: colors.textSecondary
-  },
-  detail: {
-    ...type.rowSubtitle,
-    flexShrink: 0,
-    maxWidth: '100%',
-    color: colors.textSecondary
-  },
-  detailError: { color: colors.statusRed, flexShrink: 1 },
-  // A real 44 pt target (pages ignore hitSlop), centred on the disclosure slot's edge.
-  dismiss: {
-    width: 44,
-    height: 44,
-    marginRight: -(44 - 16) / 2,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center'
-  }
-}))

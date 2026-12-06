@@ -1714,8 +1714,7 @@
       "project": "프로젝트",
       "runOn": "실행 위치",
       "selectProject": "프로젝트 선택",
-      "selectRunTarget": "실행 대상 선택",
-      "where": "위치"
+      "selectRunTarget": "실행 대상 선택"
     },
     "prSidebar": {
       "loading": "PR 로드 중…",
@@ -5855,7 +5854,6 @@
       "setupRun": "실행",
       "setupSkip": "건너뛰기",
       "agentArguments": "에이전트 인수",
-      "beforeEachRun": "매 실행 전",
       "checkCommand": "검사 명령",
       "timeLimit": "제한 시간",
       "existingWorkspaces": "기존 워크스페이스",
@@ -5939,7 +5937,6 @@
       "deletedBot": "삭제된 봇",
       "prompt": "무엇을 할까요?",
       "promptMissing": "할 일을 입력하세요.",
-      "when": "시점",
       "noSchedule": "이벤트 발생 시에만",
       "never": "실행 안 함",
       "onEvents": "어떤 일이 일어날 때…",
@@ -5964,8 +5961,7 @@
       "letBotReact": "{{name}}이(가) 결과에 반응하기",
       "letBotReactHelp": "결과마다 턴을 시작해 {{name}}이(가) 결과에 따라 행동할 수 있게 합니다.",
       "time": "시간",
-      "minute": "분",
-      "runs": "실행"
+      "minute": "분"
     },
     "botEvents": {
       "label": "이벤트",

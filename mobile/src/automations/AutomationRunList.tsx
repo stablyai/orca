@@ -1,29 +1,35 @@
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
 } from '../../../src/shared/automations/automation-run-row-words'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { SettingsEmptyRow, SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { EmptyState } from '../ui/components/EmptyState'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Spinner } from '../ui/components/Progress'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import { useNow } from '../hooks/use-now'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
-import { spacing } from '../theme/mobile-theme'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import {
+  automationRunStatusLabel,
+  automationRunStatusTone,
+  runMatchesOutcome
+} from './automation-run-presentation'
+import { AutomationNote } from './AutomationControls'
 
-// On an automation's page its name would repeat on every row, so the status leads there.
+// On an automation's page its name would repeat on every row, so the trigger leads there.
 function AutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
@@ -43,10 +49,10 @@ function AutomationRunRow(props: {
         : t('automations.mobile.scheduled', 'Scheduled')
   return (
     <ListRow
-      title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
-      subtitleLines={1}
-      value={time}
+      title={props.ownPage ? trigger : run.title}
+      subtitle={props.ownPage ? time : trigger}
+      meta={props.ownPage ? undefined : time}
+      status={{ label: status, tone: automationRunStatusTone(run.status) }}
       navigates
       accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
         title: run.title,
@@ -58,6 +64,15 @@ function AutomationRunRow(props: {
   )
 }
 
+/** The only line in a group with nothing to list yet. */
+function AutomationEmptyRow(props: { children: string }) {
+  return (
+    <View className="min-h-11 justify-center px-4 py-3">
+      <Text tone="muted">{props.children}</Text>
+    </View>
+  )
+}
+
 /** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
   history: AutomationRunObservation
@@ -66,31 +81,29 @@ export function AutomationRecentRuns(props: {
   live: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000, props.live)
   const { history } = props
   const recent = history.runs.slice(0, 3)
   return (
     <>
-      <SectionHeader title={t('automations.mobile.recentRuns', 'Recent runs')} />
-      <ListGroup>
+      <ListSection header={t('automations.mobile.recentRuns', 'Recent runs')}>
         {history.error ? (
           <ListRow
+            key="retry"
             title={t('automations.mobile.retryHistory', 'Retry history')}
-            subtitle={history.error}
-            subtitleColor={colors.statusRed}
-            disabled={!props.connected}
-            busy={history.loading}
+            tone="action"
+            disabled={!props.connected || history.loading}
+            trailing={history.loading ? <Spinner /> : undefined}
             onPress={history.reload}
           />
         ) : null}
         {recent.length === 0 && !history.error ? (
-          <SettingsEmptyRow>
+          <AutomationEmptyRow key="empty">
             {history.loading
               ? t('automations.mobile.loadingRuns', 'Loading runs…')
               : t('automations.mobile.noRunsYet', 'No runs yet')}
-          </SettingsEmptyRow>
+          </AutomationEmptyRow>
         ) : null}
         {recent.map((run) => (
           <AutomationRunRow
@@ -101,7 +114,8 @@ export function AutomationRecentRuns(props: {
             onPress={() => props.onSelect(run)}
           />
         ))}
-      </ListGroup>
+      </ListSection>
+      {history.error ? <AutomationNote error>{history.error}</AutomationNote> : null}
     </>
   )
 }
@@ -131,7 +145,7 @@ export function AutomationRunsView(props: {
           label: t('automations.mobile.loadMoreRuns', 'Load more runs'),
           onPress: history.loadMore
         }
-      : null
+      : undefined
   if (history.error && visible.length === 0) {
     return (
       <MobileLoadErrorState
@@ -141,24 +155,25 @@ export function AutomationRunsView(props: {
     )
   }
   if (history.loading && visible.length === 0) {
+    // MobileStateView, not EmptyState: it draws the loading state.
     return <MobileStateView loading title={t('automations.mobile.loadingRuns', 'Loading runs…')} />
   }
   if (visible.length === 0) {
     return (
-      <MobileStateView
+      <EmptyState
         icon={History}
         title={
           history.runs.length > 0
             ? t('automations.mobile.noMatchingRuns', 'No matching runs')
             : t('automations.mobile.noRunsYet', 'No runs yet')
         }
-        message={
+        body={
           history.cursor
             ? t(
                 'automations.mobile.noMatchingRunsInTheLoadedHistoryLoadMoreToContinue',
                 'No matching runs in the loaded history. Load more to continue.'
               )
-            : null
+            : undefined
         }
         action={loadMore}
       />
@@ -166,21 +181,26 @@ export function AutomationRunsView(props: {
   }
   return (
     <>
-      {history.error ? <SettingsNote error>{history.error}</SettingsNote> : null}
-      <SettingsSection first>
+      {history.error ? (
+        <AutomationNote error className="px-8 pt-4">
+          {history.error}
+        </AutomationNote>
+      ) : null}
+      <ListSection first>
         {visible.map((run) => (
           <AutomationRunRow key={run.id} run={run} now={now} onPress={() => props.onSelect(run)} />
         ))}
         {history.cursor ? (
           <ListRow
+            key="load-more"
             title={t('automations.mobile.loadMoreRuns', 'Load more runs')}
-            accent
-            disabled={!props.connected}
-            busy={history.loading}
+            tone="action"
+            disabled={!props.connected || history.loading}
+            trailing={history.loading ? <Spinner /> : undefined}
             onPress={history.loadMore}
           />
         ) : null}
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }
@@ -266,11 +286,14 @@ function AutomationRunsFilterSheet(props: {
     ...props.rows.map((entry) => ({ value: entry.automation.id, label: entry.automation.name }))
   ]
   return (
-    <BottomDrawer visible={props.visible} onClose={props.onClose}>
-      <View style={styles.header}>
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      header={
         <SheetHeader
+          kind="form"
           title={t('automations.mobile.filter', 'Filter')}
-          leading={{
+          cancel={{
             label: t('automations.mobile.reset', 'Reset'),
             onPress: () => {
               filters.selectAutomation('')
@@ -278,11 +301,11 @@ function AutomationRunsFilterSheet(props: {
             },
             disabled: !filters.scope && filters.outcome === 'all'
           }}
-          trailing={{ label: t('automations.mobile.done', 'Done'), onPress: props.onClose }}
+          confirm={{ label: t('automations.mobile.done', 'Done'), onPress: props.onClose }}
         />
-      </View>
-      <SectionHeader title={t('automations.mobile.outcome', 'Outcome')} first />
-      <ListGroup>
+      }
+    >
+      <ListSection variant="plain" first header={t('automations.mobile.outcome', 'Outcome')}>
         {outcomes.map((option) => (
           <ListRow
             key={option.value}
@@ -291,9 +314,8 @@ function AutomationRunsFilterSheet(props: {
             onPress={() => filters.setOutcome(option.value)}
           />
         ))}
-      </ListGroup>
-      <SectionHeader title={t('automations.mobile.automation', 'Automation')} />
-      <ListGroup>
+      </ListSection>
+      <ListSection variant="plain" header={t('automations.mobile.automation', 'Automation')}>
         {automations.map((option) => (
           <ListRow
             key={option.value}
@@ -302,9 +324,7 @@ function AutomationRunsFilterSheet(props: {
             onPress={() => filters.selectAutomation(option.value)}
           />
         ))}
-      </ListGroup>
-    </BottomDrawer>
+      </ListSection>
+    </Sheet>
   )
 }
-
-const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })

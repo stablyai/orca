@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { ListSection } from '../ui/components/ListSection'
+import { AccountRow } from './account-row'
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -157,24 +157,21 @@ export function ProviderAccountSections({
       />
       {/* Usage only; these accounts are managed on desktop. */}
       {others.length > 0 ? (
-        <View>
-          <SectionHeader title={t('accounts.screen.otherAgents', 'Other agents')} />
-          <ListGroup>
-            {others.map((limits) => (
-              <ListRow
-                key={limits.provider}
-                title={getProviderDisplayName(limits.provider)}
-                leading={<MobileAgentIcon agentId={limits.provider} size={16} />}
-                detail={
-                  <>
-                    <ProviderUsageWindows limits={limits} now={now} />
-                    <UsageStatusNote limits={limits} />
-                  </>
-                }
-              />
-            ))}
-          </ListGroup>
-        </View>
+        <ListSection header={t('accounts.screen.otherAgents', 'Other agents')}>
+          {others.map((limits) => (
+            <AccountRow
+              key={limits.provider}
+              title={getProviderDisplayName(limits.provider)}
+              leading={<MobileAgentIcon agentId={limits.provider} size={16} />}
+              detail={
+                <>
+                  <ProviderUsageWindows limits={limits} now={now} />
+                  <UsageStatusNote limits={limits} />
+                </>
+              }
+            />
+          ))}
+        </ListSection>
       ) : null}
     </>
   )

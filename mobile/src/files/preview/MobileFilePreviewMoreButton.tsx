@@ -3,8 +3,9 @@ import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
 import { Copy, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { IconButton } from '../../ui/components/IconButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { View } from '../../ui/primitives'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
@@ -56,13 +57,14 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
   })
   return (
     <>
-      <NavBarButton
-        ref={moreRef}
-        icon={MoreHorizontal}
-        onPress={() => setOpen(true)}
-        active={open}
-        accessibilityLabel={t('files.filePreviewScreen.fileActions', 'More file actions')}
-      />
+      {/* IconButton takes no ref; the menu measures this wrapper instead. */}
+      <View ref={moreRef} collapsable={false}>
+        <IconButton
+          icon={MoreHorizontal}
+          onPress={() => setOpen(true)}
+          accessibilityLabel={t('files.filePreviewScreen.fileActions', 'More file actions')}
+        />
+      </View>
       <PullDownMenu
         visible={open}
         anchorRef={moreRef}

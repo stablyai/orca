@@ -2,28 +2,28 @@
 // in the phone's browser, then paste its code back (Claude) or enter the shown code there (Codex).
 // The desktop's HostAccountSignInPrompt.
 import { useState } from 'react'
-import { Text, View } from 'react-native'
 import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
 import {
   isHostAccountSignInPage,
   type HostAccountSignInProvider
 } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../components/composer-input/TextField'
-import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { ListStepMark } from '../../components/list/ListStepMark'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Sheet } from '../../ui/components/Sheet'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { HostAccountSignInTarget, HostAccountSignInView } from './use-host-account-sign-in'
 
 // The host takes codes up to this long, as the desktop's field does.
@@ -47,18 +47,28 @@ export function MobileHostAccountSignInSheet(props: {
   // Only the provider's own sign-in page is ever opened.
   const url = prompt && isHostAccountSignInPage(shown, prompt.url) ? prompt.url : null
   return (
-    <BottomDrawer visible={props.open} onClose={props.onCancel}>
-      <SheetHeader
-        title={
-          shown === 'claude'
-            ? t('accounts.hostSignIn.titleClaude', 'Sign in to Claude')
-            : t('accounts.hostSignIn.titleCodex', 'Sign in to Codex')
-        }
-        subtitle={t('accounts.hostSignIn.savedOn', 'Saved on {{host}}', { host: props.hostName })}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
-      />
+    <Sheet
+      visible={props.open}
+      onClose={props.onCancel}
+      detent="large"
+      header={
+        // Kept: ui SheetHeader has no subtitle for the computer the login is saved on.
+        <SheetHeader
+          title={
+            shown === 'claude'
+              ? t('accounts.hostSignIn.titleClaude', 'Sign in to Claude')
+              : t('accounts.hostSignIn.titleCodex', 'Sign in to Codex')
+          }
+          subtitle={t('accounts.hostSignIn.savedOn', 'Saved on {{host}}', {
+            host: props.hostName
+          })}
+          leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
+        />
+      }
+    >
       {view.kind === 'failed' ? (
-        <MobileStateView
+        <EmptyState
+          className="py-8"
           icon={CircleAlert}
           title={view.error}
           action={
@@ -70,7 +80,7 @@ export function MobileHostAccountSignInSheet(props: {
                       : t('accounts.hostSignIn.tryAgain', 'Try again'),
                   onPress: () => props.onRetry(target)
                 }
-              : null
+              : undefined
           }
         />
       ) : !url || !status ? (
@@ -90,20 +100,22 @@ export function MobileHostAccountSignInSheet(props: {
       ) : (
         <DeviceCodeSteps key={status.flowId} url={url} userCode={prompt?.userCode ?? null} />
       )}
-    </BottomDrawer>
+    </Sheet>
   )
 }
 
 function OpenPageRow(props: { n: number; opened: boolean; url: string; onOpened: () => void }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
     <ListRow
-      key="open"
-      leading={<ListStepMark n={props.n} done={props.opened} />}
+      leading={{
+        kind: 'custom',
+        node: <ListStepMark n={props.n} done={props.opened} />,
+        width: 24
+      }}
       title={t('accounts.hostSignIn.openPage', 'Open the sign-in page')}
-      accessory={<ArrowUpRight size={16} color={colors.textMuted} strokeWidth={2.2} />}
-      accessibilityRole="link"
+      trailing={<Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} />}
       onPress={() => {
         // Ticked only once the phone's browser took the page; a refused open leaves step 1 to retry.
         void openExternalLink(props.url).then((opened) => opened && props.onOpened())
@@ -114,13 +126,11 @@ function OpenPageRow(props: { n: number; opened: boolean; url: string; onOpened:
 
 function CopyRow(props: { label: string; text: string }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const clipboard = useClipboardWriter()
   const [copied, setCopied] = useState(false)
   return (
     <ListRow
-      key="copy"
-      leading={<Copy size={16} color={colors.textSecondary} />}
+      leading={{ kind: 'icon', icon: Copy }}
       title={copied ? t('accounts.hostSignIn.copied', 'Copied') : props.label}
       onPress={() =>
         void clipboard.writeText(props.text).then(
@@ -139,8 +149,6 @@ function PastedCodeSteps(props: {
   submitCode: (code: string) => Promise<void>
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const [opened, setOpened] = useState(false)
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
@@ -160,16 +168,31 @@ function PastedCodeSteps(props: {
   }
   return (
     <>
-      <SettingsSection separatorInset={LIST_LEADING_INSET}>
-        <OpenPageRow n={1} opened={opened} url={props.url} onOpened={() => setOpened(true)} />
-        <CopyRow label={t('accounts.hostSignIn.copyLink', 'Copy link')} text={props.url} />
+      <ListSection variant="plain" first>
+        <OpenPageRow
+          key="open"
+          n={1}
+          opened={opened}
+          url={props.url}
+          onOpened={() => setOpened(true)}
+        />
+        <CopyRow
+          key="copy"
+          label={t('accounts.hostSignIn.copyLink', 'Copy link')}
+          text={props.url}
+        />
         <ListRow
           key="paste"
-          leading={<ListStepMark n={2} done={props.verifying} />}
+          leading={{
+            kind: 'custom',
+            node: <ListStepMark n={2} done={props.verifying} />,
+            width: 24
+          }}
           title={t('accounts.hostSignIn.pasteStep', 'Paste the code')}
         />
-      </SettingsSection>
-      <SettingsSection>
+      </ListSection>
+      {/* Kept: ui TextField has no monospace face and always draws a visible label. */}
+      <View className="px-4 pt-6">
         <TextField
           key="code"
           value={code}
@@ -186,18 +209,21 @@ function PastedCodeSteps(props: {
           editable={!busy}
           returnKeyType="go"
           onSubmitEditing={submit}
-          style={groupFieldStyles.line}
         />
-      </SettingsSection>
-      {refusal ? <SettingsNote error>{refusal}</SettingsNote> : null}
-      <View style={styles.foot}>
-        <SheetPrimaryButton
-          label={
-            busy
-              ? t('accounts.hostSignIn.signingIn', 'Signing in…')
-              : t('accounts.hostSignIn.continue', 'Continue')
-          }
-          busy={busy}
+      </View>
+      {refusal ? (
+        <View className="px-8 pt-2">
+          <Text variant="footnote" tone="danger">
+            {refusal}
+          </Text>
+        </View>
+      ) : null}
+      <View className="px-4 py-3">
+        <Button
+          size="lg"
+          label={t('accounts.hostSignIn.continue', 'Continue')}
+          loadingLabel={t('accounts.hostSignIn.signingIn', 'Signing in…')}
+          loading={busy}
           disabled={!trimmed}
           onPress={submit}
         />
@@ -209,56 +235,44 @@ function PastedCodeSteps(props: {
 /** Codex: the page takes the shown code, and the computer hears when it's done. */
 function DeviceCodeSteps(props: { url: string; userCode: string | null }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const [opened, setOpened] = useState(false)
   return (
     <>
-      <SettingsSection separatorInset={LIST_LEADING_INSET}>
-        <OpenPageRow n={1} opened={opened} url={props.url} onOpened={() => setOpened(true)} />
+      <ListSection variant="plain" first>
+        <OpenPageRow
+          key="open"
+          n={1}
+          opened={opened}
+          url={props.url}
+          onOpened={() => setOpened(true)}
+        />
         {props.userCode ? (
           <ListRow
             key="enter"
-            leading={<ListStepMark n={2} done={false} />}
+            leading={{ kind: 'custom', node: <ListStepMark n={2} done={false} />, width: 24 }}
             title={t('accounts.hostSignIn.enterCodeStep', 'Enter this code')}
           />
         ) : null}
         {props.userCode ? (
-          <Text key="code" selectable style={styles.code}>
-            {props.userCode}
-          </Text>
+          <View key="code" className="py-4">
+            <Text selectable variant="display" className="text-center font-mono">
+              {props.userCode}
+            </Text>
+          </View>
         ) : null}
         {props.userCode ? (
-          <CopyRow label={t('accounts.hostSignIn.copyCode', 'Copy code')} text={props.userCode} />
+          <CopyRow
+            key="copy"
+            label={t('accounts.hostSignIn.copyCode', 'Copy code')}
+            text={props.userCode}
+          />
         ) : null}
-      </SettingsSection>
-      <View style={[styles.foot, styles.waiting]}>
-        <LoadingSpinner size={16} color={colors.textSecondary} />
-        <Text style={styles.waitingText}>
-          {t('accounts.hostSignIn.waitingForPage', 'Waiting for you to finish on the page')}
-        </Text>
+      </ListSection>
+      <View className="py-3">
+        <Spinner
+          label={t('accounts.hostSignIn.waitingForPage', 'Waiting for you to finish on the page')}
+        />
       </View>
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  code: {
-    fontFamily: typography.monoFamily,
-    fontSize: 26,
-    fontWeight: '600',
-    letterSpacing: 3,
-    textAlign: 'center',
-    color: colors.textPrimary,
-    paddingTop: 18,
-    paddingBottom: 16
-  },
-  foot: { paddingTop: spacing.md, paddingBottom: spacing.md },
-  waiting: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm
-  },
-  waitingText: { fontSize: 13, color: colors.textSecondary }
-}))
