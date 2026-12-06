@@ -81,20 +81,6 @@ vi.mock(
 )
 
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-// The design-system primitives take className through react-native-css; here they are the host stand-ins.
-vi.mock('../ui/primitives', async () => {
-  const rn = await import('react-native')
-  return {
-    View: rn.View,
-    Text: rn.Text,
-    Pressable: rn.Pressable,
-    ScrollView: rn.ScrollView,
-    TextInput: rn.TextInput,
-    ActivityIndicator: rn.ActivityIndicator,
-    MotionSurface: rn.View,
-    cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
-  }
-})
 vi.mock('../ui/components/Toast', () => ({ Toast: () => null }))
 vi.mock('../ui/components/Button', async () => {
   const { createElement } = await import('react')

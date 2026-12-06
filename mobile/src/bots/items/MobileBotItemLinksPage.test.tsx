@@ -90,7 +90,6 @@ vi.mock('../../components/sheets/ActionSheetModal', () => ({
   ActionSheetModal: () => null
 }))
 
-vi.mock('../../components/nav-bar/SheetHeader', () => ({ SheetHeader: () => null }))
 vi.mock('../../platform/clipboard/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: () => Promise.resolve() })
 }))

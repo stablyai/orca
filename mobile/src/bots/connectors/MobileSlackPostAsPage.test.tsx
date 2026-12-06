@@ -38,24 +38,6 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => translate
 }))
 vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-vi.mock('../../components/nav-bar/PullDownMenu', () => ({ PullDownMenu: () => null }))
-// The design-system primitives take className through react-native-css; here they are the host stand-ins.
-vi.mock('../../ui/primitives', async () => {
-  const rn = await import('react-native')
-  return {
-    View: rn.View,
-    Text: rn.Text,
-    Pressable: rn.Pressable,
-    ScrollView: rn.ScrollView,
-    ActivityIndicator: rn.ActivityIndicator,
-    MotionSurface: rn.View,
-    cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
-  }
-})
-vi.mock('../../components/nav-bar/SheetHeader', () => ({
-  SheetHeader: ({ title, subtitle }: { title: string; subtitle?: string }) =>
-    createElement('Text', null, title, subtitle)
-}))
 vi.mock('../../platform/external-links/external-link', () => ({ openExternalLink: () => {} }))
 vi.mock('./MobileConnectorAccountParts', () => ({ useFollowHost: () => {} }))
 
