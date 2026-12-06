@@ -11,6 +11,8 @@ export type StructuredAgentSessionAdapterAccount = {
   launchAccountKey?(sessionId: string): string | null
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?(input: StructuredAgentSessionGoneRun): Promise<void>
+  /** Reads the provider's own title from the live session's transcript, when available. */
+  ownTitle?(sessionId: string): Promise<string | null>
 }
 
 /** How a provider stops, changes the permission mode of, and names the account of its children. */

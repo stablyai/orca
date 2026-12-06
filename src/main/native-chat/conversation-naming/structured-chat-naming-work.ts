@@ -89,6 +89,14 @@ export function createStructuredChatNamingWork(deps: {
       }
       deps.changed(record)
     },
+    hasActiveJob: (sessionId: string) => {
+      const job = jobs.get(sessionId)
+      return Boolean(
+        job &&
+        ((job.desired && deps.applicable(job.desired)) ||
+          (job.executing && deps.applicable(job.executing)))
+      )
+    },
     activeSessionIds: () =>
       [...jobs]
         .filter(

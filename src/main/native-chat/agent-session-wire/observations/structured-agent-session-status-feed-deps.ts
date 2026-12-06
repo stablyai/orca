@@ -131,7 +131,7 @@ export function notifyStructuredStatusObservers(
     return
   }
   try {
-    deps.onStatusChanged?.(summary, observation)
+    deps.onStatusChanged?.(summary, { ...observation, previousStatus: previous?.status })
   } catch (error) {
     deps.logger.warn('status observer failed', {
       scope: 'status-observer',

@@ -7,9 +7,7 @@ import {
   createStructuredChatNamingWork,
   type NamingRequest
 } from './conversation-naming/structured-chat-naming-work'
-import type { StructuredAgentSessionStatusObserverOptions } from './agent-session-wire/observations/structured-agent-session-status-observation'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
 import { clampConversationNameFirstPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -27,6 +25,7 @@ import {
   seedReleasedStructuredChatName,
   seedStructuredChatName
 } from './conversation-naming/structured-chat-name-seed'
+import { createStructuredChatStatusObserver } from './conversation-naming/structured-chat-own-title'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
@@ -201,6 +200,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (workerTask) {
       if (workerTask.title) {
         await setName(store, record, workerTask.title)
+        observe.noteSeed(record.sessionId, contextId(record), null)
       }
       return null
     }
@@ -221,6 +221,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     request.record = seeded
     request.firstPrompt = firstPrompt
+    observe.noteSeed(seeded.sessionId, contextId(seeded), firstPrompt)
     refresh(seeded.location.workspaceId, seeded.sessionId)
     const nextRequest = desiredRequest()
     if (nextRequest && nextRequest !== request && !nextRequest.automatic) {
@@ -231,28 +232,16 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       : null
   }
 
-  const observe = (
-    summary: AgentSessionStatusSummary,
-    options: StructuredAgentSessionStatusObserverOptions
-  ): void => {
-    if (
-      options.replay ||
-      options.firstInputSubmissionKey === null ||
-      summary.status !== 'working'
-    ) {
-      return
-    }
-    try {
-      const record = deps.getStore()?.getRecord(summary.sessionId)
-      if (!record || attempted.get(summary.sessionId) === contextId(record)) {
-        return
-      }
-      attempted.set(summary.sessionId, contextId(record))
-      work.run(record, true)
-    } catch (error) {
-      warn(summary.sessionId, error)
-    }
-  }
+  const observe = createStructuredChatStatusObserver({
+    deps,
+    attempted,
+    contextId,
+    runAuto: (record) => work.run(record, true),
+    hasActiveJob: work.hasActiveJob,
+    isStillCurrent: generationStillCurrent,
+    setName,
+    warn
+  })
 
   const naming: StructuredAgentSessionConversationNaming = {
     publishName: refresh,
@@ -282,6 +271,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(record.location.workspaceId, sessionId)
       if (applied) {
         onApplied?.(record)
+      }
+      if (applied && write === 'release') {
+        observe.forgetSeed(sessionId)
       }
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         if (keepsAutomaticGeneration(deps.getSettings(), record)) {

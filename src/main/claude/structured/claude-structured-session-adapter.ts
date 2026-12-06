@@ -39,6 +39,7 @@ import { claudePromptCancelRoute } from './journal/claude-structured-prompt-repl
 import { claudeForkForRewind } from '../transcripts/claude-rewind-fork'
 import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
 import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
+import { readLiveClaudeOwnTitle } from '../transcripts/claude-own-title'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
@@ -307,6 +308,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       closeExit: (sessionId) => this.releaseAcquisition({ sessionId })
     })
   }
+
+  ownTitle = (sessionId: string) => readLiveClaudeOwnTitle(this.sessions, sessionId)
 
   private session = (id: string) => claudeExit.liveClaudeSession(this.exitLifecycle, id)
 }
