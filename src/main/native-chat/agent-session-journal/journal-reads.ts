@@ -69,6 +69,14 @@ export type JournalNamedTurn = {
 
 export type JournalMessageOptions = { ordinaryMessage: boolean; runningTurn: boolean }
 
+/** A key's canonical row revision as a whole read reports it (`null`: no visible row). */
+export type JournalItemRevision = {
+  itemId: string
+  canonicalItemId: string
+  revision: number | null
+  removed: boolean
+}
+
 /** A tool output or patch at `items[index]` whose head is an excerpt; the whole text is read in chunks. */
 export type JournalContinuedPayload = {
   index: number
@@ -150,6 +158,11 @@ export type AgentSessionJournalReads = {
   canonicalItemIds(
     itemIds: readonly string[]
   ): Promise<readonly { itemId: string; canonicalItemId: string }[]>
+  /** Revisions only, in batches; never decodes a body, so no row size bounds it. */
+  itemRevisions(
+    itemIds: readonly string[],
+    options?: { signal?: AbortSignal }
+  ): Promise<readonly JournalItemRevision[]>
   historyItems(
     itemIds: readonly string[],
     options?: JournalHistoryReadOptions

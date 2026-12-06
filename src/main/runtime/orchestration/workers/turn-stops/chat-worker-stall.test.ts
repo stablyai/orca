@@ -553,7 +553,7 @@ it.each([
     setStructuredAgentSessionHost(null)
     await rig.dispose()
   })
-  const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const journal = rig.journal()
   const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
   const context = { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   const turn = await journal.appendItem(

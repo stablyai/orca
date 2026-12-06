@@ -119,6 +119,9 @@ async function seedRewindableChatWithTail(sessionId: string) {
   expect(previews).toHaveLength(1)
   expect(previews[0]!.shortened).toBeUndefined()
   expect(whole?.revision).toBe(previews[0]!.revision + 1)
+  expect(await opened.journal.reads.itemRevisions([streamId])).toEqual([
+    { itemId: streamId, canonicalItemId: streamId, revision: whole!.revision, removed: false }
+  ])
   await harness.writeTranscript(
     [
       userLine(0, 'Inspect repository', 1),
@@ -146,6 +149,10 @@ it('rewinds past a thread stream whose text tail outlived its stored payload rev
   await harness.refreshAtRest(opened)
 
   expect(await opened.journal.reads.item(streamId)).toBeNull()
+  expect(await opened.journal.reads.itemRevisions([streamId, 'never-saved'])).toEqual([
+    { itemId: streamId, canonicalItemId: streamId, revision: null, removed: true },
+    { itemId: 'never-saved', canonicalItemId: 'never-saved', revision: null, removed: false }
+  ])
   expect(texts(await harness.readItems(opened.journal))).toEqual([
     'user:Inspect repository',
     'assistant:Repository inspected.',
