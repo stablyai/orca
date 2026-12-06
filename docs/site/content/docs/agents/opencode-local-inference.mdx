@@ -11,7 +11,12 @@ Start an OpenAI-compatible server on the computer that runs OpenCode. On Apple S
 
 ```bash
 rapid-mlx serve qwen3.5-4b-4bit --host 127.0.0.1 --port 8000
-curl http://127.0.0.1:8000/v1/models
+```
+
+Leave the server running. In a second terminal on the execution host, list its models.
+
+```bash
+curl -fsS http://127.0.0.1:8000/v1/models
 ```
 
 If the server requires authentication, export `LOCAL_INFERENCE_API_KEY` in the shell on the execution host, then check the same endpoint with a bearer token:
@@ -24,7 +29,7 @@ Use the model ID returned by `/v1/models`. In an SSH or paired-server workspace,
 
 ## Configure OpenCode and start it in Orca
 
-Add a custom provider in OpenCode's `opencode.json` on the execution host. This example uses the OpenCode 1.x format. Replace `model-id-from-server` in both places with the exact ID returned by your server. Replace the example limits with the context window and maximum output tokens supported by your model and server:
+On the execution host, add a custom provider to `opencode.json` in the workspace root. To share the provider across projects for that user, use `~/.config/opencode/opencode.json` instead. This example uses the OpenCode 1.x format. Replace `model-id-from-server` in both places with the exact ID returned by your server. Replace the example limits with the context window and maximum output tokens supported by your model and server:
 
 ```json
 {
@@ -46,6 +51,6 @@ Add a custom provider in OpenCode's `opencode.json` on the execution host. This 
 }
 ```
 
-For OpenCode versions that use `providers`, follow the current [OpenCode local-model configuration](https://opencode.ai/docs/models/#compatible). For a server that requires a key, add `"apiKey": "{env:LOCAL_INFERENCE_API_KEY}"` beside `baseURL` in `options`. Export that variable in the environment that starts OpenCode. If you supplied it in a workspace shell, start `opencode` from that shell.
+For OpenCode versions that use `providers`, follow the current [OpenCode local-model configuration](https://opencode.ai/docs/models/#compatible). For a server that requires a key, add `"apiKey": "{env:LOCAL_INFERENCE_API_KEY}"` beside `baseURL` in `options`. For a picker launch, make the variable available to Orca’s launch environment, or to the agent launch environment on the remote execution host. A variable exported only in an existing workspace terminal is available to `opencode` started from that terminal. Use that terminal launch if Orca does not already have the variable.
 
-In Orca, open the workspace and choose **OpenCode** from the agent picker. Use `/models` to confirm that the local provider is available. If OpenCode cannot connect, run the `/v1/models` check from a terminal in that same workspace. For agent tasks, choose a model and server configuration that support tool calls. A successful chat response alone does not establish that the agent can use tools.
+For a server without a key, or when the launch environment supplies it, choose **OpenCode** from the agent picker in the workspace. In either launch path, use `/models` to confirm that the local provider is available. If OpenCode cannot connect, run the `/v1/models` check from a terminal in that same workspace. For agent tasks, choose a model and server configuration that support tool calls. A successful chat response alone does not establish that the agent can use tools.

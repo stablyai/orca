@@ -210,7 +210,7 @@ orca orchestration reset --all
 
 ## Verify the live Codex session
 
-The launch receipt's `launch.requested` and `launch.effective` fields describe the launch Orca accepted. If Codex reopened an existing conversation, check `/status` inside that exact worker terminal before reporting its active model or reasoning effort. If you require a fresh session, compare the Session ID with the previous one and check separately that the first task started in the new session. `/status` reports the CLI's settings. It cannot verify how much reasoning the provider used.
+The launch receipt's `launch.requested` and `launch.effective` fields describe the launch Orca accepted. For a terminal worker, check `/status` inside that exact terminal before reporting its active model or reasoning effort, including after a fresh launch. A structured Codex chat may have no worker terminal. If its live settings are unavailable, report only the settings from the launch receipt and label them as such. If you require a fresh session, compare the Session ID with the previous one and check separately that the first task started in the new session. `/status` reports the CLI's settings. It cannot verify how much reasoning the provider used.
 
 ## When a worker ends
 

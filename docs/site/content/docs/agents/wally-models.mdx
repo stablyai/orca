@@ -35,4 +35,4 @@ Export `WALLY_API_KEY` from your secret manager in the workspace terminal and st
 
 ## Choose a model for a compatible agent
 
-Use [Wally's model metadata endpoint](https://inference.runanywhere.ai/v1/models) to choose a model whose `mode` is `chat` and get its context window, output limit, and input modalities. If the endpoint requires authentication, send your Wally key as a bearer token. Enable image input only when the model lists it. For other OpenAI-compatible agents, use `https://inference.runanywhere.ai/v1` and set the key through that agent's credential mechanism.
+Send your Wally key as a bearer token to [Wally's model metadata endpoint](https://inference.runanywhere.ai/v1/models). Use the response to choose a model whose `mode` is `chat` and get its context window, output limit, and input modalities. Enable image input only when the model lists it. For other OpenAI-compatible agents, use `https://inference.runanywhere.ai/v1` and set the key through that agent's credential mechanism.
