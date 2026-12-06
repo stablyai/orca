@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+import { paneHostConnectTarget } from './pane-host-connect-target'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
 const AgentSessionContinuationDialog = lazy(() =>
@@ -88,11 +89,24 @@ export function TerminalPaneLazyOverlays({
   const awaitingConnect = useAppStore((s) =>
     selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
   )
+  // Why an effect: the pane's server lives on its transport, a ref render can't read.
+  const [connectTarget, setConnectTarget] = useState<string | null>(null)
+  const activePaneId = activePane?.id
+  useEffect(() => {
+    setConnectTarget(
+      paneHostConnectTarget({
+        awaitingConnect,
+        ownerEnvironmentId,
+        transport:
+          activePaneId === undefined ? undefined : paneTransportsRef.current.get(activePaneId)
+      })
+    )
+  }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
   const connectHost =
-    awaitingConnect && ownerEnvironmentId
+    connectTarget !== null
       ? async (): Promise<boolean> => {
           // A connected host's panes retry by themselves (useRetryPanesWhenWslHostReturns).
-          const connected = await startWslHostAndReloadProjects(ownerEnvironmentId)
+          const connected = await startWslHostAndReloadProjects(connectTarget)
           if (connected) {
             dismissTerminalError()
           }
