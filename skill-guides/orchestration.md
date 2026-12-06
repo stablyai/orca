@@ -110,6 +110,7 @@ Never:
   Use `send` to steer and
   `ORCA orchestration worker-read --dispatch <dispatch_id>` to read its recent
   output; both work for every worker.
+  For a busy native chat, a provider with queue steering defers the ordinary mail notice until the current turn ends. With inject steering, the notice can join the active turn.
 - Make checkouts yourself; let `worker-start` create a worker's workspace.
 
 ## When Orca wakes you

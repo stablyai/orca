@@ -36,6 +36,22 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
   in Orca's Settings: `{ key, title, type: 'string'|'number'|'integer'|'boolean', default, enum,
   minimum, maximum, multiline, ... }`. `settings.get(key)` reads the user's value or the default.
 
+## Handling inputs in an HTML panel
+
+Browser clients use a sandboxed iframe even when isolated frames are enabled. The sandbox blocks
+native form submission, including submit-time validation and the form's `submit` handler. The
+desktop app uses an isolated webview by default, where native validation and a `submit` handler
+can run. If you handle `submit` there, call `preventDefault()` in that handler. The guest's
+`form-action 'none'` policy blocks form navigation.
+
+For an action that works on both backends, use a `type="button"` and handle its click and
+`keydown` on the relevant inputs. For Enter, return early when
+`event.isComposing || event.keyCode === 229` so the input method editor can confirm a candidate.
+The deprecated `keyCode` check covers older Safari versions that can report `isComposing` as false
+on the confirmation keydown. For an Enter you handle, call `event.preventDefault()` before
+invoking the shared action to stop implicit submission and native validation. Read and validate
+the fields in the shared action before sending them through the Orca bridge.
+
 ## Live agent status in a panel
 
 `sandboxed-ui` is enough; capabilities `agent:read` and `workspace:read`. Panels hear workspace and
