@@ -11,7 +11,7 @@ import {
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
-import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
+import { buildChatFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
@@ -212,8 +212,8 @@ export function nativeChatAppearanceStyle(
     appearance.lineHeight === DEFAULT_NATIVE_CHAT_LINE_HEIGHT
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
-  const font = buildFontFamily(settings?.terminalFontFamily ?? '')
-  const codeFont = matching ? font : resolveEditorFontStack(settings)
+  const font = buildChatFontFamily(settings?.terminalFontFamily ?? '')
+  const codeFont = matching ? font : resolveEditorFontStack(settings, buildChatFontFamily)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
