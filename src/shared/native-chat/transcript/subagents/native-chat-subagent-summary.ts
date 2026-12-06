@@ -234,3 +234,34 @@ export function subagentWorkStartedAt(
   const earlier = agent.earlierRunsMs
   return agent.startedAt - (typeof earlier === 'number' && Number.isFinite(earlier) ? earlier : 0)
 }
+
+export type NativeChatSubagentElapsedTiming = {
+  startedAt: number
+  settledAt: number | null
+  counting: boolean
+}
+
+/** Resolve elapsed-clock bounds: live runs fall back to client mount time; settled runs require both timestamps. */
+export function subagentElapsedTiming(
+  agent: Pick<NativeChatSubagentEntry, 'state' | 'startedAt' | 'settledAt' | 'earlierRunsMs'>,
+  fallbackStartedAt?: number | null
+): NativeChatSubagentElapsedTiming | null {
+  const counting = normalizeSubagentState(agent.state) === 'working'
+  const rawStartedAt = subagentWorkStartedAt(agent)
+  const startedAt =
+    typeof rawStartedAt === 'number' && Number.isFinite(rawStartedAt) ? rawStartedAt : null
+  if (counting) {
+    const liveStart =
+      startedAt ??
+      (typeof fallbackStartedAt === 'number' && Number.isFinite(fallbackStartedAt)
+        ? fallbackStartedAt
+        : null)
+    return liveStart === null ? null : { startedAt: liveStart, settledAt: null, counting: true }
+  }
+  const settledAt =
+    typeof agent.settledAt === 'number' && Number.isFinite(agent.settledAt) ? agent.settledAt : null
+  if (startedAt === null || settledAt === null) {
+    return null
+  }
+  return { startedAt, settledAt: Math.max(startedAt, settledAt), counting: false }
+}
