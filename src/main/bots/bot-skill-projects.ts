@@ -1,7 +1,7 @@
 // The projects a bot links for skills: which skills each has, read on this host, and the bot's one
 // skill-only folder its chats load them from.
 import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { BotSkillProjectView } from '../../shared/bots/bot-skill-projects'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -89,9 +89,15 @@ export async function scanSkillProject(
   repoPath: string,
   signal?: AbortSignal
 ): Promise<ScannedProject | null> {
+  // Why: Claude repeats each claude.ai account's skills in .claude/skills/synced/<account>/, so they'd
+  // link as pdf, pdf-2... Matched by real path, so every link into that folder is skipped too.
+  const synced = await realpath(join(repoPath, '.claude', 'skills', 'synced')).catch(() => null)
+  const syncedDir = synced && synced + sep
   for (const folder of SKILL_FOLDERS) {
     const skillsDir = join(repoPath, folder, 'skills')
-    const skills = await scanSkillsFolder(skillsDir, signal)
+    const skills = (await scanSkillsFolder(skillsDir, signal)).filter(
+      (skill) => !syncedDir || !skill.folder.startsWith(syncedDir)
+    )
     if (skills.length > 0) {
       return { skillsDir, skills }
     }
