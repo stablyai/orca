@@ -20,6 +20,7 @@ import type {
   PluginFrameEntry,
   PluginFrameTheme
 } from '../../../shared/plugins/frames/plugin-frame-bridge'
+import type { PluginEditorCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import type {
   PluginPanelStateRequest,
@@ -191,6 +192,7 @@ export type PluginsApi = {
     sessionToken: string
     action: string
     params?: unknown
+    editor?: PluginEditorCaller
   }) => Promise<PluginHostCallOutcome>
   /** A components panel's persisted atoms (desktop only); see plugin-panel-state.ts. */
   panelState?: (args: PluginPanelStateRequest) => Promise<PluginPanelStateResult>
