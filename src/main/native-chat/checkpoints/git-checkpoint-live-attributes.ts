@@ -6,7 +6,8 @@ import {
 } from './git-checkpoint-attributes-guard'
 import {
   prepareCheckpointCoreAttributesArgs,
-  snapshotLiveCoreAttributes
+  snapshotLiveCoreAttributes,
+  type CheckpointCoreAttributesResult
 } from './git-checkpoint-core-attributes'
 import {
   buildCheckpointEnv,
@@ -44,9 +45,8 @@ export type LiveGitAttributesTracker = {
   seedFromLiveIndex: () => Promise<void>
   getEnv: () => NodeJS.ProcessEnv | undefined
   getGitArgs: () => readonly string[]
-  getCheckpointGitArgs: (commitOid: string) => Promise<readonly string[]>
+  getCheckpointCoreAttributes: (commitOid: string) => Promise<CheckpointCoreAttributesResult>
   hasCoreAttributesSnapshot: () => boolean
-  getCoreAttributesRelFromTop: () => string | null
   getPolicyFiles: () => readonly string[]
   getWorktreeRoot: () => WorktreeRootBounds | null
   syncPathsFromTop: (attrPathsFromTop: readonly string[]) => Promise<void>
@@ -70,7 +70,7 @@ export function createLiveGitAttributesTracker(input: {
   let initialized = false
   let ancestorsSynced = false
   let hasCoreAttrsSnapshot = false
-  let coreAttrsRelFromTop: string | null = null
+  let coreAttrsEntrySegments: string[] | null = null
   let coreAttrsInExtraWorktree = false
   let policyFiles: string[] = []
   let worktreeRoot: WorktreeRootBounds | null = null
@@ -244,7 +244,7 @@ export function createLiveGitAttributesTracker(input: {
       extraWorktreeRoots: input.extraWorktreeRoots
     })
     hasCoreAttrsSnapshot = coreAttrs.hasSnapshot
-    coreAttrsRelFromTop = coreAttrs.relFromTop
+    coreAttrsEntrySegments = coreAttrs.entrySegments
     coreAttrsInExtraWorktree = coreAttrs.inExtraWorktree
     policyFiles = coreAttrs.policyFiles
     worktreeRoot = coreAttrs.worktreeRoot
@@ -275,17 +275,21 @@ export function createLiveGitAttributesTracker(input: {
   const getGitArgs = (): readonly string[] =>
     hasCoreAttrsSnapshot
       ? ['-c', `core.attributesFile=${input.coreAttrsPath}`]
-      : coreAttrsRelFromTop !== null
+      : coreAttrsEntrySegments !== null || coreAttrsInExtraWorktree
         ? ['-c', 'core.attributesFile=']
         : []
 
-  const getCheckpointGitArgs = (commitOid: string): Promise<readonly string[]> =>
+  const getCheckpointCoreAttributes = (
+    commitOid: string
+  ): Promise<CheckpointCoreAttributesResult> =>
     input.lfsFilters.length === 0
-      ? Promise.resolve([])
+      ? Promise.resolve({ gitArgs: [], exemptPaths: new Set() })
       : prepareCheckpointCoreAttributesArgs({
           topTarget: input.topTarget,
           commitOid,
-          coreAttrsRelFromTop,
+          coreAttrsEntrySegments,
+          worktreeRoot,
+          extraWorktreeRoots: input.extraWorktreeRoots,
           inExtraWorktree: coreAttrsInExtraWorktree,
           longPaths: input.longPaths,
           wslDistro: input.wslDistro,
@@ -297,9 +301,8 @@ export function createLiveGitAttributesTracker(input: {
     seedFromLiveIndex,
     getEnv: () => (initialized ? env : undefined),
     getGitArgs,
-    getCheckpointGitArgs,
+    getCheckpointCoreAttributes,
     hasCoreAttributesSnapshot: () => hasCoreAttrsSnapshot,
-    getCoreAttributesRelFromTop: () => coreAttrsRelFromTop,
     getPolicyFiles: () => policyFiles,
     getWorktreeRoot: () => worktreeRoot,
     syncPathsFromTop

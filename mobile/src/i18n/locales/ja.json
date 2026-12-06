@@ -805,7 +805,15 @@
       "workedFor": "{{value0}} で完了",
       "working": "処理中…",
       "workingFor": "{{value0}} 処理中",
-      "compacting": "コンテキストを圧縮中…"
+      "compacting": "コンテキストを圧縮中…",
+      "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "レート制限中 · {{duration}}後に再試行",
+      "rateLimitedRetryingAttempts": "レート制限中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "レート制限中 · 再試行中",
+      "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
+      "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",

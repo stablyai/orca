@@ -3958,7 +3958,8 @@
           "zcode_label": "ZCode",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -22750,7 +22751,15 @@
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
         "failedAfter": "Falhou após {{value0}}",
-        "compacting": "Compactando o contexto…"
+        "compacting": "Compactando o contexto…",
+        "rateLimitedRetryingInAttempts": "Limite de taxa atingido · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Limite de taxa atingido · tentando novamente em {{duration}}",
+        "rateLimitedRetryingAttempts": "Limite de taxa atingido · tentando novamente ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Limite de taxa atingido · tentando novamente",
+        "serverBusyRetryingInAttempts": "Servidor ocupado · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Servidor ocupado · tentando novamente em {{duration}}",
+        "serverBusyRetryingAttempts": "Servidor ocupado · tentando novamente ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Servidor ocupado · tentando novamente"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",
@@ -26643,7 +26652,6 @@
       "reviews": "Revisões",
       "tasks": "Issues e tarefas",
       "openItem": "Abrir {{label}}",
-      "open": "Abrir link",
       "unlinkItem": "Desvincular {{label}}",
       "unlink": "Desvincular do espaço de trabalho",
       "details": "Detalhes do espaço de trabalho",

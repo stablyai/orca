@@ -2061,7 +2061,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -20776,7 +20777,15 @@
         "interruptedAfter": "{{value0}} 後に中断",
         "failedAfter": "{{value0}} 後に失敗",
         "toggleDetails": "ターンの詳細を切り替えます",
-        "compacting": "コンテキストを圧縮中…"
+        "compacting": "コンテキストを圧縮中…",
+        "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "レート制限中 · {{duration}}後に再試行",
+        "rateLimitedRetryingAttempts": "レート制限中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "レート制限中 · 再試行中",
+        "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
+        "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -25834,7 +25843,6 @@
       "reviews": "レビュー",
       "tasks": "Issue とタスク",
       "openItem": "{{label}} を開く",
-      "open": "リンクを開く",
       "unlinkItem": "{{label}} のリンクを解除",
       "unlink": "ワークスペースからリンクを解除",
       "details": "ワークスペースの詳細",

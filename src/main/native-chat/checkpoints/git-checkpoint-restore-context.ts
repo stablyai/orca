@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  createRestoreScratchPaths,
-  type WorktreeRootBounds
-} from './git-checkpoint-attributes-guard'
+import type { WorktreeRootBounds } from './git-checkpoint-attributes-guard'
+import { createRestoreScratchPaths } from './git-checkpoint-core-attributes-snapshot'
 import {
   buildCheckpointEnv,
   checkpointLongPathsArgs,
@@ -13,6 +11,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { readLfsFilterNames } from './git-checkpoint-lfs-filters'
+import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
   createLiveGitAttributesTracker,
   type LiveGitAttributesTracker
@@ -38,7 +37,7 @@ export type SeededRestoreContext = {
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
-    checkpointCoreAttrsArgs: readonly string[]
+    checkpointCoreAttrs: CheckpointCoreAttributesResult
   }
 }
 
@@ -134,9 +133,9 @@ export async function preseedSubmoduleRestoreContexts(
       seeded.set(sub.cwd, subCtx)
       const subCommitOid = await resolveCheckpointCommit(subTarget, checkpointRef)
       if (subCommitOid) {
-        const checkpointCoreAttrsArgs =
-          await subCtx.liveAttrsTracker.getCheckpointGitArgs(subCommitOid)
-        subCtx.prevalidatedCheckpoint = { commitOid: subCommitOid, checkpointCoreAttrsArgs }
+        const checkpointCoreAttrs =
+          await subCtx.liveAttrsTracker.getCheckpointCoreAttributes(subCommitOid)
+        subCtx.prevalidatedCheckpoint = { commitOid: subCommitOid, checkpointCoreAttrs }
       }
     }
     return seeded

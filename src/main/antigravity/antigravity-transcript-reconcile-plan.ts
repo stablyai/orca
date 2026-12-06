@@ -18,12 +18,12 @@ import {
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { captureOptimisticJournalSnapshot } from './antigravity-transcript-journal-turns'
 import {
   MAX_RECONCILE_JOURNAL_ROWS,
   type AntigravityJournalView
 } from './antigravity-transcript-journal-view'
 import {
+  captureOptimisticJournalSnapshot,
   findRewoundTurnGroup,
   isContinuedOutsideDivider,
   isProtectedReconcileStatusRow,
@@ -92,13 +92,18 @@ export async function planAntigravityReconcileBatches(input: {
         }
       }
       const rewoundTurnIndexByTurnItemId = new Map<string, number>()
+      const rewoundUserItemIds = new Set<string>()
       const rewoundTurnStarts: {
         index: number
         startPosition: (typeof journalTurns)[number]['startPosition']
       }[] = []
       for (let index = matchedPrefix; index < journalTurns.length; index++) {
-        rewoundTurnStarts.push({ index, startPosition: journalTurns[index]!.startPosition })
-        for (const turnItemId of journalTurns[index]!.turnItemIds) {
+        const turn = journalTurns[index]!
+        rewoundTurnStarts.push({ index, startPosition: turn.startPosition })
+        if (turn.userItemId) {
+          rewoundUserItemIds.add(turn.userItemId)
+        }
+        for (const turnItemId of turn.turnItemIds) {
           rewoundTurnIndexByTurnItemId.set(turnItemId, index)
         }
       }
@@ -136,8 +141,12 @@ export async function planAntigravityReconcileBatches(input: {
                 }
                 const scopedTurnId =
                   item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
-                // Never delete a row scoped to a kept turn even if a later revision moved its sequence.
-                if (scopedTurnId !== undefined && keptTurnItemIds.has(scopedTurnId)) {
+                // Never delete a row scoped to a kept turn unless it is a rewound turn's user opener.
+                if (
+                  !rewoundUserItemIds.has(item.itemId) &&
+                  scopedTurnId !== undefined &&
+                  keptTurnItemIds.has(scopedTurnId)
+                ) {
                   return
                 }
                 const atOrAfterRewind = compareAgentJournalItems(item, rewindStart) >= 0

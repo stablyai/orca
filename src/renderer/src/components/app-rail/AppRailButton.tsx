@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export const APP_RAIL_ITEM_ATTRIBUTE = 'data-app-rail-item'
 
-export const APP_RAIL_ICON_SIZE = 16
+export const APP_RAIL_ICON_SIZE = 15
 export const APP_RAIL_ICON_STROKE_WIDTH = 1.75
 
 const APP_RAIL_ITEM_IDS = [
@@ -60,7 +60,7 @@ export function AppRailButton({
         // Why svg opacity, not an alpha color: per-stroke alpha brightens where strokes overlap.
         active
           ? 'text-foreground'
-          : 'text-muted-foreground data-[state=open]:text-foreground [&>svg]:opacity-70 hover:[&>svg]:opacity-100 data-[state=open]:[&>svg]:opacity-100 forced-colors:[&>svg]:opacity-100',
+          : 'text-muted-foreground data-[state=open]:text-foreground [&>svg]:opacity-80 hover:[&>svg]:opacity-100 data-[state=open]:[&>svg]:opacity-100 forced-colors:[&>svg]:opacity-100',
         tile &&
           (active
             ? 'bg-worktree-sidebar-foreground/10'

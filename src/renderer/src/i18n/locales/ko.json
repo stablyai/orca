@@ -2071,7 +2071,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -21012,7 +21013,15 @@
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
         "toggleDetails": "턴 세부 정보 전환",
-        "compacting": "컨텍스트 압축 중…"
+        "compacting": "컨텍스트 압축 중…",
+        "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+        "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+        "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+        "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "서버 혼잡 · 재시도 중"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",
@@ -26170,7 +26179,6 @@
       "reviews": "리뷰",
       "tasks": "이슈 및 작업",
       "openItem": "{{label}} 열기",
-      "open": "링크 열기",
       "unlinkItem": "{{label}} 연결 해제",
       "unlink": "워크스페이스에서 연결 해제",
       "details": "워크스페이스 세부 정보",

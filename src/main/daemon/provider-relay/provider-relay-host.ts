@@ -152,7 +152,8 @@ export class ProviderRelayHost {
       tree: reaper(managed.child, {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
+        supervised: managed.supervised,
+        windowsRootExit: managed.exitPromise
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,

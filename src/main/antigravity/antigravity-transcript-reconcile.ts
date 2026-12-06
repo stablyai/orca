@@ -22,7 +22,7 @@ import {
   findAntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
-import { antigravityTurnsMatch } from './antigravity-transcript-turn-matching'
+import { findAntigravityReconcileMatchedPrefix } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
@@ -212,14 +212,10 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        let matchedPrefix = 0
-        const commonLength = Math.min(baseline.journalTurns.length, read.turns.length)
-        while (
-          matchedPrefix < commonLength &&
-          antigravityTurnsMatch(baseline.journalTurns[matchedPrefix]!, read.turns[matchedPrefix]!)
-        ) {
-          matchedPrefix++
-        }
+        const matchedPrefix = findAntigravityReconcileMatchedPrefix(
+          baseline.journalTurns,
+          read.turns
+        )
         if (matchedPrefix === baseline.journalTurns.length && matchedPrefix === read.turns.length) {
           cacheOutcome = 'ok'
           return null

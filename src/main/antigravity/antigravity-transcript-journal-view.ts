@@ -15,17 +15,18 @@ import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-
 import { isStructuredAgentSessionCommandTurnId } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import {
   buildAntigravityJournalTurns,
+  type CompactRootJournalItem
+} from './antigravity-transcript-journal-turns'
+import {
+  digestAntigravityText,
+  extractAntigravityMessageText
+} from './antigravity-transcript-prompt-digests'
+import {
   captureOptimisticJournalSnapshot,
   classifyAntigravityTurnOwnership,
   isForeignAntigravityMessage,
   maxJournalPosition,
   positionOfJournalItem,
-  type CompactRootJournalItem
-} from './antigravity-transcript-journal-turns'
-import {
-  digestAntigravityText,
-  extractAntigravityMessageText,
-  isAntigravityTurnUnsettled,
   type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
@@ -140,7 +141,8 @@ export async function readAntigravityJournalView(input: {
             const ownLegacyStep =
               parsedId?.provider === 'legacy' &&
               parsedId.agent === 'antigravity' &&
-              parsedId.sessionId === input.providerSessionId
+              parsedId.sessionId === input.providerSessionId &&
+              parsedId.recordId.startsWith('step:')
             if (ownLegacyStep && body.kind === 'message') {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
@@ -156,7 +158,6 @@ export async function readAntigravityJournalView(input: {
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
-                unsettled: isAntigravityTurnUnsettled(turn),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })

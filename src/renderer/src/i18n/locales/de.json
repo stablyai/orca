@@ -2843,7 +2843,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -21875,7 +21876,15 @@
         "interruptedAfter": "Nach {{value0}} unterbrochen",
         "failedAfter": "Nach {{value0}} fehlgeschlagen",
         "toggleDetails": "Details zum Durchgang ein-/ausblenden",
-        "compacting": "Kontext wird komprimiert…"
+        "compacting": "Kontext wird komprimiert…",
+        "rateLimitedRetryingInAttempts": "Ratenlimit erreicht · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Ratenlimit erreicht · neuer Versuch in {{duration}}",
+        "rateLimitedRetryingAttempts": "Ratenlimit erreicht · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Ratenlimit erreicht · neuer Versuch",
+        "serverBusyRetryingInAttempts": "Server ausgelastet · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Server ausgelastet · neuer Versuch in {{duration}}",
+        "serverBusyRetryingAttempts": "Server ausgelastet · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Server ausgelastet · neuer Versuch"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -26197,7 +26206,6 @@
       "reviews": "Reviews",
       "tasks": "Issues und Aufgaben",
       "openItem": "{{label}} öffnen",
-      "open": "Link öffnen",
       "unlinkItem": "Verknüpfung mit {{label}} aufheben",
       "unlink": "Verknüpfung mit Arbeitsbereich aufheben",
       "details": "Arbeitsbereichsdetails",

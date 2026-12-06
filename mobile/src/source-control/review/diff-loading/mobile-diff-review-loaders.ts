@@ -180,7 +180,8 @@ export async function loadMobileDiffReviewDiff(
     if (pending.reply.error?.code === 'diff_too_large') {
       return { kind: 'too-large', itemKey: input.itemKey }
     }
-    if (input.deleted) {
+    // A fixed comparison returns its deleted side, so a refusal there is a failed read.
+    if (input.deleted && input.scope !== 'commit' && input.scope !== 'branch') {
       return { kind: 'deleted', itemKey: input.itemKey }
     }
   }

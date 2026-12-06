@@ -3189,7 +3189,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -8492,6 +8493,12 @@
           "runtimeHostDisconnectedNamed": "{{hostName}} disconnected",
           "runtimeHostProject": "Project on Orca server",
           "runtimeHostProjectNamed": "Project on {{hostName}}",
+          "runtimeHostNotConnected": "Not connected yet. Open this workspace to connect.",
+          "runtimeHostNotConnectedNamed": "{{hostName}} not connected yet. Open this workspace to connect.",
+          "runtimeHostConnecting": "Connecting…",
+          "runtimeHostConnectingNamed": "Connecting to {{hostName}}…",
+          "runtimeHostDistroStopped": "Distro stopped. Start it to connect.",
+          "runtimeHostDistroStoppedNamed": "{{hostName}}’s distro is stopped. Start it to connect.",
           "ef18787206": "Queued for deletion",
           "notificationsMuted": "Notifications muted"
         },
@@ -9227,6 +9234,8 @@
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
           "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "wslHostsOffOpenSettings": "Open settings",
+          "wslHostsOffHint": "Orca doesn't connect this host at launch while they're off. Connect it, or turn WSL hosts back on.",
           "cardTitle": "Couldn't scan worktrees",
           "xcodeLicenseCause": "Accept the Xcode license to run Git.",
           "developerToolsCause": "Apple developer tools are missing.",
@@ -9293,6 +9302,7 @@
           "serverFilesMissing": "This build of Orca can’t run WSL hosts (server files missing).",
           "serverFilesMissingShort": "This build can’t run WSL hosts",
           "removalPending": "Removal didn’t finish",
+          "notConnected": "Not connected",
           "paused": "WSL hosts are paused in this build. Your saved hosts and their projects keep working; adding hosts and moving projects onto them is paused.",
           "pausedShort": "Adding WSL distros is paused in this build."
         },
@@ -15023,9 +15033,16 @@
           "connect": "Connect",
           "forceUpdate": "Force update",
           "updateKeepingTerminals": "Update now (terminals keep running)",
+          "stoppedServer": "Orca’s server on this host stopped and couldn’t restart. Update to repair it; open terminals keep running.",
+          "stoppedServerTerminalsRunning": "Orca’s server on this host stopped and can’t be updated while its terminals run. Close them, then update.",
+          "stoppedServerRetry": "Orca’s server on this host stopped and couldn’t restart. Try the update again.",
+          "stoppedServerConfirm": "Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
+          "connectOnLaunch": "Connect on launch",
+          "connectOnLaunchHelp": "When on, Orca connects this host at launch if its distro is already running. Orca never starts a stopped distro for this.",
+          "connectOnLaunchSaveFailed": "Could not save Connect on launch.",
           "restartAsWslHost": {
             "button": "Restart as WSL host",
             "title": "Restart as WSL host?",
@@ -22535,7 +22552,15 @@
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
         "toggleDetails": "Toggle turn details",
-        "compacting": "Compacting context…"
+        "compacting": "Compacting context…",
+        "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Rate limited · retrying in {{duration}}",
+        "rateLimitedRetryingAttempts": "Rate limited · retrying ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Rate limited · retrying",
+        "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
+        "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Server busy · retrying"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -24013,7 +24038,9 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
-          "allowAutoClose": "Allow Auto-Close"
+          "allowAutoClose": "Allow Auto-Close",
+          "scrollColorsLeft": "Scroll colors left",
+          "scrollColorsRight": "Scroll colors right"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
@@ -27016,7 +27043,6 @@
       "reviews": "Reviews",
       "tasks": "Issues & tasks",
       "openItem": "Open {{label}}",
-      "open": "Open link",
       "unlinkItem": "Unlink {{label}}",
       "unlink": "Unlink from workspace",
       "details": "Workspace details",
@@ -28890,6 +28916,9 @@
       "hostUnreachable": "Can’t reach {{host}}",
       "hostUpdate": "Update Orca on {{host}}",
       "hostNoBots": "Orca on {{host}} can’t run bots yet",
+      "defaultHostAsleep": "Your default host {{host}} is asleep. Pick it to wake it and make the bot there.",
+      "defaultHostNoBots": "Orca on your default host {{host}} can’t run bots yet.",
+      "defaultHostNotConnected": "Your default host {{host}} isn’t connected. Connect it to make the bot there.",
       "hostNeedsServer": "Needs Orca server",
       "hostNeedsServerHint": "Set up an Orca server on {{host}} in Settings → Remote Orca Servers to run bots.",
       "hostAs": "as {{account}}",
@@ -29968,6 +29997,10 @@
       "namesMore": "{{names}} and {{count}} more",
       "stepCreate": "Create bot",
       "stepReply": "First message",
+      "notSignedInOnHost": "{{agent}} isn’t signed in on {{host}}.",
+      "notSignedInOnBotComputer": "{{agent}} isn’t signed in on the computer running this bot.",
+      "notSignedInOnWindows": "{{agent}} isn’t signed in on Windows. Signed in inside WSL? Make the bot on your WSL host instead.",
+      "notSignedInHere": "{{agent}} isn’t signed in on this computer.",
       "projectsReading": "Projects: looking at what you have in Orca…",
       "projectsDone": "Looked at your projects",
       "projectsNone": "No projects in Orca yet",
