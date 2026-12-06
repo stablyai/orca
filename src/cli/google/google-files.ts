@@ -33,6 +33,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callGoogle, googleCallParams } from './google-call'
 import { attachedFile, refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type Flags = HandlerContext['flags']
 
@@ -91,7 +92,9 @@ async function pairs(flags: Flags, cwd: string) {
   }
   const replacement = flags.get('new')
   if (typeof replacement !== 'string') {
-    invalid('Give the exact old text and the new text: orca docs replace <doc> "<old>" "<new>".')
+    invalid(
+      `Give the exact old text and the new text: ${cliCommand()} docs replace <doc> "<old>" "<new>".`
+    )
   }
   return [{ old: getRequiredStringFlag(flags, 'old'), new: replacement }]
 }
@@ -115,7 +118,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     })
     const inFolder = getOptionalStringFlag(flags, 'in')
     const again = [
-      'orca drive search',
+      `${cliCommand()} drive search`,
       ...(query ? [JSON.stringify(query)] : []),
       ...(inFolder ? [`--in ${JSON.stringify(inFolder)}`] : [])
     ]
@@ -131,7 +134,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, (view) =>
-      formatDriveList(view, `orca drive list ${JSON.stringify(folder)}`)
+      formatDriveList(view, `${cliCommand()} drive list ${JSON.stringify(folder)}`)
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {

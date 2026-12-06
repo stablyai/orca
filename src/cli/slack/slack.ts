@@ -9,32 +9,32 @@ import { formatActionResult, formatSaved, type ActionResult } from './slack-acti
 import { RuntimeClientError } from '../runtime/connection/types'
 import { actionArgs, readMessageText, type SlackVerb } from './slack-action-args'
 import { slackReadRefusal } from './slack-read-refusal'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
 
 // The host words its own refusals; this is the one it can't: no bot chat here.
-const HOST_REFUSALS: Readonly<Record<string, string>> = {
-  not_a_bot_session:
-    "This isn't a bot's chat. `orca slack` acts as a bot: run it from a bot's chat or one of its automation runs."
-}
+const hostRefusals = (): Readonly<Record<string, string>> => ({
+  not_a_bot_session: `This isn't a bot's chat. \`${cliCommand('slack')}\` acts as a bot: run it from a bot's chat or one of its automation runs.`
+})
 
 // GitHub and Linear are the owner's, through their own tools; only Slack is the bot's.
-const NOT_SLACK =
-  '`orca slack` works only in Slack. On GitHub use `gh`, on Linear `orca linear`; to answer where you were woken, `orca bot reply`.'
+const notSlackMessage = (): string =>
+  `\`${cliCommand('slack')}\` works only in Slack. On GitHub use \`gh\`, on Linear \`${cliCommand('linear')}\`; to answer where you were woken, \`${cliCommand('bot reply')}\`.`
 const OTHER_SOURCE =
   /^(?:linear|github):|^[\w.-]+\/[\w.-]+#\d+$|^[A-Z][A-Z0-9]*-\d+$|^https:\/\/(?:github\.com|linear\.app)\//
 
 export function refuseOtherSource(input: string | undefined): void {
   if (input !== undefined && OTHER_SOURCE.test(input.trim())) {
-    throw new RuntimeClientError('invalid_argument', NOT_SLACK)
+    throw new RuntimeClientError('invalid_argument', notSlackMessage())
   }
 }
 
 const isSlackRef = (ref: string) => ref.startsWith('slack:')
 
-const FIND_FORMS =
-  "Look a channel or person up with `orca slack find <#channel, link or @name>`, or search messages with `orca slack find --search '<words>' [--workspace <name>]`."
+const findForms = (): string =>
+  `Look a channel or person up with \`${cliCommand('slack find <#channel, link or @name>')}\`, or search messages with \`${cliCommand("slack find --search '<words>' [--workspace <name>]")}\`.`
 
 /** A search runs in a workspace, named by --workspace when no place is given; with neither, the host
  *  searches the workspace of the conversation the run answers. */
@@ -50,7 +50,7 @@ function refOf(
   const search = flags.get('search')
   // A flag with no words after it, or neither, gets both forms rather than a bare missing flag.
   if (query === true || search === true || (query === undefined && search === undefined)) {
-    throw new RuntimeClientError('invalid_argument', FIND_FORMS)
+    throw new RuntimeClientError('invalid_argument', findForms())
   }
   if (query !== undefined) {
     return getRequiredStringFlag(flags, refFlag)
@@ -67,7 +67,7 @@ type ActResponse =
 function sessionOf(): string {
   const sessionId = readInjectedAgentSessionId()
   if (!sessionId) {
-    throw new RuntimeClientError('not_a_bot_session', HOST_REFUSALS.not_a_bot_session)
+    throw new RuntimeClientError('not_a_bot_session', hostRefusals().not_a_bot_session)
   }
   return sessionId
 }
@@ -80,7 +80,7 @@ export async function callAct(
   const answer = await client
     .call<ActResponse>('connector.act', params, { timeoutMs: ACT_TIMEOUT_MS })
     .catch((error: unknown) => {
-      const refusal = error instanceof RuntimeClientError && HOST_REFUSALS[error.code]
+      const refusal = error instanceof RuntimeClientError && hostRefusals()[error.code]
       throw refusal && error instanceof RuntimeClientError
         ? new RuntimeClientError(error.code, refusal)
         : error

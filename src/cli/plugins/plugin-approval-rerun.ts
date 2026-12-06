@@ -1,5 +1,6 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** The caller's exact command with `--approve <fingerprint>`, so nothing else changes on re-run. */
 export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: string): string {
@@ -15,7 +16,7 @@ export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: st
     }
     kept.push(arg)
   }
-  return ['orca', ...kept, '--approve', fingerprint].map(quoteCliCommandArgument).join(' ')
+  return [cliCommand(), ...kept, '--approve', fingerprint].map(quoteCliCommandArgument).join(' ')
 }
 
 export function approvalFingerprintOf(data: unknown): string | null {
@@ -84,7 +85,7 @@ export function perPluginApprovalCommands(
 /** A failed plugin's own update reports its error with the steps to fix it. */
 export function perPluginFailureCommands(ctx: HandlerContext, failed: UpdateFailure[]): string[] {
   return failed.map((failure) => {
-    const command = ['orca', ...perPluginArgs(ctx, failure.pluginKey)]
+    const command = [cliCommand(), ...perPluginArgs(ctx, failure.pluginKey)]
     return `To retry ${failure.pluginKey} and see how to fix it, run: ${command.map(quoteCliCommandArgument).join(' ')}`
   })
 }

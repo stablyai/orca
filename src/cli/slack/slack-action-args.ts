@@ -13,6 +13,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { refuseForwardedShell } from './slack-action-files'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type MessageFileReader = (path: string, cwd: string) => Promise<string>
 
@@ -153,7 +154,7 @@ export async function actionArgs(
       if (cancel !== undefined && !cancel.trim()) {
         throw new RuntimeClientError(
           'invalid_argument',
-          '--cancel takes the id `orca slack scheduled <place>` lists.'
+          `--cancel takes the id \`${cliCommand('slack scheduled <place>')}\` lists.`
         )
       }
       return cancel ? { cancel: cancel.trim() } : {}

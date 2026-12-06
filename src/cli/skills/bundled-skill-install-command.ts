@@ -30,6 +30,7 @@ import {
   previewBundledSkillInstall
 } from '../../main/skills/bundled-skill-install/bundled-skill-installation'
 import { localBundledSkillInput } from '../../main/skills/bundled-skill-install/bundled-skill-local-host'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type SkillMutationVerb = 'install' | 'update'
 
@@ -113,8 +114,8 @@ function formatSkillSelectionHelp(verb: SkillMutationVerb, skillNames: string[])
     `Choose one or more skills to ${verb}:`,
     ...skillNames.map((name) => `  ${name}`),
     '',
-    `Usage: orca skills ${verb} --skill <name> [--skill <name> ...]`,
-    `   or: orca skills ${verb} --all`
+    `Usage: ${cliCommand()} skills ${verb} --skill <name> [--skill <name> ...]`,
+    `   or: ${cliCommand()} skills ${verb} --all`
   ].join('\n')
 }
 
@@ -134,7 +135,7 @@ function rejectNonlocalSkillMutationFlags(
   }
   rejectRemoteSelectionFlags(
     nonlocalFlags,
-    `orca skills ${verb}; it writes on the machine that runs it`,
+    `${cliCommand()} skills ${verb}; it writes on the machine that runs it`,
     {
       nextSteps: [
         `Run \`orca skills ${verb}\` on the machine whose agents need the skills.`,
@@ -163,8 +164,8 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
     if (process.env.ORCA_CLI_CWD) {
       throw new RuntimeClientError(
         'invalid_environment',
-        `orca skills ${verb} writes to the machine that runs it, but this shell forwards ` +
-          `orca to the Orca host. Run the same orca skills ${verb} command on the machine ` +
+        `${cliCommand()} skills ${verb} writes to the machine that runs it, but this shell forwards ` +
+          `${cliCommand()} to the Orca host. Run the same orca skills ${verb} command on the machine ` +
           "you want it on, where it can detect that host's agents."
       )
     }
@@ -195,7 +196,7 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
         : []
     const notInstalledLines = notInstalled.map(
       (name) =>
-        `${name}: not installed, so skipped. Install it with: orca skills install --skill ${name}`
+        `${name}: not installed, so skipped. Install it with: ${cliCommand()} skills install --skill ${name}`
     )
     // Why the home's own separator: path.join would mix them for a home from another OS.
     const backupFolder = collapseHomePath(

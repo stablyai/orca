@@ -14,6 +14,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { mcpCallerWorkspace } from './mcp-caller-workspace'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type CommandServer = { command: string; args: string[]; env: Record<string, string> }
 
@@ -111,7 +112,7 @@ export const MCP_EXEC_HANDLERS: Record<string, CommandHandler> = {
     if (process.stdout.isTTY) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'orca mcp env prints saved values; Orca runs it for a WSL terminal’s server, not a person.'
+        `${cliCommand()} mcp env prints saved values; Orca runs it for a WSL terminal’s server, not a person.`
       )
     }
     const { env } = await commandServer(ctx)

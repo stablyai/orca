@@ -12,6 +12,7 @@ import {
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type McpCommandLaunchInput = {
   command: string
@@ -158,7 +159,9 @@ export async function runMcpCommandBridge(
     launch = prepareMcpCommandLaunch(connection, cwd)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
+    process.stderr.write(
+      `${cliCommand()} mcp connect: couldn't start ${connection.command}: ${message}\n`
+    )
     return 1
   }
   const normalize = options.normalizeArrayItems === true
@@ -208,7 +211,7 @@ export async function runMcpCommandBridge(
       }
       child.once('error', (error) => {
         process.stderr.write(
-          `orca mcp connect: couldn't start ${connection.command}: ${error.message}\n`
+          `${cliCommand()} mcp connect: couldn't start ${connection.command}: ${error.message}\n`
         )
         settle(1)
       })

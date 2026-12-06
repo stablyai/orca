@@ -18,6 +18,7 @@ import {
 import { callPlugins } from '../plugin-runtime'
 import { enclosingPluginFolder } from './plugin-shot-default-dir'
 import type { PluginShotReply, PluginShotSaved } from './plugin-view'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 /** What `plugins.shotReplay` answers: a shot of the drawn scenario tree. */
 type PluginShotReplayReply = PluginShotReply & { replay?: true; scenario?: string }
@@ -64,7 +65,7 @@ async function readManifest(dir: string): Promise<PluginManifest> {
   const parsed = parsePluginManifest(raw)
   if (!parsed.ok) {
     throw refuse('plugin_invalid', `${dir}: ${parsed.error}`, [
-      `\`orca plugin validate ${dir}\` lists every problem.`
+      `\`${cliCommand()} plugin validate ${dir}\` lists every problem.`
     ])
   }
   return parsed.manifest
@@ -96,14 +97,14 @@ async function resolveFolder(
   const entry = plugins.find((plugin) => plugin.pluginKey === target)
   if (!entry) {
     throw refuse('plugin_not_found', `Orca has no plugin ${target}.`, [
-      'Pass the plugin folder instead: `orca plugin shot <dir> --scenario <name>`.'
+      `Pass the plugin folder instead: \`${cliCommand('plugin shot <dir> --scenario <name>')}\`.`
     ])
   }
   if (!entry.isDev) {
     throw refuse(
       'invalid_argument',
       `${target} is installed, not a development folder; --scenario renders a plugin's own source folder.`,
-      ['Pass the plugin folder: `orca plugin shot <dir> --scenario <name>`.']
+      [`Pass the plugin folder: \`${cliCommand('plugin shot <dir> --scenario <name>')}\`.`]
     )
   }
   const enclosing = enclosingPluginFolder(ctx.cwd)
@@ -112,7 +113,7 @@ async function resolveFolder(
     throw refuse(
       'invalid_argument',
       `Run this inside ${target}'s folder, or pass the folder; Orca does not share where a development folder is.`,
-      [`orca plugin shot <dir> --scenario <name>`]
+      [`${cliCommand()} plugin shot <dir> --scenario <name>`]
     )
   }
   return { dir: enclosing, manifest, pluginKey: target }

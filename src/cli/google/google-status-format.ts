@@ -8,6 +8,7 @@ import type {
 } from '../../shared/google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../../shared/google/google-scopes'
 import { googleEmailKey } from '../../shared/google/google-bot-accounts'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const SERVICE_STATE: Record<GoogleServiceReadiness['state'], string> = {
   ready: 'ready',
@@ -35,7 +36,7 @@ export function formatGoogleAccount(
   const name = isDefault ? `${account.email} (default)` : account.email
   if (account.status === 'reconnect') {
     return [
-      `  ${name}: Reconnect. ${account.reason ?? 'Google access ended.'}${account.googleError ? ` Google said: ${account.googleError}.` : ''} Run \`orca google connect --account ${account.email}\`.`
+      `  ${name}: Reconnect. ${account.reason ?? 'Google access ended.'}${account.googleError ? ` Google said: ${account.googleError}.` : ''} Run \`${cliCommand()} google connect --account ${account.email}\`.`
     ]
   }
   return [`  ${name}: connected`, ...serviceLines(account)]
@@ -43,7 +44,7 @@ export function formatGoogleAccount(
 
 export function clientLine(client: GoogleClientView | null): string {
   if (!client) {
-    return 'Google client: none yet. Add your team’s Desktop app client with `orca google client import <file>`.'
+    return `Google client: none yet. Add your team’s Desktop app client with \`${cliCommand('google client import <file>')}\`.`
   }
   const project = client.projectId ? ` in project ${client.projectId}` : ''
   return `Google client: ${client.clientId}${project}${client.source === 'team' ? ' (your team’s)' : ''}`
@@ -62,6 +63,6 @@ export function formatGoogleStatus(view: GoogleStatusView): string {
     ...view.accounts.flatMap((account) => formatGoogleAccount(account, view.defaultAccount)),
     bots.length > 0
       ? `Bots that may use Google: ${bots.join(', ')}`
-      : 'No bot may use Google yet. Turn one on with `orca google bot <bot> --on`.'
+      : `No bot may use Google yet. Turn one on with \`${cliCommand('google bot <bot> --on')}\`.`
   ].join('\n')
 }

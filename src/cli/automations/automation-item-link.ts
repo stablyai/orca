@@ -7,6 +7,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from './automation-caller-chat'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** Why the automation can't be linked to this item, or null: it must be the bot's own open item. */
 export function automationItemRefusal(
@@ -72,7 +73,7 @@ export async function linkAutomationToItem(
     const why = error instanceof Error ? error.message : String(error)
     throw new RuntimeClientError(
       'invalid_argument',
-      `Created automation ${automationId}, but linking it to item ${item} failed: ${why} Link it with \`orca bot item link ${item} ${ref}\`.`
+      `Created automation ${automationId}, but linking it to item ${item} failed: ${why} Link it with \`${cliCommand()} bot item link ${item} ${ref}\`.`
     )
   }
 }

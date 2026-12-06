@@ -16,6 +16,7 @@ import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fenc
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
 import { accountFlag, formatWhenWithYear } from './google-read-format'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const KINDS: Record<string, string> = {
   'application/vnd.google-apps.document': 'Doc',
@@ -58,7 +59,7 @@ export function formatDriveList(view: DriveListView, more: string): string {
   return [
     capToolOutput(
       [
-        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`orca drive read <id>\` opens one.`,
+        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${cliCommand('drive read <id>')}\` opens one.`,
         untrustedContent('files as Drive lists them', view.files.map(fileLine).join('\n'))
       ].join('\n'),
       'Pass --limit for fewer.'
@@ -92,7 +93,7 @@ export function formatDriveRead(view: DriveReadView): string {
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
       ? [
-          `More: orca drive read ${view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
+          `More: ${cliCommand()} drive read ${view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -150,7 +151,9 @@ export function formatDocsRead(view: DocsReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: ${cliCommand()} docs read ${view.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -186,7 +189,7 @@ export function formatSheetsRead(view: SheetsReadView): string {
     ),
     ...(view.nextRange
       ? [
-          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(tab)}` : ''} --range ${view.nextRange}${accountFlag(view.account)}`
+          `More rows: ${cliCommand()} sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(tab)}` : ''} --range ${view.nextRange}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')

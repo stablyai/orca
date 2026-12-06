@@ -13,6 +13,7 @@ import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fenc
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string> = {
   contacts: 'contacts',
@@ -123,7 +124,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${cliCommand('gmail read <ref>')}\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -131,7 +132,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
     ),
     ...(view.nextPageToken
       ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${cliCommand()} gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -165,7 +166,9 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: ${cliCommand()} gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -187,10 +190,10 @@ export function formatCalendarList(view: CalendarListView): string {
       view.events.map((event) => eventLine(event, view.timeZone)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    '`orca calendar get <ref>` shows one in full.',
+    `\`${cliCommand('calendar get <ref>')}\` shows one in full.`,
     ...(view.nextPageToken
       ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${cliCommand()} calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')

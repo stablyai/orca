@@ -18,6 +18,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -250,7 +251,13 @@ function formatAutomationRunFollowUp(
   automationId: string,
   target: AutomationRunFollowUpTarget
 ): string {
-  const command = ['orca', 'automations', 'runs', '--id', quoteCliCommandArgument(automationId)]
+  const command = [
+    cliCommand(),
+    'automations',
+    'runs',
+    '--id',
+    quoteCliCommandArgument(automationId)
+  ]
   // Windows shells can expand a label even inside double quotes.
   const safeEnvironment =
     target.environment &&

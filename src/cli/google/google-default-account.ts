@@ -5,10 +5,11 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { caller, prepare } from './google'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export const GOOGLE_DEFAULT_HANDLERS: Record<string, CommandHandler> = {
   'google default': async (ctx) => {
-    prepare(ctx, 'orca google default')
+    prepare(ctx, `${cliCommand()} google default`)
     const account = getOptionalStringFlag(ctx.flags, 'account')
     if (account) {
       const result = await ctx.client.call<{ defaultAccount: string }>('google.default.set', {
@@ -50,5 +51,5 @@ export function googleDefaultAccountLine(
   if (accounts.length === 0) {
     return 'No Google account is connected on this computer.'
   }
-  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`orca google default --account <email>\`: ${accounts.join(', ')}.`
+  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`${cliCommand('google default --account <email>')}\`: ${accounts.join(', ')}.`
 }

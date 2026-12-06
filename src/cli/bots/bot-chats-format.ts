@@ -3,6 +3,7 @@
 import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type BotChatsResult = { bot: string; chats: BotChatRow[] }
 
@@ -42,7 +43,7 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",
-      `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
+      `Ask one: ${cliCommand()} orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
     ].join('\n')
   ].join('\n\n')
 }

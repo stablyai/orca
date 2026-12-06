@@ -2,6 +2,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callPlugins, devTargetParams, stringFlag } from './plugin-runtime'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export type PluginDevEmitReply = {
   pluginKey: string
@@ -60,7 +61,7 @@ export const PLUGIN_DEV_EMIT_HANDLERS: Record<string, CommandHandler> = {
     printPluginResult(
       ctx,
       result,
-      `Sent ${result.event} to ${result.pluginKey}'s worker; handler errors show in \`orca plugin logs ${result.pluginKey}\`.`
+      `Sent ${result.event} to ${result.pluginKey}'s worker; handler errors show in \`${cliCommand()} plugin logs ${result.pluginKey}\`.`
     )
   }
 }

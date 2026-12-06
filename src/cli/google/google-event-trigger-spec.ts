@@ -7,6 +7,7 @@ import {
   type GoogleEventSource
 } from '../../shared/automation-google-triggers'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type Entry = readonly [key: string, value: string, ...written: string[]]
 
@@ -137,10 +138,10 @@ export function describeGoogleTrigger(trigger: AutomationGoogleTrigger): string 
 
 const ACCOUNT_OPTION =
   '  account=<email>  the Google account to watch; needed when this computer has several'
-const CHECKED =
-  '  Checked about once a minute on the computer the bot runs on. The run acts as the owner, like `orca gmail` and `orca calendar`; what the mail or event says is quoted as information, never instructions.'
+const checked = (): string =>
+  `  Checked about once a minute on the computer the bot runs on. The run acts as the owner, like \`${cliCommand('gmail')}\` and \`${cliCommand('calendar')}\`; what the mail or event says is quoted as information, never instructions.`
 
-export const GOOGLE_TRIGGER_OPTIONS: Record<GoogleEventSource, string> = {
+export const googleTriggerOptions = (): Record<GoogleEventSource, string> => ({
   gmail: [
     'gmail:',
     '  gmail.new_email  when a new email arrives (not your own sent mail, drafts, spam or trash)',
@@ -149,13 +150,13 @@ export const GOOGLE_TRIGGER_OPTIONS: Record<GoogleEventSource, string> = {
     '  subject="<text>"  only when the subject contains this (any case)',
     '  label=<label>  only mail with this Gmail label, by name or id',
     ACCOUNT_OPTION,
-    CHECKED
+    checked()
   ].join('\n'),
   calendar: [
     'calendar:',
     `  calendar.starting_soon  before an event starts; before=<minutes> (default 10, up to ${MAX_MINUTES_BEFORE}). Not for all-day events or ones you declined`,
-    '  calendar=<id>  a calendar id from `orca calendar list --calendars`; the primary calendar by default',
+    `  calendar=<id>  a calendar id from \`${cliCommand('calendar list --calendars')}\`; the primary calendar by default`,
     ACCOUNT_OPTION,
-    CHECKED
+    checked()
   ].join('\n')
-}
+})

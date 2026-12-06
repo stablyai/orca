@@ -9,6 +9,7 @@ import {
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export function resolveJiraTarget(
   context: HandlerContext,
@@ -55,8 +56,8 @@ export async function resolveJiraTarget(
     throw new RuntimeClientError(
       'invalid_argument',
       candidates.length === 0
-        ? 'No matching connected Jira site. Check orca jira connection and Orca Jira settings.'
-        : `Multiple Jira sites match. Select one with --${siteFlag} using orca jira connection.`
+        ? `No matching connected Jira site. Check ${cliCommand()} jira connection and Orca Jira settings.`
+        : `Multiple Jira sites match. Select one with --${siteFlag} using ${cliCommand()} jira connection.`
     )
   }
   const site = candidates[0]

@@ -8,6 +8,7 @@ import { basename, extname, resolve } from 'node:path'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** A file to attach, as found where the bot's agent named it; its bytes are read only to send them. */
 export type LocalFile = { path: string; name: string; size: number }
@@ -30,7 +31,7 @@ export function refuseForwardedShell(): void {
   if (process.env.ORCA_CLI_CWD) {
     throw new RuntimeClientError(
       'invalid_environment',
-      "This shell forwards orca to another machine, whose files this command can't reach. Run it from a shell on the machine that has them."
+      `This shell forwards ${cliCommand()} to another machine, whose files this command can't reach. Run it from a shell on the machine that has them.`
     )
   }
 }
@@ -146,7 +147,7 @@ async function downloadRefusal(response: Response, name: string): Promise<Runtim
   return response.status === 401 || response.status === 403
     ? new RuntimeClientError(
         'download_expired',
-        `The link to ${name} expired; run the same \`orca slack read --download\` again.`
+        `The link to ${name} expired; run the same \`${cliCommand('slack read --download')}\` again.`
       )
     : new RuntimeClientError(
         'unavailable',

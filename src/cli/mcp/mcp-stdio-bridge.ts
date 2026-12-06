@@ -1,6 +1,7 @@
 // Lightweight entrypoint for `orca mcp stdio-bridge`: avoids importing RuntimeClient or the HTTP/MCP
 // SDK so wrapped Antigravity stdio MCP servers pay minimal startup cost.
 import { runMcpCommandBridge, type McpCommandLaunchInput } from './mcp-command-launch'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 export const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
 const MAX_TARGET_CHUNKS = 128
@@ -57,7 +58,7 @@ export async function runMcpStdioBridge(argv: readonly string[], cwd: string): P
   if (!target) {
     const [command, ...args] = argv[0] === '--' ? argv.slice(1) : argv
     if (!command) {
-      process.stderr.write('orca mcp stdio-bridge: missing command\n')
+      process.stderr.write(`${cliCommand()} mcp stdio-bridge: missing command\n`)
       process.exitCode = 1
       return
     }

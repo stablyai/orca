@@ -18,6 +18,7 @@ import {
 } from '../../../shared/rpc-contract/plugins/plugins-params'
 import { callPlugins, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { readPluginFolderKey } from './plugin-shot-scenario'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 /** What `plugins.shotEditor` answers; `png` is base64. */
 type PluginEditorShotReply = {
@@ -94,7 +95,7 @@ export async function editorShotPluginKey(ctx: HandlerContext): Promise<string> 
   if (!isQualifiedPluginKey(target)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass a plugin folder, or a plugin key such as acme.sketch; `orca plugin list` shows them.'
+      `Pass a plugin folder, or a plugin key such as acme.sketch; \`${cliCommand('plugin list')}\` shows them.`
     )
   }
   return target

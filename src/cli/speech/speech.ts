@@ -4,6 +4,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type OpenAiSpeechKeyStatus = { configured: boolean; protection: string | null }
 
@@ -22,7 +23,7 @@ export function readOpenAiKeyFromStdin(
   return readApiKeyFromStdin(
     {
       name: 'an OpenAI key',
-      pipeExample: 'printf %s "$OPENAI_API_KEY" | orca speech openai-key set',
+      pipeExample: `printf %s "$OPENAI_API_KEY" | ${cliCommand()} speech openai-key set`,
       maxLength: OPENAI_SPEECH_KEY_MAX_LENGTH
     },
     stdin

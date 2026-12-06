@@ -19,6 +19,7 @@ import { formatJiraCreate } from './jira-format'
 import { resolveJiraTarget } from './jira-target'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 async function callJiraWrite<T>(
   context: HandlerContext,
@@ -181,7 +182,7 @@ async function create(context: HandlerContext): Promise<void> {
   if (matches.length !== 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Project did not match exactly one project on this Jira site. Use orca jira project list.'
+      `Project did not match exactly one project on this Jira site. Use ${cliCommand()} jira project list.`
     )
   }
   const response = await callJiraWrite<JiraCreateIssueResult>(context, 'jira.createIssue', {

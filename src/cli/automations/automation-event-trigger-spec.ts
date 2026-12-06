@@ -25,6 +25,7 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const FILTER_KEYS = [
   'in',
@@ -56,7 +57,7 @@ function eventOf(head: string): Pick<AutomationConnectorEventTrigger, 'source' |
   const known = EVENTS.find(({ source, event }) => `${source}.${event}` === head)
   if (!known) {
     throw invalid(
-      `Unknown event "${head}". Run \`orca automations trigger-options\` for the events each source has.`
+      `Unknown event "${head}". Run \`${cliCommand('automations trigger-options')}\` for the events each source has.`
     )
   }
   return known

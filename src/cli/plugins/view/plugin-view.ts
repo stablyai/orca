@@ -18,6 +18,7 @@ import { defaultPluginShotsDir } from './plugin-shot-default-dir'
 import { takePluginScenarioShot } from './plugin-shot-scenario'
 import { runPluginEditorShot } from './plugin-shot-editor'
 import { chromeShotRegion, runPluginChromeShot } from './plugin-shot-chrome'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 
 /** What `plugins.shot` answers; `png` is base64. */
 export type PluginShotReply = {
@@ -84,7 +85,7 @@ export function resolveLocalShotPath(ctx: HandlerContext, value: string): string
   if (process.env.ORCA_CLI_CWD) {
     throw new RuntimeClientError(
       'invalid_environment',
-      'orca plugin shot writes the PNG on the machine that runs it, but this shell forwards orca to the Orca host. Run it on the machine that should keep the image.'
+      `${cliCommand()} plugin shot writes the PNG on the machine that runs it, but this shell forwards ${cliCommand()} to the Orca host. Run it on the machine that should keep the image.`
     )
   }
   return isAbsolute(value) ? value : resolve(ctx.cwd, value)

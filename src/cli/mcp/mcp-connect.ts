@@ -16,6 +16,7 @@ import { mcpCallerWorkspace } from './mcp-caller-workspace'
 import { runMcpCommandBridge } from './mcp-command-launch'
 import { readOrcaCliVersion } from '../cli-version'
 import { bridgeMcpServer } from '../../main/mcp-servers/agent-files/mcp-connect-bridge'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 function normalizeConnectError(error: unknown): unknown {
   if (
@@ -95,7 +96,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.
     const reason = error instanceof Error ? error.message : String(error)
-    process.stderr.write(`orca mcp connect: ${reason}\n`)
+    process.stderr.write(`${cliCommand()} mcp connect: ${reason}\n`)
     process.exitCode = 1
   }
 }

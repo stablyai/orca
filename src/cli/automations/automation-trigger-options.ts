@@ -16,14 +16,15 @@ import { offeredEvents } from './automation-offered-events'
 import { RUN_TRIGGER_OPTION } from './automation-workflow-run-spec'
 import {
   EVENT_WORDS,
-  PLACE_WORDS,
+  placeWords,
   SOURCE_NOTES,
   SUBJECT_WORDS,
-  WORKFLOW_WAIT_RECIPE
+  workflowWaitRecipeText
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
-import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
+import { googleTriggerOptions } from '../google/google-event-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
@@ -58,13 +59,13 @@ export function formatAutomationTriggerOptions(
     }
     if (isGoogleTrigger({ source })) {
       return bot && !heard?.includes(source)
-        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
-        : GOOGLE_TRIGGER_OPTIONS[source]
+        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`${cliCommand()} google bot "${bot.name}" --on\`.`
+        : googleTriggerOptions()[source]
     }
     const words: Record<string, string> = EVENT_WORDS[source]
     if (bot && !heard?.includes(source)) {
       const name = CONNECTOR_SOURCE_NAMES[source]
-      return `${source}: none of these start ${bot.name}, which has no ${name} connector (\`orca bot connectors --offer ${source}\` shows its owner a Connect card): ${AUTOMATION_EVENT_KINDS[source].map((event) => `${source}.${event}`).join(', ')}`
+      return `${source}: none of these start ${bot.name}, which has no ${name} connector (\`${cliCommand()} bot connectors --offer ${source}\` shows its owner a Connect card): ${AUTOMATION_EVENT_KINDS[source].map((event) => `${source}.${event}`).join(', ')}`
     }
     // GitHub's newer events and label=, and finished workflow runs, only where this bot's Orca Cloud
     // sends them.
@@ -73,7 +74,7 @@ export function formatAutomationTriggerOptions(
     return [
       `${source}:`,
       ...offeredEvents(source, bot).map((event) => `  ${source}.${event}  when ${words[event]}`),
-      `  in=<places>  only in these ${PLACE_WORDS[source]}, comma-separated`,
+      `  in=<places>  only in these ${placeWords()[source]}, comma-separated`,
       `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
       '  contains="<text>"  only when the text contains this (any case)',
       '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
@@ -94,7 +95,7 @@ export function formatAutomationTriggerOptions(
         ? ['  on=mine  slack.reaction only: only reactions on your own messages']
         : []),
       ...(SOURCE_NOTES[source] ? [`  ${SOURCE_NOTES[source]}`] : []),
-      ...(workflows ? [`  ${WORKFLOW_WAIT_RECIPE}`] : []),
+      ...(workflows ? [`  ${workflowWaitRecipeText()}`] : []),
       ...(older
         ? [
             `  ${bot?.name ?? 'This bot'}'s Orca Cloud doesn't send ${GITHUB2_EVENT_KINDS.map((event) => `github.${event}`).join(', ')} or label= yet: to follow a pull request, wait on github.ci_failed, pr_merged, review, review_comment and comment until it updates.`
@@ -107,13 +108,13 @@ export function formatAutomationTriggerOptions(
     '"You" below is the bot\'s owner.',
     ...(bot
       ? [
-          "First run `orca bot connectors`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and `orca slack find <name>` finds one Slack channel by name. A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which."
+          `First run \`${cliCommand('bot connectors')}\`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and \`${cliCommand('slack find <name>')}\` finds one Slack channel by name. A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which.`
         ]
       : []),
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
     'Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder ("in 10 minutes"). For an event that isn\'t listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can\'t start one.',
-    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
+    `A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: \`${cliCommand('bot reply')}\` posts there, and so does its final message. \`${cliCommand('skills get orca-cli --reference automations')}\` has each source's fields.`
   ].join('\n\n')
 }
 

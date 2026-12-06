@@ -6,6 +6,7 @@ import type {
 } from '../../shared/automation-event-triggers'
 
 import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 type ConnectorEventSource = AutomationConnectorEventTrigger['source']
 
@@ -69,14 +70,13 @@ export const SOURCE_NOTES: Partial<Record<AutomationEventSource, string>> = {
 }
 
 /** How a bot waits on a GitHub Actions run it started, where its Orca Cloud sends workflow_finished. */
-export const WORKFLOW_WAIT_RECIPE = workflowWaitRecipe('orca')
+export const workflowWaitRecipeText = (): string => workflowWaitRecipe(cliCommand())
 
-export const PLACE_WORDS: Record<ConnectorEventSource, string> = {
+export const placeWords = (): Record<ConnectorEventSource, string> => ({
   slack: 'Slack channels: a #name, a pasted channel link, a channel id (C0123ABCD) or a ref',
   github: 'repos: owner/name, a link or a ref',
-  linear:
-    'Linear teams or whole workspaces: a team key (ENG), a team or workspace name, or a ref from `orca bot connectors`'
-}
+  linear: `Linear teams or whole workspaces: a team key (ENG), a team or workspace name, or a ref from \`${cliCommand('bot connectors')}\``
+})
 
 export const SUBJECT_WORDS: Record<ConnectorEventSource, string> = {
   slack: 'one thread: a pasted message link or a ref',

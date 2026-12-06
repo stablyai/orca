@@ -16,6 +16,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const PRESET_TRIGGERS = new Set<AutomationSchedulePreset>(['hourly', 'daily', 'weekdays', 'weekly'])
 const SCHEDULE_MODIFIER_FLAGS = ['day', 'time'] as const
@@ -163,7 +164,7 @@ export function getScheduleFlag(
   if (raw === 'manual') {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with `orca automations run <id>` when needed.'
+      `Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with \`${cliCommand('automations run <id>')}\` when needed.`
     )
   }
   validateScheduleModifierApplicability(flags, raw)
