@@ -27,6 +27,15 @@ import type {
   McpServer
 } from '../generated/acp-protocol.generated'
 
+/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
+export type AcpSessionStoreLaunchFields = {
+  sessionId?: string
+  dataDirectory?: string
+  preparedDirectLoginRevision?: number
+  sessionStoreArgs?: readonly string[]
+  commitSessionMigration?: () => Promise<void>
+}
+
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
   'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'

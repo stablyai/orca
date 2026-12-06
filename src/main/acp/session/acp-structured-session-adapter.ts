@@ -1,8 +1,5 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
-import {
-  AcpUnpooledLoginTracker,
-  startAcpStructuredSession
-} from './start/acp-structured-start'
+import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -50,7 +47,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
-  private readonly unpooledLogins?: AcpUnpooledLoginTracker
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
@@ -62,12 +58,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
-    if (!this.sharedServers && deps.spec.launchAccount?.onSharedServersRetire) {
-      this.unpooledLogins = new AcpUnpooledLoginTracker(
-        this.children,
-        deps.spec.launchAccount.onSharedServersRetire
-      )
-    }
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -100,8 +90,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         attempt,
         this.now,
         this.graceMs,
-        this.sharedServers,
-        this.unpooledLogins
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -355,14 +344,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.starts.failedSessionIds().includes(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  closeAll = (): Promise<void> => {
-    this.unpooledLogins?.dispose()
-    return sharedPool.closeAdapterWithSharedServers(
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
       this.children,
       [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
       this.sharedServers
     )
-  }
 
   drainPendingWrites = () => this.children.drainPendingWrites()
 

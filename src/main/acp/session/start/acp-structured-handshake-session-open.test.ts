@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { noteAgyLoginChanged } from '../../../antigravity/antigravity-chat-route'
@@ -722,5 +722,14 @@ describe('pre-session authenticate failure on reopen', () => {
     })
     await ok.result
     expect(commitOk).toHaveBeenCalledOnce()
+
+    const commitKept = vi.fn(async () => undefined)
+    const kept = await reopenAntigravityWithApiKey({
+      kept: true,
+      commitSessionMigration: commitKept,
+      request: async () => ({})
+    })
+    await kept.result
+    expect(commitKept).not.toHaveBeenCalled()
   })
 })

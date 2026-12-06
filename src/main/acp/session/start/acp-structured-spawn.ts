@@ -197,7 +197,7 @@ export async function spawnAcpStructuredConnection(input: {
               }
               try {
                 opened = await input.sharedServers.open({
-                  launch: { ...processLaunch, cwd },
+                  launch: { ...processLaunch, args: spawning.args, cwd },
                   sessionId,
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
@@ -263,17 +263,8 @@ export async function spawnAcpStructuredConnection(input: {
             } else {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
-              const finalLaunch =
-                spec.sharedServer && !input.sharedServers
-                  ? { ...spawning, spec: { ...spawning.spec, sharedToolProcess: undefined } }
-                  : spawning
               opened = shared.connecting(connect)(
-                {
-                  command: finalLaunch.command,
-                  args: finalLaunch.args,
-                  cwd,
-                  ...acpProcessEnvironment(finalLaunch)
-                },
+                { ...processLaunch, args: spawning.args, cwd },
                 connectionOptions
               )
             }

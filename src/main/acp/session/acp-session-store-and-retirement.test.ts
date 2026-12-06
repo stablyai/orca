@@ -1,17 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AcpSharedServerRetireScope } from '../launch/acp-launch-contract'
+import type {
+  AcpSessionStoreLaunchFields,
+  AcpSharedServerRetireScope
+} from '../launch/acp-launch-contract'
 import {
   currentAcpLaunchAccount,
   prepareAcpLaunch
 } from '../launch/acp-structured-launch-preparation'
 import { acpChildLaunchAccountKey } from './acp-child-relay-open-work'
 import type { AcpStructuredChild } from './children/acp-structured-child'
-import { AcpUnpooledLoginTracker } from './start/acp-structured-start'
+import { AcpUnpooledLoginTracker } from './start/acp-unpooled-login-tracker'
 
 describe('ACP per-chat session store hooks and unpooled login retirement', () => {
-  it('prepares session store, refreshes queued direct-login launches without duplicating args, and skips foreign auth', async () => {
+  it('prepares session store, refreshes queued direct-login launches without duplicating args, and releases on cancel', async () => {
     let directRev = 1
-    let current = ''
+    const current = ''
     const commit1 = vi.fn(async () => undefined)
     const commit2 = vi.fn(async () => undefined)
     let storeRuns = 0
@@ -42,7 +45,15 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
 
     // 1. Initial preparation runs prepare + prepareSessionStore and appends slot args.
     const prepared = await prepareAcpLaunch(
-      async () => ({
+      async (): Promise<
+        AcpSessionStoreLaunchFields & {
+          command: string
+          args: string[]
+          env: Record<string, string>
+          spec: typeof spec
+          release: typeof release
+        }
+      > => ({
         command: 'agy',
         args: ['acp'],
         env: {},
@@ -59,11 +70,9 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
 
     // 2. Queued direct-login launch detects bumped directLoginRevision via atLaunch(), refreshes
     //    both account + store, and replaces previous sessionStoreArgs without duplication.
-    const refreshed = await currentAcpLaunchAccount(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads only tested launch fields
-      prepared as unknown as Parameters<typeof currentAcpLaunchAccount>[0],
-      () => undefined
-    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads only tested launch fields
+    const asCurrent = prepared as unknown as Parameters<typeof currentAcpLaunchAccount>[0]
+    const refreshed = await currentAcpLaunchAccount(asCurrent, () => undefined)
     expect(atLaunch).toHaveBeenCalledOnce()
     expect(prepare).toHaveBeenCalledTimes(2)
     expect(prepareSessionStore).toHaveBeenCalledTimes(2)
@@ -72,71 +81,71 @@ describe('ACP per-chat session store hooks and unpooled login retirement', () =>
 
     // 3. Foreign-auth launch skips direct-login refresh even if directLoginRevision bumps.
     directRev = 3
-    const foreign = await currentAcpLaunchAccount(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads only tested launch fields
-      {
-        ...refreshed,
-        preparedAccount: { foreign: true as const }
-      } as unknown as Parameters<typeof currentAcpLaunchAccount>[0],
-      () => undefined
-    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads only tested launch fields
+    const asForeign = {
+      ...refreshed,
+      preparedAccount: { foreign: true as const }
+    } as unknown as Parameters<typeof currentAcpLaunchAccount>[0]
+    const foreign = await currentAcpLaunchAccount(asForeign, () => undefined)
     expect(foreign.commitSessionMigration).toBe(commit2)
     expect(prepareSessionStore).toHaveBeenCalledTimes(2)
 
-    // 4. Cancellation inside prepareSessionStore releases launch files.
-    await expect(
-      prepareAcpLaunch(
-        async () => ({
-          command: 'agy',
-          args: ['acp'],
-          env: {},
-          spec: {
-            ...spec,
-            prepareSessionStore: async ({ assertCurrent }) => {
-              assertCurrent()
-              return undefined
-            }
-          },
-          sessionId: 'chat-cancel',
-          dataDirectory: '/tmp/orca',
-          release
-        }),
-        () => {
-          throw new Error('cancelled')
+    // 4. Cancellation after prepareSessionStore resolves inside currentAcpLaunchAccount releases files.
+    let cancelled = false
+    const releaseOnRefresh = vi.fn(async () => undefined)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads only tested launch fields
+    const cancellingLaunch = {
+      ...refreshed,
+      release: releaseOnRefresh,
+      spec: {
+        ...spec,
+        prepareSessionStore: async () => {
+          cancelled = true
+          return { args: ['--app-data-dir', 'slot-3'] }
         }
+      }
+    } as unknown as Parameters<typeof currentAcpLaunchAccount>[0]
+    await expect(
+      currentAcpLaunchAccount(
+        cancellingLaunch,
+        () => {
+          if (cancelled) {
+            throw new Error('cancelled-after-store')
+          }
+        },
+        { force: true }
       )
-    ).rejects.toThrow('cancelled')
-    expect(release).toHaveBeenCalledOnce()
+    ).rejects.toThrow('cancelled-after-store')
+    expect(releaseOnRefresh).toHaveBeenCalledOnce()
   })
 
   it('retires matching unpooled chats across scopes, mid-spawn races, and cleans up on exit/dispose', () => {
     const listeners = new Set<(scope: AcpSharedServerRetireScope) => void>()
     const retire = (scope: AcpSharedServerRetireScope) => listeners.forEach((fn) => fn(scope))
     const sessions = new Map<string, AcpStructuredChild>()
-    const tracker = new AcpUnpooledLoginTracker(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker reads only sessions map
-      { sessions } as unknown as ConstructorParameters<typeof AcpUnpooledLoginTracker>[0],
-      (listener) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      }
-    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker reads only sessions map
+    const children = { sessions } as unknown as ConstructorParameters<
+      typeof AcpUnpooledLoginTracker
+    >[0]
+    const tracker = new AcpUnpooledLoginTracker(children, (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    })
 
     const makeSession = (sessionId: string) => {
-      const exits: Array<() => void> = []
-      const connection = {
+      const exits: (() => void)[] = []
+      const rawConnection = {
         shared: false,
         sharedServerLoginInvalidated: false,
         onExit: (fn: () => void) => exits.push(fn)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker uses only onExit and identity
-      } as unknown as Parameters<AcpUnpooledLoginTracker['track']>[1]
-      const child = {
-        sessionId,
-        connection,
-        lane: {},
-        turns: {}
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: helper reads only these fields
-      } as unknown as AcpStructuredChild
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker uses only onExit and identity
+      const connection = rawConnection as unknown as Parameters<
+        AcpUnpooledLoginTracker['track']
+      >[1]
+      const rawChild = { sessionId, connection, lane: {}, turns: {} }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: helper reads only these fields
+      const child = rawChild as unknown as AcpStructuredChild
       return { child, connection, fireExit: () => exits.forEach((fn) => fn()) }
     }
 

@@ -190,7 +190,7 @@ export async function initializeAcpStructuredSession(
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
-      if (started.kind !== 'new' && started.sessionId === resume.sessionId) {
+      if (!connection.kept && started.kind !== 'new' && started.sessionId === resume.sessionId) {
         await launch.commitSessionMigration?.().catch(() => undefined)
         assertStarting()
       }

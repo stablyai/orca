@@ -97,24 +97,24 @@ export async function acquireAcpStructuredSession(input: {
     launchPermission,
     releaseSpawnWindow
   } = await spawnAcpStructuredConnection({
-      deps,
-      acquire,
-      run,
-      launch,
-      sessionId,
-      now,
-      abandoned: input.abandoned,
-      closedBeforeSpawn,
-      slot,
-      whenLane,
-      options,
-      prompts,
-      getSession: () => session,
-      onConnectionLost: input.onConnectionLost,
-      onExit: input.onExit,
-      track: input.track,
-      ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
-    })
+    deps,
+    acquire,
+    run,
+    launch,
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track,
+    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
+  })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {

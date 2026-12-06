@@ -27,67 +27,7 @@ import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
-import { matchesSharedServerRetireIdentity } from '../../shared-server/acp-shared-server-key'
-import type { AcpSharedServerRetireScope } from '../../launch/acp-launch-contract'
-import type { AcpStructuredChild } from '../children/acp-structured-child'
-
-type TrackedUnpooledLogin = {
-  connection: AcpStructuredConnection
-  accountKey: string | undefined
-  hasDirectLogin: boolean
-  retired: boolean
-}
-
-export class AcpUnpooledLoginTracker {
-  private readonly tracked = new Map<string, TrackedUnpooledLogin>()
-  private readonly unsubscribe: () => void
-
-  constructor(
-    private readonly children: AcpStructuredChildren,
-    subscribe: (listener: (scope: AcpSharedServerRetireScope) => void) => () => void
-  ) {
-    this.unsubscribe = subscribe((scope) => {
-      for (const [sessionId, entry] of this.tracked) {
-        if (!matchesSharedServerRetireIdentity(entry.accountKey, entry.hasDirectLogin, scope)) {
-          continue
-        }
-        entry.retired = true
-        const live = this.children.sessions.get(sessionId)
-        if (live?.connection === entry.connection) {
-          live.loginInvalidated = true
-        }
-      }
-    })
-  }
-
-  track(
-    sessionId: string,
-    connection: AcpStructuredConnection,
-    accountKey: string | undefined,
-    hasDirectLogin: boolean,
-    retired = false
-  ): void {
-    const entry: TrackedUnpooledLogin = { connection, accountKey, hasDirectLogin, retired }
-    this.tracked.set(sessionId, entry)
-    connection.onExit(() => {
-      if (this.tracked.get(sessionId) === entry) {
-        this.tracked.delete(sessionId)
-      }
-    })
-  }
-
-  applyPublished(sessionId: string, session: AcpStructuredChild): void {
-    const entry = this.tracked.get(sessionId)
-    if (entry?.connection === session.connection && entry.retired) {
-      session.loginInvalidated = true
-    }
-  }
-
-  dispose(): void {
-    this.unsubscribe()
-    this.tracked.clear()
-  }
-}
+import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -96,9 +36,11 @@ export async function startAcpStructuredSession(
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
   graceMs: () => number,
-  sharedServers?: AcpSharedServerPool,
-  unpooledLogins?: AcpUnpooledLoginTracker
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
+  const unpooledLogins = sharedServers
+    ? undefined
+    : ensureAcpUnpooledLoginTracker(children, deps.spec.launchAccount?.onSharedServersRetire)
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
