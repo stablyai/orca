@@ -46,6 +46,10 @@ export type SpeechApi = {
     requestId: string
   ) => Promise<DictationCleanupResult>
   cancelDictationCleanup?: (requestId: string) => Promise<void>
+  /** Resolves true only when this call paused something. Absent in the paired web client: the media plays on the host. */
+  pauseMedia?: () => Promise<boolean>
+  /** Resumes only what pauseMedia paused. */
+  resumeMedia?: () => Promise<void>
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onSpeechPending: (callback: (data: SpeechPendingEvent) => void) => () => void

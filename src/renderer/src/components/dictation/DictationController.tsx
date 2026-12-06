@@ -33,6 +33,7 @@ import { useDictationSilenceStop } from './use-dictation-silence-stop'
 import { stopAfterSilenceSeconds } from '../../../../shared/speech/dictation/dictation-silence-stop'
 import { useDictationSpeechEvents } from './use-dictation-speech-events'
 import { useDictationSpeechModelSetup } from './use-dictation-speech-model-setup'
+import { useDictationMediaPause } from './use-dictation-media-pause'
 import { shouldHoldForCleanup, useDictationCleanup } from './use-dictation-cleanup'
 import { NO_DICTATION_LIVE_TEXT } from '@/store/slices/dictation/dictation'
 import {
@@ -59,7 +60,7 @@ export function DictationController() {
     discardBufferedAudio,
     getCapturedChunkCount,
     getLastSpeechAt
-  } = useAudioCapture(publishDictationMeter)
+  } = useDictationMediaPause(settings?.voice, useAudioCapture(publishDictationMeter))
 
   const sessionRef = useRef<DictationSession>(initialDictationSession)
   // Inserts the current session's finals where dictation started.
@@ -255,28 +256,37 @@ export function DictationController() {
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = settings?.voice?.microphoneDeviceId ?? null
-      const captureResult = await startCapture({
-        bufferAudio: true,
-        sessionId,
-        microphoneDeviceId: preferredMicrophoneDeviceId,
-        microphoneDeviceLabel: settings?.voice?.microphoneDeviceLabel ?? null,
-        onFrame: kept.keep,
-        onCaptureLost: () => {
-          if (isCurrent()) {
-            showMicrophoneDisconnectedToast()
-            void stopDictation()
+      const captureResult = await startCapture(
+        {
+          bufferAudio: true,
+          sessionId,
+          microphoneDeviceId: preferredMicrophoneDeviceId,
+          microphoneDeviceLabel: settings?.voice?.microphoneDeviceLabel ?? null,
+          onFrame: kept.keep,
+          onCaptureLost: () => {
+            if (isCurrent()) {
+              showMicrophoneDisconnectedToast()
+              void stopDictation()
+            }
+          },
+          onAudioLimitReached: () => {
+            kept.reachedHostLimit()
+            if (isCurrent()) {
+              showCloudLimitToast()
+              void stopDictation()
+            }
           }
         },
-        onAudioLimitReached: () => {
-          kept.reachedHostLimit()
-          if (isCurrent()) {
-            showCloudLimitToast()
-            void stopDictation()
-          }
+        () => isCurrent() && sessionRef.current.phase === 'starting'
+      )
+      if (!captureResult) {
+        if (stopQueued()) {
+          dispatch({ type: 'ended' })
         }
-      })
+        return
+      }
       captureStarted = true
-      if (captureResult?.fellBackToDefaultMicrophone) {
+      if (captureResult.fellBackToDefaultMicrophone) {
         // Suppress fallback notices when a queued stop will tear down this startup capture.
         if (!stopQueued() && micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId) {
           micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId

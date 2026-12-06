@@ -8397,6 +8397,8 @@
               "silenceStopTitle": "Parar após silêncio",
               "silenceStopDescription": "Escolha por quanto tempo o ditado continua ouvindo quando você para de falar.",
               "silenceStopKeyword": "silêncio",
+              "mediaPauseTitle": "Pausar mídia durante o ditado",
+              "mediaPauseDescription": "Pausa música ou vídeo enquanto você dita, com atrasos opcionais de início e retomada.",
               "dictationTitle": "Ditado",
               "shortcutTitle": "Atalho",
               "shortcutDescription": "A tecla que inicia o ditado.",
@@ -25121,6 +25123,15 @@
           "off": "Desativado",
           "label": "Parar após silêncio",
           "short": "Encerra o ditado quando você para de falar."
+        },
+        "mediaPause": {
+          "label": "Pausar mídia durante o ditado",
+          "description": "Pausa música ou vídeo em reprodução e retoma quando você para.",
+          "milliseconds": "ms",
+          "startDelay": "Atraso inicial",
+          "startDelayDescription": "Aguarda após pausar antes de iniciar o microfone, para que o fade-out não seja gravado.",
+          "resumeDelay": "Atraso para retomar",
+          "resumeDelayDescription": "Aguarda após o fim do ditado antes de reproduzir a mídia novamente."
         },
         "pageDescription": "Fale em vez de digitar em qualquer painel.",
         "dictation": {

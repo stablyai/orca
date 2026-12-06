@@ -12964,6 +12964,8 @@
               "silenceStopTitle": "Sessizlikten sonra durdur",
               "silenceStopDescription": "Konuşmayı bıraktığınızda diktenin ne kadar dinlemeye devam edeceğini seçin.",
               "silenceStopKeyword": "sessizlik",
+              "mediaPauseTitle": "Dikte sırasında medyayı duraklat",
+              "mediaPauseDescription": "Dikte ederken müzik veya videoyu duraklatır; isteğe bağlı başlatma ve devam ettirme gecikmeleri sunar.",
               "dictationTitle": "Dikte",
               "shortcutTitle": "Kısayol",
               "shortcutDescription": "Dikteyi başlatan tuş.",
@@ -23975,6 +23977,15 @@
           "off": "Kapalı",
           "label": "Sessizlikten sonra durdur",
           "short": "Konuşmayı bıraktığınızda dikteyi bitirir."
+        },
+        "mediaPause": {
+          "label": "Dikte sırasında medyayı duraklat",
+          "description": "Çalan müzik veya videoyu duraklatır, durduğunuzda yeniden başlatır.",
+          "milliseconds": "ms",
+          "startDelay": "Başlatma gecikmesi",
+          "startDelayDescription": "Sesin sönümlenmesinin kaydedilmemesi için duraklattıktan sonra mikrofonu açmadan önce bekler.",
+          "resumeDelay": "Devam ettirme gecikmesi",
+          "resumeDelayDescription": "Dikte durduktan sonra medyanın yeniden çalması için bekler."
         },
         "pageDescription": "Her bölmede yazmak yerine konuşun.",
         "dictation": {

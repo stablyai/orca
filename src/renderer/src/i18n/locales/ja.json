@@ -12028,6 +12028,8 @@
               "silenceStopTitle": "無音で停止",
               "silenceStopDescription": "話すのをやめた後、音声入力が聞き取りを続ける時間を選びます。",
               "silenceStopKeyword": "無音",
+              "mediaPauseTitle": "音声入力中にメディアを一時停止",
+              "mediaPauseDescription": "音声入力中に音楽や動画を一時停止します。開始遅延と再開遅延も設定できます。",
               "dictationTitle": "音声入力",
               "shortcutTitle": "ショートカット",
               "shortcutDescription": "音声入力を開始するキー。",
@@ -22920,6 +22922,15 @@
           "off": "オフ",
           "label": "無音で停止",
           "short": "話し終えると音声入力を終了します。"
+        },
+        "mediaPause": {
+          "label": "音声入力中にメディアを一時停止",
+          "description": "再生中の音楽や動画を一時停止し、終了すると再生を再開します。",
+          "milliseconds": "ms",
+          "startDelay": "開始遅延",
+          "startDelayDescription": "一時停止後にマイクを開始するまで待機し、フェードアウト音が録音されないようにします。",
+          "resumeDelay": "再開遅延",
+          "resumeDelayDescription": "音声入力の停止後にメディアの再生を再開するまで待機します。"
         },
         "pageDescription": "どのペインでも、入力の代わりに話せます。",
         "dictation": {

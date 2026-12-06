@@ -12107,6 +12107,8 @@
               "silenceStopTitle": "무음 시 중지",
               "silenceStopDescription": "말을 멈춘 뒤 받아쓰기가 얼마나 더 들을지 정합니다.",
               "silenceStopKeyword": "무음",
+              "mediaPauseTitle": "받아쓰는 동안 미디어 일시정지",
+              "mediaPauseDescription": "받아쓰는 동안 음악이나 동영상을 일시정지하며, 시작 및 재개 지연을 선택적으로 설정할 수 있습니다.",
               "dictationTitle": "받아쓰기",
               "shortcutTitle": "단축키",
               "shortcutDescription": "받아쓰기를 시작하는 키입니다.",
@@ -23203,6 +23205,15 @@
           "off": "끔",
           "label": "무음 후 멈춤",
           "short": "말을 멈추면 받아쓰기를 끝냅니다."
+        },
+        "mediaPause": {
+          "label": "받아쓰는 동안 미디어 일시정지",
+          "description": "재생 중인 음악이나 동영상을 일시정지하고, 받아쓰기를 멈추면 다시 재생합니다.",
+          "milliseconds": "ms",
+          "startDelay": "시작 지연",
+          "startDelayDescription": "일시정지 후 마이크가 켜지기 전까지 기다려 페이드아웃 소리가 녹음되지 않게 합니다.",
+          "resumeDelay": "재개 지연",
+          "resumeDelayDescription": "받아쓰기가 멈춘 뒤 미디어가 다시 재생되기 전까지 기다립니다."
         },
         "pageDescription": "어느 창에서든 입력 대신 말하세요.",
         "dictation": {

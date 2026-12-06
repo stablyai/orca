@@ -12952,6 +12952,8 @@
               "silenceStopTitle": "Nach Stille stoppen",
               "silenceStopDescription": "Lege fest, wie lange das Diktieren weiterhört, wenn du nicht mehr sprichst.",
               "silenceStopKeyword": "Stille",
+              "mediaPauseTitle": "Medien beim Diktieren pausieren",
+              "mediaPauseDescription": "Pausiere Musik oder Videos beim Diktieren, optional mit Start- und Fortsetzungsverzögerung.",
               "dictationTitle": "Diktieren",
               "shortcutTitle": "Tastenkürzel",
               "shortcutDescription": "Die Taste, die das Diktieren startet.",
@@ -23966,6 +23968,15 @@
           "off": "Aus",
           "label": "Nach Stille stoppen",
           "short": "Beendet das Diktieren, wenn du aufhörst zu sprechen."
+        },
+        "mediaPause": {
+          "label": "Medien beim Diktieren pausieren",
+          "description": "Pausiert laufende Musik oder Videos und setzt die Wiedergabe fort, wenn du stoppst.",
+          "milliseconds": "ms",
+          "startDelay": "Startverzögerung",
+          "startDelayDescription": "Wartet nach dem Pausieren, bevor das Mikrofon startet, damit das Ausblenden nicht mitaufgenommen wird.",
+          "resumeDelay": "Fortsetzungsverzögerung",
+          "resumeDelayDescription": "Wartet nach dem Ende des Diktierens, bevor Medien wieder abgespielt werden."
         },
         "pageDescription": "Sprechen statt tippen, in jedem Bereich.",
         "dictation": {

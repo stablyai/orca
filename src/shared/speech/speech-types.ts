@@ -132,6 +132,12 @@ export type VoiceSettings = {
   unloadModelAfterMinutes: number | null
   /** Seconds of silence that end a toggled dictation; null never does. Absent = 60. */
   stopAfterSilenceSeconds?: number | null
+  /** Pauses system media that is playing while a dictation records, then resumes it. Absent = off. */
+  pauseMediaWhileDictating?: boolean
+  /** Milliseconds between pausing media and opening the mic, so its fade-out isn't recorded. Absent = 0. */
+  pauseMediaStartDelayMs?: number
+  /** Milliseconds between the mic closing and media resuming. Absent = 0. */
+  pauseMediaResumeDelayMs?: number
   /** 'off' keeps on-device recognition on the CPU, for machines whose GPU driver hard-crashes. Absent = 'auto'. */
   speechGpu?: SpeechGpuMode
   /** Personal dictionary, used in every repo; each repo adds its own Repo.dictationTerms. */
