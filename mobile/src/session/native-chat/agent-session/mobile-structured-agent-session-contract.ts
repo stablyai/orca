@@ -87,6 +87,7 @@ export type StructuredMobileSession = Omit<
     /** "Rewind to here" for the chat's own turn openers; absent where the chat cannot rewind. */
     rewind: AgentSessionRewindSurface | undefined
     visualSource: MobileNativeChatVisualSource | null
+    continuationEpoch?: string
     imagePreviewsByMessageId: Record<string, string[]>
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
