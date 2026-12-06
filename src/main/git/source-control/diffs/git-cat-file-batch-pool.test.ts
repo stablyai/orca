@@ -1,16 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   shutdownGitCatFileBatchPool,
   terminateAllGitCatFileBatchWorkers,
-  tryReadGitBlobFromBatchPool
+  tryReadGitBlobFromBatchPool,
+  withGitCatFileBatchPoolSuspended
 } from './git-cat-file-batch-pool'
 import { GitCatFileBatchParser } from './git-cat-file-batch-framing'
 import { hasTextconvDriver } from './textconv-driver'
 import { parseStampedGitConfigList } from '../input-stamps/stamped-git-config-parser'
+import { findEnclosingGitDir } from '../resolve-git-dir'
 import {
   _resetRemoteVerboseCache,
   readCachedRemoteVerbose
@@ -198,6 +200,35 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
         })
       ).kind
     ).toBe('fallback')
+
+    // Suspension scope drains live workers and forces fallback until exit.
+    await withGitCatFileBatchPoolSuspended(async () => {
+      const suspended = await tryReadGitBlobFromBatchPool({
+        worktreePath: dir,
+        oid: headOid,
+        spec: `${headOid}^{tree}:with space.txt`,
+        maxBytes: 1024,
+        options: {}
+      })
+      expect(suspended.kind).toBe('fallback')
+    })
+
+    // findEnclosingGitDir handles bare repos, broken .git markers, and symlinked subdirectories safely.
+    const bareDir = join(dir, 'nested-bare.git')
+    git(dir, ['init', '--bare', bareDir])
+    const foundBare = await findEnclosingGitDir(bareDir)
+    expect(foundBare?.gitDir.endsWith('nested-bare.git')).toBe(true)
+
+    const brokenDir = join(dir, 'broken-checkout')
+    mkdirSync(brokenDir, { recursive: true })
+    writeFileSync(join(brokenDir, '.git'), 'gitdir: /nonexistent/broken/gitdir\n')
+    expect(await findEnclosingGitDir(brokenDir)).toBeNull()
+
+    const outsideDir = mkdtempSync(join(tmpdir(), 'orca-outside-target-'))
+    dirs.push(outsideDir)
+    const linkDir = join(dir, 'symlink-to-outside')
+    symlinkSync(outsideDir, linkDir, 'dir')
+    expect(await findEnclosingGitDir(linkDir)).toBeNull()
   })
 
   it('parses split-chunk frames, status tokens, oversized non-blobs, and strict header desyncs', () => {
@@ -295,13 +326,15 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     git(dir, ['config', '--unset', 'diff.MyConv.textconv'])
     expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
 
-    // Global insteadOf change must invalidate cached `git remote -v` output immediately.
+    // Real-timer (<2s) same-byte-length global insteadOf rewrite exercises the SHA-256 racy-write hash path.
+    vi.useRealTimers()
     git(dir, ['remote', 'add', 'origin', 'https://github.com/stablyai/example.git'])
+    writeFileSync(globalCfg, '[url "ssh://git@alpha.test/"]\n\tinsteadOf = https://github.com/\n')
     const beforeInsteadOf = await readCachedRemoteVerbose(dir)
-    expect(beforeInsteadOf).toContain('https://github.com/stablyai/example.git')
-    writeFileSync(globalCfg, '[url "ssh://git@github.com/"]\n\tinsteadOf = https://github.com/\n')
+    expect(beforeInsteadOf).toContain('ssh://git@alpha.test/stablyai/example.git')
+    writeFileSync(globalCfg, '[url "ssh://git@bravo.test/"]\n\tinsteadOf = https://github.com/\n')
     const afterInsteadOf = await readCachedRemoteVerbose(dir)
-    expect(afterInsteadOf).toContain('ssh://git@github.com/stablyai/example.git')
+    expect(afterInsteadOf).toContain('ssh://git@bravo.test/stablyai/example.git')
 
     // Custom origin/HEAD target (e.g. origin/develop) creation and deletion must invalidate default-base cache.
     git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop'])

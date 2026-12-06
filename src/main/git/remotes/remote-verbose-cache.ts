@@ -86,6 +86,7 @@ export async function readCachedRemoteVerbose(
   pruneRemoteVerboseCache(now)
   const configSignatureBefore =
     effectiveWslDistro || hostGit ? undefined : await readLocalGitConfigSignature(configContext)
+  options.signal?.throwIfAborted()
   const cached = remoteVerboseCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {

@@ -17,7 +17,7 @@ import {
   canProveUnchangedByStamp,
   readWorktreeHeadAndIndexStamp
 } from '../input-stamps/worktree-diff-stamp'
-import { findEnclosingGitDir } from '../resolve-git-dir'
+import { findEnclosingGitDir, hasRelocatingGitEnv } from '../resolve-git-dir'
 import { GitCatFileBatchWorker, type BatchBlobOutcome } from './git-cat-file-batch-worker'
 
 const MAX_POOLED_WORKERS = 6
@@ -30,6 +30,8 @@ const workers = new Map<string, GitCatFileBatchWorker>()
 // Track both pooled and draining workers until their process closes so exit cleanup never orphans detached git.
 const liveWorkers = new Set<GitCatFileBatchWorker>()
 let mutablePoolGeneration = 0
+let terminationGeneration = 0
+let suspensionDepth = 0
 let exitHookRegistered = false
 
 function ensureProcessExitCleanup(): void {
@@ -76,9 +78,10 @@ export function invalidateMutableGitCatFileBatchWorkers(): void {
   }
 }
 
-/** Synchronously evict and terminate every live pooled/draining worker so worktree removal/move hits no Windows handle locks. */
+/** Evict and terminate every live pooled/draining worker so worktree removal/move hits no Windows handle locks. */
 export async function terminateAllGitCatFileBatchWorkers(): Promise<void> {
   mutablePoolGeneration += 1
+  terminationGeneration += 1
   workers.clear()
   const targets = Array.from(liveWorkers)
   if (targets.length === 0) {
@@ -101,8 +104,20 @@ export async function terminateAllGitCatFileBatchWorkers(): Promise<void> {
   }
 }
 
+/** Suspend new batch worker spawns and drain existing workers for the duration of a worktree remove/move. */
+export async function withGitCatFileBatchPoolSuspended<T>(run: () => Promise<T>): Promise<T> {
+  suspensionDepth += 1
+  try {
+    await terminateAllGitCatFileBatchWorkers()
+    return await run()
+  } finally {
+    suspensionDepth = Math.max(0, suspensionDepth - 1)
+  }
+}
+
 export function shutdownGitCatFileBatchPool(): void {
   mutablePoolGeneration += 1
+  terminationGeneration += 1
   for (const worker of Array.from(workers.values())) {
     worker.closeGracefully()
   }
@@ -117,22 +132,28 @@ export async function tryReadGitBlobFromBatchPool(params: {
   options: GitRuntimeOptions
 }): Promise<BatchBlobOutcome> {
   const { worktreePath, oid, spec, maxBytes, options } = params
-  if (options.signal?.aborted || UNSAFE_BATCH_SPEC_RE.test(spec)) {
+  if (
+    suspensionDepth > 0 ||
+    options.signal?.aborted ||
+    UNSAFE_BATCH_SPEC_RE.test(spec) ||
+    hasRelocatingGitEnv()
+  ) {
     return { kind: 'fallback' }
   }
   const isImmutableOid = oid !== undefined && IMMUTABLE_HEX_OID_RE.test(oid)
-  const generationBefore = mutablePoolGeneration
+  const mutableGenBefore = mutablePoolGeneration
+  const termGenBefore = terminationGeneration
+  let failureDistro: string | undefined
 
   try {
     const routed = routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options))
-    const usesWsl = Boolean(routed.wslDistro || wslDistroForCommand(worktreePath))
-
+    const initialDistro = routed.wslDistro ?? wslDistroForCommand(worktreePath) ?? undefined
+    failureDistro = initialDistro
     const rawBaseArgs = ['--no-optional-locks', 'cat-file', '--batch']
-    if (usesWsl) {
-      if (!isImmutableOid) {
-        return { kind: 'fallback' }
-      }
-      const preAdmission = admitWslGit(routed)
+
+    if (initialDistro) {
+      // Check WSL admission before probing read environment (including UNC paths whose distro isn't on routed.wslDistro).
+      const preAdmission = admitWslGit({ ...routed, wslDistro: initialDistro })
       if (preAdmission) {
         await preAdmission
       }
@@ -146,7 +167,8 @@ export async function tryReadGitBlobFromBatchPool(params: {
       await readEnvironmentReady
     }
     const probeResolved = resolveGitCommand(rawBaseArgs, routed, false, true)
-    const effectiveWsl = usesWsl || probeResolved.wsl
+    const effectiveWsl = Boolean(probeResolved.wsl)
+    failureDistro = probeResolved.wsl?.distro ?? (effectiveWsl ? initialDistro : undefined)
 
     // Host Node cannot reliably stamp WSL `.git/index`, so never pool mutable reads on WSL.
     if (!isImmutableOid && effectiveWsl) {
@@ -154,9 +176,8 @@ export async function tryReadGitBlobFromBatchPool(params: {
     }
 
     if (effectiveWsl) {
-      const effectiveDistro = routed.wslDistro ?? wslDistroForCommand(worktreePath) ?? undefined
       const admission = admitWslGit(
-        effectiveDistro ? { ...routed, wslDistro: effectiveDistro } : routed
+        failureDistro ? { ...routed, wslDistro: failureDistro } : routed
       )
       if (admission) {
         await admission
@@ -165,7 +186,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
     const mutableStamp = isImmutableOid
       ? null
-      : await readWorktreeHeadAndIndexStamp(worktreePath, routed)
+      : await readWorktreeHeadAndIndexStamp(worktreePath, {})
     if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
       return { kind: 'fallback' }
     }
@@ -199,10 +220,15 @@ export async function tryReadGitBlobFromBatchPool(params: {
     ) {
       return { kind: 'fallback' }
     }
-    if (options.signal?.aborted) {
+    if (process.platform === 'win32' && !resolved.wsl && targetGitDir === null) {
       return { kind: 'fallback' }
     }
-    if (!isImmutableOid && generationBefore !== mutablePoolGeneration) {
+    if (
+      options.signal?.aborted ||
+      suspensionDepth > 0 ||
+      termGenBefore !== terminationGeneration ||
+      (!isImmutableOid && mutableGenBefore !== mutablePoolGeneration)
+    ) {
       return { kind: 'fallback' }
     }
 
@@ -252,8 +278,9 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
     return await worker.request(spec, maxBytes, options.signal)
   } catch (error) {
-    const routed = routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options))
-    noteWslGitFailure(routed, error)
+    if (failureDistro) {
+      noteWslGitFailure({ wslDistro: failureDistro }, error)
+    }
     return { kind: 'fallback' }
   }
 }

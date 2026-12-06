@@ -1,4 +1,5 @@
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import {
   gitExecOptions,
   type LocalGitExecOptions
@@ -40,7 +41,12 @@ export async function resolveRemoteTrackingBase(
       if (gitOptions.canStart && !gitOptions.canStart()) {
         return null
       }
-      const { stdout } = await gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+      const { stdout } = await withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+        () => gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+      )
       remotes = stdout
         .split(/\r?\n/)
         .map((line) => line.trim())

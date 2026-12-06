@@ -119,7 +119,7 @@ export class GitCatFileBatchWorker {
     }
     const grace = setTimeout(() => this.forceKill(false), GRACEFUL_EXIT_MS)
     grace.unref?.()
-    this.child.once('close', () => clearTimeout(grace))
+    void this.closed.finally(() => clearTimeout(grace))
   }
 
   terminateNow(): Promise<void> {
@@ -173,8 +173,12 @@ export class GitCatFileBatchWorker {
       }
     }, REQUEST_TIMEOUT_MS)
     next.timeoutTimer.unref?.()
+    if (!this.child.stdin) {
+      this.failAndDispose()
+      return
+    }
     try {
-      this.child.stdin?.write(`${next.spec}\n`)
+      this.child.stdin.write(`${next.spec}\n`)
     } catch {
       this.failAndDispose()
     }
@@ -191,27 +195,23 @@ export class GitCatFileBatchWorker {
       return
     }
     this.parser.push(chunk)
-    while (!this.disposed && this.active !== null) {
-      const step = this.parser.step(this.active.maxBytes)
-      if (step.kind === 'need-more') {
-        return
-      }
-      if (step.kind === 'desync') {
-        this.failAndDispose()
-        return
-      }
-      const done = this.active
-      this.active = null
-      this.finishEntry(done, step.outcome)
-      if (step.kind === 'too-large-abort') {
-        this.failAndDispose()
-        return
-      }
-      this.pumpNext()
+    // Strictly stop-and-wait: only one request is in flight, so any bytes past its frame are desynced output.
+    const step = this.parser.step(this.active.maxBytes)
+    if (step.kind === 'need-more') {
+      return
     }
-    if (!this.disposed && this.active === null && this.parser.hasBufferedBytes) {
+    if (step.kind === 'desync') {
       this.failAndDispose()
+      return
     }
+    const done = this.active
+    this.active = null
+    this.finishEntry(done, step.outcome)
+    if (step.kind === 'too-large-abort' || this.parser.hasBufferedBytes) {
+      this.failAndDispose()
+      return
+    }
+    this.pumpNext()
   }
 
   private handleEntryAbort(entry: PendingEntry): void {

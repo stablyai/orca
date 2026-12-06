@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises'
 import * as path from 'node:path'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 
 import {
@@ -8,6 +9,8 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { isQuietGitControlFlowExit } from '../../command-runner/host-routing/git-command-resolution'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
@@ -83,15 +86,19 @@ export function resolveSubmoduleWorktreePath(worktreePath: string, submodulePath
   return resolved
 }
 
+const WIN32_UNC_PATH_RE = /^[\\/]{2}/
+
 function isGitConfigNoMatchError(error: unknown): boolean {
+  if (!isQuietGitControlFlowExit(error)) {
+    return false
+  }
   if (typeof error !== 'object' || error === null) {
     return false
   }
-  const code = 'code' in error ? error.code : undefined
   const killed = 'killed' in error ? error.killed : undefined
   const signal = 'signal' in error ? error.signal : undefined
   const name = 'name' in error ? error.name : undefined
-  return code === 1 && !killed && !signal && name !== 'AbortError'
+  return !killed && !signal && name !== 'AbortError'
 }
 
 function raceWithAbortFallback<T>(
@@ -148,9 +155,12 @@ export async function listSubmodulePaths(
     const cacheGeneration = submodulePathsCacheGeneration
     let paths: string[] = []
     let shouldCache = false
-    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, sharedOptions)
+    const routed = routeLocalGitOptions(gitOptionsForWorktree(worktreePath, sharedOptions))
+    const usesWsl = Boolean(routed.wslDistro || wslDistroForCommand(worktreePath))
+    const hostWorktreePath = usesWsl ? null : resolveWorktreeHostPath(worktreePath, sharedOptions)
     let missingGitmodules = false
-    if (hostWorktreePath) {
+    // Never probe Win32 UNC/9P paths with host fs.access(): it can falsely report ENOENT, hang, or wake stopped WSL distros.
+    if (hostWorktreePath && !WIN32_UNC_PATH_RE.test(hostWorktreePath)) {
       try {
         await access(path.join(hostWorktreePath, '.gitmodules'))
       } catch (error) {

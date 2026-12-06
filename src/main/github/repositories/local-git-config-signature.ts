@@ -1,11 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import type { GitHubRepoContext } from './github-repository-identity'
 import {
   gitConfigEnvSignatureKey,
+  normalizeConfigPathKey,
   readConfigFileSignatureEntry,
   resolveEffectiveLocalGitConfigRoots,
   resolveGitHomeConfigPath,
@@ -24,6 +27,11 @@ export async function readLocalGitConfigSignature(
 ): Promise<string | undefined> {
   if (context.connectionId || context.wslDistro) {
     // Remote runtimes have separate cache keys; this signature covers host filesystem config only.
+    return undefined
+  }
+  const routeInput: { cwd: string; wslDistro?: string } = { cwd: context.repoPath }
+  const routed = routeLocalGitOptions(routeInput)
+  if (routed.wslDistro || wslDistroForCommand(context.repoPath)) {
     return undefined
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
@@ -79,19 +87,23 @@ async function readConfigPathSignatures(
   readBranch: () => Promise<string>,
   visited = new Set<string>()
 ): Promise<string[]> {
-  const visitKey = process.platform === 'win32' ? configPath.toLowerCase() : configPath
+  const visitKey = normalizeConfigPathKey(configPath)
   if (visited.has(visitKey)) {
     return []
   }
   visited.add(visitKey)
 
-  const { signature: ownSignature, stats } = await readConfigFileSignatureEntry(configPath)
+  const {
+    signature: ownSignature,
+    stats,
+    contentText
+  } = await readConfigFileSignatureEntry(configPath)
   if (!stats) {
-    cachedConfigIncludes.delete(configPath)
+    cachedConfigIncludes.delete(visitKey)
     return [ownSignature]
   }
 
-  const parsed = await readParsedConfigIncludes(configPath, stats)
+  const parsed = await readParsedConfigIncludes(configPath, visitKey, stats, contentText)
   if (!parsed) {
     return [ownSignature]
   }
@@ -106,9 +118,11 @@ async function readConfigPathSignatures(
 
 async function readParsedConfigIncludes(
   configPath: string,
-  stats: ConfigFileStats
+  cacheKey: string,
+  stats: ConfigFileStats,
+  prefetchedText: string | undefined
 ): Promise<{ paths: readonly string[]; onBranch: boolean } | null> {
-  const cached = cachedConfigIncludes.get(configPath)
+  const cached = cachedConfigIncludes.get(cacheKey)
   if (
     cached &&
     cached.mtimeMs === stats.mtimeMs &&
@@ -120,17 +134,22 @@ async function readParsedConfigIncludes(
     return cached
   }
   let configText: string
-  try {
-    configText = await readFile(configPath, 'utf8')
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return null
+  if (prefetchedText !== undefined) {
+    configText = prefetchedText
+  } else {
+    try {
+      configText = await readFile(configPath, 'utf8')
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return null
+      }
+      throw error
     }
-    throw error
   }
   const parsed = parseIncludedConfigPaths(configText, dirname(configPath))
-  cachedConfigIncludes.set(configPath, {
+  cachedConfigIncludes.set(cacheKey, {
     ...stats,
     paths: parsed.paths,
     onBranch: parsed.onBranch
@@ -238,27 +257,56 @@ function parseIncludedConfigPath(line: string): string | null {
 }
 
 function parseQuotedConfigValue(rawValue: string): string | null {
-  const quote = rawValue[0]
-  if (quote !== '"' && quote !== "'") {
+  if (rawValue[0] !== '"') {
     return null
   }
-  const endQuoteIndex = rawValue.indexOf(quote, 1)
-  if (endQuoteIndex === -1) {
-    return null
+  let out = ''
+  for (let index = 1; index < rawValue.length; index += 1) {
+    const char = rawValue[index]
+    if (char === '\\' && index + 1 < rawValue.length) {
+      index += 1
+      const escaped = rawValue[index]
+      if (escaped === 'n') {
+        out += '\n'
+      } else if (escaped === 't') {
+        out += '\t'
+      } else if (escaped === 'b') {
+        out += '\b'
+      } else {
+        out += escaped
+      }
+      continue
+    }
+    if (char === '"') {
+      const trailing = rawValue.slice(index + 1).trim()
+      if (trailing && !trailing.startsWith('#') && !trailing.startsWith(';')) {
+        return null
+      }
+      return out
+    }
+    out += char
   }
-  const trailing = rawValue.slice(endQuoteIndex + 1).trim()
-  if (trailing && !trailing.startsWith('#') && !trailing.startsWith(';')) {
-    return null
-  }
-  return rawValue.slice(1, endQuoteIndex)
+  return null
 }
 
 function stripInlineConfigComment(value: string): string {
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    return value.slice(1, -1)
+  let out = ''
+  let inQuotes = false
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index]
+    if (char === '\\' && index + 1 < value.length) {
+      index += 1
+      out += value[index]
+      continue
+    }
+    if (char === '"') {
+      inQuotes = !inQuotes
+      continue
+    }
+    if (!inQuotes && (char === '#' || char === ';')) {
+      break
+    }
+    out += char
   }
-  return value.replace(/\s[#;].*$/, '').trim()
+  return out.trim()
 }

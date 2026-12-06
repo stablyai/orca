@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
-import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import { gitHomeDirectories } from '../../git/source-control/input-stamps/stamped-git-config-parser'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
 
@@ -22,11 +23,71 @@ export type LocalGitConfigRoots = {
 }
 
 function isMissingEntryError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+export function normalizeConfigPathKey(configPath: string): string {
+  return process.platform === 'win32' ? configPath.toLowerCase() : configPath
+}
+
+/** Match Git's `git_env_bool("GIT_CONFIG_NOSYSTEM", 0)` semantics. */
+function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
+  if (raw === undefined) {
+    return false
+  }
+  const normalized = raw.trim().toLowerCase()
+  if (
+    normalized === '' ||
+    normalized === '0' ||
+    normalized === 'false' ||
+    normalized === 'no' ||
+    normalized === 'off'
+  ) {
+    return false
+  }
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') {
+    return true
+  }
+  if (/^-?\d+$/.test(normalized)) {
+    return Number(normalized) !== 0
+  }
+  // Treat unrecognized values conservatively so system configs stay signed.
+  return false
+}
+
+function windowsGitSystemConfigPaths(): string[] {
+  const paths: string[] = []
+  try {
+    const gitExe = resolveWindowsPathExecutable('git')
+    if (isAbsolute(gitExe)) {
+      const binDir = dirname(gitExe)
+      const parentDir = dirname(binDir)
+      const grandParentDir = dirname(parentDir)
+      paths.push(
+        join(parentDir, 'etc', 'gitconfig'),
+        join(parentDir, 'mingw64', 'etc', 'gitconfig'),
+        join(grandParentDir, 'etc', 'gitconfig')
+      )
+    }
+  } catch {
+    // Fall back to standard ProgramFiles locations.
+  }
+  const programFiles = process.env.PROGRAMFILES || process.env.ProgramFiles
+  if (programFiles) {
+    paths.push(
+      join(programFiles, 'Git', 'etc', 'gitconfig'),
+      join(programFiles, 'Git', 'mingw64', 'etc', 'gitconfig')
+    )
+  }
+  return paths
+}
+
 export function hasUnsignableGitConfigEnv(): boolean {
+  if (hasRelocatingGitEnv()) {
+    return true
+  }
   const count = process.env.GIT_CONFIG_COUNT
   if (count !== undefined && count !== '' && count !== '0') {
     return true
@@ -37,14 +98,15 @@ export function hasUnsignableGitConfigEnv(): boolean {
 export function gitConfigEnvSignatureKey(): string {
   const env = process.env
   return JSON.stringify([
-    env.GIT_CONFIG_NOSYSTEM ?? '',
-    env.GIT_CONFIG_SYSTEM ?? '',
-    env.GIT_CONFIG_GLOBAL ?? '',
-    env.HOME ?? '',
-    env.XDG_CONFIG_HOME ?? '',
-    env.HOMEDRIVE ?? '',
-    env.HOMEPATH ?? '',
-    env.PROGRAMDATA ?? ''
+    env.GIT_CONFIG_NOSYSTEM ?? null,
+    env.GIT_CONFIG_SYSTEM ?? null,
+    env.GIT_CONFIG_GLOBAL ?? null,
+    env.HOME ?? null,
+    env.XDG_CONFIG_HOME ?? null,
+    env.USERPROFILE ?? null,
+    env.HOMEDRIVE ?? null,
+    env.HOMEPATH ?? null,
+    env.PROGRAMDATA ?? null
   ])
 }
 
@@ -82,15 +144,17 @@ export async function resolveEffectiveLocalGitConfigRoots(
       : [join(xdgConfigHome, 'git', 'config'), join(home, '.gitconfig')]
 
   const systemPaths: string[] = []
-  if (!process.env.GIT_CONFIG_NOSYSTEM) {
+  if (!isGitConfigNoSystemEnabled(process.env.GIT_CONFIG_NOSYSTEM)) {
+    if (process.platform === 'win32' && process.env.PROGRAMDATA) {
+      // Git for Windows reads ProgramData\Git\config whenever system config is enabled, even with GIT_CONFIG_SYSTEM.
+      systemPaths.push(join(process.env.PROGRAMDATA, 'Git', 'config'))
+    }
     if (process.env.GIT_CONFIG_SYSTEM !== undefined) {
       if (process.env.GIT_CONFIG_SYSTEM) {
         systemPaths.push(resolve(worktreeRoot, process.env.GIT_CONFIG_SYSTEM))
       }
     } else if (process.platform === 'win32') {
-      if (process.env.PROGRAMDATA) {
-        systemPaths.push(join(process.env.PROGRAMDATA, 'Git', 'config'))
-      }
+      systemPaths.push(...windowsGitSystemConfigPaths())
     } else {
       systemPaths.push('/etc/gitconfig', '/usr/local/etc/gitconfig', '/opt/homebrew/etc/gitconfig')
     }
@@ -108,16 +172,19 @@ export async function resolveEffectiveLocalGitConfigRoots(
   }
 }
 
-/** Stat a config file with racy-write protection: recent writes hash small files or fail unsignable. */
-export async function readConfigFileSignatureEntry(
-  configPath: string
-): Promise<{ signature: string; stats: ConfigFileStats | null }> {
+/** Stat a config file with racy-write protection: recent writes hash small files and return the exact bytes read. */
+export async function readConfigFileSignatureEntry(configPath: string): Promise<{
+  signature: string
+  stats: ConfigFileStats | null
+  contentText?: string
+}> {
+  const pathKey = normalizeConfigPathKey(configPath)
   let fileStat
   try {
     fileStat = await stat(configPath)
   } catch (error) {
     if (isMissingEntryError(error)) {
-      return { signature: `${configPath}\0missing`, stats: null }
+      return { signature: `${pathKey}\0missing`, stats: null }
     }
     throw error
   }
@@ -125,19 +192,21 @@ export async function readConfigFileSignatureEntry(
     typeof fileStat.ino === 'number' && Number.isFinite(fileStat.ino) && fileStat.ino !== 0
       ? String(fileStat.ino)
       : '-'
+  const nowMs = Date.now()
   const newestMs = Math.max(fileStat.mtimeMs, fileStat.ctimeMs)
-  const ageMs = Date.now() - newestMs
   let contentHash: string | undefined
-  if (ageMs < DIFF_STAMP_RACY_WRITE_MARGIN_MS || newestMs > Date.now()) {
+  let contentText: string | undefined
+  if (nowMs - newestMs < DIFF_STAMP_RACY_WRITE_MARGIN_MS) {
     if (fileStat.size > MAX_RACY_CONFIG_HASH_BYTES) {
       throw new Error('Recent large config file cannot be proven unchanged')
     }
     try {
       const raw = await readFile(configPath)
       contentHash = createHash('sha256').update(raw).digest('hex')
+      contentText = raw.toString('utf8')
     } catch (error) {
       if (isMissingEntryError(error)) {
-        return { signature: `${configPath}\0missing`, stats: null }
+        return { signature: `${pathKey}\0missing`, stats: null }
       }
       throw error
     }
@@ -150,7 +219,7 @@ export async function readConfigFileSignatureEntry(
     ...(contentHash ? { contentHash } : {})
   }
   const signature = contentHash
-    ? `${configPath}\0${stats.mtimeMs}\0${stats.ctimeMs}\0${stats.size}\0${stats.ino}\0${contentHash}`
-    : `${configPath}\0${stats.mtimeMs}\0${stats.ctimeMs}\0${stats.size}\0${stats.ino}`
-  return { signature, stats }
+    ? `${pathKey}\0${stats.mtimeMs}\0${stats.ctimeMs}\0${stats.size}\0${stats.ino}\0${contentHash}`
+    : `${pathKey}\0${stats.mtimeMs}\0${stats.ctimeMs}\0${stats.size}\0${stats.ino}`
+  return { signature, stats, ...(contentText !== undefined ? { contentText } : {}) }
 }
