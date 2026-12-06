@@ -107,7 +107,7 @@ export function TableOfContents({
       const scrollBottom = window.scrollY + window.innerHeight
       const docHeight = document.documentElement.scrollHeight
       if (docHeight - scrollBottom <= 24) {
-        const last = elements[elements.length - 1]
+        const last = elements.at(-1)
         if (last) {
           setActiveId(last.id)
           return
