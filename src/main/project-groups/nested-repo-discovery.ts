@@ -11,6 +11,7 @@ import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
   readNestedRepoGitignoreRules,
+  shouldSkipNestedRepoDirectory,
   type NestedRepoDirectoryEntry,
   type NestedRepoScanFilesystem,
   type TraversalFolder
@@ -230,11 +231,12 @@ export async function scanNestedRepos(args: {
         break
       }
       const childSegments = [...currentFolder.segments, name]
-      if (isIgnoredNestedRepoDirectory(name, childSegments, currentIgnoreRules)) {
+      const isIgnored = isIgnoredNestedRepoDirectory(name, childSegments, currentIgnoreRules)
+      if (isIgnored && (currentFolder.depth > 0 || shouldSkipNestedRepoDirectory(name, 0))) {
         continue
       }
       const childPath = filesystem.joinPath(currentFolder.path, name)
-      // Filesystem markers avoid per-directory Git spawns, especially over SSH.
+      // Filesystem markers avoid per-directory Git spawns; depth-0 repos survive root .gitignore `/*` rules.
       const childHasGitMarker = await filesystem.hasGitMarker(childPath)
       if (noteAbort()) {
         break
@@ -247,6 +249,9 @@ export async function scanNestedRepos(args: {
         })
         emitProgress()
         // Hide submodule-style descendants until the group UI supports selecting them.
+        continue
+      }
+      if (isIgnored) {
         continue
       }
       // Breadth-first traversal spends the bounded scan on nearby siblings before deep branches.

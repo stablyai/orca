@@ -41,13 +41,11 @@ export function getDaemonEntryPath(entryFileName: DaemonEntryFileName = 'daemon-
     : join(basePath, 'out', 'main', entryFileName)
 }
 
-/** Recycle drained stale daemons on macOS for TCC; orcad opts in everywhere for code and umask updates. */
-export function resolveStaleDaemonRecycleVersion(onEveryPlatform = false): string | null {
+/** Recycle drained stale packaged daemons on every platform: on macOS for TCC, everywhere so a
+ *  daemon kept busy across an update stops running the old code once it goes idle (#57828). */
+export function resolveStaleDaemonRecycleVersion(): string | null {
   const environment = getAppEnvironment()
-  if (!environment.isPackaged()) {
-    return null
-  }
-  return onEveryPlatform || process.platform === 'darwin' ? environment.getVersion() : null
+  return environment.isPackaged() ? environment.getVersion() : null
 }
 
 export function daemonLogArgs(): string[] {

@@ -20,10 +20,8 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './use-agent-launch-picker-inventory'
-import {
-  filterAgentPickerEntries,
-  searchAgentPickerSetups
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { searchAgentPickerSetups } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type {
   AgentPickerDraft,
   AgentPickerDraftOwner,
@@ -136,7 +134,7 @@ export function AgentLaunchPickerMenu({
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
-  const visible = filterAgentPickerEntries(entries, query)
+  const visible = listAgentPickerEntries(entries, query, value?.agent)
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
