@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { bundleMobilePageFixture } from './mobile-page-fixture-bundle'
 
+declare global {
+  // Set by the fixture: the texts the field committed, in order.
+  var liveInputCommits: string[]
+}
+
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
 let script: string
@@ -40,8 +45,6 @@ test('the phone terminal hidden live field takes composed letters in order', asy
   await page.keyboard.press('Backspace')
   await expect(field).toHaveValue('ab')
   // A commit's last input event still reports composing; the field's compositionend reports the commit.
-  const commits = await page.evaluate(
-    () => (globalThis as unknown as { liveInputCommits: string[] }).liveInputCommits
-  )
+  const commits = await page.evaluate(() => globalThis.liveInputCommits)
   expect(commits).toEqual(['a', 'ab', 'abc', 'ab'])
 })
