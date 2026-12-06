@@ -64,7 +64,7 @@ beforeEach(() => {
     runningReads += args.includes('--running') ? 1 : 0
     const listed = args.includes('--running')
       ? running
-      : ['Ubuntu', 'Debian', 'Alpine', 'Fedora', 'Kali', 'Arch']
+      : ['Ubuntu', 'Debian', 'Alpine', 'Fedora', 'Kali', 'Arch', 'Mint']
     const bytes = Buffer.from(listed.map((distro) => `${distro}\r\n`).join(''), 'utf16le')
     return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
   })
@@ -157,9 +157,9 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   expect(runningReads).toBe(before + 1)
 })
 
-/** A host the launch found stopped: it waits on its distro's first confirmed running list. */
-async function launchDeferredHost(
-  distro: string,
+/** Hosts the launch could not connect: each waits on its distro's first confirmed running list. */
+async function launchDeferredHosts(
+  distros: string[],
   launchRead: 'confirmed' | 'unavailable' = 'confirmed'
 ) {
   let clock = 0
@@ -167,54 +167,59 @@ async function launchDeferredHost(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
   const service = { start: async () => {} } as unknown as WslHostService
   startWslHostServiceThenLaunchConnect(service, recheck)
-  const { port, connector } = hostPort(distro)
+  const { port, connector } = hostPort(distros[0])
   if (launchRead === 'unavailable') {
     port.deps.readRunningDistros = async () => ({ status: 'unavailable' })
   }
-  const environmentId = `env-${distro}`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
-  const record = { environmentId, distro } as WslHostDeploymentRecord
+  const records = distros.map(
+    (distro) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
+      ({ environmentId: `env-${distro}`, distro }) as WslHostDeploymentRecord
+  )
   const statuses = new Map<string, WslHostStatus>()
   const listeners = new Set<() => void>()
-  let removed = false
+  const removed = new Set<string>()
   await connectWslHostsAtLaunch({
     deps: port.deps,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch uses only these methods.
     connector: connector as unknown as WslHostConnector,
-    records: async () => (removed ? [] : [record]),
+    records: async () => records.filter((record) => !removed.has(record.environmentId)),
     mayWake: () => true,
     status: (id) => statuses.get(id),
-    publish: (published, status) =>
+    publish: (published, status) => {
       statuses.set(published.environmentId, {
         environmentId: published.environmentId,
         distro: published.distro,
         state: status.state,
         detail: null
-      }),
+      })
+      listeners.forEach((listener) => listener())
+    },
     onStatusesChanged: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     }
   })
   // An unreadable launch read proves no stop, so it publishes nothing.
-  expect(statuses.get(environmentId)?.state).toBe(
-    launchRead === 'confirmed' ? 'distro-stopped' : undefined
-  )
+  for (const { environmentId } of records) {
+    expect(statuses.get(environmentId)?.state).toBe(
+      launchRead === 'confirmed' ? 'distro-stopped' : undefined
+    )
+  }
   const focus = (): void => {
     clock += WSL_STOPPED_DISTRO_RECHECK_MS
     app.focus()
   }
-  const notify = (): void => listeners.forEach((listener) => listener())
-  const remove = (): void => {
-    removed = true
-    statuses.delete(environmentId)
-    notify()
+  const remove = (distro: string): void => {
+    removed.add(`env-${distro}`)
+    statuses.delete(`env-${distro}`)
+    listeners.forEach((listener) => listener())
   }
-  return { connector, focus, remove, notify }
+  return { connector, focus, remove }
 }
 
 it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
-  const { connector, focus } = await launchDeferredHost('Fedora')
+  const { connector, focus } = await launchDeferredHosts(['Fedora'])
   expect(connector.connect).not.toHaveBeenCalled()
   const before = runningReads
   running = ['Fedora']
@@ -229,8 +234,8 @@ it('connects a launch-deferred host on focus once its distro was started outside
 })
 
 it('stops focus reads once a launch-deferred host is removed', async () => {
-  const { connector, focus, remove } = await launchDeferredHost('Kali')
-  remove()
+  const { connector, focus, remove } = await launchDeferredHosts(['Kali'])
+  remove('Kali')
   await vi.waitFor(() => expect(awaitsWslDistroStart()).toBe(false))
   const before = runningReads
   for (let times = 0; times < 3; times += 1) {
@@ -241,12 +246,16 @@ it('stops focus reads once a launch-deferred host is removed', async () => {
   expect(connector.connect).not.toHaveBeenCalled()
 })
 
-it('keeps an unpublished launch deferral through another host status change', async () => {
-  const { connector, focus, notify } = await launchDeferredHost('Arch', 'unavailable')
-  // Another host's status moves; this one still has none, and its record remains.
-  notify()
+it('keeps one unpublished launch wait while another host connects', async () => {
+  const { connector, focus } = await launchDeferredHosts(['Mint', 'Arch'], 'unavailable')
+  running = ['Mint']
+  focus()
+  // Mint publishes Connecting, then Ready; Arch has no status yet and keeps its record.
+  await vi.waitFor(() =>
+    expect(connector.connect).toHaveBeenCalledWith('Mint', { noBoot: true, requireInstalled: true })
+  )
   await new Promise((resolve) => setTimeout(resolve, 0))
-  running = ['Arch']
+  running = ['Mint', 'Arch']
   focus()
   await vi.waitFor(() =>
     expect(connector.connect).toHaveBeenCalledWith('Arch', { noBoot: true, requireInstalled: true })
