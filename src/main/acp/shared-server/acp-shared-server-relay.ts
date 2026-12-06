@@ -48,7 +48,6 @@ export async function launchRelayedSharedServerProcess(input: {
   dataDirectory: string
   agent: string
   accountKey?: string
-  serverKey?: string
   credentialStoreKey?: string
   dialect?: AcpLaunchSpec['dialect']
   launchNote?: string
@@ -225,8 +224,7 @@ export async function launchRelayedSharedServerProcess(input: {
     setDurable,
     placement,
     serverStartTimeMs,
-    settleOwner,
-    folder?.currentOwner().serverKey
+    settleOwner
   )
 }
 
