@@ -2,7 +2,17 @@ import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accou
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  ENDPOINT_PROFILES_RUNTIME_CAPABILITY,
+  USAGE_CREDENTIALS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import type {
+  EndpointProfileAddInput,
+  EndpointProfileSelectInput,
+  EndpointProfilesState,
+  EndpointProfileTestResult,
+  EndpointProfileUpdateInput
+} from '../../../../../shared/endpoint-profiles/endpoint-profile-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -20,15 +30,11 @@ export class UsageCredentialsHostOutdatedError extends Error {
 async function callHost<TResult>(
   environmentId: string,
   method: string,
-  params?: unknown
+  params?: unknown,
+  capability: string = USAGE_CREDENTIALS_RUNTIME_CAPABILITY
 ): Promise<TResult> {
   // Why never local on refusal: the key belongs to the host whose poller reads it.
-  if (
-    !(await runtimeEnvironmentSupportsCapability(
-      environmentId,
-      USAGE_CREDENTIALS_RUNTIME_CAPABILITY
-    ))
-  ) {
+  if (!(await runtimeEnvironmentSupportsCapability(environmentId, capability))) {
     throw new UsageCredentialsHostOutdatedError()
   }
   try {
@@ -140,5 +146,60 @@ export function callDeepSeekCredentials(
       return callHost(environmentId, 'accounts.deepseekSaveApiKey', { apiKey: value })
     case 'clearApiKey':
       return callHost(environmentId, 'accounts.deepseekClearApiKey')
+  }
+}
+
+export type EndpointProfileCall =
+  | { action: 'getState' }
+  | { action: 'add'; input: EndpointProfileAddInput }
+  | { action: 'update'; input: EndpointProfileUpdateInput }
+  | { action: 'remove'; input: { id: string } }
+  | { action: 'select'; input: EndpointProfileSelectInput }
+  | { action: 'test'; input: { id: string } }
+
+export function callEndpointProfiles(
+  owner: RuntimeClientTarget,
+  call: Exclude<EndpointProfileCall, { action: 'test' }>
+): Promise<EndpointProfilesState>
+export function callEndpointProfiles(
+  owner: RuntimeClientTarget,
+  call: Extract<EndpointProfileCall, { action: 'test' }>
+): Promise<EndpointProfileTestResult>
+export function callEndpointProfiles(
+  owner: RuntimeClientTarget,
+  call: EndpointProfileCall
+): Promise<EndpointProfilesState | EndpointProfileTestResult> {
+  if (owner.kind === 'local') {
+    const api = window.api.endpointProfiles
+    switch (call.action) {
+      case 'getState':
+        return api.getState()
+      case 'add':
+        return api.add(call.input)
+      case 'update':
+        return api.update(call.input)
+      case 'remove':
+        return api.remove(call.input)
+      case 'select':
+        return api.select(call.input)
+      case 'test':
+        return api.test(call.input)
+    }
+  }
+  const { environmentId } = owner
+  const capability = ENDPOINT_PROFILES_RUNTIME_CAPABILITY
+  switch (call.action) {
+    case 'getState':
+      return callHost(environmentId, 'accounts.endpointProfilesState', undefined, capability)
+    case 'add':
+      return callHost(environmentId, 'accounts.endpointProfileAdd', call.input, capability)
+    case 'update':
+      return callHost(environmentId, 'accounts.endpointProfileUpdate', call.input, capability)
+    case 'remove':
+      return callHost(environmentId, 'accounts.endpointProfileRemove', call.input, capability)
+    case 'select':
+      return callHost(environmentId, 'accounts.endpointProfileSelect', call.input, capability)
+    case 'test':
+      return callHost(environmentId, 'accounts.endpointProfileTest', call.input, capability)
   }
 }

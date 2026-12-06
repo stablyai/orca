@@ -1,4 +1,5 @@
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import type { EndpointProfileSelectionStore } from '../../endpoint-profiles/endpoint-profile-commands'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
 const DIAGNOSTICS_CHANNELS = [
@@ -49,13 +50,25 @@ const DEEPSEEK_CREDENTIALS_CHANNELS = [
   'deepseekCredentials:clearApiKey'
 ] as const
 
+const ENDPOINT_PROFILES_CHANNELS = [
+  'endpointProfiles:getState',
+  'endpointProfiles:add',
+  'endpointProfiles:update',
+  'endpointProfiles:remove',
+  'endpointProfiles:select',
+  'endpointProfiles:test'
+] as const
+
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 
 const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
-export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
+export function registerLazyAccountAndDiagnosticIpcHandlers(
+  rateLimits: RateLimitService,
+  store: EndpointProfileSelectionStore
+): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
     registerDiagnosticsHandlers(ipc)
@@ -97,6 +110,11 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
     registerDeepSeekCredentialsHandlers(rateLimits, ipc)
+  })
+
+  registerLazyIpcHandleGroup(ENDPOINT_PROFILES_CHANNELS, async (ipc) => {
+    const { registerEndpointProfilesHandlers } = await import('../accounts/endpoint-profiles')
+    registerEndpointProfilesHandlers(store, ipc)
   })
 
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {

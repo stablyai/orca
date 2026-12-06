@@ -46,6 +46,8 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
         })
       },
       codexConfigSync: { status: async () => ({ state: 'idle' }) },
+      // Its "Claude Code" keyword puts the endpoint profiles section in the Claude search.
+      endpointProfiles: { getState: async () => ({ profiles: [], protection: null }) },
       runtime: {
         call: async ({ method }: { method: string }) => {
           if (method !== 'accounts.antigravityList') {
