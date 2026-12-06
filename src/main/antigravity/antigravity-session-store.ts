@@ -4,17 +4,16 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { copyPath } from '../../shared/copy-path'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
-import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
+import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 
 const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
-const DB_SFX = ['', '-wal', '-shm', '-journal'] as const
 const FB = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'] as const
 const slotTurns = new Map<string, Promise<unknown>>()
 const hasCode = (e: unknown, ...c: readonly string[]) =>
@@ -47,15 +46,28 @@ async function linkMcpTokens(
     }
     return
   }
+  if (!s) {
+    if (c?.isFile()) {
+      return
+    }
+    if (c?.isSymbolicLink() && (await fs.readlink(dst).catch(() => null)) === src) {
+      return
+    }
+    if (c) {
+      await fs.rm(dst, { force: true })
+    }
+    await fs.symlink(src, dst, 'file').catch(ignore('EEXIST', ...FB))
+    return
+  }
   const same =
-    plat !== 'win32' || !s
+    plat !== 'win32'
       ? c?.isSymbolicLink() && (await fs.readlink(dst).catch(() => null)) === src
       : Boolean(c?.isFile() && c.dev === s.dev && c.ino === s.ino && s.ino !== 0)
   if (same) {
     return
   }
   await fs.rm(dst, { force: true })
-  if (plat !== 'win32' || !s) {
+  if (plat !== 'win32') {
     await fs.symlink(src, dst, 'file').catch(ignore('EEXIST', ...FB))
     return
   }
@@ -66,7 +78,12 @@ async function linkMcpTokens(
     .catch(fb(() => fs.symlink(src, dst, 'file').catch(fb(() => fs.copyFile(src, dst)))))
 }
 
-async function syncCopy(src: string, dst: string, keepTime = false): Promise<void> {
+async function syncCopy(
+  src: string,
+  dst: string,
+  plat: NodeJS.Platform,
+  keepTime = false
+): Promise<void> {
   const st = await statSafe(fs.stat(src))
   if (!st?.isFile()) {
     return fs.rm(dst, { force: true })
@@ -78,126 +95,16 @@ async function syncCopy(src: string, dst: string, keepTime = false): Promise<voi
   await fs.mkdir(dirname(dst), { recursive: true, mode: 0o700 })
   const tmp = `${dst}.${process.pid}-${randomUUID()}.tmp`
   try {
-    await copyPath(src, tmp, { force: true, preserveTimestamps: true })
-    if (!keepTime && process.platform !== 'win32') {
+    await fs.copyFile(src, tmp, constants.COPYFILE_EXCL)
+    if (!keepTime && plat !== 'win32') {
       await fs.chmod(tmp, 0o600)
     }
+    await fs.utimes(tmp, st.atime, st.mtime)
     await fs.rename(tmp, dst)
   } catch (e) {
     await fs.rm(tmp, { force: true }).catch(() => undefined)
     throw e
   }
-}
-
-const snapDb = async (dir: string, id: string) =>
-  (
-    await Promise.all(
-      DB_SFX.map(async (s) => {
-        const st = await statSafe(fs.lstat(join(dir, 'conversations', `${id}.db${s}`)))
-        return st?.isFile() ? `${s}:${st.size}:${Math.trunc(st.mtimeMs)}` : `${s}:-`
-      })
-    )
-  ).join('|')
-
-async function stageMigration(
-  srcDir: string,
-  slotDir: string,
-  convId: string,
-  move: boolean,
-  plat: NodeJS.Platform,
-  assertCurrent?: () => void
-): Promise<(() => Promise<void>) | undefined> {
-  assertCurrent?.()
-  const destDb = join(slotDir, 'conversations', `${convId}.db`)
-  const marker = `${destDb}.migrating`
-  const [hasDest, hasMarker] = await Promise.all([
-    statSafe(fs.lstat(destDb)),
-    statSafe(fs.lstat(marker))
-  ])
-  if (
-    !isSafeAntigravityConversationId(convId) ||
-    resolve(srcDir) === resolve(slotDir) ||
-    (hasDest && !hasMarker)
-  ) {
-    return undefined
-  }
-  const srcDb = join(srcDir, 'conversations', `${convId}.db`)
-  const dbStat = await statSafe(fs.lstat(srcDb))
-  if (!dbStat?.isFile()) {
-    return undefined
-  }
-  const artifacts = new Set<string>([srcDb])
-  const copyBrain = async (id: string) => {
-    assertCurrent?.()
-    const srcBrain = join(srcDir, 'brain', id)
-    if (!(await statSafe(fs.lstat(srcBrain)))?.isDirectory()) {
-      return false
-    }
-    await copyPath(srcBrain, join(slotDir, 'brain', id), {
-      recursive: true,
-      force: true,
-      filter: async (p) => (assertCurrent?.(), !(await statSafe(fs.lstat(p)))?.isSymbolicLink())
-    })
-    artifacts.add(srcBrain)
-    return true
-  }
-  if (await copyBrain(convId)) {
-    const subs = await fs
-      .readdir(join(srcDir, 'brain', convId, '.system_generated', 'subagents'), {
-        withFileTypes: true
-      })
-      .catch(() => [])
-    for (const e of subs) {
-      const child = e.name.endsWith('.json') ? e.name.slice(0, -5) : ''
-      if (e.isFile() && child !== convId && isSafeAntigravityConversationId(child)) {
-        await copyBrain(child)
-      }
-    }
-  }
-  const chmodPrivate = (p: string) => (plat === 'win32' ? Promise.resolve() : fs.chmod(p, 0o600))
-  assertCurrent?.()
-  const snap = await snapDb(srcDir, convId)
-  for (const sfx of ['-wal', '-shm', '-journal'] as const) {
-    assertCurrent?.()
-    const [from, to] = [`${srcDb}${sfx}`, `${destDb}${sfx}`]
-    await fs.rm(to, { force: true })
-    if ((await statSafe(fs.lstat(from)))?.isFile()) {
-      await fs.copyFile(from, to)
-      await chmodPrivate(to)
-      artifacts.add(from)
-    }
-  }
-  const tmp = `${destDb}.${process.pid}-${randomUUID()}.tmp`
-  try {
-    await fs.copyFile(srcDb, tmp, constants.COPYFILE_EXCL)
-    await chmodPrivate(tmp)
-    await fs.utimes(tmp, dbStat.atime, dbStat.mtime)
-    if (move) {
-      await fs.writeFile(marker, '', { mode: 0o600 })
-    }
-    await fs.rename(tmp, destDb)
-  } catch (e) {
-    await fs.rm(tmp, { force: true }).catch(() => undefined)
-    throw e
-  }
-  const mutated = (await snapDb(srcDir, convId)) !== snap
-  let done = false
-  return move
-    ? async () => {
-        if (done) {
-          return
-        }
-        done = true
-        if (!mutated && (await snapDb(srcDir, convId)) === snap) {
-          await Promise.all(
-            [...artifacts].map((p) =>
-              fs.rm(p, { recursive: true, force: true }).catch(() => undefined)
-            )
-          )
-        }
-        await fs.rm(marker, { force: true }).catch(() => undefined)
-      }
-    : undefined
 }
 
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
@@ -263,12 +170,12 @@ export function prepareAntigravitySessionStore(input: {
       input.isOrcaOwnedHome,
       canonExists
     )
-    await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'))
+    await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
     const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }
-    await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), true).catch(
+    await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
       () => undefined
     )
     if (input.clearOverrideAuthState) {
@@ -276,7 +183,14 @@ export function prepareAntigravitySessionStore(input: {
     }
     const [srcDir, move] = [input.sourceSlotDir ?? canon, input.moveSource ?? !input.sourceSlotDir]
     const commitMigration = input.resumeNativeId
-      ? await stageMigration(srcDir, slotDir, input.resumeNativeId, move, plat, input.assertCurrent)
+      ? await stageAntigravitySessionMigration(
+          srcDir,
+          slotDir,
+          input.resumeNativeId,
+          move,
+          plat,
+          input.assertCurrent
+        )
       : undefined
     return commitMigration ? { slotDir, commitMigration } : { slotDir }
   }
@@ -296,12 +210,9 @@ export async function deleteAntigravitySessionSlot(
 ): Promise<void> {
   const primary = antigravitySessionSlotDir(dataDir, sessionId)
   await fs.rm(primary, { recursive: true, force: true }).catch(() => undefined)
-  if ((options?.platform ?? process.platform) === 'win32' && options?.userHome) {
-    const fb = resolveAntigravitySessionSlot(
-      dataDir,
-      sessionId,
-      join(options.userHome, '.gemini')
-    ).slotDir
+  const userHome = options?.userHome ?? homedir()
+  if ((options?.platform ?? process.platform) === 'win32' && userHome) {
+    const fb = resolveAntigravitySessionSlot(dataDir, sessionId, join(userHome, '.gemini')).slotDir
     if (resolve(fb) !== resolve(primary)) {
       await fs.rm(fb, { recursive: true, force: true }).catch(() => undefined)
     }

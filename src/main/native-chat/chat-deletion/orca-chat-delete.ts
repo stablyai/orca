@@ -266,7 +266,7 @@ export async function deleteOrcaChat(
     dropListedProviderRelay(record.sessionId)
     // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
     void host.deleteSessionCheckpoints(record.sessionId)
-    if (record.agent === 'antigravity') {
+    if (record.provider === 'antigravity') {
       void deleteAntigravitySessionSlot(getProfileUserDataPath(), record.sessionId)
     }
   }

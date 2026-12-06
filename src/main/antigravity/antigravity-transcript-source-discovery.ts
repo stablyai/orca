@@ -13,7 +13,10 @@ import {
 import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { isAntigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { antigravitySessionSlotDir } from './antigravity-session-store'
+import {
+  antigravitySessionSlotDir,
+  resolveAntigravitySessionSlot
+} from './antigravity-session-store'
 
 const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -173,8 +176,9 @@ export async function findAntigravityTranscriptSource(
       logDirs.push(logs)
     }
   }
+  const userDataPath = getProfileUserDataPath()
   if (record.sessionId) {
-    addLogsDir(antigravitySessionSlotDir(getProfileUserDataPath(), record.sessionId))
+    addLogsDir(antigravitySessionSlotDir(userDataPath, record.sessionId))
   }
   const addHome = (home: StructuredAgentSessionGoneRun['record']['accountHome'] | undefined) => {
     if (!home || !isLegacyAgentSessionAccountHome(home)) {
@@ -183,6 +187,9 @@ export async function findAntigravityTranscriptSource(
     const trimmed = home.path.trim()
     if (!trimmed) {
       return
+    }
+    if (record.sessionId) {
+      addLogsDir(resolveAntigravitySessionSlot(userDataPath, record.sessionId, trimmed).slotDir)
     }
     const primary = isAntigravityAgyOrcaAccountHome(home) ? ANTIGRAVITY_ACP_HOME : AGY_CLI_HOME
     const fallback = primary === ANTIGRAVITY_ACP_HOME ? AGY_CLI_HOME : ANTIGRAVITY_ACP_HOME

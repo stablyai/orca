@@ -1,4 +1,15 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,6 +29,7 @@ const makeRoot = async (prefix: string) => {
   const [dataDir, userHome] = [join(root, 'orca-data'), join(root, 'home')]
   const geminiDir = join(userHome, '.gemini')
   return {
+    root,
     dataDir,
     userHome,
     geminiDir,
@@ -30,8 +42,8 @@ afterEach(async () => {
 })
 
 describe('antigravity per-chat session store', () => {
-  it('isolates slots, links shared creds, preserves keyring mtime, and deletes safely', async () => {
-    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-slot-')
+  it('isolates slots, dereferences symlinked settings, preserves keyring mtime and slot MCP tokens, and deletes safely', async () => {
+    const { root, dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-slot-')
     const slotA = resolveAntigravitySessionSlot(dataDir, 'chat-a', geminiDir)
     expect(slotA.slotDir).toBe(antigravitySessionSlotDir(dataDir, 'chat-a'))
     expect(slotA.slotDir).not.toBe(
@@ -47,7 +59,12 @@ describe('antigravity per-chat session store', () => {
     await mkdir(join(canonical, 'cache'), { recursive: true })
     await writeFile(join(canonical, 'plugin_data', 'state.json'), '{"ok":true}')
     await writeFile(join(canonical, 'mcp_oauth_tokens.json'), '{"srv":"tok1"}')
-    await writeFile(join(canonical, 'settings.json'), '{"toolPermission":"always-proceed"}')
+    const externalSettings = join(root, 'nix-settings.json')
+    await writeFile(externalSettings, '{"toolPermission":"always-proceed"}')
+    if (process.platform !== 'win32') {
+      await chmod(externalSettings, 0o444)
+    }
+    await symlink(externalSettings, join(canonical, 'settings.json'))
     await writeFile(join(canonical, 'antigravity-oauth-token'), '{"access_token":"abc"}')
     const marker = join(canonical, 'cache', 'antigravity-keyring-unavailable')
     const expired = new Date('2025-01-01T00:00:00.000Z')
@@ -66,33 +83,67 @@ describe('antigravity per-chat session store', () => {
     })
     expect((await lstat(join(slotDir, 'plugin_data'))).isSymbolicLink()).toBe(true)
     expect(await readFile(join(slotDir, 'mcp_oauth_tokens.json'), 'utf8')).toBe('{"srv":"tok1"}')
+    expect((await lstat(join(slotDir, 'settings.json'))).isFile()).toBe(true)
+    expect((await lstat(join(slotDir, 'settings.json'))).isSymbolicLink()).toBe(false)
+    if (process.platform !== 'win32') {
+      expect((await stat(externalSettings)).mode & 0o777).toBe(0o444)
+    }
     expect((await lstat(join(slotDir, 'antigravity-oauth-token'))).isSymbolicLink()).toBe(false)
     expect(
       Math.trunc((await stat(join(slotDir, 'cache', 'antigravity-keyring-unavailable'))).mtimeMs)
     ).toBe(Math.trunc(expired.getTime()))
 
+    // Missing canonical mcp_oauth_tokens.json never wipes an existing slot-local file.
+    await rm(join(canonical, 'mcp_oauth_tokens.json'))
+    const slotLocalMcp = join(
+      antigravitySessionSlotDir(dataDir, 'chat-local-mcp'),
+      'mcp_oauth_tokens.json'
+    )
+    await mkdir(antigravitySessionSlotDir(dataDir, 'chat-local-mcp'), { recursive: true })
+    await writeFile(slotLocalMcp, '{"local":"kept"}')
+    await prepareAntigravitySessionStore({
+      dataDirectory: dataDir,
+      sessionId: 'chat-local-mcp',
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(await readFile(slotLocalMcp, 'utf8')).toBe('{"local":"kept"}')
+
     await deleteAntigravitySessionSlot(dataDir, 'chat-a', { userHome })
     await expect(lstat(slotDir)).rejects.toThrow()
     expect(await readFile(join(canonical, 'plugin_data', 'state.json'), 'utf8')).toBe('{"ok":true}')
-    expect(await readFile(join(canonical, 'mcp_oauth_tokens.json'), 'utf8')).toBe('{"srv":"tok1"}')
   })
 
-  it('re-stages uncommitted migration on retry, guards concurrent writes, and respects cancel', async () => {
+  it('re-stages uncommitted migration on retry, copies swarm/subagent brains, guards concurrent DB/brain writes, and respects cancel', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mig-')
     const convId = 'f4a656b3-6007-4ca0-8b42-e3223c31ac7b'
     const childId = 'a1b2c3d4-6007-4ca0-8b42-e3223c31ac7b'
+    const swarmId = 'c1d2e3f4-6007-4ca0-8b42-e3223c31ac7b'
     await mkdir(join(canonical, 'conversations'), { recursive: true })
     await mkdir(join(canonical, 'brain', convId, '.system_generated', 'subagents'), {
       recursive: true
     })
+    await mkdir(join(canonical, 'brain', convId, '.system_generated', 'swarm'), {
+      recursive: true
+    })
     await mkdir(join(canonical, 'brain', childId), { recursive: true })
+    await mkdir(join(canonical, 'brain', swarmId), { recursive: true })
     const srcDb = join(canonical, 'conversations', `${convId}.db`)
     await writeFile(srcDb, 'v1')
     await writeFile(
       join(canonical, 'brain', convId, '.system_generated', 'subagents', `${childId}.json`),
       '{}'
     )
+    await writeFile(
+      join(canonical, 'brain', convId, '.system_generated', 'swarm', 'members.json'),
+      JSON.stringify({ members: { worker: { conversation_id: swarmId, role: 'worker' } } })
+    )
     await writeFile(join(canonical, 'brain', childId, 'child.txt'), 'child-brain')
+    await writeFile(join(canonical, 'brain', swarmId, 'swarm.txt'), 'swarm-brain')
 
     const base = {
       dataDirectory: dataDir,
@@ -104,7 +155,7 @@ describe('antigravity per-chat session store', () => {
       clearOverrideAuthState: false,
       resumeNativeId: convId
     }
-    // 1. Cancelled migration stops before copying subagents.
+    // 1. Cancelled migration stops before staging DB.
     let checks = 0
     await expect(
       prepareAntigravitySessionStore({
@@ -123,13 +174,26 @@ describe('antigravity per-chat session store', () => {
       )
     ).rejects.toThrow()
 
-    // 2. Uncommitted attempt leaves .migrating so retry re-stages newer canonical content & commits.
-    const first = await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-retry' })
+    // 2. Uncommitted attempt leaves .migrating; cancelled commit preserves canonical & marker; retry commits cleanly.
+    let cancelCommit = false
+    const first = await prepareAntigravitySessionStore({
+      ...base,
+      sessionId: 'chat-retry',
+      assertCurrent: () => {
+        if (cancelCommit) {
+          throw new Error('commit-cancelled')
+        }
+      }
+    })
     expect(first.commitMigration).toBeDefined()
-    expect(await readFile(join(first.slotDir, 'conversations', `${convId}.db`), 'utf8')).toBe('v1')
+    expect(await readFile(join(first.slotDir, 'brain', swarmId, 'swarm.txt'), 'utf8')).toBe(
+      'swarm-brain'
+    )
+    cancelCommit = true
+    await expect(first.commitMigration!()).rejects.toThrow('commit-cancelled')
+    expect(await readFile(srcDb, 'utf8')).toBe('v1')
     await writeFile(srcDb, 'v2-from-terminal')
     const second = await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-retry' })
-    expect(second.commitMigration).toBeDefined()
     expect(await readFile(join(second.slotDir, 'conversations', `${convId}.db`), 'utf8')).toBe(
       'v2-from-terminal'
     )
@@ -139,7 +203,7 @@ describe('antigravity per-chat session store', () => {
       (await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-retry' })).commitMigration
     ).toBeUndefined()
 
-    // 3. Concurrent write to canonical between stage and commit prevents deleting canonical.
+    // 3. Concurrent DB WAL write or late brain artifact prevents deleting modified canonical source.
     const conv2 = 'b4a656b3-6007-4ca0-8b42-e3223c31ac7b'
     const srcDb2 = join(canonical, 'conversations', `${conv2}.db`)
     await writeFile(srcDb2, 'turn-1-2')
@@ -151,8 +215,20 @@ describe('antigravity per-chat session store', () => {
     await writeFile(join(canonical, 'conversations', `${conv2}.db-wal`), 'turn-3-wal')
     await staged.commitMigration!()
     expect(await readFile(srcDb2, 'utf8')).toBe('turn-1-2')
-    expect(await readFile(join(canonical, 'conversations', `${conv2}.db-wal`), 'utf8')).toBe(
-      'turn-3-wal'
-    )
+
+    const conv3 = 'd4a656b3-6007-4ca0-8b42-e3223c31ac7b'
+    const srcDb3 = join(canonical, 'conversations', `${conv3}.db`)
+    const lateBrain = join(canonical, 'brain', conv3, 'late.txt')
+    await mkdir(join(canonical, 'brain', conv3), { recursive: true })
+    await writeFile(srcDb3, 'db-3')
+    await writeFile(join(canonical, 'brain', conv3, 'early.txt'), 'early')
+    const staged3 = await prepareAntigravitySessionStore({
+      ...base,
+      sessionId: 'chat-brain-race',
+      resumeNativeId: conv3
+    })
+    await writeFile(lateBrain, 'late-artifact')
+    await staged3.commitMigration!()
+    expect(await readFile(lateBrain, 'utf8')).toBe('late-artifact')
   })
 })
