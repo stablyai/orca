@@ -1,6 +1,6 @@
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
+import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../repository-git-cause'
@@ -85,7 +85,9 @@ export async function readCachedRemoteVerbose(
   const now = Date.now()
   pruneRemoteVerboseCache(now)
   const configSignatureBefore =
-    effectiveWslDistro || hostGit ? undefined : await readLocalGitConfigSignature(configContext)
+    effectiveWslDistro || hostGit
+      ? undefined
+      : await readEffectiveLocalGitConfigSignature(configContext)
   options.signal?.throwIfAborted()
   const cached = remoteVerboseCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
@@ -133,7 +135,7 @@ export async function readCachedRemoteVerbose(
   if (options.signal) {
     const stdout = await runRead()
     if (configSignatureBefore !== undefined) {
-      const configSignatureAfter = await readLocalGitConfigSignature(configContext)
+      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
       if (configSignatureAfter === configSignatureBefore) {
         remoteVerboseCache.set(cacheKey, {
           stdout,
@@ -150,7 +152,7 @@ export async function readCachedRemoteVerbose(
   return runCoalescedProbe(remoteVerboseInFlight, inFlightKey, async (ownsKey) => {
     const stdout = await runRead()
     if (ownsKey() && configSignatureBefore !== undefined) {
-      const configSignatureAfter = await readLocalGitConfigSignature(configContext)
+      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
       if (configSignatureAfter === configSignatureBefore) {
         const cachedAt = Date.now()
         remoteVerboseCache.set(cacheKey, {

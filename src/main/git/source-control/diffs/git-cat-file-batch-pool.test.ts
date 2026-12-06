@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -212,6 +220,56 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       })
       expect(suspended.kind).toBe('fallback')
     })
+
+    // Dubious ownership (safe.directory) and relocating GIT_DIR env must refuse --git-dir pooling.
+    vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:with space.txt`,
+          maxBytes: 1024,
+          options: {}
+        })
+      ).kind
+    ).toBe('fallback')
+    vi.unstubAllEnvs()
+
+    vi.stubEnv('GIT_DIR', join(dir, '.git'))
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:with space.txt`,
+          maxBytes: 1024,
+          options: {}
+        })
+      ).kind
+    ).toBe('fallback')
+    vi.unstubAllEnvs()
+
+    // Pooled index reads pass -c core.fsmonitor=false so hooks never execute against tmpdir().
+    if (process.platform !== 'win32') {
+      const markerPath = join(dir, 'fsmonitor-ran.marker')
+      const hookPath = join(dir, 'fsmonitor-hook.sh')
+      writeFileSync(hookPath, `#!/bin/sh\necho ran > "${markerPath}"\nexit 0\n`)
+      chmodSync(hookPath, 0o755)
+      git(dir, ['config', 'core.fsmonitor', hookPath])
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      advancePastRacyMargin()
+      const idxWithHook = await tryReadGitBlobFromBatchPool({
+        worktreePath: dir,
+        oid: undefined,
+        spec: ':with space.txt',
+        maxBytes: 1024,
+        options: {}
+      })
+      expect(idxWithHook.kind).toBe('blob')
+      expect(existsSync(markerPath)).toBe(false)
+      vi.useRealTimers()
+    }
 
     // findEnclosingGitDir handles bare repos, broken .git markers, and symlinked subdirectories safely.
     const bareDir = join(dir, 'nested-bare.git')

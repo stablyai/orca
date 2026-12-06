@@ -25,14 +25,14 @@ export async function hasTextconvDriver(
   if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
     return false
   }
-  // If effective Git config defines no `diff.<driver>.textconv`, no path can match a textconv driver.
-  const stampedConfig = await readStampedGitConfig(worktreePath, options)
-  if (stampedConfig && stampedConfig.diffTextconvDrivers.size === 0) {
-    return false
-  }
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
+    // If effective Git config defines no `diff.<driver>.textconv`, no path can match a textconv driver.
+    const stampedConfig = await readStampedGitConfig(worktreePath, options)
+    if (stampedConfig && stampedConfig.diffTextconvDrivers.size === 0) {
+      return false
+    }
     const { stdout } = await gitExecFileAsync(
       ['check-attr', '-z', 'diff', '--', gitPath],
       readOptions

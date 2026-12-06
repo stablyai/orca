@@ -64,6 +64,11 @@ const SHARED_REPO_READ_WAIT_MS = 2_000
 const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
 const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
 const discoveredSystemConfigFiles = new BoundedMap<string, string>({ maxEntries: 16 })
+
+/** System config origins discovered by prior `git config --list --show-origin` reads. */
+export function getDiscoveredSystemConfigFiles(): string[] {
+  return Array.from(discoveredSystemConfigFiles.values())
+}
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
 const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()

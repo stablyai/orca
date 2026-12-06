@@ -18,7 +18,9 @@ type PendingEntry = {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000
-const IDLE_CLOSE_MS = 5_000
+// On Windows, close shortly after a burst drains (inside Git's ~71ms mingw_unlink retry window) so mmap'd packs never block gc/repack.
+const IDLE_CLOSE_MS = process.platform === 'win32' ? 25 : 5_000
+const MAX_WORKER_LIFETIME_MS = process.platform === 'win32' ? 10_000 : 60_000
 const GRACEFUL_EXIT_MS = 500
 
 export class GitCatFileBatchWorker {
@@ -27,6 +29,7 @@ export class GitCatFileBatchWorker {
   private readonly queue: PendingEntry[] = []
   private readonly parser = new GitCatFileBatchParser()
   private readonly closedDeferred = Promise.withResolvers<void>()
+  private readonly createdAtMs = performance.now()
   private active: PendingEntry | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
@@ -60,7 +63,12 @@ export class GitCatFileBatchWorker {
     this.child.stderr?.on('error', () => this.failAndDispose())
     this.child.stdin?.on('error', () => this.failAndDispose())
     this.child.on('error', () => {
-      void this.failAndDispose().finally(() => this.markProcessClosed())
+      void this.failAndDispose().finally(() => {
+        // Only mark closed on 'error' if no live PID could remain (otherwise keep tracking until 'close').
+        if (!this.child.pid || this.child.exitCode !== null || this.child.signalCode !== null) {
+          this.markProcessClosed()
+        }
+      })
     })
     this.child.on('exit', () => this.failAndDispose())
     this.child.on('close', () => {
@@ -76,6 +84,10 @@ export class GitCatFileBatchWorker {
 
   get isDisposed(): boolean {
     return this.disposed
+  }
+
+  get isExpired(): boolean {
+    return performance.now() - this.createdAtMs >= MAX_WORKER_LIFETIME_MS
   }
 
   get isIdle(): boolean {
@@ -158,6 +170,10 @@ export class GitCatFileBatchWorker {
     }
     const next = this.queue.shift()
     if (!next) {
+      if (this.isExpired) {
+        this.closeGracefully()
+        return
+      }
       this.armIdleTimer()
       return
     }
@@ -254,13 +270,12 @@ export class GitCatFileBatchWorker {
   }
 
   private failAndDispose(): Promise<void> {
-    if (this.disposed) {
-      return this.killPromise ?? Promise.resolve()
+    if (!this.disposed) {
+      this.disposed = true
+      this.clearIdleTimer()
+      this.onEvict()
+      this.resolveAllFallback()
     }
-    this.disposed = true
-    this.clearIdleTimer()
-    this.onEvict()
-    this.resolveAllFallback()
     return this.forceKill(false)
   }
 

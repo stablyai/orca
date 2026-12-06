@@ -9,7 +9,7 @@ import {
   readDefaultBaseRefViaExec,
   type GitExec
 } from '../../../../shared/git/refs/git-default-base-ref'
-import { readLocalGitConfigSignature } from '../../../github/repositories/local-git-config-signature'
+import { readEffectiveLocalGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../../repository-git-cause'
@@ -150,7 +150,7 @@ async function readDefaultBaseRefStamp(
         readTrimmedIfPresent(path.join(gitDir, 'HEAD')),
         readWorkingTreeComponent(path.join(commonDir, 'packed-refs')),
         readReftableStamp(commonDir),
-        readLocalGitConfigSignature({ repoPath: options.cwd, connectionId: null }),
+        readEffectiveLocalGitConfigSignature({ repoPath: options.cwd, connectionId: null }),
         ...probeRefs.map((ref) => readLooseRefChainStamp(commonDir, ref))
       ])
     if (

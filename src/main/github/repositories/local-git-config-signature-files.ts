@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import { gitHomeDirectories } from '../../git/source-control/input-stamps/stamped-git-config-parser'
+import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/stamped-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
@@ -110,21 +111,22 @@ export function gitConfigEnvSignatureKey(): string {
   ])
 }
 
-export function resolveGitHomeConfigPath(includePath: string, baseDir: string): string {
-  const { home } = gitHomeDirectories()
-  if (includePath === '~') {
-    return home
+/** Resolve repo-local config roots only (`commonDir/config` and `gitDir/config.worktree`). */
+export async function resolveRepoLocalGitConfigRoots(
+  repoPath: string
+): Promise<{ headPath: string; configPaths: readonly string[] } | null> {
+  const located = await findEnclosingGitDir(repoPath, {})
+  if (!located) {
+    return null
   }
-  if (includePath.startsWith('~/')) {
-    return join(home, includePath.slice(2))
+  return {
+    headPath: join(located.gitDir, 'HEAD'),
+    configPaths: [join(located.commonDir, 'config'), join(located.gitDir, 'config.worktree')]
   }
-  if (isAbsolute(includePath)) {
-    return includePath
-  }
-  return resolve(baseDir, includePath)
 }
 
-export async function resolveEffectiveLocalGitConfigRoots(
+/** Resolve global/XDG/system config roots (with relative env overrides resolved against `repoPath` cwd). */
+export async function resolveGlobalAndSystemGitConfigRoots(
   repoPath: string
 ): Promise<LocalGitConfigRoots | null> {
   if (hasUnsignableGitConfigEnv()) {
@@ -134,12 +136,11 @@ export async function resolveEffectiveLocalGitConfigRoots(
   if (!located) {
     return null
   }
-  const { worktreeRoot, gitDir, commonDir } = located
   const { home, xdgConfigHome } = gitHomeDirectories()
   const globalPaths =
     process.env.GIT_CONFIG_GLOBAL !== undefined
       ? process.env.GIT_CONFIG_GLOBAL
-        ? [resolve(worktreeRoot, process.env.GIT_CONFIG_GLOBAL)]
+        ? [resolve(repoPath, process.env.GIT_CONFIG_GLOBAL)]
         : []
       : [join(xdgConfigHome, 'git', 'config'), join(home, '.gitconfig')]
 
@@ -151,23 +152,23 @@ export async function resolveEffectiveLocalGitConfigRoots(
     }
     if (process.env.GIT_CONFIG_SYSTEM !== undefined) {
       if (process.env.GIT_CONFIG_SYSTEM) {
-        systemPaths.push(resolve(worktreeRoot, process.env.GIT_CONFIG_SYSTEM))
+        systemPaths.push(resolve(repoPath, process.env.GIT_CONFIG_SYSTEM))
       }
     } else if (process.platform === 'win32') {
-      systemPaths.push(...windowsGitSystemConfigPaths())
+      systemPaths.push(...windowsGitSystemConfigPaths(), ...getDiscoveredSystemConfigFiles())
     } else {
-      systemPaths.push('/etc/gitconfig', '/usr/local/etc/gitconfig', '/opt/homebrew/etc/gitconfig')
+      systemPaths.push(
+        '/etc/gitconfig',
+        '/usr/local/etc/gitconfig',
+        '/opt/homebrew/etc/gitconfig',
+        ...getDiscoveredSystemConfigFiles()
+      )
     }
   }
 
   return {
-    headPath: join(gitDir, 'HEAD'),
-    configPaths: [
-      join(commonDir, 'config'),
-      join(gitDir, 'config.worktree'),
-      ...globalPaths,
-      ...systemPaths
-    ],
+    headPath: join(located.gitDir, 'HEAD'),
+    configPaths: [...globalPaths, ...systemPaths],
     envSignature: gitConfigEnvSignatureKey()
   }
 }

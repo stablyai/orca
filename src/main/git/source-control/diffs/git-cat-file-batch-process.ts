@@ -20,7 +20,8 @@ export function spawnBatchChild(
   command: ResolvedCommand,
   env: NodeJS.ProcessEnv | undefined
 ): { child: BatchChildProcess; ownedPosixGroup: boolean } {
-  const childEnv = nonInteractiveGitEnv(env)
+  // Never trigger lazy promisor fetches inside a shared batch worker (prevents serialized hangs and untrusted uploadpack runs).
+  const childEnv = { ...nonInteractiveGitEnv(env), GIT_NO_LAZY_FETCH: '1' }
   const spawnStartedAt = performance.now()
   if (process.platform !== 'win32' && !command.wsl) {
     const child = spawnNativeProcess(
@@ -84,16 +85,19 @@ export function forceKillBatchChild(
       typeof pid === 'number' &&
       pid > 0 &&
       child.exitCode === null &&
-      child.signalCode === null &&
-      canSignalNumericPid(
-        { pid, creationTimeMs: readBoundCreationTime(child) },
-        'git-cat-file-batch-exit'
-      )
+      child.signalCode === null
     ) {
-      try {
-        process.kill(pid, 'SIGKILL')
-      } catch {
-        // Already exited or inaccessible.
+      const creationTimeMs = readBoundCreationTime(child)
+      // Only issue a numeric Windows PID kill when creation time is bound so a reused PID is never signalled.
+      if (
+        typeof creationTimeMs === 'number' &&
+        canSignalNumericPid({ pid, creationTimeMs }, 'git-cat-file-batch-exit')
+      ) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // Already exited or inaccessible.
+        }
       }
     }
     try {

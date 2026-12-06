@@ -87,6 +87,31 @@ export function resolveSubmoduleWorktreePath(worktreePath: string, submodulePath
 }
 
 const WIN32_UNC_PATH_RE = /^[\\/]{2}/
+const GITMODULES_ACCESS_DEADLINE_MS = 2_000
+
+function isMissingGitmodulesFast(filePath: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (missing: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      resolve(missing)
+    }
+    const timer = setTimeout(() => finish(false), GITMODULES_ACCESS_DEADLINE_MS)
+    timer.unref?.()
+    void access(filePath).then(
+      () => finish(false),
+      (error: unknown) => {
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+        finish(code === 'ENOENT' || code === 'ENOTDIR')
+      }
+    )
+  })
+}
 
 function isGitConfigNoMatchError(error: unknown): boolean {
   if (!isQuietGitControlFlowExit(error)) {
@@ -161,18 +186,7 @@ export async function listSubmodulePaths(
     let missingGitmodules = false
     // Never probe Win32 UNC/9P paths with host fs.access(): it can falsely report ENOENT, hang, or wake stopped WSL distros.
     if (hostWorktreePath && !WIN32_UNC_PATH_RE.test(hostWorktreePath)) {
-      try {
-        await access(path.join(hostWorktreePath, '.gitmodules'))
-      } catch (error) {
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-        ) {
-          missingGitmodules = true
-        }
-      }
+      missingGitmodules = await isMissingGitmodulesFast(path.join(hostWorktreePath, '.gitmodules'))
     }
     if (missingGitmodules) {
       shouldCache = true

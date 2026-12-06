@@ -2,16 +2,14 @@ import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import type { GitHubRepoContext } from './github-repository-identity'
+import { parseIncludedConfigPaths } from './local-git-config-include-parser'
 import {
-  gitConfigEnvSignatureKey,
   normalizeConfigPathKey,
   readConfigFileSignatureEntry,
-  resolveEffectiveLocalGitConfigRoots,
-  resolveGitHomeConfigPath,
+  resolveRepoLocalGitConfigRoots,
   type ConfigFileStats
 } from './local-git-config-signature-files'
 
@@ -22,6 +20,7 @@ const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
 const localGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
 const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxEntries: 64 })
 
+/** Sign repo-local config (`config` + `config.worktree` + their includes); global config stays on consumer TTLs. */
 export async function readLocalGitConfigSignature(
   context: GitHubRepoContext
 ): Promise<string | undefined> {
@@ -35,10 +34,9 @@ export async function readLocalGitConfigSignature(
     return undefined
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
-  const inFlightKey = `${context.repoPath}\0${gitConfigEnvSignatureKey()}`
   return withConfigSignatureDeadline(
-    runCoalescedProbe(localGitConfigSignatureInFlight, inFlightKey, () =>
-      readUncachedLocalGitConfigSignature(context.repoPath)
+    runCoalescedProbe(localGitConfigSignatureInFlight, context.repoPath, () =>
+      readUncachedRepoLocalGitConfigSignature(context.repoPath)
     )
   )
 }
@@ -64,8 +62,10 @@ function withConfigSignatureDeadline(
   })
 }
 
-async function readUncachedLocalGitConfigSignature(repoPath: string): Promise<string | undefined> {
-  const roots = await resolveEffectiveLocalGitConfigRoots(repoPath)
+async function readUncachedRepoLocalGitConfigSignature(
+  repoPath: string
+): Promise<string | undefined> {
+  const roots = await resolveRepoLocalGitConfigRoots(repoPath)
   if (!roots) {
     return undefined
   }
@@ -79,7 +79,7 @@ async function readUncachedLocalGitConfigSignature(repoPath: string): Promise<st
     roots.configPaths.map((configPath) => readConfigPathSignatures(configPath, readBranch, visited))
   )
   // Includes are walked concurrently, so a shared include lands under whichever parent reaches it first.
-  return [roots.envSignature, ...signatures.flat().sort()].join('\0')
+  return signatures.flat().sort().join('\0')
 }
 
 async function readConfigPathSignatures(
@@ -164,149 +164,4 @@ async function readBranchSignature(headPath: string): Promise<string> {
   }
   // onbranch never matches detached HEAD, so commits there do not change effective config.
   return head.startsWith('ref:') ? head : 'detached'
-}
-
-function parseIncludedConfigPaths(
-  configText: string,
-  baseDir: string
-): { paths: string[]; onBranch: boolean } {
-  const includedPaths: string[] = []
-  let inIncludeSection = false
-  let onBranch = false
-  let cursor = 0
-  while (cursor <= configText.length) {
-    const newlineIndex = configText.indexOf('\n', cursor)
-    const end = newlineIndex === -1 ? configText.length : newlineIndex
-    const lineEnd = end > cursor && configText.charCodeAt(end - 1) === 13 ? end - 1 : end
-    let line = configText.slice(cursor, lineEnd).trim()
-    if (line && !line.startsWith('#') && !line.startsWith(';')) {
-      if (line.charCodeAt(0) === 91) {
-        const section = parseConfigSection(line)
-        if (section) {
-          inIncludeSection = section.name === 'include' || /^includeif\s/.test(section.name)
-          onBranch ||= /^includeif\s+"onbranch:/.test(section.name)
-          line = section.rest
-        }
-      }
-      if (inIncludeSection) {
-        const includePath = parseIncludedConfigPath(line)
-        if (includePath) {
-          // Detach resolved path so cached entries never pin a multi-hundred-KB .git/config string.
-          includedPaths.push(ownRetainedString(resolveGitHomeConfigPath(includePath, baseDir)))
-        }
-      }
-    }
-    if (newlineIndex === -1) {
-      break
-    }
-    cursor = newlineIndex + 1
-  }
-  return { paths: includedPaths, onBranch }
-}
-
-function parseConfigSection(line: string): { name: string; rest: string } | null {
-  if (!line.startsWith('[')) {
-    return null
-  }
-  let quote: string | null = null
-  for (let index = 1; index < line.length; index += 1) {
-    const char = line[index]
-    if (quote) {
-      if (char === '\\') {
-        index += 1
-        continue
-      }
-      if (char === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (char === '"' || char === "'") {
-      quote = char
-      continue
-    }
-    if (char !== ']') {
-      continue
-    }
-    return {
-      name: line.slice(1, index).replace(/\\(.)/g, '$1').trim().toLowerCase(),
-      rest: line.slice(index + 1).trim()
-    }
-  }
-  return null
-}
-
-function parseIncludedConfigPath(line: string): string | null {
-  const match = line.match(/^path\s*=\s*(.+)$/i)
-  if (!match) {
-    return null
-  }
-  const rawValue = match[1].trim()
-  if (!rawValue) {
-    return null
-  }
-  const quotedValue = parseQuotedConfigValue(rawValue)
-  if (quotedValue !== null) {
-    return quotedValue
-  }
-  const value = stripInlineConfigComment(rawValue).trim()
-  if (!value) {
-    return null
-  }
-  return value
-}
-
-function parseQuotedConfigValue(rawValue: string): string | null {
-  if (rawValue[0] !== '"') {
-    return null
-  }
-  let out = ''
-  for (let index = 1; index < rawValue.length; index += 1) {
-    const char = rawValue[index]
-    if (char === '\\' && index + 1 < rawValue.length) {
-      index += 1
-      const escaped = rawValue[index]
-      if (escaped === 'n') {
-        out += '\n'
-      } else if (escaped === 't') {
-        out += '\t'
-      } else if (escaped === 'b') {
-        out += '\b'
-      } else {
-        out += escaped
-      }
-      continue
-    }
-    if (char === '"') {
-      const trailing = rawValue.slice(index + 1).trim()
-      if (trailing && !trailing.startsWith('#') && !trailing.startsWith(';')) {
-        return null
-      }
-      return out
-    }
-    out += char
-  }
-  return null
-}
-
-function stripInlineConfigComment(value: string): string {
-  let out = ''
-  let inQuotes = false
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index]
-    if (char === '\\' && index + 1 < value.length) {
-      index += 1
-      out += value[index]
-      continue
-    }
-    if (char === '"') {
-      inQuotes = !inQuotes
-      continue
-    }
-    if (!inQuotes && (char === '#' || char === ';')) {
-      break
-    }
-    out += char
-  }
-  return out.trim()
 }
