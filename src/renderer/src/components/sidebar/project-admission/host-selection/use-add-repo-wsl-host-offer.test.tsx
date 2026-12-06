@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from '@testing-library/react'
+import { StrictMode, useEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -53,6 +54,31 @@ describe('a dropped folder while the add dialog host settles', () => {
     // The local host goes pending and comes back; nobody chose a host.
     hook.rerender({ selectedHostId: null, requestedHostId: LOCAL })
     hook.rerender({ selectedHostId: LOCAL, requestedHostId: LOCAL })
+    await act(async () => resolve.settle(null))
+    expect(await held).toBe(false)
+  })
+
+  it('is not held when its effects re-run with the same host (StrictMode)', async () => {
+    // The real drop's sequence: the dropped-path effect offers on mount, then effects re-run.
+    let held: Promise<boolean> | null = null
+    renderHook(
+      () => {
+        const { offer } = useAddRepoWslHostOffer(
+          true,
+          {
+            selectedHostId: LOCAL,
+            requestedHostId: LOCAL,
+            handleSelectAddProjectHost: async () => true,
+            handleConnectAddProjectHost: async () => true
+          },
+          null
+        )
+        useEffect(() => {
+          held ??= offer('C:\\repo', 'local_folder_picker')
+        }, [offer])
+      },
+      { wrapper: StrictMode }
+    )
     await act(async () => resolve.settle(null))
     expect(await held).toBe(false)
   })

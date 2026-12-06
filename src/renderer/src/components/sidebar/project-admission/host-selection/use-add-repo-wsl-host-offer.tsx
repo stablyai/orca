@@ -77,8 +77,14 @@ export function useAddRepoWslHostOffer(
   // Each offer, close, reopen and host choice starts a new request; only the newest may show.
   // Not the selected host settling: that would drop the add it answers for without a word.
   const requestRef = useRef(0)
+  const requestScopeRef = useRef<string | null>(null)
   useEffect(() => {
-    requestRef.current += 1
+    // Why compare: an effect re-run with the same scope (StrictMode, a remount) is no new request.
+    const scope = `${isOpen}:${requestedHostId}`
+    if (requestScopeRef.current !== scope) {
+      requestScopeRef.current = scope
+      requestRef.current += 1
+    }
   }, [isOpen, requestedHostId])
   const offer = useCallback(
     async (
