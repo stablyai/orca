@@ -7,6 +7,7 @@ import {
   useQueries,
   useQuery,
   type QueryClient,
+  type QueryState,
   type StaleTimeFunction,
   type UseQueryOptions,
   type UseQueryResult
@@ -70,11 +71,14 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
+export type HostQueryFetchMeta = NonNullable<QueryState['fetchMeta']>
+
 export type HostQueryRead = {
   live: boolean
   previousFromStore: boolean
   hostId: string
   signal?: AbortSignal
+  fetchMeta?: HostQueryFetchMeta
 }
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
@@ -123,7 +127,10 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
               live: false,
               previousFromStore: holdsRestoredHostQueryData(context.client, hashKey(queryKey)),
               hostId,
-              signal: abortable ? context.signal : undefined
+              signal: abortable ? context.signal : undefined,
+              fetchMeta: canRefetch
+                ? (context.client.getQueryState(queryKey)?.fetchMeta ?? undefined)
+                : undefined
             }
           )
       : skipToken,
@@ -131,7 +138,8 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
       abortable,
       streamBacked,
       signal: signal && canRefetch ? { ...signal, canRefetch } : signal,
-      persist
+      persist,
+      ...(canRefetch ? { hostClient: client } : {})
     }
   })
 }

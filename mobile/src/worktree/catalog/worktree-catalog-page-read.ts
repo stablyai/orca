@@ -35,6 +35,7 @@ const PAGE_TIMEOUT_MS = 15_000
 type LegacyRead = { kind: 'legacy'; uncertain: boolean }
 type PagedRead = { kind: 'paged'; value: WorktreeCatalogSnapshot }
 type HostedCatalogReadOptions = {
+  freshRetry?: boolean
   scope?: string
   onAttempt?: (connection: string) => void
   onFirstPage?: (rows: Worktree[]) => void
@@ -118,7 +119,7 @@ class CatalogRefresh {
         performance.now()
       )
       this.budget.assertCurrent(connection)
-      if (refreshed.kind !== 'present') {
+      if (!this.readOptions.freshRetry && refreshed.kind !== 'present') {
         return { kind: 'legacy', uncertain: refreshed.kind === 'unknown' }
       }
       if (start.raw.ok) {
@@ -227,6 +228,9 @@ export async function readHostedWorktreeCatalogSnapshot(
   signal?: AbortSignal,
   options: HostedCatalogReadOptions = {}
 ): Promise<WorktreeCatalogSnapshot> {
+  if (options.freshRetry) {
+    held = undefined
+  }
   const controller = new AbortController()
   const cancel = () => controller.abort(signal?.reason)
   signal?.addEventListener('abort', cancel, { once: true })
@@ -254,6 +258,7 @@ export async function readHostedWorktreeCatalogSnapshot(
               error.code === 'page_cursor_expired' ||
               error.code === 'page_cursor_mismatch'))
         if (
+          options.freshRetry ||
           attempt > 0 ||
           !restart ||
           controller.signal.aborted ||

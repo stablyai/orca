@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Platform } from 'react-native'
 import { hashKey, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
@@ -18,6 +19,7 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { hostWorktreeCatalogKey } from './host-list-queries'
 import { hostCatalogFailure, type WorktreeCatalogModalAnswer } from './host-worktree-display'
 import { advanceHostWorktreeDisplay } from './host-worktree-display-disposition'
+import { useNonHostedWorktreePrefix } from './use-non-hosted-worktree-prefix'
 import type { useHostWorktreeCatalogLoad } from './host-worktree-catalog-load'
 
 export function useDisplayedWorktreeCatalog(args: {
@@ -67,7 +69,15 @@ export function useDisplayedWorktreeCatalog(args: {
   }, [queryClient, hostId])
 
   const connection = client ? pageConnectionStamp(client) : undefined
+  const nativePrefix = useNonHostedWorktreePrefix({
+    client: Platform.OS === 'web' && client?.getShellHostStatus ? null : client,
+    hostId,
+    catalog,
+    display: worktreeDisplay
+  })
   const transient = load.transient
+  const transientRows =
+    nativePrefix ?? (transient?.connection === connection ? transient?.rows : undefined)
   const answeredRepos = state.answeredDesktopRepos
   const contradictions = state.catalogDependencies.contradictions
   useEffect(() => {
@@ -115,7 +125,7 @@ export function useDisplayedWorktreeCatalog(args: {
         : catalog.status === 'success'
           ? { kind: 'success' }
           : { kind: 'pending' },
-      transientRows: transient?.connection === connection ? transient?.rows : undefined,
+      transientRows,
       answeredRepos,
       contradictions
     })
@@ -157,7 +167,7 @@ export function useDisplayedWorktreeCatalog(args: {
     load.failure,
     modalAnswer,
     showNewWorktree,
-    transient
+    transientRows
   ])
 
   return (

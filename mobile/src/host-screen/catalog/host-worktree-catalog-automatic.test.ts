@@ -21,6 +21,8 @@ import {
   hostWorktreeCatalogLoad
 } from './host-worktree-catalog-load'
 
+import { recoverHostWorktreeCatalog } from './host-worktree-catalog-recovery'
+
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }))
 
 it('blocks poll, focus, events and invalidation after an invalid delta and one invalid full read', async () => {
@@ -66,7 +68,6 @@ it('blocks poll, focus, events and invalidation after an invalid delta and one i
       scope: JSON.stringify([hostId, HOST_LIST_TARGET, 'host-list'])
     }
   })
-  const load = hostWorktreeCatalogLoad(client, hostId)
   const observer = new QueryObserver(querier, {
     ...options,
     refetchInterval: () => canAutomaticallyReadHostCatalog(client, hostId) && HOST_LIST_POLL_MS
@@ -96,9 +97,13 @@ it('blocks poll, focus, events and invalidation after an invalid delta and one i
     expect(sent).toHaveLength(2)
 
     healthy = true
-    const clear = load.requestIntent('pull')
-    await observer.refetch()
-    clear()
+    await recoverHostWorktreeCatalog(
+      querier,
+      hostId,
+      client,
+      { intent: 'pull', fresh: false },
+      () => true
+    )
     expect(observer.getCurrentResult().data).toMatchObject({ snapshotId: 'new' })
     expect(sent).toHaveLength(3)
 
@@ -115,6 +120,14 @@ it('blocks poll, focus, events and invalidation after an invalid delta and one i
     await observer.refetch()
     const oldClient = client
     const replacement = { ...oldClient }
+    await recoverHostWorktreeCatalog(
+      querier,
+      hostId,
+      replacement,
+      { intent: 'retry', fresh: true },
+      () => true
+    )
+    expect(sent).toHaveLength(8)
     expect(canAutomaticallyReadHostCatalog(oldClient, hostId)).toBe(false)
     expect(canAutomaticallyReadHostCatalog(replacement, hostId)).toBe(true)
   } finally {
