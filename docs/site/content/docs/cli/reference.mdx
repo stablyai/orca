@@ -341,6 +341,7 @@ Tab and capture commands:
 ```bash
 orca tab list --worktree active --json
 orca tab create --url http://localhost:3000 --worktree active --json
+orca tab create --url http://localhost:3000 --floating --json
 orca tab switch --index 1 --worktree active --json
 orca capture start --worktree active --json
 orca console --limit 50 --worktree active --json
@@ -348,6 +349,8 @@ orca network --limit 50 --worktree active --json
 orca full-screenshot --worktree active --json
 orca pdf --worktree active --json
 ```
+
+`tab create`, `tab list`, `tab switch` and `tab close` accept `--floating` to target the Floating Workspace, the desktop panel that holds tabs outside any worktree. The command fails when the Floating Workspace is disabled on the host that would show it; an older Orca there asks for an update instead of reporting the tab as missing.
 
 Use `orca exec --command "<agent-browser command>" --json` only for browser actions that do not have a typed Orca command yet.
 

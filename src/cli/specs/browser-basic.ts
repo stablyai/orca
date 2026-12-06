@@ -214,10 +214,11 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
   {
     path: ['tab', 'list'],
     summary: 'List open browser tabs',
-    usage: 'orca tab list [--worktree <selector|all>] [--show-profile] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile'],
+    usage: 'orca tab list [--worktree <selector|all>] [--floating] [--show-profile] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'floating', 'show-profile'],
+    booleanFlags: ['floating'],
     notes: [
-      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree.'
+      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree, or --floating to list only the Floating Workspace.'
     ]
   },
   {
@@ -241,26 +242,39 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
   {
     path: ['tab', 'switch'],
     summary: 'Switch the active browser tab',
-    usage: 'orca tab switch (--index <n> | --page <id>) [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'page', 'worktree', 'focus']
+    usage:
+      'orca tab switch (--index <n> | --page <id>) [--worktree <selector>] [--floating] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'index', 'page', 'worktree', 'floating', 'focus'],
+    booleanFlags: ['floating']
   },
   {
     path: ['tab', 'create'],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'orca tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
-    booleanFlags: ['headless'],
+      'orca tab create [--url <url>] [--worktree <selector>] [--floating] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'worktree',
+      'floating',
+      'profile',
+      'split',
+      'headless',
+      'focus'
+    ],
+    booleanFlags: ['headless', 'floating'],
     notes: [
-      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
+      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows.",
+      '--floating opens the tab in the Floating Workspace, the panel that holds tabs outside any worktree; --focus shows it there the same way. It fails when the Floating Workspace is disabled on that host.'
     ]
   },
   {
     path: ['tab', 'close'],
     destructive: true,
     summary: 'Close a browser tab',
-    usage: 'orca tab close [--index <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree']
+    usage: 'orca tab close [--index <n>] [--worktree <selector>] [--floating] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree', 'floating'],
+    booleanFlags: ['floating']
   },
   {
     path: ['exec'],
