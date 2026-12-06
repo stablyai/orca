@@ -21668,6 +21668,7 @@
         "optionValue": {
           "none": "Keine",
           "off": "Aus",
+          "on": "Ein",
           "ultracode": "Ultracode",
           "fast": "Schnell",
           "minimal": "Minimal",

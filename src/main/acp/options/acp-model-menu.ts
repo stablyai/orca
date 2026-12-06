@@ -26,7 +26,11 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+    | 'modelEfforts'
+    | 'familyEfforts'
+    | 'modelVariantFamilies'
+    | 'wireEffortValue'
+    | 'unlistedMenuModelEfforts'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -57,12 +61,22 @@ export function acpModelMenuModels(input: {
     availableModels.length > 0 ? dialect.familyEfforts?.(availableModels) : undefined
   return listed.map((model) => {
     const info = availableById.get(model.id)
+    // Opt-in only: a model the state never listed still gets efforts a dialect knows from its id.
+    const synthesized =
+      info || dialect.unlistedMenuModelEfforts !== true
+        ? undefined
+        : dialect.modelEfforts?.({
+            modelId: model.id,
+            name: model.label,
+            ...(model.description ? { description: model.description } : {})
+          })
     const variantEfforts = variantEffortsByFamily
       ? variantEffortsByFamily.get(model.id)
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
       (info ? dialect.modelEfforts?.(info) : undefined) ??
+      (synthesized?.efforts.length ? synthesized : undefined) ??
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??
@@ -192,6 +206,7 @@ export function buildAcpOptionsMenu(
     | 'invalidOptionValue'
     | 'fastConfigId'
     | 'wireEffortValue'
+    | 'unlistedMenuModelEfforts'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
