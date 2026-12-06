@@ -23,6 +23,7 @@ import {
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { structuredWorkerOpenDispatchHold } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-dispatch-hold'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
@@ -229,7 +230,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record)
+        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
+      // The sweep's reading of the same rows: a stuck local Dispatch stops holding after its window.
+      openDispatchHold: (record) =>
+        structuredWorkerOpenDispatchHold(context.getOrchestrationDbIfAvailable(), record)
     }
   }, request).then(() => {
     if (installs) {

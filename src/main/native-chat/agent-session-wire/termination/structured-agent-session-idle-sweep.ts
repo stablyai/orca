@@ -4,16 +4,37 @@
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import {
+  cutIdleStructuredAgentSessionChild,
+  structuredAgentSessionIdleCutSnapshot,
+  type StructuredAgentSessionIdleCutSnapshot
+} from './structured-agent-session-idle-cut'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
+/** A lapsable open Dispatch holds a quiet agent for this many idle windows. */
+export const STRUCTURED_AGENT_SESSION_DISPATCH_HOLD_WINDOWS = 2
+
+/** How an open Dispatch holds the agent: see `StructuredAgentSessionHostDeps.openDispatchHold`. */
+export type StructuredAgentSessionOpenDispatchHold = 'none' | 'holds' | 'lapsable'
+
+/** The host's configuration of its idle sweep. */
+export type StructuredAgentSessionIdleSweepHostDeps = {
+  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
+  /** The sweep's reading of open Dispatches: `lapsable` holds the agent only for the Dispatch hold
+   *  window. Absent: `hasOpenDispatch`, which always holds. */
+  openDispatchHold?: (
+    record: Omit<AgentSessionRecord, 'lease'>
+  ) => StructuredAgentSessionOpenDispatchHold
+}
 
 export type StructuredAgentSessionIdleSweepDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -26,14 +47,17 @@ export type StructuredAgentSessionIdleSweepDeps = {
   deliveryActive: (sessionId: string) => boolean
   /** Includes provider work not yet recorded. */
   childWorkOpen: (sessionId: string) => boolean
-  hasOpenDispatch: (sessionId: string) => boolean
+  /** Open Dispatch custody, re-read each tick. */
+  openDispatchHold: (sessionId: string) => StructuredAgentSessionOpenDispatchHold
   /** Provider-retained, unanswered sends. */
   providerHoldsDispatch: (sessionId: string) => boolean
+  admittedSendCount: (sessionId: string) => number
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
   store: StructuredAgentSessionCurrentWorkHost['store']
-  /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  /** Already inside nonreentrant session serialization; `onlyIf` is decided at the instant the
+   *  child would be marked closing. */
+  stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -190,22 +214,30 @@ export class StructuredAgentSessionIdleSweep {
     if (session.child?.phase === 'starting' && this.deps.startTimed(sessionId, session.child)) {
       return null
     }
-    // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
-    if (
-      session.child &&
-      session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
-    ) {
+    // Facts from before the unserialized idle answer are stale; the cut compares against these,
+    // taken before this section's first await.
+    const snapshot =
+      confirmed && session.child === confirmed && !releasing
+        ? structuredAgentSessionIdleCutSnapshot(
+            session,
+            confirmed,
+            this.deps.admittedSendCount(sessionId)
+          )
+        : null
+    // Renew owed work every tick to allow a full window for the lead’s post-child wake-up. A
+    // lapsable Dispatch holds without renewing, so a stuck one stops holding after its own window.
+    const owed =
+      session.child && session.child.phase !== 'starting'
+        ? await this.owesWork(sessionId, session, releasing || agentIdleMs === null)
+        : null
+    if (owed === 'work') {
       this.deps.sessions.touch(sessionId)
       return null
     }
+    const lapsable = owed === 'lapsable'
     // Never only keeps agents running; a handle with no agent still retires on the default window.
     const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
-    if (idleMs === null) {
-      return null
-    }
-    const lastActivityAt = this.deps.sessions.lastActivityAt(sessionId) ?? this.deps.now()
-    if (this.deps.now() - lastActivityAt < idleMs) {
+    if (idleMs === null || !this.quietFor(sessionId, idleMs, lapsable)) {
       return null
     }
     if (session.child) {
@@ -220,10 +252,42 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      if (snapshot && !snapshot.child.close) {
+        if (!(await this.cut(sessionId, snapshot, lapsable))) {
+          return null
+        }
+      } else {
+        // A release, or a child already closing, takes main's stop, which rejoins the close.
+        await this.deps.stopAgent(sessionId)
+      }
     }
     await this.deps.closeConversation(sessionId)
     return null
+  }
+
+  /** Quiet past the selected policy's window: a lapsable Dispatch's hold, else the idle window. */
+  private quietFor(sessionId: string, idleMs: number, lapsable: boolean): boolean {
+    const windowMs = lapsable ? idleMs * STRUCTURED_AGENT_SESSION_DISPATCH_HOLD_WINDOWS : idleMs
+    const lastActivityAt = this.deps.sessions.lastActivityAt(sessionId) ?? this.deps.now()
+    return this.deps.now() - lastActivityAt >= windowMs
+  }
+
+  /** The guarded stop of a confirmed-idle child; true once it is gone. A refusal is a real change,
+   *  so the quiet clock restarts; an unproven exit throws and the next tick rejoins its close. */
+  private async cut(
+    sessionId: string,
+    snapshot: StructuredAgentSessionIdleCutSnapshot,
+    lapsable: boolean
+  ): Promise<boolean> {
+    const outcome = await cutIdleStructuredAgentSessionChild(this.deps, sessionId, snapshot, () => {
+      // The live setting decides: a switch to Never, or a longer window, during the answer keeps it.
+      const idleMs = this.idleWindow()
+      return idleMs !== null && this.quietFor(sessionId, idleMs, lapsable)
+    })
+    if (outcome === 'kept') {
+      this.deps.sessions.touch(sessionId)
+    }
+    return outcome === 'stopped'
   }
 
   private async queuedOrDelivering(sessionId: string, session: StructuredAgentSessionHostSession) {
@@ -235,21 +299,31 @@ export class StructuredAgentSessionIdleSweep {
     )
   }
 
-  /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
+  /** Without a child, leftover turns/prompts are history and cannot retain the handle. `work` holds
+   *  and renews; `lapsable` is an open Dispatch that holds only for its own window. A release, or
+   *  Never, keeps main's reading: any open Dispatch is owed work. */
   private async owesWork(
     sessionId: string,
-    session: StructuredAgentSessionHostSession
-  ): Promise<boolean> {
-    return (
+    session: StructuredAgentSessionHostSession,
+    dispatchAlwaysHolds: boolean
+  ): Promise<'work' | 'lapsable' | null> {
+    if (
       (await this.queuedOrDelivering(sessionId, session)) ||
       structuredAgentSessionChildHasOpenWork(
         {
           childWorkOpen: () => this.deps.childWorkOpen(sessionId),
-          hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
           providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
         },
         await readHostStructuredAgentSessionWork(this.deps, sessionId, { kind: 'child-work' })
       )
-    )
+    ) {
+      return 'work'
+    }
+    const dispatch = this.deps.openDispatchHold(sessionId)
+    return dispatch === 'none'
+      ? null
+      : dispatch === 'lapsable' && !dispatchAlwaysHolds
+        ? 'lapsable'
+        : 'work'
   }
 }
