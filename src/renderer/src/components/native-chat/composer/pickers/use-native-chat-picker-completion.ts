@@ -106,7 +106,9 @@ export function useNativeChatPickerCompletion(args: {
         result
       })
       skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
-      emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
+      if (item.kind !== 'prompt') {
+        emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
+      }
     },
     [
       agent,

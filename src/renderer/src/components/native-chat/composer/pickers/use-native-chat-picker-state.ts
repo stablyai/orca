@@ -29,7 +29,10 @@ import type {
   NativeChatSessionSkill,
   SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type {
+  NativeChatPickerItem,
+  NativeChatPromptSource
+} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
@@ -72,6 +75,9 @@ export function useNativeChatPickerState(args: {
   /** Skill names the running session reports; undefined keeps the host disk scan. */
   commandAvailable?: (name: string) => boolean
   sessionSkills?: readonly NativeChatSessionSkill[]
+  /** Saved prompts the `/` menu lists after the commands. */
+  prompts?: readonly NativeChatPromptSource[]
+  promptsHostRead?: 'pending' | 'failed'
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
   /** Refresh host catalogs on every / or $ menu opening, even in resting chats. */
@@ -95,6 +101,8 @@ export function useNativeChatPickerState(args: {
     disabled,
     isComposing,
     sessionSkills,
+    prompts,
+    promptsHostRead,
     commandAvailable,
     mentionNameMatches,
     onPickerOpened,
@@ -148,7 +156,8 @@ export function useNativeChatPickerState(args: {
             dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
             sessionSkills,
             commandAvailable,
-            mentionNameMatches
+            mentionNameMatches,
+            prompts
           ),
     [
       caret,
@@ -161,17 +170,24 @@ export function useNativeChatPickerState(args: {
       mentionNameMatches,
       pickerCommands,
       profile,
+      prompts,
       recalledFromHistory,
       sessionSkills
     ]
   )
-  const autocomplete = useMemo(
-    () =>
-      skillsChecking && derivedAutocomplete.mode === 'slash'
-        ? { ...derivedAutocomplete, skillsChecking }
-        : derivedAutocomplete,
-    [derivedAutocomplete, skillsChecking]
-  )
+  const autocomplete = useMemo((): ComposerAutocomplete => {
+    if (derivedAutocomplete.mode !== 'slash') {
+      return derivedAutocomplete
+    }
+    const hostRead = derivedAutocomplete.prefix === '/' ? promptsHostRead : undefined
+    return skillsChecking || hostRead
+      ? {
+          ...derivedAutocomplete,
+          ...(skillsChecking ? { skillsChecking } : {}),
+          ...(hostRead ? { promptsHostRead: hostRead } : {})
+        }
+      : derivedAutocomplete
+  }, [derivedAutocomplete, promptsHostRead, skillsChecking])
   const navigateSuggestion = useNativeChatPreferredSuggestion(
     autocomplete,
     draft,
@@ -241,7 +257,8 @@ export function useNativeChatPickerState(args: {
         null,
         sessionSkills,
         commandAvailable,
-        mentionNameMatches
+        mentionNameMatches,
+        prompts
       )
       if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
         clearDismissed()
@@ -258,6 +275,7 @@ export function useNativeChatPickerState(args: {
       mentionNameMatches,
       pickerCommands,
       profile,
+      prompts,
       sessionSkills
     ]
   )
