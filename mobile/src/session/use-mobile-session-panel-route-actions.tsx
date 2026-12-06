@@ -17,6 +17,7 @@ import {
 } from '../navigation/workspace-execution-host'
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import type { QuickCommandsSheetOpening } from '../terminal/quick-commands/QuickCommandsSheet'
 
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const t = useMobileTranslation()
@@ -48,7 +49,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     sendDiffNotesToNewAgent,
     handleCreateTerminal,
     setCreateError,
-    setShowQuickCommands,
+    setQuickCommandsSheet,
     quickCommandsSupported,
     showToast
   } = scope
@@ -137,9 +138,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     setCreateError('')
     setShowCreateTabDrawer(true)
   }
-  const handleOpenQuickCommands = () => {
+  const handleOpenQuickCommands = (opening: QuickCommandsSheetOpening = { kind: 'list' }) => {
     if (quickCommandsSupported === true) {
-      setShowQuickCommands(true)
+      setQuickCommandsSheet(opening)
       return
     }
     showToast(

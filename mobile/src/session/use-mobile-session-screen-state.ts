@@ -11,6 +11,7 @@ import {
 } from '../terminal/key-input/terminal-accessory-layout'
 import type { CustomKey } from '../terminal/key-input/terminal-custom-keys'
 import type { AppliedSnapshotMarker } from './tabs/session-tab-snapshot-gate'
+import type { QuickCommandsSheetOpening } from '../terminal/quick-commands/QuickCommandsSheet'
 import type { ClosingTerminalTab } from './tabs/closing-terminal-tab-handles'
 import type { TerminalRowHandles } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useWorktreeSessionTabsLoaded } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
@@ -72,7 +73,9 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     createMobileSessionCreateWarningState(initialCreateWarning)
   )
   const [showCreateTabDrawer, setShowCreateTabDrawer] = useState(false)
-  const [showQuickCommands, setShowQuickCommands] = useState(false)
+  const [quickCommandsSheet, setQuickCommandsSheet] = useState<QuickCommandsSheetOpening | null>(
+    null
+  )
   const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
     useState<MobileSessionHeaderMenuTarget | null>(null)
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
@@ -164,8 +167,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setCreateWarningState,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
-    showQuickCommands,
-    setShowQuickCommands,
+    quickCommandsSheet,
+    setQuickCommandsSheet,
     headerMoreActionsTarget,
     setHeaderMoreActionsTarget,
     showTerminalLayout,

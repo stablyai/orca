@@ -35,7 +35,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     appliedSessionTabsRevisionRef,
     closedTabTombstonesRef,
     setMarkdownDocs,
-    setShowQuickCommands,
+    setQuickCommandsSheet,
     terminalGestureInputQueuesRef,
     terminalGestureInputInFlightRef,
     terminalDiagnosticsRef,
@@ -208,7 +208,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
+      setQuickCommandsSheet(null)
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
       return
@@ -240,7 +240,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
+      setQuickCommandsSheet(null)
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
     }
