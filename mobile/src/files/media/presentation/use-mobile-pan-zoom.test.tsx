@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 function Probe(): null {
-  panZoom = useMobilePanZoom(content, false, insets)
+  panZoom = useMobilePanZoom(content, false, null, insets)
   return null
 }
 

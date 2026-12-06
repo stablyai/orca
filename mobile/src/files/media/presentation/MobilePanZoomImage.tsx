@@ -1,9 +1,6 @@
 import { useState, type SyntheticEvent } from 'react'
-import type {
-  PanZoomInsets,
-  PanZoomSize
-} from '../../../../../src/shared/document-preview/pan-zoom-view'
-import { useMobilePanZoom } from './use-mobile-pan-zoom'
+import type { PanZoomInsets, PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
+import { useMobilePanZoom, type MobilePanZoomDismiss } from './use-mobile-pan-zoom'
 
 type Props = {
   uri: string
@@ -12,8 +9,11 @@ type Props = {
   size?: PanZoomSize | null
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
+  /** Keeps the fitted image clear of the notch, cutouts and the control row. */
   insets?: PanZoomInsets
   onError?: () => void
+  /** Fitted drags in any direction. Omitted for previews that should keep panning. */
+  dismiss?: MobilePanZoomDismiss | null
 }
 
 // DOM elements, not RN views: pointer capture and touch-action are what make pinch work in Android's WebView.
@@ -23,11 +23,12 @@ export function MobilePanZoomImage({
   size = null,
   upscale = false,
   insets,
-  onError
+  onError,
+  dismiss = null
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, insets)
+  const panZoom = useMobilePanZoom(content, upscale, dismiss, insets)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget
