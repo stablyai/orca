@@ -12,7 +12,7 @@ import {
   type AutomationEventSource
 } from '../automation-event-triggers'
 import { sameBotAgentSetup } from '../bots/bot-agent-setup'
-import { botResultsPlace } from '../automation-bot-target'
+import { botResultsPlace, botResultsPlaceValue } from '../automation-bot-target'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
 
@@ -21,14 +21,20 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
   if (place === botResultsPlace(resultsTo)) {
     return resultsTo
   }
+  if ('discordChannel' in resultsTo) {
+    return { discordChannel: place }
+  }
   return 'channel' in resultsTo ? { channel: place } : { linearIssue: place }
 }
 
-export type BotResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'none'
+export type BotResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'discord' | 'none'
 
 export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
   if (typeof resultsTo !== 'object') {
     return resultsTo
+  }
+  if ('discordChannel' in resultsTo) {
+    return 'discord'
   }
   return 'channel' in resultsTo ? 'channel' : 'linear'
 }
@@ -39,6 +45,8 @@ export function botResultsToOf(choice: BotResultsToChoice): AutomationBotResults
       return { channel: '' }
     case 'linear':
       return { linearIssue: '' }
+    case 'discord':
+      return { discordChannel: '' }
     case 'chat':
     case 'thread':
     case 'none':
@@ -59,19 +67,22 @@ export function botEventsHaveThreads(
   )
 }
 
-/** The place a channel or Linear result still needs before it can be saved, or null. */
+/** The place a channel, Linear or Discord result still needs before it can be saved, or null. */
 export function missingBotResultsPlace(
   target: Pick<AutomationBotTarget, 'resultsTo'>
-): 'channel' | 'linear' | null {
+): 'channel' | 'linear' | 'discord' | null {
   const { resultsTo } = target
   if (typeof resultsTo !== 'object') {
     return null
   }
   // A key, a link or a saved ref; the host looks it up on save.
-  if ('channel' in resultsTo) {
-    return resultsTo.channel.trim() ? null : 'channel'
+  if (botResultsPlaceValue(resultsTo).trim()) {
+    return null
   }
-  return resultsTo.linearIssue.trim() ? null : 'linear'
+  if ('discordChannel' in resultsTo) {
+    return 'discord'
+  }
+  return 'channel' in resultsTo ? 'channel' : 'linear'
 }
 
 /** The target as saved: a typed channel or issue loses its surrounding spaces. */
@@ -88,6 +99,9 @@ function resultsKey(target: AutomationBotTarget): string {
   const { resultsTo } = target
   if (typeof resultsTo !== 'object') {
     return resultsTo
+  }
+  if ('discordChannel' in resultsTo) {
+    return `discord:${resultsTo.ref ?? resultsTo.discordChannel}`
   }
   return 'channel' in resultsTo ? `channel:${resultsTo.channel}` : `linear:${resultsTo.linearIssue}`
 }

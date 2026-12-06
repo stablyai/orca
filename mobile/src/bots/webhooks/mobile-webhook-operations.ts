@@ -13,7 +13,8 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 const ResultsToSchema = z.union([
   z.enum(['chat', 'none', 'thread']),
   z.looseObject({ channel: z.string(), label: z.string().optional() }),
-  z.looseObject({ linearIssue: z.string(), label: z.string().optional() })
+  z.looseObject({ linearIssue: z.string(), label: z.string().optional() }),
+  z.looseObject({ discordChannel: z.string(), label: z.string().optional() })
 ])
 
 const FiltersSchema = z.looseObject({

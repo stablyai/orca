@@ -71,7 +71,8 @@ export async function migrateBotAutomationPlaces(
       })
     )
     let resultsTo = bot.resultsTo
-    if (typeof resultsTo === 'object' && !resultsTo.ref) {
+    // A Discord channel is saved with its ref, which only the host makes.
+    if (typeof resultsTo === 'object' && !resultsTo.ref && !('discordChannel' in resultsTo)) {
       const found = await resolvedResultPlace(resolve, bot.botId, resultsTo).catch(() => null)
       if (found) {
         resultsTo = found

@@ -201,6 +201,10 @@ export function botPackageResults(
   if (typeof resultsTo === 'string') {
     return resultsTo
   }
+  // The format has no Discord kind: an older importer would refuse one, so its copy reports to Chat.
+  if ('discordChannel' in resultsTo) {
+    return 'chat'
+  }
   return 'channel' in resultsTo ? 'slack-channel' : 'linear-issue'
 }
 

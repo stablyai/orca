@@ -1,5 +1,5 @@
-// Who can ask the bot, every connector at once: each Slack workspace, Linear workspace and GitHub org's own whole list.
-import type { Bot, BotLinear } from '../../../../../shared/bot-types'
+// Who can ask the bot, every connector at once: each Slack workspace, Discord server, Linear workspace and GitHub org's own whole list.
+import type { Bot, BotDiscordGuild, BotLinear } from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BotNoConnectors } from '../../settings/bots/BotConnectorsSection'
 import { type BotConnectorEntry, useBotConnectorEntries } from '../bot-connector-entries'
@@ -8,9 +8,10 @@ import { ACCOUNT_CONNECTORS } from '../bot-connectors'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useGitHubCard } from '../github/BotGitHubCard'
 import { useLinearCard } from '../linear/BotLinearCard'
+import { useDiscordCard } from '../discord/BotDiscordCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 
-type PeopleEntry = Extract<BotConnectorEntry, { kind: 'slack' | 'linear' | 'github' }>
+type PeopleEntry = Extract<BotConnectorEntry, { kind: 'slack' | 'linear' | 'github' | 'discord' }>
 
 function ConnectorPeople({
   bot,
@@ -57,6 +58,18 @@ function LinearPeople({
   return <ConnectorPeople bot={bot} entry={entry} people={useLinearCard(bot, linear).people} />
 }
 
+function DiscordPeople({
+  bot,
+  entry,
+  guild
+}: {
+  bot: Bot
+  entry: PeopleEntry
+  guild: BotDiscordGuild
+}): React.JSX.Element {
+  return <ConnectorPeople bot={bot} entry={entry} people={useDiscordCard(bot, guild).people} />
+}
+
 function GitHubPeople({
   bot,
   entry,
@@ -74,7 +87,11 @@ function GitHubPeople({
 export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   const entries = useBotConnectorEntries(bot).filter(
     (entry): entry is PeopleEntry =>
-      entry.kind === 'slack' || entry.kind === 'linear' || entry.kind === 'github'
+      entry.kind === 'slack' ||
+      entry.kind === 'linear' ||
+      entry.kind === 'github' ||
+      // A Discord bot in no server has no one to list yet.
+      (entry.kind === 'discord' && entry.guild !== null)
   )
   if (entries.length === 0) {
     return <BotNoConnectors bot={bot} />
@@ -87,6 +104,10 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <SlackPeople key={entry.key} bot={bot} entry={entry} />
           case 'linear':
             return <LinearPeople key={entry.key} bot={bot} entry={entry} linear={entry.linear} />
+          case 'discord':
+            return entry.guild ? (
+              <DiscordPeople key={entry.key} bot={bot} entry={entry} guild={entry.guild} />
+            ) : null
           case 'github':
             return (
               <GitHubPeople
