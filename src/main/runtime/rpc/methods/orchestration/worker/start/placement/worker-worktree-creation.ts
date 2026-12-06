@@ -49,7 +49,16 @@ export async function resolveWorkerWorktreeCreationTarget(
   args: CreationTargetArgs
 ): Promise<WorkerWorktreeCreationTarget> {
   const target = await resolveCreationRepo(args)
-  const lookup = () => args.runtime.showRepo(target.repoSelector).then((repo) => repo.id)
+  // showRepo misses with `repo_not_found`; the refusal only converts `selector_not_found`.
+  const lookup = () =>
+    args.runtime.showRepo(target.repoSelector).then(
+      (repo) => repo.id,
+      (error: unknown) => {
+        throw error instanceof Error && error.message === 'repo_not_found'
+          ? new Error('selector_not_found')
+          : error
+      }
+    )
   // A named start checks its name per repo, so it refuses here when the repo does not resolve.
   const repoId =
     args.params.name && !args.params.allowDuplicate
