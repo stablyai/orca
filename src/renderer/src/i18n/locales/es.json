@@ -12300,6 +12300,8 @@
               "silenceStopTitle": "Detener tras silencio",
               "silenceStopDescription": "Elige cuánto sigue escuchando el dictado cuando dejas de hablar.",
               "silenceStopKeyword": "silencio",
+              "mediaPauseTitle": "Pausar medios al dictar",
+              "mediaPauseDescription": "Pausa música o vídeo mientras dictas, con retrasos opcionales de inicio y reanudación.",
               "dictationTitle": "Dictado",
               "shortcutTitle": "Atajo",
               "shortcutDescription": "La tecla que inicia el dictado.",
@@ -23431,6 +23433,15 @@
           "off": "Desactivado",
           "label": "Parar tras silencio",
           "short": "Termina el dictado cuando dejas de hablar."
+        },
+        "mediaPause": {
+          "label": "Pausar medios al dictar",
+          "description": "Pausa la música o el vídeo que se está reproduciendo y lo reanuda cuando te detienes.",
+          "milliseconds": "ms",
+          "startDelay": "Retraso de inicio",
+          "startDelayDescription": "Espera tras pausar antes de activar el micrófono para no grabar el desvanecimiento.",
+          "resumeDelay": "Retraso de reanudación",
+          "resumeDelayDescription": "Espera tras detener el dictado antes de volver a reproducir los medios."
         },
         "pageDescription": "Habla en lugar de escribir en cualquier panel.",
         "dictation": {

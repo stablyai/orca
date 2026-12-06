@@ -12791,6 +12791,8 @@
               "silenceStopTitle": "靜音後停止",
               "silenceStopDescription": "選擇你停止說話後聽寫還會繼續聽多久。",
               "silenceStopKeyword": "靜音",
+              "mediaPauseTitle": "聽寫時暫停媒體",
+              "mediaPauseDescription": "聽寫時暫停音樂或影片，並可選擇設定開始與恢復延遲。",
               "dictationTitle": "聽寫",
               "shortcutTitle": "快速鍵",
               "shortcutDescription": "開始聽寫的按鍵。",
@@ -23655,6 +23657,15 @@
           "off": "關閉",
           "label": "靜音後停止",
           "short": "你停止說話時結束聽寫。"
+        },
+        "mediaPause": {
+          "label": "聽寫時暫停媒體",
+          "description": "暫停正在播放的音樂或影片，並在你停止聽寫時恢復播放。",
+          "milliseconds": "ms",
+          "startDelay": "開始延遲",
+          "startDelayDescription": "暫停後先等待再開啟麥克風，避免錄進淡出的聲音。",
+          "resumeDelay": "恢復延遲",
+          "resumeDelayDescription": "停止聽寫後先等待再恢復播放媒體。"
         },
         "pageDescription": "在任何窗格中用說話取代打字。",
         "dictation": {

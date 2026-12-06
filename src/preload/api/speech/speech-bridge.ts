@@ -108,6 +108,8 @@ export const speechApi = {
     ipcRenderer.invoke('speech:cleanUpDictation', { text, context, requestId }),
   cancelDictationCleanup: (requestId: string): Promise<void> =>
     ipcRenderer.invoke('speech:cancelDictationCleanup', requestId),
+  pauseMedia: (): Promise<boolean> => ipcRenderer.invoke('speech:pauseMedia'),
+  resumeMedia: (): Promise<void> => ipcRenderer.invoke('speech:resumeMedia'),
 
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechTranscriptEvent): void =>

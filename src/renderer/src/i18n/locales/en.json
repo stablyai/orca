@@ -13673,6 +13673,8 @@
               "silenceStopTitle": "Stop after silence",
               "silenceStopDescription": "Choose how long dictation keeps listening when you stop talking.",
               "silenceStopKeyword": "silence",
+              "mediaPauseTitle": "Pause media while dictating",
+              "mediaPauseDescription": "Pause music or video while you dictate, with optional start and resume delays.",
               "dictationTitle": "Dictation",
               "shortcutTitle": "Shortcut",
               "shortcutDescription": "The key that starts dictation.",
@@ -25035,6 +25037,15 @@
           "off": "Off",
           "label": "Stop after silence",
           "short": "Ends dictation when you stop talking."
+        },
+        "mediaPause": {
+          "label": "Pause media while dictating",
+          "description": "Pauses music or video that is playing, then resumes it when you stop.",
+          "milliseconds": "ms",
+          "startDelay": "Start delay",
+          "startDelayDescription": "Waits after pausing before the mic starts, so the fade-out isn’t recorded.",
+          "resumeDelay": "Resume delay",
+          "resumeDelayDescription": "Waits after dictation stops before media plays again."
         },
         "pageDescription": "Talk instead of typing in any pane.",
         "dictation": {

@@ -12750,6 +12750,8 @@
               "silenceStopTitle": "Arrêter après un silence",
               "silenceStopDescription": "Choisissez combien de temps la dictée continue d’écouter quand vous ne parlez plus.",
               "silenceStopKeyword": "silence",
+              "mediaPauseTitle": "Mettre en pause les médias pendant la dictée",
+              "mediaPauseDescription": "Met en pause la musique ou les vidéos pendant la dictée, avec des délais de démarrage et de reprise en option.",
               "dictationTitle": "Dictée",
               "shortcutTitle": "Raccourci",
               "shortcutDescription": "La touche qui lance la dictée.",
@@ -23992,6 +23994,15 @@
           "off": "Désactivé",
           "label": "Arrêt après un silence",
           "short": "Arrête la dictée quand vous cessez de parler."
+        },
+        "mediaPause": {
+          "label": "Mettre en pause les médias pendant la dictée",
+          "description": "Met en pause la musique ou la vidéo en cours de lecture, puis la reprend lorsque vous arrêtez.",
+          "milliseconds": "ms",
+          "startDelay": "Délai de démarrage",
+          "startDelayDescription": "Attend après la mise en pause avant d’activer le micro, afin que le fondu ne soit pas enregistré.",
+          "resumeDelay": "Délai de reprise",
+          "resumeDelayDescription": "Attend après l’arrêt de la dictée avant de relancer la lecture des médias."
         },
         "pageDescription": "Parlez au lieu de taper, dans n’importe quel volet.",
         "dictation": {

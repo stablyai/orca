@@ -226,6 +226,20 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'auto.components.settings.voice.pane.search.mediaPauseTitle',
+      'Pause media while dictating'
+    ),
+    description: translate(
+      'auto.components.settings.voice.pane.search.mediaPauseDescription',
+      'Pause music or video while you dictate, with optional start and resume delays.'
+    ),
+    // The title and description already carry media, music, video and dictate.
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.voice.pane.search.keepLoadedTitle',
       'Keep model loaded'
     ),
