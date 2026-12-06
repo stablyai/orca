@@ -105,15 +105,16 @@ export async function filterNonLfsPointerRestoreCandidates(input: {
 
   const detectedPointerPaths: string[] = []
   const seenDetected = new Set<string>()
+  // Every pointer candidate is uninstalled-LFS evidence for untracked/colliding protection, even when its own rewrite is safe.
   const keep = (entry: DiffFileEntry) => {
-    if (!isPointerCandidate(entry) || restorablePointerPaths.has(entry.relFromTop)) {
+    if (!isPointerCandidate(entry)) {
       return true
     }
     if (!seenDetected.has(entry.relFromTop)) {
       seenDetected.add(entry.relFromTop)
       detectedPointerPaths.push(entry.relFromTop)
     }
-    return false
+    return restorablePointerPaths.has(entry.relFromTop)
   }
 
   return {
