@@ -11,8 +11,13 @@ import {
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import {
+  readAgentComposerDraftFromScreen,
+  readRecognizedAgentComposerDraftFromContext,
+  verifyDeferredPointerOnProviderScreen,
+  type DeferredPointerComposerState
+} from './agent-composer-draft-reader'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -52,6 +57,10 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     if (agent !== 'opencode' && agent !== 'opencode2') {
+      // Why: a busy Pi steers or queues the send and clears its editor, with no new turn edge to end the wait on.
+      if (agent === 'pi' && held.baseline.status === 'working') {
+        return Promise.resolve(0)
+      }
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
     if (armsOpenCodePasteRetry(held)) {
@@ -84,13 +93,15 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return null
     }
     const agent = this.getPtyAgent(ptyId)
-    const openCode = agent === 'opencode' || agent === 'opencode2'
     const assertMailNoticeWritable = (): void => {
       if (!isCurrent()) {
         throw new Error('terminal_handle_stale')
       }
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
+      }
+      if (this.isPtyBlockedForMailDelivery(ptyId)) {
+        throw new Error('agent_prompt_blocked')
       }
     }
     const held: HeldAgentPrompt = {
@@ -119,7 +130,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (!isCurrent() || (await agentPromptSettledWithin(held, 0, options.signal))) {
           return false
         }
-        const draft = await this.readHeldPromptDraft(ptyId, openCode)
+        const draft = await this.readHeldPromptDraft(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
           isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
@@ -142,6 +153,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
+    const copilot = agent === 'copilot'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
     // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
     const readsDshDraft = agent === 'dsh'
@@ -160,6 +172,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
+    let consecutiveGoneReads = 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -182,25 +195,36 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
           isHeldAgentPromptDraft(
-            (await this.readHeldPromptDraft(ptyId, openCode)) ?? undefined,
+            (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
             prompt,
             1 + resubmits
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh paints its draft at once and OpenCode once a file stat resolves, so gone means
-          // it was taken (or dsh's guide covers it).
-          if (gatedResubmits > 0 || readsDshDraft || openCode) {
+          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
+          // and Copilot require two consecutive gone reads so a single mid-repaint frame does not abort
+          // the retry budget.
+          if (
+            readsDshDraft ||
+            openCode ||
+            agent === 'pi' ||
+            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
+          ) {
             return resubmits
           }
           continue
         }
+        consecutiveGoneReads = 0
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
           if (!(await holdsPrompt())) {
-            return resubmits
+            if (readsDshDraft || openCode || agent === 'pi' || ++consecutiveGoneReads >= 2) {
+              return resubmits
+            }
+            continue
           }
+          consecutiveGoneReads = 0
           if (Date.now() >= deadline) {
             if (launchpadExtensionMs === 0 || Date.now() >= hardDeadline) {
               return resubmits
@@ -228,22 +252,59 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return resubmits
   }
 
+  /** Fail-closed synchronous check run after preparePtyScreenBeforeEnter on deferred mail Enters. */
+  protected verifyDeferredMailPointerInComposer(
+    ptyId: string,
+    pointer: string
+  ): DeferredPointerComposerState {
+    const agent = this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)
+    const isAntigravity = agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
+    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return verifyDeferredPointerOnProviderScreen(
+        this.readCurrentProviderVisibleState(ptyId),
+        pointer,
+        agent,
+        isAntigravity
+      )
+    }
+    const state = this.readWholeScreenModel(ptyId)
+    if (
+      !state ||
+      state.unrepaintedReflowGrid !== undefined ||
+      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return 'unreadable'
+    }
+    const draft = readRecognizedAgentComposerDraftFromContext(
+      state.emulator.getCursorLineContext(),
+      agent,
+      isAntigravity
+    )
+    if (draft === null) {
+      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
+      // of releasing into a blind redrive that would double-stage over the first pointer.
+      return isAntigravity ? 'unreadable' : 'matched'
+    }
+    return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
+  }
+
   /** The composer's text: undefined when empty, null when the screen could not be read. */
   private async readHeldPromptDraft(
     ptyId: string,
-    openCode: boolean
+    agent: TerminalAgent | null
   ): Promise<string | null | undefined> {
     // Why: this read also catches the emulator up to the latest output.
     const screen = await this.readCurrentTerminalWaitScreen(ptyId)
     if (!screen) {
       return null
     }
-    if (!openCode) {
-      return screen.draft
-    }
-    // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
-    const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
-    return (context && readOpenCodeComposerDraft(context)) ?? undefined
+    return readAgentComposerDraftFromScreen(
+      screen,
+      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null,
+      agent,
+      agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
+    )
   }
 }
 

@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isOnlyQuietBotMarker } from '../../../../../../shared/bot-quiet-result'
+import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -24,6 +24,7 @@ import {
   nativeChatRowHeightWithControlsInFlow
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { retainBotUpdateKeys } from './native-chat-bot-chat-folds'
 
 /** Where each row is drawn: a slot's own row or a work run's member (`member` its run position)
  *  by the slot's index; a note cluster's rows as -1. */
@@ -40,8 +41,9 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
         continue
       }
       // A note cluster draws its members (its head included) from its own list, which a patch can't reach.
-      if ((slot.itemNotes?.length ?? 0) > 0) {
-        for (const member of [slot.message, ...slot.itemNotes!]) {
+      const drawnFromList = slot.itemNotes ?? slot.updates
+      if ((drawnFromList?.length ?? 0) > 0) {
+        for (const member of [slot.message, ...drawnFromList!]) {
           index.set(member.id, { at: -1, inRun: false })
         }
         continue
@@ -94,7 +96,7 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasImages,
     content.markdown.trim() !== '',
     // A bot's answer that is only the quiet marker takes no slot.
-    isOnlyQuietBotMarker(content.markdown),
+    isQuietBotResult(content.markdown),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
@@ -235,15 +237,28 @@ export function createNativeChatStreamedTranscript(): (
     rows: readonly NativeChatMessage[]
     built: Built
   } | null = null
+  let grouped: readonly NativeChatTranscriptSlot[] = []
   // The last window's rows and slots: a window revising those rows in place patches only there.
   let last: { rows: readonly NativeChatMessage[]; slots: NativeChatTranscriptSlot[] } | null = null
+  function build(
+    input: Omit<NativeChatTranscriptSlotsInput, 'messages'>,
+    messages: readonly NativeChatMessage[],
+    t?: Translate
+  ): Built {
+    const built = buildNativeChatTranscript({ ...input, messages }, t)
+    if (input.botChat && !input.unfoldBotUpdates) {
+      retainBotUpdateKeys(built.slots, grouped)
+      grouped = built.slots
+    }
+    return built
+  }
   return (input, saved, rows, t) => {
     if (!base || base.input !== input || base.saved !== saved) {
       base = {
         input,
         saved,
         rows: saved,
-        built: buildNativeChatTranscript({ ...input, messages: saved }, t)
+        built: build(input, saved, t)
       }
       last = null
     }
@@ -260,7 +275,7 @@ export function createNativeChatStreamedTranscript(): (
       last = { rows, slots }
       return { ...base.built, slots }
     }
-    base = { input, saved, rows, built: buildNativeChatTranscript({ ...input, messages: rows }, t) }
+    base = { input, saved, rows, built: build(input, rows, t) }
     last = { rows, slots: base.built.slots }
     return base.built
   }

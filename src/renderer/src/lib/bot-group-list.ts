@@ -15,14 +15,13 @@ import {
 
 let watchers = 0
 const requests = new Map<ExecutionHostId, Promise<void>>()
+const timedOutRequests = new WeakSet<Promise<void>>()
 const BOT_GROUP_OPEN_READ_TIMEOUT_MS = 5_000
-const openReads = new Map<
-  ExecutionHostId,
-  {
-    result: Promise<readonly BotGroup[] | undefined>
-    finish: (groups: readonly BotGroup[] | undefined) => void
-  }
->()
+type OpenRead = {
+  result: Promise<readonly BotGroup[] | undefined>
+  finish: (groups: readonly BotGroup[] | undefined) => void
+}
+const openReads = new Map<ExecutionHostId, OpenRead>()
 
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
 export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
@@ -62,30 +61,53 @@ export async function refreshBotGroups(joinPending = false): Promise<void> {
   )
 }
 
-/** Resolve the room against the host's list, joining any read already in flight. */
+/** Re-reads the host's group list for a room lookup, joining any read already in flight. */
 export function readBotGroupsForOpen(
+  hostId: ExecutionHostId,
+  callerSignal?: AbortSignal
+): Promise<readonly BotGroup[] | undefined> {
+  if (callerSignal?.aborted) {
+    return Promise.resolve(undefined)
+  }
+  const shared = readBotGroupsForOpenShared(hostId)
+  return callerSignal
+    ? waitForPromiseWithSignal(shared, callerSignal).catch(() => undefined)
+    : shared
+}
+
+function readBotGroupsForOpenShared(
   hostId: ExecutionHostId
 ): Promise<readonly BotGroup[] | undefined> {
   const opening = openReads.get(hostId)
   if (opening) {
     return opening.result
   }
-  const pending = requests.has(hostId)
-  const cached = readBotGroupsOnHost(hostId)
-  if (!pending && cached) {
-    return Promise.resolve(cached)
-  }
+  const pendingRead = requests.get(hostId)
+  const joinPending = pendingRead !== undefined && !timedOutRequests.has(pendingRead)
   const signal = AbortSignal.timeout(BOT_GROUP_OPEN_READ_TIMEOUT_MS)
   // The newest read can settle before the request that was pending when the user clicked.
   const { promise, resolve } = Promise.withResolvers<readonly BotGroup[] | undefined>()
-  const result = waitForPromiseWithSignal(promise, signal)
-    .catch(() => undefined)
-    .finally(() => openReads.delete(hostId))
-  openReads.set(hostId, { result, finish: resolve })
-  if (!pending) {
+  const entry: OpenRead = {
+    result: waitForPromiseWithSignal(promise, signal)
+      .catch(() => {
+        const currentPending = requests.get(hostId)
+        if (currentPending && signal.aborted) {
+          timedOutRequests.add(currentPending)
+        }
+        return undefined
+      })
+      .finally(() => {
+        if (openReads.get(hostId) === entry) {
+          openReads.delete(hostId)
+        }
+      }),
+    finish: resolve
+  }
+  openReads.set(hostId, entry)
+  if (!joinPending) {
     void refreshBotHostGroups(hostId, signal).catch(() => undefined)
   }
-  return result
+  return entry.result
 }
 
 let stopListening: (() => void) | null = null

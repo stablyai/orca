@@ -18,6 +18,11 @@ import * as hostReadableTranscriptPath from '../../native-chat/transcript-discov
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
 
+// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
 

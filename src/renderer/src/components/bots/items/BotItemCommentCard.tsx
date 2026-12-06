@@ -1,7 +1,7 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Plain comments clamp to 3 lines behind an Underlined Show more control. Asks always show whole:
+// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
@@ -50,7 +50,8 @@ export function BotItemCommentCard({
   onJump,
   liveAskId,
   failed,
-  quickReplies
+  quickReplies,
+  latest = false
 }: {
   bot: Bot
   item: BotItem
@@ -63,6 +64,8 @@ export function BotItemCommentCard({
   failed?: { retry: () => void; discard: () => void }
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
+  /** The newest bot comment in the Activity: shows in full without clamping. */
+  latest?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -119,7 +122,7 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t)
+  const name = botItemActorName(event, item, t, bot)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -195,7 +198,7 @@ export function BotItemCommentCard({
       ) : null}
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
-          total === 0 && !waiting ? (
+          total === 0 && !waiting && !latest ? (
             <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
           ) : (
             <BotItemMarkdown
@@ -203,7 +206,7 @@ export function BotItemCommentCard({
               // On the card's edge: list markers stay inside it.
               className={
                 rows
-                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
                   : undefined
               }
             />
@@ -228,7 +231,6 @@ export function BotItemCommentCard({
               onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
             }
             actions={quickReplies}
-            className={rows ? '' : undefined}
           />
         ) : null}
         {failed ? (

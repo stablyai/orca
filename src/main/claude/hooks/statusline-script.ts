@@ -2,7 +2,7 @@ import {
   WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
-import { posixCurlCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   WINDOWS_HOOK_STDIN_READER
@@ -66,8 +66,25 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       // An always-defined field posts empty configDir when unset, rather than a literal %VAR%.
       'set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir="',
       'if defined CLAUDE_CONFIG_DIR set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir=%CLAUDE_CONFIG_DIR%"',
+      'set "ORCA_HOOK_CURL_CFG="',
+      'if defined ORCA_AGENT_HOOK_CURL_CONFIG if exist "%ORCA_AGENT_HOOK_CURL_CONFIG%" set "ORCA_HOOK_CURL_CFG=%ORCA_AGENT_HOOK_CURL_CONFIG%"',
+      'if defined ORCA_HOOK_CURL_CFG (',
       [
-        '"%SystemRoot%\\System32\\curl.exe" -sS -X POST',
+        '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
+        `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%${CLAUDE_STATUSLINE_PATHNAME}"`,
+        '--connect-timeout 0.5 --max-time 1.5',
+        '-H "Content-Type: application/x-www-form-urlencoded"',
+        '-K "%ORCA_HOOK_CURL_CFG%"',
+        '--data-urlencode "paneKey=%ORCA_PANE_KEY%"',
+        '--data-urlencode "%ORCA_STATUSLINE_CONFIG_DIR_FIELD%"',
+        '--data-urlencode "env=%ORCA_AGENT_HOOK_ENV%"',
+        '--data-urlencode "version=%ORCA_AGENT_HOOK_VERSION%"',
+        '--data-urlencode "payload@%ORCA_STATUSLINE_PAYLOAD_FILE%"',
+        '>nul 2>&1'
+      ].join(' '),
+      ') else (',
+      [
+        '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
         `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%${CLAUDE_STATUSLINE_PATHNAME}"`,
         '--connect-timeout 0.5 --max-time 1.5',
         '-H "Content-Type: application/x-www-form-urlencoded"',
@@ -79,6 +96,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
         '--data-urlencode "payload@%ORCA_STATUSLINE_PAYLOAD_FILE%"',
         '>nul 2>&1'
       ].join(' '),
+      ')',
       `:${STATUSLINE_CLEANUP_LABEL}`,
       'del "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
       'exit /b 0',
@@ -160,15 +178,16 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
     'if [ -n "$orca_statusline_now" ]; then',
     '  printf \'%s\' "$orca_statusline_now" >"$orca_statusline_stamp" 2>/dev/null || :',
     'fi',
-    `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${CLAUDE_STATUSLINE_PATHNAME}" \\`,
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Orca-Agent-Hook-Token: ${ORCA_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "configDir=${CLAUDE_CONFIG_DIR}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || true',
+    ...buildPosixFormHookPostCommand({
+      pathname: CLAUDE_STATUSLINE_PATHNAME,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'configDir=${CLAUDE_CONFIG_DIR}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ],
+      suffix: ' >/dev/null 2>&1 || true'
+    }),
     'exit 0',
     ''
   ].join('\n')

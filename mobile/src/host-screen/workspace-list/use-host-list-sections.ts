@@ -3,7 +3,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
+import { useHostProjectCatalog } from './use-host-project-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
 import {
   buildFilterRepos,
@@ -114,23 +114,7 @@ function useLegacyHostListSections({
   hostInstallationId,
   state
 }: BaseListInputs): HostListSections {
-  const projectCatalog = useMemo(
-    () =>
-      buildProjectSectionCatalog(
-        state.servedProjectSections,
-        state.desktopRepos,
-        state.hostProjectGroups,
-        state.view.filters.visibleHostIds,
-        state.view.projectOrderBy
-      ),
-    [
-      state.servedProjectSections,
-      state.desktopRepos,
-      state.hostProjectGroups,
-      state.view.filters.visibleHostIds,
-      state.view.projectOrderBy
-    ]
-  )
+  const projectCatalog = useHostProjectCatalog(state)
   const collapsedGroups = useCollapsedGroups(state)
   const rowFilters = useMemo(() => rowFiltersForView(state.view), [state.view])
   const lineageStores = useLineageStores({ hostInstallationId, state })

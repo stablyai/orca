@@ -120,7 +120,7 @@ describe('createAcpModelCatalogProbe private folder cleanup', () => {
       homePath: dataDirectory,
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/copilot',
-      probeVersion: async () => ({ version: '1.0.116' }),
+      probeVersion: async () => ({ version: '1.0.119' }),
       connectSession: () =>
         makeFakeSessionConnection({
           exitOnClose: true,
@@ -162,7 +162,7 @@ describe('createAcpModelCatalogProbe private folder cleanup', () => {
       homePath: dataDirectory,
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/copilot',
-      probeVersion: async () => ({ version: '1.0.116' }),
+      probeVersion: async () => ({ version: '1.0.119' }),
       connectSession: () => {
         fake = makeFakeSessionConnection({
           exitOnClose: false,
@@ -184,5 +184,67 @@ describe('createAcpModelCatalogProbe private folder cleanup', () => {
 
     fake!.emitExit()
     await vi.waitFor(() => expect(existsSync(observedCwd)).toBe(false))
+  })
+
+  it('defers discardSession and removes the private folder only after deferred discard finishes on exit', async () => {
+    const dataDirectory = await makeTempDir('orca-acp-probe-deferred-discard-')
+    let observedCwd = ''
+    let fake: ReturnType<typeof makeFakeSessionConnection> | undefined
+    const order: string[] = []
+    let folderExistedDuringDiscard = false
+
+    const spec: AcpLaunchSpec = {
+      ...COPILOT_LAUNCH_SPEC,
+      modelDiscovery: {
+        kind: 'session',
+        listingNamesConfiguredModel: false,
+        inPrivateFolder: true,
+        createSessionFolder: async (root) => {
+          const folder = await acpRunFolder(join(root, 'acp-listing-sessions', 'copilot'))
+          return {
+            path: folder.path,
+            remove: async () => {
+              order.push('folder-remove')
+              await folder.remove()
+            }
+          }
+        },
+        discardSession: async ({ sessionId, cwd }) => {
+          folderExistedDuringDiscard = existsSync(cwd)
+          order.push(`discard:${sessionId}`)
+        }
+      }
+    }
+
+    const probe = createAcpModelCatalogProbe(spec, {
+      dataDirectory,
+      homePath: dataDirectory,
+      resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
+      resolveCommand: () => '/usr/bin/copilot',
+      probeVersion: async () => ({ version: '1.0.119' }),
+      discardExitWaitMs: 10,
+      connectSession: () => {
+        fake = makeFakeSessionConnection({
+          exitOnClose: false,
+          onStart: (cwd) => {
+            observedCwd = cwd
+          }
+        })
+        return fake.connection
+      }
+    })
+
+    await probe(
+      { variable: 'COPILOT_HOME', path: dataDirectory },
+      { workspacePath: '/work/user-repo' }
+    )
+
+    expect(order).toEqual([])
+    expect(existsSync(observedCwd)).toBe(true)
+
+    fake!.emitExit()
+    await vi.waitFor(() => expect(order).toEqual(['discard:listing-session-1', 'folder-remove']))
+    expect(folderExistedDuringDiscard).toBe(true)
+    expect(existsSync(observedCwd)).toBe(false)
   })
 })

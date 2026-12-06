@@ -2,29 +2,35 @@
 import { describe, expect, it } from 'vitest'
 import { matchesDiscardedTabNativeQuery, matchesOrcaTabQuery } from './browser-extension-tab-query'
 
-function matchesSleepingTabTitle(title: string, pattern: string): boolean {
-  const tab: chrome.tabs.Tab = {
-    id: 12,
-    index: 0,
-    windowId: 1,
-    active: false,
-    highlighted: false,
-    selected: false,
-    pinned: false,
-    discarded: true,
-    autoDiscardable: true,
-    incognito: false,
-    groupId: -1,
-    url: 'https://mail.example.com/inbox',
-    title
-  }
-  return matchesDiscardedTabNativeQuery(tab, { title: pattern })
+const sleepingTab: chrome.tabs.Tab = {
+  id: 12,
+  index: 0,
+  windowId: 1,
+  active: false,
+  highlighted: false,
+  selected: false,
+  pinned: false,
+  discarded: true,
+  autoDiscardable: true,
+  incognito: false,
+  groupId: -1,
+  url: 'https://mail.example.com/inbox',
+  title: 'Inbox'
 }
 
-describe('matchesDiscardedTabNativeQuery title', () => {
+function matchesSleepingTabTitle(title: string, pattern: string): boolean {
+  return matchesDiscardedTabNativeQuery({ ...sleepingTab, title }, { title: pattern })
+}
+
+describe('matchesDiscardedTabNativeQuery url and title', () => {
   it('matches a sleeping tab title with Chrome pattern rules', () => {
     expect(matchesSleepingTabTitle('Inbox (7)', 'Inbox (?)')).toBe(true)
     expect(matchesSleepingTabTitle('Inbox (12)', 'Inbox (?)')).toBe(false)
+  })
+
+  it('treats an empty url list or an empty title as no filter, as Chrome does', () => {
+    expect(matchesDiscardedTabNativeQuery(sleepingTab, { url: [] })).toBe(true)
+    expect(matchesSleepingTabTitle('Inbox', '')).toBe(true)
   })
 })
 

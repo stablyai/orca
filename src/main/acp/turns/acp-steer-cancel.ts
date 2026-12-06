@@ -19,14 +19,25 @@ export class AcpSteerCancel<TSend> {
   is = (state: 'recycling' | 'recycled'): boolean => this.state === state
   isCancelled = (send: TSend): boolean => this.active === send || this.state === 'recycling'
 
-  /** Why the prompt's end was asked for: only to take a waiting message ('steer'), else a stop.
-   *  A Stop withdraws waiting messages, so a stopped prompt is never a steer; nor is one cancelled
-   *  for any other reason (a permission-mode switch). */
-  cause(send: TSend, stopped: boolean): AcpPromptCancel | undefined {
-    if (!stopped && !this.isCancelled(send)) {
+  /** Why the prompt's end was asked for: a Stop wins, else a close or waiting steer, else the active cancel. */
+  cause(
+    send: TSend,
+    stopCancel: Exclude<AcpPromptCancel, 'steer'> | null
+  ): AcpPromptCancel | undefined {
+    if (stopCancel === 'stop' || (this.isCancelled(send) && this.reason === 'stop')) {
+      return 'stop'
+    }
+    if (stopCancel !== null) {
+      return stopCancel
+    }
+    if (!this.isCancelled(send)) {
       return undefined
     }
-    return !stopped && this.waiting() && this.reason === 'steer' ? 'steer' : 'stop'
+    return this.waiting() && this.reason === 'steer'
+      ? 'steer'
+      : this.reason === 'close'
+        ? 'close'
+        : 'stop'
   }
 
   /** A steer's cancel is bounded by the cancel deadline; any other ('stop') is not. */
@@ -42,7 +53,12 @@ export class AcpSteerCancel<TSend> {
         }
       }, delay)
     }
-    this.reason = this.active === send && this.reason === 'stop' ? 'stop' : reason
+    this.reason =
+      this.active === send && this.reason === 'stop'
+        ? 'stop'
+        : this.active === send && this.reason === 'close' && reason === 'steer'
+          ? 'close'
+          : reason
     if (this.active !== send) {
       this.active = send
       this.deps.connection.cancel().catch(() => {

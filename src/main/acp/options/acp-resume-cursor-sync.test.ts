@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -179,9 +180,10 @@ describe('mid-session ACP resumeCursor sync', () => {
       spec: ANTIGRAVITY_LAUNCH_SPEC,
       options,
       lane: { translator: { providerSessionId: 'native-colon' } },
-      resumeCursor: '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+      resumeCursor:
+        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
       persistedResumeCursor:
-        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
       connection: {
         setConfigOption: async (_configId, value) => ({ configOptions: configOptionsFor(value) }),
         setModel: async () => ({})
@@ -209,7 +211,7 @@ describe('mid-session ACP resumeCursor sync', () => {
     await session.resumeCursorWrite
 
     expect(persisted).toEqual([
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
     ])
 
     // Cold resume against the same config-only response keeps the provider conversation.
@@ -290,7 +292,7 @@ describe('mid-session ACP resumeCursor sync', () => {
         },
         connection: coldConnection,
         options: coldOptions,
-        prompts: { withdrawAll: () => {} },
+        prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
         child: {
           sessionId: 'chat-colon-config-only',
           fence: 2,
@@ -310,7 +312,7 @@ describe('mid-session ACP resumeCursor sync', () => {
     expect(opened.link?.handle.nativeId).toBe('native-colon')
     expect(opened.link?.origin).toBe('resumed')
     expect(opened.link?.handle.resumeCursor).toBe(
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
     )
   })
 
@@ -543,7 +545,7 @@ describe('mid-session ACP resumeCursor sync', () => {
           launch,
           connection,
           options,
-          prompts: { withdrawAll: () => {} },
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
           child: {
             sessionId: 'chat-kept',
             fence: 2,
@@ -578,5 +580,23 @@ describe('mid-session ACP resumeCursor sync', () => {
         replayModelB: false
       })
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
+  })
+})
+
+describe('buildAcpHandshakeLink linkId', () => {
+  it('builds an appendable link for an opaque ACP sessionId and keeps nativeId verbatim', () => {
+    const sessionId = 'acp:coder-acp:0193c8a1-2b4d-7e9f-8a12-3456789abcde'
+    const { link } = buildAcpHandshakeLink({
+      backend: undefined,
+      kept: false,
+      launch: { spec: ANTIGRAVITY_LAUNCH_SPEC, resume: null, antigravityChatAuth: undefined },
+      started: { kind: 'new', sessionId, response: { sessionId } },
+      options: { concreteModelId: () => undefined },
+      takeover: null,
+      fence: 1,
+      now: 1_000
+    })
+    expect(link.handle.nativeId).toBe(sessionId)
+    expect(appendAgentSessionProviderHandleLink([], link)).toEqual([link])
   })
 })

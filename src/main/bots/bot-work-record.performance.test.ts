@@ -18,6 +18,8 @@ import { createBotActiveWorkReader } from './bot-active-work-read'
 import { botWorkStoreFile } from './bot-work-ops'
 import { BotWorkRecord, type BotWorkWorker, type BotWorkWorkspace } from './bot-work-record'
 import { workspaceReader, type BotWorkRuntime } from './bot-work-runtime'
+import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 import type { BotsDbWorkerRequest } from './db-worker/bots-db-worker-protocol'
@@ -191,6 +193,21 @@ describe('bot_work open-row storm performance contract', () => {
     expect(showCalls).toBe(0)
     // Hardcoded exact bound: 1 repo path + 5 live worktrees + 1 gone worktree = 7 unique paths.
     expect(fsExistsSpy).toHaveBeenCalledTimes(7)
+
+    // Close-guard reads skip filesystem existence probes entirely when the repo has no open PRs.
+    const guardRead = workspaceReader(runtime)
+    fsExistsSpy.mockClear()
+    const guardResults = await Promise.all(
+      Array.from({ length: 100 }, (_, i) =>
+        guardRead(makeWorker(`g-${i}`, { state: 'completed', worktreeId: worktreeFor(i) }), {
+          openPrOnly: true,
+          skipGoneCheck: true
+        })
+      )
+    )
+    expect(guardResults.every((entry) => entry === null)).toBe(true)
+    expect(fsExistsSpy).toHaveBeenCalledTimes(0)
+    expect(showCalls).toBe(0)
 
     const fullRead = workspaceReader(runtime)
     fsExistsSpy.mockClear()
@@ -449,5 +466,63 @@ describe('bot_work open-row storm performance contract', () => {
     await expect(
       read(makeWorker('d-missing', { worktreeId: `repo-vol::${missingWt}` }))
     ).resolves.not.toBe('gone')
+  })
+
+  it('batch-reads server-owned remote workers in one SQL query without selecting tasks.result or last_report', async () => {
+    const db = new OrchestrationDb(':memory:')
+    disposables.push({ dispose: () => db.close() })
+    db.db
+      .prepare(
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+         VALUES ('conv_1', 'run_legacy_local', 'env_srv', 'fp_peer', 'fp_home', 'Build Box', 'open')`
+      )
+      .run()
+    const dispatchIds: string[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: `Remote task ${i}` })
+      db.updateTaskStatus(
+        task.id,
+        'completed',
+        JSON.stringify({ subject: `Remote ${i}`, body: 'r'.repeat(32_768) })
+      )
+      const dispatchId = `ctx_remote_${i}`
+      db.db
+        .prepare(
+          `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent, last_report)
+           VALUES (?, 'conv_1', 'run_legacy_local', 'env_srv', ?, ?, ?, 'codex', ?)`
+        )
+        .run(
+          dispatchId,
+          task.id,
+          i === 0 ? 'dispatched' : 'completed',
+          i === 0 ? 'ready' : 'succeeded',
+          'z'.repeat(32_768)
+        )
+      dispatchIds.push(dispatchId)
+    }
+    const remoteQueries: string[] = []
+    const origPrepare = db.db.prepare.bind(db.db)
+    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('remote_dispatches') || sql.includes('FROM tasks')) {
+        remoteQueries.push(sql)
+      }
+      return origPrepare(sql)
+    })
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readServerOwnedWorkers touches only getOrchestrationDb and remote server lookup.
+      const runtime = {
+        getOrchestrationDb: () => db
+      } as unknown as BotWorkRuntime
+      const workers = await readServerOwnedWorkers(runtime, dispatchIds)
+      expect(remoteQueries).toHaveLength(1)
+      expect(remoteQueries[0]).not.toMatch(/\bresult\b|\blast_report\b|SELECT \*/)
+      expect(workers.get('ctx_remote_0')).toMatchObject({ state: 'working', hostName: 'Build Box' })
+      expect(workers.get('ctx_remote_1')).toMatchObject({
+        state: 'completed',
+        hostName: 'Build Box'
+      })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

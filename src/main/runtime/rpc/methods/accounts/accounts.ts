@@ -1,4 +1,4 @@
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
@@ -67,11 +67,17 @@ async function refreshExplicitProviderUsage(
     case 'cursor':
       await rateLimits.refreshCursor()
       return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
     case 'opencode-go':
       await rateLimits.refreshOpenCodeGo()
       return
     case 'zcode':
       await rateLimits.refreshZcode()
+      return
+    case 'deepseek':
+      await rateLimits.refreshDeepSeek()
   }
 }
 
@@ -79,7 +85,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountLaunchEnvParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind === 'mobile') {
@@ -92,7 +98,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   // Local only: sign-in opens claude auth login on the execution host.
   defineMethod({
     name: 'accounts.beginClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: BeginClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -103,7 +109,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.finishClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -114,7 +120,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.cancelClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -126,13 +132,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.listData',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: null,
     handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
   }),
   defineMethod({
     name: 'accounts.addDataFromHome',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddDataAccountParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -143,21 +149,21 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.selectData',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectDataAccountParams,
     handler: async (params, { runtime }) =>
       runtime.selectDataAccount(params.provider, params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeData',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveDataAccountParams,
     handler: async (params, { runtime }) =>
       runtime.removeDataAccount(params.provider, params.accountId)
   }),
   defineMethod({
     name: 'accounts.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ListAccountsParams,
     handler: async (params, { runtime }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
@@ -178,48 +184,48 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.selectClaude',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectClaudeAccountParams,
     handler: async ({ accountId, ...options }, { runtime }) =>
       runtime.selectClaudeAccount(accountId, options)
   }),
   defineMethod({
     name: 'accounts.selectCodex',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectAccountParams,
     handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
   }),
   defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectCodexAccountForTargetParams,
     handler: async (params, { runtime }) =>
       runtime.selectCodexAccountForTarget(params.accountId, params.target)
   }),
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: ConsumeCodexResetCreditParams,
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
   defineMethod({
     name: 'accounts.removeClaude',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeCodex',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddClaudeFromConfigDirParams,
     handler: async () => {
       throw new Error(
@@ -229,7 +235,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.addCodexFromHome',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddCodexFromHomeParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -244,28 +250,28 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   // Credentials stay on this host; the caller opens the page and relays its code (#20009).
   defineMethod({
     name: 'accounts.hostSignInStart',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInStartParams,
     handler: async ({ provider, accountId }, ctx) =>
       hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
   }),
   defineMethod({
     name: 'accounts.hostSignInWait',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
       hostSignInFlows(ctx.runtime).wait(signInOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
     name: 'accounts.hostSignInSubmitCode',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInCodeParams,
     handler: async ({ flowId, code }, ctx) =>
       hostSignInFlows(ctx.runtime).submitCode(signInOwner(ctx), flowId, code)
   }),
   defineMethod({
     name: 'accounts.hostSignInCancel',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInFlowParams,
     handler: async ({ flowId }, ctx) =>
       hostSignInFlows(ctx.runtime).cancel(signInOwner(ctx), flowId)
@@ -273,7 +279,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   ACCOUNT_SUBSCRIPTION_METHOD,
   defineMethod({
     name: 'accounts.unsubscribe',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: AccountsUnsubscribeParams,
     handler: async (params, { runtime }) => {
       runtime.cleanupSubscription(params.subscriptionId)

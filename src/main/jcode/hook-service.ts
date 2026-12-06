@@ -56,11 +56,11 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       'setlocal EnableDelayedExpansion',
       `>"${payloadFile}" echo(!JCODE_HOOK_PAYLOAD!`,
       // Input redirection avoids spawning cmd's extra pipeline shells on every event.
-      `<"${payloadFile}" ${buildWindowsAgentHookPostCommand({ delayedExpansion: 'jcode' }, [
+      buildWindowsAgentHookPostCommand({ delayedExpansion: 'jcode', stdinFile: payloadFile }, [
         '  --data-urlencode "hook_event_name=%JCODE_HOOK_EVENT%" ^',
         '  --data-urlencode "session_id=%JCODE_HOOK_SESSION_ID%" ^',
         '  --data-urlencode "cwd=!JCODE_HOOK_CWD!" ^'
-      ])}`,
+      ]),
       `del "${payloadFile}" 2>nul`,
       'exit /b 0',
       ''

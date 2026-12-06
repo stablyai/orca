@@ -42,7 +42,9 @@ export const BotChatSearch = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     query: z.string().min(1).max(200),
-    limit: z.number().int().positive().max(100).optional()
+    limit: z.number().int().positive().max(100).optional(),
+    /** Only this person's chats, before the limit: null the owner's, else a teammate's account. */
+    person: z.string().nullable().optional()
   })
 )
 export type BotChatSearchParams = z.infer<typeof BotChatSearch>
@@ -136,9 +138,14 @@ export const BotRoster = lazyZodSchema(() =>
   })
 )
 
-/** A new conversation with the bot; `agent` runs it on another of the agents a bot can be. */
+/** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
+ *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
+ *  the host was away open the same one; the owner's starts ignore it. */
 export const BotSessionStart = lazyZodSchema(() =>
-  BotChat.extend({ agent: z.enum(BOT_AGENTS).optional() })
+  BotChat.extend({
+    agent: z.enum(BOT_AGENTS).optional(),
+    newChatId: z.string().min(1).max(128).optional()
+  })
 )
 
 /** The owner handed the bot a workspace, already moved under its home: Orca tells the bot in its Home
@@ -156,7 +163,10 @@ export type BotUpdateParams = z.infer<typeof BotUpdate>
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
-  Pick<Bot, 'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks'> & {
+  Pick<
+    Bot,
+    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+  > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
   }
