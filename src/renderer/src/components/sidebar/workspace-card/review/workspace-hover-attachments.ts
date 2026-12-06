@@ -9,9 +9,10 @@ import type {
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import type {
-  WorkspaceReferenceDetails,
-  WorkspaceReferenceDetailsMap
+import {
+  matchWorkspaceReferenceReview,
+  type WorkspaceReferenceDetails,
+  type WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 
 type LiveDetails = {
@@ -151,4 +152,33 @@ export function getWorkspaceLinkedItemRows(
       return { item, storedItem, key, url: item.url || detail?.url, detail, live, liveTask }
     })
     .toReversed()
+}
+
+/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
+export function getUnstoredLiveReviewRow(
+  items: readonly WorkspaceAttachment[],
+  review: WorktreeCardPrDisplay | null | undefined
+): WorkspaceLinkedItemRow | null {
+  if (
+    !review?.url ||
+    review.provider === 'unsupported' ||
+    items.some((item) => matchWorkspaceReferenceReview(item, review))
+  ) {
+    return null
+  }
+  const item: WorkspaceAttachment = {
+    provider: review.provider,
+    type: review.provider === 'gitlab' ? 'mr' : 'pr',
+    number: review.number,
+    title: review.title,
+    url: review.url
+  }
+  return {
+    item,
+    key: getWorkspaceAttachmentKey(item),
+    url: review.url,
+    detail: undefined,
+    live: review,
+    liveTask: null
+  }
 }

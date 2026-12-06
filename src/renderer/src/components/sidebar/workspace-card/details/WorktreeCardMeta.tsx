@@ -11,6 +11,7 @@ import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdo
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import { WorktreeCardReferencePeekContext } from './worktree-card-reference-peek-context'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
+import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
 
 const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
@@ -101,7 +102,11 @@ export function WorktreeCardDetailsHover({
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const showAttachmentCollection =
     attachments.length > 1 ||
-    (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review)
+    (attachments.length === 1 &&
+      ((!issue && !linearIssue && !jiraIssue && !review) ||
+        // A stored review that is not the live one stays listed beside it.
+        (attachments[0].type !== 'issue' &&
+          getUnstoredLiveReviewRow(attachments, review) !== null)))
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 

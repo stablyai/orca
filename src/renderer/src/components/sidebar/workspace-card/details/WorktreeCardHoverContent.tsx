@@ -174,9 +174,8 @@ export function WorktreeCardHoverContent({
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
-                onUnlink={
-                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
-                }
+                // The unstored live row unlinks like the single-review section does.
+                onUnlink={onUnlinkReview ? () => onUnlinkReview(storedItem) : undefined}
                 closeHover={closeHover}
               />
             )}
