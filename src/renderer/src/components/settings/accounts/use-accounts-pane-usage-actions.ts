@@ -257,17 +257,15 @@ export function useAccountsPaneUsageActions(
     resetEnabled
   )
 
-  useEffect(() => {
-    if (!codexReset.isRedeemingReset && !codexReset.resetConfirmOpen && !codexReset.resetFailed) {
-      setActiveResetTarget(null)
-    }
-  }, [codexReset.isRedeemingReset, codexReset.resetConfirmOpen, codexReset.resetFailed])
+  const activeResetAccountId =
+    (codexReset.isRedeemingReset || codexReset.resetConfirmOpen || codexReset.resetFailed) &&
+    activeResetTarget?.scopeKey === refreshScopeKey
+      ? activeResetTarget.accountId
+      : null
 
   const resetAccountId = isRemoteAccountScope
     ? codexReset.confirmedResetAccountId
-    : activeResetTarget?.scopeKey === refreshScopeKey
-      ? activeResetTarget.accountId
-      : activeCodexAccountId
+    : (activeResetAccountId ?? activeCodexAccountId)
   const resetAccount = resetAccountId
     ? codexAccounts.accounts.find((entry) => entry.id === resetAccountId)
     : undefined
@@ -282,8 +280,7 @@ export function useAccountsPaneUsageActions(
         canRedeem: codexReset.canRedeemReset,
         creditCount: codexReset.resetCreditCount ?? 0,
         isRedeeming: codexReset.isRedeemingReset,
-        redeemingAccountId:
-          activeResetTarget?.scopeKey === refreshScopeKey ? activeResetTarget.accountId : null,
+        redeemingAccountId: activeResetAccountId,
         failed: codexReset.resetFailed,
         onReset: (accountId: string) => {
           setActiveResetTarget({ scopeKey: refreshScopeKey, accountId })
