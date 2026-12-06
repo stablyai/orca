@@ -1,3 +1,4 @@
+import { automaticResetReadingAt } from './codex-automatic-reset-attempt-key'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type {
   CodexResetCreditAttemptLedger,
@@ -10,6 +11,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
+import { isExpiredAutomaticCodexReset } from './codex-reset-credit-auto-use'
 
 export type CodexResetCreditAttempt = {
   expectedScope: CodexResetCreditExpectedScope
@@ -74,7 +76,7 @@ export class CodexResetCreditLedger {
     for (const key of [
       idempotencyKey,
       this.attemptKeyByOffer.get(scopeKey),
-      this.unresolvedKeyByAccountScope.get(accountScopeKey)
+      this.getUnresolvedKey(accountScopeKey)
     ]) {
       const attempt = key === undefined ? undefined : this.attemptsByKey.get(key)
       if (key !== undefined && attempt) {
@@ -85,7 +87,11 @@ export class CodexResetCreditLedger {
   }
 
   getUnresolvedKey(accountScopeKey: string): string | undefined {
-    return this.unresolvedKeyByAccountScope.get(accountScopeKey)
+    const key = this.unresolvedKeyByAccountScope.get(accountScopeKey)
+    const attempt = key ? this.attemptsByKey.get(key) : undefined
+    return key && attempt && isExpiredAutomaticCodexReset(key, attempt.expectedScope)
+      ? undefined
+      : key
   }
 
   createFresh(
@@ -114,7 +120,7 @@ export class CodexResetCreditLedger {
       accountId: account.id,
       accountRevision: account.updatedAt
     })
-    const idempotencyKey = this.unresolvedKeyByAccountScope.get(accountScopeKey)
+    const idempotencyKey = this.getUnresolvedKey(accountScopeKey)
     if (!idempotencyKey) {
       return null
     }
@@ -126,10 +132,33 @@ export class CodexResetCreditLedger {
     return { idempotencyKey, expectedScope: attempt.expectedScope }
   }
 
+  hasRecentReset(
+    target: RateLimitRuntimeTarget,
+    account: CodexManagedAccount,
+    now: number
+  ): boolean {
+    const scope = resetAccountScopeKey({
+      target,
+      accountId: account.id,
+      accountRevision: account.updatedAt
+    })
+    return [...this.attemptsByKey].some(([, attempt]) => {
+      const at = automaticResetReadingAt(attempt.expectedScope)
+      return (
+        attempt.accountScopeKey === scope &&
+        attempt.state === 'settled' &&
+        (attempt.settledOutcome === 'reset' || attempt.settledOutcome === 'alreadyRedeemed') &&
+        at !== null &&
+        now - at < 120_000
+      )
+    })
+  }
+
   hasPendingForTarget(target: RateLimitRuntimeTarget): boolean {
-    return [...this.attemptsByKey.values()].some(
-      (attempt) =>
+    return [...this.attemptsByKey].some(
+      ([key, attempt]) =>
         attempt.state === 'providerPending' &&
+        !isExpiredAutomaticCodexReset(key, attempt.expectedScope) &&
         attempt.expectedScope.target.runtime === target.runtime &&
         attempt.expectedScope.target.wslDistro === target.wslDistro
     )
@@ -179,13 +208,20 @@ export class CodexResetCreditLedger {
 
   // Removed accounts cannot validate retries; discard orphan attempts so they cannot block target resets.
   discardForRemovedAccount(accountId: string): Promise<void> {
-    return this.serializeMutation(() => this.discardAccountAttempts(accountId))
+    return this.serializeMutation(() =>
+      this.discardAttempts(
+        [...this.attemptsByKey].filter(
+          ([, attempt]) => attempt.expectedScope.accountId === accountId
+        )
+      )
+    )
   }
 
-  private async discardAccountAttempts(accountId: string): Promise<void> {
-    const staleAttempts = [...this.attemptsByKey].filter(
-      ([, attempt]) => attempt.expectedScope.accountId === accountId
-    )
+  discardBeforeProvider(idempotencyKey: string, attempt: CodexResetCreditAttempt): Promise<void> {
+    return this.serializeMutation(() => this.discardAttempts([[idempotencyKey, attempt]]))
+  }
+
+  private async discardAttempts(staleAttempts: [string, CodexResetCreditAttempt][]): Promise<void> {
     if (staleAttempts.length === 0) {
       return
     }
@@ -261,10 +297,21 @@ export class CodexResetCreditLedger {
     if (!this.durableLedger) {
       throw this.stateError ?? new Error('Codex reset-credit attempt ledger is unavailable')
     }
-    const index = this.durableLedger.attempts.findIndex(
+    const accountScope = resetAccountScopeKey(nextAttempt.expectedScope)
+    const pendingKey = this.unresolvedKeyByAccountScope.get(accountScope)
+    const expiredKey =
+      nextAttempt.state === 'providerPending' &&
+      pendingKey !== nextAttempt.idempotencyKey &&
+      !this.getUnresolvedKey(accountScope)
+        ? pendingKey
+        : undefined
+    // Expired automatic attempts cannot safely be replayed against a later offer.
+    const attempts = this.durableLedger.attempts.filter(
+      (attempt) => attempt.idempotencyKey !== expiredKey
+    )
+    const index = attempts.findIndex(
       (attempt) => attempt.idempotencyKey === nextAttempt.idempotencyKey
     )
-    const attempts = [...this.durableLedger.attempts]
     if (index === -1) {
       attempts.push(nextAttempt)
     } else {

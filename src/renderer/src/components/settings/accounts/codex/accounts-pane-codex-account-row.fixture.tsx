@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { translate } from '@/i18n/i18n'
 import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
@@ -13,7 +14,9 @@ const accounts: CodexRateLimitAccountsState['accounts'] = [
     email: 'work@example.com',
     createdAt: day,
     updatedAt: day,
-    lastAuthenticatedAt: day
+    lastAuthenticatedAt: day,
+    autoUseExpiringReset: true,
+    autoUseResetOnLowQuota: true
   },
   {
     id: 'personal',
@@ -21,7 +24,9 @@ const accounts: CodexRateLimitAccountsState['accounts'] = [
     displayName: 'Personal',
     createdAt: day,
     updatedAt: day,
-    lastAuthenticatedAt: day
+    lastAuthenticatedAt: day,
+    autoUseExpiringReset: false,
+    autoUseResetOnLowQuota: false
   }
 ]
 
@@ -34,7 +39,7 @@ function model(signInStale: boolean): AccountsPaneSectionModel {
     accountRuntimeUnavailable: false,
     accountVisibilityOptions: { remoteOwner: false },
     activeCodexAccountId: 'work',
-    codexAccountPlans: new Map(),
+    codexAccountUsage: new Map(),
     codexAccounts: { accounts, activeAccountId: 'work' },
     codexAction: 'idle',
     codexRateLimits: signInStale
@@ -60,20 +65,41 @@ function model(signInStale: boolean): AccountsPaneSectionModel {
   } as unknown as AccountsPaneSectionModel
 }
 
-function rows(signInStale: boolean): React.JSX.Element {
+function rows(signInStale: boolean, supportsAutoReset = true): React.JSX.Element {
   const view = model(signInStale)
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Codex">
         <div data-settings-row="" className="space-y-2 py-3">
           {renderCodexSystemDefaultButton(view, translate)}
-          {accounts.map((account) => renderCodexAccountRow(account, view))}
+          {accounts.map((account) =>
+            renderCodexAccountRow(
+              supportsAutoReset
+                ? account
+                : {
+                    ...account,
+                    autoUseExpiringReset: undefined,
+                    autoUseResetOnLowQuota: undefined
+                  },
+              view
+            )
+          )}
         </div>
       </SettingsGroup>
     </div>
   )
 }
 
-export const savedAccounts = defineFixture({ width: 720, render: () => rows(false) })
+export const savedAccounts = defineFixture({
+  width: 720,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => rows(false)
+})
+
+export const olderHost = defineFixture({
+  width: 720,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => rows(false, false)
+})
 
 export const activeNeedsReauth = defineFixture({ width: 720, render: () => rows(true) })

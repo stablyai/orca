@@ -22,6 +22,7 @@ import {
   SelectAccountParams,
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
+  SetCodexAutoUseExpiringResetParams,
   HostAccountSignInStartParams,
   HostAccountSignInWaitParams,
   HostAccountSignInFlowParams,
@@ -215,6 +216,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+  }),
+  defineMethod({
+    name: 'accounts.setCodexAutoUseExpiringReset',
+    ...notShared('accounts-admin'),
+    params: SetCodexAutoUseExpiringResetParams,
+    handler: async (params, { runtime }) =>
+      runtime.setCodexAutoUseExpiringReset(params.accountId, params.enabled, params.policy)
   }),
   defineMethod({
     name: 'accounts.removeCodex',

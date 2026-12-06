@@ -244,6 +244,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     idempotencyKey: string
     target: RateLimitRuntimeTarget
     codexHomePath: string | null
+    beforeDispatch?: () => void
   }): Promise<CodexRateLimitResetResult> {
     const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
     const codexHomePath = options.codexHomePath
@@ -259,10 +260,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     }
     try {
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
-      const outcome = await consumeCodexRateLimitResetCredit({
-        codexHomePath,
-        idempotencyKey: options.idempotencyKey
-      })
+      const outcome = await consumeCodexRateLimitResetCredit(options)
       const state = await this.fetchCodexResetResultState(
         codexTarget,
         codexHomePath,

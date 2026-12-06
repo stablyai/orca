@@ -11,6 +11,7 @@ import type {
   AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
+  RateLimitState,
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -31,6 +32,13 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+  async refreshCodexForExpiringReset(target: RateLimitRuntimeTarget): Promise<RateLimitState> {
+    if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
+      await this.fetchCodexOnly({ force: true })
+    }
+    return this.getState()
+  }
+
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,

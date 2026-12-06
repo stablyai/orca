@@ -1,3 +1,4 @@
+import { CodexAutomaticResetFields } from './usage/codex-automatic-reset-fields'
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 
@@ -187,7 +188,8 @@ const CodexAccountSummarySchema = z
     workspaceAccountId: z.string().nullable().optional(),
     createdAt: TimestampSchema.optional(),
     updatedAt: TimestampSchema,
-    lastAuthenticatedAt: TimestampSchema.optional()
+    lastAuthenticatedAt: TimestampSchema.optional(),
+    ...CodexAutomaticResetFields
   })
   .passthrough()
   .superRefine((account, context) => {

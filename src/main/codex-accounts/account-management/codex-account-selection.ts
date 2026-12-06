@@ -1,3 +1,5 @@
+import { CodexAutomaticResetSettings } from './codex-automatic-reset-settings'
+import type { CodexAutomaticResetKind } from '../../../shared/agent-accounts/codex/codex-automatic-reset-policy'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   CodexManagedAccount,
@@ -51,7 +53,14 @@ type CodexAccountSelectionDependencies = {
 }
 
 export class CodexAccountSelection {
-  constructor(private readonly dependencies: CodexAccountSelectionDependencies) {}
+  private readonly changeListeners = new Set<() => void>()
+  private readonly automaticResets: CodexAutomaticResetSettings
+
+  constructor(private readonly dependencies: CodexAccountSelectionDependencies) {
+    this.automaticResets = new CodexAutomaticResetSettings(dependencies.store, () =>
+      this.publishAccountDetails()
+    )
+  }
 
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
@@ -63,14 +72,39 @@ export class CodexAccountSelection {
     const settings = this.dependencies.store.getSettings()
     return {
       accounts: settings.codexManagedAccounts
-        .map((account) =>
-          toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
-        )
+        .map((account) => {
+          const summary = toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
+          return { ...summary, ...this.automaticResets.status(account) }
+        })
         .sort((a, b) => b.updatedAt - a.updatedAt),
       activeAccountId: normalizeCodexRuntimeSelection(settings).host,
       activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
       systemDefault: await this.dependencies.resolveSystemDefault()
     }
+  }
+
+  setAutoUseExpiringReset(
+    accountId: string,
+    enabled: boolean,
+    policy: CodexAutomaticResetKind = 'expiry'
+  ): Promise<CodexRateLimitAccountsState> {
+    this.automaticResets.set(this.requireAccount(accountId), enabled, policy)
+    return this.snapshot()
+  }
+
+  recordExpiringResetStatus(...args: Parameters<CodexAutomaticResetSettings['record']>): void {
+    this.automaticResets.record(...args)
+  }
+
+  onAccountDetailsChanged(listener: () => void): () => void {
+    this.changeListeners.add(listener)
+    return () => {
+      this.changeListeners.delete(listener)
+    }
+  }
+
+  private publishAccountDetails(): void {
+    this.changeListeners.forEach((listener) => listener())
   }
 
   requireAccount(accountId: string): CodexManagedAccount {
@@ -148,6 +182,7 @@ export class CodexAccountSelection {
     )
     if (names) {
       this.saveSettings({ managedAccountDisplayNames: names })
+      this.publishAccountDetails()
     }
     return this.snapshot()
   }
