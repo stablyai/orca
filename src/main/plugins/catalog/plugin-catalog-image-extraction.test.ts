@@ -235,4 +235,48 @@ describe('extractCatalogImages', () => {
     ).toBe(true)
     expect(kept.size).toBeLessThan(12 * 8)
   })
+
+  it('keeps an icon two listings share even when the budget left is smaller than it', async () => {
+    const files = new Map<string, Buffer>()
+    const plugins: PluginMarketplace['plugins'] = []
+    // Why 255 icons of 256 KiB: they leave 256 KiB, so the shared 200 KiB icon fits once and the
+    // second listing finds only 56 KiB left.
+    for (let index = 0; index < 255; index++) {
+      const icon = pngImageBytes(256, 256, 256 * 1024, index)
+      files.set(`p${index}/icon.png`, icon)
+      plugins.push(
+        catalogEntryFixture(
+          `acme.p${index}`,
+          { kind: 'git', url: 'https://example.invalid/acme/p.git', ref: 'main' },
+          { icon: catalogImageFixture(`p${index}/icon.png`, icon) }
+        )
+      )
+    }
+    files.set('plugins/shared/orca-plugin.json', Buffer.from(JSON.stringify({ icon: 'icon.png' })))
+    files.set('plugins/shared/icon.png', pngImageBytes(256, 256, 200 * 1024, 999))
+    for (const id of ['acme.stable', 'acme.preview']) {
+      plugins.push(
+        catalogEntryFixture(id, {
+          kind: 'git',
+          url: CATALOG_URL,
+          ref: 'main',
+          path: 'plugins/shared'
+        })
+      )
+    }
+    const memo = createCatalogBufferMemo()
+
+    const { marketplace, images } = await extractCatalogImages(
+      { name: 'Acme', owner: 'acme', plugins },
+      reader(files),
+      (entry, read) => monorepoImageReferences(entry, CATALOG_URL, read, memo),
+      memo
+    )
+
+    expect(
+      marketplace.plugins.slice(255).map((plugin) => plugin.releases?.[0]?.images?.icon?.path)
+    ).toEqual(['plugins/shared/icon.png', 'plugins/shared/icon.png'])
+    // The shared icon is kept once and spends the budget once.
+    expect(images).toHaveLength(256)
+  })
 })

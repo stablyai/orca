@@ -72,6 +72,8 @@ export async function extractCatalogImages(
   memo?: CatalogBufferMemo
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
+  /** sha256 of the kept bytes at each catalog path; one commit holds one object per path. */
+  const verifiedPaths = new Map<string, string>()
   const rejected = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
   const check = async ({ kind, path, declared, alt }: ImageUse): Promise<CatalogImage | null> => {
@@ -81,11 +83,16 @@ export async function extractCatalogImages(
     if (declared && rejected.has(declared.sha256)) {
       return null
     }
-    // Why the remaining budget caps every read: a discovered image is read here, not ahead of
-    // selection, so an image that could no longer be kept is never downloaded.
+    // Why reuse by path first: bytes another listing already kept cost no budget, so a shared
+    // image must not be dropped just because what is left is smaller than it.
+    const keptSha = verifiedPaths.get(path)
+    const kept = keptSha === undefined ? undefined : verified.get(keptSha)
+    // Why the remaining budget caps every other read: a discovered image is read here, not ahead
+    // of selection, so discovery asks for no image the budget could no longer keep.
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
     const bytes =
-      maxBytes > 0 ? await readBlob(path, maxBytes, declared?.sha256).catch(() => null) : null
+      kept ??
+      (maxBytes > 0 ? await readBlob(path, maxBytes, declared?.sha256).catch(() => null) : null)
     const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
     const sha256 = bytes ? catalogImageDigest(bytes, memo) : null
     const image =
@@ -103,6 +110,9 @@ export async function extractCatalogImages(
     if (ok && image && bytes && !verified.has(image.sha256)) {
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
+    }
+    if (ok && image) {
+      verifiedPaths.set(path, image.sha256)
     } else if (!ok && declared) {
       rejected.add(declared.sha256)
     }

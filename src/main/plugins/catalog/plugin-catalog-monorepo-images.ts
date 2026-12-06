@@ -15,7 +15,7 @@ const MANIFEST_MAX_BYTES = 256 * 1024
  * A catalog that keeps its plugins in its own repository already holds their images, so a newest
  * release listed without `images` borrows the ones its manifest names at the catalog commit. Only
  * the manifest is read here; extraction reads each named image when the catalog budget reaches it,
- * so discovery never reads an image that could not be kept.
+ * so discovery asks for no image the budget could no longer keep.
  */
 export async function monorepoImageReferences(
   entry: PluginMarketplaceEntry,
