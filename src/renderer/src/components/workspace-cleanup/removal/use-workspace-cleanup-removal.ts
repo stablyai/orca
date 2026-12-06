@@ -17,7 +17,8 @@ import {
 } from './settlement/workspace-cleanup-background-removal'
 import {
   filterWorkspaceCleanupRemovalCandidates,
-  isWorkspaceCleanupRemovalBusy
+  isWorkspaceCleanupRemovalBusy,
+  type WorkspaceCleanupRemovalController
 } from './workspace-cleanup-removal-candidates'
 import { createWorkspaceCleanupSnapshotPruneBatch } from './workspace-cleanup-snapshot-prune-batch'
 import { updateWorkspaceCleanupDeletionPhases } from './workspace-cleanup-deletion-phases'
@@ -32,34 +33,11 @@ import {
   createWorkspaceCleanupRunReporter,
   getWorkspaceCleanupFailureIdentity
 } from './run/workspace-cleanup-run-reporter'
-import {
-  useWorkspaceCleanupAgentStopGate,
-  type WorkspaceCleanupAgentStopRequest
-} from './agent-consent/use-workspace-cleanup-agent-stop-gate'
+import { useWorkspaceCleanupAgentStopGate } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
 
 type ConfirmationCandidates = readonly WorkspaceCleanupCandidate[]
 
-export type WorkspaceCleanupRemovalController = {
-  confirming: boolean
-  confirmCandidates: WorkspaceCleanupCandidate[]
-  removalProgress: WorkspaceCleanupRemovalProgress | null
-  removalInFlight: boolean
-  deletionPhaseByIdentity: Record<string, 'queued' | 'deleting'>
-  /** Synchronous guard; state alone lags a second confirm click. */
-  removalInFlightRef: { current: boolean }
-  /** Keyed by host-qualified identity so a failure marks only the confirmed host's row. */
-  rowFailures: Record<string, WorkspaceCleanupFailure>
-  resetRowFailures: () => void
-  resetForReopen: () => void
-  openConfirmRemove: (candidates: readonly WorkspaceCleanupCandidate[]) => void
-  confirmRemove: (candidates?: ConfirmationCandidates) => void
-  confirmUnverifiedRemoval: (candidate: WorkspaceCleanupCandidate) => void
-  cancelConfirmRemove: () => void
-  backToList: () => void
-  agentStopRequest: WorkspaceCleanupAgentStopRequest | null
-  confirmStopAgents: (candidates?: ConfirmationCandidates) => void
-  cancelStopAgents: () => void
-}
+export type { WorkspaceCleanupRemovalController } from './workspace-cleanup-removal-candidates'
 
 export function useWorkspaceCleanupRemoval({
   onDeselect,
@@ -218,6 +196,21 @@ export function useWorkspaceCleanupRemoval({
         updateWorkspaceCleanupDeletionPhases(current, ownedIdentities, phase)
       )
     }
+    const clearRowPhase = (
+      worktreeId: string,
+      executionHostId: WorkspaceCleanupFailure['executionHostId']
+    ): void => {
+      const identity = getWorkspaceCleanupFailureIdentity({ worktreeId, executionHostId })
+      if (!browseAttempt.owns(identity)) {
+        return
+      }
+      clearQueuedDeleteState(worktreeId, executionHostId)
+      if (mountedRef.current) {
+        setDeletionPhaseByIdentity((current) =>
+          updateWorkspaceCleanupDeletionPhases(current, [identity], null)
+        )
+      }
+    }
     const settle = (): void => {
       removalInFlightRef.current = false
       if (mountedRef.current) {
@@ -230,8 +223,8 @@ export function useWorkspaceCleanupRemoval({
     }
     const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): void => {
       const settlement = browseAttempt.settle(result)
-      for (const failure of settlement.failures) {
-        clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
+      for (const entry of [...settlement.failures, ...(settlement.keptReplacementFolders ?? [])]) {
+        clearQueuedDeleteState(entry.worktreeId, entry.executionHostId)
       }
       if (mountedRef.current) {
         setRowFailures((current) => mergeWorkspaceCleanupRowFailures(current, settlement))
@@ -262,18 +255,16 @@ export function useWorkspaceCleanupRemoval({
         },
         onRowStarted: runReporter.onRowStarted,
         onRowRemoved: runReporter.onRowRemoved,
+        onRowKept: (candidate) => {
+          runReporter.onRowKept(candidate)
+          clearRowPhase(
+            candidate.worktreeId,
+            resolveWorkspaceCleanupRemovalHostId(candidate) ?? undefined
+          )
+        },
         onRowFailed: (failure) => {
           runReporter.onRowFailed(failure)
-          const identity = getWorkspaceCleanupFailureIdentity(failure)
-          if (!browseAttempt.owns(identity)) {
-            return
-          }
-          clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
-          if (mountedRef.current) {
-            setDeletionPhaseByIdentity((current) =>
-              updateWorkspaceCleanupDeletionPhases(current, [identity], null)
-            )
-          }
+          clearRowPhase(failure.worktreeId, failure.executionHostId)
         },
         onResult: (result) => {
           runReporter.onResult(result)

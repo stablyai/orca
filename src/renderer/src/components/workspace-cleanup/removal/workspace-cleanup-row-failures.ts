@@ -6,7 +6,10 @@ import { getWorkspaceCleanupFailureIdentity } from './run/workspace-cleanup-run-
 
 export type WorkspaceCleanupRowFailures = Record<string, WorkspaceCleanupFailure>
 export type WorkspaceCleanupRowAttempts = Map<string, { token: symbol; removed?: true }>
-type BrowseSettlement = Pick<WorkspaceCleanupRemoveResult, 'removedIdentities' | 'failures'>
+type BrowseSettlement = Pick<
+  WorkspaceCleanupRemoveResult,
+  'removedIdentities' | 'failures' | 'keptReplacementFolders'
+>
 
 export function startWorkspaceCleanupRowAttempt(
   activeAttempts: WorkspaceCleanupRowAttempts,
@@ -28,9 +31,12 @@ export function startWorkspaceCleanupRowAttempt(
   return {
     owns,
     canReportFailure,
-    settle: ({ removedIdentities, failures }) => {
+    settle: ({ removedIdentities, failures, keptReplacementFolders }) => {
       const ownedFailures = failures.filter((failure) =>
         canReportFailure(getWorkspaceCleanupFailureIdentity(failure))
+      )
+      const ownedKept = keptReplacementFolders?.filter((kept) =>
+        owns(getWorkspaceCleanupFailureIdentity(kept))
       )
       for (const identity of removedIdentities) {
         const current = activeAttempts.get(identity)
@@ -41,7 +47,11 @@ export function startWorkspaceCleanupRowAttempt(
           activeAttempts.delete(identity)
         }
       }
-      return { removedIdentities, failures: ownedFailures }
+      return {
+        removedIdentities,
+        failures: ownedFailures,
+        ...(ownedKept && ownedKept.length > 0 ? { keptReplacementFolders: ownedKept } : {})
+      }
     }
   }
 }
@@ -56,12 +66,16 @@ export function mergeWorkspaceCleanupRowFailures(
   current: WorkspaceCleanupRowFailures,
   result: BrowseSettlement
 ): WorkspaceCleanupRowFailures {
-  if (result.removedIdentities.length === 0 && result.failures.length === 0) {
+  const kept = result.keptReplacementFolders ?? []
+  if (result.removedIdentities.length === 0 && result.failures.length === 0 && kept.length === 0) {
     return current
   }
   const next = { ...current }
   for (const identity of result.removedIdentities) {
     delete next[identity]
+  }
+  for (const folder of kept) {
+    delete next[getWorkspaceCleanupFailureIdentity(folder)]
   }
   for (const failure of result.failures) {
     const identity = getWorkspaceCleanupFailureIdentity(failure)
