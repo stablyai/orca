@@ -30,9 +30,10 @@ export function collectImmediateActivationTerminalTabIds(args: {
   worktreeTabs: readonly Pick<TerminalTab, 'id'>[]
   worktreeGroups: readonly Pick<TabGroup, 'activeTabId'>[]
   unifiedTabs: readonly Pick<Tab, 'id' | 'contentType' | 'entityId'>[]
-  activeTabId: string | null
+  /** activeTabId and activeTabType are read only for a group-less legacy workspace. */
+  activeTabId?: string | null
   rememberedActiveTabId: string | null | undefined
-  activeTabType: string | undefined
+  activeTabType?: string
   activityTerminalPortals: readonly Pick<ActivityTerminalPortalTarget, 'worktreeId' | 'tabId'>[]
   pendingStartupByTabId: Readonly<Record<string, unknown>>
 }): Set<string> {
@@ -227,9 +228,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         worktreeTabs: memberTabs,
         worktreeGroups: groupsByWorktree[workspaceId] ?? [],
         unifiedTabs: storeState.unifiedTabsByWorktree[workspaceId] ?? [],
-        activeTabId: null,
         rememberedActiveTabId: activeTabIdByWorktree[workspaceId],
-        activeTabType: undefined,
         activityTerminalPortals,
         pendingStartupByTabId
       })
