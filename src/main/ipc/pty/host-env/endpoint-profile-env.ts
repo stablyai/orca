@@ -21,7 +21,11 @@ export async function applyEndpointProfileEnvironment(
   if (options.isWsl || (agent !== 'qwen-code' && agent !== 'qwen')) {
     return
   }
-  const { env: profileEnv, notice } = await endpointProfileLaunchEnv('qwen-code', options.settings)
+  const { env: profileEnv, notice } = await endpointProfileLaunchEnv(
+    'qwen-code',
+    options.settings,
+    { env }
+  )
   if (notice) {
     console.warn(`[endpoint-profiles] ${notice}`)
   }

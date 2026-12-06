@@ -122,7 +122,8 @@ describe('endpoint profiles', () => {
       await addEndpointProfile(
         addInput({
           protocol: 'anthropic',
-          baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic'
+          baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic',
+          agents: ['claude']
         })
       )
     ).profiles[1]

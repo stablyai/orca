@@ -115,8 +115,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'profile', 'select'],
     summary: 'Choose the endpoint profile an agent uses for new sessions on this Orca host',
-    usage:
-      'orca account profile select --agent claude|qwen-code --profile <id|label|system> [--json]',
+    usage: 'orca account profile select --agent qwen-code --profile <id|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'profile'],
     notes: [
       '--profile takes an id or label from `orca account profile list`, or `system` to return the agent to its own configuration.',
@@ -124,7 +123,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'Automations and bots skip a profile unless it was opened to them with `orca account profile set --allow-automations yes`.'
     ],
     examples: [
-      'orca account profile select --agent qwen-code --profile qwencloud-token-plan-intl-openai',
+      'orca account profile select --agent qwen-code --profile "QwenCloud Token Plan (OpenAI-compatible)"',
       'orca account profile select --agent qwen-code --profile system'
     ]
   },

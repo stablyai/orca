@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -42,14 +42,20 @@ export function EndpointProfileRow({
   const t = useTranslate()
   const protocolLabel = useEndpointProfileProtocolLabel()
   const [labelDraft, setLabelDraft] = useState(profile.label)
+  const requestedLabel = useRef(profile.label)
   const models = testResult?.ok ? testResult.models : (profile.models ?? [])
 
   const commitLabel = async (): Promise<void> => {
     const next = labelDraft.trim()
     if (next === '') {
       setLabelDraft(profile.label)
-    } else if (next !== profile.label && !(await onUpdate({ id: profile.id, label: next }))) {
-      setLabelDraft(profile.label)
+    } else if (next !== requestedLabel.current) {
+      // Compared with the last label asked for, so changing it back while a rename is in flight still sends.
+      requestedLabel.current = next
+      if (!(await onUpdate({ id: profile.id, label: next }))) {
+        requestedLabel.current = profile.label
+        setLabelDraft(profile.label)
+      }
     }
   }
 

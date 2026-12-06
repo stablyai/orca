@@ -233,9 +233,11 @@ export function acpStructuredLaunchPart(
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
-    // A bot's chat is unattended; any other session is as its start was (automation scope).
+    // The chat's first launch fixed its profile and whether it was unattended; later launches read that.
     const endpointEnv = await chatEndpointProfileEnv(spec.agent, basis.commandSettings(), {
       bot: !!tools.botId,
+      sessionId: identity.sessionId,
+      env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
       logger: deps.logger
     })
     const launched = overlayLaunchEnvironment(
