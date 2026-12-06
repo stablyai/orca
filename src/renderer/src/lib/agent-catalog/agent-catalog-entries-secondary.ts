@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'doubao',
+      label: translate('auto.lib.agent.catalog.doubao_work_label', 'Doubao Work'),
+      cmd: 'doubao',
+      searchAliases: ['doubao-cli', 'bytedance'],
+      homepageUrl: 'https://www.doubao.com/work'
     }
   ]
 }
