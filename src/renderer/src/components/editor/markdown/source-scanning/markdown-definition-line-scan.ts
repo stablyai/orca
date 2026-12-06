@@ -1,0 +1,153 @@
+import { isMarkdownReferenceLabelWhitespace as isWhitespace } from './markdown-reference-link-normalization'
+
+export type MarkdownDefinitionKind = 'footnote' | 'reference'
+
+const UNCLOSED_DOUBLE_QUOTED_TITLE = /^(?:\\"?|[^"\\])*$/
+
+// Same line starts as `^` in a multiline regex.
+function isLineBreak(code: number): boolean {
+  return code === 10 || code === 13 || code === 0x2028 || code === 0x2029
+}
+
+function isSpaceOrTab(code: number): boolean {
+  return code === 32 || code === 9
+}
+
+/** Skips the indentation, blockquote markers and list-item markers a definition can sit behind. */
+function skipContainerPrefix(content: string, start: number): number {
+  let index = start
+  for (;;) {
+    const code = content.charCodeAt(index)
+    if (isSpaceOrTab(code) || code === 62) {
+      index += 1
+      continue
+    }
+    if (
+      (code === 45 || code === 43 || code === 42) &&
+      isSpaceOrTab(content.charCodeAt(index + 1))
+    ) {
+      index += 2
+      continue
+    }
+    let digitsEnd = index
+    while (digitsEnd - index < 9 && isDigit(content.charCodeAt(digitsEnd))) {
+      digitsEnd += 1
+    }
+    const delimiter = content.charCodeAt(digitsEnd)
+    if (
+      digitsEnd > index &&
+      (delimiter === 46 || delimiter === 41) &&
+      isSpaceOrTab(content.charCodeAt(digitsEnd + 1))
+    ) {
+      index = digitsEnd + 2
+      continue
+    }
+    return index
+  }
+}
+
+function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57
+}
+
+/** Index after `]:` and its whitespace, or -1 when the bracket does not close a definition label. */
+function findDefinitionBodyStart(
+  content: string,
+  close: number,
+  kind: MarkdownDefinitionKind
+): number {
+  if (content.charCodeAt(close + 1) !== 58) {
+    return -1
+  }
+  let index = close + 2
+  while (isWhitespace(content.charCodeAt(index))) {
+    index += 1
+  }
+  if (index === close + 2) {
+    return -1
+  }
+  return kind === 'footnote' || index < content.length ? index : -1
+}
+
+/** Whether a destination, then at most a title, fills the rest of the line. */
+function endsLikeReferenceDefinition(content: string, bodyStart: number): boolean {
+  let start = bodyStart
+  // A destination on the next line of a blockquote follows that line's markers.
+  while (isWhitespace(content.charCodeAt(start)) || content.charCodeAt(start) === 62) {
+    start += 1
+  }
+  let end = start
+  while (end < content.length && !isLineBreak(content.charCodeAt(end))) {
+    end += 1
+  }
+  const rest = content.slice(start, end)
+  if (rest.startsWith('<') && rest.includes('>')) {
+    return true
+  }
+  const afterDestination = rest.replace(/^\S+[ \t]*/, '')
+  if (afterDestination === '') {
+    return rest !== ''
+  }
+  const title = afterDestination.slice(1)
+  // A title left open on this line may close on a later one.
+  switch (afterDestination[0]) {
+    case '"':
+      return /"[ \t]*$/.test(title) || UNCLOSED_DOUBLE_QUOTED_TITLE.test(title)
+    case "'":
+      return /'[ \t]*$/.test(title) || !title.includes("'")
+    case '(':
+      return /\)[ \t]*$/.test(title) || !title.includes(')')
+    default:
+      return false
+  }
+}
+
+/**
+ * Linear form of `^<containers>\[label\]:\s+\S`: one closing-bracket search serves every line before it.
+ * `confirmBehindContainers` is for callers with no parser to confirm a match: a definition behind a
+ * container marker must then also end like one, so `- [Fixed]: crash on start` stays prose.
+ */
+export function hasMarkdownDefinitionLine(
+  content: string,
+  kind: MarkdownDefinitionKind,
+  confirmBehindContainers = false
+): boolean {
+  let close = -1
+  let bodyStart = -1
+  let endsLikeDefinition: boolean | null = null
+  let lineStart = 0
+  while (lineStart < content.length) {
+    const open = skipContainerPrefix(content, lineStart)
+    const labelStart = kind === 'footnote' ? open + 2 : open + 1
+    if (
+      content.charCodeAt(open) === 91 &&
+      (kind === 'reference' || content.charCodeAt(open + 1) === 94) &&
+      labelStart < content.length &&
+      content.charCodeAt(labelStart) !== 93
+    ) {
+      if (close < labelStart) {
+        close = content.indexOf(']', labelStart)
+        if (close === -1) {
+          return false
+        }
+        bodyStart = findDefinitionBodyStart(content, close, kind)
+        endsLikeDefinition = null
+      }
+      if (bodyStart !== -1) {
+        if (kind === 'footnote' || open === lineStart || !confirmBehindContainers) {
+          return true
+        }
+        endsLikeDefinition ??= endsLikeReferenceDefinition(content, bodyStart)
+        if (endsLikeDefinition) {
+          return true
+        }
+      }
+    }
+    lineStart = open
+    while (lineStart < content.length && !isLineBreak(content.charCodeAt(lineStart))) {
+      lineStart += 1
+    }
+    lineStart += 1
+  }
+  return false
+}
