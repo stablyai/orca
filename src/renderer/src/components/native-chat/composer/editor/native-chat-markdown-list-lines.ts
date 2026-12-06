@@ -94,6 +94,52 @@ function listRows(text: string): ListRow[] {
   return rows
 }
 
+/** The numbered item at the same indent in `step`'s direction, stopping at a bullet or a shallower line. */
+function numberedSibling(
+  rows: ListRow[],
+  indents: number[],
+  index: number,
+  step: -1 | 1
+): number | undefined {
+  for (
+    let j = index + step;
+    j >= 0 && j < rows.length && rows[j].list && indents[j] >= indents[index];
+    j += step
+  ) {
+    if (indents[j] !== indents[index]) {
+      continue
+    }
+    return isNumbered(rows[j].list!.marker) ? j : undefined
+  }
+  return undefined
+}
+
+function numberedSiblingRun(
+  rows: ListRow[],
+  indents: number[],
+  index: number,
+  cache: Map<number, number[]>
+): number[] {
+  let start = index
+  let previous = numberedSibling(rows, indents, start, -1)
+  while (previous !== undefined) {
+    start = previous
+    previous = numberedSibling(rows, indents, start, -1)
+  }
+  const cached = cache.get(start)
+  if (cached) {
+    return cached
+  }
+  const run = [start]
+  let next = numberedSibling(rows, indents, start, 1)
+  while (next !== undefined) {
+    run.push(next)
+    next = numberedSibling(rows, indents, next, 1)
+  }
+  cache.set(start, run)
+  return run
+}
+
 /** How far the item at `first` moves: to the parent item's content column, or out to its indent. */
 function indentDelta(rows: ListRow[], first: number, outdent: boolean): number {
   const head = rows[first].list!
@@ -132,21 +178,27 @@ export function shiftListIndent(
     row.list && i >= first && i <= last ? Math.max(delta, -row.list.indent) : 0
   )
   const indents = rows.map((row, i) => (row.list?.indent ?? 0) + shifts[i])
-  // Numbered siblings count on from the previous one; a moved item that starts a group restarts at 1.
+  const oldIndents = rows.map((row) => row.list?.indent ?? 0)
+  const oldRuns = new Map<number, number[]>()
+  const newRuns = new Map<number, number[]>()
+  // A moved item restarts at 1 when it starts a group. Lists it does not leave or join keep their numbers.
   const numbers: number[] = []
   rows.forEach((row, i) => {
     if (!row.list || !isNumbered(row.list.marker)) {
       return
     }
-    let previous: number | undefined
-    for (let j = i - 1; j >= 0 && rows[j].list && indents[j] >= indents[i]; j--) {
-      if (indents[j] === indents[i]) {
-        previous = numbers[j]
-        break
-      }
+    const before = numberedSiblingRun(rows, oldIndents, i, oldRuns)
+    const after = numberedSiblingRun(rows, indents, i, newRuns)
+    const untouched =
+      before.length === after.length &&
+      before.every((member, index) => member === after[index] && shifts[member] === 0)
+    if (untouched) {
+      return
     }
+    const previous = numberedSibling(rows, indents, i, -1)
+    const prior = previous === undefined ? undefined : numbers[previous]
     const kept = shifts[i] !== 0 ? 1 : Number.parseInt(row.list.marker, 10)
-    numbers[i] = previous === undefined ? kept : previous + 1
+    numbers[i] = prior === undefined ? kept : prior + 1
   })
   const edits: NativeChatTextEdit[] = []
   rows.forEach((row, i) => {

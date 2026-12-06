@@ -52,6 +52,13 @@ describe('markdown list lines', () => {
     expect(run('1. x\n   1. a\n   2. b', 17, true)).toBe('1. x\n   1. a\n2. b')
   })
 
+  it('leaves an independent list unchanged when another list is indented', () => {
+    const tab = (text: string): string =>
+      applyNativeChatTextEdits(text, shiftListIndent(text, 0, 0, false)!.edits)
+    expect(tab('1. a\n\n10. x\n20. y')).toBe('   1. a\n\n10. x\n20. y')
+    expect(tab('- a\n\n10. x\n12. y')).toBe('  - a\n\n10. x\n12. y')
+  })
+
   it('maps each selection end through the indent edits', () => {
     expect(shiftListIndent('   1. a\n   2. b', 7, 9, true)!.selection).toEqual({ from: 4, to: 5 })
   })
