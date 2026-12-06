@@ -97,30 +97,35 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.getBootstrapSnapshot',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryEmptyParams,
     handler: (_params, ctx) => getAiMemoryService(ctx).getBootstrapSnapshot()
   }),
   defineMethod({
     name: 'aiMemory.updateConfig',
     permission: 'settings-write',
+    share: 'not-shared',
     params: AiMemoryUpdateConfigParams,
     handler: (params, ctx) => getAiMemoryService(ctx).updateConfig(params)
   }),
   defineMethod({
     name: 'aiMemory.getStatus',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryGetStatusParams,
     handler: (params, ctx) => getAiMemoryService(ctx).getStatus(params.providerConfig)
   }),
   defineMethod({
     name: 'aiMemory.listProjects',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryEmptyParams,
     handler: (_params, ctx) => getAiMemoryService(ctx).listProjects()
   }),
   defineMethod({
     name: 'aiMemory.createProject',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryCreateProjectParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).createProject(params.workspace, params.project, params.repoPath)
@@ -128,24 +133,28 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.linkRepo',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryLinkRepoParams,
     handler: (params, ctx) => getAiMemoryService(ctx).linkRepo(params)
   }),
   defineMethod({
     name: 'aiMemory.unlinkRepo',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryUnlinkRepoParams,
     handler: (params, ctx) => getAiMemoryService(ctx).unlinkRepo(params)
   }),
   defineMethod({
     name: 'aiMemory.listPages',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryProjectRefParams,
     handler: (params, ctx) => getAiMemoryService(ctx).listPages(params.workspace, params.project)
   }),
   defineMethod({
     name: 'aiMemory.readPage',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryReadPageParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).readPage(params.workspace, params.project, params.path)
@@ -153,12 +162,14 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.writePage',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryWritePageParams,
     handler: (params, ctx) => getAiMemoryService(ctx).writePage(params)
   }),
   defineMethod({
     name: 'aiMemory.deletePage',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryReadPageParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).deletePage(params.workspace, params.project, params.path)
@@ -166,6 +177,7 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.search',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemorySearchParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).search(params.workspace, params.project, params.query, params.limit)
@@ -173,18 +185,21 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.exportMemory',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryExportParams,
     handler: (params, ctx) => getAiMemoryService(ctx).exportMemory(params)
   }),
   defineMethod({
     name: 'aiMemory.importMemory',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryImportParams,
     handler: (params, ctx) => getAiMemoryService(ctx).importMemory(params)
   }),
   defineMethod({
     name: 'aiMemory.runMaintenance',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiMemoryMaintenanceParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).runMaintenance(params.workspace, params.project, params.action)
@@ -192,6 +207,7 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.runSetup',
     permission: 'settings-write',
+    share: 'not-shared',
     params: AiMemorySetupParams,
     handler: (params, ctx) => getAiMemoryService(ctx).runSetup(params.action)
   })

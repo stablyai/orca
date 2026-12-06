@@ -1,3 +1,8 @@
+export type AiMemoryGlobalSettings = {
+  /** Only toggles the sidebar shortcut; AI Memory stays reachable from Settings. */
+  showAiMemoryButton?: boolean
+}
+
 export type AiMemoryProviderId = 'akita-ai-memory' | (string & {})
 
 export type AiMemoryProviderCapabilities = {
