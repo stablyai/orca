@@ -1,6 +1,5 @@
 import { Plus, SlidersHorizontal } from 'lucide-react-native'
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
   DEFAULT_AGENT_LIST_VIEW,
@@ -8,13 +7,16 @@ import {
   type AgentListView
 } from '../../agents/agent-list-model'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import {
+  PaddedListSection,
+  SwitchRow
+} from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { ListRow } from '../../ui/components/ListRow'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { View } from '../../ui/primitives'
 
 type FilterProps = {
   /** Group by Computer is offered only with more than one. */
@@ -100,19 +102,17 @@ function AgentsFilterSheet({
   }
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
-      <View style={styles.header}>
-        <SheetHeader
-          title={t('agents.filterSheet.title', 'Filter')}
-          leading={{
-            label: t('agents.filterSheet.reset', 'Reset'),
-            onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
-            disabled: agentsFilterCount(view) === 0
-          }}
-          trailing={{ label: t('agents.filterSheet.done', 'Done'), onPress: onClose }}
-        />
-      </View>
-      <SectionHeader title={t('agents.options.groupBy', 'Group by')} first />
-      <ListGroup>
+      <SheetHeader
+        kind="form"
+        title={t('agents.filterSheet.title', 'Filter')}
+        cancel={{
+          label: t('agents.filterSheet.reset', 'Reset'),
+          onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
+          disabled: agentsFilterCount(view) === 0
+        }}
+        confirm={{ label: t('agents.filterSheet.done', 'Done'), onPress: onClose }}
+      />
+      <PaddedListSection header={t('agents.options.groupBy', 'Group by')} first>
         {AGENT_LIST_GROUP_BY_CHOICES.filter(
           // Grouping one computer's agents by computer is one group; keep it only while picked.
           (groupBy) => groupBy !== 'desktop' || hosts.length > 1 || view.groupBy === groupBy
@@ -121,13 +121,11 @@ function AgentsFilterSheet({
             key={groupBy}
             title={groupByLabels[groupBy]}
             selected={view.groupBy === groupBy}
-            accessibilityRole="radio"
             onPress={() => onViewChange({ ...view, groupBy })}
           />
         ))}
-      </ListGroup>
-      <SectionHeader title={t('agents.filterSheet.show', 'Show')} />
-      <ListGroup>
+      </PaddedListSection>
+      <PaddedListSection header={t('agents.filterSheet.show', 'Show')}>
         <SwitchRow
           label={t('agents.options.unreadOnly', 'Unread only')}
           value={view.unreadOnly}
@@ -139,9 +137,8 @@ function AgentsFilterSheet({
           value={view.showWorkers}
           onChange={(showWorkers) => onViewChange({ ...view, showWorkers })}
         />
-      </ListGroup>
+      </PaddedListSection>
+      <View className="h-4" />
     </BottomDrawer>
   )
 }
-
-const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })

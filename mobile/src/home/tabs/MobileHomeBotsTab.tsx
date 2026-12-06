@@ -1,23 +1,22 @@
 import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
+import { Animated as ScrollAnimated } from 'react-native'
 import type { HostInstance } from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { layout, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { Spinner } from '../../ui/components/Progress'
+import { View } from '../../ui/primitives'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
@@ -37,7 +36,6 @@ import {
   MobileHomeTabTitle,
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -51,9 +49,6 @@ export function MobileHomeBotsTab(props: {
   onNewBot?: () => void
   onOpenBot: (row: HomeBotRow) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -117,23 +112,25 @@ export function MobileHomeBotsTab(props: {
       tabTitle={tabTitle}
       trailing={
         newActions.length > 0 ? (
-          <NavBarButton
-            ref={newRef}
-            icon={Plus}
-            accessibilityLabel={
-              newActions.length === 1 ? newActions[0].label : t('home.bots.new', 'New bot or group')
-            }
-            active={menuOpen}
-            // With one choice, + opens it straight away instead of a one-row menu.
-            onPress={newActions.length === 1 ? newActions[0].onPress : () => setMenuOpen(true)}
-          />
+          <View ref={newRef} collapsable={false}>
+            <IconButton
+              icon={Plus}
+              accessibilityLabel={
+                newActions.length === 1
+                  ? newActions[0].label
+                  : t('home.bots.new', 'New bot or group')
+              }
+              // With one choice, + opens it straight away instead of a one-row menu.
+              onPress={newActions.length === 1 ? newActions[0].onPress : () => setMenuOpen(true)}
+            />
+          </View>
         ) : undefined
       }
     />
   )
   const chrome = (
     <>
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={newRef}
         groups={[newActions]}
@@ -186,7 +183,7 @@ export function MobileHomeBotsTab(props: {
   }
   const narrowed = query.trim() !== '' || homeBotsFilterCount(filter) > 0
   const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
+    { paddingBottom: searchable ? barHeight + 8 : props.bottomInset },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
@@ -214,9 +211,7 @@ export function MobileHomeBotsTab(props: {
       ) : notice.kind === 'update' ? (
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
           {pageTitle}
-          <View style={styles.content}>
-            <HomeBotsUpdateRows entries={notice.entries} />
-          </View>
+          <HomeBotsUpdateRows entries={notice.entries} />
         </ScrollAnimated.ScrollView>
       ) : (
         <ScrollAnimated.ScrollView
@@ -226,7 +221,7 @@ export function MobileHomeBotsTab(props: {
           keyboardDismissMode="on-drag"
         >
           {pageTitle}
-          <View style={styles.content}>
+          <View>
             <MobileSharedAgentRequestRows requests={requests} />
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState
@@ -248,19 +243,17 @@ export function MobileHomeBotsTab(props: {
                     count={computer.rows.length}
                     first={index === 0}
                   />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
+                  <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
                 </View>
               ))
             ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
+              <View className="pt-2">
                 <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
               </View>
             ) : null}
             {narrowed ? null : notice.kind === 'waiting' ? (
-              <View style={styles.connecting}>
-                <ActivityIndicator size="small" color={colors.textSecondary} />
+              <View className="mt-8 items-center py-6">
+                <Spinner />
               </View>
             ) : (
               <>
@@ -357,16 +350,19 @@ function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
 function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) {
   const t = useMobileTranslation()
   return (
-    <ListGroup>
-      {props.entries.map((entry) => (
-        <HostUpdateNotice
-          key={entry.key}
-          variant="row"
-          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-          {...homeBotsUpdateTarget(entry)}
-        />
-      ))}
-    </ListGroup>
+    // Update notices draw as rows of the old grouped card.
+    <View className="px-4 pt-2">
+      <ListGroup>
+        {props.entries.map((entry) => (
+          <HostUpdateNotice
+            key={entry.key}
+            variant="row"
+            feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
+            {...homeBotsUpdateTarget(entry)}
+          />
+        ))}
+      </ListGroup>
+    </View>
   )
 }
 
@@ -421,10 +417,3 @@ function emptyNotice(
         )
   }
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // Grouped like the Feed's Bots section: inset groups on the grey page.
-  content: { paddingHorizontal: layout.screenInset },
-  onlyGroup: { marginTop: spacing.sm },
-  connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
-}))

@@ -1,18 +1,15 @@
 import { Gauge, RefreshCw } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
+import { Animated as ScrollAnimated } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useNow } from '../../hooks/use-now'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -20,15 +17,20 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { HomeStatsSummary } from '../../stats/home-stats-total'
-import { spacing } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { StatusBadge } from '../../ui/components/Badge'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { IconButton } from '../../ui/components/IconButton'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
-import { homeListStylesSheet } from '../home-list-styles'
+import { HomeRowSeparator, HomeRowTile } from '../home-row'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
@@ -39,7 +41,6 @@ import {
   MobileHomeTabTitle,
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
-import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
@@ -69,7 +70,6 @@ export function MobileHomeUsageTab(props: {
   bottomInset: number
   onOpenAccounts: (hostId: string) => void
 }) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
@@ -118,16 +118,15 @@ export function MobileHomeUsageTab(props: {
   const showSpinner = useShownAfter(refreshing, MOTION_ROLES.contentSwap.spinnerDelayMs)
 
   return (
-    <View style={styles.screen}>
+    <View className="flex-1">
       <MobileHomeTabHeader
         title={title}
         tabTitle={tabTitle}
         computer={host ? computer : null}
         trailing={
           host ? (
-            <NavBarButton
+            <IconButton
               icon={showSpinner ? RefreshSpinner : RefreshCw}
-              busy={refreshing}
               disabled={!connected || !client}
               accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
               onPress={() => void refresh()}
@@ -138,12 +137,12 @@ export function MobileHomeUsageTab(props: {
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
         contentContainerStyle={[
-          { paddingBottom: spacing.xl + props.bottomInset },
+          { paddingBottom: 24 + props.bottomInset },
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
         <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
-        <View style={styles.content}>
+        <View>
           {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
           {host ? (
             <HostUsage
@@ -166,9 +165,8 @@ export function MobileHomeUsageTab(props: {
   )
 }
 
-function RefreshSpinner({ size, color }: { size?: number; color?: string }) {
-  const colors = useMobileColors()
-  return <LoadingSpinner size={size ?? 18} color={color ?? colors.textPrimary} />
+function RefreshSpinner() {
+  return <Spinner />
 }
 
 /** `active`, once it has stayed true for `delayMs`. */
@@ -194,7 +192,6 @@ function HostUsage(props: {
   onOpenAccounts: (hostId: string) => void
 }) {
   const t = useMobileTranslation()
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
   const reducedMotion = useReduceMotion()
   const desktop = useHostDisplay(props.host).title
   // Why: the reset countdowns and "Updated" note only flip on minute boundaries; pause while hidden.
@@ -245,12 +242,12 @@ function HostUsage(props: {
             first={props.first && index === 0}
             aside={formatUpdatedLabel(section.updatedAt, now, t)}
           />
-          <View style={homeListStyles.group}>
+          <View>
             {section.cards.map((card, cardIndex) => (
               <UsageCard
                 key={card.key}
                 card={card}
-                separated={cardIndex > 0}
+                separator={cardIndex < section.cards.length - 1}
                 now={now}
                 reducedMotion={reducedMotion}
                 onPress={() => props.onOpenAccounts(props.host.id)}
@@ -265,15 +262,13 @@ function HostUsage(props: {
 
 function UsageCard(props: {
   card: HomeUsageCard
-  separated: boolean
+  separator: boolean
   now: number
   reducedMotion: boolean
   onPress: () => void
 }) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const [pressed, setPressed] = useState(false)
+  const colors = useUiColors()
   const { card } = props
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
@@ -298,62 +293,52 @@ function UsageCard(props: {
         .filter(Boolean)
         .join(', ')}
       accessibilityHint={t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
       onPress={props.onPress}
     >
-      <Animated.View
-        style={[
-          styles.card,
-          props.separated && styles.cardSeparated,
-          pressFeedbackStyle('surface', pressed, {
-            fill: colors.translucentFill,
-            reduceMotion: props.reducedMotion
-          })
-        ]}
-      >
-        <View style={styles.head}>
-          <View style={styles.tile}>
-            <MobileAgentIcon agentId={card.provider} size={16} />
-          </View>
-          <View style={styles.headText}>
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text style={styles.cardSubtitle} numberOfLines={1}>
-                {subtitle}
+      {({ pressed }) => (
+        <MotionSurface className="px-4 py-3" style={pressFillStyle(pressed, colors.fillPressed)}>
+          <View className="mb-1 flex-row items-center gap-3">
+            <HomeRowTile>
+              <MobileAgentIcon agentId={card.provider} size={20} />
+            </HomeRowTile>
+            <View className="min-w-0 flex-1">
+              <Text variant="headline" numberOfLines={1}>
+                {title}
               </Text>
+              {subtitle ? (
+                <Text variant="subhead" tone="muted" numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            {card.active ? (
+              <StatusBadge label={t('home.usage.active', 'Active')} tone="brand" />
             ) : null}
           </View>
-          {card.active ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('home.usage.active', 'Active')}</Text>
+          {windows.map((windowRow) => (
+            <MobileHomeUsageMeter
+              key={windowRow.key}
+              label={windowRow.label}
+              limits={card.limits}
+              usageWindow={windowRow.window}
+              fetching={card.fetching}
+              wide={windowRow.wide}
+              now={props.now}
+              reducedMotion={props.reducedMotion}
+            />
+          ))}
+          {windows.length === 0 && card.limits?.prepaidBalance ? (
+            <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+          ) : null}
+          {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
+          {card.limits?.error && (card.metered || !card.managedProvider) ? (
+            <View className="mt-1">
+              <UsageStatusNote limits={card.limits} />
             </View>
           ) : null}
-        </View>
-        {windows.map((windowRow) => (
-          <MobileHomeUsageMeter
-            key={windowRow.key}
-            label={windowRow.label}
-            limits={card.limits}
-            usageWindow={windowRow.window}
-            fetching={card.fetching}
-            wide={windowRow.wide}
-            now={props.now}
-            reducedMotion={props.reducedMotion}
-          />
-        ))}
-        {windows.length === 0 && card.limits?.prepaidBalance ? (
-          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
-        ) : null}
-        {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
-        {card.limits?.error && (card.metered || !card.managedProvider) ? (
-          <View style={styles.statusNote}>
-            <UsageStatusNote limits={card.limits} />
-          </View>
-        ) : null}
-      </Animated.View>
+          {props.separator ? <HomeRowSeparator inset={16} /> : null}
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
@@ -361,10 +346,12 @@ function UsageCard(props: {
 function UsageEmpty(props: { message: string }) {
   const t = useMobileTranslation()
   return (
-    <MobileStateView
-      icon={Gauge}
-      title={t('home.usage.emptyTitle', 'No usage yet')}
-      message={props.message}
-    />
+    <View className="mt-8">
+      <EmptyState
+        icon={Gauge}
+        title={t('home.usage.emptyTitle', 'No usage yet')}
+        body={props.message}
+      />
+    </View>
   )
 }

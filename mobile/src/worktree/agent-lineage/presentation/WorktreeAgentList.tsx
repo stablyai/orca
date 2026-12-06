@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from '../../../ui/primitives'
 import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -162,7 +162,7 @@ export function WorktreeAgentList({
   }
 
   return (
-    <View style={styles.list}>
+    <View className="mt-0.5">
       {usesSummary ? (
         <WorktreeAgentSummary
           agents={summaryAgents}
@@ -176,9 +176,3 @@ export function WorktreeAgentList({
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  list: {
-    marginTop: 3
-  }
-})

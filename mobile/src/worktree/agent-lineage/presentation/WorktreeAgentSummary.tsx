@@ -1,13 +1,17 @@
-import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { Bell } from 'lucide-react-native'
 import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { radii, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { ChevronDownGlyph, ChevronRightGlyph } from '../../../ui/glyphs'
+import { ICON_STROKE, Icon } from '../../../ui/icon'
+import { PRESS_OPACITY } from '../../../ui/motion'
+import { cn, Pressable, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { agentDotState } from '../agent-row-display'
 import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+
+const PRESSED = { opacity: PRESS_OPACITY }
 
 const MAX_VISIBLE_AGENTS = 3
 
@@ -20,8 +24,7 @@ type Props = {
 }
 
 export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const visibleAgents = agents.slice(0, MAX_VISIBLE_AGENTS)
   const hiddenCount = agents.length - visibleAgents.length
@@ -29,11 +32,11 @@ export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }
 
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.summary,
-        !expanded && styles.summaryCollapsed,
-        pressed && styles.summaryPressed
-      ]}
+      className={cn(
+        'min-h-6 flex-row items-center gap-1 rounded-md px-1',
+        !expanded && 'border border-separator bg-fill'
+      )}
+      style={({ pressed }) => (pressed ? PRESSED : undefined)}
       accessibilityRole="button"
       accessibilityLabel={[
         `${expanded ? 'Collapse' : 'Expand'} ${subject}`,
@@ -48,77 +51,41 @@ export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }
       }}
     >
       {expanded ? (
-        <Text style={styles.expandedLabel}>{subject}</Text>
+        <Text variant="footnote" weight="medium" tone="muted" className="flex-1 pl-1">
+          {subject}
+        </Text>
       ) : (
-        <View style={styles.agentIcons}>
+        <View className="min-w-0 flex-1 flex-row items-center gap-1">
           {visibleAgents.map((agent) => (
-            <View key={agent.paneKey} style={styles.agentStatus}>
+            <View
+              key={agent.paneKey}
+              className="h-5 flex-row items-center gap-0.5 rounded-full bg-card px-1"
+            >
               <AgentStateDot state={agentDotState(agent, now)} />
-              {agent.agentType ? <MobileAgentIcon agentId={agent.agentType} size={13} /> : null}
+              {agent.agentType ? <MobileAgentIcon agentId={agent.agentType} size={16} /> : null}
             </View>
           ))}
-          {hiddenCount > 0 ? <Text style={styles.hiddenCount}>+{hiddenCount}</Text> : null}
+          {hiddenCount > 0 ? (
+            <Text variant="caption" tone="muted">
+              +{hiddenCount}
+            </Text>
+          ) : null}
         </View>
       )}
       {unread ? (
         <Bell
-          size={12}
-          color={colors.statusAmber}
-          fill={colors.statusAmber}
+          strokeWidth={ICON_STROKE}
+          size={16}
+          color={colors.warning}
+          fill={colors.warning}
           accessibilityLabel={t('agents.list.unread', 'Unread')}
         />
       ) : null}
-      {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
-      ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
-      )}
+      <Icon
+        icon={expanded ? ChevronDownGlyph : ChevronRightGlyph}
+        size={16}
+        color={colors.mutedForeground}
+      />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  summary: {
-    minHeight: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.control
-  },
-  summaryCollapsed: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
-  },
-  summaryPressed: {
-    opacity: 0.72
-  },
-  expandedLabel: {
-    flex: 1,
-    paddingLeft: spacing.xs,
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textMuted
-  },
-  agentIcons: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
-  },
-  agentStatus: {
-    height: 19,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 3,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgPanel
-  },
-  hiddenCount: {
-    fontSize: 10,
-    color: colors.textMuted
-  }
-}))

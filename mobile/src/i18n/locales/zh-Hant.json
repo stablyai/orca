@@ -2488,8 +2488,7 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "關閉 Orca {{version}} 更新提示",
       "update": "更新",
-      "title": "Orca {{version}} 已推出",
-      "updateAccessibilityLabel": "Orca {{version}} 已推出，點一下即可更新"
+      "title": "Orca {{version}} 已推出"
     },
     "emptyState": {
       "connectComputer": "連線至你的電腦",

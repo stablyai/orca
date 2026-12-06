@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { ICON_STROKE } from '../../ui/icon'
+import { isValidElement, type ReactNode } from 'react'
 import {
   CalendarClock,
   CircleDot,
@@ -8,18 +8,13 @@ import {
   SquareTerminal,
   StickyNote
 } from 'lucide-react-native'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow, ListRowSeparatorContext } from '../../ui/components/ListRow'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
-import {
-  LIST_LEADING_INSET,
-  LIST_LEADING_SLOT,
-  LIST_ROW_PADDING,
-  ListGroup,
-  ListRow
-} from '../../components/list/ListGroup'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import {
   buildWorkspaceDetailLinks,
@@ -33,7 +28,7 @@ import type { WorkspaceAttachmentLabelFormats } from '../../../../src/shared/wor
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-const ICON_SIZE = 16
+const ICON_SIZE = 20
 
 const PROVIDER_LABELS: Record<WorkspaceDetailLink['provider'], string> = {
   github: 'GitHub',
@@ -72,8 +67,7 @@ function checkLabels(t: Translate): Record<string, string> {
 }
 
 export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: string) => void }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { row, onOpenLink } = props
   const origin = buildWorkspaceOrigin(row)
@@ -88,18 +82,16 @@ export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: 
         key="origin"
         testID="workspace-origin"
         title={originLabel(origin, t)}
-        leading={<OriginIcon size={ICON_SIZE} color={colors.textSecondary} />}
+        leading={{ kind: 'icon', icon: OriginIcon }}
       />
     )
   }
   if (notes) {
     rows.push(
       // Notes wrap and stay selectable, which a ListRow title cannot; laid out on the same grid.
-      <View key="notes" style={styles.notesRow}>
-        <View style={styles.notesIcon}>
-          <StickyNote size={ICON_SIZE} color={colors.textSecondary} />
-        </View>
-        <Text style={styles.notes} selectable>
+      <View key="notes" className="flex-row items-start gap-3 px-4 py-3">
+        <StickyNote strokeWidth={ICON_STROKE} size={ICON_SIZE} color={colors.mutedForeground} />
+        <Text variant="subhead" tone="muted" selectable className="flex-1">
           {notes}
         </Text>
       </View>
@@ -107,9 +99,13 @@ export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: 
   }
   return rows.length > 0 ? (
     <View testID="workspace-details">
-      <ListGroup style={styles.group} separatorInset={LIST_LEADING_INSET}>
-        {rows}
-      </ListGroup>
+      <View className="mb-3 overflow-hidden rounded-lg bg-card">
+        {rows.filter(isValidElement).map((row, index) => (
+          <ListRowSeparatorContext key={String(row.key)} value={index < rows.length - 1}>
+            {row}
+          </ListRowSeparatorContext>
+        ))}
+      </View>
     </View>
   ) : null
 }
@@ -130,27 +126,28 @@ function originLabel(origin: WorkspaceOrigin, t: Translate): string {
 }
 
 function ReviewIcon({ item }: { item: WorkspaceDetailLink }) {
-  const colors = useMobileColors()
+  // PR state colours are the review screens' domain palette.
+  const domainColors = useMobileColors()
   const state = item.state ?? ''
-  const color = prStateColor(state, colors)
+  const color = prStateColor(state, domainColors)
   // GitLab draws every open MR with the merge glyph.
   if (item.type === 'mr' && state !== 'closed' && state !== 'draft') {
-    return <GitMerge size={ICON_SIZE} color={color} />
+    return <GitMerge strokeWidth={ICON_STROKE} size={ICON_SIZE} color={color} />
   }
   return <PrStateIcon state={state} size={ICON_SIZE} color={color} />
 }
 
 function LinkIcon({ item }: { item: WorkspaceDetailLink }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   if (item.type !== 'issue') {
     return <ReviewIcon item={item} />
   }
   if (item.provider === 'linear' || item.provider === 'jira') {
     return (
-      <TaskProviderLogo provider={item.provider} size={ICON_SIZE} color={colors.textSecondary} />
+      <TaskProviderLogo provider={item.provider} size={ICON_SIZE} color={colors.mutedForeground} />
     )
   }
-  return <CircleDot size={ICON_SIZE} color={colors.textSecondary} />
+  return <CircleDot strokeWidth={ICON_STROKE} size={ICON_SIZE} color={colors.mutedForeground} />
 }
 
 function linkMeta(item: WorkspaceDetailLink, t: Translate): string {
@@ -166,7 +163,7 @@ function linkMeta(item: WorkspaceDetailLink, t: Translate): string {
 }
 
 function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: string) => void }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const url = item.url
   const meta = linkMeta(item, t)
@@ -174,10 +171,13 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
     <ListRow
       title={item.title ?? item.label}
       subtitle={meta || undefined}
-      leading={<LinkIcon item={item} />}
-      accessory={url ? <ExternalLink size={14} color={colors.textMuted} /> : undefined}
+      leading={{ kind: 'custom', node: <LinkIcon item={item} />, width: 24 }}
+      trailing={
+        url ? (
+          <ExternalLink strokeWidth={ICON_STROKE} size={16} color={colors.mutedForeground} />
+        ) : undefined
+      }
       onPress={url ? () => onOpen(url) : undefined}
-      accessibilityRole={url ? 'link' : undefined}
       accessibilityLabel={
         !url
           ? undefined
@@ -193,27 +193,3 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: {
-    marginBottom: spacing.md
-  },
-  notesRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md
-  },
-  notesIcon: {
-    width: LIST_LEADING_SLOT,
-    alignItems: 'center',
-    paddingTop: 1
-  },
-  notes: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textSecondary
-  }
-}))

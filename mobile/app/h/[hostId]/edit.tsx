@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
+import { Alert, KeyboardAvoidingView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleAlert } from 'lucide-react-native'
-import { spacing } from '../../../src/theme/mobile-theme'
-import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
-import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
-import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
-import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
+import { Dialog } from '../../../src/ui/components/Dialog'
+import { EmptyState } from '../../../src/ui/components/EmptyState'
+import { IconButton } from '../../../src/ui/components/IconButton'
+import { ListRow } from '../../../src/ui/components/ListRow'
+import { Spinner } from '../../../src/ui/components/Progress'
+import { Toast, useToast } from '../../../src/ui/components/Toast'
+import { ScrollView, View } from '../../../src/ui/primitives'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
 import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
 import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
@@ -21,28 +23,16 @@ import {
 import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal-lifecycle'
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
-import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
-import { ListRow } from '../../../src/components/list/ListGroup'
-import { TextField } from '../../../src/components/composer-input/TextField'
-import { groupFieldStylesSheet } from '../../../src/components/composer-input/composer-input-styles'
 import type { HostProfile } from '../../../src/host-catalog/host-profile'
 import { hostOs } from '../../../src/platform/host-os'
 import { translate } from '../../../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
-import {
-  SettingsNavBar,
-  SettingsNote,
-  SettingsSection,
-  settingsScreenStylesSheet
-} from '../../../src/settings/settings-screen-frame'
+import { SettingsNavBar, SettingsNote } from '../../../src/settings/settings-screen-frame'
+import { PaddedListSection } from '../../../src/host-screen/workspace-options/workspace-option-rows'
+import { TextField } from '../../../src/ui/components/TextField'
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
-import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
 
 export default function EditHostScreen() {
-  const styles = useThemedStyles(stylesSheet)
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -51,7 +41,7 @@ export default function EditHostScreen() {
   const refreshHostClient = useRefreshHostClient()
   const forgetHostClient = useForgetHostClient()
   const hostConnection = useHostClient(hostId)
-  const { message: toastMessage, showToast } = useTransientToast()
+  const { toast, showToast, dismiss: dismissToast } = useToast()
   const queryClient = useQueryClient()
 
   const [host, setHost] = useState<HostProfile | null>(null)
@@ -227,12 +217,12 @@ export default function EditHostScreen() {
   }
 
   return (
-    <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
+    <View className="flex-1 bg-background-grouped" style={{ paddingTop: insets.top }}>
       <SettingsNavBar
         onBack={leave}
         title={t('host.edit.editComputer', 'Edit computer')}
         trailing={
-          <NavBarButton
+          <IconButton
             icon={Check}
             onPress={() => void handleSave()}
             disabled={!canSave}
@@ -242,28 +232,24 @@ export default function EditHostScreen() {
       />
 
       {loadError ? (
-        <MobileStateView
+        <EmptyState
           icon={CircleAlert}
           title={loadError}
           action={{ label: t('host.edit.goBack', 'Go back'), onPress: leave }}
         />
       ) : !host ? (
-        <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.textSecondary} />
+        <View className="flex-1 items-center justify-center">
+          <Spinner />
         </View>
       ) : (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={hostOs() === 'ios' ? 'padding' : undefined}
-        >
+        <KeyboardAvoidingView style={FILL} behavior={hostOs() === 'ios' ? 'padding' : undefined}>
           <ScrollView
-            contentContainerStyle={[
-              settingsScreenStyles.scrollContent,
-              { paddingBottom: insets.bottom + spacing.xl }
-            ]}
+            contentContainerClassName="px-4 pt-2"
+            contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
             keyboardShouldPersistTaps="handled"
           >
-            <SettingsSection first footer={fieldsNote}>
+            {/* Paper's form fields: a footnote label 8 above each, 24 between them. */}
+            <View className="gap-6 pt-4">
               <TextField
                 key="name"
                 label={t('host.edit.name', 'Name')}
@@ -277,7 +263,6 @@ export default function EditHostScreen() {
                 autoCapitalize="words"
                 autoCorrect={false}
                 returnKeyType="next"
-                style={groupFieldStyles.line}
               />
               <TextField
                 key="address"
@@ -298,9 +283,9 @@ export default function EditHostScreen() {
                     void handleSave()
                   }
                 }}
-                style={groupFieldStyles.line}
               />
-            </SettingsSection>
+            </View>
+            {fieldsNote}
 
             <HostUpdatesSection
               hostId={host.id}
@@ -311,20 +296,20 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
-            <SettingsSection>
+            <PaddedListSection>
               <ListRow
                 key="remove"
                 title={t('host.edit.removeComputer', 'Remove computer')}
-                destructive
+                tone="destructive"
                 disabled={saving}
                 onPress={() => setConfirmRemove(true)}
               />
-            </SettingsSection>
+            </PaddedListSection>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
-      <TransientToast message={toastMessage} bottomInset={insets.bottom} />
-      <ConfirmModal
+      <Toast toast={toast} bottomInset={insets.bottom} onDismiss={dismissToast} />
+      <Dialog
         visible={confirmRemove}
         title={t('home.screen.removeComputerTitle', 'Remove computer')}
         message={t(
@@ -334,22 +319,15 @@ export default function EditHostScreen() {
             name: hostTitle
           }
         )}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
-        onCancel={() => setConfirmRemove(false)}
+        onClose={() => setConfirmRemove(false)}
       />
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  flex: {
-    flex: 1
-  },
-  loadingState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
-  }
-}))
+// KeyboardAvoidingView here comes from react-native and takes no className.
+const FILL = { flex: 1 } as const

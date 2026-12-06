@@ -1,13 +1,14 @@
 import { SlidersHorizontal } from 'lucide-react-native'
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import {
+  PaddedListSection,
+  SwitchRow
+} from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { View } from '../../ui/primitives'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 
 export type HomeBotsFilter = { needsYouOnly: boolean; showPaused: boolean }
@@ -73,23 +74,21 @@ export function MobileHomeBotsBottomBar(props: {
         onCoveredHeightChange={props.onCoveredHeightChange}
       />
       <BottomDrawer visible={showFilters} onClose={() => setShowFilters(false)}>
-        <View style={styles.header}>
-          <SheetHeader
-            title={t('agents.filterSheet.title', 'Filter')}
-            leading={{
-              label: t('agents.filterSheet.reset', 'Reset'),
-              onPress: () => props.onFilterChange(DEFAULT_HOME_BOTS_FILTER),
-              disabled: count === 0
-            }}
-            trailing={{
-              label: t('agents.filterSheet.done', 'Done'),
-              onPress: () => setShowFilters(false)
-            }}
-          />
-        </View>
+        <SheetHeader
+          kind="form"
+          title={t('agents.filterSheet.title', 'Filter')}
+          cancel={{
+            label: t('agents.filterSheet.reset', 'Reset'),
+            onPress: () => props.onFilterChange(DEFAULT_HOME_BOTS_FILTER),
+            disabled: count === 0
+          }}
+          confirm={{
+            label: t('agents.filterSheet.done', 'Done'),
+            onPress: () => setShowFilters(false)
+          }}
+        />
         {/* Positive switches, on by default where nothing is hidden, as Workspace options. */}
-        <SectionHeader title={t('agents.filterSheet.show', 'Show')} first />
-        <ListGroup>
+        <PaddedListSection header={t('agents.filterSheet.show', 'Show')} first>
           <SwitchRow
             label={t('home.bots.filterNeedsYou', 'Needs you only')}
             value={props.filter.needsYouOnly}
@@ -101,10 +100,9 @@ export function MobileHomeBotsBottomBar(props: {
             value={props.filter.showPaused}
             onChange={(showPaused) => props.onFilterChange({ ...props.filter, showPaused })}
           />
-        </ListGroup>
+        </PaddedListSection>
+        <View className="h-4" />
       </BottomDrawer>
     </>
   )
 }
-
-const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })

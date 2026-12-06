@@ -2619,7 +2619,6 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Скрыть уведомление об обновлении Orca {{version}}",
       "title": "Доступна Orca {{version}}",
-      "updateAccessibilityLabel": "Доступна Orca {{version}}. Нажмите, чтобы обновить",
       "update": "Обновить"
     },
     "emptyState": {

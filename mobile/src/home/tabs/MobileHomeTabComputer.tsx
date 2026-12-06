@@ -1,11 +1,11 @@
-import { ChevronDown } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet } from 'react-native'
-import { NavBarSubtitleText } from '../../components/nav-bar/NavBar'
-import { StatusDot } from '../../components/feedback/StatusDot'
 import { PickerModal, type PickerOption } from '../../components/sheets/PickerModal'
-import { pressedStyle, spacing } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { ChevronDownGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { View, Pressable } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { ConnectionDot } from '../home-row'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 
@@ -59,24 +59,31 @@ export function useHomeTabComputer(props: {
   }
 }
 
-// Grows the 16 pt line into PageTitle's own room around it: the 3 pt gap above (never into the
-// title) and its 12 pt bottom padding, so the target is 31 pt without moving anything.
-const LINE_HIT_SLOP = { top: 3, bottom: spacing.md, left: spacing.sm, right: spacing.sm } as const
+// Grows the 20 pt line to a 44 pt target into the room around it without moving anything.
+const LINE_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 } as const
 
-/** The page title's line under a tab's name, as a computer page's status line: dot, name, and a chevron to choose. */
+/** The line under a tab's large title, as a computer page's status line: dot, name, and a chevron to choose. */
 export function MobileHomeTabComputerLine({ computer }: { computer: HomeTabComputer }) {
-  const colors = useMobileColors()
-  const content = (
-    <>
-      {computer.state ? <StatusDot state={computer.state} /> : null}
-      <NavBarSubtitleText>{computer.label}</NavBarSubtitleText>
+  const colors = useUiColors()
+  const content = (pressed: boolean) => (
+    <View
+      className={
+        pressed
+          ? 'shrink flex-row items-center gap-1 opacity-85'
+          : 'shrink flex-row items-center gap-1'
+      }
+    >
+      {computer.state ? <ConnectionDot state={computer.state} /> : null}
+      <Text variant="subhead" tone="muted" numberOfLines={1} className="shrink">
+        {computer.label}
+      </Text>
       {computer.choose ? (
-        <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2.2} />
+        <Icon icon={ChevronDownGlyph} size={16} color={colors.mutedForeground} />
       ) : null}
-    </>
+    </View>
   )
   if (!computer.choose) {
-    return content
+    return content(false)
   }
   return (
     <Pressable
@@ -84,14 +91,9 @@ export function MobileHomeTabComputerLine({ computer }: { computer: HomeTabCompu
       hitSlop={LINE_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={computer.accessibilityLabel}
-      style={({ pressed }) => [styles.line, pressed && pressedStyle]}
+      className="min-w-0 shrink self-start"
     >
-      {content}
+      {({ pressed }) => content(pressed)}
     </Pressable>
   )
 }
-
-const styles = StyleSheet.create({
-  // PageTitle's subtitle row: the same gap between dot, name and chevron.
-  line: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0, flexShrink: 1 }
-})

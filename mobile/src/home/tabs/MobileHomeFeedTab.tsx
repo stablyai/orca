@@ -7,12 +7,10 @@ import Animated, {
   withTiming,
   type LayoutAnimationsValues
 } from 'react-native-reanimated'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { IconButton } from '../../ui/components/IconButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
@@ -30,7 +28,7 @@ import {
   MobileHomeTabTitle,
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 /** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
 export function MobileHomeFeedTab(props: {
@@ -49,7 +47,7 @@ export function MobileHomeFeedTab(props: {
   /** Feed is the shown tab. */
   active: boolean
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -64,7 +62,7 @@ export function MobileHomeFeedTab(props: {
       title={title}
       tabTitle={tabTitle}
       trailing={
-        <NavBarButton
+        <IconButton
           icon={Settings}
           accessibilityLabel={t('common.settings', 'Settings')}
           onPress={props.onOpenSettings}
@@ -116,8 +114,8 @@ export function MobileHomeFeedTab(props: {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
+            tintColor={colors.mutedForeground}
+            colors={[colors.mutedForeground]}
           />
         }
       >
@@ -217,13 +215,11 @@ function useFeedMotion(active: boolean): boolean {
 /** A Feed section that fades in as agents start, while the ones below glide to their place; one
  *  that goes simply leaves, as an exit animation would outlive a tab switch. */
 function FeedSection({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
   const animate = useContext(FeedMotionContext)
   // Reduce Motion: the fade stays; nothing slides.
   const reduceMotion = useReduceMotion()
   return (
     <Animated.View
-      style={styles.content}
       entering={animate ? SECTION_ENTERING : undefined}
       layout={animate && !reduceMotion ? sectionLayout : undefined}
     >
@@ -231,7 +227,3 @@ function FeedSection({ children }: { children: ReactNode }) {
     </Animated.View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg }
-}))

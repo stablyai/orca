@@ -1,15 +1,15 @@
-import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Copy } from 'lucide-react-native'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { ListGroup } from '../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Button } from '../../../ui/components/Button'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { MotionSurface, Pressable, ScrollView, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 
 export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
@@ -29,8 +29,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
   onTryAgain: (agent: AgentCliUpdateAgent) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const { failure } = props
   return (
     <BottomDrawer visible={failure !== null} onClose={props.onClose}>
@@ -44,35 +43,47 @@ export function HostAgentCliUpdateFailureSheet(props: {
             leading={{ label: t('common.close', 'Close'), onPress: props.onClose }}
           />
           {failure.command ? (
-            <ListGroup>
+            <View className="overflow-hidden rounded-lg bg-card">
               <Pressable
-                style={({ pressed }) => [styles.command, pressed && pressedStyle]}
                 onPress={() => props.onCopy(failure.command ?? '')}
                 accessibilityRole="button"
                 accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', {
                   command: failure.command
                 })}
               >
-                <Text style={styles.commandText}>{failure.command}</Text>
-                <Copy size={17} color={colors.textSecondary} />
+                {({ pressed }) => (
+                  <MotionSurface
+                    className="min-h-11 flex-row items-center gap-3 px-4 py-3"
+                    style={pressFillStyle(pressed, colors.fillPressed)}
+                  >
+                    <Text variant="mono" className="flex-1">
+                      {failure.command}
+                    </Text>
+                    <Icon icon={Copy} size={20} color={colors.mutedForeground} />
+                  </MotionSurface>
+                )}
               </Pressable>
-            </ListGroup>
+            </View>
           ) : null}
-          <ScrollView style={styles.output} contentContainerStyle={styles.outputContent}>
-            <Text style={styles.outputText} selectable>
+          <ScrollView
+            className="mt-3 max-h-[260px] rounded-lg bg-card"
+            contentContainerClassName="p-4"
+          >
+            <Text variant="mono" tone="muted" selectable>
               {failure.output.trim() ||
                 t('host.updates.printedNothing', 'The command printed nothing.')}
             </Text>
           </ScrollView>
-          <Text style={styles.help}>
+          <Text variant="footnote" tone="muted" className="mt-3 px-4">
             {t(
               'host.updates.cliFailedHelp',
               'Run it yourself on the computer, or fix what it printed and try again.'
             )}
           </Text>
           {failure.retryable ? (
-            <View style={styles.footer}>
-              <SheetPrimaryButton
+            <View className="mt-4">
+              <Button
+                size="lg"
                 label={t('host.updates.tryAgain', 'Try again')}
                 disabled={!props.online}
                 onPress={() => props.onTryAgain(failure.agent)}
@@ -84,42 +95,3 @@ export function HostAgentCliUpdateFailureSheet(props: {
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  command: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 48,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg
-  },
-  commandText: {
-    flex: 1,
-    fontFamily: typography.monoFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textPrimary
-  },
-  output: {
-    maxHeight: 260,
-    marginTop: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup
-  },
-  outputContent: { padding: spacing.lg },
-  outputText: {
-    fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textSecondary
-  },
-  help: {
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textSecondary
-  },
-  footer: { marginTop: spacing.lg }
-}))

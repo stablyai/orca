@@ -1,6 +1,6 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2, WifiOff } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, RefreshControl, View, type HostInstance } from 'react-native'
+import { Animated as ScrollAnimated, RefreshControl, type HostInstance } from 'react-native'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -11,19 +11,17 @@ import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-pr
 import { MobileAgentListRows, type AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
-import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
@@ -47,8 +45,7 @@ export function MobileHomeAgentsTab(props: {
   onNewWorkspace?: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const hosts = data.sortedHosts
@@ -223,19 +220,19 @@ export function MobileHomeAgentsTab(props: {
         tabTitle={tabTitle}
         computer={shownComputer}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={Ellipsis}
-            accessibilityLabel={t('agents.options.more', 'More')}
-            active={menuOpen}
-            onPress={() => setMenuOpen(true)}
-          />
+          <View ref={moreRef} collapsable={false}>
+            <IconButton
+              icon={Ellipsis}
+              accessibilityLabel={t('agents.options.more', 'More')}
+              onPress={() => setMenuOpen(true)}
+            />
+          </View>
         }
       />
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
         contentContainerStyle={[
-          { paddingBottom: barHeight + spacing.sm },
+          { paddingBottom: barHeight + 8 },
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
         keyboardShouldPersistTaps="handled"
@@ -244,13 +241,13 @@ export function MobileHomeAgentsTab(props: {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={pullToRefresh}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
+            tintColor={colors.mutedForeground}
+            colors={[colors.mutedForeground]}
           />
         }
       >
         <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
-        <View style={styles.content}>{body}</View>
+        {body}
       </ScrollAnimated.ScrollView>
       {props.active ? (
         <MobileHomeAgentsBottomBar
@@ -263,7 +260,7 @@ export function MobileHomeAgentsTab(props: {
           onViewChange={setView}
         />
       ) : null}
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         groups={menuGroups}
@@ -286,12 +283,11 @@ function AgentListSectionHeading(props: {
   /** The Done heading's "Clear": the same as Clear finished. */
   onClear?: () => void
 }) {
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { section } = props
   const desktop = useHostDisplay(props.host).title
   if (section.kind === 'idle') {
-    return <View style={homeListStyles.headinglessGroup} />
+    return <View className="pt-6" />
   }
   const titles: Partial<Record<AgentListSection['kind'], string>> = {
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
@@ -336,7 +332,3 @@ function AgentListSectionHeading(props: {
 function AgentsEmpty(props: { title: string; message?: string }) {
   return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg }
-}))

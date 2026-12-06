@@ -1,11 +1,10 @@
-import { View } from 'react-native'
+import { View } from '../../ui/primitives'
 import {
   BOT_WORKSPACE_LINE_LOGO,
   type BotWorkspaceLineAgent
 } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 
 /** A bot worker line's agents by logo, one per kind, overlapping as on the desktop. */
@@ -17,9 +16,8 @@ export function BotLineAgentLogos({
   /** The row's surface, which the gap between logos shows, as MobileBotFaceStack does. */
   ringColor?: string
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const surface = ringColor ?? colors.bgBase
+  const colors = useUiColors()
+  const surface = ringColor ?? colors.background
   const { size, step, gap } = BOT_WORKSPACE_LINE_LOGO
   return (
     <View
@@ -32,17 +30,15 @@ export function BotLineAgentLogos({
         return (
           <View
             key={type}
-            style={[
-              styles.logo,
-              {
-                left: index * step - ring,
-                top: -ring,
-                borderWidth: ring,
-                borderColor: surface,
-                backgroundColor: index > 0 ? surface : undefined,
-                borderRadius: size / 2 + ring
-              }
-            ]}
+            className="absolute"
+            style={{
+              left: index * step - ring,
+              top: -ring,
+              borderWidth: ring,
+              borderColor: surface,
+              backgroundColor: index > 0 ? surface : undefined,
+              borderRadius: size / 2 + ring
+            }}
           >
             <MobileAgentIcon agentId={type} size={size} />
           </View>
@@ -51,7 +47,3 @@ export function BotLineAgentLogos({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  logo: { position: 'absolute' }
-}))

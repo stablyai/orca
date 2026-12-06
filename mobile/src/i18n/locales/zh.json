@@ -2477,8 +2477,7 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "关闭 Orca {{version}} 更新提示",
       "update": "更新",
-      "title": "Orca {{version}} 已可用",
-      "updateAccessibilityLabel": "Orca {{version}} 已可用，点按更新"
+      "title": "Orca {{version}} 已可用"
     },
     "emptyState": {
       "connectComputer": "连接你的电脑",

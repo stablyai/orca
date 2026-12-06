@@ -1,3 +1,4 @@
+import { ICON_STROKE } from '../../../ui/icon'
 import { agentNoUpdateLabel } from '../../../../../src/shared/agent-status/presentation/agent-row-decay-state'
 import { MobileForkMarkedName } from '../../../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../../../session/fork/mobile-fork-marked-name'
@@ -5,12 +6,11 @@ import { memo, type ReactNode } from 'react'
 import { Bell } from 'lucide-react-native'
 import { listedAgentVerdict } from '../../../agents/agent-list-rows'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { Pressable, Text, View } from 'react-native'
 import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { spacing, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { Pressable, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import {
   agentDisplayForkedLead,
   agentDisplayLabel,
@@ -23,7 +23,7 @@ import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import { mobileAgentChildRowText } from '../mobile-agent-child-row-text'
 
-export const AGENT_ROW_INDENT_PER_DEPTH = 14
+export const AGENT_ROW_INDENT_PER_DEPTH = 16
 
 type Props = {
   agent: RuntimeWorktreeAgentRow
@@ -50,8 +50,7 @@ function WorktreeAgentRowComponent({
   onLongPress,
   trailing
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
@@ -75,15 +74,21 @@ function WorktreeAgentRowComponent({
         : formatTimeAgo(timeAt, now, t)
 
   const content = (
-    <View style={[styles.row, { paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH }]}>
+    <View
+      className="mt-0.5 flex-row items-center gap-1"
+      style={{ paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH }}
+    >
       <AgentStateDot state={dotState} />
       {/* Use desktop-style agent identity logo instead of two-letter code. */}
       {!childRow && agent.agentType ? (
-        <MobileAgentIcon agentId={agent.agentType} size={13} />
+        <MobileAgentIcon agentId={agent.agentType} size={16} />
       ) : null}
       <Text
-        style={[styles.label, unvisited && styles.labelUnvisited]}
+        variant="footnote"
+        weight={unvisited ? 'semibold' : undefined}
+        tone={unvisited ? 'foreground' : 'muted'}
         numberOfLines={1}
+        className="flex-1"
         accessibilityLabel={
           !childText && forkedLead
             ? `${mobileForkAccessibleName(forkedLead.name, t)}${forkedLead.rest}`
@@ -106,19 +111,21 @@ function WorktreeAgentRowComponent({
       </Text>
       {!childRow && listedAgentVerdict(agent)?.unread ? (
         <Bell
-          size={12}
-          color={colors.statusAmber}
-          fill={colors.statusAmber}
+          strokeWidth={ICON_STROKE}
+          size={16}
+          color={colors.warning}
+          fill={colors.warning}
           accessibilityLabel={t('agents.list.unread', 'Unread')}
         />
       ) : null}
       {trailing}
-      <Text style={styles.time}>{ts}</Text>
+      <Text variant="caption" tone="muted">
+        {ts}
+      </Text>
     </View>
   )
   return onPress ? (
     <Pressable
-      style={({ pressed }) => pressed && pressedStyle}
       disabled={isReadOnly}
       accessibilityRole="button"
       onPress={(event) => {
@@ -128,7 +135,7 @@ function WorktreeAgentRowComponent({
       onLongPress={onLongPress}
       delayLongPress={400}
     >
-      {content}
+      {({ pressed }) => <View className={pressed ? 'opacity-85' : undefined}>{content}</View>}
     </Pressable>
   ) : (
     content
@@ -136,25 +143,3 @@ function WorktreeAgentRowComponent({
 }
 
 export const WorktreeAgentRow = memo(WorktreeAgentRowComponent)
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: 3
-  },
-  label: {
-    flex: 1,
-    fontSize: 11,
-    color: colors.textMuted
-  },
-  labelUnvisited: {
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  time: {
-    fontSize: 10,
-    color: colors.textMuted
-  }
-}))

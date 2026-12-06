@@ -1,6 +1,6 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Alert, Animated as ScrollAnimated, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, Animated as ScrollAnimated } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
 import {
@@ -19,13 +19,12 @@ import { hostPickerOptions } from '../../host-catalog/selection/use-connected-ho
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { View } from '../../ui/primitives'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
@@ -52,7 +51,6 @@ export function MobileHomeAutomationsTab(props: {
   onHostChange: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
   const hostId = host?.id ?? null
   const { onHostChange } = props
@@ -83,7 +81,7 @@ export function MobileHomeAutomationsTab(props: {
         showsVerticalScrollIndicator={false}
       >
         <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
-        <View style={styles.content}>
+        <View>
           {host ? (
             <HostAutomations
               key={host.id}
@@ -114,7 +112,6 @@ function HostAutomations(props: {
   state: ConnectionState | undefined
   onOpen: () => void
 }) {
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
   const { client } = useHostClient(props.host.id)
@@ -178,19 +175,18 @@ function HostAutomations(props: {
         count={catalog.rows.length}
         first={false}
       />
-      <View style={list.group}>
+      <View>
         {catalog.rows.map((row, index) => (
-          <Fragment key={row.automation.id}>
-            {index > 0 ? <View style={[list.separator, list.fullSeparator]} /> : null}
-            <MobileHomeAutomationRow
-              row={row}
-              project={projectName(row.automation)}
-              enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected}
-              onToggle={(value) => void enabled.toggle(row, value)}
-              onOpen={props.onOpen}
-            />
-          </Fragment>
+          <MobileHomeAutomationRow
+            key={row.automation.id}
+            row={row}
+            separator={index < catalog.rows.length - 1}
+            project={projectName(row.automation)}
+            enabled={enabled.valueOf(row)}
+            disabled={!catalog.connected}
+            onToggle={(value) => void enabled.toggle(row, value)}
+            onOpen={props.onOpen}
+          />
         ))}
       </View>
       {runs.length > 0 ? (
@@ -199,12 +195,15 @@ function HostAutomations(props: {
             title={t('automations.mobile.recentRuns', 'Recent runs')}
             first={false}
           />
-          <View style={list.group}>
+          <View>
             {runs.map((run, index) => (
-              <Fragment key={run.id}>
-                {index > 0 ? <View style={list.separator} /> : null}
-                <MobileHomeAutomationRunRow run={run} now={now} onOpen={props.onOpen} />
-              </Fragment>
+              <MobileHomeAutomationRunRow
+                key={run.id}
+                run={run}
+                now={now}
+                separator={index < runs.length - 1}
+                onOpen={props.onOpen}
+              />
             ))}
           </View>
         </>
@@ -278,9 +277,9 @@ function useOptimisticEnabled(catalog: AutomationCatalog) {
 }
 
 function AutomationsEmpty(props: { title: string; message: string }) {
-  return <MobileStateView icon={CalendarClock} title={props.title} message={props.message} />
+  return (
+    <View className="mt-8">
+      <EmptyState icon={CalendarClock} title={props.title} body={props.message} />
+    </View>
+  )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg }
-}))

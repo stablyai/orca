@@ -1,7 +1,8 @@
 import { useState, type ComponentType } from 'react'
-import { View } from 'react-native'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { SearchField } from '../../ui/components/SearchField'
+import { SegmentedControl } from '../../ui/components/SegmentedControl'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type {
   WorkspaceViewChoice,
@@ -10,7 +11,6 @@ import type {
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
 import {
@@ -22,12 +22,10 @@ import {
   cardPropertyChoices,
   cardDisplayChoices
 } from './workspace-option-controls-copy'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
+import { CheckRow, ChoiceRows, OptionCard, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
 
@@ -76,7 +74,6 @@ function hostsValue({ controller, hosts }: WorkspaceOptionProps, t: Translate): 
 }
 
 function HostsPage({ controller, hosts }: WorkspaceOptionProps) {
-  const styles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
   const { settings, state } = controller
   const visible = state.view.filters.visibleHostIds
@@ -89,26 +86,28 @@ function HostsPage({ controller, hosts }: WorkspaceOptionProps) {
     }
   }
   return (
-    <ListGroup style={styles.optionGroup}>
-      <CheckRow
-        key="all"
-        label={t('hostScreen.workspaceOptionControls.allHosts', 'All hosts')}
-        checked={!visible}
-        onPress={() => write(hostVisibility.toggleAllVisibleHosts(hosts, visible))}
-      />
-      {hosts.map((host) => {
-        const next = hostVisibility.toggleVisibleHostRow(hosts, visible, host)
-        return (
-          <CheckRow
-            key={host.id}
-            label={host.label}
-            checked={checked.has(host.id)}
-            disabled={next === undefined}
-            onPress={() => write(next)}
-          />
-        )
-      })}
-    </ListGroup>
+    <View className="mb-3">
+      <OptionCard>
+        <CheckRow
+          key="all"
+          label={t('hostScreen.workspaceOptionControls.allHosts', 'All hosts')}
+          checked={!visible}
+          onPress={() => write(hostVisibility.toggleAllVisibleHosts(hosts, visible))}
+        />
+        {hosts.map((host) => {
+          const next = hostVisibility.toggleVisibleHostRow(hosts, visible, host)
+          return (
+            <CheckRow
+              key={host.id}
+              label={host.label}
+              checked={checked.has(host.id)}
+              disabled={next === undefined}
+              onPress={() => write(next)}
+            />
+          )
+        })}
+      </OptionCard>
+    </View>
   )
 }
 
@@ -125,7 +124,6 @@ function projectsValue({ controller }: WorkspaceOptionProps, t: Translate): stri
 }
 
 function ProjectsPage({ controller }: WorkspaceOptionProps) {
-  const styles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
   const { settings, state } = controller
   const [query, setQuery] = useState('')
@@ -136,10 +134,11 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   )
   return (
     <>
-      <View style={styles.optionSearch}>
-        <MobileSearchField
+      <View className="mb-2">
+        <SearchField
           value={query}
           onChangeText={setQuery}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
           placeholder={t(
             'hostScreen.workspaceOptionControls.searchProjectsPlaceholder',
             'Search projects…'
@@ -150,23 +149,27 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
           )}
         />
       </View>
-      <ListGroup style={styles.optionGroup}>
-        <CheckRow
-          key="all"
-          label={t('hostScreen.workspaceOptionControls.allProjects', 'All projects')}
-          checked={selected.length === 0}
-          onPress={() => settings.setFilter('filterRepoIds', [])}
-        />
-        {repos.map((repo) => (
+      <View className="mb-3">
+        <OptionCard>
           <CheckRow
-            key={repo.key}
-            label={repo.name}
-            checked={selected.includes(repo.id)}
-            onPress={() => settings.toggleRepoFilter(repo.id)}
-            leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
+            key="all"
+            label={t('hostScreen.workspaceOptionControls.allProjects', 'All projects')}
+            checked={selected.length === 0}
+            onPress={() => settings.setFilter('filterRepoIds', [])}
           />
-        ))}
-      </ListGroup>
+          {repos.map((repo) => (
+            <CheckRow
+              key={repo.key}
+              label={repo.name}
+              checked={selected.includes(repo.id)}
+              onPress={() => settings.toggleRepoFilter(repo.id)}
+              leading={
+                <View className="size-2 rounded-full" style={{ backgroundColor: repo.color }} />
+              }
+            />
+          ))}
+        </OptionCard>
+      </View>
     </>
   )
 }
@@ -196,19 +199,20 @@ function CardPropertyRows(props: {
   controller: HostScreenController
   choices: readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 }) {
-  const styles = useThemedStyles(hostScreenStylesSheet)
   const { settings, state } = props.controller
   return (
-    <ListGroup style={styles.optionGroup}>
-      {props.choices.map((choice) => (
-        <CheckRow
-          key={choice.id}
-          label={choice.label}
-          checked={state.view.worktreeCardProperties.includes(choice.id)}
-          onPress={() => settings.toggleCardProperty(choice.id)}
-        />
-      ))}
-    </ListGroup>
+    <View className="mb-3">
+      <OptionCard>
+        {props.choices.map((choice) => (
+          <CheckRow
+            key={choice.id}
+            label={choice.label}
+            checked={state.view.worktreeCardProperties.includes(choice.id)}
+            onPress={() => settings.toggleCardProperty(choice.id)}
+          />
+        ))}
+      </OptionCard>
+    </View>
   )
 }
 
@@ -239,29 +243,28 @@ function propertiesPage(
     kind: 'page',
     value: options.value,
     Page: function PropertiesPage({ controller }) {
-      const styles = useThemedStyles(hostScreenStylesSheet)
       const t = useMobileTranslation()
       return (
         <>
           <CardPropertyRows controller={controller} choices={choices(controller, t)} />
           {withAgentLayout && (
             <>
-              <SectionHeader
-                title={t(
-                  'hostScreen.workspaceOptionControls.agentActivityLayout',
-                  'Agent activity layout'
-                )}
-              />
-              <MobileSegmentedControl
+              <View className="px-4 pt-6 pb-2">
+                <Text variant="footnote" tone="muted" accessibilityRole="header">
+                  {t(
+                    'hostScreen.workspaceOptionControls.agentActivityLayout',
+                    'Agent activity layout'
+                  )}
+                </Text>
+              </View>
+              <SegmentedControl
                 segments={activityLayoutChoices(t).map(({ id, label }) => ({
                   value: id,
                   label
                 }))}
                 selected={controller.state.view.agentActivityDisplayMode}
                 onSelect={controller.settings.setAgentActivityDisplayMode}
-                fill
-                onSheet
-                style={styles.optionSegmented}
+                className="mb-3"
               />
             </>
           )}

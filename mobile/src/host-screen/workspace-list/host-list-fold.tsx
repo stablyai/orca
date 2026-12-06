@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Animated, Easing, StyleSheet, View } from 'react-native'
+import { Animated, Easing, View } from 'react-native'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
   SHEET_CURVE,
@@ -156,7 +156,7 @@ export function FoldRow({
   }, [target, framed, reduced, progress])
   const frameStyle = framed
     ? [
-        styles.clip,
+        CLIP,
         { opacity: progress },
         reduced
           ? null
@@ -179,6 +179,5 @@ export function FoldRow({
   )
 }
 
-const styles = StyleSheet.create({
-  clip: { overflow: 'hidden' }
-})
+// Animated.View takes no className.
+const CLIP = { overflow: 'hidden' } as const

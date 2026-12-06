@@ -1,5 +1,4 @@
 import { useMemo, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   BottomDrawer,
@@ -25,16 +24,15 @@ import {
   resolveWorktreeHostId
 } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
-import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { DrillRow } from './workspace-option-rows'
+import { Text } from '../../ui/components/Text'
+import { cn, View } from '../../ui/primitives'
+import { DrillRow, OptionCard } from './workspace-option-rows'
 import {
   WORKSPACE_OPTION_CONTROLS,
   type WorkspaceOptionHost,
   type WorkspaceOptionProps
 } from './workspace-option-controls'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, string> {
   return {
@@ -166,7 +164,6 @@ function WorkspaceOptionsContent({
   pager: OptionPagerControls<WorkspaceViewOptionKey>
   onDone: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { settings, state } = controller
   const hosts = useWorkspaceOptionHosts(controller)
@@ -257,13 +254,19 @@ function WorkspaceOptionsContent({
         return (
           <View key={section} testID={`workspace-option-section-${section}`}>
             {sectionLabel ? (
-              <SectionHeader title={sectionLabel} first={index === 0} />
+              <View className={cn('px-4 pb-2', index === 0 ? 'pt-1' : 'pt-6')}>
+                <Text variant="footnote" tone="muted" accessibilityRole="header">
+                  {sectionLabel}
+                </Text>
+              </View>
             ) : (
-              <View style={styles.optionSectionGap} />
+              <View className="h-1" />
             )}
             {bareRows}
             {framedRows.length > 0 && (
-              <ListGroup style={styles.optionGroup}>{framedRows}</ListGroup>
+              <View className="mb-3">
+                <OptionCard>{framedRows}</OptionCard>
+              </View>
             )}
           </View>
         )

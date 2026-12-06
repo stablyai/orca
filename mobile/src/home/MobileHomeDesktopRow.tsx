@@ -1,8 +1,6 @@
-import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { verdictDisplayLabel } from '../transport/connection/connection-health'
 import { mobileConnectionPathAccessibilityLabel } from '../transport/connection/mobile-connection-path-label'
@@ -10,13 +8,13 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   homeHostWorktreeSummary,
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
-import { homeListStylesSheet as stylesSheet } from './home-list-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { CountBadge } from '../ui/components/Badge'
+import { Text } from '../ui/components/Text'
+import { connectionDotTone, dotToneTextTone, HomeRow, HomeRowTile } from './home-row'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -72,9 +70,9 @@ export function MobileHomeDesktopRow(props: {
   needsYou: number
   onPress: () => void
   onLongPress: () => void
+  /** The hairline under the row. */
+  separator?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const credentialUnavailable = props.credentialStatus === 'temporarily-unavailable'
   const credentialMissing = props.credentialStatus === 'missing'
@@ -100,9 +98,9 @@ export function MobileHomeDesktopRow(props: {
     : credentialUnavailable
       ? { kind: 'warning', label: statusLabel }
       : props.verdict
-  const dotColor = statusDotColor(colors, props.state, statusVerdict)
+  const dotTone = connectionDotTone(props.state, statusVerdict)
   // The words take the dot's severity, so an amber warning never reads red.
-  const statusColor = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotColor : colors.textMuted
+  const statusTone = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotToneTextTone(dotTone) : 'muted'
   const worktreeSummary = worktreeSummaries(props.worktreeInfo, t)
   const display = useHostDisplay(props.host)
   const credentialHint = credentialMissing
@@ -138,8 +136,7 @@ export function MobileHomeDesktopRow(props: {
   })
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <HomeRow
       accessibilityLabel={accessibilityLabel}
       accessibilityActions={[{ name: 'longpress', label: optionsLabel }]}
       onAccessibilityAction={(event) => {
@@ -147,37 +144,30 @@ export function MobileHomeDesktopRow(props: {
           props.onLongPress()
         }
       }}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
       delayLongPress={400}
-    >
-      <View style={styles.status}>
-        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
-      </View>
-      <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>
-          {display.title}
-        </Text>
-        {/* State then machine on one line keeps a desktop to two lines; a cut-off loses the machine. */}
-        <Text style={styles.subtitle} numberOfLines={connected ? 1 : 2}>
-          <Text style={{ color: statusColor }}>{statusLine}</Text>
-          {display.machineLine ? ` · ${display.machineLine}` : ''}
-        </Text>
-        {details.map((line) => (
-          <Text key={line} style={styles.detail} numberOfLines={3}>
-            {line}
+      separator={props.separator}
+      leading={
+        <HomeRowTile
+          icon={display.machineKind ? MACHINE_GLYPHS[display.machineKind] : Monitor}
+          dot={dotTone}
+        />
+      }
+      title={display.title}
+      // State then machine on one line keeps a desktop to two lines; a cut-off loses the machine.
+      subtitle={
+        <>
+          <Text variant="subhead" tone={statusTone}>
+            {statusLine}
           </Text>
-        ))}
-      </View>
-      <View style={styles.trailing}>
-        {needsYou > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{needsYou}</Text>
-          </View>
-        ) : null}
-        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-      </View>
-    </Pressable>
+          {display.machineLine ? ` · ${display.machineLine}` : ''}
+        </>
+      }
+      subtitleLines={connected ? 1 : 2}
+      details={details}
+      trailing={needsYou > 0 ? <CountBadge count={needsYou} /> : undefined}
+      navigates
+    />
   )
 }

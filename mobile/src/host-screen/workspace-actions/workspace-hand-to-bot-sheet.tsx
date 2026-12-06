@@ -1,16 +1,16 @@
+import { ICON_STROKE } from '../../ui/icon'
 import { useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/bot-take-over'
 import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../../src/shared/bots/bot-homes'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { ListRow, ListRowSeparatorContext } from '../../ui/components/ListRow'
+import { Text } from '../../ui/components/Text'
+import { ScrollView, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -59,8 +59,7 @@ export function WorkspaceHandToBotSheet({
   onHandedOver: (bot: ListedBot, sessionId: string) => void
   onClose: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const made = seed?.made?.bot
   const [goal, setGoal] = useState(seed?.goal ?? '')
@@ -115,41 +114,52 @@ export function WorkspaceHandToBotSheet({
         }
         leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
-      <ScrollView style={styles.bots}>
-        <ListGroup>
-          <ListRow
-            title={t('bots.handToBot.newBot', 'New bot…')}
-            subtitle={t('bots.handToBot.newBotNote', 'Set one up for this workspace')}
-            leading={
-              <View style={styles.newTile}>
-                <Plus size={16} color={colors.textSecondary} />
-              </View>
-            }
-            disabled={busy}
-            onPress={() => onNewBot(goal)}
-          />
-          {bots.map((bot) => {
+      <ScrollView className="max-h-[300px]">
+        <View className="overflow-hidden rounded-lg bg-card">
+          <ListRowSeparatorContext value={bots.length > 0}>
+            <ListRow
+              title={t('bots.handToBot.newBot', 'New bot…')}
+              subtitle={t('bots.handToBot.newBotNote', 'Set one up for this workspace')}
+              leading={{
+                kind: 'custom',
+                width: 40,
+                node: (
+                  <View className="size-10 items-center justify-center rounded-md border border-dashed border-input">
+                    <Plus strokeWidth={ICON_STROKE} size={20} color={colors.mutedForeground} />
+                  </View>
+                )
+              }}
+              disabled={busy}
+              onPress={() => onNewBot(goal)}
+            />
+          </ListRowSeparatorContext>
+          {bots.map((bot, index) => {
             const has = owner?.id === bot.id
             return (
-              <ListRow
-                key={bot.id}
-                title={bot.name}
-                subtitle={purposes.get(bot.id)}
-                subtitleLines={1}
-                leading={<MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={28} />}
-                value={has ? t('bots.handToBot.hasIt', 'Has it now') : undefined}
-                selected={bot.id === pickedId}
-                accessibilityRole="radio"
-                disabled={has || busy}
-                onPress={() => setPickedId(bot.id)}
-              />
+              <ListRowSeparatorContext key={bot.id} value={index < bots.length - 1}>
+                <ListRow
+                  title={bot.name}
+                  subtitle={purposes.get(bot.id)}
+                  leading={{
+                    kind: 'custom',
+                    width: 40,
+                    node: <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={40} />
+                  }}
+                  value={has ? t('bots.handToBot.hasIt', 'Has it now') : undefined}
+                  selected={bot.id === pickedId}
+                  disabled={has || busy}
+                  onPress={() => setPickedId(bot.id)}
+                />
+              </ListRowSeparatorContext>
             )
           })}
-        </ListGroup>
+        </View>
       </ScrollView>
-      <SectionHeader
-        title={`${t('bots.handToBot.goal', 'What should it do with this?')} ${t('bots.handToBot.optional', '(optional)')}`}
-      />
+      <View className="px-4 pt-6 pb-2">
+        <Text variant="footnote" tone="muted" accessibilityRole="header">
+          {`${t('bots.handToBot.goal', 'What should it do with this?')} ${t('bots.handToBot.optional', '(optional)')}`}
+        </Text>
+      </View>
       <MessageBox
         value={goal}
         onChangeText={setGoal}
@@ -159,7 +169,7 @@ export function WorkspaceHandToBotSheet({
         editable={!busy}
       />
       {owner && picked ? (
-        <Text style={styles.note}>
+        <Text variant="footnote" tone="muted" className="mt-3 px-4">
           {t(
             'bots.handToBot.moveNote',
             '{{owner}} has this workspace now. Handing it over moves it, and its agents, to {{bot}}.',
@@ -168,18 +178,19 @@ export function WorkspaceHandToBotSheet({
         </Text>
       ) : null}
       {failure ? (
-        <Text style={styles.failure} accessibilityRole="alert">
+        <Text variant="footnote" tone="danger" accessibilityRole="alert" className="mt-3 px-4">
           {failure}
         </Text>
       ) : null}
-      <View style={styles.footer}>
-        <SheetPrimaryButton
+      <View className="mt-6">
+        <Button
+          size="lg"
           label={
             owner && picked
               ? t('bots.handToBot.moveTo', 'Move to {{bot}}', { bot: picked.name })
               : t('bots.handToBot.handOver', 'Hand over')
           }
-          busy={busy}
+          loading={busy}
           disabled={!picked}
           onPress={() => void handOver()}
         />
@@ -187,30 +198,3 @@ export function WorkspaceHandToBotSheet({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  bots: { maxHeight: 300 },
-  newTile: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.tile,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.inputBorder,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  note: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.md
-  },
-  failure: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.md
-  },
-  footer: { marginTop: spacing.xl }
-}))

@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react'
-import { Pressable, Text, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import {
   CalendarClock,
-  ChevronLeft,
   Link,
   List,
   MoreHorizontal,
@@ -13,16 +12,17 @@ import {
 } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
-import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
+import { NavBar } from '../components/nav-bar/NavBar'
 import type { CollapsingTitle } from '../components/nav-bar/PageTitle'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { StatusDot } from '../components/feedback/StatusDot'
+import { IconButton } from '../ui/components/IconButton'
+import { Menu } from '../ui/components/Menu'
+import { Text } from '../ui/components/Text'
+import { Pressable, View } from '../ui/primitives'
+import { ConnectionDot } from '../home/home-row'
+import { ChevronLeftGlyph } from '../ui/glyphs'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useRefreshHint } from '../query/refresh-hint'
-import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { triggerSelection } from '../platform/haptics/haptics'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
   isConnectionOutage,
@@ -51,7 +51,6 @@ export function HostConnectionStatus({
   /** The page title's line, which has room for Reconnect; the bar's stays one quiet line. */
   withReconnect?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const uiLocale = useMobileUiLocale()
   const { client, catalog, connectionVerdict, connState, hostDisplay, lastConnectedAt } = controller
@@ -97,34 +96,45 @@ export function HostConnectionStatus({
     : controller.displayWorktrees.length
   const reconnect = withReconnect && outage && shownRows > 0 ? controller.reconnect : null
   return (
-    <>
+    <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
       {calmed ? (
-        <StatusDot state={presentedConnState} />
+        <ConnectionDot state={presentedConnState} />
       ) : (
-        <StatusDot state={connState} verdict={connectionVerdict} />
+        <ConnectionDot state={connState} verdict={connectionVerdict} />
       )}
-      <NavBarSubtitleText>{statusText}</NavBarSubtitleText>
+      <Text
+        variant={withReconnect ? 'subhead' : 'caption'}
+        tone="muted"
+        numberOfLines={1}
+        className="shrink"
+      >
+        {statusText}
+      </Text>
       {reconnect ? (
+        // Right-aligned on the line, like a section's link; a 44 pt target that keeps the line's height.
         <Pressable
-          style={({ pressed }) => [styles.reconnect, pressed && pressedStyle]}
+          className="-my-3 -mr-3 ml-auto min-h-11 justify-center px-3"
           onPress={() => {
             triggerSelection()
             reconnect()
           }}
           accessibilityRole="button"
         >
-          <Text style={styles.reconnectText}>
-            {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
-          </Text>
+          {({ pressed }) => (
+            <Text
+              variant="subhead"
+              weight="semibold"
+              tone="brand"
+              className={pressed ? 'opacity-85' : undefined}
+            >
+              {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
+            </Text>
+          )}
         </Pressable>
       ) : null}
-    </>
+    </View>
   )
 }
-
-// Reconnect is a 44 pt target around the subtitle's 16 pt line; the overhang keeps the title block's height.
-const RECONNECT_TARGET = 44
-const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
 export function HostScreenHeader({
   controller,
@@ -227,16 +237,17 @@ export function HostScreenHeader({
   ]
   return (
     <>
+      {/* Paper's Bar has no subtitle or refresh line: the bar that names the computer's status stays. */}
       <NavBar
         leading={
           <>
-            <NavBarButton
-              icon={ChevronLeft}
+            <IconButton
+              icon={ChevronLeftGlyph}
               accessibilityLabel={t('common.back', 'Back')}
               onPress={actions.leaveHost}
             />
             {embedded && onHideSidebar ? (
-              <NavBarButton
+              <IconButton
                 icon={PanelLeftClose}
                 accessibilityLabel={t('hostScreen.hostScreenHeader.hideSidebar', 'Hide sidebar')}
                 onPress={onHideSidebar}
@@ -250,16 +261,16 @@ export function HostScreenHeader({
         titleOpacity={collapsingTitle?.barTitleOpacity}
         dividerOpacity={collapsingTitle?.barDividerOpacity}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            accessibilityLabel={t('hostScreen.hostScreenHeader.moreActions', 'More actions')}
-            onPress={() => setMenuOpen(true)}
-            active={menuOpen}
-          />
+          <View ref={moreRef} collapsable={false}>
+            <IconButton
+              icon={MoreHorizontal}
+              accessibilityLabel={t('hostScreen.hostScreenHeader.moreActions', 'More actions')}
+              onPress={() => setMenuOpen(true)}
+            />
+          </View>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         groups={[navigationGroup, hostGroup]}
@@ -275,19 +286,3 @@ export function HostScreenHeader({
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Right-aligned on the subtitle line, like a section's link.
-  reconnect: {
-    marginLeft: 'auto',
-    minHeight: RECONNECT_TARGET,
-    marginVertical: RECONNECT_OVERHANG,
-    paddingHorizontal: spacing.md,
-    marginRight: -spacing.md,
-    justifyContent: 'center'
-  },
-  reconnectText: {
-    ...type.buttonCompact,
-    color: colors.accentBlue
-  }
-}))

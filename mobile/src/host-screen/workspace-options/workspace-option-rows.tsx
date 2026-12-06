@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
-import { View } from 'react-native'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { Children, isValidElement, type ReactNode } from 'react'
+import { ListRow, ListRowSeparatorContext } from '../../ui/components/ListRow'
+import { ListSection, type ListSectionProps } from '../../ui/components/ListSection'
+import { cn, View } from '../../ui/primitives'
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
 
 export function CheckRow(props: {
@@ -9,6 +9,7 @@ export function CheckRow(props: {
   checked: boolean
   onPress: () => void
   detail?: string
+  /** A 24 mark before the label, e.g. a repo's colour dot. */
   leading?: ReactNode
   radio?: boolean
   disabled?: boolean
@@ -17,12 +18,31 @@ export function CheckRow(props: {
     <ListRow
       title={props.label}
       subtitle={props.detail}
-      leading={props.leading}
+      leading={props.leading ? { kind: 'custom', node: props.leading, width: 24 } : undefined}
       selected={props.checked}
       disabled={props.disabled}
       onPress={props.onPress}
-      accessibilityRole={props.radio ? 'radio' : 'checkbox'}
     />
+  )
+}
+
+/** A grouped ListSection inside a container (a drawer, a padded page) already 16 in from the edges. */
+export function PaddedListSection({ className, ...props }: ListSectionProps) {
+  return <ListSection {...props} className={cn('-mx-4', className)} />
+}
+
+/** A grouped section's card alone (card, radius lg, hairlines inset to the text), for a page that
+ *  places its own header. */
+export function OptionCard({ children }: { children: ReactNode }) {
+  const rows = Children.toArray(children).filter(isValidElement)
+  return (
+    <View className="overflow-hidden rounded-lg bg-card">
+      {rows.map((row, index) => (
+        <ListRowSeparatorContext value={index < rows.length - 1} key={String(row.key)}>
+          {row}
+        </ListRowSeparatorContext>
+      ))}
+    </View>
   )
 }
 
@@ -33,7 +53,7 @@ export function ChoiceRows<Id extends string>(props: {
   disabled?: boolean
 }) {
   return (
-    <ListGroup>
+    <OptionCard>
       {props.choices.map((choice) => (
         <CheckRow
           key={choice.id}
@@ -45,11 +65,10 @@ export function ChoiceRows<Id extends string>(props: {
           onPress={() => props.onSelect(choice.id)}
         />
       ))}
-    </ListGroup>
+    </OptionCard>
   )
 }
 
-/* Only the switch takes the tap, avoiding duplicate writes on web. */
 export function SwitchRow(props: {
   label: string
   value: boolean
@@ -65,15 +84,13 @@ export function SwitchRow(props: {
       title={props.label}
       subtitle={props.detail}
       // An empty leading slot indents the row under the option it qualifies.
-      leading={props.indent ? <View /> : undefined}
-      accessory={
-        <MobileSwitch
-          value={props.value}
-          onValueChange={props.onChange}
-          disabled={props.disabled}
-          accessibilityLabel={props.accessibilityLabel ?? props.label}
-        />
-      }
+      leading={props.indent ? { kind: 'iconSpace' } : undefined}
+      disabled={props.disabled}
+      toggle={{
+        value: props.value,
+        onValueChange: props.onChange,
+        accessibilityLabel: props.accessibilityLabel ?? props.label
+      }}
     />
   )
 }
@@ -94,8 +111,8 @@ export function DrillRow(props: {
       value={(!props.detail && props.value) || undefined}
       subtitle={(props.detail && props.value) || undefined}
       accessibilityLabel={props.detail ? `${props.label}, ${props.value}` : undefined}
-      navigates={!props.picker}
-      picker={props.picker}
+      // Value and chevron: the row pushes a page or opens a picker.
+      navigates
       onPress={props.onPress}
       disabled={props.disabled}
     />

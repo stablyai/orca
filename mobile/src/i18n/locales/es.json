@@ -2556,8 +2556,7 @@
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Descartar la actualización de Orca {{version}}",
       "update": "Actualizar",
-      "title": "Orca {{version}} está disponible",
-      "updateAccessibilityLabel": "Orca {{version}} está disponible, toca para actualizar"
+      "title": "Orca {{version}} está disponible"
     },
     "emptyState": {
       "connectComputer": "Conecta tu equipo",
