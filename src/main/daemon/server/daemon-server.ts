@@ -14,7 +14,7 @@ import { answerProviderRelayRequest } from '../provider-relay/provider-relay-req
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle, daemonLifecycleWallClock } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
-import { createDaemonIdleSessionRetirement } from './daemon-idle-session-retirement'
+import { createIdleRetirement } from './daemon-idle-session-retirement'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import {
   daemonClientBacklogSampler,
@@ -51,7 +51,7 @@ export class DaemonServer {
   readonly host: TerminalHost
   private readonly transientFactRelay: BackgroundTransientFactRelay
   private readonly streamDataBatcher: DaemonStreamDataBatcher
-  private readonly attachments: DaemonSessionAttachments
+  readonly attachments: DaemonSessionAttachments
   private readonly historySeedTransfers = new TerminalHistorySeedTransferRegistry()
   private readonly preparations: DaemonPtySpawnPreparations
   private readonly connections: DaemonClientConnections
@@ -66,7 +66,7 @@ export class DaemonServer {
   private terminalPolicyNonce = ''
   private readonly handover = new DaemonHandoverController()
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
-  private readonly idleRetirement: ReturnType<typeof createDaemonIdleSessionRetirement>
+  private readonly idleRetirement: ReturnType<typeof createIdleRetirement>
 
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
@@ -232,7 +232,7 @@ export class DaemonServer {
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
-    this.idleRetirement = createDaemonIdleSessionRetirement(this.host, this.log, options)
+    this.idleRetirement = createIdleRetirement(this.host, this.attachments, this.log, options)
   }
 
   async start(): Promise<void> {

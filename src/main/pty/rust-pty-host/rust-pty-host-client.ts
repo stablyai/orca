@@ -45,6 +45,10 @@ export class RustPtyHostClient {
   private shuttingDown = false
   private detaching = false
   private handoverPrepared = false
+  /** True between prepareHandover and abort/completion: sessions may be mid-adoption by a successor. */
+  get isHandoverPrepared(): boolean {
+    return this.handoverPrepared
+  }
   private readonly onClosed: () => void
   private readonly exitHook: () => void
 

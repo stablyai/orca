@@ -1,23 +1,30 @@
+import { performance } from 'node:perf_hooks'
+import { getActiveRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { beginTerminalHostFencedTermination } from '../terminal-host/terminal-host-fenced-termination'
 import type { DaemonServerOptions } from './daemon-server-options'
+import type { DaemonSessionAttachments } from './daemon-session-attachments'
 
 /** A session no client has watched for this long is leaked agent RAM, not resumable work (#58636). */
 export const DEFAULT_IDLE_SESSION_RETENTION_MS = 24 * 60 * 60 * 1000
 
 const SWEEP_INTERVAL_MS = 10 * 60 * 1000
 
+type UnattachedRecord = { since: number; incarnationId: string }
+
 export class DaemonIdleSessionRetirement {
   private timer: ReturnType<typeof setTimeout> | undefined
   private stopped = false
-  private readonly unattachedSince = new Map<string, number>()
+  private readonly unattached = new Map<string, UnattachedRecord>()
 
   constructor(
     private readonly deps: {
       host: TerminalHost
+      attachments: Pick<DaemonSessionAttachments, 'lastAttachAt'>
       log: DaemonFileLog
       retentionMs: number
+      now?: () => number
     }
   ) {}
 
@@ -41,27 +48,40 @@ export class DaemonIdleSessionRetirement {
   }
 
   async sweep(): Promise<void> {
-    const now = Date.now()
+    if (this.deps.retentionMs <= 0 || rustHostHandoverPrepared()) {
+      return
+    }
+    const now = this.deps.now?.() ?? performance.now()
     const live = new Set<string>()
     for (const info of this.deps.host.listSessions()) {
-      if (!info.isAlive) {
+      if (!info.isAlive || !info.incarnationId) {
         continue
       }
-      live.add(info.sessionId)
-      if (this.deps.host.hasAttachedClients(info.sessionId)) {
-        this.unattachedSince.delete(info.sessionId)
+      const { sessionId, incarnationId } = info
+      live.add(sessionId)
+      if (this.deps.host.hasAttachedClients(sessionId)) {
+        this.unattached.delete(sessionId)
         continue
       }
-      const since = this.unattachedSince.get(info.sessionId) ?? now
-      this.unattachedSince.set(info.sessionId, since)
-      if (now - since < this.deps.retentionMs || !info.incarnationId) {
+      const previous = this.unattached.get(sessionId)
+      // A successor incarnation starts its own retention; so does a viewer that reattached and
+      // left again between sweeps, which only the attach timestamp can prove.
+      let since = now
+      if (previous?.incarnationId === incarnationId) {
+        const attachedAt = this.deps.attachments.lastAttachAt(sessionId)
+        if (attachedAt === undefined || attachedAt <= previous.since) {
+          since = previous.since
+        }
+      }
+      this.unattached.set(sessionId, { since, incarnationId })
+      if (now - since < this.deps.retentionMs) {
         continue
       }
-      await this.retire(info.sessionId, info.incarnationId, since, now)
+      await this.retire(sessionId, incarnationId, since, now)
     }
-    for (const sessionId of this.unattachedSince.keys()) {
+    for (const sessionId of this.unattached.keys()) {
       if (!live.has(sessionId)) {
-        this.unattachedSince.delete(sessionId)
+        this.unattached.delete(sessionId)
       }
     }
   }
@@ -100,13 +120,21 @@ export class DaemonIdleSessionRetirement {
   }
 }
 
-export function createDaemonIdleSessionRetirement(
+/** A prepared handover means a successor may be adopting these PTYs right now. */
+function rustHostHandoverPrepared(): boolean {
+  const rustHost = getActiveRustPtyHostClient()
+  return rustHost !== null && rustHost.isDetachedHost && rustHost.isHandoverPrepared
+}
+
+export function createIdleRetirement(
   host: TerminalHost,
+  attachments: Pick<DaemonSessionAttachments, 'lastAttachAt'>,
   log: DaemonFileLog,
   options: Pick<DaemonServerOptions, 'idleSessionRetentionMs'>
 ): DaemonIdleSessionRetirement {
   return new DaemonIdleSessionRetirement({
     host,
+    attachments,
     log,
     retentionMs: options.idleSessionRetentionMs ?? DEFAULT_IDLE_SESSION_RETENTION_MS
   })
