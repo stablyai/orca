@@ -41,6 +41,9 @@ export type AgentSessionStartAnswer = (
   cause: Error
 ) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
 
+/** The closed names of start verdicts a send's start may replay once: logged, never free text. */
+export type AgentSessionStartReplayKey = 'claude-no-login'
+
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
 
@@ -50,7 +53,7 @@ export class AgentSessionStartFailure extends Error {
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
     fact?: SubmissionRejectionFact,
-    readonly replayOnce?: string
+    readonly replayOnce?: AgentSessionStartReplayKey
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'

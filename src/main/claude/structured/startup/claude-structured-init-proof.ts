@@ -3,7 +3,10 @@ import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../launch/claude-discovery-optio
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeAuthDiagnostic } from '../lifecycle/claude-structured-session-event'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import {
+  AgentSessionStartFailure,
+  type AgentSessionStartReplayKey
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 
 export type ClaudeInitObservation = {
@@ -152,7 +155,7 @@ export function claudeInitializationAuthError(
 
 /** The allowance a send's start spends replaying Claude's no-login answer. A closed name: logs
  *  carry it, never the account, its folder or a credential. */
-export const CLAUDE_NO_LOGIN_REPLAY = 'claude-no-login'
+export const CLAUDE_NO_LOGIN_REPLAY = 'claude-no-login' satisfies AgentSessionStartReplayKey
 
 /** A freshly launched CLI whose keychain read timed out on a loaded host answers
  *  `tokenSource: "none"` for an account that is signed in, so a send's start runs once more before

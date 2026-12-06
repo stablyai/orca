@@ -52,7 +52,8 @@ export function registerStructuredAgentSessionStart(
   const children: StructuredAgentSessionStartFlightChild[] = []
   const replay = structuredAgentSessionStartReplay(context, sessionId, startedFor, {
     signal: acquire.signal,
-    pastCeiling: () => attempts.pastCeiling(registeredAt)
+    pastCeiling: () => attempts.pastCeiling(registeredAt),
+    remainingMs: () => attempts.remainingMs(registeredAt)
   })
   const register = () =>
     flights.register(sessionId, {
@@ -112,18 +113,21 @@ export function registerStructuredAgentSessionStart(
           break
         }
         // An allowance already spent ends the start before the attempt cap or a new key does.
-        if (result.replayOnce !== undefined) {
-          const refused = await replay.admission(result, number, children)
-          if (refused) {
-            result = refused
-            break
-          }
-        } else if (number === 4) {
+        const refused =
+          result.replayOnce !== undefined ? replay.admission(result, number, children) : undefined
+        if (refused || (result.replayOnce === undefined && number === 4)) {
+          result = refused ?? result
           break
         }
         attempts.abandon(sessionId, attemptId)
         await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
         throwIfSignalAborted(acquire.signal)
+        // Rechecked here, where the next attempt starts, so the backoff cannot hide an account switch.
+        const unconfirmed = await replay.confirm(result)
+        if (unconfirmed) {
+          result = unconfirmed
+          break
+        }
         attemptId = randomUUID()
         handle = attempts.begin(sessionId, attemptId, registeredAt)
         register()

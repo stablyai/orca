@@ -157,8 +157,10 @@ function startFlight(options: {
   send?: boolean
   exitProven?: boolean
   ceilingMs?: number
-  /** The account a start would launch under now; also a hook into the replay's admission. */
-  currentHome?: () => AgentSessionAccountHome
+  /** The account a start would launch under now, read where the replay would start. */
+  currentHome?: () => AgentSessionAccountHome | Promise<AgentSessionAccountHome>
+  /** Runs as the replay is admitted, before its backoff. */
+  onReplay?: () => void
 }) {
   const sessionId = 'chat'
   let clock = 0
@@ -179,7 +181,11 @@ function startFlight(options: {
     now: () => clock
   })
   const logger = {
-    warn: vi.fn<(message: string, fields: Record<string, unknown>) => void>(),
+    warn: vi.fn<(message: string, fields: Record<string, unknown>) => void>((_message, fields) => {
+      if (fields.decision === 'replay') {
+        options.onReplay?.()
+      }
+    }),
     error: vi.fn()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start flight reads only these collaborators.
@@ -195,7 +201,7 @@ function startFlight(options: {
       logger,
       adapter: {},
       store: { getRecord: () => ({ provider: 'claude', lease: { runtimeFence: 1 } }) },
-      launchAccountHome: async () => options.currentHome?.() ?? HOME_A
+      launchAccountHome: async () => (await options.currentHome?.()) ?? HOME_A
     },
     tasks: { trackAttach: () => {} },
     publishStatus: () => {}
@@ -277,8 +283,7 @@ describe('a send’s start after Claude’s no-login answer', () => {
 
   it.each([
     ['a start no send asked for', { send: false }, 'notSendStart'],
-    ['an agent whose exit was not proven', { exitProven: false }, 'exitUnproven'],
-    ['another account selected since', { currentHome: () => HOME_B }, 'accountChanged']
+    ['an agent whose exit was not proven', { exitProven: false }, 'exitUnproven']
   ] as const)('does not replay for %s, and says it is not signed in', async (_name, extra, why) => {
     const flight = startFlight({ answers: ['none', 'ready'], ...extra })
     expect(await flight.outcome).toMatchObject({ ok: false, failure: { kind: 'notSignedIn' } })
@@ -287,12 +292,27 @@ describe('a send’s start after Claude’s no-login answer', () => {
     expect(flight.replayLogs().map((log) => log.decision)).toEqual([why])
   })
 
-  it('does not replay past the start’s ceiling, and says it is not signed in', async () => {
+  it('does not replay on another account selected after it was admitted', async () => {
+    let selected = HOME_A
+    const flight = startFlight({
+      answers: ['none', 'ready'],
+      currentHome: () => selected,
+      // The switch lands during the backoff, after the allowance was spent.
+      onReplay: () => {
+        selected = HOME_B
+      }
+    })
+    expect(await flight.outcome).toMatchObject({ ok: false, failure: { kind: 'notSignedIn' } })
+    expect(flight.run).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(rows(flight)).toEqual(['notSignedIn']))
+    expect(flight.replayLogs().map((log) => log.decision)).toEqual(['replay', 'accountChanged'])
+  })
+
+  it('does not replay once the ceiling has passed, and says it is not signed in', async () => {
     let flight: ReturnType<typeof startFlight> | undefined
     flight = startFlight({
       answers: ['none', 'ready'],
       ceilingMs: 1_000,
-      // The ceiling passes while the replay waits its turn.
       currentHome: () => {
         flight?.advance(5_000)
         return HOME_A
@@ -304,15 +324,36 @@ describe('a send’s start after Claude’s no-login answer', () => {
     expect(flight.replayLogs().map((log) => log.decision)).toEqual(['replay', 'pastCeiling'])
   })
 
-  it('ends cleanly when Stop lands while the replay waits', async () => {
+  it('stops waiting on an account read the ceiling outlasts, and ignores its late answer', async () => {
+    const held = Promise.withResolvers<AgentSessionAccountHome>()
+    const flight = startFlight({
+      answers: ['none', 'ready'],
+      ceilingMs: 300,
+      currentHome: () => held.promise
+    })
+    expect(await flight.outcome).toMatchObject({ ok: false, failure: { kind: 'notSignedIn' } })
+    held.resolve(HOME_A)
+    await vi.waitFor(() => expect(rows(flight)).toEqual(['notSignedIn']))
+    expect(flight.run).toHaveBeenCalledTimes(1)
+    expect(flight.replayLogs().map((log) => log.decision)).toEqual(['replay', 'pastCeiling'])
+  })
+
+  it.each([
+    ['its backoff', 'onReplay'],
+    ['its account read', 'currentHome']
+  ] as const)('ends cleanly when Stop lands during %s', async (_name, hook) => {
     let flight: ReturnType<typeof startFlight> | undefined
+    const stop = () => setImmediate(() => flight?.stop())
     flight = startFlight({
       answers: ['none', 'ready'],
-      // Once the admission's own work drains, the start waits out its backoff.
-      currentHome: () => {
-        setImmediate(() => flight?.stop())
-        return HOME_A
-      }
+      ...(hook === 'onReplay'
+        ? { onReplay: stop }
+        : {
+            currentHome: () => {
+              stop()
+              return new Promise<AgentSessionAccountHome>(() => {})
+            }
+          })
     })
     expect(await flight.outcome).toMatchObject({ ok: false, aborted: true })
     expect(flight.run).toHaveBeenCalledTimes(1)

@@ -27,7 +27,8 @@ import {
 } from './structured-agent-session-start-attempts'
 import {
   provenAgentSessionStartFailure,
-  retryableAgentSessionAcquisition
+  retryableAgentSessionAcquisition,
+  type AgentSessionStartReplayKey
 } from './structured-agent-session-start-failure'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
@@ -57,7 +58,7 @@ export type StructuredAgentSessionResumeOutcome =
       argumentProblem?: AgentSessionArgumentProblem
       retry?: boolean
       /** The verdict's single-use allowance: a send's start replays it once at most. */
-      replayOnce?: string
+      replayOnce?: AgentSessionStartReplayKey
       failure?: SubmissionRejectionFact
       startKey?: string | null
     }
@@ -236,8 +237,13 @@ function withDiagnostic(
 ): StructuredAgentSessionResumeOutcome {
   const diagnostic = startFailureDiagnosticOf(error)
   const argumentProblem = argumentProblemOf(error)
+  const proven = provenAgentSessionStartFailure(error)
+  // A verdict replayed once keeps its own words wherever its key goes, so the start the loop
+  // ends instead of replaying says what the agent answered.
+  const replayOnce = aborted || expired ? undefined : proven?.replayOnce
   const failure =
-    !aborted &&
+    (replayOnce !== undefined ? proven : undefined) ??
+    (!aborted &&
     !expired &&
     !argumentProblem &&
     !agentCliInstallationProblemOf(error) &&
@@ -246,8 +252,8 @@ function withDiagnostic(
       refusal.details.reason === 'attachFailed' ||
       refusal.details.reason === 'providerStartFailed') &&
     Object.keys(refusal.details ?? {}).every((key) => key === 'reason' || key === 'ownerVerdict')
-      ? provenAgentSessionStartFailure(error)
-      : undefined
+      ? proven
+      : undefined)
   return {
     ok: false,
     refusal,
@@ -256,7 +262,7 @@ function withDiagnostic(
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
-    ...(failure?.replayOnce === undefined ? {} : { replayOnce: failure.replayOnce }),
+    ...(replayOnce === undefined ? {} : { replayOnce }),
     retry: retryableAgentSessionAcquisition(error)
   }
 }
