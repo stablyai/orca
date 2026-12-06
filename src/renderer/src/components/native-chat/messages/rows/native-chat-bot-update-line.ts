@@ -5,13 +5,10 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { botItemNoteLines } from '../../../../../../shared/bots/bot-item-note-lines'
-import { botRequestCardText } from '../../../../../../shared/bots/bot-request-card'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf
 } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
@@ -33,8 +30,6 @@ function cardLine(kind: string, t: Translate): string {
       return t('components.native-chat.botFold.memoryUpdated', 'Memory updated')
     case 'toolAdded':
       return t('components.native-chat.botFold.toolAdded', 'Tool added')
-    case 'importDone':
-      return t('components.native-chat.botFold.importDone', 'Import finished')
     default:
       return ''
   }
@@ -43,44 +38,6 @@ function cardLine(kind: string, t: Translate): string {
 const lines = new WeakMap<NativeChatMessage, Map<Translate, NativeChatBotUpdateLine>>()
 
 function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpdateLine {
-  if (message.botItemNote) {
-    const note = message.botItemNote
-    const asked = nativeChatBotNoteAskedItems(note)
-    if (asked.length > 0) {
-      const last = asked.at(-1)!
-      const title = note.entries.findLast((entry) => entry.uid === last.uid)?.title
-      const question = firstLine(last.question)
-      return {
-        sender: null,
-        line:
-          title && question && question !== title
-            ? `${title}: ${question}`
-            : question || title || '',
-        mark: 'orca'
-      }
-    }
-    const noteLine = botItemNoteLines(note, t)[0]
-    if (noteLine?.kind === 'comment') {
-      return {
-        sender: null,
-        line: `${noteLine.item.title}: ${firstLine(noteLine.text)}`,
-        mark: 'orca'
-      }
-    }
-    if (noteLine?.kind === 'line') {
-      const base = [
-        noteLine.lead,
-        noteLine.chat && [noteLine.chat.name, noteLine.chat.after].filter(Boolean).join(' '),
-        noteLine.link && [noteLine.link.name, noteLine.link.after].filter(Boolean).join(' '),
-        noteLine.items.map((item) => item.title).join(', '),
-        noteLine.tail
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .concat(noteLine.detail ? `: ${noteLine.detail}` : '')
-      return { sender: null, line: firstLine(base), mark: 'orca' }
-    }
-  }
   if (message.from) {
     const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
     return {
@@ -126,18 +83,8 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
       mark: 'automation'
     }
   }
-  const cardBlock =
-    notice ??
-    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
-  const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
+  const noticeCard = notice ? nativeChatBotCardOf(notice) : null
   if (noticeCard) {
-    if (noticeCard.kind === 'botRequest') {
-      return { sender: null, line: firstLine(botRequestCardText(noticeCard.value)), mark: 'orca' }
-    }
-    if (noticeCard.kind === 'sentSessionRequest') {
-      const text = cardBlock && cardBlock.type === 'text' ? cardBlock.text : ''
-      return { sender: null, line: firstLine(text), mark: 'orca' }
-    }
     return { sender: null, line: cardLine(noticeCard.kind, t), mark: 'orca' }
   }
   return {
