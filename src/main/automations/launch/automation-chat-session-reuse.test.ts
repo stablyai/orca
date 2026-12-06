@@ -54,6 +54,8 @@ describe('automation chat reuse across drive-separator spellings', () => {
   it('reuses a chat saved under the other spelling of the same worktree', async () => {
     const reused = await reuse('repo::C:\\app', 'repo::C:/app')
     expect(reused?.chatSessionId).toBe('s1')
+    // The automation's own spelling, as a fresh launch reports, not the record's stored one.
+    expect(reused?.workspaceId).toBe('repo::C:/app')
   })
 
   it('still never reuses a chat in another worktree', async () => {
