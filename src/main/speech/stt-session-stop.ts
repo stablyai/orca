@@ -58,6 +58,8 @@ async function stopCloudSession(
     const text = await cloud.finish()
     if (text) {
       session.sink({ type: 'final', text })
+    } else if (cloud.hasEmittedPartial()) {
+      session.sink({ type: 'partial', text: '' })
     }
   } catch (error) {
     session.sink({ type: 'error', error: errorMessage(error) })

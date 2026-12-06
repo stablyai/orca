@@ -169,19 +169,20 @@ describe('OpenAiTranscriptionSession', () => {
     expect(phases).toEqual(['partial', 'partial', 'final'])
   })
 
-  it('does not send partial previews when livePreview is not enabled', async () => {
+  it('does not send partial previews or cache a stale target when livePreview is not enabled', async () => {
     const calls: RequestInit[] = []
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(init)
       return new Response(JSON.stringify({ text: 'final only' }))
     })
 
+    let currentKey = 'old-key'
     const partials: string[] = []
     const session = new OpenAiTranscriptionSession(
       () => ({
         url: 'http://127.0.0.1:8765/v1/audio/transcriptions',
         model: 'large-v3-turbo',
-        apiKey: '',
+        apiKey: currentKey,
         label: '127.0.0.1:8765'
       }),
       undefined,
@@ -196,8 +197,11 @@ describe('OpenAiTranscriptionSession', () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(calls).toHaveLength(0)
     expect(partials).toEqual([])
+    expect(session.hasEmittedPartial()).toBe(false)
+
+    currentKey = 'new-key'
     expect(await session.finish()).toBe('final only')
     expect(calls).toHaveLength(1)
-    expect(calls[0].headers).toEqual({})
+    expect(calls[0].headers).toEqual({ Authorization: 'Bearer new-key' })
   })
 })

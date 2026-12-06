@@ -121,6 +121,7 @@ export class OpenAiTranscriptionSession {
   private previewInFlight = false
   private lastPreviewedSamples = 0
   private lastPartialText = ''
+  private emittedPartial = false
   private cachedTarget: Promise<CloudTranscriptionTarget> | null = null
   private livePreviewDisabled = false
   private finishing = false
@@ -136,6 +137,10 @@ export class OpenAiTranscriptionSession {
     this.onPartial = options?.onPartial
     this.previewIntervalMs = options?.previewIntervalMs ?? DEFAULT_LIVE_PREVIEW_INTERVAL_MS
     this.minPreviewSamples = options?.minPreviewSamples ?? DEFAULT_MIN_LIVE_PREVIEW_SAMPLES
+  }
+
+  hasEmittedPartial(): boolean {
+    return this.emittedPartial
   }
 
   cancel(): void {
@@ -262,6 +267,7 @@ export class OpenAiTranscriptionSession {
       const target = await this.resolveTarget()
       if (!target.livePreview) {
         this.livePreviewDisabled = true
+        this.cachedTarget = null
         return
       }
       if (this.finishing || this.abortController.signal.aborted || previewAbort.signal.aborted) {
@@ -289,6 +295,7 @@ export class OpenAiTranscriptionSession {
         text !== this.lastPartialText
       ) {
         this.lastPartialText = text
+        this.emittedPartial = true
         this.onPartial(text)
       }
     } catch {
