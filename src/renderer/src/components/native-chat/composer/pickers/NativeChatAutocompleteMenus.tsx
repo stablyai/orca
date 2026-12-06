@@ -181,6 +181,8 @@ function PickerOption({
       selected={index === activeIndex}
       activeItemRef={activeItemRef}
       onChoose={() => onChoose(item)}
+      unavailable={item.kind === 'skill' && Boolean(item.unavailableReason)}
+      className={item.kind === 'skill' && item.unavailableReason ? 'opacity-50' : undefined}
     >
       {item.kind === 'skill' ? (
         <Package className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />

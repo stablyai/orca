@@ -21,6 +21,10 @@ export function compareDiscoveredSkills(a: DiscoveredSkill, b: DiscoveredSkill):
 const UNLOCATED_SCOPE_PRIORITY = Object.keys(SCOPE_PRIORITY).length
 
 function skillScopePriority(item: Extract<NativeChatPickerItem, { kind: 'skill' }>): number {
+  // A row that can't be picked yet only says why; it never sits above one that can.
+  if (item.unavailableReason) {
+    return UNLOCATED_SCOPE_PRIORITY + 1
+  }
   const sourceKind = item.sources[0]?.sourceKind
   return sourceKind === undefined ? UNLOCATED_SCOPE_PRIORITY : SCOPE_PRIORITY[sourceKind]
 }
