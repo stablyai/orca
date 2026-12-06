@@ -57,6 +57,11 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.sessionBackendChanged',
       COPY.sessionBackendChanged
     ),
+  sessionReplacedForMcpServers: () =>
+    translate(
+      'components.native-chat.failureWords.sessionReplacedForMcpServers',
+      COPY.sessionReplacedForMcpServers
+    ),
   sessionRestoredWithHistory: (values) =>
     translate(
       'components.native-chat.failureWords.sessionRestoredWithHistory',

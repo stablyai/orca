@@ -1,7 +1,8 @@
 import {
   readAgentUpdate,
   readAttachmentProblem,
-  type AgentSessionAttachmentProblem
+  type AgentSessionAttachmentProblem,
+  type AgentSessionProviderRetry
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
@@ -107,7 +108,10 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** The agent could not reopen the chat's saved session, so a fresh one without its memory continues it. */
   'sessionNotRestored',
   'sessionRestoredWithHistory',
-  'sessionBackendChanged'
+  'sessionBackendChanged',
+  /** Orca replaced a saved session that may hold an outdated MCP server setup, without trying to
+   *  reopen it; a fresh one with the chat's earlier messages continues it. */
+  'sessionReplacedForMcpServers'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
@@ -132,7 +136,8 @@ const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'previousExitUnverifiable',
   'sessionNotRestored',
   'sessionRestoredWithHistory',
-  'sessionBackendChanged'
+  'sessionBackendChanged',
+  'sessionReplacedForMcpServers'
 ] as const satisfies readonly AgentSessionFailureKind[]
 
 /** Why a message was not sent. A new failure kind is one of these until listed above. */
@@ -163,22 +168,9 @@ export const MAX_PROVIDER_DIAGNOSTIC_CHARS = 512
 export {
   AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS,
   type AgentSessionAttachmentProblem,
-  type AgentSessionAttachmentProblemReason
+  type AgentSessionAttachmentProblemReason,
+  type AgentSessionProviderRetry
 } from './agent-session-failure-details'
-
-/** What the provider said it is retrying, in its own fields. */
-export type AgentSessionProviderRetry = {
-  /** The provider's error type, e.g. `rate_limit` or `overloaded`. */
-  error?: string
-  /** The HTTP status the request failed with. */
-  status?: number
-  /** The provider's own account of what failed, written for a person: the row's second line. */
-  cause?: string
-  /** Which retry this is, counted from 1. */
-  attempt?: number
-  /** The most retries the provider makes before it gives up. */
-  maxRetries?: number
-}
 
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind

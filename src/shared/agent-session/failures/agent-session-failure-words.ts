@@ -275,7 +275,9 @@ const FAILURE_SENTENCES = {
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  sessionReplacedForMcpServers: (_context, _fact, _surface, say) =>
+    say('sessionReplacedForMcpServers')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */
