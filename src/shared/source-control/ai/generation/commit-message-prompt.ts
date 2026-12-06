@@ -117,7 +117,15 @@ export function truncateDiffForPrompt(
 export const CUSTOM_PROMPT_PLACEHOLDER = '{prompt}'
 
 /** Original [start,end) offsets. divergesFromShell marks operators, leading #, expansion openers spanning tokens, or cmd single quotes; token values alone cannot recover these hazards. */
-export type CommandTokenSpan = { start: number; end: number; divergesFromShell: boolean }
+export type CommandTokenSpan = {
+  start: number
+  end: number
+  divergesFromShell: boolean
+  /** A SHELL_SYNTAX character outside quotes and escapes; only tokenizeCustomCommandTemplate records it. */
+  unquotedShellSyntax?: boolean
+}
+
+export const SHELL_SYNTAX = /[|&;<>(){}[\]*?!]/
 
 export type TokenizeCustomCommandResult =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
@@ -138,6 +146,7 @@ export function tokenizeCustomCommandTemplate(
   let inToken = false
   let tokenStart = 0
   let divergesFromShell = false
+  let unquotedShellSyntax = false
   let quote: '"' | "'" | null = null
   let i = 0
 
@@ -191,10 +200,11 @@ export function tokenizeCustomCommandTemplate(
     if (/\s/.test(ch)) {
       if (inToken) {
         tokens.push(current)
-        spans.push({ start: tokenStart, end: i, divergesFromShell })
+        spans.push({ start: tokenStart, end: i, divergesFromShell, unquotedShellSyntax })
         current = ''
         inToken = false
         divergesFromShell = false
+        unquotedShellSyntax = false
       }
       i++
       continue
@@ -209,6 +219,7 @@ export function tokenizeCustomCommandTemplate(
       ';&|<>`'.includes(ch) ||
       (ch === '#' && !inToken) ||
       (ch === '$' && '({\'"'.includes(template[i + 1] ?? '\0'))
+    unquotedShellSyntax ||= SHELL_SYNTAX.test(ch)
     current += ch
     inToken = true
     i++
@@ -219,7 +230,7 @@ export function tokenizeCustomCommandTemplate(
   }
   if (inToken) {
     tokens.push(current)
-    spans.push({ start: tokenStart, end: template.length, divergesFromShell })
+    spans.push({ start: tokenStart, end: template.length, divergesFromShell, unquotedShellSyntax })
   }
   return { ok: true, tokens, spans }
 }

@@ -12,6 +12,13 @@ export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
 export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
 export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
 
+/** A usable `relayAttach` ID: what both piece tagging and flow control accept. */
+export function isRelayAttachmentId(value: unknown): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= RELAY_ATTACHMENT_ID_MAX_CHARS
+  )
+}
+
 export type ProviderRelayCapability =
   | 'providerRelay'
   | 'providerRelayKeep'
@@ -55,6 +62,8 @@ export type ProviderRelaySpawnSpec = {
   env: Record<string, string>
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
+  /** Limits a durable launch attempt to one daemon start and its admission deadline. */
+  spawnFence?: { instance: string; deadlineAtMs: number }
   /**
    * The launching app's bundle. A daemon kept from an older bundle for its live sessions starts
    * relays for a newer app too, as it does terminals (the relay protocol matched at hello); the
@@ -89,9 +98,17 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
         kept?: true
-        /** Opaque per-attach lease ID (v68+, `providerRelayFlowControl`); absent on legacy attaches. */
+        /**
+         * Opaque per-attach ID (at most RELAY_ATTACHMENT_ID_MAX_CHARS). A daemon that honors it stamps
+         * it on every event of this attach (line pieces, `relayAckWanted`, `relayExit`) and echoes it
+         * in the result, so the client can drop a superseded attach's events. On its own it never
+         * turns on flow control. Absent on legacy attaches; a malformed one is refused.
+         */
         attachmentId?: string
-        /** Initial delivery byte credit for this attachment (clamped to the window ceiling). */
+        /**
+         * Opts this attach in to flow control (`providerRelayFlowControl`): initial delivery byte
+         * credit, clamped to the window ceiling. Requires `attachmentId`.
+         */
         initialCreditBytes?: number
       }
     }
@@ -128,7 +145,11 @@ export type ProviderRelayRequest =
       payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
     }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
-  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
+  | {
+      id: string
+      type: 'relayList'
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+    }
   | {
       id: string
       type: 'relayDetach'
@@ -324,6 +345,12 @@ export type ProviderRelayAttachResult = {
   savedThrough?: number
   /** The keep spec's `note`, from the app that spawned this agent. */
   launchNote?: string
+  /**
+   * The request's `attachmentId`, echoed when this daemon stamps it on every line piece of this
+   * attach (`payload.attachmentId`), so a client can drop a superseded attach's stray pieces.
+   * Absent from older daemons, whose pieces carry no ID.
+   */
+  attachmentId?: string
 }
 
 export type ProviderRelayInfo = {
@@ -334,6 +361,8 @@ export type ProviderRelayInfo = {
   pid: number | null
   spawnedAtMs: number
   attached: boolean
+  /** Attached to the client that sent this `relayList` (absent on older daemons or other clients). */
+  attachedByCaller?: true
   exit: ProviderRelayExit | null
   nextSeq: number
   ackedSeq: number
@@ -379,6 +408,8 @@ export type ProviderRelayListResult = {
   listsChats?: true
   /** This daemon enforces same-start, finished-only relayClose. */
   closesFinishedRelays?: true
+  /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
+  spawnFencedThroughMs?: number
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

@@ -180,9 +180,10 @@ export abstract class SqlJournalAppends {
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,
-    admit?: JournalAutomaticAdmit
+    admit?: JournalAutomaticAdmit,
+    owedWork?: () => Promise<boolean>
   ) {
-    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit)
+    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit, owedWork)
   }
 
   appendQueueBatch(

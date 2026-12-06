@@ -6,33 +6,41 @@ import { useNativeChatDockFit, useNativeChatDockFitToken } from './use-native-ch
 /** Everything under the transcript: strips, queue, prompt cards and the composer, fitted to the pane's room. */
 export function NativeChatDock({
   shown = true,
+  active = true,
   keepFloatingTerminalTriggerClear = false,
   children
 }: {
   /** False (a chat whose history can never load) leaves no dock at all. */
   shown?: boolean
+  /** False suspends fit observers while the pane is hidden in the background. */
+  active?: boolean
   keepFloatingTerminalTriggerClear?: boolean
   children: React.ReactNode
 }): React.JSX.Element | null {
   // A separate mount, so the fit's observers start with the dock's box and stop (clearing the root's
   // fit attribute) when it goes.
   return shown ? (
-    <NativeChatDockBox keepFloatingTerminalTriggerClear={keepFloatingTerminalTriggerClear}>
+    <NativeChatDockBox
+      active={active}
+      keepFloatingTerminalTriggerClear={keepFloatingTerminalTriggerClear}
+    >
       {children}
     </NativeChatDockBox>
   ) : null
 }
 
 function NativeChatDockBox({
+  active,
   children,
   keepFloatingTerminalTriggerClear
 }: {
+  active: boolean
   children: React.ReactNode
   keepFloatingTerminalTriggerClear: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const dockRef = useRef<HTMLDivElement>(null)
-  useNativeChatDockFit(dockRef)
+  useNativeChatDockFit(dockRef, active)
   useKeepFloatingTerminalTriggerClear(dockRef, keepFloatingTerminalTriggerClear)
   // The last fallback scrolls the dock itself; only then is it a focusable region for arrow and Page keys.
   const scrolls = useNativeChatDockFitToken(dockRef, 'dock')
@@ -53,15 +61,15 @@ function NativeChatDockBox({
   )
 }
 
-/** The transcript above a fitted dock: it keeps a sliver of room until the dock's fallbacks give it
- *  up, and even then the worker chip's height, so the chip floating at its end never covers the dock. */
+/** The transcript above a fitted dock: keeps a readable share of the pane visible above tall
+ *  prompt cards until the last-resort transcript fallback gives it up (preserving any worker chip). */
 export function NativeChatDockTranscript({
   children
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="relative flex min-h-[calc(var(--spacing)*20)] flex-1 flex-col [[data-native-chat-dock-fit~=transcript]_&]:min-h-[var(--native-chat-worker-chip-floor,0px)]">
+    <div className="relative flex min-h-[clamp(calc(var(--spacing)*20),40%,calc(var(--spacing)*65))] flex-1 flex-col [[data-native-chat-dock-fit~=transcript]_&]:min-h-[var(--native-chat-worker-chip-floor,0px)]">
       {children}
     </div>
   )

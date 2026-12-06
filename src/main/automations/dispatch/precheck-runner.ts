@@ -169,26 +169,23 @@ function runLocalPrecheck(
 
     const timeoutError = `Precheck timed out after ${precheck.timeoutSeconds}s.`
     // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
-    // descendant in its own session holds the pipes, so a timed-out POSIX precheck settles on the kill.
+    // descendant the kill cannot reach holds the pipes, so a timed-out precheck settles on its kill.
+    const settleTimedOut = (): void => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      settle(null, timeoutError)
+    }
     const posixGroup =
       process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
 
     timeout = setTimeout(() => {
       timedOut = true
       if (posixGroup) {
-        void posixGroup.stop().then(() => {
-          child.stdout?.destroy()
-          child.stderr?.destroy()
-          settle(null, timeoutError)
-        })
+        void posixGroup.stop().then(settleTimedOut)
         return
       }
       killWindowsPrecheckProcessTree(child)
-      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it.
-      if (childProcessHasExited(child)) {
-        child.stdout?.destroy()
-        child.stderr?.destroy()
-      }
+      settleTimedOut()
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)
@@ -201,8 +198,6 @@ function runLocalPrecheck(
         settle(typeof code === 'number' ? code : null, null)
       } else if (posixGroup) {
         posixGroup.close()
-      } else {
-        settle(null, timeoutError)
       }
     })
   })

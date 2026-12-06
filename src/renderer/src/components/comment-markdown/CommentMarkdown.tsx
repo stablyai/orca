@@ -38,6 +38,7 @@ import {
   unknownHtmlAsTextRemarkPlugins
 } from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
+import { rehypeTaskCheckboxGap } from './markdown-text-direction'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -75,7 +76,7 @@ export function remarkGitHubReferences(
 const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
-const rehypePlugins: MarkdownPlugins = commentMarkdownRehypePlugins
+const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeTaskCheckboxGap]
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
@@ -99,7 +100,11 @@ function extensionRehypePlugins(
   if (trackCodeFences) {
     attributes.code = [...(attributes.code ?? []), MARKDOWN_CLOSING_FENCE]
   }
-  return [rehypeRaw, [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }]]
+  return [
+    rehypeRaw,
+    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    rehypeTaskCheckboxGap
+  ]
 }
 
 type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
@@ -184,10 +189,23 @@ const CommentMarkdown = React.memo(
       () => (extension ? { ...baseComponents, ...extension.components } : baseComponents),
       [baseComponents, extension]
     )
-    const fadingComponents = React.useMemo(
-      () => ({ ...components, span: CommentMarkdownWords }),
-      [components]
-    )
+    const fadingComponents = React.useMemo<Components>(() => {
+      const Span = components.span
+      if (Span === undefined || typeof Span === 'string') {
+        return { ...components, span: CommentMarkdownWords }
+      }
+      return {
+        ...components,
+        // Fade draws only its own word groups; an extension's span renderer draws every other span.
+        span: function FadingSpan(props) {
+          return typeof props.node?.properties.dataFadeFrom === 'number' ? (
+            CommentMarkdownWords(props)
+          ) : (
+            <Span {...props} />
+          )
+        }
+      }
+    }, [components])
     const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
       () =>

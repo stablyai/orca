@@ -99,7 +99,8 @@ export async function publishPosixCredentialFile(
   contents: string,
   expected: string | null,
   readRaw: (file: string) => Promise<string | null>,
-  parseCredential: (raw: string) => AntigravityNativeCredential
+  parseCredential: (raw: string) => AntigravityNativeCredential,
+  beforeWrite?: () => void
 ): Promise<void> {
   const paths = credentialStagePaths(path)
   await ensurePrivateStageDir(paths.stageDir)
@@ -128,6 +129,7 @@ export async function publishPosixCredentialFile(
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
       if (expected === null) {
+        beforeWrite?.()
         if (!(await linkFileWithoutOverwrite(temp, path))) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
@@ -228,10 +230,20 @@ export async function publishPosixCredentialFile(
         if (isCompromised()) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
-        await rename(temp, path)
-        published = true
-        tempConsumed = true
+        if (beforeWrite) {
+          beforeWrite()
+          if (!(await linkFileWithoutOverwrite(temp, path))) {
+            throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+          }
+          published = true
+          await rm(temp, { force: true }).catch(() => {})
+          tempConsumed = true
+        } else {
+          // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
+          await rename(temp, path)
+          published = true
+          tempConsumed = true
+        }
       } catch (error) {
         await releaseHeldHandle(true)
         await restoreAfterPublishError(

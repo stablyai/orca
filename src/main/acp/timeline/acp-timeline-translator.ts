@@ -94,9 +94,9 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn'): ProviderTimelineEvent[] {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at }) : []
+    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
@@ -106,13 +106,13 @@ export class AcpTimelineTranslator {
 
   promptResult(
     clientMessageId: string,
-    result: PromptResponse,
+    { stopReason, _meta }: PromptResponse,
     at: number,
-    cancel?: AcpPromptCancel
+    cancel?: AcpPromptCancel,
+    nextTurn?: string
   ): ProviderTimelineEvent[] {
-    const { stopReason, _meta } = result
-    const ending = { stopReason, at, hookBlock: this.dialect.hookBlock?.(_meta), cancel }
-    return this.finishPrompt(clientMessageId, ending)
+    const hookBlock = this.dialect.hookBlock?.(_meta)
+    return this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
   }
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */

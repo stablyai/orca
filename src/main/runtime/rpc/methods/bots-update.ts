@@ -8,16 +8,27 @@ import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
-  if (members !== undefined || added !== undefined || permissionMode !== undefined) {
+  const u = params.updates
+  if (
+    u.members !== undefined ||
+    u.addMembers !== undefined ||
+    u.permissionMode !== undefined ||
+    u.projectId !== undefined ||
+    u.projectSecretGrants !== undefined
+  ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  const bot = await context.runtime.bots.update(params.botId, params.updates)
+  const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    normalizeBotProjectUpdate(existing?.projectId, params.updates)
+  )
   if (params.updates.skillProjects !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     await relinkBotSkills(bot, context.runtime.listRepos())
