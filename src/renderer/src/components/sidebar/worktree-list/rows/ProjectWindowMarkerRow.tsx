@@ -298,8 +298,8 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
                   · {row.hostContextLabel}
                 </span>
               ) : null}
+              <WindowMarkerBadge windowKey={row.windowKey} variant="icon" />
             </div>
-            <WindowMarkerBadge windowKey={row.windowKey} variant="icon" />
           </div>
           <ProjectWindowAggregateStatus worktreeRefs={row.worktreeRefs} />
         </div>
