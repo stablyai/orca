@@ -1,4 +1,9 @@
-import { Quote } from 'lucide-react'
+import { useMemo } from 'react'
+import { EyeOff, Quote } from 'lucide-react'
+import {
+  hiddenCharacterRemovalNotice,
+  stripHiddenPromptCharacters
+} from '../../../../../shared/text/prompt-hidden-characters'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -20,14 +25,25 @@ function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource):
     (state) =>
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
+  const t = useTranslate()
+  // Stripped once here, for every target the menu offers; the menu says what went.
+  const { text, removed } = useMemo(() => stripHiddenPromptCharacters(quote), [quote])
   return (
-    <ReviewNotesSendMenuContent
-      worktreeId={worktreeId}
-      groupId={groupId}
-      prompt={quote}
-      mode="add-to-chat"
-      launchSource={launchSource}
-    />
+    <>
+      {removed ? (
+        <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+          <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {hiddenCharacterRemovalNotice(removed, t)}
+        </p>
+      ) : null}
+      <ReviewNotesSendMenuContent
+        worktreeId={worktreeId}
+        groupId={groupId}
+        prompt={text}
+        mode="add-to-chat"
+        launchSource={launchSource}
+      />
+    </>
   )
 }
 

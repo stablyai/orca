@@ -9,6 +9,7 @@ import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
 import { recordOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-ownership'
 import type { TuiAgentConfig } from '../../../shared/agent-launch/catalog/tui-agent-config-types'
+import { cursorWorkspaceSlug } from '../../../shared/agent-launch/cursor-workspace-slug'
 
 export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
 
@@ -176,12 +177,4 @@ export function markCodexProjectTrusted(
     () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
   )
   return write()
-}
-
-function cursorWorkspaceSlug(absPath: string): string {
-  // Mirrors cursor-agent's project-directory name; any mismatch leaves the trust menu up.
-  return absPath
-    .replace(/[^a-zA-Z0-9]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }

@@ -1,4 +1,3 @@
-import { terminalLaunchFacts } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
 import { OrcaRuntimeWithRestoredHandlePaneStart } from '../surface/restored-handle-pane-start'
 import type {
@@ -26,6 +25,7 @@ import { getTerminalState } from '../wait/terminal-wait-results'
 import { readStructuredWorkerTerminal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-read'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
@@ -73,9 +73,13 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       (worktreeId): worktreeId is string => Boolean(worktreeId)
     )
     const worktreeId = candidateWorktreeIds[0] ?? null
+    // A caller names the pane's own workspace or the one it runs in; a teammate's own is filed under their key.
     if (
       (candidateWorktreeIds.length > 1 && new Set(candidateWorktreeIds).size > 1) ||
-      (expectedWorktreeId && candidateWorktreeIds.some((id) => id !== expectedWorktreeId)) ||
+      (expectedWorktreeId &&
+        candidateWorktreeIds.some(
+          (id) => id !== expectedWorktreeId && physicalWorkspaceOf(id) !== expectedWorktreeId
+        )) ||
       (expectedWorktreeId && candidateWorktreeIds.length === 0)
     ) {
       // Why: pane coordinates restored by a paired client must not cross workspace ownership.
@@ -98,104 +102,9 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       leafId: parsed?.leafId ?? record?.leafId ?? '',
       ptyId: record?.ptyId ?? null,
       connected: pty?.connected === true,
-      ...(worktreeId ? { worktreeId } : {}),
+      ...(worktreeId ? { worktreeId: physicalWorkspaceOf(worktreeId) } : {}),
       ...this.getPtyExecutionHostMetadata(record?.ptyId ?? pty?.ptyId ?? null)
     }
-  }
-
-  /** Whether the caller's handle still names the pane it asks to recover. */
-  private handleNamesRecoveredPane(
-    handle: string,
-    paneKey: string,
-    worktreeId: string,
-    pty: RuntimePtyWorktreeRecord
-  ): boolean {
-    const handlePaneKey = this.getPaneKeyForTerminalHandle(handle)
-    if (handlePaneKey === paneKey) {
-      return true
-    }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || handlePaneKey !== null) {
-      return false
-    }
-    // A pane-resolved handle may learn its connected replacement only after its own terminal ended; never spawn here.
-    const staleRecord = this.handles.get(handle)
-    const stale = staleRecord?.ptyId ? this.ptysById.get(staleRecord.ptyId) : undefined
-    return (
-      staleRecord?.issuedForPaneKey === paneKey &&
-      !stale?.connected &&
-      pty.connected &&
-      this.getTerminalWorktreeIdForHandle(handle) === worktreeId
-    )
-  }
-
-  async recoverTerminalPane(
-    paneKey: string,
-    expectedWorktreeId: string,
-    expectedHandle?: string
-  ): Promise<RuntimeTerminalResolvePane> {
-    const parsed = parsePaneKey(paneKey)
-    const pty = this.getPtyRecordForPaneKey(paneKey)
-    if (
-      !parsed ||
-      !pty ||
-      !expectedHandle ||
-      pty.worktreeId !== expectedWorktreeId ||
-      !this.handleNamesRecoveredPane(expectedHandle, paneKey, expectedWorktreeId, pty)
-    ) {
-      throw new Error('terminal_not_found')
-    }
-    const recoveryKey = `${expectedWorktreeId}\0${paneKey}`
-    const pending = this.terminalPaneRecoveryByIdentity.get(recoveryKey)
-    if (pending) {
-      return pending
-    }
-    if (pty?.connected) {
-      const current = this.resolveTerminalPane(paneKey, expectedWorktreeId)
-      if (expectedHandle === undefined || current.handle !== expectedHandle) {
-        return current
-      }
-      throw new Error('terminal_not_recoverable')
-    }
-    const expiredLease = this.getRecentExpiredSshLease(
-      expectedWorktreeId,
-      parsed.tabId,
-      parsed.leafId,
-      pty.ptyId
-    )
-    if (!expiredLease) {
-      // Only an unsuperseded expired relay lease permits recreation; terminated/recycled/superseded ids must not adopt another process.
-      throw new Error('terminal_not_recoverable')
-    }
-    // Expired leases and disconnected records prove only lost routing; live/unverifiable verdicts refuse duplicate spawns.
-    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/reference/ssh-execution-boundary.md).
-    const liveness = this.getPtyLivenessVerdict(pty.ptyId)
-    if (liveness?.status === 'unverifiable' || liveness?.status === 'live') {
-      throw new Error('terminal_not_recoverable')
-    }
-    // Why: disconnected PTYs can reissue handles during graph cleanup; only a connected replacement satisfies the pane CAS.
-    const recovery = this.createTerminal(`id:${expectedWorktreeId}`, {
-      tabId: parsed.tabId,
-      leafId: parsed.leafId,
-      focus: false,
-      // Replacing a pane its relay lost is no new work in the workspace.
-      reopensPane: true
-    }).then((terminal) => ({
-      ...terminalLaunchFacts(terminal),
-      handle: terminal.handle,
-      tabId: parsed.tabId,
-      leafId: parsed.leafId,
-      ptyId: terminal.ptyId ?? null,
-      worktreeId: expectedWorktreeId,
-      ...(terminal.incarnationId ? { incarnationId: terminal.incarnationId } : {})
-    }))
-    this.terminalPaneRecoveryByIdentity.set(recoveryKey, recovery)
-    const clearRecovery = (): void => {
-      if (this.terminalPaneRecoveryByIdentity.get(recoveryKey) === recovery) {
-        this.terminalPaneRecoveryByIdentity.delete(recoveryKey)
-      }
-    }
-    void recovery.then(clearRecovery, clearRecovery)
-    return recovery
   }
 
   async showTerminal(handle: string): Promise<RuntimeTerminalShow> {

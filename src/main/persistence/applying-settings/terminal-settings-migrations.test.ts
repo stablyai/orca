@@ -26,3 +26,10 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
     expect(stripRetiredGlobalSettings(own)).toEqual(own)
   }
 })
+
+it('drops the retired first-bot card skip flag and keeps Enable bots as saved', () => {
+  for (const botsEnabled of [true, false]) {
+    const stored = { botsEnabled, botsOnboardingCardHidden: true }
+    expect(stripRetiredGlobalSettings(stored)).toEqual({ botsEnabled })
+  }
+})

@@ -78,15 +78,16 @@ export function AntigravityAgyAccountRows({
   const changed = Boolean(
     !unread && state?.selectedAccountId && state.activeAccountId !== state.selectedAccountId
   )
-  const changedText = windowsHost
-    ? t(
-        'accounts.antigravity.windowsChanged',
-        'The host default account changed. Select a saved account to apply it again.'
-      )
-    : t(
-        'accounts.antigravity.changed',
-        'The native account changed. Select a saved account again before launching agy.'
-      )
+  const changedText =
+    windowsHost && !state?.restoresSelectionAtLaunch
+      ? t(
+          'accounts.antigravity.windowsChanged',
+          'The host default account changed. Select a saved account to apply it again.'
+        )
+      : t(
+          'accounts.antigravity.changed',
+          'The native account changed. Select a saved account again before launching agy.'
+        )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   // A running agy on another saved account wrote its login back; the next launch restores the selection.
   const launchesUse =

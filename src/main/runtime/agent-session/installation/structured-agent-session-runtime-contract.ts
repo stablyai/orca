@@ -1,3 +1,4 @@
+import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -28,6 +29,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     root: string
   ) => Promise<ReadonlySet<string> | null>
   legacySessionTabIds?: readonly string[]
+  /** The bots whose share rows title teammates' Homes in the record store. */
+  teammateHomeBots: TeammateHomeBots
   /** Execution host this runtime *is*. A record pinned elsewhere is not ours to
    *  probe and not ours to spawn for. */
   hostId: string
@@ -69,6 +72,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
+  idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
@@ -95,6 +99,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
+  /** See `StructuredAgentLaunchSources.resolveOwnSkills`. */
+  resolveSessionOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
   /** The chat's bot folder brought up to date, as a launch would load it, with no launch
    *  bookkeeping; rejects when it can't be. A resting chat's `/` probe loads the same root. */
   prepareSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
@@ -104,6 +110,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
+  /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */
+  teammateListsChat?: StructuredAgentSessionHostDeps['teammateListsChat']
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   /** Which login-shell variables Codex and Claude children inherit; absent inherits all. */
   resolveShellEnvironmentPolicy?: () => NativeChatShellEnvironmentPolicy

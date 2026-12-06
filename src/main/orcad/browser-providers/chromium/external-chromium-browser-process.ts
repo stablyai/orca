@@ -61,10 +61,7 @@ export class ExternalChromiumBrowserProcess {
       // Startup checks membership before resolving commands dynamically.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
       get: (_target, property) => {
-        if (property === 'then') {
-          return undefined
-        }
-        if (typeof property !== 'string') {
+        if (property === 'then' || typeof property !== 'string') {
           return undefined
         }
         return (...args: unknown[]) => this.enqueue(() => this.invoke(host, property, args))
@@ -256,7 +253,8 @@ export class ExternalChromiumBrowserProcess {
       withPageCdp: (run) =>
         withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) => run(send)),
       verifyExpectedUrl,
-      heldButtons: this.heldButtons
+      heldButtons: this.heldButtons,
+      childFrameScoped: this.childFrameScopedPages.has(page.agentPageId)
     })
     if (input !== null) {
       return input

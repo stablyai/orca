@@ -37,7 +37,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import { NativeChatCompactionRow } from './NativeChatCompactionRow'
+import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
@@ -80,6 +80,7 @@ export function NativeChatNoticeRow({
   messageId,
   timestamp = null,
   agentName,
+  hostAgentName,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -87,6 +88,8 @@ export function NativeChatNoticeRow({
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** The agent's English name as its host writes it; matches host words the shown label may not. */
+  hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
@@ -120,12 +123,17 @@ export function NativeChatNoticeRow({
     return <NativeChatHarnessSwitchedRow look={look} />
   }
   if (look.kind === 'divider') {
-    const label =
-      look.label === 'contextCleared'
-        ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
-    return <Row label={label} />
+    return (
+      <NativeChatDividerRow
+        label={t(
+          'components.native-chat.notices.contextCleared',
+          NATIVE_CHAT_NOTICE_COPY.contextCleared
+        )}
+      />
+    )
+  }
+  if (look.kind === 'compaction') {
+    return <NativeChatCompactionNotice look={look} agentName={agentName} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -249,6 +257,8 @@ export function NativeChatNoticeRow({
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
   // Reword only text fully described by its fact; other host text may carry command advice.
+  const factWordsName =
+    failure?.kind === 'sessionRestoredWithHistory' ? (hostAgentName ?? agentName) : agentName
   const factSurface =
     failure &&
     [
@@ -259,10 +269,13 @@ export function NativeChatNoticeRow({
       'modelUnavailable',
       'providerUnavailable',
       'providerSafetyStopped',
-      'providerResponseFailed'
+      'providerResponseFailed',
+      'sessionRestoredWithHistory'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
+          (surface) =>
+            block.text ===
+            agentSessionFailureSentence(failure, surface, { agentName: factWordsName })
         )
       : undefined
   // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.

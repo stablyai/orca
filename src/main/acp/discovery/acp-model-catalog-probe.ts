@@ -128,9 +128,8 @@ export function createAcpModelCatalogProbe(
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
         const authSnapshot = spec.captureAuthSnapshot?.({ antigravityChatAuth, env, envToDelete })
         try {
-          await prepareAcpListingAccount(spec, env, antigravityChatAuth, () =>
-            assertStructuredAgentResolutionCurrent(operation)
-          )
+          const current = () => assertStructuredAgentResolutionCurrent(operation)
+          await prepareAcpListingAccount(spec, env, antigravityChatAuth, current, envToDelete)
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],

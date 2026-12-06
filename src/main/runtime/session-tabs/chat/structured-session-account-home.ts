@@ -127,6 +127,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       worktree?: string
       location?: AgentSessionRecord['location'] | null
       launchDirectory?: string
+      /** ACP agents pick their backend by it, as chat creation does. */
+      permissionMode?: string
     }
   ): Promise<AgentSessionAccountHome> {
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
@@ -143,6 +145,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     // Read and catalog lookups still await the initial host account push (null = no agent prep).
     await this.accounts.prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
     const launchEnv = this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-    return resolveAccountHome({ launchEnv, location: scope?.location ?? null })
+    return resolveAccountHome(
+      { launchEnv, location: scope?.location ?? null },
+      scope?.permissionMode
+    )
   }
 }

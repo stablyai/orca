@@ -10,6 +10,9 @@ const EFFORT_RANK: ReadonlyMap<string, number> = new Map([
   ['ultra', 7]
 ])
 
+/** Every effort level Orca knows by name, weakest first. */
+export const KNOWN_EFFORT_LEVELS: readonly string[] = [...EFFORT_RANK.keys()]
+
 const effortRank = (value: string): number | undefined => EFFORT_RANK.get(value.toLowerCase())
 
 const isDefaultEffort = (value: string): boolean => value.toLowerCase() === 'default'

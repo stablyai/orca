@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import { remoteHoldOnTask } from '../remote-owned/remote-placements'
+import { unmetTaskDependencies } from '../../coordinator/dispatch/task-dispatch-refusal'
 
 export function createGate(
   this: OrchestrationDb,
@@ -116,7 +117,16 @@ export function resolveGate(
       .run(resolution, gateId)
     const gate = this.getGate(gateId)
     if (gate && claimed.changes === 1) {
-      this.updateTaskStatus(gate.task_id, 'ready')
+      // The answer lifts only the gate's block, once no other gate holds the task; a task that
+      // moved on (dispatched, completed, failed) keeps its status. Unfinished deps wait in pending.
+      const task = this.getTask(gate.task_id)
+      if (
+        task?.status === 'blocked' &&
+        !this.listGates({ taskId: task.id }).some((taskGate) => taskGate.status === 'pending')
+      ) {
+        const hasUnmetDeps = unmetTaskDependencies(this, task).length > 0
+        this.updateTaskStatus(task.id, hasUnmetDeps ? 'pending' : 'ready')
+      }
     } else if (gate && !(gate.status === 'resolved' && gate.resolution === resolution)) {
       throw new OrchestrationError(
         'answer_conflict',

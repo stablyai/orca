@@ -30,7 +30,8 @@ export function TerminalPaneMobileDriverPortals({
   return (
     <>
       {managedPanes.map((pane) => {
-        const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
+        const transport = paneTransportsRef.current.get(pane.id)
+        const ptyId = transport?.getPtyId()
         if (!ptyId) {
           return null
         }
@@ -46,7 +47,9 @@ export function TerminalPaneMobileDriverPortals({
             fitMode !== 'remote-desktop-fit' ||
             !fitOverride ||
             paneSurface !== 'terminal' ||
-            (searchOpen && activePane?.id === pane.id)
+            (searchOpen && activePane?.id === pane.id) ||
+            // Why: a fresh pane's auto-claim is answered within a round trip; the hold before it is not a peer's.
+            transport?.isViewportClaimInFlight?.()
           ) {
             return null
           }
@@ -56,7 +59,7 @@ export function TerminalPaneMobileDriverPortals({
               pane={pane}
               ownerGrid={fitOverride}
               onFitHere={(grid) => {
-                paneTransportsRef.current.get(pane.id)?.claimViewport?.(grid.cols, grid.rows)
+                transport?.claimViewport?.(grid.cols, grid.rows)
                 pane.terminal.focus()
               }}
             />,

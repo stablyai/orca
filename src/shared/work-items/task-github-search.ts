@@ -1,4 +1,4 @@
-import { getTaskPresetQuery } from './task-preset-query'
+import { getTaskPresetQuery, isTaskViewPresetId } from './task-preset-query'
 import { hasExplicitTaskScope, parseTaskQuery } from './task-query'
 import type { TaskResumeState, TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 export type GitHubTaskKind = 'issues' | 'prs'
@@ -20,19 +20,17 @@ export function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: stri
   )
 }
 
-export function normalizeGitHubTaskPreset(
-  preset: TaskViewPresetId | null | undefined
-): TaskViewPresetId {
+export function normalizeGitHubTaskPreset(preset: unknown): TaskViewPresetId {
   // 'all' is the untouched settings default; with no chosen default the page lands on PRs.
-  return !preset || preset === 'all' ? 'prs' : preset
+  return isTaskViewPresetId(preset) && preset !== 'all' ? preset : 'prs'
 }
 
 /** The saved last tab wins over the default setting. */
 export function resolveGitHubLandingPreset(
-  savedPreset: TaskViewPresetId | null | undefined,
-  defaultPreset: TaskViewPresetId | null | undefined
+  savedPreset: unknown,
+  defaultPreset: unknown
 ): TaskViewPresetId {
-  if (savedPreset) {
+  if (isTaskViewPresetId(savedPreset)) {
     // A saved legacy mixed view kept opening Issues.
     return savedPreset === 'all' ? 'issues' : savedPreset
   }
@@ -42,7 +40,7 @@ export function resolveGitHubLandingPreset(
 /** The query the GitHub Tasks list opens with; prefetchers must match it so the warm cache key hits. */
 export function getGitHubLandingQuery(
   resume: Pick<TaskResumeState, 'githubItemsPreset' | 'githubItemsQuery'> | undefined,
-  defaultPreset: TaskViewPresetId | null | undefined
+  defaultPreset: unknown
 ): string {
   if (resume?.githubItemsPreset === null) {
     return (resume.githubItemsQuery ?? '').trim()

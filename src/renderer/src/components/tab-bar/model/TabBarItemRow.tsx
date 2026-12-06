@@ -9,7 +9,8 @@ import EditorFileTab from '../editor-tabs/EditorFileTab'
 import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
-import { getTabDragLabel, resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -30,6 +31,13 @@ import {
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
 import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import {
+  botHomeOfSession,
+  botSharePersonName,
+  isOwnBotHome
+} from '../../../../../shared/bots/bot-home-of'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
@@ -37,11 +45,7 @@ import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { setBotGroupMainRoom } from '@/lib/bot-group-room-main'
-import {
-  botGroupMainChatErrorMessage,
-  botGroupRenameErrorMessage
-} from '../../bots/bot-presentation'
+import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
@@ -60,8 +64,11 @@ type TabBarItemRowProps = {
   isExpanded: boolean
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
+  /** Display-only disambiguated label for colliding plain-shell tabs in this worktree. */
+  displayTitleOverride?: string
+  /** Underlying folder title for `displayTitleOverride`, kept as a primitive for memo equality. */
+  displayTitleBase?: string
   dropIndicator: DropIndicator
-  includeTopTabBorder: boolean
   canToggleViewMode: boolean
   isChatView: boolean
   /** Unified tab whose view mode the terminal tab toggles; absent when it has none. */
@@ -84,8 +91,9 @@ function TabBarItemRow({
   isActive,
   isExpanded,
   liveAgent,
+  displayTitleOverride,
+  displayTitleBase,
   dropIndicator,
-  includeTopTabBorder,
   canToggleViewMode,
   isChatView,
   viewModeTabId,
@@ -131,10 +139,19 @@ function TabBarItemRow({
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
-  // Why: Orca names a bot's main chat "Home" in its record; that name reads in the UI language.
-  const conversationName =
-    isBotChat && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const homeRule = useBotHomeRuleApplies(bot)
+  const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
+  const teammateOf =
+    item.type === 'agent-session' && bot && !ownHome
+      ? botHomeOfSession(bot, item.data.entityId)
+      : null
+  const teammateName =
+    bot && teammateOf && teammateOf !== 'owner'
+      ? botSharePersonName(bot, teammateOf.accountId)
+      : null
+  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
+  const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
   const ruledSideChat = useAppStore(
     (state) =>
@@ -156,6 +173,10 @@ function TabBarItemRow({
         })
       )
   )
+  const terminalDisambiguation =
+    displayTitleOverride !== undefined && displayTitleBase !== undefined
+      ? { label: displayTitleOverride, baseTitle: displayTitleBase }
+      : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
     worktreeId,
@@ -163,7 +184,13 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(effectiveItem, generatedTabTitlesEnabled, conversationName, t),
+    label: getTabDragLabel(
+      effectiveItem,
+      generatedTabTitlesEnabled,
+      conversationName,
+      t,
+      terminalDisambiguation
+    ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
@@ -177,8 +204,7 @@ function TabBarItemRow({
     onTogglePin: () => actions.togglePinned(item),
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
-    dropIndicator,
-    includeTopTabBorder
+    dropIndicator
   }
   const sortableTabProps = {
     ...shared,
@@ -195,7 +221,12 @@ function TabBarItemRow({
     return (
       <TerminalSortableTab
         {...sortableTabProps}
-        tab={resolveTerminalItemTab(effectiveItem.data, generatedTabTitlesEnabled)}
+        tab={resolveTerminalItemTab(
+          effectiveItem.data,
+          generatedTabTitlesEnabled,
+          terminalDisambiguation
+        )}
+        signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}
@@ -253,7 +284,6 @@ function TabBarItemRow({
         namingFailure={effectiveItem.data.customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
-        sizing={isBotChat ? 'content' : 'terminal'}
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
@@ -262,27 +292,31 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? t(
-                'bots.tabs.homeDetail',
-                "Home: the bot's main chat. Its memory, automations and requests from others land here."
-              )
-            : bot
-              ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-              : undefined
+            ? sharedHost !== null || bot?.shareViewer
+              ? t(
+                  'bots.tabs.teammateHomeDetail',
+                  'Home: your main chat with this agent. Your requests and its replies to you land here.'
+                )
+              : t(
+                  'bots.tabs.homeDetail',
+                  "Home: the bot's main chat. Its memory, automations and requests from others land here."
+                )
+            : teammateName !== null
+              ? t(
+                  'bots.tabs.personHomeDetail',
+                  '{{name}}’s Home: their main chat with this agent.',
+                  {
+                    name: teammateName
+                  }
+                )
+              : bot
+                ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
+                : undefined
         }
       />
     )
   }
   if (effectiveItem.type === 'room') {
-    const memberNames =
-      roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : null
-    const roomDetail = roomInfo.isMainChat
-      ? memberNames
-        ? t('bots.groups.mainChatDetailWithMembers', 'Main chat · {{members}}', {
-            members: memberNames
-          })
-        : t('bots.groups.mainChatDetail', 'Main chat: opens when clicking this group.')
-      : (memberNames ?? undefined)
     return (
       <SortableTab
         {...sortableTabProps}
@@ -306,20 +340,9 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        groupMainChat={
-          roomInfo.hasGroup
-            ? {
-                isMain: roomInfo.isMainChat,
-                onSetMain: () => {
-                  setBotGroupMainRoom(effectiveItem.data.entityId).catch((error: unknown) =>
-                    toast.error(botGroupMainChatErrorMessage(error))
-                  )
-                }
-              }
-            : undefined
-        }
+        groupMainChat={roomInfo.mainChat}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
-        identityDetail={roomDetail}
+        identityDetail={roomInfo.detail}
         unread={roomUnread}
       />
     )

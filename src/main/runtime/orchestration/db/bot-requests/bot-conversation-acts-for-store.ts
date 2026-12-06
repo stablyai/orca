@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
   session_id   TEXT PRIMARY KEY,
   acts_for     TEXT NOT NULL,
   triggered_by TEXT,
-  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  list_holder  TEXT
 );
 `
 
@@ -20,6 +21,9 @@ export type BotConversationActsFor = {
   actsFor: BotRequestAsker[]
   /** What started an automation's conversation, for the record. */
   triggeredBy?: AutomationTriggeredBy
+  /** The teammate's list its tab is in when that is not whom it acts for: a chat the owner made in
+   *  their workspace (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
+  listHolder?: string
 }
 
 /** The first record wins: a conversation's acts-for is set when it starts. */
@@ -30,27 +34,25 @@ export function recordBotConversationActsFor(
 ): void {
   this.db
     .prepare(
-      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by)
-       VALUES (?, ?, ?)`
+      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder)
+       VALUES (?, ?, ?, ?)`
     )
     .run(
       sessionId,
       JSON.stringify(record.actsFor),
-      record.triggeredBy ? JSON.stringify(record.triggeredBy) : null
+      record.triggeredBy ? JSON.stringify(record.triggeredBy) : null,
+      record.listHolder ?? null
     )
 }
 
-export function getBotConversationActsFor(
-  this: OrchestrationDb,
-  sessionId: string
-): BotConversationActsFor | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins both columns as TEXT.
-  const row = this.db
-    .prepare('SELECT acts_for, triggered_by FROM bot_conversation_acts_for WHERE session_id = ?')
-    .get(sessionId) as { acts_for: string; triggered_by: string | null } | undefined
-  if (!row) {
-    return undefined
-  }
+type ActsForRow = {
+  session_id: string
+  acts_for: string
+  triggered_by: string | null
+  list_holder: string | null
+}
+
+function parseActsForRow(row: ActsForRow): BotConversationActsFor {
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only recordBotConversationActsFor writes these columns.
     const actsFor = JSON.parse(row.acts_for) as BotRequestAsker[]
@@ -59,7 +61,8 @@ export function getBotConversationActsFor(
       ...(row.triggered_by
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
           { triggeredBy: JSON.parse(row.triggered_by) as AutomationTriggeredBy }
-        : {})
+        : {}),
+      ...(row.list_holder ? { listHolder: row.list_holder } : {})
     }
   } catch {
     // An unreadable record names no one, which no check lets through.
@@ -67,11 +70,39 @@ export function getBotConversationActsFor(
   }
 }
 
+export function getBotConversationActsFor(
+  this: OrchestrationDb,
+  sessionId: string
+): BotConversationActsFor | undefined {
+  return listBotConversationActsFor.call(this, [sessionId]).get(sessionId)
+}
+
+/** Many conversations' records in one read, by session id; one without a record is absent. */
+export function listBotConversationActsFor(
+  this: OrchestrationDb,
+  sessionIds: readonly string[]
+): Map<string, BotConversationActsFor> {
+  if (sessionIds.length === 0) {
+    return new Map()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins every column as TEXT.
+  const rows = this.db
+    .prepare(`SELECT session_id, acts_for, triggered_by, list_holder FROM bot_conversation_acts_for
+       WHERE session_id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(sessionIds)) as ActsForRow[]
+  return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
+}
+
 export type BotConversationActsForMethods = {
   recordBotConversationActsFor: typeof recordBotConversationActsFor
   getBotConversationActsFor: typeof getBotConversationActsFor
+  listBotConversationActsFor: typeof listBotConversationActsFor
 }
 
 export function attachBotConversationActsForStore(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { recordBotConversationActsFor, getBotConversationActsFor })
+  Object.assign(ctor.prototype, {
+    recordBotConversationActsFor,
+    getBotConversationActsFor,
+    listBotConversationActsFor
+  })
 }
