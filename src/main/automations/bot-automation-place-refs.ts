@@ -249,7 +249,8 @@ async function resultRef(
     try {
       return await resolvedResultPlace(resolve, botId, next)
     } catch (error) {
-      if (legacy === null) {
+      // Not-found means this bot reaches nothing there, so a legacy id would never post.
+      if (legacy === null || error instanceof ConnectorRefNotFoundError) {
         throw error
       }
     }

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
-import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
+import {
+  ConnectorRefNotFoundError,
+  type ConnectorRefResolver
+} from '../connector-cloud/connector-ref-resolution'
 import { withPlaceRefs } from './bot-automation-place-refs'
 
 describe('withPlaceRefs: project=', () => {
@@ -63,5 +66,23 @@ describe('withPlaceRefs: project=', () => {
       withPlaceRefs(resolve, 'agent-1', { on: [edited] }, { on: [saved] })
     ).rejects.toThrow('Nothing reaches that project')
     expect(resolve).toHaveBeenCalledWith('agent-1', 'linear', 'project', teamRef)
+  })
+})
+
+describe('withPlaceRefs: results', () => {
+  it('refuses a legacy result the bot cannot reach and keeps one when lookup fails another way', async () => {
+    const missing = vi.fn<ConnectorRefResolver>(async () => {
+      throw new ConnectorRefNotFoundError('gone')
+    })
+    await expect(
+      withPlaceRefs(missing, 'bot-2', { resultsTo: { channel: 'C0123ABCD' } })
+    ).rejects.toThrow(ConnectorRefNotFoundError)
+
+    const offline = vi.fn<ConnectorRefResolver>(async () => {
+      throw new Error('no answer')
+    })
+    await expect(
+      withPlaceRefs(offline, 'bot-2', { resultsTo: { channel: 'c0123abcd' } })
+    ).resolves.toEqual({ resultsTo: { channel: 'C0123ABCD' } })
   })
 })
