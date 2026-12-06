@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitInspectionApi } from './git-inspection-api'
 import type {
@@ -272,6 +273,10 @@ export const gitApi = {
     sha: string
     connectionId?: string
   }): Promise<string | null> => ipcRenderer.invoke('git:remoteCommitUrl', args),
+  remoteRepoLink: (args: {
+    worktreePath: string
+    connectionId?: string
+  }): Promise<RemoteRepoWebLink | null> => ipcRenderer.invoke('git:remoteRepoLink', args),
   blame: (args: {
     worktreePath: string
     filePath: string

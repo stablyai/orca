@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -140,6 +141,11 @@ export class RuntimeGitDiffCommands {
   ): Promise<string | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha)
+  }
+
+  async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return requireRuntimeGitProvider(target).getRemoteRepoLink(target.worktree.path)
   }
 
   async getRuntimeGitBlame(

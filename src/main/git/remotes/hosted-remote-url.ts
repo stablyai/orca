@@ -1,9 +1,10 @@
 import { normalizeForgeWebHost } from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
-// Keep only the provider parsing and file/commit URL construction needed by source links.
-type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket'
+// Keep only the provider parsing and repo/file/commit URL construction needed by source links.
+type HostedRemoteProvider = RemoteRepoWebLink['provider']
 
 type HostedRemote = {
   host: string
@@ -152,4 +153,11 @@ export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): stri
     return `${baseUrl}/commits/${encodedSha}`
   }
   return `${baseUrl}/commit/${encodedSha}`
+}
+
+export function buildHostedRemoteRepoLink(remoteUrl: string): RemoteRepoWebLink | null {
+  const remote = parseHostedRemote(remoteUrl)
+  return remote
+    ? { url: `https://${remote.host}/${encodeRemotePath(remote.path)}`, provider: remote.provider }
+    : null
 }

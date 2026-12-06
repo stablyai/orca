@@ -1,6 +1,11 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  buildHostedRemoteRepoLink
+} from './hosted-remote-url'
+import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -170,4 +175,17 @@ export async function getRemoteFileUrl(
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
   const remoteUrl = await getRemoteUrl(repoPath)
   return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+}
+
+export async function getRemoteRepoLink(
+  repoPath: string,
+  options: LocalGitExecOptions = {}
+): Promise<RemoteRepoWebLink | null> {
+  const remoteName = await getDefaultRemote(repoPath, options).catch(() => 'origin')
+  try {
+    const remoteUrl = await readRemoteUrl({ repoPath, wslDistro: options.wslDistro }, remoteName)
+    return remoteUrl ? buildHostedRemoteRepoLink(remoteUrl.trim()) : null
+  } catch {
+    return null
+  }
 }

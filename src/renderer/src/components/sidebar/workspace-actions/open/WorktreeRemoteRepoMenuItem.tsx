@@ -1,0 +1,96 @@
+import React, { useEffect, useState } from 'react'
+import { ExternalLink, Gitlab } from 'lucide-react'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { GitHubIcon } from '@/components/icons/GitHubIcon'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { getRuntimeGitRemoteRepoLink } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { WorktreeRowOpenInOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
+import type { RemoteRepoWebLink } from '../../../../../../shared/git/remotes/remote-repo-web-link'
+
+const PROVIDER_LABELS: Record<RemoteRepoWebLink['provider'], string> = {
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  bitbucket: 'Bitbucket'
+}
+
+function ProviderIcon({
+  provider
+}: {
+  provider: RemoteRepoWebLink['provider']
+}): React.JSX.Element {
+  if (provider === 'github') {
+    return <GitHubIcon className="size-3.5" />
+  }
+  return provider === 'gitlab' ? (
+    <Gitlab className="size-3.5" />
+  ) : (
+    <ExternalLink className="size-3.5" />
+  )
+}
+
+/** The workspace's default remote as a forge web page; null for folders and unknown hosts. */
+export function useWorktreeRemoteRepoLink(
+  worktreeId: string,
+  worktreePath: string,
+  owner: WorktreeRowOpenInOwner
+): RemoteRepoWebLink | null {
+  const [link, setLink] = useState<RemoteRepoWebLink | null>(null)
+  const { runtimeEnvironmentId, connectionId, ownerUnresolved } = owner
+
+  useEffect(() => {
+    setLink(null)
+    if (ownerUnresolved) {
+      return
+    }
+    let cancelled = false
+    getRuntimeGitRemoteRepoLink({
+      target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+      worktreeId,
+      worktreePath,
+      connectionId: connectionId ?? undefined
+    })
+      .then((next) => {
+        if (!cancelled) {
+          setLink(next)
+        }
+      })
+      .catch((error: unknown) => {
+        console.debug('[open-in] repository link lookup failed', { worktreeId, error })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [connectionId, ownerUnresolved, runtimeEnvironmentId, worktreeId, worktreePath])
+
+  return link
+}
+
+export function WorktreeRemoteRepoMenuItem({
+  link,
+  worktreeId,
+  disabled
+}: {
+  link: RemoteRepoWebLink | null
+  worktreeId: string
+  disabled?: boolean
+}): React.JSX.Element | null {
+  if (!link) {
+    return null
+  }
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={(event) => event.stopPropagation()}
+        onSelect={() => {
+          openAppHttpLink(link.url, { worktreeId })
+        }}
+        disabled={disabled}
+      >
+        <ProviderIcon provider={link.provider} />
+        <span className="min-w-0 truncate">{PROVIDER_LABELS[link.provider]}</span>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  )
+}

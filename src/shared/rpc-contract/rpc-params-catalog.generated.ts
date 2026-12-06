@@ -955,6 +955,7 @@ import {
   GitRebaseFromBase,
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
+  GitRemoteRepoLink,
   GitSwitchBranch,
   GitTargetedRemote
 } from './source-control/git-params'
@@ -1825,6 +1826,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.refs': GitRefs,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.remoteRepoLink': GitRemoteRepoLink,
   'git.resolveConflict': GitResolveConflict,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,

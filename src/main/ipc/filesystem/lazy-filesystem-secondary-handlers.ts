@@ -24,7 +24,11 @@ const FILESYSTEM_GIT_PR_GENERATION_CHANNELS = [
   'git:cancelGeneratePullRequestFields'
 ] as const
 
-const FILESYSTEM_GIT_URL_CHANNELS = ['git:remoteFileUrl', 'git:remoteCommitUrl'] as const
+const FILESYSTEM_GIT_URL_CHANNELS = [
+  'git:remoteFileUrl',
+  'git:remoteCommitUrl',
+  'git:remoteRepoLink'
+] as const
 
 function clearChannels(channels: readonly string[]): void {
   for (const channel of channels) {
