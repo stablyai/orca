@@ -5,6 +5,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
 import { getProjectSetupRuntimeTarget } from './project-host-routing'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   getReposById,
   mergeUpdatedProjectCompatibilityProject
@@ -67,6 +68,31 @@ export function createProjectUpdateActions(
         if (runtimePreferenceChanged) {
           get().clearLocalDetectedAgents()
           notifyInstalledAgentSkillsChanged()
+        }
+        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired runtime hosts.
+        if (updates.config) {
+          const siblingHostIds = new Set(
+            get()
+              .projectHostSetups.filter(
+                (setup) =>
+                  setup.projectId === projectId &&
+                  setup.hostId !== hostId &&
+                  parseExecutionHostId(setup.hostId)?.kind === 'runtime'
+              )
+              .map((setup) => setup.hostId)
+          )
+          if (siblingHostIds.size > 0) {
+            await Promise.allSettled(
+              [...siblingHostIds].map((siblingHostId) =>
+                callRuntimeRpc<{ project: Project }>(
+                  getProjectSetupRuntimeTarget(siblingHostId),
+                  'project.update',
+                  { projectId, updates: { config: updates.config } },
+                  { timeoutMs: 10_000 }
+                )
+              )
+            )
+          }
         }
         return true
       } catch (err) {

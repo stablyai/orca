@@ -124,8 +124,12 @@ export const PROJECT_RUNTIME_METHODS = [
     params: ProjectSecretBindingSet,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can modify project secret bindings.')
+      const project = context.runtime.listProjects().find((entry) => entry.id === params.projectId)
       return {
-        binding: await getHostProjectSecretBindingStore().setBinding(params)
+        binding: await getHostProjectSecretBindingStore().setBinding(
+          params,
+          project?.config?.secretConnectors
+        )
       }
     }
   }),

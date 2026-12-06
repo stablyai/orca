@@ -18,6 +18,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { isDescendantOrEqual } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { runTaskFolderGit } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
@@ -60,14 +61,44 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
         ignoreRelativePaths?: string[]
       }
     ): Promise<MultiRepoWorkspaceStatusSnapshot> => {
+      const { getAllowedRoots } = await import('../filesystem/access/filesystem-allowed-roots')
+      const allowedRoots = await getAllowedRoots(store)
+      const canonicalRoots = (
+        await Promise.all(allowedRoots.map((root) => fs.realpath(root).catch(() => null)))
+      ).filter((root): root is string => root !== null)
+      const authorizeAsync = async (candidate: string): Promise<string> => {
+        const stat = await fs.lstat(candidate).catch(() => null)
+        if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error('Access denied: path is not a real directory')
+        }
+        const real = await fs.realpath(candidate).catch(() => null)
+        const allowed =
+          real !== null && canonicalRoots.some((root) => isDescendantOrEqual(real, root))
+        if (!allowed) {
+          throw new Error('Access denied: path is outside authorized workspace roots')
+        }
+        return real
+      }
+
       if (args.worktreeId) {
         const meta = readWorktreeMetaForHost(store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
         if (!meta?.taskFolderRoot) {
           throw new Error('Workspace metadata not found on local host')
         }
+        const authorizedRoot = await authorizeAsync(meta.taskFolderRoot)
+        const authorizedMembers = meta.taskFolderMembers
+          ? await Promise.all(
+              meta.taskFolderMembers
+                .filter((member) => member.kind === 'git')
+                .map(async (member) => ({
+                  ...member,
+                  checkoutPath: await authorizeAsync(member.checkoutPath)
+                }))
+            )
+          : undefined
         return collectMultiRepoWorkspaceStatus({
-          workspaceRoot: meta.taskFolderRoot,
-          explicitMembers: meta.taskFolderMembers,
+          workspaceRoot: authorizedRoot,
+          explicitMembers: authorizedMembers,
           discoverNested: args.discoverNested,
           discoveryOptions: {
             ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),
@@ -75,30 +106,15 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           }
         })
       }
-      const fsPromises = await import('node:fs/promises')
-      const pathMod = await import('node:path')
-      const { getAllowedRoots } = await import('../filesystem/access/filesystem-allowed-roots')
-      const allowedRoots = await getAllowedRoots(store)
-      const canonicalRoots = await Promise.all(
-        allowedRoots.map((root) => fsPromises.realpath(root).catch(() => pathMod.resolve(root)))
-      )
-      const authorizeAsync = async (candidate: string): Promise<string> => {
-        const real = await fsPromises.realpath(candidate).catch(() => pathMod.resolve(candidate))
-        const allowed = canonicalRoots.some(
-          (root) => real === root || real.startsWith(`${root}${pathMod.sep}`)
-        )
-        if (!allowed) {
-          throw new Error('Access denied: path is outside authorized workspace roots')
-        }
-        return real
-      }
       const authorizedRoot = await authorizeAsync(args.workspaceRoot)
       const authorizedMembers = args.explicitMembers
         ? await Promise.all(
-            args.explicitMembers.map(async (member) => ({
-              ...member,
-              checkoutPath: await authorizeAsync(member.checkoutPath)
-            }))
+            args.explicitMembers
+              .filter((member) => member.kind === 'git')
+              .map(async (member) => ({
+                ...member,
+                checkoutPath: await authorizeAsync(member.checkoutPath)
+              }))
           )
         : undefined
       return collectMultiRepoWorkspaceStatus({
@@ -123,7 +139,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
   ipcMain.handle(
     'projects:setSecretBinding',
     (_event, args: SetProjectSecretBindingInput): Promise<ProjectSecretBindingSummary> => {
-      return secretStore.setBinding(args)
+      const project = store.getProjects().find((entry) => entry.id === args.projectId)
+      return secretStore.setBinding(args, project?.config?.secretConnectors)
     }
   )
 
@@ -149,7 +166,10 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
       let kind: 'git' | 'folder' = 'folder'
       let gitRemoteIdentity: GitRemoteIdentity | undefined
       try {
-        await fs.lstat(path.join(targetPath, '.git'))
+        const gitStat = await fs.lstat(path.join(targetPath, '.git'))
+        if (gitStat.isSymbolicLink() || (!gitStat.isDirectory() && !gitStat.isFile())) {
+          throw new Error('Not a real git marker')
+        }
         kind = 'git'
         const remoteUrl = (
           await runTaskFolderGit(targetPath, ['config', '--get', 'remote.origin.url']).catch(

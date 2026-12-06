@@ -285,9 +285,6 @@ export function ProjectEnvVarsSection({
               <Plus className="size-3.5" />
               {t('settings.project.env.addVariable', 'Add variable')}
             </Button>
-            <p className="text-2xs text-muted-foreground">
-              {t('settings.project.env.pasteHint', 'or paste a .env block')}
-            </p>
           </div>
         ) : (
           <>

@@ -59,20 +59,16 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
       options?: QuickSubmitOptions,
-      handoff?: ComposerCreateHandoff
+      handoff?: ComposerCreateHandoff,
+      preSnapshottedMemberBaseBranches?: Record<string, string>
     ): Promise<void> => {
-      // Snapshot member base-branch overrides synchronously before preflight so a 1.5s composer handoff unmount cannot clear them.
-      const activeProjectId =
-        useAppStore
-          .getState()
-          .projectHostSetups.find(
-            (entry) =>
-              entry.repoId === repoId &&
-              (!selectedRepoExecutionHostId ||
-                !entry.hostId ||
-                entry.hostId === selectedRepoExecutionHostId)
-          )?.projectId ?? null
-      const memberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
+      const fallbackProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null)
+      const memberBaseBranches =
+        preSnapshottedMemberBaseBranches ?? getComposerMemberBaseBranches(fallbackProjectId)
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
