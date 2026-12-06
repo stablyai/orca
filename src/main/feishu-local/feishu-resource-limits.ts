@@ -7,6 +7,7 @@ export const FEISHU_BUSY_NOTICE_INTERVAL_MS = 60_000
 export const FEISHU_SETTLED_RETENTION_MS = 24 * 60 * 60_000
 export const FEISHU_REVIEW_RETENTION_MS = 30 * 24 * 60 * 60_000
 export const FEISHU_RECORD_MAX_AGE_MS = 7 * 24 * 60 * 60_000
+export const FEISHU_REACTION_CLEANUP_MAX_AGE_MS = FEISHU_RECORD_MAX_AGE_MS
 
 export type FeishuSenderRate = {
   windowStart: number

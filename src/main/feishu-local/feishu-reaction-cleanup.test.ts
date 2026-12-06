@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { FeishuInbox } from './feishu-inbox'
 import { clearFeishuAckReactions } from './feishu-reactions'
 import type { FeishuStore } from './feishu-store-ops'
+import { FEISHU_REACTION_CLEANUP_MAX_AGE_MS } from './feishu-resource-limits'
 
 it('keeps an old settled message until its reaction cleanup is recorded', async () => {
   vi.useFakeTimers()
@@ -107,7 +108,7 @@ it('clears every reaction batch past the first page', async () => {
         { removeReaction },
         inbox as unknown as Pick<
           FeishuStore,
-          'reactionCandidates' | 'reactionState' | 'reactionRemoved'
+          'reactionCandidates' | 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'
         >,
         added.account,
         Date.now(),
@@ -116,6 +117,87 @@ it('clears every reaction batch past the first page', async () => {
       )
     ).resolves.toBe(false)
     expect(removeReaction).toHaveBeenCalledTimes(40)
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('expires a reaction that cannot be removed so inbox cleanup can proceed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-reaction-expiry-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  const now = Date.now()
+  try {
+    const added = inbox.add('scope', 'bot', { appId: 'cli_example', sealedSecret: 'sealed' })
+    inbox.pair('scope', added, {
+      chat_type: 'p2p',
+      message_type: 'text',
+      sender_id: 'ou_owner',
+      chat_id: 'oc_private',
+      message_id: 'om_pair',
+      event_id: 'pair',
+      create_time: '1800000000000',
+      content: 'pair'
+    })
+    const [binding] = inbox.bindings('scope')
+    inbox.accept(binding, {
+      chat_type: 'p2p',
+      message_type: 'text',
+      sender_id: 'ou_owner',
+      chat_id: 'oc_private',
+      message_id: 'om_stuck',
+      event_id: 'stuck',
+      create_time: '1800000000001',
+      content: 'hello'
+    })
+    inbox.finishReply(added.account, 'om_stuck', false)
+    expect(inbox.startReaction(added.account, 'om_stuck', now)).toBe(true)
+    inbox.reactionAdded(added.account, 'om_stuck', 'reaction_stuck')
+    const raw = new Database(file)
+    try {
+      raw
+        .prepare('UPDATE inbox SET reaction_at=?,created_at=? WHERE account=? AND mid=?')
+        .run(
+          now - FEISHU_REACTION_CLEANUP_MAX_AGE_MS - 1,
+          now - 8 * 24 * 60 * 60_000,
+          added.account,
+          'om_stuck'
+        )
+    } finally {
+      raw.close()
+    }
+
+    await expect(
+      clearFeishuAckReactions(
+        {
+          removeReaction: vi.fn(async () => {
+            throw new Error('permanent failure')
+          })
+        },
+        inbox as unknown as Pick<
+          FeishuStore,
+          'reactionCandidates' | 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'
+        >,
+        added.account,
+        now,
+        32,
+        true
+      )
+    ).resolves.toBe(true)
+    expect(await inbox.reactionState(added.account, 'om_stuck')).toMatchObject({
+      state: 'orphaned'
+    })
+
+    inbox.cleanup(now)
+    const after = new Database(file)
+    try {
+      expect(
+        after.prepare('SELECT COUNT(*) AS count FROM inbox WHERE mid=?').get('om_stuck')?.count
+      ).toBe(0)
+    } finally {
+      after.close()
+    }
   } finally {
     inbox.close()
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })

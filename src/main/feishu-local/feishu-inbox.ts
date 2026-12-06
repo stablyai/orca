@@ -31,6 +31,7 @@ import {
 } from './feishu-inbox-admission'
 import {
   markFeishuInboxReactionAdded,
+  markFeishuInboxReactionCleanupFailed,
   markFeishuInboxReactionFailed,
   markFeishuInboxReactionRemoved,
   readFeishuInboxReactionCandidates,
@@ -247,6 +248,9 @@ export class FeishuInbox {
   }
   reactionRemoved(account: string, mid: string): void {
     markFeishuInboxReactionRemoved(this.db, account, mid)
+  }
+  reactionCleanupFailed(account: string, mid: string, now: number): void {
+    markFeishuInboxReactionCleanupFailed(this.db, account, mid, now)
   }
   admitted(account: string, mid: string): void {
     this.db

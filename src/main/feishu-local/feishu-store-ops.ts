@@ -32,6 +32,7 @@ const OPS = [
   'reactionState',
   'reactionCandidates',
   'reactionRemoved',
+  'reactionCleanupFailed',
   'stored',
   'admitted',
   'review',
