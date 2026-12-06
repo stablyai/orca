@@ -38,7 +38,10 @@ vi.mock('./use-pending-native-chat-options', () => ({
 vi.mock('@/components/native-chat/appearance/use-native-chat-store-appearance-style', () => ({
   useNativeChatStoreAppearanceStyle: () => ({})
 }))
-const composerDrop = vi.hoisted(() => ({ deliver: vi.fn(async (_paths: string[]) => {}) }))
+const composerDrop = vi.hoisted(() => ({
+  deliver: vi.fn(async (_paths: string[]) => {}),
+  disabled: false
+}))
 // The real composer publishes this claim; the pane around it must route OS file drops to it.
 vi.mock('@/components/native-chat/composer/NativeChatComposer', async () => {
   const { useNativeChatPaneFileDropClaim } =
@@ -47,7 +50,7 @@ vi.mock('@/components/native-chat/composer/NativeChatComposer', async () => {
     useNativeChatPaneFileDropClaim({
       destinationKey: 'pending-composer',
       focusScopeKey: 'pending-composer',
-      disabled: false,
+      disabled: composerDrop.disabled,
       captureExternalDrop: () => composerDrop.deliver,
       onDragOverCapture: () => {},
       onDropCapture: () => {}
@@ -213,8 +216,12 @@ function osFileDragEvent(type: 'dragenter' | 'dragover' | 'drop', file: File): E
 }
 
 describe('PendingNativeChatCreation file drops', () => {
-  it('takes an image dropped while the worktree is still being created', async () => {
+  beforeEach(() => {
     composerDrop.deliver.mockClear()
+    composerDrop.disabled = false
+  })
+
+  it('takes an image dropped while the worktree is still being created', async () => {
     const prepareDroppedPaths = vi.fn(async ({ paths }: { paths: string[] }) => ({
       paths,
       failures: []
@@ -248,5 +255,26 @@ describe('PendingNativeChatCreation file drops', () => {
       expect(composerDrop.deliver).toHaveBeenCalledWith(['/Users/me/Desktop/shot.png'])
     )
     expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
+  })
+
+  it('refuses a drag while the composer is guarded', () => {
+    composerDrop.disabled = true
+    setEntry({ status: 'creating', phase: 'creating' })
+    render(<PendingNativeChatCreation creationId={CREATION_ID} />)
+    const composer = screen.getByTestId('pending-composer')
+    const image = new File(['png'], 'shot.png', { type: 'image/png' })
+    const dragOver = osFileDragEvent('dragover', image)
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('dragenter', image))
+      composer.dispatchEvent(dragOver)
+    })
+    expect((dragOver as Event & { dataTransfer: DataTransfer }).dataTransfer.dropEffect).toBe(
+      'none'
+    )
+    expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('drop', image))
+    })
+    expect(composerDrop.deliver).not.toHaveBeenCalled()
   })
 })
