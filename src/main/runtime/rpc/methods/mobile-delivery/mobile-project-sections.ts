@@ -12,14 +12,20 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
     share: 'not-shared',
     params: null,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
-    handler: (_params, { runtime }) =>
-      ORCA_SIDEBAR_INPUTS_IS_MAIN
-        ? {
-            catalog: readSidebarProjectCatalog(
-              runtime.requireStore(),
-              requireSwitchedOn(runtime.pairedServerRows).catalogs()
-            )
-          }
-        : readMobileProjectSections()
+    handler: (_params, { runtime }) => {
+      if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+        return {
+          catalog: readSidebarProjectCatalog(
+            runtime.requireStore(),
+            requireSwitchedOn(runtime.pairedServerRows).catalogs()
+          )
+        }
+      }
+      const snapshot = readMobileProjectSections()
+      // Before a renderer publishes a snapshot (always on headless orca serve), serve this host's own store.
+      return snapshot.catalog !== null
+        ? snapshot
+        : { catalog: readSidebarProjectCatalog(runtime.requireStore(), []) }
+    }
   })
 ]
