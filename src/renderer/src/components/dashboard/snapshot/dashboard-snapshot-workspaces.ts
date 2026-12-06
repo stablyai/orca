@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
+  getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
@@ -18,6 +19,8 @@ import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspac
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import {
   selectFolderWorkspaces,
@@ -115,27 +118,46 @@ export function collectActiveDashboardWorkspaces(
       : label
   }
 
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  // Same-ID repo twins read one bucket while their cards' review lookups stay per repo entry, so
+  // remember which twin lists each workspace and give the card to the twin owning the row's host.
+  const twinReposByWorktreeId = new Map<string, { repo: Repo; hostId: ExecutionHostId }[]>()
   for (const repo of state.repos ?? []) {
-    for (const worktree of selectWorktreesByRepo(state)?.[repo.id] ?? []) {
-      if (worktree.isArchived) {
+    const hostId = getRepoExecutionHostId(repo)
+    for (const worktree of worktreesByRepo?.[repo.id] ?? []) {
+      const entries = twinReposByWorktreeId.get(worktree.id)
+      if (entries) {
+        entries.push({ repo, hostId })
+      } else {
+        twinReposByWorktreeId.set(worktree.id, [{ repo, hostId }])
+      }
+    }
+  }
+  const owningRepoFor = (repo: Repo, worktree: Worktree): Repo =>
+    twinReposByWorktreeId
+      .get(worktree.id)
+      ?.find((entry) => entry.repo !== repo && entry.hostId === worktree.hostId)?.repo ?? repo
+
+  for (const repo of state.repos ?? []) {
+    for (const worktree of worktreesByRepo?.[repo.id] ?? []) {
+      if (worktree.isArchived || seenWorkspaceIds.has(worktree.id)) {
         continue
       }
-      // Same-ID repo twins share this bucket; the first entry reads a workspace so its card lists once.
-      if (seenWorkspaceIds.has(worktree.id)) {
-        continue
-      }
-      const hostId = includeMapMetadata ? getWorktreeExecutionHostId(worktree, repo) : undefined
+      const ownerRepo = owningRepoFor(repo, worktree)
+      const hostId = includeMapMetadata
+        ? getWorktreeExecutionHostId(worktree, ownerRepo)
+        : undefined
       seenWorkspaceIds.add(worktree.id)
       const workspaceHostLabel = hostId ? resolveHostLabel(hostId) : undefined
       workspaces.push({
-        projectId: repo.id,
-        projectName: repo.displayName,
-        repo,
-        repoIcon: repo.repoIcon ?? null,
+        projectId: ownerRepo.id,
+        projectName: ownerRepo.displayName,
+        repo: ownerRepo,
+        repoIcon: ownerRepo.repoIcon ?? null,
         worktree,
-        workspaceKind: includeMapMetadata && isFolderRepo(repo) ? 'folder' : 'worktree',
+        workspaceKind: includeMapMetadata && isFolderRepo(ownerRepo) ? 'folder' : 'worktree',
         remoteHostKind: includeMapMetadata
-          ? remoteHostKind(repo.connectionId, worktree.hostId ?? repo.executionHostId)
+          ? remoteHostKind(ownerRepo.connectionId, worktree.hostId ?? ownerRepo.executionHostId)
           : null,
         ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
       })

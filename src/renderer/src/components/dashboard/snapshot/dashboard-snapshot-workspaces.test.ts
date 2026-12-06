@@ -97,3 +97,13 @@ it('lists a repo registered on a single host without consulting its siblings', (
   }
   expect(collectActiveDashboardWorkspaces(state)).toHaveLength(1)
 })
+
+it('draws a worktree on the twin that owns its host', () => {
+  // The bucket row's repoId names whichever twin listed it last; the card must still use the owner.
+  const state: DashboardWorkspaceState = {
+    repos: [makeRepo(HOST_A), makeRepo(HOST_B)],
+    worktreesByRepo: { [REPO_ID]: [{ ...makeWorktree(HOST_B), repoId: REPO_ID }] }
+  }
+  const [workspace] = collectActiveDashboardWorkspaces(state)
+  expect(workspace.repo?.executionHostId).toBe(HOST_B)
+})
