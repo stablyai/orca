@@ -5,12 +5,17 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 
 const mocks = vi.hoisted(() => {
   let resolveWrite: (() => void) | null = null
-  const activeLocalAccountId: string | null = 'acct-a'
+  let activeLocalAccountId: string | null = 'acct-a'
   return {
     consume: vi.fn(async () => 'reset' as const),
     consumeHost: vi.fn(async () => {}),
     hasUnansweredHost: false,
-    activeLocalAccountId,
+    get activeLocalAccountId() {
+      return activeLocalAccountId
+    },
+    set activeLocalAccountId(value: string | null) {
+      activeLocalAccountId = value
+    },
     updateSettings: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -164,12 +169,50 @@ describe('useCodexResetAction', () => {
     const { result } = renderHook(() => useCodexResetAction(codex(1), 'env-1', null, true))
     act(() => result.current.handleResetMenuSelect())
     await act(() => result.current.handleConfirmReset())
-    expect(result.current.resetFailed).toBe(true)
+    // Final refusal retained no idempotency key, so resetFailed stays false and retry re-confirms.
+    expect(result.current.resetFailed).toBe(false)
     expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
 
-    // Retry must reopen confirmation because no idempotency key was retained after a final refusal.
     act(() => result.current.handleResetMenuSelect())
     expect(result.current.resetConfirmOpen).toBe(true)
     expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a late reset failure after switching accounts and keeps confirmation on System default', async () => {
+    const pending = Promise.withResolvers<'reset'>()
+    mocks.consume.mockReturnValueOnce(pending.promise)
+
+    const { result, rerender } = renderHook(
+      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      { initialProps: { limits: codex(2) } }
+    )
+
+    act(() => result.current.handleResetMenuSelect())
+    let confirmPromise!: Promise<void>
+    act(() => {
+      confirmPromise = result.current.handleConfirmReset()
+    })
+
+    // Switch to account B before account A's spend settles with an error.
+    mocks.activeLocalAccountId = 'acct-b'
+    rerender({ limits: codex(2) })
+
+    await act(async () => {
+      pending.reject(new Error('account A failed'))
+      await confirmPromise
+    })
+
+    expect(result.current.resetFailed).toBe(false)
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+    expect(mocks.consume).toHaveBeenCalledTimes(1)
+
+    // System default retains no ledger key, so failure must not show Retry or skip confirmation.
+    mocks.activeLocalAccountId = null
+    mocks.consume.mockRejectedValueOnce(new Error('network down'))
+    rerender({ limits: codex(2) })
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetFailed).toBe(false)
   })
 })

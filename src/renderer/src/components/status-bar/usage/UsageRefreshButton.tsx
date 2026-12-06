@@ -55,6 +55,11 @@ export function RowActionGuard({
   )
 }
 
+type RemoteRefresh = (
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  refreshProvider?: ProviderId
+) => Promise<void>
+
 export function useProviderUsageRefresh({
   canRefresh,
   isAllRefreshing,
@@ -63,17 +68,9 @@ export function useProviderUsageRefresh({
 }: {
   canRefresh: boolean
   isAllRefreshing: boolean
-  refreshRemote:
-    | ((
-        displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-        refreshProvider?: ProviderId
-      ) => Promise<void>)
-    | null
+  refreshRemote: RemoteRefresh | null
   refreshLocal: (provider: ProviderId) => Promise<void>
-}): {
-  handleRefreshProvider: (provider: ProviderId) => Promise<void>
-  isProviderRefreshing: (provider: ProviderId, status?: ProviderRateLimits['status']) => boolean
-} {
+}) {
   const mountedRef = useRef(true)
   const [refreshingProviders, setRefreshingProviders] = useState<ReadonlySet<ProviderId>>(
     () => new Set()
@@ -89,13 +86,8 @@ export function useProviderUsageRefresh({
       return
     }
     setRefreshingProviders((current) => new Set(current).add(provider))
-    const run = refreshRemote
-      ? () =>
-          refreshRemote(
-            provider === 'claude' || provider === 'codex' ? [provider] : undefined,
-            provider
-          )
-      : () => refreshLocal(provider)
+    const accounts = provider === 'claude' || provider === 'codex' ? [provider] : undefined
+    const run = () => (refreshRemote ? refreshRemote(accounts, provider) : refreshLocal(provider))
     await runWithFinally(
       () =>
         Promise.resolve(run()).catch((error) => {
@@ -111,10 +103,8 @@ export function useProviderUsageRefresh({
       }
     )
   }
-  const isProviderRefreshing = (
-    provider: ProviderId,
-    status?: ProviderRateLimits['status']
-  ): boolean => isAllRefreshing || refreshingProviders.has(provider) || status === 'fetching'
+  const isProviderRefreshing = (provider: ProviderId, status?: ProviderRateLimits['status']) =>
+    isAllRefreshing || refreshingProviders.has(provider) || status === 'fetching'
   return { handleRefreshProvider, isProviderRefreshing }
 }
 

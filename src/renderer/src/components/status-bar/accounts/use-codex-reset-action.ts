@@ -36,7 +36,7 @@ export function useCodexResetAction(
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [skipFutureResetConfirm, setSkipFutureResetConfirm] = useState(false)
   const [isRedeemingReset, setIsRedeemingReset] = useState(false)
-  const [resetFailed, setResetFailed] = useState(false)
+  const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null)
   const [hostSupport, setHostSupport] = useState<{
     environmentId: string
     supported: boolean
@@ -72,6 +72,12 @@ export function useCodexResetAction(
   const resetScopeKey = hostEnvironmentId
     ? `${hostEnvironmentId}:${hostScope?.accountId ?? ''}:${hostScope?.accountRevision ?? ''}:${hostScope?.offerRevision ?? ''}:${offerKey}`
     : `local:${localActiveAccountId ?? ''}:${codex.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
+  const canReusePendingAttempt =
+    hostEnvironmentId !== null
+      ? hasUnansweredHostCodexReset(hostEnvironmentId)
+      : localActiveAccountId !== null
+  const resetFailed =
+    failedScopeKey !== null && failedScopeKey === resetScopeKey && canReusePendingAttempt
 
   useEffect(() => {
     mountedRef.current = true
@@ -95,7 +101,6 @@ export function useCodexResetAction(
 
   const confirmedOfferKey = useRef<string | null>(null)
   useLayoutEffect(() => {
-    setResetFailed(false)
     if (confirmedOfferKey.current !== null && confirmedOfferKey.current !== resetScopeKey) {
       confirmedOfferKey.current = null
       resetConfirmationRevision.current += 1
@@ -131,15 +136,16 @@ export function useCodexResetAction(
     if (resetBlocked || isRedeemingReset || !canRedeemCurrentReset()) {
       return
     }
+    const attemptScopeKey = resetScopeKey
     setIsRedeemingReset(true)
-    setResetFailed(false)
+    setFailedScopeKey(null)
     const succeeded = await runResetAttempt(() =>
       hostEnvironmentId
         ? consumeHostCodexResetCredit(hostEnvironmentId, scope)
         : consumeLocalResetCredit()
     )
     if (mountedRef.current) {
-      setResetFailed(!succeeded)
+      setFailedScopeKey(succeeded ? null : attemptScopeKey)
       setIsRedeemingReset(false)
     }
   }
@@ -148,11 +154,7 @@ export function useCodexResetAction(
     if (resetBlocked || !canRedeemCurrentReset()) {
       return
     }
-    const canRetryDirectly =
-      hostEnvironmentId !== null
-        ? hasUnansweredHostCodexReset(hostEnvironmentId)
-        : resetFailed && localActiveAccountId !== null
-    if (skipResetConfirm || canRetryDirectly) {
+    if (skipResetConfirm || resetFailed) {
       void redeem(hostScope)
       return
     }

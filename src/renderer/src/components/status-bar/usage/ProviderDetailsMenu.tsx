@@ -87,7 +87,11 @@ export function ProviderDetailsMenu({
   }
 
   const providerRefresh =
-    provider && refreshContext && canRefreshProviderUsage(provider.provider)
+    provider &&
+    refreshContext &&
+    canRefreshProviderUsage(provider.provider) &&
+    !provider.usageMetadata?.unverifiableOwner &&
+    !provider.usageMetadata?.ownerNotSetUp
       ? () => refreshContext.onRefreshProvider(provider.provider)
       : undefined
   const isRefreshing =
