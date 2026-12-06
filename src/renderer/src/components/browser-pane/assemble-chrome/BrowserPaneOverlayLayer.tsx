@@ -112,6 +112,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       style={style}
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
       className="relative flex min-h-0 flex-1 flex-col overflow-clip"
+      inert={!isActive}
+      aria-hidden={!isActive}
       data-browser-overlay-tab-id={browserTab.id}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}

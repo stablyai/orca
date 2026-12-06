@@ -3,6 +3,9 @@ import type { WslMoveFieldDisposition } from './wsl-move-dispositions'
 
 /** Census tests require a disposition for each renderer module using localStorage. */
 export const LOCAL_STORAGE_MODULE_DISPOSITIONS: Record<string, WslMoveFieldDisposition> = {
+  // Exact display references remain with this profile; moved chats require explicit replacement.
+  'src/renderer/src/components/cross-project-chat-split/chat-split-state.ts':
+    notApplicableDisposition(62),
   'src/renderer/src/lib/files/search/quick-open-file-history.ts': {
     disposition: 'rewrite-desktop',
     item: 42
@@ -43,10 +46,7 @@ export const LOCAL_STORAGE_MODULE_DISPOSITIONS: Record<string, WslMoveFieldDispo
       'Tabs this desktop created in a paired server workspace, keyed by that server; a local or WSL project has none.'
     ),
   'src/renderer/src/store/slices/worktrees/session/worktree-visit-recency.ts':
-    notApplicableDisposition(
-      32,
-      'Web client only; the desktop keeps visit recency in the session.'
-    ),
+    notApplicableDisposition(32, 'Web only; desktop recency is in the session.'),
   ...Object.fromEntries(
     [
       'src/renderer/src/components/browser-pane/annotate/markup-tools/use-markup-draw-hint.ts',

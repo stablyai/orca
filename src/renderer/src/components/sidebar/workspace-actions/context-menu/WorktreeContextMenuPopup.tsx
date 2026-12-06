@@ -28,6 +28,10 @@ import {
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import { ChatSplitAgentMenuItems } from '@/components/cross-project-chat-split/ChatSplitAgentMenuItems'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { useAppStore } from '@/store'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
@@ -35,10 +39,12 @@ import {
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  agentPaneKey
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  agentPaneKey: string | null
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -77,6 +83,17 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  const agentTab = useAppStore((state) =>
+    menuOpen && openedFromAgentRow && agentPaneKey
+      ? (getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree[worktree.id]).get(
+          agentPaneKey
+        ) ??
+        state.unifiedTabsByWorktree[worktree.id]?.find(
+          (tab) =>
+            tab.contentType === 'terminal' && tab.entityId === parsePaneKey(agentPaneKey)?.tabId
+        ))
+      : undefined
+  )
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -127,6 +144,9 @@ export function WorktreeContextMenuPopup({
           onCloseAutoFocus={handleCloseAutoFocus}
         >
           {/* Why: the highlighted card already names a single worktree. */}
+          {agentTab && (
+            <ChatSplitAgentMenuItems worktreeId={worktree.id} tabId={agentTab.id} menu="dropdown" />
+          )}
           {isMultiContext && (
             <DropdownMenuLabel>
               {t('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')}

@@ -15,6 +15,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { captureChatSplitTabRemoval } from '@/components/cross-project-chat-split/chat-split-closed-tab'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -71,7 +72,19 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
   const captureEmptiedReaction = useCallback(
-    () => captureWorkspaceEmptiedReaction(worktreeId),
+    (terminalTabId: string) => {
+      const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
+      const tab = useAppStore
+        .getState()
+        .unifiedTabsByWorktree[worktreeId]?.find(
+          (tab) => tab.contentType === 'terminal' && tab.entityId === terminalTabId
+        )
+      const removeFromWorkbench = tab ? captureChatSplitTabRemoval(tab) : null
+      return () => {
+        whenEmptied()
+        removeFromWorkbench?.()
+      }
+    },
     [worktreeId]
   )
 
@@ -136,8 +149,15 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     <>
       {terminalTabs.map((terminalTab) => {
         const assignment = assignments.get(terminalTab.id)
+        const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
+          worktreeId,
+          tabId: terminalTab.id
+        })
         const isVisible = Boolean(isWorktreeActive && assignment?.isActiveInGroup)
-        if (!shouldMountBackgroundWorktreeTab(backgroundMountTabIds, terminalTab.id)) {
+        if (
+          !activityTerminalPortal?.anchor &&
+          !shouldMountBackgroundWorktreeTab(backgroundMountTabIds, terminalTab.id)
+        ) {
           // Only startup holds remain visible here; other visible deferred tabs are admitted in this render.
           return isVisible ? (
             <RetainedPaneHost
@@ -153,10 +173,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           ) : null
         }
         const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
-        const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
-          worktreeId,
-          tabId: terminalTab.id
-        })
         if (parkedTerminalTabIds.has(terminalTab.id)) {
           return null
         }

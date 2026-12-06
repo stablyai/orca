@@ -27,7 +27,7 @@ type TerminalOverlaySlotProps = {
   onFocusOwningGroup: ((groupId: string) => void) | undefined
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   /** Read when a close is requested; the returned reaction runs once it lands. */
-  captureEmptiedReaction: () => () => void
+  captureEmptiedReaction: (terminalTabId: string) => () => void
 }
 
 export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
@@ -56,6 +56,8 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
 
   // Drop with the reveal in one render, or a later lease release re-runs resume and steals focus.
   const prewarm = isVisible || activityTerminalPortal !== null ? null : hiddenPrewarm
+  const anchor = activityTerminalPortal?.anchor
+  const surfaceVisible = anchor ? anchor.visible : isVisible || activityTerminalPortal !== null
   const terminalPane = (
     <TerminalPane
       key={`${terminalTabId}-${terminalGeneration ?? 0}`}
@@ -64,9 +66,9 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       cwd={startupCwd ?? worktreePath}
       isActive={isActive || activityTerminalPortal?.active === true}
       // Retain TerminalPane outside reparented group subtrees to preserve TUI state; visibility still throttles hidden rendering.
-      isVisible={isVisible || activityTerminalPortal !== null}
+      isVisible={surfaceVisible}
       isWorktreeActive={isWorktreeActive || activityTerminalPortal !== null}
-      isolatedPaneKey={activityTerminalPortal?.paneKey ?? null}
+      isolatedPaneKey={anchor ? null : (activityTerminalPortal?.paneKey ?? null)}
       measureWhileHidden={prewarm !== null}
       warmRendererWhileHidden={prewarm === 'warm'}
       onPtyExit={(ptyId, exitCode) => {
@@ -85,17 +87,17 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
         closeTerminalTab(terminalTabId, {
           reason: 'pty-exit',
           lifecyclePtyId: ptyId,
-          onClosed: captureEmptiedReaction()
+          onClosed: captureEmptiedReaction(terminalTabId)
         })
       }}
       onCloseTab={(reason) => {
         // Use the guarded close path so pinned terminals still require confirmation.
-        closeTerminalTab(terminalTabId, { reason, onClosed: captureEmptiedReaction() })
+        closeTerminalTab(terminalTabId, { reason, onClosed: captureEmptiedReaction(terminalTabId) })
       }}
     />
   )
 
-  if (activityTerminalPortal) {
+  if (activityTerminalPortal && !anchor) {
     return createPortal(
       terminalPane,
       activityTerminalPortal.target,
@@ -106,13 +108,13 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   return (
     <RetainedPaneHost
       worktreeId={worktreeId}
-      groupId={groupId}
-      isVisible={isVisible}
+      groupId={anchor?.groupId ?? groupId}
+      isVisible={surfaceVisible}
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
       unfocusedSplitGroup={unfocusedSplitGroup}
       data-terminal-overlay-tab-id={terminalTabId}
-      onFocusOwningGroup={onFocusOwningGroup}
+      onFocusOwningGroup={anchor?.onFocus ?? onFocusOwningGroup}
     >
       {terminalPane}
     </RetainedPaneHost>

@@ -4,6 +4,8 @@ import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
+import { useChatSplitStore } from '@/components/cross-project-chat-split/chat-split-state'
+import { ChatSplitWorkbench } from '@/components/cross-project-chat-split/ChatSplitWorkbench'
 
 export function TerminalSplitWorkspaceSurfaces({
   controller
@@ -30,7 +32,9 @@ export function TerminalSplitWorkspaceSurfaces({
   } = controller
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
-  if (!anyMountedWorktreeHasLayout) {
+  const splitEnabled = useChatSplitStore((state) => state.snapshot.enabled)
+  const splitVisible = splitEnabled && activeView === 'terminal'
+  if (!anyMountedWorktreeHasLayout && !splitEnabled) {
     return null
   }
   const activeChatWorktreeId =
@@ -38,13 +42,14 @@ export function TerminalSplitWorkspaceSurfaces({
   return (
     <div
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
-        effectiveActiveLayout
+        effectiveActiveLayout || splitVisible
           ? ''
           : retainBrowserGuestPaint
             ? ' opacity-0 pointer-events-none'
             : ' hidden'
       }`}
     >
+      {splitVisible ? <ChatSplitWorkbench /> : null}
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
@@ -52,7 +57,8 @@ export function TerminalSplitWorkspaceSurfaces({
           if (!layout) {
             return null
           }
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const isVisible =
+            !splitVisible && activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =

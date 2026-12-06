@@ -7,9 +7,10 @@ export type ActivityTerminalPortalTarget = {
   worktreeId: string
   tabId: string
   // Carry the durable leaf paneKey; TerminalPane resolves its current numeric handle immediately before isolation.
-  paneKey: string
+  paneKey: string | null
   forceUnavailable?: boolean
   active: boolean
+  anchor?: { groupId: string; visible: boolean; onFocus: () => void }
 }
 
 let currentTargets: ActivityTerminalPortalTarget[] = []
@@ -31,7 +32,11 @@ const ACTIVITY_TERMINAL_PORTAL_FIELD_EQUALS: readonly ActivityTerminalPortalFiel
     tabId: (left, right) => left.tabId === right.tabId,
     paneKey: (left, right) => left.paneKey === right.paneKey,
     forceUnavailable: (left, right) => left.forceUnavailable === right.forceUnavailable,
-    active: (left, right) => left.active === right.active
+    active: (left, right) => left.active === right.active,
+    anchor: (left, right) =>
+      left.anchor?.groupId === right.anchor?.groupId &&
+      left.anchor?.visible === right.anchor?.visible &&
+      left.anchor?.onFocus === right.anchor?.onFocus
   } satisfies Record<keyof ActivityTerminalPortalTarget, ActivityTerminalPortalFieldEquals>)
 
 function haveSameActivityTerminalPortals(

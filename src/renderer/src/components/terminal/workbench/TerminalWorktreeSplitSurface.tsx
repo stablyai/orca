@@ -69,28 +69,41 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
     shouldMeasureHiddenWorktree: shouldMeasureHiddenWorktree && prewarmStage !== 'mount',
     needsBrowserGuestPaint
   })
+  const hasAnchoredTerminal = activityTerminalPortals.some(
+    (target) => target.worktreeId === worktreeId && target.anchor
+  )
 
   return (
     <div
       className={
-        isVisible
-          ? 'absolute inset-0 flex'
-          : shouldKeepPaintable
-            ? 'absolute inset-0 flex opacity-0 pointer-events-none'
-            : 'absolute inset-0 hidden'
+        hasAnchoredTerminal
+          ? 'contents'
+          : isVisible
+            ? 'absolute inset-0 flex'
+            : shouldKeepPaintable
+              ? 'absolute inset-0 flex opacity-0 pointer-events-none'
+              : 'absolute inset-0 hidden'
       }
-      inert={!isVisible}
-      aria-hidden={!isVisible}
+      inert={!isVisible && !hasAnchoredTerminal}
+      aria-hidden={!isVisible && !hasAnchoredTerminal}
       data-workspace-surface-id={worktreeId}
     >
-      {surfaceReleased ? null : (
-        <TabGroupSplitLayout
-          layout={layout}
-          worktreeId={worktreeId}
-          focusedGroupId={focusedGroupId}
-          isWorktreeActive={isVisible}
-        />
-      )}
+      <div
+        inert={hasAnchoredTerminal}
+        aria-hidden={hasAnchoredTerminal}
+        className={
+          hasAnchoredTerminal ? 'pointer-events-none absolute inset-0 flex opacity-0' : 'contents'
+        }
+      >
+        {surfaceReleased ? null : (
+          <TabGroupSplitLayout
+            layout={layout}
+            worktreeId={worktreeId}
+            focusedGroupId={focusedGroupId}
+            isWorktreeActive={isVisible && !hasAnchoredTerminal}
+          />
+        )}
+      </div>
       <WorkspacePaneOverlayLayers
         worktreeId={worktreeId}
         worktreePath={worktreePath}

@@ -9,6 +9,7 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
 import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
+import { useChatSplitStore } from '@/components/cross-project-chat-split/chat-split-state'
 import {
   selectAppRailVisible,
   selectAppRailWidth,
@@ -24,6 +25,7 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
   const activeView = useAppStore((s) => s.activeView)
+  const chatSplitEnabled = useChatSplitStore((state) => state.snapshot.enabled)
   const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
@@ -64,7 +66,10 @@ export function useAppChromeLayout() {
     (s) => (s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
   )
   const canMountTerminalWorkbenchNow =
-    hasActiveWorktree || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
+    hasActiveWorktree ||
+    chatSplitEnabled ||
+    backgroundTerminalMountRequested ||
+    floatingWorkspaceHasTabs
   // Use state so discarded renders cannot leak the mount latch; the OR below covers this render.
   const [hasMountedTerminalWorkbench, setHasMountedTerminalWorkbench] = useState(false)
   if (canMountTerminalWorkbenchNow && !hasMountedTerminalWorkbench) {
@@ -75,7 +80,7 @@ export function useAppChromeLayout() {
   // Creation owns faux chrome throughout; retain the previous workspace without its real chrome.
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
-    activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
+    activeView === 'terminal' && (hasActiveWorktree || chatSplitEnabled) && !creationLayoutActive
   // Activity/Space own full pages and hide the workspace sidebar.
   const showSidebar =
     activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
@@ -123,6 +128,7 @@ export function useAppChromeLayout() {
 
   return {
     activeView,
+    chatSplitEnabled,
     activePendingCreationId,
     activeTabCanExpand,
     appRailVisible,

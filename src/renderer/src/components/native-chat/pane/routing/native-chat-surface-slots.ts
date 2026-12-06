@@ -9,10 +9,13 @@ export type ShownNativeChatSurfaceEntry = {
   worktreeId: string
   tab: StructuredAgentSessionTab
   groupId: string
+  surfaceGroupId?: string
+  splitPaneId?: string
   owner: string
   isActive: boolean
   isFocusedGroup: boolean
   preparingHandoff: boolean
+  retainEffectsWhileHidden?: boolean
   hasSplitGroups: boolean
   /** Pending worktree creation id while its draft is handed off to this chat. */
   handoffId: string | null
