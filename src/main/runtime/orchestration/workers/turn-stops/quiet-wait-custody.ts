@@ -29,7 +29,7 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
   private marked: ReadonlySet<string> | null = null
   /** Waits armed in this process, by the sweep or here: each is armed once. */
   private readonly armed = new Set<string>()
-  private readonly deadlineTimer: { cancel: () => void }
+  private deadlineTimer: { cancel: () => void } | null = null
   private retry: { cancel: () => void } | null = null
 
   constructor(
@@ -43,12 +43,21 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
       /** Notices held for custody that `free` now lets go are looked at again at once. */
       release: (free: (dispatchIds: Iterable<string>) => boolean) => void
     }
-  ) {
-    this.deadlineTimer = deps.setTimer(() => {
-      if (this.settledAt === null) {
-        this.rearm()
-      }
-    }, STARTUP_CUSTODY_MAX_MS)
+  ) {}
+
+  readonly began = (): void => {
+    if (this.deadlineTimer || this.settledAt !== null) {
+      return
+    }
+    // A sweep that never reports back arms the waits by the bound.
+    this.deadlineTimer = this.deps.setTimer(
+      () => {
+        if (this.settledAt === null) {
+          this.rearm()
+        }
+      },
+      Math.max(0, this.deadline - Date.now())
+    )
   }
 
   /** Arms a recorded wait across a restart, once per process. */
@@ -76,7 +85,7 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
 
   readonly settled = (): void => {
     this.settledAt ??= Date.now()
-    this.deadlineTimer.cancel()
+    this.deadlineTimer?.cancel()
     this.deps.release(() => true)
     // A wait whose arm failed is armed here; one the sweep never set out to arm is not its to arm.
     if (this.marked) {

@@ -55,6 +55,8 @@ export type RestartWorkerStopReportDeps = {
 }
 
 export type BackgroundWaitCustody = {
+  /** The sweep began: one that never reports back is bounded from here. */
+  began: () => void
   /** Before any wait is armed: each recorded wait's Dispatch, and whether its chat's restart offer
    *  waits on a person, who alone then tells its coordinator. Their offer state is known from here. */
   mark: (db: OrchestrationDb, personDecides: ReadonlyMap<string, boolean>) => void
@@ -184,6 +186,7 @@ export function reportDismissedCutWorkers(
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
+  deps.backgroundWaitCustody?.began()
   try {
     await reportStopsAcrossRestart(deps)
   } catch (error) {
