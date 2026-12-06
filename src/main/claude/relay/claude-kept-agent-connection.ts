@@ -150,6 +150,7 @@ export async function openKeptClaudeAgentConnection(
   const kept = { command: launch.pathToClaudeCodeExecutable, args: [], cwd: launch.cwd }
   const relayed = await launchRelayedProviderProcess(kept, {
     only: 'reattach',
+    ...(appBound ? { appBound } : {}),
     chatKey,
     markers: CLAUDE_RELAY_WORK_MARKERS,
     // Answers to this app's own requests pass; everything else waits for the chat to open.
