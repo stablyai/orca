@@ -10,6 +10,7 @@ import { resolveContainedHostTarget } from './git-checkpoint-file-identity'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { copyGitCheckpointRefIfUnchanged, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 const execFileAsync = promisify(execFile)
 const cleanupDirs: string[] = []
@@ -107,6 +108,8 @@ async function installMockLfsFilter(repo: string): Promise<{
   await git(repo, ['config', 'filter.lfs.smudge', 'cat'])
   return { filterLogPath, lfsObjectsDir: path.join(repo, '.git', 'lfs', 'objects') }
 }
+
+installRealWorkerThreadChildProcesses()
 
 describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', () => {
   it('STA-23197: refuses restore before mutating workspace when a colliding directory contains ignored files', async () => {

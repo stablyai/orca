@@ -398,7 +398,23 @@ export function AccountsPane({
   return (
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
-      <AccountRenameDialog model={model} target={renameTarget} />
+      <AccountRenameDialog
+        target={
+          renameTarget
+            ? {
+                key: `${renameTarget.provider}:${renameTarget.id}`,
+                fallbackLabel: renameTarget.email,
+                displayName: renameTarget.displayName
+              }
+            : null
+        }
+        onClose={() => setRenameTarget(null)}
+        onSave={(displayName) => {
+          if (renameTarget) {
+            void model.renameAccount(renameTarget, displayName)
+          }
+        }}
+      />
       <SettingsSectionStack sections={visibleSections} />
     </div>
   )
