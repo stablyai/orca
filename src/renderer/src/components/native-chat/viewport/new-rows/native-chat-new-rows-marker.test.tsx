@@ -13,12 +13,18 @@ import {
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
 import { useNativeChatNewRowsMarker } from './native-chat-new-rows-marker'
+import type * as WindowActivity from '@/lib/window-activity/use-window-active'
 
 // Main reports the window active unless a test takes that away, so a shown transcript is being watched.
-const focus = vi.hoisted(() => ({ windowActive: true }))
-vi.mock('@/lib/window-activity/use-window-active', () => ({
-  useWindowActive: (shown: boolean) => shown && focus.windowActive
-}))
+const focus = vi.hoisted(() => ({ windowActive: true, mainRelay: false }))
+vi.mock('@/lib/window-activity/use-window-active', async (importOriginal) => {
+  const actual = await importOriginal<typeof WindowActivity>()
+  return {
+    // A test that sets mainRelay before rendering reads main's relay through the real hook throughout.
+    useWindowActive: (shown: boolean) =>
+      focus.mainRelay ? actual.useWindowActive(shown) : shown && focus.windowActive
+  }
+})
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 const NO_TURNS: ReadonlySet<string> = new Set()
@@ -38,6 +44,7 @@ const inTab = ({ children }: { children: ReactNode }) => (
 
 beforeEach(() => {
   focus.windowActive = true
+  focus.mainRelay = false
   setTabs([TAB.tabId])
 })
 afterEach(() => {
@@ -284,4 +291,40 @@ it('counts a hidden chat as away while the window stays active', () => {
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
   expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+})
+
+// Why: a chat shown again in an active window must not wait on main to count the reader present, or a
+// row arriving in that wait reads as missed and New moves a reader who was following the end.
+it("keeps a chat shown again watched while main's answer is held, and still marks a real away", async () => {
+  focus.mainRelay = true
+  let report: (active: boolean) => void = () => {}
+  const answers: ((active: boolean) => void)[] = []
+  vi.stubGlobal('api', {
+    ui: {
+      onWindowActiveChanged: (callback: (active: boolean) => void) => {
+        report = callback
+        return () => {}
+      },
+      isWindowActive: () => new Promise<boolean>((resolve) => answers.push(resolve))
+    }
+  })
+  try {
+    const view = watchedTurn()
+    await act(async () => answers[0]?.(true))
+    view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+    view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
+    // A row arrives while any answer main still owes is held, and only then does it come.
+    view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+    await act(async () => answers.at(-1)?.(true))
+    view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+    expect(view.result.current.marker).toBeUndefined()
+
+    act(() => report(false))
+    view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+    act(() => report(true))
+    view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+    expect(view.result.current.marker).toMatchObject({ key: 'step-3', arriving: true })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
