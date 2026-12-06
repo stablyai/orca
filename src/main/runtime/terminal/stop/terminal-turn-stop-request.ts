@@ -164,7 +164,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       submit.terminal.handle !== handle ||
       submit.processIncarnation !== dispatch.process_incarnation ||
       !submit.terminal.paneKeys.some((key) => isEquivalentPaneKey(key, paneKey)) ||
-      hookStartedAt === false
+      hookStartedAt === false ||
+      // Antigravity's questions and waits reach Orca only as hook rows, so with none Esc could answer one.
+      (hookStartedAt === null && this.getPaneTerminalAgent(ptyId) === 'antigravity')
     ) {
       return null
     }
