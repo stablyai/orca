@@ -5,6 +5,7 @@ import { readCursorModelCatalog } from '../acp/acp-dialects/cursor-model-catalog
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { CURSOR_MINIMUM_VERSIONS } from '../acp/launch/acp-minimum-versions'
 import { deliverCursorInstructions } from '../acp/launch/acp-instructions'
+import { scrubCursorAcpEnvironment } from './cursor-acp-environment'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
@@ -27,6 +28,7 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   // No bypass flag; full access approves permission requests individually.
   args: () => ['--disable-auto-update', 'acp'],
   env: {},
+  scrubEnvironment: (env) => scrubCursorAcpEnvironment(env),
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('cursor')?.loginCommand ?? [],
   // No authMethod: `authenticate` while signed out opens a browser and waits.
