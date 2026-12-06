@@ -53,7 +53,7 @@ export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name
           {
             of: { accountId: share.accountId },
             sessionId: share.homeSessionId,
-            name: botSharePersonName(bot, share.accountId)
+            name: botShareGivenName(bot, share.accountId)
           }
         ]
       : []
@@ -204,9 +204,10 @@ export function ownerHomeName(ownerName: string | null | undefined): string {
   return personHomeName(ownerName?.trim() || BOT_OWNER_FALLBACK_NAME)
 }
 
-/** "Home" for the owner's; "<Name>’s Home" for a teammate's. */
+/** "Home" for the owner's; "<Name>’s Home" for a teammate's (display name only, never email,
+ *  because chat record titles reach agent prompts and chat lists). */
 export function botHomeName(bot: Pick<Bot, 'shares'>, of: BotHomeOf): string {
-  return of === 'owner' ? BOT_HOME_NAME : personHomeName(botSharePersonName(bot, of.accountId))
+  return of === 'owner' ? BOT_HOME_NAME : personHomeName(botShareGivenName(bot, of.accountId))
 }
 
 /** Every name an older build may have saved on a teammate's Home ("<name>’s Home", by the name the

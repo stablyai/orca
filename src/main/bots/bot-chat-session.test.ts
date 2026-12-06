@@ -41,7 +41,9 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
+import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
+import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const ALICE = { accountId: 'acct-alice' }
@@ -310,15 +312,50 @@ describe('a Home Chat for each person', () => {
     search: name
   })
 
-  it('shows an unnamed teammate’s Home by email, then by the name that arrives, writing nothing', async () => {
+  it('shows an older build’s email-named Home by no email, then by the name that arrives, writing nothing', async () => {
     const { bot, bots } = await setup('alice@example.com’s Home')
     await unnamed(bots)
-    expect(await shown(bot)).toEqual(everywhere('alice@example.com’s Home'))
+    // Searching "alice" finds no unnamed teammate's Home: it is named by no email.
+    expect(await shown(bot)).toEqual({ ...everywhere('Teammate’s Home'), search: undefined })
     const stored = raw(ALICE_HOME)
     await nameArrives(bots, 'Alice Lee')
     expect(await shown(bot)).toEqual(everywhere('Alice Lee’s Home'))
     // The same stored row, untouched: nothing was written, so a quit mid-update loses nothing.
     expect(raw(ALICE_HOME)).toBe(stored)
+  })
+
+  it('keeps an unnamed teammate’s email out of the agent prompt recent-chats block', async () => {
+    const { bot, bots } = await setup('alice@example.com’s Home')
+    await unnamed(bots)
+    const host = hostOf(bot)
+    const recentSection = () => {
+      const now = Date.now()
+      const rows = listBotChats(
+        conversationRecordReader(rig!.store),
+        host.db(),
+        bot(),
+        HOST_TEST_SESSION,
+        host.backgroundRuns
+      )
+      const candidates = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        lastActivityAt: row.lastActivityAt,
+        lastSaid: row.lastSaid,
+        workers: [],
+        self: row.self
+      }))
+      return botRecentChatsSection(bot().name, visibleBotRecentChats(candidates, now), now)
+    }
+
+    const unnamedSection = recentSection()
+    expect(unnamedSection?.text).toContain('Teammate’s Home')
+    expect(unnamedSection?.text).not.toContain('alice@example.com')
+
+    await nameArrives(bots, 'Alice Lee')
+    const namedSection = recentSection()
+    expect(namedSection?.text).toContain('Alice Lee’s Home')
+    expect(namedSection?.text).not.toContain('alice@example.com')
   })
 
   it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {

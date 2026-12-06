@@ -164,9 +164,7 @@ describe('a teammate share stored before names', () => {
       }
     ])
     expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('alice@example.com')
-    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe(
-      'alice@example.com’s Home'
-    )
+    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe('Teammate’s Home')
     // An old record without the email field still falls back to the plain label.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating a stored share record lacking email.
     const noEmail = {
