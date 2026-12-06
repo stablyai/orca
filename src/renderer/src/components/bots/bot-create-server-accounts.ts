@@ -49,10 +49,11 @@ export function useServerAccounts(
 }
 
 /** Whether the server-update dialog can update a server; any other phase would end on "up to date". */
+export function isServerUpdatablePhase(phase: string | undefined): boolean {
+  return phase === 'available' || phase === 'failed'
+}
+
 export function useServerUpdatable(): (environmentId: string) => boolean {
   const remoteServerUpdates = useAppStore((s) => s.remoteServerUpdates)
-  return (environmentId) => {
-    const phase = remoteServerUpdates.get(environmentId)?.phase
-    return phase === 'available' || phase === 'failed'
-  }
+  return (environmentId) => isServerUpdatablePhase(remoteServerUpdates.get(environmentId)?.phase)
 }
