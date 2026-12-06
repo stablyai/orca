@@ -7,8 +7,10 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import type { JournalItemKindsSelection, JournalItemRevision } from './journal-reads'
 import { withJournalSqlFindReads } from './journal-find-reads'
 import { collectJournalHistoryItems } from './journal-history-items'
+import { journalKeyBatches } from './journal-key-batches'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -168,6 +170,13 @@ export function journalSqlReads(
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
+    itemRevisions: async (itemIds, options) => {
+      const items: JournalItemRevision[] = []
+      for (const batch of journalKeyBatches(itemIds)) {
+        items.push(...(await read({ kind: 'item-revisions', itemIds: batch }, options)).items)
+      }
+      return items
+    },
     historyItems: (itemIds, options = {}) =>
       collectJournalHistoryItems(itemIds, options, async (request, signal) => {
         const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
@@ -194,17 +203,20 @@ export function journalSqlReads(
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      const { signal, kinds, running, agentId, outputs } = filter
+      const { signal, running, agentId } = filter
+      const selection: JournalItemKindsSelection =
+        filter.outputs === 'preview'
+          ? { kinds: filter.kinds, outputs: filter.outputs }
+          : { kinds: filter.kinds }
       for (let afterOrdinal = -1; ;) {
         const page = await read(
           {
             kind: 'items-by-kind',
-            kinds,
+            ...selection,
             afterOrdinal,
             limit: VISIT_PAGE,
             ...(running ? { running: true } : {}),
-            ...(agentId !== undefined ? { agentId } : {}),
-            ...(outputs ? { outputs } : {})
+            ...(agentId !== undefined ? { agentId } : {})
           },
           { signal }
         )

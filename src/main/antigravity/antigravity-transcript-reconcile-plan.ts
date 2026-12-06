@@ -5,10 +5,7 @@ import {
   parseAgentJournalItemKey
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
@@ -18,6 +15,7 @@ import {
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import type { JournalPreviewKind } from '../native-chat/agent-session-journal/journal-preview-item-projection'
 import {
   MAX_RECONCILE_JOURNAL_ROWS,
   type AntigravityJournalView
@@ -29,8 +27,9 @@ import {
   isProtectedReconcileStatusRow,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
+import { readTombstoneRevisions } from './antigravity-transcript-tombstone-revisions'
 
-const ALL_RECONCILE_KINDS: readonly AgentJournalItemBody['kind'][] = [
+const ALL_RECONCILE_KINDS: readonly JournalPreviewKind[] = [
   'message',
   'turn',
   'tool-call',
@@ -177,6 +176,7 @@ export async function planAntigravityReconcileBatches(input: {
               throw error
             }
           }
+          await readTombstoneRevisions(history, tooLarge ? [] : toTombstone, signal)
           return {}
         },
         signal
