@@ -22,6 +22,7 @@ export class WakaTimeRuntimeEnvironment {
   public configPath: string = getWakaTimeConfigPath()
   public lastCliError: string | null = null
   private cliEnsurePromise: Promise<string | null> | null = null
+  private refreshSeq = 0
   private readonly onChanged: () => void
 
   constructor(appVersion: string, onChanged: () => void) {
@@ -30,7 +31,11 @@ export class WakaTimeRuntimeEnvironment {
   }
 
   public async refreshCredentials(settingsApiUrl: string): Promise<void> {
+    const seq = ++this.refreshSeq
     const resolved = await resolveWakaTimeCredentials(settingsApiUrl)
+    if (seq !== this.refreshSeq) {
+      return
+    }
     this.apiKey = resolved.apiKey
     this.apiKeySource = resolved.apiKeySource
     this.oauthToken = resolved.oauthToken

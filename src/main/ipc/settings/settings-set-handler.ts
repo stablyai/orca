@@ -23,6 +23,10 @@ import {
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+import {
+  getDefaultWakaTimeSettings,
+  normalizeWakaTimeSettings
+} from '../../../shared/wakatime/wakatime-types'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
@@ -47,6 +51,13 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  if ('wakatime' in sanitizedArgs) {
+    const currentWakaTime = normalizeWakaTimeSettings(
+      store.getSettings().wakatime,
+      getDefaultWakaTimeSettings()
+    )
+    sanitizedArgs.wakatime = normalizeWakaTimeSettings(sanitizedArgs.wakatime, currentWakaTime)
+  }
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,

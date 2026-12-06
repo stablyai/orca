@@ -36,6 +36,7 @@ import {
 } from '@/runtime/wakatime/wakatime-host-client'
 import { resolveActiveWakaTimeTarget } from '@/runtime/wakatime/wakatime-host-routing'
 import {
+  getWakaTimeHostStatusEntry,
   setWakaTimeHostStatusSnapshot,
   useAllWakaTimeHostStatuses
 } from '@/runtime/wakatime/wakatime-status-store'
@@ -149,10 +150,25 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
     displayedTarget.kind === 'local' ||
     (displayedEntry?.status === 'ready' && Boolean(displayedSnapshot))
 
+  const applyTargetSnapshotIfActive = (
+    target: RuntimeClientTarget,
+    next: WakaTimeStatusSnapshot | null
+  ): void => {
+    if (!next) {
+      return
+    }
+    if (target.kind === 'local' || getWakaTimeHostStatusEntry(target).status === 'ready') {
+      setWakaTimeHostStatusSnapshot(target, next)
+    }
+  }
+
   const handleTogglePause = async (): Promise<void> => {
-    const next = await toggleWakaTimePauseForHost(displayedTarget)
-    if (next) {
-      setWakaTimeHostStatusSnapshot(displayedTarget, next)
+    const target = displayedTarget
+    try {
+      const next = await toggleWakaTimePauseForHost(target)
+      applyTargetSnapshotIfActive(target, next)
+    } catch {
+      // Host became unreachable; status stream reflects the latest connection state.
     }
   }
 
@@ -160,13 +176,16 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
     if (isSyncing) {
       return
     }
+    const target = displayedTarget
     setIsSyncing(true)
     await runWithFinally(
       async () => {
-        await flushWakaTimeForHost(displayedTarget)
-        const refreshed = await refreshWakaTimeTodayForHost(displayedTarget)
-        if (refreshed) {
-          setWakaTimeHostStatusSnapshot(displayedTarget, refreshed)
+        try {
+          await flushWakaTimeForHost(target)
+          const refreshed = await refreshWakaTimeTodayForHost(target)
+          applyTargetSnapshotIfActive(target, refreshed)
+        } catch {
+          // Host became unreachable; status stream reflects the latest connection state.
         }
       },
       () => setIsSyncing(false)
@@ -286,7 +305,9 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
               {displayedSnapshot
                 ? (displayedSnapshot.today?.text ??
                   (displayedSnapshot.hasApiKey
-                    ? t('wakatime.statusBar.zeroMins', '0 mins')
+                    ? displayedSnapshot.lastError
+                      ? t('wakatime.statusBar.hostUnavailable', 'Unavailable')
+                      : t('wakatime.statusBar.hostLoading', 'Loading...')
                     : t('hourTracking.providerStatus.notConfigured', 'Not configured')))
                 : displayedEntry?.status === 'unavailable' ||
                     displayedEntry?.status === 'unsupported'

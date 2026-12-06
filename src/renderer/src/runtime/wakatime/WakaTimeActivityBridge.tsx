@@ -42,6 +42,7 @@ export function WakaTimeActivityBridge(): null {
     let lastObservedKey = ''
     let lastOpenProjectsKey = ''
     const syncedRemoteProjectHosts = new Set<string>()
+    let activeRemoteProjectHosts = new Set<string>()
     let editorDebounceTimer: ReturnType<typeof setTimeout> | null = null
     const recentSwitchTimestamps: number[] = []
 
@@ -93,6 +94,7 @@ export function WakaTimeActivityBridge(): null {
         }
       }
 
+      activeRemoteProjectHosts = new Set(partitioned.remoteProjectsByEnvironmentId.keys())
       for (const [environmentId, list] of partitioned.remoteProjectsByEnvironmentId.entries()) {
         syncedRemoteProjectHosts.add(environmentId)
         void syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId }, list).then(
@@ -110,7 +112,9 @@ export function WakaTimeActivityBridge(): null {
             []
           ).then((ok) => {
             if (ok) {
-              syncedRemoteProjectHosts.delete(previousEnvId)
+              if (!activeRemoteProjectHosts.has(previousEnvId)) {
+                syncedRemoteProjectHosts.delete(previousEnvId)
+              }
             } else {
               markRetryNeeded()
             }

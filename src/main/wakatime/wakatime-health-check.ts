@@ -69,6 +69,32 @@ export function buildWakaTimeHealthCheckResult(input: {
   }
 }
 
+export async function runWakaTimeHealthCheck(input: {
+  refreshCredentials: () => Promise<void>
+  ensureCliReady: () => Promise<string | null>
+  refreshToday: () => Promise<WakaTimeTodaySummary | null>
+  didLastTodayRefreshSucceed: () => boolean
+  env: WakaTimeRuntimeEnvironment
+  lastError: string | null
+  enabled: boolean
+  paused: boolean
+  buffer: WakaTimeHeartbeatBuffer
+  sentCountSession: number
+}): Promise<WakaTimeHealthCheckResult> {
+  await input.refreshCredentials()
+  const cliPath = await input.ensureCliReady()
+  const fetched = cliPath || input.env.oauthToken ? await input.refreshToday() : null
+  return buildWakaTimeHealthCheckResult({
+    env: input.env,
+    lastError: input.lastError,
+    enabled: input.enabled,
+    paused: input.paused,
+    today: input.didLastTodayRefreshSucceed() ? fetched : null,
+    buffer: input.buffer,
+    sentCountSession: input.sentCountSession
+  })
+}
+
 export function buildWakaTimeStatusSnapshot(input: {
   settings: Pick<WakaTimeSettings, 'enabled' | 'browserTrackMode'>
   paused: boolean

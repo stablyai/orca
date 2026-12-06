@@ -32,24 +32,33 @@ function isPersistedEvent(value: unknown): value is WakaTimeActivityEvent {
 }
 
 /** Reads persisted pending heartbeats without deleting the file until the CLI accepts them. */
-export async function readPendingWakaTimeHeartbeats(): Promise<WakaTimeActivityEvent[]> {
+export async function readPendingWakaTimeHeartbeats(): Promise<{
+  events: WakaTimeActivityEvent[]
+  restored: boolean
+}> {
   const filePath = getPendingQueuePath()
   try {
     const raw = await readFile(filePath, 'utf8')
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter(isPersistedEvent) : []
-  } catch {
-    return []
+    return {
+      events: Array.isArray(parsed) ? parsed.filter(isPersistedEvent) : [],
+      restored: true
+    }
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error ? String(error.code) : undefined
+    return { events: [], restored: code === 'ENOENT' }
   }
 }
 
 export async function restorePendingWakaTimeIntoBuffer(
   buffer: WakaTimeHeartbeatBuffer
-): Promise<void> {
-  const restored = await readPendingWakaTimeHeartbeats()
-  if (restored.length > 0) {
-    buffer.requeueFront(restored)
+): Promise<boolean> {
+  const result = await readPendingWakaTimeHeartbeats()
+  if (result.events.length > 0) {
+    buffer.requeueFront(result.events)
   }
+  return result.restored
 }
 
 export async function persistPendingWakaTimeOnDispose(options: {

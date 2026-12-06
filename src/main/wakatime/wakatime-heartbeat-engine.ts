@@ -13,10 +13,7 @@ import {
   resolveWakaTimeSkipStage
 } from './wakatime-cli-codec'
 import { runWakaTimeHeartbeatBatch } from './wakatime-cli-runner'
-import {
-  buildWakaTimeHealthCheckResult,
-  buildWakaTimeStatusSnapshot
-} from './wakatime-health-check'
+import { buildWakaTimeStatusSnapshot, runWakaTimeHealthCheck } from './wakatime-health-check'
 import {
   WakaTimeAiSyncDebouncer,
   WakaTimeFlushTimer,
@@ -30,7 +27,6 @@ import {
 import { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
 import { WakaTimeTodayTracker } from './wakatime-today-tracker'
 
-const AI_SYNC_DEBOUNCE_MS = 15_000
 const WRITE_FLUSH_DELAY_MS = 2_000
 
 export class WakaTimeHeartbeatEngine {
@@ -64,10 +60,10 @@ export class WakaTimeHeartbeatEngine {
 
   public async initialize(): Promise<void> {
     this.pendingRestorePromise = restorePendingWakaTimeIntoBuffer(this.buffer)
-      .catch(() => {})
-      .finally(() => {
-        this.pendingRestored = true
+      .then((restored) => {
+        this.pendingRestored = restored
       })
+      .catch(() => {})
     await Promise.all([this.refreshCredentials(), this.pendingRestorePromise])
     this.scheduleFlushIfPending()
     if (this.settings.enabled && (this.env.apiKey || this.env.oauthToken)) {
@@ -168,7 +164,7 @@ export class WakaTimeHeartbeatEngine {
 
   public scheduleAiHeartbeatSync(project?: string, projectFolder?: string): void {
     this.aiSyncDebouncer.schedule({
-      delayMs: AI_SYNC_DEBOUNCE_MS,
+      delayMs: 15_000,
       canRun: () =>
         Boolean(
           this.settings.enabled && !this.paused && this.settings.syncAiHeartbeats && this.env.apiKey
@@ -210,17 +206,17 @@ export class WakaTimeHeartbeatEngine {
       return
     }
     const cliPath = await this.ensureCliReady()
-    if (!cliPath || !this.settings.enabled || this.buffer.queuedCount === 0) {
+    if (!cliPath) {
+      this.scheduleFlushIfPending()
       return
     }
-    const batch = this.buffer.drain()
+    const batch = this.settings.enabled ? this.buffer.drain() : []
     if (batch.length === 0) {
       return
     }
-    const primary = batch[0]
-    const debug = this.settings.debugLogging
+    const [p] = batch
     this.connectionState = 'sending'
-    this.buffer.recordEvent('send_started', primary.source, primary.entity, debug, primary.category)
+    this.buffer.recordEvent('send_started', p.source, p.entity, this.settings.debugLogging)
     this.onStatusChanged()
     let retryDelayMs: number | null = null
     try {
@@ -273,16 +269,16 @@ export class WakaTimeHeartbeatEngine {
     })
   }
 
-  public async runHealthCheck(): Promise<WakaTimeHealthCheckResult> {
-    await this.refreshCredentials()
-    const cliPath = await this.ensureCliReady()
-    const today = cliPath || this.env.oauthToken ? await this.refreshToday(true) : null
-    return buildWakaTimeHealthCheckResult({
+  public runHealthCheck(): Promise<WakaTimeHealthCheckResult> {
+    return runWakaTimeHealthCheck({
+      refreshCredentials: () => this.refreshCredentials(),
+      ensureCliReady: () => this.ensureCliReady(),
+      refreshToday: () => this.refreshToday(true),
+      didLastTodayRefreshSucceed: () => this.todayTracker.lastRefreshSucceeded,
       env: this.env,
       lastError: this.lastError,
       enabled: this.settings.enabled,
       paused: this.paused,
-      today,
       buffer: this.buffer,
       sentCountSession: this.sentCountSession
     })

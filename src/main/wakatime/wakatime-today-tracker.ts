@@ -78,6 +78,7 @@ export function parseWakaTimeTodayJson(
 /** Tracks today's WakaTime summary with credential/endpoint invalidation and staleness fencing. */
 export class WakaTimeTodayTracker {
   public today: WakaTimeTodaySummary | null = null
+  public lastRefreshSucceeded = false
   private lastFetchAt = 0
   private contextVersion = 0
   private refreshSeq = 0
@@ -91,6 +92,7 @@ export class WakaTimeTodayTracker {
     this.lastContextKey = nextKey
     this.contextVersion += 1
     this.today = null
+    this.lastRefreshSucceeded = false
     this.lastFetchAt = 0
     return true
   }
@@ -121,6 +123,7 @@ export class WakaTimeTodayTracker {
       return this.today
     }
     options.buffer.recordCliCall(result.cliCall)
+    this.lastRefreshSucceeded = Boolean(result.summary)
     if (result.summary) {
       this.today = result.summary
       options.onUpdated()
