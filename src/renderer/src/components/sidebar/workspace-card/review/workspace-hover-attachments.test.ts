@@ -31,6 +31,19 @@ describe('isStoredLinkForReview', () => {
     )
     expect(isStoredLinkForReview(stored, referenceReview(7))).toBe(true)
     expect(getUnstoredLiveReviewRow([stored], referenceReview(7))).toBeNull()
+
+    const provisional = {
+      [getWorkspaceAttachmentKey(stored)]: {
+        title: elsewhere.title,
+        url: elsewhere.url,
+        review: elsewhere,
+        stale: true
+      }
+    }
+    expect(isStoredLinkForReview(stored, elsewhere, provisional)).toBe(false)
+    expect(getUnstoredLiveReviewRow([stored], elsewhere, provisional)?.url).toBe(
+      'https://github.com/acme/other/pull/7'
+    )
   })
 })
 
