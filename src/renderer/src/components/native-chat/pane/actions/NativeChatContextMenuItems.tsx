@@ -20,6 +20,12 @@ import { useAppStore } from '@/store'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import {
+  buildSearchUrl,
+  DEFAULT_SEARCH_ENGINE,
+  SEARCH_ENGINE_LABELS
+} from '../../../../../../shared/browser/navigation/browser-url'
+import { searchLabelText } from '@/lib/browser/navigation/search-selection-label'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
@@ -32,16 +38,20 @@ function copyText(text: string): void {
 export function NativeChatContextMenuTargetItems({
   target,
   onQuote,
+  onSearch,
   rewind
 }: {
   target: NativeChatContextMenuTarget
   onQuote: (text: string) => void
+  /** Opens a web address the way a link in this chat opens. */
+  onSearch: (url: string) => void
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
     target
   const slackMirror = useNativeChatSlackMirrorContext()
+  const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
@@ -49,6 +59,24 @@ export function NativeChatContextMenuTargetItems({
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
           {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+        </DropdownMenuItem>
+      ) : null}
+      {quoteText ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            onSearch(
+              buildSearchUrl(quoteText, searchEngine, {
+                kagiSessionLink: useAppStore.getState().browserKagiSessionLink
+              })
+            )
+          }
+        >
+          <Globe />
+          {t(
+            'auto.components.browser.pane.BrowserPane.searchSelection',
+            'Search {{value0}} for “{{value1}}”',
+            { value0: SEARCH_ENGINE_LABELS[searchEngine], value1: searchLabelText(quoteText) }
+          )}
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>
