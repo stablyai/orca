@@ -79,6 +79,8 @@ export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   // Its ACP declares no system-prompt channel; Doubao reads the folder's AGENTS.md instead.
   instructions: deliverDoubaoInstructions,
+  // The same writer owns that file, so Orca never adds one just for visuals.
+  instructionsInWorkspace: true,
   // Its ACP server keeps sessions in Doubao's own store; Orca's Session History does not read it.
   transcriptImport: null,
   sessionHistory: {
