@@ -26,6 +26,7 @@ it('hard-splits a line longer than the limit', () => {
   expect(chunks[0].startsWith('(1/3) ')).toBe(true)
   expect(chunks.map(bodyOf).join('')).toBe('a'.repeat(2500))
   for (const chunk of chunks) {
+    expect(chunk.length).toBeLessThanOrEqual(1000)
     expect(bodyOf(chunk).length).toBeLessThanOrEqual(1000)
   }
 })
@@ -37,6 +38,7 @@ it('does not split a surrogate pair', () => {
   for (const chunk of chunks) {
     const part = bodyOf(chunk)
     expect(part.isWellFormed()).toBe(true)
+    expect(chunk.length).toBeLessThanOrEqual(400)
     expect(part.length).toBeLessThanOrEqual(400)
   }
   expect(chunks.map(bodyOf).join('')).toBe(text)
@@ -50,8 +52,19 @@ it('closes and reopens a code fence that crosses a part boundary', () => {
   expect(chunks[0]).toMatch(/^\(1\/\d+\) before\n```ts\n/)
   for (const chunk of chunks) {
     const part = bodyOf(chunk)
+    expect(chunk.length).toBeLessThanOrEqual(400)
     expect(part.length).toBeLessThanOrEqual(400)
     expect((part.match(/```/g) ?? []).length % 2).toBe(0)
   }
   expect(chunks.map(bodyOf).join('')).toContain('const value79 = 79')
+})
+
+it('counts the part prefix in the message limit at the boundary', () => {
+  const text = 'x'.repeat(4001)
+  const chunks = chunkText(text)
+  expect(chunks).toHaveLength(2)
+  for (const chunk of chunks) {
+    expect(chunk.length).toBeLessThanOrEqual(4000)
+  }
+  expect(chunks.map(bodyOf).join('')).toBe(text)
 })
