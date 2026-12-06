@@ -1,17 +1,27 @@
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
-import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
-import type { Plugin, Rollup } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { createBootstrapFatalExitBanner } from './config/build-plugins/bootstrap-fatal-exit-banner'
+import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
+import { createMainCjsEntryShimPlugin } from './config/build-plugins/main-cjs-entry-shim'
+import { createMainChunkBudgetGuardPlugin } from './config/build-plugins/main-chunk-budget-guard'
+import { createMainChunkGrouping } from './config/build-plugins/main-chunk-groups'
+import { createMainEntryPostBanner } from './config/build-plugins/main-entry-post-banner'
+import { createLayoutOwnerBannerGuardPlugin } from './config/build-plugins/layout-owner-banner'
+import {
+  createDarkBuildMarkerPlugin,
+  darkBuildDefinesWithFold,
+  layoutOwnerSwitchFoldPlugins
+} from './config/build-plugins/layout-owner-switch-fold'
 import {
   createSandboxedScriptBundlesPlugin,
   ONE_BYTE_UNMINIFIED_OUTPUT
 } from './config/build-plugins/sandboxed-script-bundles'
 import { createMainLocaleSubsetPlugin } from './config/build-plugins/main-locale-subset'
 import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/sucrase-unused-transformers'
+import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
@@ -23,27 +33,9 @@ import {
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
+import { BUNDLED_MAIN_DEPENDENCIES } from './config/build-plugins/bundled-main-dependencies'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
-const BUNDLED_MAIN_DEPENDENCIES = new Set([
-  'stream-json',
-  'stream-chain',
-  '@xterm/headless',
-  '@xterm/addon-serialize',
-  'tldts',
-  'smol-toml',
-  'yaml',
-  'fflate',
-  'mime-types',
-  'mime-db',
-  // Linear save confirmation; bundled like orcad so packaging needs no extra node_modules.
-  'unified',
-  'remark-parse',
-  'remark-gfm',
-  'hast-util-from-html-isomorphic',
-  // Windows NSIS copies app.asar before external resources; bootstrap must not race resources/node_modules.
-  'zod'
-])
 // Official CI alone injects ORCA_BUILD_IDENTITY (stable|rc) and ORCA_POSTHOG_WRITE_KEY secrets; other builds substitute literal null.
 // Compile-time substitution gates telemetry at module load without runtime env fallback; declarations live in src/types/build-constants.d.ts.
 const orcaBuildIdentity = process.env.ORCA_BUILD_IDENTITY
@@ -62,23 +54,8 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const darkBuildSwitches: {
-  darkBuildDefines: () => Record<string, string>
-  darkBuildMarkers: () => { fileName: string; text: string }[]
-} = createRequire(import.meta.url)('./config/dark-build-switches.cjs')
-const DARK_BUILD_DEFINES = darkBuildSwitches.darkBuildDefines()
-
-/** Marks a dark switched-on main build so packaging refuses it. */
-function createDarkBuildMarkerPlugin(): Plugin {
-  return {
-    name: 'orca-dark-build-marker',
-    generateBundle() {
-      for (const marker of darkBuildSwitches.darkBuildMarkers()) {
-        this.emitFile({ type: 'asset', fileName: marker.fileName, source: marker.text })
-      }
-    }
-  }
-}
+const DARK_BUILD_DEFINES = darkBuildDefinesWithFold()
+const LAYOUT_OWNER_FOLD_PLUGINS = layoutOwnerSwitchFoldPlugins()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
@@ -195,25 +172,14 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 `
 }
 
-// postBanner lands after minification and Rolldown shifts index.js.map past it, keeping crash traces on the right line.
-function createMainBootstrapPostBanner(chunk: Rollup.RenderedChunk): string {
-  if (chunk.fileName !== 'index.js') {
-    return ''
-  }
-  if (!chunk.moduleIds.some((id) => resolve(id) === MAIN_BUILD_ENTRY_POINTS.index)) {
-    throw new Error('Main startup must stay in index.js so __dirname resolves app assets')
-  }
-  // Source guards run after Rollup’s require prelude, too late to handle missing bootstrap dependencies.
-  return createBootstrapFatalExitBanner() + createStartupDiagnosticsBanner(chunk.fileName)
-}
-
 // Dev-only unminified main bundle exposes function names in V8 profiles; releases and pnpm build never read this flag.
 const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+const mainChunkGrouping = createMainChunkGrouping()
 
 export const electronViteConfig: UserConfig = {
   main: {
     // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
-    plugins: [createSucraseUnusedTransformersPlugin()],
+    plugins: [...LAYOUT_OWNER_FOLD_PLUGINS, createSucraseUnusedTransformersPlugin()],
     build: {
       // Use Rolldown’s in-process oxc minifier; esbuild mode depends on an undeclared hoisted package.
       minify: MAIN_MINIFY,
@@ -240,11 +206,17 @@ export const electronViteConfig: UserConfig = {
           charset: 'ascii',
           format: 'cjs',
           entryFileNames: '[name].js',
-          chunkFileNames: 'chunks/[name]-[hash].js',
-          postBanner: createMainBootstrapPostBanner
+          chunkFileNames: mainChunkGrouping.chunkFileNames,
+          codeSplitting: mainChunkGrouping.codeSplitting,
+          postBanner: (chunk) => createMainEntryPostBanner(chunk, createStartupDiagnosticsBanner)
         },
         plugins: [
+          mainChunkGrouping.plugin,
+          createMainChunkBudgetGuardPlugin(),
           createPlainNodeEntryGuardPlugin(),
+          createInheritedOrcaIdentityFirstGuardPlugin(),
+          createLayoutOwnerBannerGuardPlugin(),
+          createMainCjsEntryShimPlugin(),
           createProcessHostDevRebuildPlugin(),
           createDarkBuildMarkerPlugin(),
           createSandboxedScriptBundlesPlugin(),
@@ -270,6 +242,8 @@ export const electronViteConfig: UserConfig = {
     }
   },
   preload: {
+    plugins: LAYOUT_OWNER_FOLD_PLUGINS,
+    define: DARK_BUILD_DEFINES,
     build: {
       externalizeDeps: false,
       rollupOptions: { output: ONE_BYTE_UNMINIFIED_OUTPUT }
@@ -285,13 +259,20 @@ export const electronViteConfig: UserConfig = {
     resolve: {
       alias: {
         ...markdownParserAliases,
+        // Pin the browser-safe UMD entry so an unpatched package.json cannot bundle lib/addon-ligatures.mjs (which imports node:diagnostics_channel).
+        '@xterm/addon-ligatures': resolve(
+          'node_modules/@xterm/addon-ligatures/lib/addon-ligatures.js'
+        ),
         '@renderer': resolve('src/renderer/src'),
         '@': resolve('src/renderer/src')
       }
     },
     plugins: [
+      ...LAYOUT_OWNER_FOLD_PLUGINS,
       react(reactPluginOptions()),
       tailwindcss(),
+      createKatexWoff2OnlyPlugin(),
+      createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],

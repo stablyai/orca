@@ -8,6 +8,7 @@ import {
   type AgentSessionExecutionLocation
 } from '../agent-session/lifecycle/agent-session-record'
 import type { AgentStatusState, AgentType } from '../agent-status/contracts/agent-status-types'
+import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
@@ -38,11 +39,28 @@ export type NotificationSettings = {
   mutedNotificationSourceIds: NotificationSourceId[]
   /** Off silences every notification from a workspace the sidebar's Filters switches hide. Local only. */
   notifyHiddenWorkspaces: boolean
+  /** macOS Dock unread-workspace count. Local only. */
+  dockUnreadBadge: boolean
 }
+
+/** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
+export type HostNotificationSettings = Pick<
+  NotificationSettings,
+  'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
+>
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {
   return !!soundId && soundId !== 'system' && soundId !== 'none'
 }
+
+export function getEffectiveNotificationSoundId(
+  settings: Pick<NotificationSettings, 'customSoundId' | 'customSoundPath'>
+): NotificationSettings['customSoundId'] {
+  return settings.customSoundId ?? (settings.customSoundPath ? 'custom' : 'system')
+}
+
+/** Main asks the trusted renderer to play a sound it muted a banner for. */
+export const NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL = 'notifications:playSoundRequested'
 
 export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
 
@@ -99,8 +117,12 @@ export type NotificationDispatchRequest = {
   agentToolName?: string
   agentToolInput?: string
   agentLastAssistantMessage?: string
+  /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
+  agentRepliesInSlack?: true
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
+  /** Why a failed turn failed, typed: its body says so instead of the last message. */
+  agentFailure?: AgentSessionFailureFact
   /** Click-routing lane; absence means terminal, preserving pre-structured-chat senders. */
   surface?: 'terminal' | 'agent-session'
   /** Producer-owned once-only news identity bypasses workspace burst dedupe so distinct events survive. */

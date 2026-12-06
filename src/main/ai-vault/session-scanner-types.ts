@@ -12,6 +12,7 @@ import type {
 } from './transcripts/session-transcript-consumers'
 import type { SessionSidecarObservation } from './parse-cache/session-sidecar-stat'
 import type { OpenCodeWslRuntime } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
+import type { SessionDiscoveryStatCache } from './discovery/session-discovery-stat-cache'
 
 export type AiVaultScanOptions = {
   claudeProjectsDir?: string
@@ -33,6 +34,14 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
+  /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
+  cursorWorkspaceStorageDir?: string
+  /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
+  cursorAcpSessions?: {
+    folders: readonly { configDir: string; sessionIds: readonly string[] }[]
+    /** Looked for under each WSL home's default `.cursor`. */
+    wslSessionIds: readonly string[]
+  }
   opencodeStorageDir?: string
   opencodeDbPaths?: readonly string[]
   /** Managed account OpenCode data directories; resolved by the host process. */
@@ -40,7 +49,9 @@ export type AiVaultScanOptions = {
   zcodeDbPath?: string
   grokSessionsDir?: string
   devinTranscriptsDir?: string
-  hermesSessionsDir?: string
+  devinAccountCliDirs?: readonly string[]
+  /** Hermes home whose state.db and profiles/<name>/state.db are scanned. */
+  hermesHome?: string
   rovoSessionsDir?: string
   openclawStateDir?: string
   openclawLegacyStateDir?: string
@@ -54,6 +65,12 @@ export type AiVaultScanOptions = {
   museSessionsDir?: string
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
+  kiroV3SessionsDir?: string
+  dshSessionsDir?: string
+  /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
+  orcaJournalDbPath?: string
+  /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -63,6 +80,8 @@ export type AiVaultScanOptions = {
   scopeOnly?: boolean
   platform?: NodeJS.Platform
   executionHostId?: ExecutionHostId
+  /** Search indexing reuses stats of quiet files between complete sweeps. */
+  statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }
 
@@ -86,11 +105,14 @@ export type SessionFileCandidate = {
   file: FileWithMtime
   codexHome: string | null
   antigravityHistoryPath?: string
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.
 export type SessionFileChoice = SessionFileCandidate & {
   alternatives?: readonly SessionFileCandidate[]
+  /** Proven duplicates parsers never read; search retires their rows. */
+  outrankedCopies?: readonly SessionFileCandidate[]
 }
 
 export function physicalSessionCandidates(
@@ -102,11 +124,16 @@ export function physicalSessionCandidates(
 export type SessionFileDiscovery = {
   agent: AiVaultAgent
   rootDir: string
+  /** Synthetic candidates read from Orca's own chat journal database. */
+  orcaJournal?: boolean
   files: FileWithMtime[]
+  sqliteContainer?: { path: string; fullyEnumerated: boolean }
   // Discovered beyond `files`, kept only for a scoped scan's in-scope walk.
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.
   antigravityArtifactPaths?: ReadonlyMap<string, string>
+  // Declared roots not walked because they resolve to rootDir; rows under them are stale.
+  aliasRootDirs?: readonly string[]
 }
 
 export type SessionParseResult = {
@@ -157,6 +184,8 @@ export type SessionAccumulator = {
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
+  // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
+  copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null
   lastUserPrompt: string | null
   // Recoverable signal for a zero-turn transcript (see AiVaultSession).

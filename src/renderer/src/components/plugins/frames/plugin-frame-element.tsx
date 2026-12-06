@@ -2,6 +2,7 @@ import React from 'react'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import type { PluginFrameGuest } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useWebviewDragPassthroughActive } from '../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 import './plugin-frame-host'
 import { pluginWebviewFrameWindow, type PluginFrameWindow } from './plugin-frame-host-lanes'
 
@@ -56,13 +57,36 @@ export function usablePluginFrameGuest(
 
 const focusRefused = new WeakSet<HTMLElement>()
 
+/** Belt to `inert`: while `refusing()`, focus landing in `element` is handed straight back. */
+export function refuseFocusWhile(element: HTMLElement, refusing: () => boolean): () => void {
+  const onFocus = (event: FocusEvent): void => {
+    if (refusing() && event.target instanceof HTMLElement) {
+      event.target.blur()
+    }
+  }
+  element.addEventListener('focusin', onFocus)
+  return () => element.removeEventListener('focusin', onFocus)
+}
+
 /** Belt to `inert`: if anything focuses the hidden guest anyway, hand focus straight back. */
 function refuseFocus(element: HTMLElement | null): void {
   if (!element || focusRefused.has(element)) {
     return
   }
   focusRefused.add(element)
-  element.addEventListener('focus', () => element.blur())
+  refuseFocusWhile(element, () => true)
+}
+
+/**
+ * Hands focus back to Orca before a frame under `container` is hidden, as a browser guest does
+ * before it is detached: a focused guest that disappears can let macOS bring another app forward.
+ */
+export function moveFocusOutOfPluginFrames(container: HTMLElement): void {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && container.contains(active)) {
+    active.blur()
+    window.focus()
+  }
 }
 
 type PluginFrameViewProps = {
@@ -85,6 +109,12 @@ export function PluginFrameView({
   onLoad,
   hidden = false
 }: PluginFrameViewProps): React.JSX.Element {
+  // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
+  // Native drags are left alone so plugins still receive file drops from Orca's explorer.
+  const dragPassthrough = useWebviewDragPassthroughActive(!hidden, { ignoreNativeDrags: true })
+  const dragStyle: React.CSSProperties | undefined = dragPassthrough
+    ? { pointerEvents: 'none' }
+    : undefined
   const setFrame = (element: PluginFrameElement | null): void => {
     frameRef.current = element
   }
@@ -120,6 +150,7 @@ export function PluginFrameView({
         src={guest.url}
         title={title}
         className="flex min-h-0 w-full flex-1 border-0 bg-background"
+        style={dragStyle}
       />
     )
   }
@@ -135,6 +166,7 @@ export function PluginFrameView({
       onLoad={onLoad}
       title={title}
       className="min-h-0 w-full flex-1 border-0 bg-background"
+      style={dragStyle}
     />
   )
 }

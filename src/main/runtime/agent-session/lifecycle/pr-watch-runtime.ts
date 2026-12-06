@@ -1,3 +1,4 @@
+import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Owns the host's CI-line watches apart from the chat host: they start once startup settles, so a
 // PR is watched whether or not any chat was opened.
@@ -8,12 +9,17 @@ import type { JournalWriterCommit } from '../../../native-chat/agent-session-jou
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { openAgentSessionRecordStoreOnce } from '../records/agent-session-record-store-slot'
+import {
+  openAgentSessionRecordStoreOnce,
+  peekOpenedAgentSessionRecordStore
+} from '../records/agent-session-record-store-slot'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../records/persisted-agent-session-database-file'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 export type PRWatchRuntimeDeps = {
   stateDirectory: string
   legacySessionTabIds: readonly string[]
+  teammateHomeBots: TeammateHomeBots
   hostId: string
   logger: StructuredAgentSessionLogger
   resolveWorkspace: (workspaceId: string) => Promise<PRWatchWorkspace | 'not-git' | null>
@@ -48,10 +54,21 @@ export function startPRWatchRuntime(
   admittedDeps = deps
   const startedIn = generation
   starting ??= (async () => {
+    // Skip opening the chat journal writer/reader workers when no structured chat DB exists yet.
+    if (
+      !peekOpenedAgentSessionRecordStore() &&
+      !(await hasPersistedStructuredAgentSessionDatabaseFile(deps.stateDirectory))
+    ) {
+      if (startedIn === generation) {
+        starting = null
+      }
+      return
+    }
     const { store, journalDatabase } = await openAgentSessionRecordStoreOnce(
       withPRWatchRecovery({
         stateDirectory: deps.stateDirectory,
         legacySessionTabIds: [...deps.legacySessionTabIds],
+        teammateHomeBots: deps.teammateHomeBots,
         hostId: deps.hostId,
         logger: deps.logger
       })
@@ -124,6 +141,9 @@ export function observePRWatchCommittedRows(
   journal: AgentSessionJournal,
   rows: JournalWriterCommit | undefined
 ): void {
+  if (!running && !starting && admittedDeps) {
+    resumePRWatchRuntime()
+  }
   // Before watches start, captured obligations simply wait in their table for the first drain.
   running?.observeCommittedRows(sessionId, journal, rows)
 }

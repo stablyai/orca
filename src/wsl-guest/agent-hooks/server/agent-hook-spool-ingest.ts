@@ -20,6 +20,11 @@ import {
 import { hookBodyEnv, hookBodyVersion } from '../publication/agent-hook-envelope-build'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import type { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
+import { prefetchAntigravityHookTranscriptReadsWithin } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-hook-transcript-prefetch'
+import {
+  withPrefetchedAntigravityTranscriptReads,
+  type PrefetchedAntigravityTranscriptReads
+} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
 
 type RelayHookSpoolHost = {
   isCurrent?: () => boolean
@@ -51,7 +56,7 @@ export function ingestRelayHookSpoolRecord(
   }
   const body = buildSpoolHookBody(record)
   const source = record.source
-  const apply = () => {
+  const apply = (antigravityReads?: PrefetchedAntigravityTranscriptReads) => {
     if (host.isCurrent && !host.isCurrent()) {
       throw new Error('Relay hook spool replay interrupted')
     }
@@ -60,13 +65,16 @@ export function ingestRelayHookSpoolRecord(
     }
     const options: Parameters<typeof normalizeHookPayload>[4] = {
       admitOpenCodeTui: (identity) => admitRelayOpenCodeTui(host, identity),
-      deferCompactOwnershipToClient: true
+      deferCompactOwnershipToClient: true,
+      isReplay: true
     }
-    const event = host.providerNormalization
-      ? host.providerNormalization.normalize(state, record.source, body, env, options)
-      : normalizeHookPayload(state, record.source, body, env, options)
+    const event = withPrefetchedAntigravityTranscriptReads(antigravityReads, () =>
+      host.providerNormalization
+        ? host.providerNormalization.normalize(state, source, body, env, options)
+        : normalizeHookPayload(state, source, body, env, options)
+    )
     if (event) {
-      host.apply(event, record.source, hookBodyEnv(body), hookBodyVersion(body), {
+      host.apply(event, source, hookBodyEnv(body), hookBodyVersion(body), {
         isReplay: true,
         onAccepted: host.onAccepted
       })
@@ -90,7 +98,14 @@ export function ingestRelayHookSpoolRecord(
         )
       )
     : undefined
-  return pending ? pending.then(apply) : apply()
+  if (record.source === 'antigravity') {
+    return Promise.resolve(pending)
+      .then(() =>
+        prefetchAntigravityHookTranscriptReadsWithin(state, body, { includeStopReply: true })
+      )
+      .then(apply)
+  }
+  return pending ? pending.then(() => apply()) : apply()
 }
 
 /** Replay the relay's spool in order; `hostOf` binds each record's host. */

@@ -1,7 +1,9 @@
+import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
+import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import React from 'react'
 
 import { cn } from '@/lib/class-names'
-import { useWslHostOffForRepo } from '../../use-wsl-host-off-review'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeCardStatusSlot } from './WorktreeCardStatusSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -17,6 +19,8 @@ export function WorktreeCardStatusLane({
   card: WorktreeCardController
   showUnreadAction: boolean
 }): React.JSX.Element {
+  const sleepingMail = useHasSleepingMail(card.worktree.id)
+  const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(card.worktree.id)
   const reviewStale = useWslHostOffForRepo(card.repo)
   // The dot also speaks for its agents and collapsed child workspaces.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
@@ -34,7 +38,8 @@ export function WorktreeCardStatusLane({
         worktreeId={card.worktree.id}
         showStatus={card.showStatus}
         showUnreadAction={showUnreadAction}
-        isUnread={card.worktree.isUnread || rolledUpUnread}
+        isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}
+        hasHeldBrowserPrompt={hasHeldBrowserPrompt}
         lineageStatus={lineageStatus}
         unreadTooltip={card.unreadTooltip}
         onPointerDown={card.stopQuickActionPointerPropagation}

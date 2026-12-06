@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { FolderInput, Plus, TerminalSquare, Trash2 } from 'lucide-react'
-import {
-  ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  type WslHostConnectIntent,
-  type WslHostStatus
+import { Plus } from 'lucide-react'
+import type {
+  WslHostConnectIntent,
+  WslHostPastLiveTerminals
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toast } from 'sonner'
 import {
@@ -11,15 +10,14 @@ import {
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { LoadingSpinner } from '../../../LoadingSpinner'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
 } from '../../../sidebar/host-admission/ssh/AddRemoteHostDialog'
-import { HostRemoveDialog } from '../../../sidebar/HostRemoveDialog'
+import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDialog'
+import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
 import {
   openWslHostsExperimentalSetting,
   useWslHostsAcceptNewWork,
@@ -27,60 +25,18 @@ import {
   useWslHostsEnabled,
   useWslHostServerFilesMissing,
   wslHostsAvailable
-} from '../../../sidebar/use-wsl-hosts-enabled'
+} from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
-  getWslHostRowDetail,
-  getWslHostStatusLabel,
   getWslHostServerFilesMissingLabel,
   getWslHostsPausedLabel,
   getWslHostsTurnedOffLabel
-} from '../../../sidebar/wsl-host-row-status'
-import { wslHostStatusDetailMessage } from '../../../sidebar/wsl-host-failure-text'
+} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import { DropdownMenuItem } from '../../../ui/dropdown-menu'
-import { managedServerOutcomeLabel } from '../../runtime-environments/managed-servers/managed-server-copy'
-import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
-import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
-import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
-import {
-  useWslMoveOrchestratorStatus,
-  wslMoveOrchestratorRecordFor
-} from '../../../wsl-move/wsl-move-orchestrator-status'
-import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-
-function getWslHostRowStatus(
-  status: WslHostStatus | undefined,
-  unavailable: boolean,
-  t: Translate = translate
-): ServerRowStatus | null {
-  if (unavailable) {
-    return null
-  }
-  const label = getWslHostStatusLabel(status, t)
-  switch (status?.state) {
-    case 'ready':
-      return {
-        label: t('auto.components.settings.RuntimeEnvironmentsPane.serverConnected', 'Connected'),
-        tone: 'success'
-      }
-    case 'connecting':
-    case 'reconnecting':
-      return label ? { label, tone: 'muted', busy: true } : null
-    case 'failed':
-      return label ? { label, tone: 'destructive' } : null
-    case 'unverifiable':
-      return label ? { label, tone: 'warning' } : null
-    case 'distro-stopped':
-    case 'idle':
-      return label ? { label, tone: 'muted' } : null
-    case 'closed':
-    case undefined:
-      return null
-  }
-}
+import { WslHostRow } from './WslHostRow'
+import { useWslHostConnectOnLaunch } from './use-wsl-host-connect-on-launch'
 
 /** Settings → Orca servers: the WSL distros added as hosts (Windows, experimental). */
 export function WslHostsSection({
@@ -102,17 +58,24 @@ export function WslHostsSection({
       ? null
       : getWslHostsTurnedOffLabel(t)
   const statuses = useAppStore((s) => s.wslHostStatuses)
-  const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
   const [dialogMode, setDialogMode] = useState<AddRemoteHostMode | null>(null)
   const [connectingId, setConnectingId] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PublicKnownRuntimeEnvironment | null>(null)
+  // Forcing past an uncounted census may end terminals the server runs itself, so it asks first.
+  const [confirmingForceId, setConfirmingForceId] = useState<string | null>(null)
+  const [restarting, setRestarting] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const hosts = environments.filter(isWslHostRuntimeEnvironment)
+  const connectOnLaunch = useWslHostConnectOnLaunch(hosts)
   // Retain disabled hosts so projects cannot appear to vanish; rows explain their idle state.
   if (!wslHostsAvailable() || (!enabled && hosts.length === 0)) {
     return null
   }
 
-  const connect = async (environmentId: string, intent?: WslHostConnectIntent): Promise<void> => {
+  const connect = async (
+    environmentId: string,
+    intent?: WslHostConnectIntent,
+    pastLiveTerminals?: WslHostPastLiveTerminals
+  ): Promise<void> => {
     const api = window.api.runtimeEnvironments?.wslHosts
     if (!api || connectingId) {
       return
@@ -120,7 +83,11 @@ export function WslHostsSection({
     setConnectingId(environmentId)
     try {
       // Update retries a deferred or skipped update behind the terminal check; Force passes it.
-      await api.connect({ environmentId, ...(intent ? { intent } : {}) })
+      await api.connect({
+        environmentId,
+        ...(intent ? { intent } : {}),
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+      })
       onChanged()
     } catch (error) {
       // The main process's message is for the user; Electron's wrapper and the class name aren't.
@@ -146,7 +113,7 @@ export function WslHostsSection({
                 ? getWslHostsPausedLabel(t)
                 : t(
                     'auto.components.settings.wslHosts.description',
-                    'Orca runs a server inside each distro. Opening a project never starts a stopped distro: click Start, open a new terminal, or connect it here.'
+                    'Orca runs a server inside each distro. To start a stopped distro, click Start, open a terminal, or connect it here.'
                   ))}
           </p>
         </div>
@@ -168,114 +135,32 @@ export function WslHostsSection({
             size="sm"
             onClick={openWslHostsExperimentalSetting}
           >
-            {t('auto.components.settings.wslHosts.turnOn', 'Turn on in Experimental')}
+            {t('auto.components.settings.wslHosts.turnOn', 'Open Experimental')}
           </Button>
         )}
       </div>
       {hosts.length > 0 ? (
         <div className="divide-y divide-border rounded-lg border border-border bg-card">
           {hosts.map((environment) => {
-            const status = statuses[environment.id]
-            const ready = status?.state === 'ready'
-            const deferred = unavailableLabel ? null : status?.deferredUpdate
-            const connectDisabled =
-              unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
-            const distro = environment.orcadDeployment.distro
-            const moveLine = unavailableLabel
-              ? null
-              : wslMoveOrchestratorLine(wslMoveOrchestratorRecordFor(moveRecords, distro), t)
+            // A distro list: WSL registers a handful at most, so no bounded host picker.
             return (
-              <ServerListRow
+              <WslHostRow
                 key={environment.id}
-                sectionId={environment.id}
-                name={environment.name}
-                icon={<TerminalSquare className="size-4" />}
-                chips={
-                  <ServerRowChip>
-                    {t('auto.components.settings.wslHosts.chip', 'WSL')}
-                  </ServerRowChip>
-                }
-                meta={
-                  <span className="truncate">
-                    {deferred
-                      ? `${t(
-                          'auto.components.settings.managedServers.row.deferredVersion',
-                          'Update to {{version}} deferred.',
-                          { version: deferred.candidateVersion }
-                        )} ${managedServerOutcomeLabel({ outcome: 'deferred', code: deferred.code }, t)}`
-                      : `${unavailableLabel ?? getWslHostRowDetail(status, t)}${
-                          !unavailableLabel && status?.detail
-                            ? ` — ${wslHostStatusDetailMessage(status)}`
-                            : ''
-                        }`}
-                  </span>
-                }
-                status={getWslHostRowStatus(status, unavailableLabel !== null, t)}
-                footer={moveLine ? <WslMoveOrchestratorStatusLine distro={distro} /> : undefined}
-                primaryAction={
-                  // A newer Orca's host refuses Update; Force stays in the menu.
-                  deferred && deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={connectingId !== null}
-                      onClick={() => void connect(environment.id, 'update')}
-                    >
-                      {t('auto.components.settings.managedServers.row.update', 'Update')}
-                    </Button>
-                  ) : ready && !unavailableLabel ? null : (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      disabled={connectDisabled}
-                      onClick={() => void connect(environment.id)}
-                    >
-                      {connectingId === environment.id ? (
-                        <LoadingSpinner className="size-3" />
-                      ) : null}
-                      {t('auto.components.settings.wslHosts.connect', 'Connect')}
-                    </Button>
-                  )
-                }
-                menuItems={
-                  <>
-                    {deferred?.forceable ? (
-                      <DropdownMenuItem
-                        disabled={connectingId !== null}
-                        onSelect={() => void connect(environment.id, 'force')}
-                      >
-                        {t('auto.components.settings.wslHosts.forceUpdate', 'Force update')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {deferred &&
-                    deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE &&
-                    !(ready && !unavailableLabel) ? (
-                      <DropdownMenuItem
-                        disabled={connectDisabled}
-                        onSelect={() => void connect(environment.id)}
-                      >
-                        {t('auto.components.settings.wslHosts.connect', 'Connect')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {unavailableLabel || !acceptsNewWork ? null : (
-                      <DropdownMenuItem
-                        onSelect={() => openWslMoveDialogFor(environment.orcadDeployment.distro)}
-                      >
-                        <FolderInput />
-                        {t('wslMove.entry.hostRow', 'Move projects from this distro…')}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabled={connectingId !== null}
-                      onSelect={() => setRemoving(environment)}
-                    >
-                      <Trash2 />
-                      {t('auto.components.settings.serverList.remove', 'Remove…')}
-                    </DropdownMenuItem>
-                  </>
+                environment={environment}
+                status={statuses[environment.id]}
+                unavailableLabel={unavailableLabel}
+                acceptsNewWork={acceptsNewWork}
+                connectingId={connectingId}
+                confirmingForceId={confirmingForceId}
+                setConfirmingForceId={setConfirmingForceId}
+                connect={connect}
+                onRestart={setRestarting}
+                onRemove={setRemoving}
+                connectOnLaunch={connectOnLaunch.isOn(environment.id)}
+                onConnectOnLaunchChange={
+                  connectOnLaunch.set
+                    ? (enabled) => connectOnLaunch.set?.(environment.id, enabled)
+                    : null
                 }
               />
             )
@@ -283,6 +168,21 @@ export function WslHostsSection({
         </div>
       ) : null}
       {enabled && !serverFilesMissing ? <WslMoveUnfinishedNotice /> : null}
+      <WslHostRestartAsWslHostDialog
+        hostName={restarting?.name ?? null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestarting(null)
+          }
+        }}
+        onConfirm={() => {
+          const environmentId = restarting?.id
+          setRestarting(null)
+          if (environmentId) {
+            void connect(environmentId, 'restart-as-wsl-host')
+          }
+        }}
+      />
       {removing ? (
         <HostRemoveDialog
           open

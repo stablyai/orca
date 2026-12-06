@@ -5,7 +5,7 @@ import type { MarkdownDocument } from '../../../../../shared/file-listing/file-d
 import { useAppStore } from '@/store/index'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
-import { useEditorTypography } from '@/hooks/use-editor-typography'
+import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useContextualCopySetup } from '../contextual-copy/useContextualCopySetup'
 import { MonacoGutterContextMenu } from './MonacoGutterContextMenu'
 import { isLinuxUserAgent } from '../../../app-shell/platform/user-agent-platform'
@@ -20,6 +20,7 @@ import {
 } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { getMonacoAutoHeightForContent, isMonacoAutoHeightCapped } from './monaco-auto-height'
 import { monacoFindOptions } from './monaco-find-options'
+import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { buildEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
 import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco-content-sync'
@@ -35,8 +36,9 @@ import {
   PLUGIN_SYNTAX_EDITOR_OPTIONS,
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
-import { useMonacoTheme } from '@/hooks/use-monaco-theme'
+import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
+import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 
 type MonacoEditorProps = {
@@ -95,7 +97,6 @@ export default function MonacoEditor({
   const [autoHeightContentHeight, setAutoHeightContentHeight] = useState<number | null>(null)
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
   const languageRef = useRef(language)
-  languageRef.current = language
   useEffect(
     () => applyModelLanguage([mountedEditor?.getModel()], language),
     [mountedEditor, language]
@@ -105,12 +106,10 @@ export default function MonacoEditor({
   // Cancel pending throttled writes before snapshotting final scroll on unmount.
   const scrollThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const propsRef = useRef({ relativePath, language, onSave, onContentChange })
-  // Refresh during render so event handlers cannot read one-render-stale props.
-  propsRef.current = { relativePath, language, onSave, onContentChange }
   const readOnlyRef = useRef(readOnly)
-  readOnlyRef.current = readOnly
-  const contentSyncModeRef = useRef<MonacoContentSyncMode>('undoable')
-  contentSyncModeRef.current = readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
+  const contentSyncMode: MonacoContentSyncMode =
+    readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
+  const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
 
   const settings = useAppStore((s) => s.settings)
   const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
@@ -120,17 +119,20 @@ export default function MonacoEditor({
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
   const autoHeightLineHeight = typography.lineHeight || Math.ceil(typography.fontSize * 1.45)
   const editorWordWrap = settings?.editorWordWrap
+  const unownedModelOwnerKey = useMemo(
+    () => JSON.stringify([null, `unresolved:${fileId}`]),
+    [fileId]
+  )
   const modelOwnerKey = useAppStore((state) => {
     const file = state.openFiles?.find((entry) => entry.id === fileId)
-    return file
-      ? getEditorModelOwnerKey(file, state)
-      : JSON.stringify([null, `unresolved:${fileId}`])
+    return file ? getEditorModelOwnerKey(file, state) : unownedModelOwnerKey
   })
   const modelUri = useMemo(
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
   useEditorModelRekeyCarry(fileId, modelUri)
+  useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
@@ -145,7 +147,14 @@ export default function MonacoEditor({
     autoHeight && isMonacoAutoHeightCapped(renderedEditorHeight, autoHeightLineHeight)
   // The React wrapper skips first post-remount value sync; reconcile retained models from live contentRef, never the possibly stale lastSyncedContentRef.
   const contentRef = useRef(content)
-  contentRef.current = content
+  // Refresh before this component's later layout effects and paint so sync bridges and event handlers read current props.
+  useLayoutEffect(() => {
+    languageRef.current = language
+    propsRef.current = { relativePath, language, onSave, onContentChange }
+    readOnlyRef.current = readOnly
+    contentSyncModeRef.current = contentSyncMode
+    contentRef.current = content
+  })
   const [gutterMenuOpen, setGutterMenuOpen] = useState(false)
   const [gutterMenuPoint, setGutterMenuPoint] = useState({ x: 0, y: 0 })
   const [gutterMenuLine, setGutterMenuLine] = useState(1)
@@ -289,7 +298,7 @@ export default function MonacoEditor({
   return (
     <div
       ref={editorContainerRef}
-      className={autoHeight ? 'relative' : 'relative h-full'}
+      className={autoHeight ? 'relative' : `relative h-full ${MONACO_CARD_INSET_CLASS}`}
       style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
@@ -332,7 +341,7 @@ export default function MonacoEditor({
             : undefined,
           smoothScrolling: true,
           cursorSmoothCaretAnimation: 'off',
-          padding: { top: 0 },
+          padding: autoHeight ? { top: 0 } : MONACO_TOP_PADDING,
           find: monacoFindOptions,
           // Monaco owns rendered lines, so its selection clipboard must enforce the app opt-out independently of the global DOM hook.
           selectionClipboard: settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
@@ -348,6 +357,7 @@ export default function MonacoEditor({
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}
+        onRestoreFocus={() => editorRef.current?.focus()}
         point={gutterMenuPoint}
         line={gutterMenuLine}
         selection={gutterMenuSelection}

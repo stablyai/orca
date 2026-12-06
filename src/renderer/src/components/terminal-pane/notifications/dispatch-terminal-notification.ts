@@ -22,6 +22,13 @@ import {
   isCoordinatorOnlyNews,
   withApprovalTitle
 } from '../../../../../shared/orchestration/workers/dispatched-worker-attention'
+import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/bot-spawned-agent-mute'
+import {
+  executionHostIdForNotificationOwner,
+  readBotWorkspacePlace,
+  terminalBellBotSpawnedNews
+} from '@/attention/bot-spawned-agent'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
@@ -109,6 +116,21 @@ export function dispatchTerminalNotification(
     agentSnapshotMatchesExplicitTitle(storedAgentStatus, explicitTitleAgentType)
       ? storedAgentStatus
       : undefined
+  // A launch restores the accepted turn; only later agent evidence can finish another one.
+  if (
+    event.source === 'agent-task-complete' &&
+    storedAgentStatus?.state === 'done' &&
+    storedAgentStatus.observation?.origin === 'launch' &&
+    agentSnapshotMatchesExplicitTitle(storedAgentStatus, explicitTitleAgentType) &&
+    (!eventAgentStatusSnapshot ||
+      eventAgentStatusSnapshot.stateStartedAt === storedAgentStatus.stateStartedAt)
+  ) {
+    recordAgentFinishDropped('resume-restatement', {
+      workspaceId: worktreeId,
+      paneKey: event.paneKey
+    })
+    return false
+  }
   if (
     event.source === 'agent-task-complete' &&
     event.agentCompletionSource !== 'process-exit' &&
@@ -146,6 +168,13 @@ export function dispatchTerminalNotification(
   }
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
+  const turnState = completionTurnState(event, agentStatus)
+  const readOrchestration = () =>
+    event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
+  const botNews =
+    event.source === 'agent-task-complete'
+      ? { agentState: turnState, toolName: agentStatus?.toolName }
+      : terminalBellBotSpawnedNews(state, event.paneKey, event.terminalTitle)
   const attentionDecision = resolveAgentAttention(
     {
       subject: { workspaceId: worktreeId, surfaceKey: event.paneKey },
@@ -153,12 +182,20 @@ export function dispatchTerminalNotification(
       settlesTurn: event.source === 'agent-task-complete',
       // Fresh accepted hooks can arrive before inactive-worktree PTY hydration; title/BEL-only completion still requires live surface evidence.
       hasFreshActivityEvidence: Boolean(agentStatus),
-      coordinatorOnlyNews:
+      coordinatorOnlyNews: () =>
         event.source === 'agent-task-complete' &&
-        isCoordinatorOnlyNews(completionTurnState(event, agentStatus), () =>
-          event.paneKey === undefined
-            ? undefined
-            : canonicalOrchestrationForRow(state, event.paneKey)
+        isCoordinatorOnlyNews(turnState, readOrchestration),
+      botSpawnedNews: () =>
+        isBotSpawnedNewsMuted(
+          botNews,
+          () =>
+            readBotWorkspacePlace(state, worktreeId, {
+              statuses: readRuntimeStatuses(),
+              executionHostId: executionHostIdForNotificationOwner(
+                resolveTerminalNotificationOwner(state, worktreeId, event)
+              )
+            }),
+          readOrchestration
         )
     },
     createTerminalAttentionSurface(state)

@@ -5,39 +5,35 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
+import * as compactionSchemas from '../conversation-context/agent-session-compaction'
+import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
+import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
 import * as z from 'zod'
 import { AgentSessionContextUsageSchema } from '../conversation-context/agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
-import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
-import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem,
-  AgentJournalResolution,
-  AgentJournalRenderItem
+import * as StatusRowSchemas from './agent-session-status-row-schemas'
+import {
+  AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
+  AgentJournalApprovalSubjectSchema
+} from './agent-session-journal-approval-subject-schema'
+import {
+  AGENT_JOURNAL_PROMPT_INTENTS,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem,
+  type AgentJournalResolution,
+  type AgentJournalRenderItem
 } from './agent-session-journal-types'
-import { AGENT_JOURNAL_PROMPT_INTENTS } from './agent-session-journal-types'
-
-const BoundedPayload = z.object({
-  head: z.string(),
-  byteLength: z.number(),
-  digest: z.string(),
-  truncated: z.boolean()
-})
-
-const ProviderFrame = z.object({
-  provider: z.string(),
-  kind: z.string(),
-  payload: BoundedPayload
-})
+import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
+  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
+  outputImagePaths: z.array(z.string()).optional()
 }
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
@@ -114,13 +110,6 @@ const PromptOption = z.object({
   intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional()
 })
 
-const FreeTextInput = z.object({
-  allowEmpty: z.boolean().optional(),
-  multiline: z.boolean().optional(),
-  initialValue: z.string().optional(),
-  placeholder: z.string().optional()
-})
-
 const Question = z.object({
   id: z.string(),
   question: z.string(),
@@ -128,7 +117,8 @@ const Question = z.object({
   multiSelect: z.boolean(),
   options: z.array(PromptOption),
   freeTextQuestionId: z.string().optional(),
-  freeTextInput: FreeTextInput.optional()
+  freeTextInput: FreeTextInput.optional(),
+  skippable: z.literal(true).optional()
 })
 
 const Resolution = z.object({
@@ -139,10 +129,12 @@ const Resolution = z.object({
       z.object({
         questionId: z.string(),
         optionIds: z.array(z.string()),
-        other: z.string().optional()
+        other: z.string().optional(),
+        attachments: z.array(z.string()).optional()
       })
     )
     .optional(),
+  feedback: z.string().optional(),
   resolvedBy: z.string().nullable(),
   resolvedByDevice: z
     .discriminatedUnion('kind', [
@@ -153,21 +145,13 @@ const Resolution = z.object({
   resolvedAt: z.number().nullable()
 })
 
-const ApprovalMatchedAskRule = z.object({
-  source: z.string(),
-  toolName: z.string(),
-  ruleContent: z.string().optional()
-})
-
 const MessageBody = z.object({
   kind: z.literal('message'),
   role: z.string().min(1),
   blocks: z.array(Block),
   // Open like roles: a send mode a newer build writes must not turn the row malformed.
   sentAs: z.string().min(1).optional(),
-  command: z
-    .object({ name: z.string().min(1), instructions: z.string().min(1).optional() })
-    .optional(),
+  command: compactionSchemas.AgentJournalMessageCommandSchema.optional(),
   skills: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
   // Open like `sentAs`: a state a newer host writes reads as completed, never malformed.
   state: z.string().min(1).optional(),
@@ -193,7 +177,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('agent-start'),
     dispatchId: z.string().min(1),
-    task: z.string()
+    task: z.string(),
+    agent: z.string().min(1).optional()
   }),
   z.object({
     kind: z.literal('agent-handoff'),
@@ -212,17 +197,24 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional()
   }),
-  z.object({ kind: z.literal('diff'), path: z.string(), patch: BoundedPayload }),
+  z.object({
+    kind: z.literal('diff'),
+    path: z.string(),
+    paths: z.array(z.string()).optional(),
+    patch: BoundedPayload
+  }),
   z.object({
     kind: z.literal('approval'),
     title: z.string(),
     displayName: z.string().optional(),
+    toolName: z.string().optional(),
     description: z.string().optional(),
     decisionReason: z.string().optional(),
     blockedPath: z.string().optional(),
     matchedAskRule: ApprovalMatchedAskRule.optional(),
     subject: AgentJournalApprovalSubjectSchema.optional(),
     personOnly: z.literal(true).optional(),
+    declineFeedback: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution
@@ -259,14 +251,19 @@ const KnownItemBody = z.discriminatedUnion('kind', [
         sourceForked: z.literal(true).optional(),
         sourceMissing: z.literal(true).optional()
       })
-      .optional()
+      .optional(),
+    harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
+    compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
+    liveRetryShown: z.literal(true).optional()
   }),
   z.object({
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
+    steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional()
-  })
+  }),
+  ...BOT_JOURNAL_ITEM_BODIES
 ])
 
 /** Every body kind this build knows; a body of another kind is kept as-is and drawn by nobody. */

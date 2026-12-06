@@ -30,7 +30,7 @@ import {
 } from '@/runtime/source-control/references/runtime-repo-client'
 import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
 import { useTranslate } from '@/i18n/use-translate'
-import { FilePathCursorTooltip } from '@/components/file-path-cursor-tooltip'
+import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 
 const DEFAULT_VALUE = '__project_default__'
 
@@ -104,9 +104,12 @@ export function CreateFromPicker({
     'auto.components.automations.CreateFromPicker.ef6d762538',
     'Project default'
   )
-  const selectedLabel =
-    (value ? branchRefLabel(value) : null) ||
-    (effectiveDefault ? `${branchRefLabel(effectiveDefault)} (default)` : projectDefaultLabel)
+  const defaultBranchLabel = effectiveDefault
+    ? t('auto.components.automations.CreateFromPicker.e53d306056', '{{value0}} (default)', {
+        value0: branchRefLabel(effectiveDefault)
+      })
+    : projectDefaultLabel
+  const selectedLabel = (value ? branchRefLabel(value) : null) || defaultBranchLabel
   const compactLabel = value
     ? branchRefLabel(value)
     : effectiveDefault
@@ -341,18 +344,7 @@ export function CreateFromPicker({
                       )}
                     />
                     <FilePathCursorTooltip path={effectiveDefault ?? projectDefaultLabel}>
-                      <span className="min-w-0 truncate">
-                        {effectiveDefault
-                          ? t(
-                              'auto.components.automations.CreateFromPicker.e53d306056',
-                              '{{value0}} (default)',
-                              { value0: branchRefLabel(effectiveDefault) }
-                            )
-                          : t(
-                              'auto.components.automations.CreateFromPicker.ef6d762538',
-                              'Project default'
-                            )}
-                      </span>
+                      <span className="min-w-0 truncate">{defaultBranchLabel}</span>
                     </FilePathCursorTooltip>
                   </CommandItem>
                 )}

@@ -3,11 +3,11 @@ import {
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import React from 'react'
-import { ChevronDown } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
+import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 
 import '@/store/project-groups/project-group-owner-routing'
@@ -20,13 +20,14 @@ import {
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { translateWorkspaceStatusHeaderLabel } from '../../workspace-board-status-label'
+import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import { getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import {
   getProjectGroupHeaderPaddingLeft,
+  PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import {
@@ -42,11 +43,8 @@ import {
   RepoHeaderCreateWorkspaceButton,
   RepoHeaderProjectActionsMenu
 } from './repo-header-project-actions'
-import {
-  handleRepoHeaderCollapseAffordancePointerDown,
-  shouldIgnoreRepoHeaderToggle,
-  toggleSectionHeaderCollapse
-} from './header-event-guards'
+import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
+import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
@@ -59,6 +57,7 @@ export function renderWorktreeSectionHeaderRow(
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
     hasHeaderTopSpacing: boolean
+    collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -134,6 +133,11 @@ export function renderWorktreeSectionHeaderRow(
       ? getWorkspaceStatusFromGroupKey(row.key, ctx.workspaceStatuses)
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
+  // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
+  const sectionPaddingLeft = isPinnedHeader
+    ? PINNED_SECTION_HEADER_PADDING_LEFT
+    : WORKTREE_SECTION_HEADER_PADDING_LEFT
+  const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
@@ -162,12 +166,20 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+  const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
-    toggleSectionHeaderCollapse(event, collapseKey, ctx)
+    toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
     row.count > 0 &&
     (isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader)
+  const collapseAffordance = showHeaderCollapseAffordance ? (
+    <SectionHeaderCollapseAffordance
+      collapsed={isHeaderCollapsed}
+      highlightOnRowHover={isPinnedHeader}
+      onToggle={toggleHeader}
+    />
+  ) : null
   return (
     <div
       key={vItem.key}
@@ -233,7 +245,9 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            !(isDraggableRepoHeader || isDraggableProjectGroupHeader) && 'cursor-pointer',
+            canToggle &&
+              !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
+              'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
             (isDraggingThis || isDraggingThisProjectGroup) &&
@@ -251,7 +265,7 @@ export function renderWorktreeSectionHeaderRow(
             paddingLeft:
               isRepoHeader || isProjectGroupHeader
                 ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                : WORKTREE_SECTION_HEADER_PADDING_LEFT
+                : sectionPaddingLeft
           }}
           onDragOver={
             isPinnedHeader
@@ -309,27 +323,34 @@ export function renderWorktreeSectionHeaderRow(
                 'cursor-grab active:cursor-grabbing'
             )}
           >
-            <div
-              className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-                repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
-              )}
-            >
-              {row.repo ? (
-                <RepoIconGlyph
-                  repoIcon={row.repo.repoIcon}
-                  color={repoHeaderColor}
-                  className="size-4"
-                  iconClassName="size-3.5"
-                />
-              ) : (
-                <headerVisual.icon className="size-3" />
-              )}
-            </div>
+            {isPinnedHeader ? null : (
+              <div
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+                  repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+                )}
+              >
+                {row.repo && repoHeaderColor ? (
+                  // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
+                  <RepoMark repo={row.repo} size="md" />
+                ) : row.repo ? (
+                  <RepoIconGlyph
+                    repoIcon={row.repo.repoIcon}
+                    className="size-4"
+                    iconClassName="size-3.5"
+                  />
+                ) : (
+                  <headerVisual.icon className="size-3" />
+                )}
+              </div>
+            )}
 
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
-                <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
+                <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
+                  {label}
+                </div>
+                {isPinnedHeader ? collapseAffordance : null}
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
@@ -338,67 +359,53 @@ export function renderWorktreeSectionHeaderRow(
             </div>
           </div>
 
-          <ProjectHeaderActions>
-            {showHeaderCollapseAffordance ? (
-              <div
-                className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
-                data-repo-header-collapse-affordance=""
-                aria-hidden
-                onPointerDown={handleRepoHeaderCollapseAffordancePointerDown}
-                onClick={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  toggleHeader(event)
-                }}
-              >
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', isHeaderCollapsed && '-rotate-90')}
+          {isPinnedHeader ? null : (
+            <ProjectHeaderActions>
+              {collapseAffordance}
+
+              {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
+                <ProjectGroupHeaderMenu
+                  groupId={projectGroupIdForHeader}
+                  hostId={projectGroupHostIdForHeader}
+                  label={label}
+                  projectGroup={folderBackedProjectGroup}
+                  onRefreshProjectGroup={ctx.onRefreshProjectGroup}
+                  onRename={ctx.onRenameProjectGroup}
+                  onDelete={ctx.onDeleteProjectGroup}
                 />
-              </div>
-            ) : null}
+              ) : null}
 
-            {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
-              <ProjectGroupHeaderMenu
-                groupId={projectGroupIdForHeader}
-                hostId={projectGroupHostIdForHeader}
-                label={label}
-                projectGroup={folderBackedProjectGroup}
-                onRefreshProjectGroup={ctx.onRefreshProjectGroup}
-                onRename={ctx.onRenameProjectGroup}
-                onDelete={ctx.onDeleteProjectGroup}
-              />
-            ) : null}
+              {folderBackedProjectGroup ? (
+                <ProjectGroupCreateWorkspaceButton
+                  projectGroup={folderBackedProjectGroup}
+                  label={label}
+                  pathStatus={projectGroupPathStatus}
+                  disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
+                  onCreate={ctx.onCreateFolderWorkspace}
+                />
+              ) : null}
 
-            {folderBackedProjectGroup ? (
-              <ProjectGroupCreateWorkspaceButton
-                projectGroup={folderBackedProjectGroup}
-                label={label}
-                pathStatus={projectGroupPathStatus}
-                disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
-                onCreate={ctx.onCreateFolderWorkspace}
-              />
-            ) : null}
+              {row.repo && ctx.groupBy === 'repo' ? (
+                <RepoHeaderProjectActionsMenu
+                  repo={row.repo}
+                  hostRepos={row.hostRepos}
+                  label={label}
+                  projectGroups={ctx.projectGroups}
+                  actions={ctx.projectActions}
+                />
+              ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderProjectActionsMenu
-                repo={row.repo}
-                hostRepos={row.hostRepos}
-                label={label}
-                projectGroups={ctx.projectGroups}
-                actions={ctx.projectActions}
-              />
-            ) : null}
-
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderCreateWorkspaceButton
-                key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
-                repo={row.repo}
-                label={label}
-                pinHost={isSingleHostProjectHeader(row)}
-                onCreateForRepo={ctx.projectActions.onCreateForRepo}
-              />
-            ) : null}
-          </ProjectHeaderActions>
+              {row.repo && ctx.groupBy === 'repo' ? (
+                <RepoHeaderCreateWorkspaceButton
+                  key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
+                  repo={row.repo}
+                  label={label}
+                  pinHost={isSingleHostProjectHeader(row)}
+                  onCreateForRepo={ctx.projectActions.onCreateForRepo}
+                />
+              ) : null}
+            </ProjectHeaderActions>
+          )}
         </div>
       </ProjectHeaderHostTooltip>
     </div>

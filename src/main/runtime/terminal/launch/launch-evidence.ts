@@ -15,6 +15,8 @@ export type LaunchEvidence =
       readonly agent: TuiAgent
       readonly token: string
       readonly config: SleepingAgentLaunchConfig
+      /** Date.now() of a fresh launch; absent when a reattach proved it. */
+      readonly startedAt?: number
     }
 
 export type PtyLaunchFacts = {
@@ -41,6 +43,20 @@ export function heldLaunchConfig(
     : undefined
 }
 
+/** Past this, a shell without command marks may be back in front of an exited agent. */
+const LAUNCH_STARTING_MS = 10_000
+
+/** A fresh launch of `agent` the shell may not have exec'd yet, so nothing on screen proves it. */
+export function isLaunchStarting(pty: PtyLaunchFacts, agent: TuiAgent): boolean {
+  const evidence = pty.launchEvidence
+  return (
+    evidence?.kind === 'held' &&
+    evidence.startedAt !== undefined &&
+    heldLaunchConfig(pty, agent) !== undefined &&
+    Date.now() - evidence.startedAt < LAUNCH_STARTING_MS
+  )
+}
+
 /** Main's word on this PTY's launch as `agent`: its recipe, null when none runs, undefined when main
  *  can't tell, so readers keep their earlier rule. */
 export function launchStatement(
@@ -64,7 +80,14 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
   const { agent, token, config } = launch
   pty.launchEvidence =
     agent && token && config
-      ? { kind: 'held', incarnationId: pty.incarnationId, agent, token, config }
+      ? {
+          kind: 'held',
+          incarnationId: pty.incarnationId,
+          agent,
+          token,
+          config,
+          startedAt: Date.now()
+        }
       : { kind: 'gone', incarnationId: pty.incarnationId }
 }
 

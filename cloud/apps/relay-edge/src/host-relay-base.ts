@@ -1,6 +1,6 @@
 // HostRelay's state and shared plumbing: socket attachments, the session, the host's connection
 // bookkeeping (splice pool), alarm scheduling. The class chain is base → handshake → control →
-// phones → HostRelay (host-relay.ts); each layer adds one group of handlers, nothing overrides.
+// phones → director → HostRelay (host-relay.ts); each layer adds one group of handlers, nothing overrides.
 import { DurableObject } from 'cloudflare:workers'
 import type { RelayHello } from '../../../packages/relay-contract/src/credential-messages'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
@@ -13,6 +13,8 @@ import { metric } from './metrics'
 import { ObjectStore } from './object-store'
 import { edgeConfig, type EdgeClaims, type EdgeConfig, type Env } from './env'
 import { edgeBackend, type CredentialReservation, type EdgeBackend } from './edge-backend'
+import { directorConfig } from './director-config'
+import { USER_INDEX_PENDING_KEY, type UserIndexPending } from './user-index'
 
 // Longer than one database operation can take (connect 2 s + query 5 s, edge-database.ts).
 export const ASSIGNMENT_CHECK_DEADLINE_MS = 8_000
@@ -69,7 +71,7 @@ export type Session = {
 }
 
 export type AuthorizeResult =
-  | { ok: true; connTicket: string; generation: number }
+  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean }
   | { ok: false; code: number; reason?: string }
 export type ConfirmResult = { ok: true; hello: RelayHello } | { ok: false; code: number }
 
@@ -93,6 +95,11 @@ export abstract class HostRelayBase extends DurableObject<Env> {
   // Slots handed out recently whose phone hasn't authorized yet (in memory; a hint only).
   protected recentPicks: { slot: number; at: number }[] = []
   protected backendCache: EdgeBackend | null = null
+  // Hot-path in-memory caches avoid repeating DO storage reads across allocate/authorize/confirm/reschedule.
+  protected connsCache: Record<string, Conn> | null = null
+  protected sessionCache: Session | null | undefined = undefined
+  protected sweepAtCache: number | null | undefined = undefined
+  protected pushedCache: boolean | null = null
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -152,8 +159,65 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     await release.catch(() => {})
   }
 
+  protected resetMemoryCaches(): void {
+    this.storeCache = null
+    this.backendCache = null
+    this.connsCache = null
+    this.sessionCache = undefined
+    this.sweepAtCache = undefined
+    this.pushedCache = null
+  }
+
   protected async conns(): Promise<Record<string, Conn>> {
-    return (await this.ctx.storage.get<Record<string, Conn>>('conns')) ?? {}
+    if (this.connsCache === null) {
+      this.connsCache = (await this.ctx.storage.get<Record<string, Conn>>('conns')) ?? {}
+    }
+    return { ...this.connsCache }
+  }
+
+  protected async saveConns(conns: Record<string, Conn>): Promise<void> {
+    const snapshot = { ...conns }
+    try {
+      await this.ctx.storage.put('conns', snapshot)
+      this.connsCache = snapshot
+    } catch (error) {
+      this.connsCache = null
+      throw error
+    }
+  }
+
+  protected async readSession(): Promise<Session | undefined> {
+    if (this.sessionCache === undefined) {
+      this.sessionCache = (await this.ctx.storage.get<Session>('session')) ?? null
+    }
+    return this.sessionCache ?? undefined
+  }
+
+  protected async saveSession(session: Session): Promise<void> {
+    try {
+      await this.ctx.storage.put<Session>('session', session)
+      this.sessionCache = session
+    } catch (error) {
+      this.sessionCache = undefined
+      throw error
+    }
+  }
+
+  protected async readSweepAt(): Promise<number | undefined> {
+    if (this.sweepAtCache === undefined) {
+      this.sweepAtCache = (await this.ctx.storage.get<number>(SWEEP_AT_KEY)) ?? null
+    }
+    return this.sweepAtCache ?? undefined
+  }
+
+  protected async saveSweepAt(at: number): Promise<void> {
+    try {
+      await this.ctx.storage.put(SWEEP_AT_KEY, at)
+      this.sweepAtCache = at
+    } catch (error) {
+      this.sweepAtCache = undefined
+      throw error
+    }
   }
 
 
@@ -169,7 +233,7 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     await Promise.all(ids.map((id) => this.splice(id).closeSplice(id, code, reason).catch(() => {})))
     const closed = ids.map((id) => [id, conns[id]] as const)
     for (const id of ids) { delete conns[id] }
-    await this.ctx.storage.put('conns', conns)
+    await this.saveConns(conns)
     await Promise.all(closed.map(([id, conn]) => this.releaseConn(id, conn)))
   }
 
@@ -185,10 +249,10 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     if (a.k === 'control' && a.phase === 'active') { metric(this.env, 'control_close', 1, String(code), [], '', a.place) }
     if (a.k === 'control' && a.phase === 'active' && !this.activeControl()) {
       await this.ctx.storage.put<LastControlClose>(LAST_CONTROL_CLOSE_KEY, { goneAt, closedAt: Date.now(), code })
-      const session = await this.ctx.storage.get<Session>('session')
+      const session = await this.readSession()
       if (session && session.generation === a.generation) {
         const hostReason = relayHostCloseReasonFrom(reason)
-        await this.ctx.storage.put<Session>('session', {
+        await this.saveSession({
           ...session,
           orphanedAt: goneAt,
           ...(hostReason ? { closeReason: { reason: hostReason, expiresAt: Date.now() + ASSIGNMENT_LIMITS.dormantTtlMs } } : {})
@@ -229,16 +293,21 @@ export abstract class HostRelayBase extends DurableObject<Env> {
       conns ??= await this.conns()
       if (Object.keys(conns).length > 0) { next = Math.min(next, seen + this.config.silenceTimeoutMs + 1) }
     }
-    const session = await this.ctx.storage.get<Session>('session')
+    const session = await this.readSession()
     if (session?.orphanedAt != null) { next = Math.min(next, session.orphanedAt + this.config.orphanGraceMs) }
     if (this.config.backend === 'object') {
       // The sweep keeps an alarm armed on every object with storage, so idle ones still get cleaned.
-      let sweepAt = await this.ctx.storage.get<number>(SWEEP_AT_KEY)
+      let sweepAt = await this.readSweepAt()
       if (sweepAt === undefined) {
         sweepAt = Date.now() + this.config.sweepIntervalMs
-        await this.ctx.storage.put(SWEEP_AT_KEY, sweepAt)
+        await this.saveSweepAt(sweepAt)
       }
       next = Math.min(next, sweepAt)
+    }
+    // An erasure index write still unacknowledged (user-index.ts). Director off: not even read.
+    if (directorConfig(this.env)) {
+      const indexRetryAt = (await this.ctx.storage.get<UserIndexPending>(USER_INDEX_PENDING_KEY))?.retryAt
+      if (indexRetryAt !== undefined) { next = Math.min(next, indexRetryAt) }
     }
     if (next === NO_DEADLINE) {
       await this.ctx.storage.deleteAlarm()

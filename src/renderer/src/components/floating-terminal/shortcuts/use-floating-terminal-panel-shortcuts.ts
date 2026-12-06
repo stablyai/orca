@@ -1,3 +1,4 @@
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { isTerminalPaneCloseChord } from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
@@ -9,8 +10,8 @@ import {
 import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
-import { resolveTerminalAgentTabShortcut } from '@/components/terminal-agent-tab-shortcut'
-import { launchFloatingWorkspaceAgentShortcut } from '@/components/agent-tab-shortcut-launch'
+import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
+import { launchFloatingWorkspaceAgentShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -113,7 +114,8 @@ export function useFloatingTerminalPanelShortcuts({
         platform,
         state.keybindings,
         matchOptions,
-        floatingChromeMatchOptions
+        floatingChromeMatchOptions,
+        { floatingWorkspaceShortcutsActive: selectFloatingWorkspaceShortcutsActive(state) }
       )
       if (panelShortcut === null) {
         return null

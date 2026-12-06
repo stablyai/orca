@@ -1,5 +1,18 @@
+import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  AGENT_SESSION_FAILURE_COPY,
+  sayAgentSessionFailureEnglish,
+  type AgentSessionFailureCopyId,
+  type AgentSessionFailureSay
+} from '../../../shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionFailureSentence } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { formatUsageLimitResetClock } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
+import {
+  hasSlackMentionMarkup,
+  slackMentionsPlainText
+} from '../../../shared/connectors/slack-message-markup'
 
 type NotificationTranslator = (key: string, fallback: string) => string
 
@@ -43,15 +56,31 @@ export function buildNotificationOptions(
   return buildAgentTaskCompleteFallbackNotificationOptions(args, translate)
 }
 
+/** True only when `buildNotificationOptions` can rewrite Slack mention tokens in `agentLastAssistantMessage`. */
+export function notificationNeedsSlackReplyCheck(args: NotificationDispatchRequest): boolean {
+  return (
+    args.source === 'agent-task-complete' &&
+    !args.agentRepliesInSlack &&
+    Boolean(
+      args.agentLastAssistantMessage && hasSlackMentionMarkup(args.agentLastAssistantMessage)
+    ) &&
+    agentFailureSentence(args) === null
+  )
+}
+
 function translateWorkspace(translate: NotificationTranslator): string {
   return translate('notifications.workspaceFallback', 'workspace')
 }
 
 // Fill after translating: headless, pre-init and wrapped translators only map keys to templates.
-function fillNotificationPlaceholders(template: string, values: Record<string, string>): string {
-  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) =>
-    Object.hasOwn(values, name) ? values[name] : placeholder
-  )
+function fillNotificationPlaceholders(
+  template: string,
+  values: Record<string, string | undefined>
+): string {
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) => {
+    const value = Object.hasOwn(values, name) ? values[name] : undefined
+    return value !== undefined ? value : placeholder
+  })
 }
 
 function buildAgentTaskCompleteNotificationOptions(
@@ -136,8 +165,16 @@ function buildAgentTaskCompleteRichBody(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
 ): string | null {
+  const failure = agentFailureSentence(args, translate)
+  if (failure) {
+    return failure
+  }
+  // A reply written for Slack names people as Slack does; the notification shows names.
   const assistantMessage = normalizeNotificationText(
-    args.agentLastAssistantMessage,
+    args.agentLastAssistantMessage &&
+      (args.agentRepliesInSlack
+        ? slackMentionsPlainText(args.agentLastAssistantMessage)
+        : args.agentLastAssistantMessage),
     NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
   )
   if (assistantMessage) {
@@ -169,6 +206,66 @@ function buildAgentTaskCompleteRichBody(
   }
 
   return null
+}
+
+// Pieces shared with refusal notices keep their writeNotice keys; all others use failureWords.
+const AGENT_FAILURE_WRITE_NOTICE_COPY_IDS: ReadonlySet<AgentSessionFailureCopyId> = new Set([
+  'terminalAgentHoldsChat',
+  'quitTerminalAgent',
+  'startNewChat',
+  'backgroundTasksRunning',
+  'waitForBackgroundTasks',
+  'agentStarting',
+  'waitForStart',
+  'agentStillWorking'
+])
+
+function agentFailureCopyKey(id: AgentSessionFailureCopyId): string {
+  return AGENT_FAILURE_WRITE_NOTICE_COPY_IDS.has(id)
+    ? `components.native-chat.writeNotice.${id}`
+    : `components.native-chat.failureWords.${id}`
+}
+
+function agentFailureSay(translate: NotificationTranslator): AgentSessionFailureSay {
+  return (id, values) => {
+    const template = translate(agentFailureCopyKey(id), AGENT_SESSION_FAILURE_COPY[id])
+    return values ? fillNotificationPlaceholders(template, values) : template
+  }
+}
+
+// A failed turn's reason, in the chat's own words ("Codex hit its weekly limit. It resets at 6:39 PM.").
+function agentFailureSentence(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator = englishNotificationCopy
+): string | null {
+  // Whole, or not at all: a newer host's fact whose detail this build can't read keeps the old body.
+  const fact = readWholeAgentSessionFailureFact(args.agentFailure)
+  if (!fact || args.agentState !== 'done' || args.agentTurnOutcome !== 'failure') {
+    return null
+  }
+  const agentName =
+    args.agentType && args.agentType !== 'unknown'
+      ? formatAgentTypeLabel(args.agentType)
+      : undefined
+  const hostName =
+    (fact.kind === 'startFailed' || fact.kind === 'restartFailed') && fact.refusal
+      ? args.executionHost
+        ? translate('components.native-chat.notices.orcaStopUnnamedServer', 'the remote server')
+        : translate('components.native-chat.receipt.thisComputer', 'this computer')
+      : undefined
+  const text = agentSessionFailureSentence(
+    fact,
+    'row',
+    {
+      ...(agentName ? { agentName } : {}),
+      ...(hostName ? { hostName } : {}),
+      usageLimitReset: (resetsAt) => formatUsageLimitResetClock(resetsAt)
+    },
+    translate === englishNotificationCopy
+      ? sayAgentSessionFailureEnglish
+      : agentFailureSay(translate)
+  )
+  return normalizeNotificationText(text, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null
 }
 
 function buildAgentTaskCompleteFallbackNotificationOptions(

@@ -1,7 +1,9 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { DaemonLaunchNoteChange } from '../../protocol/daemon-launch-note-protocol'
 import {
   PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION,
   COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION,
+  IDLE_FENCED_TERMINATION_PROTOCOL_VERSION,
   GET_FOREGROUND_PROCESS_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -39,7 +41,11 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     id: string,
     options?: PtyProcessInspectionOptions
   ): Promise<PtyProcessInspection> {
-    if (this.protocolVersion < GET_FOREGROUND_PROCESS_PROTOCOL_VERSION) {
+    if (
+      this.protocolVersion < GET_FOREGROUND_PROCESS_PROTOCOL_VERSION ||
+      (options?.runningWorkSinceMs !== undefined &&
+        this.protocolVersion < IDLE_FENCED_TERMINATION_PROTOCOL_VERSION)
+    ) {
       return clientOnlyUnverifiableInspection('old_host')
     }
     if (this.protocolVersion < COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION) {
@@ -52,16 +58,35 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         hasChildProcesses: this.hasChildProcessesFromForeground(foregroundProcess)
       }
     }
-    return this.client.request<PtyProcessInspection>('inspectProcess', {
-      sessionId: id,
-      ...(options?.expectedIncarnationId
-        ? { expectedIncarnationId: options.expectedIncarnationId }
-        : {}),
-      ...(options?.foregroundOnly === true ? { foregroundOnly: true } : {}),
-      // Additive: an older daemon ignores it and pays for the full capture.
-      ...(options?.steadyState === true ? { steadyState: true } : {}),
-      ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {})
-    })
+    const inspection = await this.client.request<PtyProcessInspection>(
+      'inspectProcess',
+      {
+        sessionId: id,
+        ...(options?.expectedIncarnationId
+          ? { expectedIncarnationId: options.expectedIncarnationId }
+          : {}),
+        ...(options?.foregroundOnly === true ? { foregroundOnly: true } : {}),
+        ...(options?.runningWorkSinceMs !== undefined && options.expectedIncarnationId
+          ? { runningWorkSinceMs: options.runningWorkSinceMs }
+          : {}),
+        // Additive: an older daemon ignores it and pays for the full capture.
+        ...(options?.steadyState === true ? { steadyState: true } : {}),
+        ...(options?.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
+        ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {})
+      },
+      options?.runningWorkSinceMs === undefined ? undefined : 1_500,
+      options?.signal
+    )
+    // Surviving pre-fix v67 Windows daemons can still report live shells as idle; fail closed client-side too.
+    if (
+      process.platform === 'win32' &&
+      options?.runningWorkSinceMs !== undefined &&
+      inspection.runningWork === 'idle' &&
+      inspection.foregroundProcessEvidence?.verdict !== 'exited'
+    ) {
+      return { ...inspection, runningWork: 'unverifiable' }
+    }
+    return inspection
   }
 
   async getForegroundProcess(id: string): Promise<string | null> {
@@ -135,7 +160,8 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
       const { worktreeId } = parsePtySessionId(session.sessionId)
 
-      if (worktreeId === null || !validWorktreeIds.has(worktreeId)) {
+      // A teammate's own workspace's terminal lives while the Home it runs in does.
+      if (worktreeId === null || !validWorktreeIds.has(physicalWorkspaceOf(worktreeId))) {
         try {
           await this.client.request('kill', { sessionId: session.sessionId })
         } catch {
@@ -216,7 +242,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       if (historyManager.hasWriter(session.sessionId)) {
         return
       }
-      const probe = historyReader.probeRestorableHistory(session.sessionId)
+      const probe = await historyReader.probeRestorableHistoryAsync(session.sessionId)
       if (probe.status === 'unreadable') {
         return
       }

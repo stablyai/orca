@@ -16,9 +16,37 @@ const AWAIT_FIRST_PAINT_EXPRESSION = `new Promise((resolve) => {
 
 // A document that paints only its background never records a paint entry, so gate it once.
 const gatedDocumentByGuest = new WeakMap<WebContents, number>()
+// Once a guest's current main document has painted, skip Runtime.evaluate until a new main-frame commit.
+const paintedDocumentByGuest = new WeakSet<WebContents>()
+const paintEpochByGuest = new WeakMap<WebContents, number>()
+const watchedPaintResetGuests = new WeakSet<WebContents>()
 
-// Answers the document to gate, or null. A failed or timed-out probe means a busy page.
-async function unpaintedDocument(send: GuestSessionCdpSender): Promise<number | null> {
+function readGuestPaintEpoch(guest: WebContents): number {
+  return paintEpochByGuest.get(guest) ?? 0
+}
+
+function bumpGuestPaintEpoch(guest: WebContents): void {
+  paintEpochByGuest.set(guest, readGuestPaintEpoch(guest) + 1)
+  paintedDocumentByGuest.delete(guest)
+}
+
+function watchGuestPaintInvalidation(guest: WebContents): void {
+  if (watchedPaintResetGuests.has(guest) || typeof guest.on !== 'function') {
+    return
+  }
+  watchedPaintResetGuests.add(guest)
+  const reset = (): void => {
+    bumpGuestPaintEpoch(guest)
+  }
+  // Invalidate on main-frame commit (not start) so input to the outgoing page cannot mark the incoming one painted.
+  guest.on('did-navigate', reset)
+  guest.on('render-process-gone', reset)
+}
+
+type FirstPaintProbeResult = 'painted' | 'unknown' | number
+
+// Answers the unpainted document's timeOrigin, 'painted' when confirmed, or 'unknown' on timeout/failure.
+async function probeFirstPaint(send: GuestSessionCdpSender): Promise<FirstPaintProbeResult> {
   const response = await settleWithin(
     send('Runtime.evaluate', {
       expression: `[${PAINTED_EXPRESSION}, performance.timeOrigin]`,
@@ -27,9 +55,13 @@ async function unpaintedDocument(send: GuestSessionCdpSender): Promise<number | 
     null
   )
   const value = readRecord(response, 'result')?.value
-  return Array.isArray(value) && value[0] === false && typeof value[1] === 'number'
-    ? value[1]
-    : null
+  if (!Array.isArray(value)) {
+    return 'unknown'
+  }
+  if (value[0] === true) {
+    return 'painted'
+  }
+  return value[0] === false && typeof value[1] === 'number' ? value[1] : 'unknown'
 }
 
 /**
@@ -45,18 +77,38 @@ export async function waitForGuestFirstPaint(
   if (!isEmbeddedGuest(guest)) {
     return
   }
-  const documentTimeOrigin = await unpaintedDocument(send)
-  if (documentTimeOrigin === null || gatedDocumentByGuest.get(guest) === documentTimeOrigin) {
+  if (paintedDocumentByGuest.has(guest)) {
     return
   }
-  gatedDocumentByGuest.set(guest, documentTimeOrigin)
+  watchGuestPaintInvalidation(guest)
+  const epoch = readGuestPaintEpoch(guest)
+  const probe = await probeFirstPaint(send)
+  if (probe === 'unknown') {
+    return
+  }
+  if (probe === 'painted') {
+    if (readGuestPaintEpoch(guest) === epoch) {
+      paintedDocumentByGuest.add(guest)
+    }
+    return
+  }
+  if (gatedDocumentByGuest.get(guest) === probe) {
+    if (readGuestPaintEpoch(guest) === epoch) {
+      paintedDocumentByGuest.add(guest)
+    }
+    return
+  }
+  gatedDocumentByGuest.set(guest, probe)
   const release = holdPaint()
   try {
     // Input sent before the paint is presented is still dropped; blank documents never record one.
-    await settleWithin(
+    const awaited = await settleWithin(
       send('Runtime.evaluate', { expression: AWAIT_FIRST_PAINT_EXPRESSION, awaitPromise: true }),
       null
     )
+    if (awaited !== null && readGuestPaintEpoch(guest) === epoch) {
+      paintedDocumentByGuest.add(guest)
+    }
   } finally {
     release()
   }

@@ -1,3 +1,4 @@
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
@@ -9,6 +10,7 @@ import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspec
 import type {
   IPtyProvider,
   PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
@@ -112,8 +114,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   providesAgentSessionOwnerListings = (ptyId: string): boolean =>
     this.ownerRecovery.getVerifiedRoute(ptyId)?.providesAgentSessionOwnerListings?.(ptyId) === true
 
-  supportsFencedTermination = (id: string): boolean =>
-    this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
+  supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
+    this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>
@@ -165,9 +167,13 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   async getBufferSnapshot(
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null> {
     return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  }
+
+  supportsVisibleProjectionSnapshot(id: string): boolean {
+    return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
   }
 
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
@@ -175,6 +181,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   async reportFocusLost(id: string): Promise<void> {
     await this.providerFor(id).reportFocusLost?.(id)
+  }
+
+  async requestRepaint(id: string): Promise<void> {
+    await this.providerFor(id).requestRepaint?.(id)
   }
 
   async closeStartupQueryAuthority(id: string): Promise<number> {
@@ -198,8 +208,11 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)
   inspectProcess(id: string, options?: Parameters<typeof inspectPtyProviderProcess>[2]) {
-    const forwarded = options?.foregroundOnly === true ? options : undefined
-    return this.hasPty(id)
+    const forwarded =
+      options?.foregroundOnly === true || options?.runningWorkSinceMs !== undefined
+        ? options
+        : undefined
+    return this.hasPty(id) || options?.includeUnattached === true
       ? inspectPtyProviderProcess(this.providerFor(id), id, forwarded)
       : Promise.reject(new Error('terminal_gone'))
   }
@@ -308,7 +321,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return listProviderSessionIds(this.sessionProviders, target)
   }
 
-  fanoutCurrentDaemonSyntheticExits(code: number, exit: { replacedByRestart?: true } = {}): void {
+  fanoutCurrentDaemonSyntheticExits(
+    code: number,
+    exit: { replacedByRestart?: true; cause?: TerminalExitCause } = {}
+  ): void {
     for (const id of this.getSessionIdsRoutedTo('current-daemon')) {
       this.ownerRecovery.forgetRoute(id)
       // Restart also kills listed sessions the adapter never tracked as active.

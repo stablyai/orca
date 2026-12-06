@@ -4,8 +4,12 @@ import type { PreloadApi } from '../../api-types'
 export const sessionApi = {
   get: (hostId) => ipcRenderer.invoke('session:get', hostId),
   listHostIds: () => ipcRenderer.invoke('session:list-host-ids'),
-  set: (args, hostId) => ipcRenderer.invoke('session:set', args, hostId),
-  patch: (args, hostId) => ipcRenderer.invoke('session:patch', args, hostId),
+  set: (args, hostId, options) => ipcRenderer.invoke('session:set', args, hostId, options),
+  patch: (args, hostId, view) => ipcRenderer.invoke('session:patch', args, hostId, view),
+  patchEntries: (args, hostId, relays, view) =>
+    ipcRenderer.invoke('session:patch-entries', args, hostId, relays, view),
+  desktopRelaysVersion: () => ipcRenderer.invoke('session:desktop-relays-version'),
+  applyDesktopRelays: (args) => ipcRenderer.invoke('session:apply-desktop-relays', args),
   closeTerminalSurface: (args) => ipcRenderer.invoke('session:close-terminal-surface', args),
   flush: () => ipcRenderer.invoke('session:flush'),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)

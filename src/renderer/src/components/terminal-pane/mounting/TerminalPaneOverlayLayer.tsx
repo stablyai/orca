@@ -3,13 +3,12 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
-} from '../../activity/activity-terminal-portal'
+} from '../../activity/terminal-portal/activity-terminal-portal'
 import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
-import { shouldMountBackgroundWorktreeTab } from '../../terminal/background-terminal-worktree-mount'
+import { shouldMountBackgroundWorktreeTab } from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
@@ -76,7 +75,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId]
   )
 
-  const backdropActive = useWindowBackdropActive()
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -144,8 +142,10 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           return isVisible ? (
             <RetainedPaneHost
               key={terminalTab.id}
+              worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
+              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
@@ -173,8 +173,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            // Why not over a backdrop: group dimming also fades terminal and chat text.
-            dimmed={groups.length > 1 && isVisible && !isActive && !backdropActive}
+            unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

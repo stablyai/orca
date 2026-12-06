@@ -14,7 +14,12 @@ import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/per
 import { insertTabIdIntoOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
-import { replaceRecordEntries } from '../../keyed-record-transitions'
+import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+import {
+  sendEmptyGroupClosed,
+  sendEmptyGroupCreated
+} from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
+import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -144,7 +149,8 @@ export function createTabsGroupActions(
       return groupId
     },
 
-    focusGroup: (worktreeId, groupId) =>
+    focusGroup: (worktreeId, groupId) => {
+      let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
@@ -173,19 +179,57 @@ export function createTabsGroupActions(
         ) {
           return state
         }
+        changed = true
         return {
           ...(groupAlreadyFocused ? {} : { activeGroupIdByWorktree: nextActiveGroupIdByWorktree }),
           ...activeSurfacePatch
         }
-      }),
+      })
+      if (!changed) {
+        return
+      }
+      const next = get()
+      if (
+        next.activeWorktreeId !== worktreeId ||
+        next.activeTabType !== 'browser' ||
+        !next.activeBrowserTabId
+      ) {
+        return
+      }
+      const workspace = (next.browserTabsByWorktree[worktreeId] ?? []).find(
+        (tab) => tab.id === next.activeBrowserTabId
+      )
+      const activePageId = workspace?.activePageId
+      const activePage = activePageId
+        ? (next.browserPagesByWorkspace[workspace.id] ?? []).find(
+            (page) => page.id === activePageId
+          )
+        : undefined
+      if (
+        activePageId &&
+        isDesktopActiveTrackedBrowserPage(
+          next,
+          worktreeId,
+          activePageId,
+          activePage?.browserRuntimeEnvironmentId
+        ) &&
+        typeof window !== 'undefined' &&
+        window.api?.browser?.notifyActiveTabChanged
+      ) {
+        window.api.browser.notifyActiveTabChanged({ browserPageId: activePageId }).catch(() => {})
+      }
+    },
 
     closeEmptyGroup: (worktreeId, groupId) => {
       const state = get()
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
       )
-      const realIds = new Set((state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
-      if (!group || group.tabOrder.some((id) => realIds.has(id))) {
+      // Why: ownership is tab.groupId (what the strip draws); tabOrder can hold ghost, sibling-owned or missing ids.
+      const ownsTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+        (tab) => tab.groupId === groupId
+      )
+      if (!group || ownsTab) {
         return false
       }
       set((current) => {
@@ -225,6 +269,7 @@ export function createTabsGroupActions(
             : {})
         }
       })
+      sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },
 
@@ -241,6 +286,7 @@ export function createTabsGroupActions(
           ? { splitLandingGroupIds: { ...state.splitLandingGroupIds, [newGroupId]: worktreeId } }
           : {})
       }))
+      sendEmptyGroupCreated(get(), worktreeId, newGroupId)
       get().recordFeatureInteraction?.('terminal-panes')
       return newGroupId
     }

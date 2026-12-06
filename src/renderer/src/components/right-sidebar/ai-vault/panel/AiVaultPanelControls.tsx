@@ -36,7 +36,7 @@ import {
   type AiVaultSessionGroup
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
-import { getTranslatedExecutionHostLabel } from '../../../sidebar/execution-host-label'
+import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { AiVaultSessionLimitMenu } from '../session-list/AiVaultSessionLimitMenu'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
@@ -68,16 +68,16 @@ export function VaultGroupHeader({
       onClick={onToggle}
       aria-expanded={!collapsed}
     >
+      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+      <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
+        {group.sessions.length}
+      </span>
       <ChevronRight
         className={cn(
           'size-3.5 shrink-0 text-foreground/80 transition-transform',
           !collapsed && 'rotate-90'
         )}
       />
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
-      <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
-        {group.sessions.length}
-      </span>
     </button>
   )
 }
@@ -242,7 +242,7 @@ export function VaultViewMenu({
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
   onGroupChange: (group: AiVaultGroup) => void
-  onHideEmptySessionsChange: (hideEmptySessions: boolean) => void
+  onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
   onReset: () => void
 }): React.JSX.Element {
@@ -348,16 +348,18 @@ export function VaultViewMenu({
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={hideEmptySessions}
-              onCheckedChange={(checked) => onHideEmptySessionsChange(checked === true)}
-              onSelect={(event) => event.preventDefault()}
-            >
-              {t(
-                'auto.components.right.sidebar.AiVaultPanelControls.hideEmptySessions',
-                'Hide empty sessions'
-              )}
-            </DropdownMenuCheckboxItem>
+            {onHideEmptySessionsChange ? (
+              <DropdownMenuCheckboxItem
+                checked={hideEmptySessions}
+                onCheckedChange={(checked) => onHideEmptySessionsChange(checked === true)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                {t(
+                  'auto.components.right.sidebar.AiVaultPanelControls.hideEmptySessions',
+                  'Hide empty sessions'
+                )}
+              </DropdownMenuCheckboxItem>
+            ) : null}
             <AiVaultSessionLimitMenu
               sessionLimit={sessionLimit}
               onSessionLimitChange={onSessionLimitChange}

@@ -1,75 +1,106 @@
-import { runProcessSync } from '@orca/process-host'
-import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as processHost from '@orca/process-host'
 import { readGitBaselineSources } from './git-baseline-sources.mjs'
 
-let repo
-
+const roots = []
 afterEach(() => {
-  if (repo) {
-    rmSync(repo, { recursive: true, force: true })
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
   }
 })
 
-it('reads the selected revision before and after a move, preserving its import directory', () => {
-  repo = mkdtempSync(join(tmpdir(), 'orca-git-baseline-'))
-  const git = (...args) => {
-    const result = runProcessSync({
-      program: 'git',
-      args,
-      cwd: repo,
-      timeoutMs: 10_000,
-      maxOutputBytes: 64 * 1024
-    })
-    if (result.code !== 0) {
-      throw new Error(result.stderr)
-    }
-    return result.stdout.trim()
-  }
-  const commit = () => {
-    git('add', '.')
-    git(
-      '-c',
-      'user.name=Baseline Test',
-      '-c',
-      'user.email=baseline@example.test',
-      'commit',
-      '-qm',
-      'source'
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'orca-git-baseline-sources-'))
+  roots.push(root)
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'no-global-config'))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  const git = (cwd, ...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args],
+      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
     )
-    return git('rev-parse', 'HEAD')
-  }
-  const historical = 'src/main/daemon/entry.ts'
-  const current = 'src/main/daemon/launch/entry.ts'
-  const originalSource = "import './dependency'\nexport const version = 'original'\n"
-  const movedSource = "import './dependency'\nexport const version = 'moved'\n"
-  git('init', '--quiet')
-  mkdirSync(dirname(join(repo, historical)), { recursive: true })
-  writeFileSync(join(repo, historical), originalSource)
-  const beforeMove = commit()
-  mkdirSync(dirname(join(repo, current)), { recursive: true })
-  renameSync(join(repo, historical), join(repo, current))
-  writeFileSync(join(repo, current), movedSource)
-  const afterMove = commit()
-  writeFileSync(join(repo, current), 'throw new Error("dirty worktree must not be read")\n')
+  const origin = join(root, 'origin')
+  mkdirSync(join(origin, 'src/old'), { recursive: true })
+  git(origin, 'init', '--quiet')
+  writeFileSync(join(origin, 'src/old/version.ts'), 'export const VERSION = 67\n')
+  git(origin, 'add', '.')
+  git(origin, '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'baseline')
+  git(origin, 'tag', 'v1.0.0')
+  git(origin, 'config', 'uploadpack.allowFilter', 'true')
+  return { root, origin, git }
+}
 
-  for (const [ref, expectedSource, expectedPath] of [
-    [beforeMove, originalSource, historical],
-    [afterMove, movedSource, current]
-  ]) {
-    const selected = readGitBaselineSources(repo, ref, new Map([[current, `${ref}:${historical}`]]))
-    expect(selected.get(join(repo, current))).toEqual({
-      contents: expectedSource,
-      resolveDir: dirname(join(repo, expectedPath))
-    })
-  }
-  expect(() =>
-    readGitBaselineSources(
-      repo,
-      beforeMove,
-      new Map([['src/main/absent.ts', `${beforeMove}:src/main/also-absent.ts`]])
+const MOVED_SOURCE = new Map([['src/new/version.ts', 'v1.0.0:src/old/version.ts']])
+
+describe('readGitBaselineSources', () => {
+  it('reads a moved source whose blob a blob:none clone must fetch from its remote', () => {
+    const { root, origin, git } = fixture()
+    const clone = join(root, 'clone')
+    git(
+      root,
+      'clone',
+      '--quiet',
+      '--no-checkout',
+      '--filter=blob:none',
+      pathToFileURL(origin).href,
+      clone
     )
-  ).toThrow('Pinned Git baseline source is absent:')
+    const missing = git(clone, 'rev-list', '--objects', '--missing=print', 'v1.0.0^{tree}')
+    expect(missing).toMatch(/^\?/m)
+
+    const sources = readGitBaselineSources(clone, 'v1.0.0', MOVED_SOURCE)
+
+    expect(sources.get(resolve(clone, 'src/new/version.ts'))).toEqual({
+      contents: 'export const VERSION = 67\n',
+      resolveDir: dirname(resolve(clone, 'src/old/version.ts'))
+    })
+  })
+
+  it('names an absent source', () => {
+    const { origin } = fixture()
+    expect(() =>
+      readGitBaselineSources(origin, 'v1.0.0', new Map([['src/gone.ts', 'v1.0.0:src/gone.ts']]))
+    ).toThrow('Pinned Git baseline source is absent: v1.0.0:src/gone.ts')
+  })
+
+  it('reports the failing git command with its stderr', () => {
+    const { origin } = fixture()
+    expect(() =>
+      readGitBaselineSources(origin, 'v9.9.9', new Map([['src/a.ts', 'v9.9.9:src/a.ts']]))
+    ).toThrow(/git ls-tree --name-only v9\.9\.9 -- src\/a\.ts src\/a\.ts exited with code 128: .+/)
+  })
+
+  it('gives network-backed reads a minute and reports a silent timeout', () => {
+    const { origin } = fixture()
+    const runProcessSync = processHost.runProcessSync
+    const timeouts = []
+    vi.spyOn(processHost, 'runProcessSync').mockImplementation((spec) => {
+      timeouts.push(spec.timeoutMs)
+      if (spec.args[0] !== 'show') {
+        return runProcessSync(spec)
+      }
+      // A killed lazy fetch exits with no code and no stderr.
+      return {
+        code: null,
+        signal: 'SIGKILL',
+        stdout: '',
+        stderr: '',
+        outputTruncated: false,
+        timedOut: true
+      }
+    })
+
+    expect(() => readGitBaselineSources(origin, 'v1.0.0', MOVED_SOURCE)).toThrow(
+      'Cannot read pinned Git baseline sources: git show v1.0.0:src/old/version.ts timed out after 60s'
+    )
+    expect(timeouts).toEqual([60_000, 60_000])
+  })
 })

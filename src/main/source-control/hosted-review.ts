@@ -51,6 +51,7 @@ export async function readHostedReviewForBranch(
     repoPath: string
     executionHostId: ExecutionHostId
     branch: string
+    creationBaseBranch?: string
     linkedGitHubPR?: number | null
     fallbackGitHubPR?: number | null
     linkedGitLabMR?: number | null
@@ -62,6 +63,7 @@ export async function readHostedReviewForBranch(
     active?: boolean
     force?: boolean
     userRefresh?: boolean
+    requireFreshAbsence?: boolean
   } & HostedReviewExecutionOptions
 ): Promise<HostedReviewForBranchOutcome> {
   const branchName = input.branch.replace(/^refs\/heads\//, '')
@@ -108,7 +110,8 @@ export async function readHostedReviewForBranch(
         headOid,
         ...(input.active === true ? { active: true } : {}),
         ...(input.force === true ? { force: true } : {}),
-        ...(input.userRefresh === true ? { userRefresh: true } : {})
+        ...(input.userRefresh === true ? { userRefresh: true } : {}),
+        ...(input.requireFreshAbsence === true ? { requireFreshAbsence: true } : {})
       },
       async () => {
         const provider = await getForgeProviderForRepository({
@@ -138,6 +141,7 @@ export async function readHostedReviewForBranch(
           repoPath: input.repoPath,
           executionHostId: input.executionHostId,
           branch: branchName,
+          ...(input.creationBaseBranch ? { creationBaseBranch: input.creationBaseBranch } : {}),
           ...(providerOptions.localGitExecOptions
             ? { localGitExecOptions: providerOptions.localGitExecOptions }
             : {}),

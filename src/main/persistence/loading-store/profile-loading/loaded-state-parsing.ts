@@ -1,3 +1,4 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
 import { homedir } from 'node:os'
 import { normalizeProxyUrl } from '../../../../shared/network/network-proxy'
 import { normalizeKagiSessionLink } from '../../../../shared/browser/navigation/browser-url'
@@ -24,8 +25,7 @@ import {
   gcStaleWorktreeMeta,
   normalizeWorktreeLinkedItemMetadata
 } from '../../tracking-repos/worktree-metadata-normalization'
-import { backfillLegacyAutomationContexts } from '../../scheduling-automations/automation-context-migration'
-import { migrateAutomationOwners } from '../../../automations/ownership/automation-owner-migration'
+import { migrateLoadedAutomations } from './loaded-automation-migrations'
 import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
   normalizeSshPtyConsumerRecovery
@@ -48,6 +48,7 @@ type LoadedProfileState = PersistedState & {
 
 type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
+  | 'automationRunsChanges'
   | 'dataFile'
   | 'githubCacheDirty'
   | 'githubCacheLegacyFileHash'
@@ -70,15 +71,25 @@ export class LoadedStateParsingOperations {
     return this.loadInternal(raw)
   }
 
-  loadFromAuthority(raw: string | undefined): PersistedState {
-    return this.loadInternal(raw)
+  loadFromAuthority(
+    raw: string | undefined,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
+    return this.loadInternal(raw, undefined, assignOnboardingAgentSurfaceCohort)
   }
 
-  loadParsedFromAuthority(parsed: Record<string, unknown> | undefined): PersistedState {
-    return this.loadInternal(undefined, parsed)
+  loadParsedFromAuthority(
+    parsed: Record<string, unknown> | undefined,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
+    return this.loadInternal(undefined, parsed, assignOnboardingAgentSurfaceCohort)
   }
 
-  private loadInternal(serialized?: string, parsedInput?: Record<string, unknown>): PersistedState {
+  private loadInternal(
+    serialized?: string,
+    parsedInput?: Record<string, unknown>,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
     // Pre-telemetry profiles lack cohort fields, so source existence determines upgrade status.
     const fileExistedOnLoad = serialized !== undefined || parsedInput !== undefined
     logStartupMilestone('persistence-load-start', {
@@ -87,6 +98,7 @@ export class LoadedStateParsingOperations {
 
     let result: PersistedState | null = null
     let parsed: LoadedProfileState | undefined
+    let rawSavedProfile: unknown
     let chatUiLaunchTipAudience: ChatUiLaunchTipAudience | null = null
     try {
       if (fileExistedOnLoad) {
@@ -107,9 +119,10 @@ export class LoadedStateParsingOperations {
         if (parsed === undefined) {
           throw new Error('Profile state startup snapshot is missing')
         }
+        rawSavedProfile = parsed
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
-        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(parsed)
+        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
         this.runtime.originalExperimentalNativeChat =
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
@@ -217,38 +230,11 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
 
-    const automationContextMigration = backfillLegacyAutomationContexts({
-      ...result,
-      repos,
-      ...projectHostSetupCompatibility
-    })
-    if (automationContextMigration.changed) {
-      this.runtime.loadNeedsSave = true
-    }
-    result = {
-      ...result,
-      automations: automationContextMigration.state.automations,
-      automationRuns: automationContextMigration.state.automationRuns
-    }
-
-    const automationOwnerMigration = migrateAutomationOwners({
-      automations: result.automations,
-      sshTargets: result.sshTargets,
-      repos,
-      folderWorkspaces: result.folderWorkspaces,
-      projectGroups: result.projectGroups,
-      sshTargetGenerationCounter: result.sshTargetGenerationCounter,
-      storageAuthority: this.runtime.storageAuthority
-    })
-    if (automationOwnerMigration.changed) {
-      this.runtime.loadNeedsSave = true
-    }
-    result = {
-      ...result,
-      automations: automationOwnerMigration.automations,
-      sshTargets: automationOwnerMigration.sshTargets,
-      sshTargetGenerationCounter: automationOwnerMigration.sshTargetGenerationCounter
-    }
+    result = migrateLoadedAutomations(
+      result,
+      { repos, ...projectHostSetupCompatibility },
+      this.runtime
+    )
 
     const folderScopeConnectionMigration = backfillFolderScopeConnectionIds({
       ...result,
@@ -279,9 +265,25 @@ export class LoadedStateParsingOperations {
       chatUiLaunchTipAudience ?? this.cohorts.captureChatUiLaunchTipAudience(undefined)
     const migrated = {
       ...this.cohorts.carryChatUiChoices(
-        this.cohorts.keepResumeOnRestartOffForExistingProfiles(
-          this.cohorts.migrateTelemetry(current, fileExistedOnLoad),
-          parsed
+        this.cohorts.seedDeleteOrcaChatsWithWorkspace(
+          this.cohorts.keepMobileButtonForExistingProfiles(
+            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
+              this.cohorts.seedWorktreeCardStyle(
+                this.cohorts.keepResumeOnRestartOffForExistingProfiles(
+                  this.cohorts.migrateTelemetry(
+                    current,
+                    fileExistedOnLoad,
+                    assignOnboardingAgentSurfaceCohort
+                  ),
+                  parsed
+                ),
+                rawSavedProfile
+              ),
+              rawSavedProfile
+            ),
+            rawSavedProfile
+          ),
+          rawSavedProfile
         ),
         parsed,
         audience

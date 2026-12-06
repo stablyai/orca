@@ -31,16 +31,47 @@ export class ClaudeControlRequestTimeoutError extends Error {
 }
 
 // Exact SDK error used to distinguish query closure from CLI rejection.
-const QUERY_CLOSED_MESSAGE = 'Query closed before response received'
+export const QUERY_CLOSED_MESSAGE = 'Query closed before response received'
+
+/** What the control surface asks of a query: the SDK's own, or a kept agent's over the relay. */
+export type ClaudeControlQuery = Pick<
+  Query,
+  | 'setModel'
+  | 'setPermissionMode'
+  | 'applyFlagSettings'
+  | 'stopTask'
+  | 'backgroundTasks'
+  | 'supportedModels'
+  | 'mcpServerStatus'
+  | 'initializationResult'
+  | 'getContextUsage'
+  | 'reconnectMcpServer'
+  | 'toggleMcpServer'
+> & {
+  /** Relay queries bind the deadline to the response waiter itself. */
+  withControlRequestTimeout?: (timeoutMs: number) => ClaudeControlQuery
+}
 
 export function isClaudeQueryClosed(error: unknown): boolean {
   return error instanceof Error && error.message === QUERY_CLOSED_MESSAGE
 }
 
+/** Timeouts, closed queries, and tagged transport failures carry no CLI answer. */
+export function claudeLeftUnanswered(error: unknown): boolean {
+  const cause: unknown = error instanceof ClaudeControlRequestError ? error.cause : error
+  return (
+    error instanceof ClaudeControlRequestTimeoutError ||
+    isClaudeQueryClosed(error) ||
+    (cause instanceof Error && 'errorClass' in cause && typeof cause.errorClass === 'string')
+  )
+}
+
 // The SDK implements getSettings but omits it from Query's declaration.
 type ClaudeQuerySettingsReader = { getSettings?: () => Promise<unknown> }
 
-export function claudeQuerySettingsReader(query: Query): (() => Promise<unknown>) | null {
+export function claudeQuerySettingsReader(
+  query: ClaudeControlQuery
+): (() => Promise<unknown>) | null {
   const reader = (query as unknown as ClaudeQuerySettingsReader).getSettings
   return typeof reader === 'function' ? reader.bind(query) : null
 }
@@ -49,7 +80,7 @@ export function claudeQuerySettingsReader(query: Query): (() => Promise<unknown>
 type ClaudeQueryAsyncCanceller = { cancelAsyncMessage?: (uuid: string) => Promise<unknown> }
 
 export function claudeQueryAsyncCanceller(
-  query: Query
+  query: ClaudeControlQuery
 ): ((uuid: string) => Promise<unknown>) | null {
   const cancel = (query as unknown as ClaudeQueryAsyncCanceller).cancelAsyncMessage
   return typeof cancel === 'function' ? cancel.bind(query) : null
@@ -58,7 +89,7 @@ export function claudeQueryAsyncCanceller(
 // renameSession sends `rename_session` with source 'host' (the CLI's user rename) but is absent
 // from Query's declaration.
 export function claudeQuerySessionRenamer(
-  query: Query
+  query: ClaudeControlQuery
 ): ((title: string, sessionId: string) => unknown) | null {
   const rename = 'renameSession' in query ? query.renameSession : null
   return typeof rename === 'function'
@@ -74,17 +105,20 @@ export function runClaudeControl<T>(
   run: () => Promise<T>,
   timeoutMs: number | null = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   const request = Promise.resolve()
     .then(run)
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
-      if (error instanceof ClaudeControlRequestError || message === QUERY_CLOSED_MESSAGE) {
+      if (
+        error instanceof ClaudeControlRequestError ||
+        error instanceof ClaudeControlRequestTimeoutError ||
+        message === QUERY_CLOSED_MESSAGE
+      ) {
         throw error
       }
       // SDK tags only its own transport failures; untagged errors carry Claude's answer for Details.
-      const answered =
-        error instanceof Error && !('errorClass' in error && typeof error.errorClass === 'string')
+      const answered = error instanceof Error && !claudeLeftUnanswered(error)
       throw withProviderDiagnostic(
         new ClaudeControlRequestError(subtype, message, { cause: error }),
         answered ? providerDiagnostic(message, 'log') : undefined
@@ -97,11 +131,7 @@ export function runClaudeControl<T>(
     timer = setTimeout(() => reject(new ClaudeControlRequestTimeoutError(subtype)), timeoutMs)
     timer.unref?.()
   })
-  return Promise.race([request, deadline]).finally(() => {
-    if (timer) {
-      clearTimeout(timer)
-    }
-  })
+  return Promise.race([request, deadline]).finally(() => clearTimeout(timer))
 }
 
 export type ClaudeMcpAuthentication = {
@@ -136,7 +166,9 @@ function readClaudeMcpAuthentication(reply: unknown): ClaudeMcpAuthentication {
 
 // mcpAuthenticate and mcpSubmitOAuthCallbackUrl exist at runtime but are absent from Query's
 // declaration.
-function claudeQueryMcpAuthenticator(query: Query): ((name: string) => unknown) | null {
+function claudeQueryMcpAuthenticator(
+  query: ClaudeControlQuery
+): ((name: string) => unknown) | null {
   const authenticate = 'mcpAuthenticate' in query ? query.mcpAuthenticate : null
   return typeof authenticate === 'function'
     ? (name): unknown => authenticate.call(query, name)
@@ -144,7 +176,7 @@ function claudeQueryMcpAuthenticator(query: Query): ((name: string) => unknown) 
 }
 
 function claudeQueryMcpCallbackSubmitter(
-  query: Query
+  query: ClaudeControlQuery
 ): ((name: string, callbackUrl: string) => unknown) | null {
   const submit = 'mcpSubmitOAuthCallbackUrl' in query ? query.mcpSubmitOAuthCallbackUrl : null
   return typeof submit === 'function'
@@ -155,32 +187,39 @@ function claudeQueryMcpCallbackSubmitter(
 const missingClaudeControl = (subtype: string): Promise<never> =>
   Promise.reject(new ClaudeControlRequestError(subtype, `this SDK exposes no ${subtype} request`))
 
-function createClaudeMcpControls(query: Query): ClaudeMcpControls {
-  const authenticate = claudeQueryMcpAuthenticator(query)
-  const submitCallback = claudeQueryMcpCallbackSubmitter(query)
+type RunControl = <T>(
+  subtype: string,
+  invoke: (query: ClaudeControlQuery) => Promise<T>,
+  timeoutMs?: number | null
+) => Promise<T>
+
+function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   return {
-    status: () => runClaudeControl('mcp_status', () => query.mcpServerStatus(), 15_000),
-    reconnect: (name) =>
-      runClaudeControl('mcp_reconnect', () => query.reconnectMcpServer(name), 30_000),
+    status: () => run('mcp_status', (query) => query.mcpServerStatus(), 15_000),
+    reconnect: (name) => run('mcp_reconnect', (query) => query.reconnectMcpServer(name), 30_000),
     toggle: (name, enabled) =>
-      runClaudeControl('mcp_toggle', () => query.toggleMcpServer(name, enabled), 30_000),
+      run('mcp_toggle', (query) => query.toggleMcpServer(name, enabled), 30_000),
     authenticate: (name) =>
-      runClaudeControl(
+      run(
         'mcp_authenticate',
-        () =>
-          authenticate
+        (query) => {
+          const authenticate = claudeQueryMcpAuthenticator(query)
+          return authenticate
             ? Promise.resolve(authenticate(name))
-            : missingClaudeControl('mcp_authenticate'),
+            : missingClaudeControl('mcp_authenticate')
+        },
         15_000
       ).then(readClaudeMcpAuthentication),
     // The token exchange happens inside this request.
     submitOAuthCallbackUrl: (name, callbackUrl) =>
-      runClaudeControl(
+      run(
         'mcp_oauth_callback_url',
-        () =>
-          submitCallback
+        (query) => {
+          const submitCallback = claudeQueryMcpCallbackSubmitter(query)
+          return submitCallback
             ? Promise.resolve(submitCallback(name, callbackUrl))
-            : missingClaudeControl('mcp_oauth_callback_url'),
+            : missingClaudeControl('mcp_oauth_callback_url')
+        },
         30_000
       ).then(() => {})
   }
@@ -202,6 +241,7 @@ export type ClaudeControlSurface = {
   /** The blocking subagent or command started by `toolUseId` returns at once and keeps running. */
   backgroundTask: (toolUseId: string, options?: ClaudeControlOptions) => Promise<boolean>
   supportedModels: (options?: ClaudeControlOptions) => Promise<unknown[]>
+  mcpServerStatus: () => ReturnType<Query['mcpServerStatus']>
   /** Initialization is untimed; child exit closes the query. */
   initializationResult: () => Promise<unknown>
   getSettings: (options?: ClaudeControlOptions) => Promise<unknown>
@@ -211,6 +251,8 @@ export type ClaudeControlSurface = {
   renameSession: (title: string, sessionId: string, options?: ClaudeControlOptions) => Promise<void>
   /** The `/mcp` panel's requests; test connections leave it out. */
   mcp?: ClaudeMcpControls
+  /** Stops or restarts the CLI generating prompt suggestions; a new process starts unpaused. */
+  setPromptSuggestionsPaused?: (paused: boolean, options?: ClaudeControlOptions) => Promise<void>
 }
 
 type InterruptingQuery = {
@@ -219,81 +261,91 @@ type InterruptingQuery = {
   }) => Promise<SDKControlInterruptResponse | undefined>
 }
 
-export function createClaudeControlSurface(query: Query): ClaudeControlSurface {
+export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeControlSurface {
+  const run: RunControl = (subtype, invoke, timeoutMs = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS) => {
+    const timedQuery = timeoutMs === null ? undefined : query.withControlRequestTimeout?.(timeoutMs)
+    return runClaudeControl(
+      subtype,
+      () => invoke(timedQuery ?? query),
+      timedQuery ? null : timeoutMs
+    )
+  }
   return {
-    mcp: createClaudeMcpControls(query),
+    mcp: createClaudeMcpControls(run),
     interrupt: (options) =>
-      runClaudeControl(
+      run(
         'interrupt',
-        () =>
+        (query) =>
           (query as unknown as InterruptingQuery).interrupt(
             options?.cancelQueued ? { cancelQueued: true } : undefined
           ),
         options?.timeoutMs
       ),
-    cancelAsyncMessage: (uuid, options) => {
-      const cancel = claudeQueryAsyncCanceller(query)
-      return cancel
-        ? runClaudeControl('cancel_async_message', () => cancel(uuid), options?.timeoutMs).then(
-            (cancelled) => cancelled === true
-          )
-        : Promise.resolve(false)
-    },
-    setModel: (model, options) =>
-      runClaudeControl('set_model', () => query.setModel(model), options?.timeoutMs).then(() => {}),
-    setPermissionMode: (mode, options) =>
-      runClaudeControl(
-        'set_permission_mode',
-        () => query.setPermissionMode(mode),
+    cancelAsyncMessage: (uuid, options) =>
+      run(
+        'cancel_async_message',
+        (query) => claudeQueryAsyncCanceller(query)?.(uuid) ?? Promise.resolve(false),
         options?.timeoutMs
-      ).then(() => {}),
+      ).then((cancelled) => cancelled === true),
+    setModel: (model, options) =>
+      run('set_model', (query) => query.setModel(model), options?.timeoutMs).then(() => {}),
+    setPermissionMode: (mode, options) =>
+      run('set_permission_mode', (query) => query.setPermissionMode(mode), options?.timeoutMs).then(
+        () => {}
+      ),
     applyFlagSettings: (settings, options) =>
-      runClaudeControl(
+      run(
         'apply_flag_settings',
-        () => query.applyFlagSettings(settings),
+        (query) => query.applyFlagSettings(settings),
         options?.timeoutMs
       ).then(() => {}),
     stopTask: (taskId, options) =>
-      runClaudeControl('stop_task', () => query.stopTask(taskId), options?.timeoutMs).then(
-        () => {}
-      ),
+      run('stop_task', (query) => query.stopTask(taskId), options?.timeoutMs).then(() => {}),
     backgroundTask: (toolUseId, options) =>
-      runClaudeControl(
-        'background_tasks',
-        () => query.backgroundTasks(toolUseId),
+      run('background_tasks', (query) => query.backgroundTasks(toolUseId), options?.timeoutMs),
+    supportedModels: (options) =>
+      run('list_models', (query) => query.supportedModels(), options?.timeoutMs),
+    mcpServerStatus: () => run('mcp_status', (query) => query.mcpServerStatus()),
+    initializationResult: () => run('initialize', (query) => query.initializationResult(), null),
+    getContextUsage: (options) =>
+      run(
+        'get_context_usage',
+        // 'full' makes one token-count API call per category on each fresh CLI; CLIs before 2.1.257 ignore detail.
+        (query) => query.getContextUsage({ detail: 'summary' }),
         options?.timeoutMs
       ),
-    supportedModels: (options) =>
-      runClaudeControl('list_models', () => query.supportedModels(), options?.timeoutMs),
-    initializationResult: () =>
-      runClaudeControl('initialize', () => query.initializationResult(), null),
-    getContextUsage: (options) =>
-      runClaudeControl('get_context_usage', () => query.getContextUsage(), options?.timeoutMs),
-    renameSession: (title, sessionId, options) => {
-      const rename = claudeQuerySessionRenamer(query)
-      return rename
-        ? runClaudeControl(
-            'rename_session',
-            () => Promise.resolve(rename(title, sessionId)),
-            options?.timeoutMs
-          ).then(() => {})
-        : Promise.reject(
-            new ClaudeControlRequestError(
-              'rename_session',
-              'this SDK exposes no rename_session request'
-            )
-          )
-    },
-    getSettings: (options) => {
-      const read = claudeQuerySettingsReader(query)
-      return read
-        ? runClaudeControl('get_settings', read, options?.timeoutMs)
-        : Promise.reject(
-            new ClaudeControlRequestError(
-              'get_settings',
-              'this SDK exposes no get_settings request'
-            )
-          )
-    }
+    renameSession: (title, sessionId, options) =>
+      run(
+        'rename_session',
+        (query) => {
+          const rename = claudeQuerySessionRenamer(query)
+          return rename
+            ? Promise.resolve(rename(title, sessionId))
+            : missingClaudeControl('rename_session')
+        },
+        options?.timeoutMs
+      ).then(() => {}),
+    setPromptSuggestionsPaused: (paused, options) =>
+      run(
+        'set_prompt_suggestions_paused',
+        (query) => {
+          // Sends `set_prompt_suggestions_paused` but is absent from Query's declaration.
+          const pause =
+            'setPromptSuggestionsPaused' in query ? query.setPromptSuggestionsPaused : null
+          return typeof pause === 'function'
+            ? Promise.resolve(pause.call(query, paused))
+            : missingClaudeControl('set_prompt_suggestions_paused')
+        },
+        options?.timeoutMs
+      ).then(() => {}),
+    getSettings: (options) =>
+      run(
+        'get_settings',
+        (query) => {
+          const read = claudeQuerySettingsReader(query)
+          return read ? read() : missingClaudeControl('get_settings')
+        },
+        options?.timeoutMs
+      )
   }
 }

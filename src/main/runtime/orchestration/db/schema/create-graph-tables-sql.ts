@@ -198,6 +198,10 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   creator_pane_key    TEXT,
   -- Same form as assignee_orca_session_id: the id the creator is addressed by (a lineage root's).
   creator_orca_session_id TEXT,
+  -- 'connector' when the creator chat's turn was its connector conversation's, so reports go back there.
+  creator_turn_source TEXT,
+  -- What its creator started it for, opaque here (bot items: bot-item:<uid>); retries inherit it.
+  origin_ref          TEXT,
   host_scope          TEXT,
   status              TEXT NOT NULL DEFAULT 'pending'
     CHECK(status IN ('pending', 'dispatched', 'completed', 'failed', 'circuit_broken')),
@@ -215,10 +219,16 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   completed_at        TEXT,
   created_at          TEXT NOT NULL DEFAULT (datetime('now')),
   last_heartbeat_at   TEXT,
+  progress_note       TEXT,
+  progress_updated_at TEXT,
   -- The settled Dispatch whose worker this one continues (a follow-up sent to it).
   follow_up_of_dispatch_id TEXT,
   -- Set when the worker reported with coordinator mail unread; cleared once that mail continues it.
-  follow_up_mail_at TEXT
+  follow_up_mail_at TEXT,
+  -- First timestamp when the worker fetched its brief via orchestration brief.
+  brief_fetched_at  TEXT,
+  -- Optional JSON context (extraSpec, baseDrift, gateContext) preserved for orchestration brief.
+  brief_context     TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_dispatch_task ON dispatch_contexts(task_id);

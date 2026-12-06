@@ -7,8 +7,10 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
+  AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
+import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type {
   AgentSessionQueuedMessageDeleteResult,
   AgentSessionQueuedMessagesResumeResult
@@ -23,12 +25,10 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import {
-  canSteerStructuredQueuedMessage,
-  structuredQueueHold
-} from './structured-agent-session-queued-gate'
+import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { queuedMessageOwed } from './structured-agent-session-queued-mail'
+import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -49,6 +49,10 @@ function invalid(message: string): {
   refusal: { code: 'agent_session_operation_invalid'; message: string }
 } {
   return { ok: false, refusal: { code: 'agent_session_operation_invalid', message } }
+}
+
+function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
+  return { messageId: card.messageId, position: card.position, state: card.state }
 }
 
 async function submissionFor(
@@ -103,7 +107,9 @@ export function sendQueuedStructuredAgentMessage(
       result: (row) => journalRowReceiptResult(row, 'submission'),
       binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' },
       unwritten: (value, ctx) =>
-        submissionRowReceipt(ctx, 'submission' in value ? value.submission : undefined)
+        'queued' in value
+          ? { kind: 'queued-draft', messageId }
+          : submissionRowReceipt(ctx, value.submission)
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionSendResult>> => {
       // Send-now overrides working/FIFO/stored holds, preserving stronger gates.
@@ -134,40 +140,37 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      // An earlier unechoed send never blocks: delivery orders handovers behind it and its opening turn.
+      const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
+      const pickRefusal = picksOtherAgent
+        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
+        : null
+      if (pickRefusal) {
+        return invalid(pickRefusal)
+      }
       if (
-        (work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0) &&
-        !canSteerStructuredQueuedMessage(
-          {
-            record,
-            work,
-            child: context.sessions.get(ctx.sessionId)?.child,
-            stopping: await context.readStopping(ctx.sessionId),
-            adapter: context.deps.adapter
-          },
-          row
-        )
+        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
       ) {
-        return {
-          ok: false,
-          refusal: refuse(
-            'agent_session_operation_invalid',
-            { reason: 'turnActive' },
-            'The current turn cannot accept this queued message yet.'
-          )
-        }
+        const card =
+          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
+        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
-      const owed = queuedMessageOwed(context.deps, ctx.sessionId, row.body)
+      const unstaged = picksOtherAgent
+        ? await queuedPick.stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
+        : null
+      if (unstaged) {
+        return invalid(unstaged)
+      }
       try {
+        const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
+        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
-            // Personal handoffs return as cards on close/restart.
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(row.options ? { options: row.options } : {}),
+            ...(effectiveOptions ? { options: effectiveOptions } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
@@ -175,6 +178,9 @@ export function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
+        if (picksOtherAgent) {
+          await queuedPick.unstageQueuedSendPick(context, ctx.sessionId, submissionId)
+        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }
@@ -212,6 +218,16 @@ export function sendQueuedStructuredAgentMessage(
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {
+      if (receipt?.kind === 'queued-draft') {
+        const card = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+        const handedOff = card?.consumedAs
+          ? await ctx.journal.reads.submission(card.consumedAs)
+          : undefined
+        if (handedOff) {
+          return { clientMessageId: handedOff.clientMessageId, submission: handedOff }
+        }
+        return card ? { clientMessageId: operationId, queued: queuedReceipt(card) } : null
+      }
       const submission =
         receipt?.kind === 'journal-row' && receipt.epoch === ctx.journal.cursor().epoch
           ? (await ctx.journal.reads.input({ kind: 'submission-at', sequence: receipt.sequence }))

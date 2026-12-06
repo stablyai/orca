@@ -1,3 +1,4 @@
+import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -15,7 +16,14 @@ import type {
   ProviderRequestId
 } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+import type { WorktreeRemovalRefusedReply } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type {
+  BranchAutoRenameAttemptEvent,
+  BranchAutoRenameRetryAvailability,
+  BranchAutoRenameDismissResult,
+  BranchAutoRenameRetryResult
+} from '../../../shared/worktree/branch-auto-rename-attempt'
 import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
@@ -124,7 +132,7 @@ export type WorktreeApi = {
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
-  }) => Promise<RemoveWorktreeResult>
+  }) => Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply>
   // Forget local metadata without remote Git/FS work, even when the SSH host is unavailable.
   forgetLocal: (args: {
     worktreeId: string
@@ -140,10 +148,12 @@ export type WorktreeApi = {
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
-    updates: Partial<WorktreeMeta>
+    updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
   }) => Promise<Worktree | null>
-  listLineage: () => Promise<{
-    lineage: Record<string, WorktreeLineage>
+  listLineage: (args?: { sinceRevision?: string }) => Promise<{
+    unchanged?: boolean
+    revision?: string
+    lineage?: Record<string, WorktreeLineage>
     workspaceLineage?: Record<string, WorkspaceLineage>
     /** Read through validCrossStoreLineage; older hosts omit it. */
     crossStoreLineage?: Record<string, unknown>
@@ -154,10 +164,33 @@ export type WorktreeApi = {
     worktreeId: string
     parentWorktreeId?: string
     noParent?: boolean
+    /** Apply only while the current parent is this workspace key. */
+    ifParentWorkspace?: string
   }) => Promise<{ lineage: WorktreeLineage | null; workspaceLineage?: WorkspaceLineage | null }>
   persistSortOrder: (args: { orderedIds: string[]; hostIds?: string[] }) => Promise<void>
   /** Last failure output; memory-only, cleared on restart or when the failure clears. */
   getBranchRenameFailureOutput: (args: { worktreeId: string }) => Promise<string | null>
+  /** This app's own workspaces; paired-server workspaces go through the runtime's worktree.autoName methods. */
+  getBranchAutoRenameRetryAvailability: (args: {
+    worktreeId: string
+    executionHostId?: ExecutionHostId
+  }) => Promise<BranchAutoRenameRetryAvailability>
+  retryBranchAutoRename: (args: {
+    worktreeId: string
+    executionHostId?: ExecutionHostId
+  }) => Promise<BranchAutoRenameRetryResult>
+  /** Keeps the current name: clears the error and stops automatic attempts, persisted. */
+  dismissBranchAutoRename: (args: {
+    worktreeId: string
+    executionHostId?: ExecutionHostId
+  }) => Promise<BranchAutoRenameDismissResult>
+  /** Resolves when that running attempt finishes; null when it already had. */
+  waitBranchAutoRenameAttempt: (args: {
+    worktreeId: string
+    executionHostId?: ExecutionHostId
+    attemptId: number
+  }) => Promise<BranchAutoRenameRetryResult | null>
+  onBranchAutoRenameAttempt: (callback: (event: BranchAutoRenameAttemptEvent) => void) => () => void
   onChanged: (callback: (data: { repoId: string }) => void) => () => void
   onGitStatusMetadataChanged: (
     callback: (data: GitStatusMetadataChangedEvent) => void
@@ -174,6 +207,7 @@ export type WorktreeApi = {
 
 export type FolderWorkspacesApi = {
   list: () => Promise<FolderWorkspace[]>
+  get: (args: { folderWorkspaceId: string }) => Promise<FolderWorkspace | null>
   getPathStatus: (args: FolderWorkspacePathStatusRequest) => Promise<FolderWorkspacePathStatus>
   create: (args: FolderWorkspaceCreateInput) => Promise<FolderWorkspaceCreateResult>
   update: (args: {
@@ -197,7 +231,8 @@ export type FolderWorkspacesApi = {
         | 'lastActivityAt'
         | 'diffComments'
       >
-    >
+    > &
+      DiffCommentBaseMutation
   }) => Promise<FolderWorkspace | null>
   delete: (args: {
     folderWorkspaceId: string

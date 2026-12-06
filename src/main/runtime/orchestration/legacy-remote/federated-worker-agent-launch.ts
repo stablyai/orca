@@ -58,6 +58,7 @@ export async function launchFederatedWorkerAgent(args: {
       target: args.worktree
         ? { kind: 'existing', worktree: args.worktree.id }
         : { kind: 'create-worktree', create: {} },
+      ...(args.launchPreferences ? { sessionOptions: args.launchPreferences } : {}),
       launchSource: 'orchestration'
     },
     terminalOnly: true,

@@ -16,6 +16,7 @@ import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured
 import type { CapturedChildWorkStops } from '../observations/structured-agent-session-status-ownership'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -30,6 +31,8 @@ export type StructuredAgentSessionMutationContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   publish: (sessionId: string, journal: StructuredAgentSessionHostSession['journal']) => void
   publishConversationName?: (sessionId: string) => void
+  /** A guess at the next prompt in the old context no longer fits once it is gone. */
+  clearPromptSuggestion?: (sessionId: string) => void
   /** For callers outside session serialization. */
   conversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession>
   /** Display-admitted child records used by command admission. */
@@ -66,6 +69,8 @@ export type StructuredAgentSessionMutationContext = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */
   now: () => number
+  /** Pre-turn snapshots for rewinding workspace files alongside conversation history. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 export function mutateStructuredAgentSession<TValue>(

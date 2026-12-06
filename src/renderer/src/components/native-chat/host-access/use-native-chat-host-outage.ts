@@ -1,5 +1,6 @@
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { runtimeHostContactFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
@@ -9,8 +10,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
 import {
-  createNativeChatHostOutageLatch,
   nativeChatHostOutageKind,
+  readNativeChatHostOutage,
+  retainNativeChatHostOutage,
+  subscribeNativeChatHostOutage,
   type NativeChatHostOutage
 } from './native-chat-host-outage-latch'
 export {
@@ -25,15 +28,12 @@ export type {
 /** Use host connection state; the chat stream cannot establish host availability. */
 export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChatHostOutage | null {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const kind = useAppStore((s) =>
+  const kind = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId === null
       ? null
-      : nativeChatHostOutageKind(
-          runtimeHostConnectionStateForEntry(s.runtimeStatusByEnvironmentId.get(environmentId))
-        )
+      : nativeChatHostOutageKind(runtimeHostConnectionStateForEntry(entry))
   )
-  const refused = useAppStore((s) => {
-    const entry = environmentId === null ? null : s.runtimeStatusByEnvironmentId.get(environmentId)
+  const refused = useRuntimeHostStatusSelector(environmentId, (entry) => {
     return entry?.snapshot
       ? runtimeHostContactFromSnapshot(entry.snapshot, entry.status).verdict === 'refused'
       : false
@@ -47,16 +47,21 @@ export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChat
       ? null
       : selectExecutionHostDisplayLabel(s, toRuntimeExecutionHostId(environmentId))
   )
-  const retainedLatch = useContext(NativeChatHostOutageContext)
-  const [fallbackLatch] = useState(() => retainedLatch ?? createNativeChatHostOutageLatch())
-  const latch = retainedLatch ?? fallbackLatch
+  const hasOwner = useContext(NativeChatHostOutageContext)
   useNativeChatPaneLifetimeEffect(
     useCallback(
-      () => (retainedLatch || environmentId === null ? undefined : latch.track(environmentId)),
-      [environmentId, latch, retainedLatch]
+      () =>
+        hasOwner || environmentId === null ? undefined : retainNativeChatHostOutage(environmentId),
+      [environmentId, hasOwner]
     )
   )
-  const earned = useSyncExternalStore(latch.subscribe, latch.read, latch.read)
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId === null ? () => {} : subscribeNativeChatHostOutage(environmentId, listener),
+    [environmentId]
+  )
+  const read = useCallback(() => readNativeChatHostOutage(environmentId), [environmentId])
+  const earned = useSyncExternalStore(subscribe, read, read)
   const earnedHere = earned?.environmentId === environmentId ? earned.kind : null
   const shown = kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
   return useMemo(() => {

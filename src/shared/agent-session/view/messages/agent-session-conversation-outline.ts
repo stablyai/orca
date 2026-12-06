@@ -12,6 +12,7 @@ import {
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
+import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
 import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
@@ -78,15 +79,11 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   }
   const lines: string[] = []
   let length = 0
-  let fenced = false
+  const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the cap: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
-    if (line.startsWith('```')) {
-      fenced = !fenced
-      continue
-    }
-    if (fenced) {
+    if (fences.consume(line) || fences.insideFence) {
       continue
     }
     const plain = line
@@ -187,12 +184,16 @@ export function projectAgentSessionConversationOutline(
       sequence === undefined ||
       stopped.has(message.id) ||
       message.role !== 'user' ||
+      message.orcaNotice !== undefined ||
       message.from !== undefined ||
       !nativeChatRowRendersContent(message.blocks)
     ) {
       continue
     }
-    const preview = facts?.userPreview(message) ?? nativeChatUserMessagePreview(message)
+    // An automation's run ticks by its automation's name, as its row reads.
+    const preview = message.automationRun
+      ? { text: message.automationRun.automation.name, imageCount: 0 }
+      : (facts?.userPreview(message) ?? nativeChatUserMessagePreview(message))
     const turnKey = turnKeys[index]
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { CircleAlert } from 'lucide-react-native'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { HostDisplaySource } from '../../host-descriptors/use-host-display'
@@ -43,6 +44,7 @@ function failureMessage(reason: MobileWebShellFailureCause, t: Translate): strin
       return t('webShell.shellStateScreen.renderProcessGone', 'The workspace stopped responding.')
     case 'generation-unreadable':
     case 'document-load-failed':
+    case 'page-fault':
       return t(
         'webShell.shellStateScreen.documentLoadFailed',
         'The downloaded app could not be opened.'
@@ -50,20 +52,65 @@ function failureMessage(reason: MobileWebShellFailureCause, t: Translate): strin
   }
 }
 
+function openFailureDetail(
+  state: Extract<MobileWebShellSessionState, { kind: 'failed' }>,
+  t: Translate
+): string | null {
+  if (state.sameBuildFailed) {
+    return t(
+      'webShell.shellStateScreen.sameBuildFailed',
+      'Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.'
+    )
+  }
+  if (state.reason === 'generation-unreadable') {
+    return t(
+      'webShell.shellStateScreen.generationUnreadableDetail',
+      'The cached app files could not be read.'
+    )
+  }
+  if (state.reason === 'page-fault') {
+    return t(
+      'webShell.shellStateScreen.pageFaultDetail',
+      'The app ran into an error while opening.'
+    )
+  }
+  if (state.detailKind === 'document-load-deadline') {
+    return t(
+      'webShell.shellStateScreen.documentLoadTimeoutDetail',
+      'The app took too long to load.'
+    )
+  }
+  if (state.detailKind === 'page-ready-deadline') {
+    return t(
+      'webShell.shellStateScreen.pageReadyTimeoutDetail',
+      'The app loaded, but did not finish starting.'
+    )
+  }
+  if (state.reason === 'document-load-failed') {
+    return t('webShell.shellStateScreen.documentLoadFailedDetail', 'The page could not be loaded.')
+  }
+  return null
+}
+
 function Centered({ children }: { children: ReactNode }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return <View style={styles.centered}>{children}</View>
 }
 
 function Failed({
   state,
-  onRetry
+  onRetry,
+  onDiagnostics,
+  onBackToHosts
 }: {
   state: Extract<MobileWebShellSessionState, { kind: 'failed' }>
   onRetry: () => void
+  onDiagnostics?: () => void
+  onBackToHosts?: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   // Retry cannot change a settled isolation gate or give an unsupported WebView the missing fence.
   const retryable = state.reason !== 'isolation-unavailable' && state.reason !== 'status-unreadable'
   const provider = state.reason === 'isolation-unavailable' ? currentWebViewProvider() : null
@@ -72,32 +119,80 @@ function Failed({
     Platform.OS === 'android' &&
     state.reason === 'isolation-unavailable' &&
     provider?.hasShellFeatures !== true
+  const secondaryDetail =
+    webViewTooOld && provider
+      ? t('webShell.shellStateScreen.webViewInUse', 'This device has {{name}} {{version}}.', {
+          name: provider.name,
+          version: provider.version
+        })
+      : openFailureDetail(state, t)
+  const hasActions = retryable || onDiagnostics !== undefined
   return (
     <Centered>
+      <CircleAlert size={24} color={colors.textMuted} strokeWidth={1.75} style={styles.icon} />
       <Text style={styles.failedMessage} testID="mobile-web-shell-failed">
         {webViewTooOld
           ? t(
               'webShell.shellStateScreen.isolationUnavailableAndroid',
-              'Orca needs Android System WebView or Chrome 101 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.'
+              'Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.'
             )
           : failureMessage(state.reason, t)}
       </Text>
-      {webViewTooOld && provider ? (
-        <Text style={styles.failedDetail}>
-          {t('webShell.shellStateScreen.webViewInUse', 'This device has {{name}} {{version}}.', {
-            name: provider.name,
-            version: provider.version
-          })}
+      {secondaryDetail ? (
+        <Text style={styles.failedDetail} testID="mobile-web-shell-failed-detail">
+          {secondaryDetail}
         </Text>
       ) : null}
-      {retryable ? (
+      {state.detail ? (
+        <View style={styles.errorBox}>
+          <Text
+            style={styles.errorText}
+            numberOfLines={3}
+            selectable
+            testID="mobile-web-shell-failed-error"
+          >
+            {state.detail}
+          </Text>
+        </View>
+      ) : null}
+      {hasActions ? (
+        <View style={styles.actions}>
+          {retryable ? (
+            <Pressable
+              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              testID="mobile-web-shell-retry"
+              onPress={onRetry}
+            >
+              <Text style={styles.retryLabel}>
+                {t('webShell.shellStateScreen.tryAgain', 'Try again')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {onDiagnostics ? (
+            <Pressable
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              testID="mobile-web-shell-diagnostics"
+              onPress={onDiagnostics}
+            >
+              <Text style={styles.secondaryLabel}>
+                {t('webShell.shellStateScreen.diagnostics', 'Diagnostics')}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {onBackToHosts ? (
         <Pressable
-          style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-          testID="mobile-web-shell-retry"
-          onPress={onRetry}
+          style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
+          accessibilityRole="button"
+          hitSlop={8}
+          testID="mobile-web-shell-back-to-hosts"
+          onPress={onBackToHosts}
         >
-          <Text style={styles.retryLabel}>
-            {t('webShell.shellStateScreen.tryAgain', 'Try again')}
+          <Text style={styles.backLinkLabel}>
+            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
           </Text>
         </Pressable>
       ) : null}
@@ -110,23 +205,36 @@ export function ShellStateScreen({
   hostId,
   state,
   onRetry,
+  onDiagnostics,
+  onBackToHosts,
   downloadProgress,
   host
 }: {
   hostId: string
   state: Exclude<MobileWebShellSessionState, { kind: 'ready' }>
   onRetry: () => void
+  onDiagnostics?: () => void
+  onBackToHosts?: () => void
   downloadProgress: DownloadProgressFeed
   host: HostDisplaySource | null
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (state.kind) {
     case 'route-unavailable':
+      // Neither this app nor the host's page has the screen; either side may be the one behind.
       return <PageRouteUnavailableScreen hostId={hostId} />
     case 'wall':
       return <ProtocolBlockScreen verdict={state.verdict} />
     case 'failed':
-      return <Failed state={state} onRetry={onRetry} />
+      return (
+        <Failed
+          state={state}
+          onRetry={onRetry}
+          onDiagnostics={onDiagnostics}
+          onBackToHosts={onBackToHosts}
+        />
+      )
     case 'offline':
       return (
         <Centered>
@@ -160,13 +268,16 @@ export function ShellStateScreen({
   }
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: spacing.xl
+  },
+  icon: {
+    marginBottom: spacing.md
   },
   waitingLabel: {
     fontSize: typography.bodySize,
@@ -175,19 +286,49 @@ const styles = themedStyleSheet(() => ({
     textAlign: 'center'
   },
   failedMessage: {
-    fontSize: typography.bodySize,
+    maxWidth: 320,
+    fontSize: 15,
+    fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
-    marginBottom: spacing.lg
+    marginBottom: spacing.xs
   },
   failedDetail: {
-    fontSize: typography.metaSize,
+    maxWidth: 320,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: spacing.lg
+    marginTop: spacing.xs
+  },
+  errorBox: {
+    maxWidth: 320,
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgPanel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  errorText: {
+    fontFamily: typography.monoFamily,
+    fontSize: typography.metaSize,
+    lineHeight: 17,
+    color: colors.textMuted,
+    textAlign: 'center'
+  },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.lg
   },
   retryButton: {
     backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     paddingVertical: spacing.sm + 2,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.control
@@ -197,7 +338,30 @@ const styles = themedStyleSheet(() => ({
     fontWeight: '600',
     color: colors.textPrimary
   },
+  secondaryButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.control
+  },
+  secondaryLabel: {
+    fontSize: typography.bodySize,
+    fontWeight: '600',
+    color: colors.textSecondary
+  },
+  backLink: {
+    marginTop: spacing.md,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm
+  },
+  backLinkLabel: {
+    fontSize: typography.metaSize,
+    fontWeight: '500',
+    color: colors.textMuted
+  },
   pressed: {
-    opacity: 0.7
+    opacity: feedback.pressedOpacity
   }
 }))

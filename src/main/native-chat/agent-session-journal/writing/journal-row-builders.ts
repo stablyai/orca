@@ -143,6 +143,14 @@ export function journalDispatchRowBuilder(
             : null
         }
       : {}),
+    ...(input.state === 'accepted' && input.answeredInTurn
+      ? {
+          answeredInTurn: {
+            turnItemId: agentJournalItemKey(input.answeredInTurn.turn),
+            via: input.answeredInTurn.via
+          }
+        }
+      : {}),
     ...journalRowBase(state().epoch, seq, input.fence, ts),
     ...(input.recovered ? { recovered: input.recovered } : {}),
     ...(input.state === 'pending' ? { turnScope: input.turnScope } : {}),
@@ -292,6 +300,9 @@ export function buildJournalSubmissionRow(
     ...(input.handoverRecorded ? { handoverRecorded: true } : {}),
     ...(input.queuedMessageId !== undefined ? { queuedMessageId: input.queuedMessageId } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
+    ...(input.usageLimitContinuation
+      ? { usageLimitContinuation: input.usageLimitContinuation }
+      : {}),
     // Sender identities belong to message bodies; persist only the source kind here.
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
     ...(input.options ? { options: input.options } : {})

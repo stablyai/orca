@@ -1,6 +1,8 @@
+import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostPageInitializations } from '../client-pages/browser-host-page-initialization'
 import { BrowserHostPageReconciliationOrchestrator } from '../reconciliation/browser-host-page-reconciliation-orchestration'
+import { BROWSER_HOST_WEBVIEW_CAPABILITY } from './browser-host-capability-selection'
 import { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
 import type { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
 import type { BrowserHostLeaseIdentity, BrowserHostLeaseState } from './browser-host-lease-records'
@@ -8,6 +10,25 @@ import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser
 import type { BrowserClientPageExecutionHostGrant } from '../client-pages/browser-host-client-page-creation'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import type { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
+
+const activePairedPageHostsByRegistry = new WeakMap<object, ReadonlySet<string>>()
+
+function isCapablePairedPageHost(state: BrowserHostLeaseState): boolean {
+  return (
+    state.status === 'active' &&
+    !state.lease.teammate &&
+    state.lease.hostCapabilities.includes(BROWSER_HOST_WEBVIEW_CAPABILITY) &&
+    state.lease.hostCapabilities.includes(BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY)
+  )
+}
+
+/** O(1) active paired-host check for real registries; undefined for structural test doubles. */
+export function hasActivePairedPageHost(
+  registry: Pick<BrowserHostLeaseRegistry, 'select'>
+): boolean | undefined {
+  const hosts = activePairedPageHostsByRegistry.get(registry)
+  return hosts ? hosts.size > 0 : undefined
+}
 
 export function createBrowserHostLeaseControllers(
   registry: Pick<
@@ -19,7 +40,7 @@ export function createBrowserHostLeaseControllers(
   dependencies: {
     leases: Map<string, BrowserHostLeaseState>
     tunnels: BrowserHostTunnelRegistry
-    initializationChanged?: (workspaceId: string) => void
+    initializationChanged?: (page: { browserPageId: string; workspaceId: string }) => void
     reconnectGraceMs?: number
     fence(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void
   }
@@ -40,8 +61,13 @@ export function createBrowserHostLeaseControllers(
     (state) => dependencies.fence(state, 'released'),
     dependencies.initializationChanged
   )
+  const activePairedPageHosts = new Set<string>()
+  activePairedPageHostsByRegistry.set(registry, activePairedPageHosts)
   const reconciliations = new BrowserHostPageReconciliationOrchestrator(registry, placements)
   const fenceReconciliation = (state: BrowserHostLeaseState): void => {
+    if (dependencies.leases.get(state.lease.browserHostClientId) === state) {
+      activePairedPageHosts.delete(state.lease.browserHostClientId)
+    }
     initializations.fence(state)
     reconciliations.fence(state)
   }
@@ -79,6 +105,11 @@ export function createBrowserHostLeaseControllers(
         state: BrowserHostLeaseState,
         inventory: readonly BrowserClientHostedPageInventory[] | undefined
       ) => {
+        if (isCapablePairedPageHost(state)) {
+          activePairedPageHosts.add(state.lease.browserHostClientId)
+        } else {
+          activePairedPageHosts.delete(state.lease.browserHostClientId)
+        }
         initializations.observeAttach(state, inventory, complete)
         reconciliations.observeInventory(state)
       }

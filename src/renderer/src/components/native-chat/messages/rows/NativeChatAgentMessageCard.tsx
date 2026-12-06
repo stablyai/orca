@@ -1,62 +1,83 @@
-import { useId } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { AgentStateDot } from '@/components/AgentStateDot'
+import { useContext, useMemo } from 'react'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
+import { ListTodo, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
+import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  agentMessageSendersShown,
+  type AgentMessageSource
+} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
-  agentMessageCanCopy
+  agentMessageCanCopy,
+  agentMessageWaitingQueuedId,
+  agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
+  type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import {
+  foldedMailCard,
+  foldedMailSenderLabel
+} from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import { NativeChatAgentMessageSenders } from '../agent-senders/NativeChatAgentMessageSenders'
+import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
+import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
+import {
+  senderActivityBadge,
+  sessionWorkerActivityBadge
+} from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { NativeChatAgentMessageSenderNames } from '../agent-senders/NativeChatAgentMessageSenders'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
+import {
+  useAgentMessageSenderBot,
+  useAgentMessageSenderName
+} from '../agent-senders/native-chat-agent-message-sender-label'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
-import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
+import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
-import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import {
+  NATIVE_CHAT_READABLE_MIN,
+  NATIVE_CHAT_READABLE_SHARE
+} from '../events/native-chat-inline-chip'
+import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
+import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
+import {
+  agentMessageRowLead,
+  agentMessageRowFallback,
+  agentMessageRowRecipientName
+} from './agent-message-row-lead'
+import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 
-function heading(
-  from: AgentMessageSource,
-  message: NativeChatMessage,
-  t: Translate = translate
-): string {
-  switch (agentMessageHeading(from, message)) {
+/** The one word drawn before the name for a start, a hand-off or a task; a plain message draws none. */
+function kindWord(heading: AgentMessageHeading, t: Translate): string | null {
+  switch (heading) {
     case 'started':
-      return t('components.native-chat.agentMessage.startedWorker', 'Started worker')
-    case 'reopened-worker':
-      return t('components.native-chat.agentMessage.reopenedWorker', 'Reopened worker')
-    case 'followed-up-worker':
-      return t(
-        'components.native-chat.agentMessage.sentFollowUpToWorker',
-        'Sent follow-up to worker'
-      )
-    case 'handed-off':
-      return t('components.native-chat.agentMessage.handedOffToAgent', 'Handed off to agent')
     case 'started-agent':
-      return t('components.native-chat.agentMessage.startedAgent', 'Started agent')
+      return t('components.native-chat.agentMessage.kind.started', 'Started')
+    case 'reopened-worker':
+      return t('components.native-chat.agentMessage.kind.reopened', 'Reopened')
+    case 'followed-up-worker':
+      return t('components.native-chat.agentMessage.kind.followedUp', 'Follow-up')
+    case 'handed-off':
+      return t('components.native-chat.agentMessage.kind.handedOff', 'Handed off')
     case 'task':
-      return t('components.native-chat.agentMessage.taskFromCoordinator', 'Task from coordinator')
-    case 'coordinator':
-      return t(
-        'components.native-chat.agentMessage.messageFromCoordinator',
-        'Message from coordinator'
-      )
+      return t('components.native-chat.agentMessage.kind.task', 'Task')
     case 'worker':
-      return t('components.native-chat.agentMessage.updateFromWorker', 'Update from worker')
+    case 'coordinator':
     case 'generic':
-      return t('components.native-chat.agentMessage.messageFrom', 'Message from')
+      return null
   }
 }
 
@@ -68,142 +89,329 @@ type AgentMessageCardProps = {
   onRefolded: () => void
 }
 
-export function NativeChatAgentMessageCard({
+/** A message between agents (a start, a task, a worker's update) as one line: the sender's agent mark
+ *  with its worker's state, its name and the message's first line, with the whole message opening below. */
+export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.JSX.Element {
+  const { message, from, runtimeContext, onRefolded } = props
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
+  const target = owner?.target ?? runtimeContext?.target
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
+  const folded = useMemo(
+    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
+    [message.blocks, from, message.shortened, unfoldedForFind]
+  )
+  if (folded) {
+    return (
+      <NativeChatFoldedMailCard
+        message={message}
+        from={from}
+        folded={folded}
+        worktreeId={worktreeId}
+        target={target}
+        runtimeContext={runtimeContext}
+        onRefolded={onRefolded}
+      />
+    )
+  }
+  return <SingleAgentMessageCard {...props} worktreeId={worktreeId} target={target} />
+}
+
+function SingleAgentMessageCard({
   message,
   from,
   runtimeContext,
   textAttachmentContent,
-  onRefolded
-}: AgentMessageCardProps): React.JSX.Element {
+  onRefolded,
+  worktreeId,
+  target
+}: AgentMessageCardProps & {
+  worktreeId: string | null
+  target?: RuntimeClientTarget
+}): React.JSX.Element {
   const t = useTranslate()
-  const owner = useNativeChatVisualOwner()
-  const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
-  const target = owner?.target ?? runtimeContext?.target
-  const text = agentMessageTranscriptText(message.blocks, from, message.shortened)
-  const disclosure = useNativeChatDisclosure(`agent-message:${message.id}`, false)
-  const labelId = useId()
-  const bodyId = useId()
-  const expandable =
-    agentMessageCanCopy(text) || message.blocks.some((block) => block.type === 'image-ref')
-  const toggle = () => {
-    disclosure.setOpen(!disclosure.open)
-    if (disclosure.open) {
-      requestAnimationFrame(onRefolded)
-    }
-  }
+  // A sender's status change redraws the row; the body's text and first line are read once per body.
+  const text = useMemo(
+    () => agentMessageTranscriptText(message.blocks, from, message.shortened),
+    [message.blocks, from, message.shortened]
+  )
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const { shown, more } = agentMessageSendersShown(from)
+  // Mail from several senders resolves each by its own address, as the sender names do.
+  const senderDispatchId = shown.length > 1 ? undefined : dispatchId
+  const canCopy = agentMessageCanCopy(text)
+  const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
+  const merged = message.mergedEvents ?? []
+  const hasImages = message.blocks.some((block) => block.type === 'image-ref')
+  const expandable = canCopy || merged.length > 0 || hasImages
+  const heading = agentMessageHeading(from, message)
+  const words = agentMessageRowLead(heading, t)
+  const items = message.agentStartItems ?? []
+  const forItems = t('components.native-chat.agentMessage.row.forItems', 'for')
+  const preview = useMemo(() => agentMessagePreviewLine(text), [text])
+  const senderName = useAgentMessageSenderName(sender, worktreeId, target, senderDispatchId)
+  const label = foldedMailSenderLabel(sender, senderName, agentMessageRowFallback(heading, t))
+  const title = agentMessageHeadingNamesRecipient(heading)
+    ? agentMessageRowRecipientName(label, t)
+    : label
+  const isItemMail = isBotItemMailSource(from)
+  const itemOwnerName = useBotItemOwnerName(botItemMailOwner(from), target)
+  const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
+  const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
+  // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
+  const waiting = message.queued === true
+  const waitingId = agentMessageWaitingQueuedId(message)
+  const badge = worker
+    ? worker.state === 'failed'
+      ? 'failed'
+      : sessionWorkerActivityBadge(worker)
+    : sender?.party.address.startsWith('dispatch:')
+      ? senderActivityBadge(view.dot)
+      : sender?.relation !== 'worker' && view.dot === 'working'
+        ? 'running'
+        : null
   return (
-    <div className="group @container w-full rounded-xl border border-border bg-card text-sm text-card-foreground">
-      <div
-        className="relative flex min-w-0 items-center gap-2 px-3 py-1.5"
-        data-state={disclosure.open ? 'open' : 'closed'}
-      >
-        {expandable ? (
-          <button
-            type="button"
-            aria-labelledby={labelId}
-            aria-controls={bodyId}
-            aria-expanded={disclosure.open}
-            onClick={toggle}
-            className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          />
-        ) : null}
-        <div className="pointer-events-none">
+    <NativeChatAgentMessageRow
+      className={waiting ? 'w-full opacity-70' : 'w-full'}
+      icon={
+        isItemMail ? (
+          <ListTodo className="size-3.5 text-chat-foreground-faint" aria-hidden />
+        ) : (
           <AgentMessageAvatar
-            sender={agentMessagePrimarySender(from)}
-            dispatchId={message.agentStartDispatchId}
+            sender={sender}
+            dispatchId={dispatchId}
+            agentType={worker?.agent ?? view.agentType}
             worktreeId={worktreeId}
             target={target}
           />
-        </div>
-        <span
-          id={labelId}
-          className="pointer-events-none max-w-1/3 shrink-0 truncate text-xs text-muted-foreground"
-        >
-          {heading(from, message, t)}
-        </span>
-        <div className="pointer-events-none relative min-w-0 flex-1 [&_button]:pointer-events-auto">
-          <NativeChatAgentMessageSenders
-            compact
-            dispatchId={message.agentStartDispatchId}
-            from={from}
-            chatWorktreeId={worktreeId}
-            target={target}
-          />
-        </div>
-        {agentMessageCanCopy(text) ? (
-          <NativeChatCopyButton
-            text={text}
-            className="relative transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100"
-          />
+        )
+      }
+      badge={isItemMail || (waiting && badge !== 'failed') ? null : badge}
+      kind={isItemMail ? null : kindWord(heading, t)}
+      lead={
+        isItemMail
+          ? itemOwnerName
+            ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', {
+                name: itemOwnerName
+              })
+            : itemUpdateLabel
+          : words
+      }
+      spokenNames={
+        isItemMail
+          ? ''
+          : `${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`
+      }
+      names={(spoken) =>
+        isItemMail ? (
+          itemOwnerName ? (
+            <>
+              <span aria-hidden="true" className="shrink-0 font-normal text-chat-foreground-faint">
+                {t('bots.items.chat.forBotLead', 'For')}
+              </span>
+              <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE} title={itemOwnerName}>
+                {itemOwnerName}
+              </span>
+            </>
+          ) : (
+            <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE}>
+              {itemUpdateLabel}
+            </span>
+          )
+        ) : (
+          <>
+            <NativeChatAgentMessageSenderNames
+              from={from}
+              shown={shown}
+              more={more}
+              chatWorktreeId={worktreeId}
+              target={target}
+              dispatchId={dispatchId}
+              spoken={spoken}
+              name={senderName}
+              label={label}
+              title={title}
+            />
+            {/* A start joined with its item link names the items it was for. */}
+            {items.length > 0 ? (
+              <>
+                <span aria-hidden={!spoken || undefined} className="shrink-0 font-normal">
+                  {forItems}
+                </span>
+                {/* Overflow chips wrap out of view whole but scroll into view when focused. The items take
+                    free room before the name grows past its floor. */}
+                <span
+                  data-agent-start-items
+                  className={`${NATIVE_CHAT_READABLE_MIN} flex max-h-5 max-w-fit grow-[calc(infinity)] basis-0 flex-wrap gap-1 overflow-clip focus-within:overflow-hidden`}
+                >
+                  {items.map((item) => (
+                    <ItemChip
+                      key={item.uid}
+                      item={item}
+                      className="max-w-fit flex-1 basis-0 focus-visible:ring-inset"
+                    />
+                  ))}
+                </span>
+              </>
+            ) : null}
+          </>
+        )
+      }
+      preview={preview.line}
+      more={
+        (unfoldedForFind && canCopy) ||
+        preview.more ||
+        merged.length > 0 ||
+        hasImages ||
+        textAttachmentContent !== undefined ||
+        message.shortened === true
+      }
+      timestamp={waiting ? null : message.timestamp}
+      spokenState={
+        waiting
+          ? t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')
+          : undefined
+      }
+      action={
+        waitingId ? <NativeChatWaitingAgentMailActions queuedMessageId={waitingId} /> : undefined
+      }
+      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
+      onOpenChange={(open) => {
+        if (!open) {
+          requestAnimationFrame(onRefolded)
+        }
+      }}
+      details={
+        expandable ? (
+          <>
+            <NativeChatImageAttachments
+              blocks={message.blocks}
+              runtimeContext={runtimeContext}
+              enablePreview={runtimeContext !== undefined}
+            />
+            <NativeChatTextAttachments
+              content={textAttachmentContent ?? text}
+              structured={textAttachmentContent !== undefined}
+              runtimeContext={runtimeContext}
+              renderText={() => (
+                <NativeChatMarkdown
+                  rowKey={message.id}
+                  data-native-chat-find-entry={message.id}
+                  content={text}
+                  variant="document"
+                  className="text-sm"
+                  renderCodeBlock={NativeChatCodeBlock}
+                />
+              )}
+            />
+            {merged.map((earlier) => (
+              <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
+            ))}
+          </>
+        ) : null
+      }
+    />
+  )
+}
+
+/** An earlier message about the same Dispatch, under the newer row it merged into: its time (and
+ *  its lead when it differs, as "Started", with the items its start was for), then its words. */
+function MergedAgentMessage({
+  message,
+  newerLead
+}: {
+  message: NativeChatMessage
+  newerLead: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const from = message.from
+  const heading = from && agentMessageHeading(from, message)
+  const text = agentMessageTranscriptText(message.blocks, from, message.shortened)
+  return (
+    <>
+      <p className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground-faint">
+        {heading && agentMessageRowLead(heading, t) !== newerLead ? (
+          <span>{agentMessageRowLead(heading, t, true)}</span>
         ) : null}
-        <div className={cn('pointer-events-none shrink-0', expandable && 'hidden @sm:block')}>
-          <NativeChatMessageTimestamp
-            timestamp={message.timestamp}
-            className="text-muted-foreground"
-          />
-        </div>
-        {expandable ? (
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              'pointer-events-none size-3.5 shrink-0 text-muted-foreground',
-              disclosure.open && 'rotate-180'
-            )}
-          />
+        {message.agentStartItems?.length ? (
+          <>
+            <span>{t('components.native-chat.agentMessage.row.forItems', 'for')}</span>
+            {message.agentStartItems.map((item) => (
+              <ItemChip key={item.uid} item={item} />
+            ))}
+          </>
         ) : null}
-      </div>
-      <NativeChatExpandable open={expandable && disclosure.open}>
-        <div id={bodyId} className="space-y-2 px-3 pb-3">
-          <NativeChatImageAttachments
-            blocks={message.blocks}
-            runtimeContext={runtimeContext}
-            enablePreview={runtimeContext !== undefined}
-          />
-          <NativeChatTextAttachments
-            content={textAttachmentContent ?? text}
-            structured={textAttachmentContent !== undefined}
-            runtimeContext={runtimeContext}
-            renderText={() => (
-              <NativeChatMarkdown
-                rowKey={message.id}
-                content={text}
-                variant="document"
-                className="text-sm"
-                renderCodeBlock={NativeChatCodeBlock}
-              />
-            )}
-          />
-          <NativeChatMessageTimestamp
-            timestamp={message.timestamp}
-            className="text-muted-foreground @sm:hidden"
-          />
-        </div>
-      </NativeChatExpandable>
-    </div>
+        <NativeChatMessageTimestamp timestamp={message.timestamp} />
+      </p>
+      {text.trim() ? (
+        <NativeChatMarkdown
+          rowKey={message.id}
+          data-native-chat-find-entry={message.id}
+          content={text}
+          variant="document"
+          className="text-sm"
+          renderCodeBlock={NativeChatCodeBlock}
+        />
+      ) : null}
+    </>
+  )
+}
+
+const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
+
+/** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
+export function NativeChatAgentMessageMark({
+  message,
+  from
+}: {
+  message: NativeChatMessage
+  from: AgentMessageSource
+}): React.JSX.Element {
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? null
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, owner?.target, dispatchId)
+  return (
+    <AgentMessageAvatar
+      sender={sender}
+      dispatchId={dispatchId}
+      agentType={worker?.agent ?? view.agentType}
+      worktreeId={worktreeId}
+      target={owner?.target}
+    />
   )
 }
 
 function AgentMessageAvatar({
   dispatchId,
   sender,
+  agentType,
   worktreeId,
   target
 }: {
   dispatchId?: string
   sender: AgentMessageSource['senders'][number] | undefined
+  agentType: ReturnType<typeof useAgentMessageSenderView>['agentType']
   worktreeId: string | null
   target?: RuntimeClientTarget
 }): React.JSX.Element {
-  const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
-  return (
-    <div className="relative flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
-      <AgentTypeIcon agentType={view.agentType} size={16} />
-      {view.dot ? (
-        // Flex square: the chat line box would stretch a shrink-wrapped badge into a pill.
-        <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full border border-border bg-card">
-          <AgentStateDot state={view.dot} size="md" progress={view.progress} />
-        </span>
-      ) : null}
-    </div>
+  const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
+  return bot ? (
+    <BotAvatar bot={bot} className={BOT_TILE} />
+  ) : sender?.bot && sender.host ? (
+    // A paired computer's agent, which this computer's catalog doesn't hold.
+    <CarriedBotAvatar
+      name={sender.name ?? ''}
+      avatar={sender.botAvatar ?? null}
+      className={BOT_TILE}
+    />
+  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
+  ) : (
+    <AgentTypeIcon agentType={agentType} size={14} />
   )
 }

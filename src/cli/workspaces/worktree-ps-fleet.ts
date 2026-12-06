@@ -1,0 +1,149 @@
+// `orca worktree ps --since`: this computer's workspaces and every paired server's, in one list, each
+// row naming the bot it is under even when that bot lives here and the workspace on a server (its
+// parent on another machine, joined by each host's own installationId).
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { nameBotOwners } from '../../shared/bots/bot-workspace-owner'
+import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { getDefaultUserDataPath } from '../runtime/profile/metadata'
+import { RuntimeClient } from '../runtime/client'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
+
+/** A paired host enriches `--since`; it must never hold the local listing open. */
+export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
+
+type PsParams = { limit?: number; includeAgentWait?: true }
+
+type WorktreePsClient = {
+  call(
+    method: 'worktree.ps',
+    params: PsParams
+  ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>>
+}
+
+export type PairedWorktreePsClient = {
+  call(
+    method: 'worktree.ps',
+    params: PsParams,
+    options?: { signal?: AbortSignal }
+  ): Promise<RuntimeRpcSuccess<RuntimeWorktreePsResult>>
+}
+
+export type ServerRowsDependencies = {
+  findEnvironmentId: (environmentId: string) => Promise<string | null>
+  createClient: (timeoutMs: number | undefined, environmentId: string) => PairedWorktreePsClient
+}
+
+const serverRowsDependencies: ServerRowsDependencies = {
+  findEnvironmentId: async (environmentId) =>
+    (await listEnvironments(getDefaultUserDataPath())).find(
+      (environment) => environment.id === environmentId
+    )?.id ?? null,
+  createClient: (timeoutMs, environmentId) =>
+    new RuntimeClient(undefined, timeoutMs, null, environmentId)
+}
+
+export async function serverRows(
+  hostId: ExecutionHostId,
+  params: PsParams,
+  signal?: AbortSignal,
+  dependencies = serverRowsDependencies
+): Promise<RuntimeWorktreePsResult | null> {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind !== 'runtime') {
+    return null
+  }
+  const environmentId = await dependencies.findEnvironmentId(host.environmentId)
+  if (!environmentId || signal?.aborted) {
+    return null
+  }
+  const server = dependencies.createClient(
+    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : undefined,
+    environmentId
+  )
+  // An unreachable server stays listed as not covered.
+  const reply = await server
+    .call('worktree.ps', params, signal ? { signal } : undefined)
+    .catch(() => null)
+  if (!reply) {
+    return null
+  }
+  // A server names its own rows local; here they are that server's.
+  return {
+    ...reply.result,
+    worktrees: reply.result.worktrees.map((row) => ({ ...row, hostId }))
+  }
+}
+
+async function readWithinPairedServerBudget<T>(
+  read: (signal: AbortSignal) => Promise<T>
+): Promise<T | null> {
+  const controller = new AbortController()
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<null>((resolve) => {
+    timeout = setTimeout(() => {
+      controller.abort()
+      resolve(null)
+    }, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([read(controller.signal), expired])
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+/** The local list plus each paired server it leaves out; servers that can't answer stay uncovered. */
+export async function readWorktreePsAcrossServers(
+  client: WorktreePsClient,
+  params: PsParams,
+  readRows: typeof serverRows = serverRows,
+  budgeted = true
+): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>> {
+  const local = await client.call('worktree.ps', params)
+  const result = local.result
+  const omitted = result.hostScope?.omittedHostIds ?? []
+  const servers = await Promise.all(
+    omitted.map(async (hostId) => ({
+      hostId,
+      rows: budgeted
+        ? await readWithinPairedServerBudget((signal) => readRows(hostId, params, signal))
+        : await readRows(hostId, params)
+    }))
+  )
+  const reached = servers.flatMap((server) => {
+    const host = parseExecutionHostId(server.hostId)
+    return server.rows && host?.kind === 'runtime'
+      ? [{ hostId: server.hostId, environmentId: host.environmentId, rows: server.rows }]
+      : []
+  })
+  const merged = {
+    ...result,
+    worktrees: nameBotOwners([
+      { rows: result.worktrees, installationId: result.installationId },
+      ...reached.map((server) => ({
+        rows: server.rows.worktrees,
+        environmentId: server.environmentId,
+        installationId: server.rows.installationId
+      }))
+    ]),
+    totalCount:
+      result.totalCount + reached.reduce((sum, server) => sum + server.rows.totalCount, 0),
+    truncated: result.truncated || reached.some((server) => server.rows.truncated),
+    ...(result.hostScope
+      ? {
+          hostScope: {
+            hostIds: [...result.hostScope.hostIds, ...reached.map((server) => server.hostId)],
+            omittedHostIds: omitted.filter(
+              (hostId) => !reached.some((server) => server.hostId === hostId)
+            )
+          }
+        }
+      : {})
+  }
+  return { ...local, result: merged }
+}

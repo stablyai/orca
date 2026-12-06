@@ -1,5 +1,7 @@
+import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
+import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
 import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
@@ -15,7 +17,7 @@ import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
 import type { PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
-import type { LayoutEditorFile, LayoutTerminalCreation } from './workspace-layout-model'
+import type * as LayoutModel from './workspace-layout-model'
 
 type On = { workspace: string }
 
@@ -44,7 +46,7 @@ export type LayoutCommand =
       createdAt?: number
       /** A quick command tab's label, so a later save of it matches main's copy. */
       quickCommandLabel?: string
-      creation?: Partial<LayoutTerminalCreation>
+      creation?: Partial<LayoutModel.LayoutTerminalCreation>
       initial?: InitialSurfaceReason
       /** A live terminal no pane shows: its pane when main holds one, else this tab, bound to it. */
       adopt?: LiveTerminalAdoption
@@ -76,6 +78,9 @@ export type LayoutCommand =
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: 'user' | 'cleanup'
+      /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
+       *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
+      closedPageUrl?: string
     })
   | (On & {
       type: 'moveTab'
@@ -87,7 +92,12 @@ export type LayoutCommand =
       /** Pins or unpins the tab where `index` puts it, in the same step. */
       isPinned?: boolean
     })
+  /** One reorder of a group's tabs: `moveTab` steps applied in order as one write and one frame. */
+  | (On & { type: 'moveTabs'; toGroupId: string; moves: TabMoveStep[] })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
+  /** An empty group beside `split`'s target, held in memory until its first tab; never saved. */
+  | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
+  | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
   | (On & {
       type: 'setGroupRatios'
@@ -134,9 +144,12 @@ export type LayoutCommand =
       tabId?: string
       /** Main-only opens may derive file ID; wire commands must still provide it. */
       fileId?: string
-      contentType: Exclude<TabContentType, 'terminal' | 'browser' | 'agent-session' | 'simulator'>
+      contentType: Exclude<
+        TabContentType,
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+      >
       /** Present for edit-mode files, which are restored after restart. */
-      file?: LayoutEditorFile
+      file?: LayoutModel.LayoutEditorFile
       /** What the tab shows beyond its file; not saved. */
       view?: LayoutEditorView
       groupId?: string
@@ -170,7 +183,7 @@ export type LayoutCommand =
       tabs: { tabId: string; newTabId: string; newEntityId: string; view?: LayoutEditorView }[]
       groupId: string
       /** The moved edit-mode file's record in its new workspace. */
-      file?: LayoutEditorFile
+      file?: LayoutModel.LayoutEditorFile
     })
   | (On & {
       type: 'renameEditorFiles'
@@ -179,28 +192,11 @@ export type LayoutCommand =
       /** Other workspaces' renames of the same disk move: all are applied, or none. */
       alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
     })
-  | (On & {
-      type: 'openBrowserTab'
-      profileId?: string | null
-      sessionPartition?: string | null
-      groupId?: string
-      /** Placement in the group: after this tab, else at this index, else at its end. */
-      afterTabId?: string
-      index?: number
-      /** The id of a page that already runs; it names the tab too, as a host's page names its row. */
-      pageId?: string
-      /** The window's own ids for a tab it drew: its tab-bar entry and its browser record. */
-      tabId?: string
-      browserTabId?: string
-      /** When the window drew the tab-bar entry and the browser record, so its later save matches. */
-      createdAt?: number
-      browserCreatedAt?: number
-      split?: NewGroupSplit
-    })
+  | (On & { type: 'openBrowserTab' } & OpenBrowserTabFields)
   | (On & { type: 'openBrowserPage'; browserTabId: string; pageId: string })
   | (On & { type: 'closeBrowserPage'; browserTabId: string; pageId: string })
-  /** A page the address bar converted: the new page takes the old one's place. */
-  | (On & { type: 'replaceBrowserPage'; browserTabId: string; pageId: string; newPageId: string })
+  /** Swaps what a tab shows; its id, group, order, pin and presentation stay. */
+  | (On & { type: 'replaceTabContent'; replacement: LayoutModel.TabContentReplacement })
   | (On & {
       type: 'setBrowserTabProfile'
       browserTabId: string
@@ -222,6 +218,8 @@ export type LayoutCommand =
       initial?: InitialSurfaceReason
       split?: NewGroupSplit
     })
+  /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
+  | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
   | (On & { type: 'startPane'; paneKey: string })
   | (On & { type: 'restartPane'; paneKey: string })
   | (On & {
@@ -247,7 +245,7 @@ export type DefaultTerminalTab = {
   leafId: string
   title?: string
   color?: string
-  creation?: Partial<LayoutTerminalCreation>
+  creation?: Partial<LayoutModel.LayoutTerminalCreation>
 }
 
 export type CommandOf<T extends LayoutCommand['type']> = Extract<LayoutCommand, { type: T }>
@@ -256,7 +254,7 @@ export type CommandOf<T extends LayoutCommand['type']> = Extract<LayoutCommand, 
 export type EditorFileRename = {
   fileId: string
   newFileId: string
-  record?: { fromFilePath: string; file: LayoutEditorFile }
+  record?: { fromFilePath: string; file: LayoutModel.LayoutEditorFile }
   /** A non-plain tab's view under the file's new path. */
   view?: LayoutEditorView
 }
@@ -280,6 +278,9 @@ export type TabTitle =
       expected?: { entityId: string; executionHostId: string; customTitle: string }
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
+
+/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
+export type TabMoveStep = { tabId: string; index: number; afterTabId?: string | null }
 
 /** One tab's agent-generated title in a `renameTabs` batch. */
 export type GeneratedTabTitle = {
@@ -378,6 +379,8 @@ export type LayoutContext = {
   isBindingLive?: (paneKey: string, ptyId: string) => boolean
   /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
 }
 
 export type DroppedLeafReason = 'live-edit'
@@ -392,3 +395,5 @@ export type LayoutApplyResult<Model> =
       outcomes?: PaneOutcomeChanges
     }
   | { ok: false; code: LayoutRefusalCode }
+
+export const MAX_CLOSED_PAGE_URL_LENGTH = 8192

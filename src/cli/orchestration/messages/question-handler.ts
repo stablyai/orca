@@ -24,6 +24,7 @@ import {
   resolvePackagedWindowsCompatibilityCommand
 } from '../recovery/runtime-compatibility'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 async function runtimeLacksAskAtOnce(client: RuntimeClient): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
@@ -60,6 +61,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       resume !== undefined ||
       flags.has('wait') ||
       (await runtimeLacksAskAtOnce(client).catch(() => true))
+    const toFlag = getOptionalStringFlag(flags, 'to')
+    const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
     const result = await callOrchestrationMutation<{
       answer: string | null
       messageId: string | null
@@ -77,7 +80,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       flags,
       'orchestration.ask',
       {
-        to: getOptionalStringFlag(flags, 'to'),
+        to,
         run: getOptionalStringFlag(flags, 'run'),
         question,
         resume,

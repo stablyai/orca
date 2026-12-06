@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
+import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
@@ -17,8 +18,9 @@ import { openFileById, resolveGitBlameTarget, type GitBlameTarget } from './git-
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
 
-// monaco.editor.CursorChangeReason.Explicit: arrow keys, clicks, go-to; typing is NotSet.
-const CURSOR_CHANGE_EXPLICIT = 3
+// The gap is part of the injected text, not a CSS margin, so the caret at the start of it stays
+// flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
+const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
 
 function commitIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
@@ -74,6 +76,8 @@ export function useMonacoGitBlame(params: {
     let loading = true
     let disposed = false
     let headKey: string | null = null
+    // Blame owed while inactive; the pane loads it once it becomes active.
+    let loadOwed = false
 
     const lineBlameAtCursor = (): LineBlame | null => {
       const loaded = loadedRef.current
@@ -99,6 +103,11 @@ export function useMonacoGitBlame(params: {
       const commit = loaded.blame.commits[commitIndexForHeadLine(loaded.blame.ranges, headLine)]
       return commit ? { kind: 'commit', commit } : null
     }
+
+    // The status bar shows blame only for the front editor tab; a terminal or browser in front keeps
+    // the remembered file id.
+    const isFrontFile = (state: { activeTabType: string; activeFileId: string | null }): boolean =>
+      state.activeTabType === 'editor' && state.activeFileId === fileId
 
     // The focused pane is active; the active file also takes over from another file or a closed
     // tab, but never from a live split pane of itself.
@@ -148,8 +157,10 @@ export function useMonacoGitBlame(params: {
             options: {
               showIfCollapsed: true,
               after: {
-                content: formatLineBlameSummary(line),
-                inlineClassName: 'orca-git-blame-inline'
+                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
+                inlineClassName: 'orca-git-blame-inline',
+                // End and clicks past the line end would otherwise put the caret after the blame.
+                cursorStops: monaco.editor.InjectedTextCursorStops.Left
               },
               ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
             }
@@ -184,6 +195,13 @@ export function useMonacoGitBlame(params: {
         mapping = null
         update()
       }
+      // Only the focused or front editor runs git: hidden worktrees and other splits stay mounted.
+      // `headKey` is set above so a deferred editor still sees HEAD move.
+      if (!ed.hasTextFocus() && !(isFrontFile(state) && isActivePane())) {
+        loadOwed = true
+        return
+      }
+      loadOwed = false
       const known = loadedRef.current
       const sameFile =
         known !== null &&
@@ -232,7 +250,10 @@ export function useMonacoGitBlame(params: {
         update()
       }),
       ed.onDidChangeCursorPosition((event) => {
-        if (event.reason === CURSOR_CHANGE_EXPLICIT || event.source === 'mouse') {
+        if (
+          event.reason === monaco.editor.CursorChangeReason.Explicit ||
+          event.source === 'mouse'
+        ) {
           typing = false
         }
         update()
@@ -240,10 +261,18 @@ export function useMonacoGitBlame(params: {
       // Commits made in a terminal or in a child repo surface when the user returns to the editor.
       ed.onDidFocusEditorText(() => {
         update()
-        load('focus')
+        load(loadOwed ? 'status' : 'focus')
       })
     ]
     const unsubscribeHead = useAppStore.subscribe((state, previous) => {
+      if (isFrontFile(state) && !isFrontFile(previous)) {
+        if (loadOwed) {
+          load('status')
+          return
+        }
+        // Back to an already-loaded split: show its blame without waiting for a cursor move.
+        update()
+      }
       const before = headKey ? previous.gitStatusHeadByWorktree[headKey] : undefined
       const after = headKey ? state.gitStatusHeadByWorktree[headKey] : undefined
       if (before === after) {

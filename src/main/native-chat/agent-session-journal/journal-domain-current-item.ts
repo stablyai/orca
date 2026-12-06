@@ -1,3 +1,5 @@
+import { capJournalToolOutput } from './journal-tool-output-cap'
+import { extractJournalItemOwner } from './journal-item-owner-column'
 import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { beforeJournalRequestWrite } from './journal-writer-request-events'
 import {
@@ -27,6 +29,13 @@ import {
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readAgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-body-admission'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
+import { foldJournalTurnTextTails } from './journal-text-tail'
+import { writeJournalDomainItemRow } from './journal-domain-item-row-write'
+import {
+  hydrateJournalStoredItem,
+  journalStoredItemRow,
+  readJournalStoredItem
+} from './journal-stored-output-rows'
 
 export type JournalDomainCurrentItemWrite = {
   item: AgentJournalRenderItem
@@ -59,10 +68,15 @@ function nextJournalDomainItemOrdinal(
 export function writeJournalDomainCurrentItem(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  input: JournalDomainCurrentItemWrite
+  write: JournalDomainCurrentItemWrite
 ): AgentJournalRenderItem[] {
   if (!db.isTransaction) {
     throw new Error('journal item persistence requires its writer transaction')
+  }
+  // A stored form handed back is written from its text, so every derived column stays exact.
+  const input = {
+    ...write,
+    item: hydrateJournalStoredItem(db, [target.sessionId, target.epoch], write.item)
   }
   const body = normalizeJournalDomainItemBody(
     db,
@@ -71,7 +85,10 @@ export function writeJournalDomainCurrentItem(
     input.previous?.item,
     input.stopSettle
   )
-  const item = body === input.item.body ? input.item : { ...input.item, body }
+  const item = capJournalToolOutput(
+    body === input.item.body ? input.item : { ...input.item, body },
+    input.previous?.item
+  )
   if (readAgentJournalItemBody(item.body) !== 'readable') {
     throw new AgentSessionJournalError(
       'journal_row_rejected',
@@ -93,12 +110,14 @@ export function writeJournalDomainCurrentItem(
       return item
     }
     const row = db
-      .prepare(`SELECT payload_json FROM journal_items
+      .prepare(`SELECT payload_json, item_owner_json FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id=COALESCE(
           (SELECT item_id FROM journal_item_aliases
             WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
       .get(...prefix, ...prefix, id, id)
-    return row ? JSON.parse(String(row.payload_json)) : undefined
+    return row
+      ? readJournalStoredItem(db, prefix, row.payload_json, undefined, row.item_owner_json)
+      : undefined
   })
   const next = stopNote.item
   const sequence = input.writtenSequence ?? next.sequence
@@ -110,39 +129,33 @@ export function writeJournalDomainCurrentItem(
         WHERE session_id=? AND epoch=? AND item_id=?`)
           .get(...prefix, next.itemId)
       : undefined
-  const payload = JSON.stringify(item)
-  const { metadata, values } = journalDomainItemColumns(item, payload, next)
-  db.prepare(`INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,execution_owner,payload_json,
-      hidden,original_stop_note_json,queue_command_turn,queue_failed_outcome,queue_failed_at,
-      queue_failure_witnessed_through,queue_failure_report_turn_item_id,placement_json,${JOURNAL_DOMAIN_ITEM_COLUMNS.join(',')})
-    VALUES(${Array.from({ length: 18 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')})
-    ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET
-      ordinal=excluded.ordinal, revision=excluded.revision, sequence=excluded.sequence, sequence_index=excluded.sequence_index,
-      owner_fence=excluded.owner_fence, execution_owner=excluded.execution_owner, payload_json=excluded.payload_json,
-      hidden=excluded.hidden, original_stop_note_json=excluded.original_stop_note_json,
-      queue_command_turn=excluded.queue_command_turn, queue_failed_outcome=excluded.queue_failed_outcome,
-      queue_failed_at=excluded.queue_failed_at, queue_failure_witnessed_through=excluded.queue_failure_witnessed_through,
-      queue_failure_report_turn_item_id=excluded.queue_failure_report_turn_item_id,placement_json=excluded.placement_json,
-      ${JOURNAL_DOMAIN_ITEM_COLUMNS.map((column) => `${column}=excluded.${column}`).join(',')}`).run(
-    ...prefix,
-    next.itemId,
-    ordinal,
-    next.revision,
-    next.sequence,
-    next.sequenceIndex ?? 0,
-    input.ownerFence,
-    input.executionOwner ?? null,
-    payload,
-    Number(input.hidden),
-    stopNote.originalStopNoteJson,
-    failure.commandTurn,
-    failure.failedOutcome,
-    failure.failedAt,
-    failure.witnessedThrough,
-    failure.reportTurnItemId,
-    journalDomainItemPlacement(next),
-    ...values
-  )
+  const extractedItem = extractJournalItemOwner(item)
+  const extractedNext = next === item ? extractedItem : extractJournalItemOwner(next)
+  const payload = JSON.stringify(extractedItem.item)
+  const columns = journalDomainItemColumns(extractedItem.item, payload, extractedNext.item)
+  const { metadata } = columns
+  const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
+  writeJournalDomainItemRow(db, prefix, next.itemId, [
+    ['ordinal', ordinal],
+    ['revision', next.revision],
+    ['sequence', next.sequence],
+    ['sequence_index', next.sequenceIndex ?? 0],
+    ['owner_fence', input.ownerFence],
+    ['execution_owner', input.executionOwner ?? null],
+    ['payload_json', row.payload],
+    ['hidden', Number(input.hidden)],
+    ['original_stop_note_json', stopNote.originalStopNoteJson],
+    ['queue_command_turn', failure.commandTurn],
+    ['queue_failed_outcome', failure.failedOutcome],
+    ['queue_failed_at', failure.failedAt],
+    ['queue_failure_witnessed_through', failure.witnessedThrough],
+    ['queue_failure_report_turn_item_id', failure.reportTurnItemId],
+    ['placement_json', journalDomainItemPlacement(next)],
+    ...JOURNAL_DOMAIN_ITEM_COLUMNS.map((column, index) => [column, row.values[index]] as const),
+    // A rewrite of a row whose output is already saved keeps its blob.
+    ...(row.keep ? [] : [['output_blob', row.blob] as const]),
+    ['item_owner_json', extractedItem.ownerJson]
+  ])
   writeJournalDomainItemNames(
     db,
     target,
@@ -156,6 +169,7 @@ export function writeJournalDomainCurrentItem(
     observeJournalDomainInputItem(db, target, item, input.inputObservation)
   }
   refreshJournalDomainAcceptedHandover(db, target, next.itemId)
+  foldJournalTurnTextTails(db, target, next, input.previous?.item)
   const oldReport =
     previousReport?.queue_failure_report_turn_item_id == null
       ? null

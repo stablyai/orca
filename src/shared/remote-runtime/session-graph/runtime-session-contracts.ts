@@ -14,6 +14,7 @@ import type {
   RuntimeDegradation
 } from '../protocol/runtime-capability-degradation'
 import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
+import type { WindowWorkspaceView } from '../../workspace-layout/workspace-layout-reported-view'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type {
   RuntimeMobileSessionClientTab,
@@ -69,6 +70,8 @@ export type RuntimeStatus = {
   runtimeId: string
   /** Authenticated requester identity. Missing for in-process callers and older hosts. */
   pairedDeviceId?: string
+  /** The requester's tab snapshots omit every chat: a phone paired with a desktop link. Missing from older hosts. */
+  agentSessionsHidden?: true
   rendererGraphEpoch: number
   graphStatus: RuntimeGraphStatus
   authoritativeWindowId: number | null
@@ -95,6 +98,8 @@ export type RuntimeStatus = {
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null
+  /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
+  gitBashAvailable?: boolean
   deviceScope?: DeviceScope
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.
@@ -115,6 +120,8 @@ export type CliStatusResult = {
     running: boolean
     pid: number | null
     desktopWindowStatus?: RuntimeDesktopWindowStatus
+    /** Set while the app is down for an update or relaunch it announced; retry shortly. */
+    restarting?: { reason: 'update' | 'relaunch'; since: string; overdue?: true }
   }
   runtime: {
     state: CliRuntimeState
@@ -149,6 +156,8 @@ export type RuntimeSyncedLeaf = {
   paneRuntimeId: number
   ptyId: string | null
   paneTitle?: string | null
+  /** Monotonic renderer revision bumped only for renderer-owned clears (`syncRuntimeGraph: true`) so main lets them outrank tracked OSC titles. */
+  paneTitleAuthoritativeRevision?: number
   title?: string | null
   /** True when this leaf is retained by a parked PTY watcher, not mounted in the renderer. */
   parked?: boolean
@@ -163,6 +172,8 @@ export type RuntimeMountedLeaf = {
   parked?: boolean
   /** The pane's title as the window resolves it, a reset of a stuck agent title included. */
   paneTitle?: string | null
+  /** Monotonic renderer revision bumped only for renderer-owned clears (`syncRuntimeGraph: true`). */
+  paneTitleAuthoritativeRevision?: number
 }
 
 export type RuntimeSyncWindowGraph = {
@@ -176,10 +187,12 @@ export type RuntimeSyncWindowGraph = {
   terminalGroupGridSizes?: Record<string, { cols: number; rows: number }>
   /** The grid a workspace with a single tab group gets, for one the window is not showing. */
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
-  /** Merge changed workspace selections; absent leaves prior entries, null means none shown. Layout-owner builds only. */
-  activeGroupByWorkspace?: Record<string, string | null>
+  /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
+  viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
+  /** The orchestration revision this window last applied; main omits an unchanged projection. */
+  agentOrchestrationBase?: number
   /** The sidebar's Project grouping inputs for paired phones; sent only when they changed. */
   projectSectionCatalog?: MobileProjectSectionCatalog
 }
@@ -199,6 +212,8 @@ export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
+  /** Equal to the window's base when the projection is unchanged; an absent projection is then kept, not cleared. */
+  agentOrchestrationRevision?: number
   nativeChatLaunchDraftResolutions?: RuntimeNativeChatLaunchDraftResolution[]
   mobileSessionResyncWorktrees?: string[]
 }
@@ -224,6 +239,25 @@ export type RuntimeMobileSessionTabMove =
     })
 
 export type RuntimeMobileSessionTabMoveResult = { moved: true }
+
+/** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left.
+ *  'client': it was the asking desktop's own browser tab, which that desktop makes again itself. */
+export type RuntimeSessionTabsReopenClosedResult =
+  | { reopened: true; tabId: string }
+  | { reopened: 'client'; browser: RuntimeReopenedClientBrowserTab }
+  | { reopened: false }
+
+export type RuntimeReopenedClientBrowserTab = {
+  /** The tab's old browser record id, which names it in that desktop's own reopen list. */
+  browserTabId: string
+  url: string
+  profileId?: string
+  groupId?: string
+  index?: number
+  customTitle?: string
+  color?: string
+  isPinned?: true
+}
 
 export type RuntimeMobileSessionTabCloseResult = {
   closed: true
@@ -280,6 +314,8 @@ export type RuntimeMobileSessionRetiredTerminalSurface = {
 
 export type RuntimeMobileSessionTabsResult = {
   agentSenderAssociations?: AgentSenderPublication
+  /** Set when mobile frame/reply budgeting drops a sender revision so clients reconcile via RPC or clear stale senders. */
+  agentSenderAssociationsOmitted?: AgentSenderRevision
   worktree: string
   /** Query-only truth about an executing launch that owns this workspace's first surface. */
   initialSurfaceLaunch?: { launchId: string; agent: TuiAgent }
@@ -293,6 +329,8 @@ export type RuntimeMobileSessionTabsResult = {
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   tabs: RuntimeMobileSessionClientTab[]
+  /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
+  tabListChangedAt?: number
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true

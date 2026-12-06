@@ -4,12 +4,8 @@ import type {
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import {
-  buildWorkspaceRunContext,
-  type WorkspaceRunContext
-} from '../../shared/work-items/task-source-context'
+import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
-import type { ProjectHostSetup } from '../../shared/project/project-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -18,14 +14,18 @@ import {
   formatAutomationRuns,
   formatAutomationRunsPage,
   formatAutomationShow,
+  printAutomationResult,
+  type AutomationListPayload,
   type AutomationShowPayload
 } from './automation-format'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
@@ -34,19 +34,14 @@ import {
   readAutomationRunsPage
 } from './automation-runs-paging'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { getExplicitTarget } from './automation-target-flags'
 import {
-  getOptionalWorktreeSelector,
-  resolveCurrentWorktreeSelector
-} from '../workspace-selection/workspace-selector'
-import {
-  assertWorkspaceTargetFlagsCompatible,
-  hasWorkspaceProjectTarget,
-  resolveProjectCreateTarget
-} from '../workspaces/worktree-project-target'
-import {
+  getBaseBranchFlag,
   getEnabledFlag,
+  getOptionalPromptFlag,
   getOptionalProviderFlag,
-  getPrecheckFlag,
+  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,
@@ -54,8 +49,31 @@ import {
   getWorkspaceModeFlag
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
+import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
+import { getTimezoneFlags } from './automation-timezone-flag'
+import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
+import {
+  createBotAutomation,
+  editedBotTarget,
+  editNeedsBot,
+  getBotAgentSetupEdit,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from './automation-bot-create'
+import { findBot } from '../bots/bot'
+import { writeStdoutLine } from '../output/stdout-line'
+import { printSavedAutomation } from '../webhooks/webhooks'
+import {
+  AUTOMATION_EVENT_TRIGGER_HANDLERS,
+  getCreateScheduleFlag,
+  getEventTriggersFlag,
+  withWontFire
+} from './automation-event-triggers-cli'
+import { callerChat } from './automation-caller-chat'
+import { getOnceFlags } from './automation-once-flag'
+import { watchPrCreateFlags } from './automation-watch-pr'
 
 type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
   destination?: AutomationDestination
@@ -74,27 +92,9 @@ async function resolveDefaultTarget(
   cwd: string,
   client: Parameters<CommandHandler>[0]['client']
 ): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
-  assertWorkspaceTargetFlagsCompatible(flags)
-  const repo = getOptionalStringFlag(flags, 'repo')
-  if (repo && getOptionalStringFlag(flags, 'workspace')) {
-    throw new RuntimeClientError('invalid_argument', 'Use either --repo or --workspace, not both.')
-  }
-  if (hasWorkspaceProjectTarget(flags) && getOptionalStringFlag(flags, 'workspace')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Use either --workspace or project target flags, not both.'
-    )
-  }
-  const projectTarget = await resolveProjectCreateTarget(flags, client)
-  if (projectTarget) {
-    return {
-      repo: projectTarget.repoSelector,
-      runContext: buildAutomationRunContextFromSetup(projectTarget.setup)
-    }
-  }
-  const workspace = await getOptionalWorktreeSelector(flags, 'workspace', cwd, client)
-  if (repo || workspace || client.isRemote) {
-    return repo || workspace ? { repo, workspace } : {}
+  const target = await getExplicitTarget(flags, cwd, client)
+  if (target.repo || target.workspace || client.isRemote) {
+    return target
   }
   try {
     return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
@@ -106,33 +106,6 @@ async function resolveDefaultTarget(
   }
 }
 
-async function getExplicitTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: Parameters<CommandHandler>[0]['client']
-): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
-  assertWorkspaceTargetFlagsCompatible(flags)
-  const repo = getOptionalStringFlag(flags, 'repo')
-  if (repo && getOptionalStringFlag(flags, 'workspace')) {
-    throw new RuntimeClientError('invalid_argument', 'Use either --repo or --workspace, not both.')
-  }
-  if (hasWorkspaceProjectTarget(flags) && getOptionalStringFlag(flags, 'workspace')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Use either --workspace or project target flags, not both.'
-    )
-  }
-  const projectTarget = await resolveProjectCreateTarget(flags, client)
-  if (projectTarget) {
-    return {
-      repo: projectTarget.repoSelector,
-      runContext: buildAutomationRunContextFromSetup(projectTarget.setup)
-    }
-  }
-  const workspace = await getOptionalWorktreeSelector(flags, 'workspace', cwd, client)
-  return { repo, workspace }
-}
-
 // Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
 async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
@@ -142,39 +115,32 @@ async function resolveAutomationMutationState(
   return result.result
 }
 
-function buildAutomationRunContextFromSetup(setup: ProjectHostSetup): WorkspaceRunContext {
-  const runContext = buildWorkspaceRunContext({
-    projectId: setup.projectId,
-    hostId: setup.hostId,
-    projectHostSetupId: setup.id,
-    repoId: setup.repoId,
-    path: setup.path
-  })
-  if (!runContext) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Project host setup is missing automation run context fields: ${setup.id}`
-    )
-  }
-  return runContext
-}
-
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
+  ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
+  ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
-    const result = await client.call<{ automations: Automation[] }>('automation.list')
-    printResult(result, json, formatAutomationList)
+    const listed = await client.call<AutomationListPayload>('automation.list')
+    printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {
     const result = await client.call<AutomationShowPayload>('automation.show', {
       id: getRequiredStringFlag(flags, 'id')
     })
-    printResult(result, json, formatAutomationShow)
+    printAutomationResult(result, json, formatAutomationShow)
   },
   'automations create': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
-    const schedule = getScheduleFlag(flags, true)
-    if (!schedule) {
-      throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
+    const on = getEventTriggersFlag(flags)
+    const once = getOnceFlags(flags)
+    const schedule = getCreateScheduleFlag(flags, on, once)
+    const bot = await getBotTargetFlags(flags, client, on, schedule, once)
+    if (!bot && flags.has('item')) {
+      throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
+    }
+    if (bot) {
+      const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
+      printSavedAutomation(saved, json, on)
+      return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
     const sourceContext = getSourceContextFlag(flags)
@@ -184,7 +150,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getRequiredStringFlag(flags, 'prompt'),
+      prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -194,9 +160,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
-      timezone: getOptionalStringFlag(flags, 'timezone'),
+      ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
@@ -206,20 +172,39 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     if (writer !== client) {
       await assertAutomationFieldsSupported(writer, create)
     }
-    const result = await writer.call<{ automation: Automation }>('automation.create', params)
-    printResult(result, json, formatAutomationShow)
+    // The caller's chat lives on this client's host, so only a local write names it.
+    const result = await writer.call<{ automation: Automation }>('automation.create', {
+      ...params,
+      ...(writer === client ? callerChat() : {})
+    })
+    printAutomationResult(result, json, formatAutomationShow)
+  },
+  // The same create, with the rules and deadline a pull request watch stands for.
+  'automations watch-pr': async (context) => {
+    const selector = getOptionalStringFlag(context.flags, 'bot')
+    if (!selector) {
+      throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
+    }
+    const { githubCiFinished } = await findBot(context.client, selector)
+    const flags = watchPrCreateFlags(context.flags, Date.now(), githubCiFinished === true)
+    await AUTOMATION_HANDLERS['automations create']({ ...context, flags })
   },
   'automations edit': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
-    const schedule = getScheduleFlag(flags, false)
+    // `--trigger none` on edit leaves only the automation's events to start it.
+    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
+    const on = getEventTriggersFlag(flags)
+    const once = getOnceFlags(flags)
+    const botEdits = getBotTargetEditFlags(flags)
+    const agentEdit = getBotAgentSetupEdit(flags)
     const sourceContext = getSourceContextFlag(flags)
     const id = getRequiredStringFlag(flags, 'id')
     // Built before the owner read so a contradictory flag still fails without a runtime call.
+    const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalStringFlag(flags, 'prompt'),
-      precheck: getPrecheckFlag(flags),
+      prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -228,11 +213,13 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
-      timezone: getOptionalStringFlag(flags, 'timezone'),
+      ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+      ...(on ? { on } : {}),
+      ...(once ? { once } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
@@ -240,10 +227,17 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       client,
       id
     )
+    const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
     )
+    // The host takes the whole target, so the saved bot and the unchanged field go with the edit.
+    const liveBot =
+      current.bot && editNeedsBot(current, agentEdit)
+        ? await findBot(client, current.bot.botId)
+        : undefined
+    const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
@@ -252,9 +246,21 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
-      updates
+      updates: {
+        ...updates,
+        ...(precheck !== undefined ? { precheck } : {}),
+        ...(bot ? { bot } : {})
+      },
+      ...callerChat()
     })
-    printResult(result, json, formatAutomationShow)
+    printSavedAutomation(result, json, on, current)
+    const pinned = result.result.automation.bot?.agentSetup
+    // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
+    if (liveBot && pinned?.agent === liveBot.agent && !json) {
+      writeStdoutLine(
+        `Pinned to ${liveBot.name}'s current agent (${pinned.agent}): this automation keeps it when ${liveBot.name} switches agents; --agent bot follows ${liveBot.name} again.`
+      )
+    }
   },
   'automations remove': async ({ flags, client, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
@@ -283,9 +289,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'automations runs': async ({ flags, client, json }) => {
-    const automationId = getOptionalStringFlag(flags, 'id')
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const automationId = getPresentStringFlag(flags, 'id')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),

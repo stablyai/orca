@@ -1,7 +1,7 @@
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { persistFreshPaneBinding } from './fresh-pane-binding'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
-import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { freezePublishedWorkspaceSession } from '../../../persistence/restoring-sessions/published-workspace-session-freeze'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
@@ -43,9 +43,7 @@ export function resolvePersistedStablePaneOwner(
   if (!parsed) {
     return null
   }
-  const session = store.getWorkspaceSession(
-    connectionId ? toSshExecutionHostId(connectionId) : undefined
-  )
+  const session = store.getWorkspaceSession(paneSessionPartition(worktreeId, connectionId))
   const tab = session.tabsByWorktree?.[worktreeId]?.find(
     (candidate) => candidate.id === parsed.tabId && candidate.worktreeId === worktreeId
   )
@@ -126,7 +124,7 @@ export async function retirePersistedStablePaneOwner(
   }
   return store.runDurableMutation(() => {
     const paneKey = makePaneKey(owner.tabId, owner.leafId)
-    const hostId = connectionId ? toSshExecutionHostId(connectionId) : undefined
+    const hostId = paneSessionPartition(worktreeId, connectionId)
     const current = resolvePersistedStablePaneOwner(store, paneKey, worktreeId, connectionId)
     if (!current) {
       // A renderer removal may still be waiting for its debounced write.
@@ -135,7 +133,7 @@ export async function retirePersistedStablePaneOwner(
     if (current.ptyId !== owner.ptyId || current.incarnationId !== owner.persistedIncarnationId) {
       return { value: false, persist: false }
     }
-    const session = cloneWorkspaceSessionState(store.getWorkspaceSession(hostId))
+    const session = store.getWorkspaceSession(hostId)
     const retired = retireTerminalSurfaceFromPersistence(session, {
       worktreeId,
       parentTabId: owner.tabId,
@@ -147,7 +145,9 @@ export async function retirePersistedStablePaneOwner(
       return { value: false, persist: false }
     }
     store.setWorkspaceSession(retired, hostId)
-    const staged = cloneWorkspaceSessionState(store.getWorkspaceSession(hostId))
+    // The setter may normalize, so roll back from what it published.
+    const staged = store.getWorkspaceSession(hostId)
+    freezePublishedWorkspaceSession(staged)
     return {
       value: true,
       rollback: () => {
@@ -219,7 +219,7 @@ export async function persistAdmittedStablePaneBinding(args: {
   const persisted = expectedBinding
     ? await args.store.persistPtyBinding(
         binding,
-        args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+        paneSessionPartition(binding.worktreeId, args.connectionId)
       )
     : await persistFreshPaneBinding(args.store, binding, args.connectionId)
   if (persisted === false) {

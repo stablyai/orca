@@ -5,12 +5,12 @@ import {
   isCitationBracketMath,
   isDisplayMathOpener,
   markdownMathCloser,
-  endsDollarAmount,
+  isDollarAmount,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../src/shared/markdown/markdown-math-rules'
 
-// Desktop chat's math grammar (src/renderer/src/components/sidebar/chat-markdown-math.ts) for markdown-it.
+// Desktop chat's math grammar (src/renderer/src/components/comment-markdown/chat-markdown-math.ts) for markdown-it.
 
 /** markdown-it's env for every parse of one document. */
 export type MathEnv = {
@@ -125,18 +125,6 @@ function openerAt(src: string, at: number, brackets: boolean): string | null {
   return end > at ? src.slice(at, end) : null
 }
 
-/** `$` then a number that ends there (`$5 or`, `$10;`) is a price, not an opener. */
-function isDollarAmount(src: string, bodyStart: number): boolean {
-  if (!/[0-9]/.test(src[bodyStart] ?? '')) {
-    return false
-  }
-  let end = bodyStart
-  while (/[0-9.,]/.test(src[end] ?? '')) {
-    end += 1
-  }
-  return endsDollarAmount(src[end])
-}
-
 function inlineMath(state: StateInline, silent: boolean): boolean {
   const { src, pos } = state
   const brackets = chatDelimiters(state.env)
@@ -157,10 +145,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     return false
   }
   const bodyStart = pos + opener.length
-  if (
-    opener === '$' &&
-    (rejectsSingleDollarOpen(src[bodyStart]) || isDollarAmount(src, bodyStart))
-  ) {
+  if (opener === '$' && rejectsSingleDollarOpen(src[bodyStart])) {
     return false
   }
   const closer = markdownMathCloser(opener)
@@ -179,7 +164,8 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   }
   const body = src.slice(bodyStart, close)
   if (
-    (opener === '$' && rejectsSingleDollarClose(src[close - 1], src[close + 1])) ||
+    (opener === '$' &&
+      (rejectsSingleDollarClose(src[close - 1], src[close + 1]) || isDollarAmount(body))) ||
     isCitationBracketMath(opener, body)
   ) {
     return false

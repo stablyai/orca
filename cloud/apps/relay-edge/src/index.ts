@@ -2,23 +2,50 @@
 // data sockets live in the host's pooled splice objects.
 import { HostRelay } from './host-relay'
 import { SpliceRelay } from './splice-relay'
+import { UserHosts } from './user-hosts'
 import { edgeConfig, type Env } from './env'
 import { HOST_ID, readBearer, verifyRelayJwt } from './jwt'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
 import { objectHealth } from './health'
+import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
-import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, VerifyBodySchema, verifyAdminRequest, type AdminOp } from './admin'
+import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
+import { handleUserIndexAdmin } from './admin-user-index'
+import { dialledHostname, directorConfig } from './director-config'
+import { handleDirector, type DirectorContext } from './director'
 
-export { HostRelay, SpliceRelay }
+export { HostRelay, SpliceRelay, UserHosts }
 
 const INTERNAL_HEADERS = ['x-edge-claims', 'x-edge-origin', 'x-edge-kind', 'x-edge-conn-id', 'x-edge-place', INGRESS_HEADER, 'x-orca-client-ip', 'x-orca-client-country']
 
 function reject(status: number, retryAfter?: number): Response {
   const headers = retryAfter === undefined ? undefined : { 'retry-after': String(retryAfter) }
   return new Response(null, { status, headers })
+}
+
+// Edge-native director endpoints (dark): only when DIRECTOR_HOSTNAME is set, valid, the backend is
+// the object one, and the client dialled that hostname. Otherwise null and routing is unchanged.
+function directorFor(env: Env, request: Request, ingress: Ingress | null): DirectorContext | null {
+  if (!env.DIRECTOR_HOSTNAME) { return null }
+  const config = directorConfig(env)
+  if (!config || edgeConfig(env).backend !== 'object' || dialledHostname(request, ingress) !== config.hostname) { return null }
+  const cf = (request as Request & { cf?: { country?: string } }).cf
+  return {
+    config,
+    host: (relayHostId, locationHint) => {
+      const id = env.HOST_RELAY.idFromName(relayHostId)
+      return locationHint ? env.HOST_RELAY.get(id, { locationHint }) : env.HOST_RELAY.get(id)
+    },
+    verifyToken: (token) => verifyRelayJwt(env, token),
+    admit: (kind) => admitPreAuth(env, request, kind, ingress),
+    // Behind an ingress hop only its report counts (request.cf describes the hop, not the client).
+    country: ingress ? ingress.country : cf?.country,
+    record: (label) => metric(env, 'director', 1, label, [], '', requestPlace(request, ingress)),
+    now: () => Date.now()
+  }
 }
 
 function forward(
@@ -53,12 +80,15 @@ async function handleAdmin(env: Env, request: Request, op: AdminOp): Promise<Res
   return response
 }
 
+const isUserIndexOp = (op: AdminOp): op is UserIndexAdminOp => USER_INDEX_ADMIN_OPS.includes(op)
+
 async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise<Response> {
   if (request.method !== 'POST' || edgeConfig(env).backend !== 'object') { return reject(404) }
   const verified = await verifyAdminRequest(env, request, op)
   if (!verified) { return reject(401) }
   // Transitional (admin.ts): counts the director's calls still made without a jti.
   if (!verified.replay) { metric(env, 'admin_no_jti', 1, op, [], '', requestPlace(request)) }
+  if (isUserIndexOp(op)) { return handleUserIndexAdmin(env, op, verified) }
   const { replay } = verified
   const host = (relayHostId: string) => env.HOST_RELAY.get(env.HOST_RELAY.idFromName(relayHostId))
   if (op === 'assign') {
@@ -84,7 +114,8 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     const body = DrainBodySchema.safeParse(verified.body)
     if (!body.success) { return reject(400) }
     const result = await host(body.data.relayHostId).adminDrain(replay)
-    return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
+    const refused = result.outcome === 'replay' || result.outcome === 'jti_full' || result.outcome === 'director_owned'
+    return Response.json(result, { status: refused ? 409 : 200 })
   }
   if (op === 'verify') {
     const body = VerifyBodySchema.safeParse(verified.body)
@@ -105,13 +136,16 @@ export default {
     edgeConfig(env)
     const url = new URL(request.url)
     if (url.pathname === '/health') {
+      // The director's region probe hosts measure the distance to their region's objects.
+      const region = probeRegion(env, url.hostname)
+      if (region) { return regionProbeHealth(env, request, region) }
       return Response.json({ ok: true, connectionCapacityProtocol: 2 })
     }
     if (url.search) { return reject(400) }
     if (url.pathname === '/__health/object') { return objectHealth(env, request) }
     // Director admin calls are signature-authenticated and never go through a front door: matched
     // before the ingress rules, so an egress overlap with a front door's ranges cannot 403 them.
-    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify)$/)
+    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify|list-hosts|index-host|erase-user-index)$/)
     if (admin) { return handleAdmin(env, request, admin[1] as AdminOp) }
     // A trusted ingress hop (ingress.ts) stands in for the Worker's own URL and the caller's address;
     // anything else, including a header that fails to verify, is treated as absent.
@@ -123,6 +157,8 @@ export default {
       return reject(403)
     }
     if (!ingress && request.headers.has(INGRESS_HEADER)) { metric(env, 'ingress_refused', 1, '', [], '', requestPlace(request)) }
+    const director = directorFor(env, request, ingress)
+    if (director) { return handleDirector(request, url.pathname, director) }
     // Spike-only: force the object to reset (simulates eviction / runtime restart).
     const abort = url.pathname.match(/^\/__spike\/abort\/([^/]+)$/)
     if (abort && env.SPIKE_ADMIN === '1') {

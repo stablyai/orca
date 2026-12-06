@@ -24,6 +24,9 @@ import { createTerminalStartupQueueActions } from './tabs/creation/terminal-star
 import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-terminal-hydration'
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
+import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
 export const createTerminalSlice: (
   ...args: [
@@ -36,6 +39,7 @@ export const createTerminalSlice: (
   activeTabIdByWorktree: {},
   ptyIdsByTabId: {},
   runtimePaneTitlesByTabId: {},
+  runtimePaneTitleAuthoritativeRevisionByTabId: {},
   suppressedPtyExitIds: {},
   pendingPtyShutdownIds: {},
   pendingPaneAccountRestarts: {},
@@ -45,6 +49,7 @@ export const createTerminalSlice: (
   terminalLayoutsByTabId: {},
   terminalPaneStartsByPaneKey: {},
   terminalPaneResumeOutcomesByPaneKey: {},
+  terminalPaneLaunchStatusesByPaneKey: {},
   localOnlyScrollbackByTabId: {},
   pendingStartupByTabId: {},
   pendingInitialCwdByTabId: {},
@@ -78,17 +83,20 @@ export const createTerminalSlice: (
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
-  ...createTerminalEphemeralActions(set, get, isClaudeAgent),
-  ...createTerminalTabCreationActions(set, get, api.subscribe),
+  ...createTerminalEphemeralActions(set, get, isClaudeAgent, api),
+  ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
   ...createTerminalTabCloseActions(set, get),
   ...createTerminalTabNavigationActions(set, get),
-  ...withLayoutOwnerTerminalTabChanges(
-    {
-      ...createTerminalTabPresentationActions(set, get),
-      ...createTerminalTabAppearanceActions(set, get)
-    },
+  ...withTerminalSessionNameRecording(
+    withLayoutOwnerTerminalTabChanges(
+      {
+        ...createTerminalTabPresentationActions(set, get, api),
+        ...createTerminalTabAppearanceActions(set, get)
+      },
+      get
+    ),
     get
   ),
   ...createTerminalPtyBindingActions(set, get),
@@ -112,4 +120,31 @@ function withLayoutOwnerTerminalTabChanges<
   return ORCA_LAYOUT_OWNER_IS_MAIN
     ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
     : actions
+}
+
+/** Every rename, routed or not, names the tab's agent session before it lands, so a close right
+ *  after keeps the name in Session History. */
+export function withTerminalSessionNameRecording<
+  T extends Pick<TerminalSlice, 'setTabCustomTitle'>
+>(actions: T, get: TerminalStoreGet): T {
+  return {
+    ...actions,
+    setTabCustomTitle: (tabId, title, opts) => {
+      const state = get()
+      const isTeammateTab = [...getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)].some(
+        isPersonWorkspaceKey
+      )
+      if (!isTeammateTab) {
+        try {
+          recordTerminalTabRename(state, tabId, title, {
+            interactive: opts?.recordInteraction !== false
+          })
+        } catch (error) {
+          // Remembering the name for Session History must never block the rename itself.
+          console.warn('[terminal-session-names] could not record tab rename:', error)
+        }
+      }
+      actions.setTabCustomTitle(tabId, title, opts)
+    }
+  }
 }

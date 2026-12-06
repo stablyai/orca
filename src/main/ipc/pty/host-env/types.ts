@@ -6,6 +6,7 @@ import type { ClaudeAccountSelectionTarget } from '../../../claude-accounts/sele
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
+import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 
 export type BuildPtyHostEnvOptions = {
   isPackaged: boolean
@@ -24,9 +25,12 @@ export type BuildPtyHostEnvOptions = {
   isWsl?: boolean
   /** WSL relay target; null selects the default distro. Read only for WSL spawns. */
   wslDistro?: string | null
+  /** Loaded WSL hook relay manager when assembling a WSL PTY environment. */
+  wslHookRelay?: WslHookRelayManager | null
   agentStatusHooksEnabled: boolean
+  /** CLIs found on this host's PATH; a plain shell installs only these agents' plugins. */
+  agentsOnPath?: ReadonlySet<TuiAgent>
   claudeSubagentNavigationEnabled?: boolean
-  terminalInlineImages?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings

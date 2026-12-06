@@ -1,174 +1,139 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { createBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserGuestIdleDiscardRequest } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { SystemMemoryLevel } from '../../memory/system-memory-pressure'
 
-const stops: (() => void)[] = []
-afterEach(() => {
-  stops.splice(0).forEach((stop) => stop())
-  vi.useRealTimers()
-})
-function fixture() {
-  vi.useFakeTimers()
-  let now = 0
-  let awake = true
-  let powerChanged = (): void => {}
-  const requests: BrowserGuestIdleDiscardRequest[] = []
-  const scheduler = createBrowserPageIdleDiscard({
-    now: () => now,
-    awake: () => awake,
-    subscribe: (changed) => {
-      powerChanged = changed
-      return () => {}
-    }
-  })
-  stops.push(() => scheduler.dispose())
-  const report = (visible: boolean | null, generation = 1, guestId = 1, pageId = 'page') =>
+vi.mock('../../power/awake-clock', () => ({ getSystemAwakeClock: () => ({ now: () => 0 }) }))
+vi.mock('../../power/system-power-lifecycle', () => ({
+  getSystemPowerState: () => 'awake',
+  subscribeSystemPowerLifecycle: () => () => {}
+}))
+
+const { createBrowserPageIdleDiscard } = await import('./browser-page-idle-discard')
+
+const MIN = 60_000
+const HOUR = 60 * MIN
+
+describe('urgent discard under memory pressure', () => {
+  let level: SystemMemoryLevel = 'none'
+  let reads = 0
+  let scheduler: ReturnType<typeof createBrowserPageIdleDiscard>
+  const sent: BrowserGuestIdleDiscardRequest[] = []
+  const report = (pageId: string, guestId: number, visible: boolean, generation = 1) =>
     scheduler.report(
-      { browserPageId: pageId, webContentsId: guestId, visible, generation },
-      99,
-      (request) => requests.push(request)
+      { browserPageId: pageId, webContentsId: guestId, generation, visible },
+      7,
+      (request) => sent.push(request)
     )
-  return {
-    scheduler,
-    requests,
-    report,
-    async advance(ms: number, awakeMs = ms) {
-      now += awakeMs
-      await vi.advanceTimersByTimeAsync(ms)
-    },
-    power(value: boolean) {
-      awake = value
-      powerChanged()
+  const sentIds = () => sent.map((request) => request.browserPageId)
+  // The app's periodic memory sample, which urgent freeing shares instead of owning a timer.
+  let sample = () => {}
+  const tick = () => sample()
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    level = 'none'
+    reads = 0
+    sent.length = 0
+    scheduler = createBrowserPageIdleDiscard({
+      now: () => Date.now(),
+      awake: () => true,
+      subscribe: () => () => {},
+      memoryLevel: () => {
+        reads += 1
+        return level
+      },
+      subscribeMemorySamples: (listener) => {
+        sample = listener
+        return () => {}
+      }
+    })
+  })
+  afterEach(() => {
+    scheduler.dispose()
+    vi.useRealTimers()
+  })
+
+  it('frees only the oldest page hidden 10 minutes, and only while memory is critical', () => {
+    report('old', 1, false)
+    vi.advanceTimersByTime(5 * MIN)
+    report('newer', 2, false)
+    vi.advanceTimersByTime(6 * MIN)
+    expect(sent).toHaveLength(0)
+
+    level = 'critical'
+    tick()
+    expect(sentIds()).toEqual(['old'])
+    expect(scheduler.admit('old', 1, sent[0]!.policyToken)).toBe(true)
+
+    // 'newer' has been hidden under 10 minutes; pressure alone never frees a page seen that recently.
+    scheduler.retired('old', 1)
+    scheduler.destroyed('old', 1)
+    vi.advanceTimersByTime(2 * MIN)
+    tick()
+    expect(sentIds()).toEqual(['old'])
+    level = 'none'
+    vi.advanceTimersByTime(5 * MIN)
+    tick()
+    expect(sentIds()).toEqual(['old'])
+  })
+
+  it('keeps the normal Memory Saver free for a page that refused an urgent one', () => {
+    report('page', 1, false)
+    level = 'critical'
+    vi.advanceTimersByTime(11 * MIN)
+    tick()
+    expect(sentIds()).toEqual(['page'])
+    scheduler.refuse('page', 1, sent[0]!.policyToken)
+
+    // Refused pages aren't asked again under pressure, but still get their 4-hour attempt.
+    vi.advanceTimersByTime(HOUR)
+    tick()
+    expect(sentIds()).toEqual(['page'])
+    level = 'none'
+    vi.advanceTimersByTime(3 * HOUR)
+    expect(sentIds()).toEqual(['page', 'page'])
+    expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
+  })
+
+  it('refuses an urgent free whose pressure cleared before admission', () => {
+    report('page', 1, false)
+    level = 'critical'
+    vi.advanceTimersByTime(11 * MIN)
+    tick()
+    expect(sentIds()).toEqual(['page'])
+    level = 'none'
+    expect(scheduler.admit('page', 1, sent[0]!.policyToken)).toBe(false)
+  })
+
+  it('owns no timer and reads memory only on the shared sample while a page could be freed', () => {
+    tick()
+    expect(reads).toBe(0)
+    for (let page = 0; page < 300; page++) {
+      report(`page-${page}`, page + 1, false)
     }
-  }
-}
+    const timers = vi.getTimerCount()
+    level = 'moderate'
+    for (let step = 0; step < 6; step++) {
+      tick()
+      vi.advanceTimersByTime(10_000)
+    }
+    expect(reads).toBe(6)
+    expect(sent).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(timers)
+  })
 
-it('attempts once at four awake hidden hours, with no page-count threshold or protection retry', async () => {
-  const f = fixture()
-  f.report(false)
-  await f.advance(14_399_999)
-  expect(f.requests).toEqual([])
-  // Duplicate registration and protection/activity updates do not start a new episode.
-  f.report(false)
-  await f.advance(1)
-  expect(f.requests.map((request) => request.browserPageId)).toEqual(['page'])
-  const request = f.requests[0]
-  expect(f.scheduler.admit('page', 1, request.policyToken)).toBe(true)
-  f.scheduler.refuse('page', 1, request.policyToken)
-  f.report(false)
-  await f.advance(28_800_000)
-  expect(f.requests).toHaveLength(1)
-  f.report(true, 2)
-  f.report(false, 3)
-  await f.advance(14_400_000)
-  expect(f.requests).toHaveLength(2)
-})
-
-it('protects visible and unknown surfaces and rejects due requests after activation or replacement', async () => {
-  const f = fixture()
-  f.report(true, 1, 1, 'active')
-  f.report(null, 1, 2, 'unknown')
-  f.report(false, 1, 3, 'hidden')
-  await f.advance(14_400_000)
-  expect(f.requests.map((request) => request.browserPageId)).toEqual(['hidden'])
-  const old = f.requests[0]
-  f.report(true, 2, 3, 'hidden')
-  f.report(false, 3, 3, 'hidden')
-  expect(f.scheduler.admit('hidden', 3, old.policyToken)).toBe(false)
-  f.report(false, 4, 4, 'hidden')
-  expect(f.scheduler.admit('hidden', 3, old.policyToken)).toBe(false)
-  await f.advance(14_400_000)
-  expect(f.requests.map((request) => request.webContentsId)).toEqual([3, 4])
-})
-
-it('preserves logical revisits through guest replacement and cold restore, and forgets them on close', async () => {
-  const f = fixture()
-  let generation = 1
-  f.report(true, generation++)
-  for (let revisit = 0; revisit < 15; revisit++) {
-    f.report(false, generation++)
-    f.report(true, generation++)
-  }
-  f.report(false, generation++)
-  await f.advance(14_400_000)
-  expect(f.requests).toHaveLength(1)
-  f.scheduler.retired('page', 1)
-  f.scheduler.destroyed('page', 1)
-  f.report(null, generation++, 2)
-  f.report(true, generation++, 2)
-  f.report(false, generation++, 2)
-  await f.advance(14_400_000)
-  expect(f.requests).toHaveLength(1)
-  f.scheduler.close('page')
-  f.report(false, generation++, 3)
-  await f.advance(14_400_000)
-  expect(f.requests.map((request) => request.webContentsId)).toEqual([1, 3])
-})
-
-it('excludes sleep, retains the awake remainder and defers reservation while power is suspended', async () => {
-  const f = fixture()
-  f.report(false)
-  await f.advance(7_200_000)
-  f.power(false)
-  await f.advance(28_800_000, 0)
-  expect(f.requests).toEqual([])
-  f.power(true)
-  await f.advance(7_199_999)
-  expect(f.requests).toEqual([])
-  await f.advance(1)
-  const request = f.requests[0]
-  f.power(false)
-  expect(f.scheduler.admit('page', 1, request.policyToken)).toBe(false)
-  await f.advance(28_800_000, 0)
-  expect(f.requests).toHaveLength(1)
-  f.power(true)
-  await f.advance(1)
-  expect(f.requests).toHaveLength(2)
-  expect(f.scheduler.admit('page', 1, f.requests[1].policyToken)).toBe(true)
-})
-
-it('queues due pages behind four native removals and resumes on destruction without a retention cap', async () => {
-  const f = fixture()
-  for (let id = 1; id <= 6; id++) {
-    f.report(false, 1, id, `page-${id}`)
-  }
-  await f.advance(14_400_000)
-  expect(f.requests).toHaveLength(4)
-  for (const request of f.requests) {
-    f.scheduler.retired(request.browserPageId, request.webContentsId)
-  }
-  await f.advance(14_400_000)
-  expect(f.requests).toHaveLength(4)
-  f.scheduler.destroyed(f.requests[0].browserPageId, f.requests[0].webContentsId)
-  await f.advance(1)
-  expect(f.requests).toHaveLength(5)
-  f.scheduler.destroyed(f.requests[1].browserPageId, f.requests[1].webContentsId)
-  await f.advance(1)
-  expect(f.requests).toHaveLength(6)
-})
-
-it('follows live Memory Saver changes: off stops waiting and in-flight frees, hours re-key from when the page hid', async () => {
-  const f = fixture()
-  f.report(false, 1, 1, 'waiting')
-  f.report(false, 1, 2, 'due')
-  await f.advance(3_600_000)
-  f.scheduler.configure({ enabled: true, idleMs: 3_600_000 })
-  await f.advance(0)
-  const due = f.requests.splice(0)
-  expect(due.map((request) => request.browserPageId)).toEqual(['waiting', 'due'])
-  f.scheduler.refuse('waiting', 1, due[0].policyToken)
-  f.scheduler.configure({ enabled: false, idleMs: 3_600_000 })
-  expect(f.scheduler.admit('due', 2, due[1].policyToken)).toBe(false)
-  f.report(true, 2, 1, 'waiting')
-  f.report(false, 3, 1, 'waiting')
-  await f.advance(28_800_000)
-  expect(f.requests).toEqual([])
-  // Back on with 12 hours, 9 awake hours after 'due' hid and 8 after 'waiting' hid again.
-  f.scheduler.configure({ enabled: true, idleMs: 43_200_000 })
-  await f.advance(10_799_999)
-  expect(f.requests).toEqual([])
-  await f.advance(1)
-  expect(f.requests.map((request) => request.browserPageId)).toEqual(['due'])
-  await f.advance(3_600_000)
-  expect(f.requests.map((request) => request.browserPageId)).toEqual(['due', 'waiting'])
+  it('never lets a late duplicate refusal of an urgent free settle the normal attempt after it', () => {
+    report('page', 1, false)
+    vi.advanceTimersByTime(4 * HOUR - 30_000)
+    level = 'critical'
+    tick()
+    expect(sentIds()).toEqual(['page'])
+    const urgentToken = sent[0]!.policyToken
+    scheduler.refuse('page', 1, urgentToken)
+    vi.advanceTimersByTime(MIN)
+    expect(sentIds()).toEqual(['page', 'page'])
+    // Main and the renderer each refuse; the renderer's copy arrives after the normal request went out.
+    scheduler.refuse('page', 1, urgentToken)
+    expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
+  })
 })

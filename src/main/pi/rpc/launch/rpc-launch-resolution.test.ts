@@ -1,55 +1,116 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { createPiRpcLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
-import { PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY } from '../../managed-extensions/agent-status/agent-status-subagent-roster-source'
-import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../managed-extensions/agent-status/agent-status-extension-source'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import {
+  composeStructuredLaunchRead,
+  type StructuredAgentLaunchSources
+} from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { PI_RPC_AGENT } from '../../rpc-agent-definition'
+import { buildPiRpcLaunch } from './rpc-launch'
+import { piRpcLaunchPart } from './rpc-launch-resolution'
 
-const accountDirs: string[] = []
-afterEach(() => {
-  for (const dir of accountDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
+vi.mock('../../../windows/windows-process-table', () => ({
+  isWindowsProcessStartTimeAvailable: () => true
+}))
+
+let root: string
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'pi-launch-skill-dirs-'))
 })
 
-async function launchPi(managedExtensionsEnabled: boolean): Promise<string> {
-  const accountDir = mkdtempSync(join(tmpdir(), 'orca-pi-chat-agent-'))
-  accountDirs.push(accountDir)
-  const record: AgentSessionRecord = {
-    ...agentSessionRecordFixture(),
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+async function writeSkill(folder: string, name: string): Promise<void> {
+  await mkdir(join(folder, name), { recursive: true })
+  await writeFile(
+    join(folder, name, 'SKILL.md'),
+    `---\nname: ${name}\ndescription: Skill ${name}\n---\nSteps.\n`,
+    'utf8'
+  )
+}
+
+async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
+  const home = join(root, 'bot-home')
+  await writeSkill(join(home, 'skills'), 'mac-control')
+  const record = agentSessionRecordFixture({
+    sessionId: 'pi-bot-chat',
     provider: 'pi',
-    providerHandleChain: [],
-    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: accountDir }
-  }
-  const resolve = createPiRpcLaunchResolver({
-    managedExtensionsEnabled: () => managedExtensionsEnabled,
-    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
-    resolveWorkspacePath: async () => accountDir,
-    resolveCommand: () => '/host/bin/pi',
-    probeVersion: async () => ({ version: '0.84.0' }),
-    ensureBackgroundWorkBridge: async () => null
+    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'pi-account') }
   })
-  await resolve({
+  const sources: StructuredAgentLaunchSources = {
+    store: {
+      selectWritableRecord: () => ({ kind: 'writable', record }),
+      requireWritableRecord: () => record,
+      pinLaunchDirectory: async () => record
+    },
+    resolveWorkspacePath: async () => home,
+    resolveBaseEnvironment: async () => ({ PATH: '' }),
+    resolveAgentEnvironment: async () => ({ PATH: '' }),
+    readOnlySession: () => readOnly,
+    prepareVisuals: async () => ({
+      folder: join(root, 'scratch'),
+      skill: { skillsRoot: join(root, 'visuals/skills'), pluginDir: join(root, 'visuals') }
+    }),
+    resolveOwnSkills: () => botOwnSkillFolders(home),
+    resolveLinkedSkills: async () => ({
+      root: {
+        skillsRoot: join(root, 'linked/skills'),
+        pluginDir: join(root, 'linked'),
+        linksOut: true
+      },
+      projects: [
+        {
+          name: 'app',
+          repoPath: join(root, 'app'),
+          skills: [
+            {
+              name: 'deploy',
+              description: 'Deploy the app',
+              skillFile: join(root, 'app/.claude/skills/deploy/SKILL.md')
+            }
+          ]
+        }
+      ]
+    })
+  }
+  const read = composeStructuredLaunchRead(
+    PI_RPC_AGENT,
+    sources,
+    piRpcLaunchPart({
+      resolveCommand: () => join(root, 'bin', 'pi'),
+      probeVersion: async () => ({ version: '1.8.0' }),
+      ensureBackgroundWorkBridge: async () => null,
+      dataDirectory: join(root, 'data')
+    })
+  )
+  const launch = await read({
     sessionId: record.sessionId,
     workspaceId: record.location.workspaceId,
     hostId: record.location.executionHostId,
     agent: 'pi',
     providerHandle: null
   })
-  return join(accountDir, 'extensions', ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+  const { args } = buildPiRpcLaunch(launch)
+  return args.flatMap((arg, index) => (args[index - 1] === '--skill' ? [arg] : []))
 }
 
-describe('Pi chat managed extensions', () => {
-  it('installs the status extension that reports subagents into the chat agent dir', async () => {
-    const statusExtension = await launchPi(true)
-    expect(readFileSync(statusExtension, 'utf8')).toContain(PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY)
+describe('Pi bot chat launch skill folders', () => {
+  it("passes each of the bot's own skills/<name> folders between the visuals and linked roots", async () => {
+    expect(await botChatSkillArgs(null)).toEqual([
+      join(root, 'visuals/skills'),
+      await realpath(join(root, 'bot-home/skills/mac-control')),
+      join(root, 'linked/skills')
+    ])
   })
 
-  it('writes nothing when agent status hooks are off', async () => {
-    const statusExtension = await launchPi(false)
-    expect(existsSync(statusExtension)).toBe(false)
+  it('gives a reply-only run no skill folders', async () => {
+    expect(await botChatSkillArgs('reply-only')).toEqual([])
   })
 })

@@ -1,3 +1,9 @@
+import type { DesktopBound } from './bridge-host-verdict-hold'
+import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
+import type {
+  ConnectorLinkDeepLink,
+  ConnectorLinkSource
+} from '../../../../src/shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -79,6 +85,12 @@ export type BridgeHostOptions = {
   /** The status this connection's verdict proved for the document, read at each frame; null holds
    *  desktop-bound requests and subscriptions and reports `handshaking` until it opens. */
   readHostStatus?: () => HostStatusReply | null
+  /** A request or subscription bound for another host than this one (a shared agent's, over the
+   *  phone's own link), which this connection's verdict doesn't hold. */
+  bypassesVerdict?: (message: DesktopBound) => boolean
+  /** Settles once `bypassesVerdict` names every frame it will; a frame it names only then leaves the
+   *  verdict's hold then. */
+  bypassesVerdictSettled?: Promise<void>
   // Inherit handshake state on client-driven rebuild: the session id/page do not change, so no new ready or BridgeShellReplaced arrives.
   sessionEstablished: boolean
   // Inherit the live Back claim alongside handshake state; the page is never told to re-claim after client replacement.
@@ -123,6 +135,8 @@ export type BridgeHostOptions = {
   onPageBackClaim: (claimed: boolean) => void
   // Where a host-area page from an older desktop navigated inside its own document; the native route never moves for those hops.
   onPageLocation: (href: string) => void
+  // The page's answer to sendAppResumed: whether reloading it onto a newer build now loses nothing.
+  onPageSwapSafe?: (safe: boolean, round: number) => void
   /** The page shows a terminal with its key row, or stopped; false also arrives each time a
    *  document starts or ends, and the page claims again on the `init` that follows. */
   onTerminalKeyRailClaim?: (
@@ -130,6 +144,8 @@ export type BridgeHostOptions = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  /** Connector sources this document is actively waiting on (empty once no trip waits or document ends). */
+  onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /**
    * The page applied a one-shot route param and is asking for it to be erased (ruling 34), naming
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
@@ -171,8 +187,11 @@ export type BridgeHost = {
    * every page older than the frame; the caller then leaves the key to the navigator.
    */
   sendBack: () => boolean
-  /** Tells a page that reads it that the app is leaving the foreground; nothing for older pages. */
-  sendAppInactive: () => void
+  /** Tells a page that reads it that the app is leaving the foreground, or is back from the
+   *  background (it answers through onPageSwapSafe); nothing for older pages. */
+  sendAppFrame: (frame: BridgeAppFrame) => void
+  /** Hands the page one "Open Orca" connector return link. False for older pages or an undeliverable view. */
+  sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
   // Transfer the session’s Back state on client-driven host rebuild; the mounted page never reclaims it. Ending sessions simply discard it.
   readSessionBack: () => BridgeSessionBack
   dispose: () => void

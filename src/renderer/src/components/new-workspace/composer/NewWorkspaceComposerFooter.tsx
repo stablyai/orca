@@ -1,10 +1,10 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { ButtonKeyHint } from '@/components/ButtonKeyHint'
+import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 type NewWorkspaceComposerFooterProps = Pick<
@@ -19,6 +19,7 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'primaryActionLabel'
 > & {
   submitShortcutModifierLabel: string
+  createDisabledReason?: string
 }
 
 export function NewWorkspaceComposerFooter({
@@ -30,11 +31,18 @@ export function NewWorkspaceComposerFooter({
   createDisabled,
   creating,
   primaryActionLabel,
-  submitShortcutModifierLabel
+  submitShortcutModifierLabel,
+  createDisabledReason
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
   const t = useTranslate()
+  const disabledReasonId = useId()
   return (
     <>
+      {createDisabledReason ? (
+        <p id={disabledReasonId} className="text-xs text-muted-foreground">
+          {createDisabledReason}
+        </p>
+      ) : null}
       {createError ? (
         <div
           role="alert"
@@ -79,6 +87,7 @@ export function NewWorkspaceComposerFooter({
           className="text-xs"
           // Why: the title already says what is created; the button keeps the full name for AT.
           aria-label={primaryActionLabel}
+          aria-describedby={createDisabledReason ? disabledReasonId : undefined}
         >
           {creating ? <LoaderCircle className="size-4 animate-spin" /> : null}
           {t('auto.components.NewWorkspaceComposerFooter.create', 'Create')}

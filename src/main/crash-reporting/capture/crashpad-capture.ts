@@ -6,11 +6,7 @@ import { open, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app, crashReporter } from 'electron'
 import { installAppImageCrashpadHandlerExit } from './appimage-crashpad-handler-exit'
-import { createMinidumpFileSource, observeMinidumpExtent } from '../minidumps/minidump-file-source'
-import {
-  parseMinidumpCrashSignature,
-  type MinidumpCrashSignature
-} from '../minidumps/minidump-crash-signature'
+import type { MinidumpCrashSignature } from '../minidumps/minidump-crash-signature'
 
 // Crashpad writes asynchronously after process-gone; poll briefly to avoid missing its dump.
 const DUMP_WAIT_TIMEOUT_MS = 8_000
@@ -75,20 +71,6 @@ function resolveDumpDirectory(): string | null {
     return app.getPath('crashDumps')
   } catch {
     return null
-  }
-}
-
-export function _setCrashpadCaptureStateForTest(
-  state: { dumpDirectory: string | null; started: boolean; startedAtMs?: number } | null
-): void {
-  crashpadDumpDirectory = state?.dumpDirectory ?? null
-  captureStarted = state?.started ?? false
-  captureStartedAtMs = state?.started ? (state.startedAtMs ?? Number.NEGATIVE_INFINITY) : null
-  claimedDumpPaths.clear()
-  reservedDumpPaths.clear()
-  if (dumpPruneTimer) {
-    clearTimeout(dumpPruneTimer)
-    dumpPruneTimer = null
   }
 }
 
@@ -166,13 +148,6 @@ export function scheduleCrashpadDumpPrune(): void {
       })
   }, DUMP_PRUNE_DELAY_MS)
   dumpPruneTimer.unref()
-}
-
-export async function _pruneCrashpadDumpsForTest(
-  maxBytes: number,
-  maxDumps = MAX_STORED_DUMPS
-): Promise<void> {
-  await pruneCrashpadDumps(maxBytes, maxDumps)
 }
 
 type DumpPollingOptions = {
@@ -281,6 +256,13 @@ export async function captureMinidumpSignature(
             rejectedDumpPaths.add(dump.filePath)
             return null
           }
+          const [
+            { createMinidumpFileSource, observeMinidumpExtent },
+            { parseMinidumpCrashSignature }
+          ] = await Promise.all([
+            import('../minidumps/minidump-file-source'),
+            import('../minidumps/minidump-crash-signature')
+          ])
           sizeBytes = await observeMinidumpExtent(handle, stats.size, {
             deadlineMs,
             now: options.now

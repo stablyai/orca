@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPendingProviderSwitchSummary,
+  AgentSessionStatusSummary
+} from '../../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -33,6 +36,7 @@ export function useStructuredAgentSessionPermissionStatus(
 ): {
   permissionReport: ReturnType<typeof runtimePermissionReport>
   launchPermissionMode: string | undefined
+  runningPermissionMode: string | undefined
   observation: 'live' | 'unverifiable'
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
@@ -51,7 +55,12 @@ export function useStructuredAgentSessionPermissionStatus(
     () => feed.getSnapshot().get(sessionId)?.launchPermissionMode,
     () => undefined
   )
-  return { permissionReport, launchPermissionMode, observation }
+  const runningPermissionMode = useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.runningPermissionMode,
+    () => undefined
+  )
+  return { permissionReport, launchPermissionMode, runningPermissionMode, observation }
 }
 
 export function useStructuredAgentSessionOptionStamp(
@@ -79,15 +88,41 @@ export function useStructuredAgentSessionHostExecutionPhase(
   )
 }
 
-/** Whether the host says this chat runs a program the host already has; an older host never does. */
-export function useStructuredAgentSessionHostProgram(
+/** Which of these chats the host says are starting their agent; wakes only for their updates. */
+export function useStructuredAgentSessionsStarting(
+  sessionIds: readonly string[],
+  target: RuntimeClientTarget
+): ReadonlySet<string> {
+  const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
+  useEffect(() => feed.activate(), [feed])
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const unsubscribes = sessionIds.map((id) => feed.subscribeSession(id, listener))
+      return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
+    },
+    [feed, sessionIds]
+  )
+  // A joined key keeps the snapshot stable between unrelated updates.
+  const key = useSyncExternalStore(
+    subscribe,
+    () =>
+      sessionIds
+        .filter((id) => feed.getSnapshot().get(id)?.hostExecutionPhase === 'starting')
+        .join('\n'),
+    () => ''
+  )
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key])
+}
+
+/** Whether the host says this chat runs on its program's own login; an older host never does. */
+export function useStructuredAgentSessionOwnLogin(
   sessionId: string,
   target: RuntimeClientTarget
 ): boolean {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   return useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.hostProgram === true,
+    () => feed.getSnapshot().get(sessionId)?.ownLogin === true,
     () => false
   )
 }
@@ -105,6 +140,70 @@ export function useStructuredAgentSessionHostStopping(
   )
 }
 
+export function useStructuredAgentSessionActiveAgent(
+  sessionId: string,
+  target: RuntimeClientTarget
+): string | null {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  return useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.agent ?? null,
+    () => null
+  )
+}
+
+function pendingSwitchKey(pending: AgentSessionPendingProviderSwitchSummary | undefined): string {
+  if (!pending) {
+    return ''
+  }
+  return [
+    pending.agent,
+    pending.model ?? '',
+    pending.effort ?? '',
+    pending.fastMode ?? '',
+    pending.serviceTier ?? ''
+  ].join('\u0000')
+}
+
+export function useStructuredAgentSessionPendingSwitch(
+  sessionId: string,
+  target: RuntimeClientTarget
+): AgentSessionPendingProviderSwitchSummary | null {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const key = useSyncExternalStore(
+    subscribe,
+    () => pendingSwitchKey(feed.getSnapshot().get(sessionId)?.pendingProviderSwitch),
+    () => ''
+  )
+  return useMemo(() => {
+    if (!key) {
+      return null
+    }
+    const [agent, model, effort, fastMode, serviceTier] = key.split('\u0000')
+    return {
+      agent,
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(fastMode ? { fastMode } : {}),
+      ...(serviceTier ? { serviceTier } : {})
+    }
+  }, [key])
+}
+
+function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): string {
+  if (!summary) {
+    return ''
+  }
+  return JSON.stringify([
+    summary.hostExecutionPhase ?? null,
+    summary.stopping ? 1 : 0,
+    structuredAgentSessionOptionStamp(summary),
+    summary.agent ?? null,
+    summary.pendingProviderSwitch ?? null
+  ])
+}
+
+/** One feed subscription per chat covering startup phase, stopping, options, active agent and pending switch. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -112,12 +211,34 @@ export function useStructuredAgentSessionHostExecution(
   phase: ReturnType<typeof useStructuredAgentSessionHostExecutionPhase>
   stopping: boolean
   optionStamp: string
+  agent: string | null
+  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
 } {
-  return {
-    phase: useStructuredAgentSessionHostExecutionPhase(sessionId, target),
-    stopping: useStructuredAgentSessionHostStopping(sessionId, target),
-    optionStamp: useStructuredAgentSessionOptionStamp(sessionId, target)
-  }
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const key = useSyncExternalStore(
+    subscribe,
+    () => hostExecutionKey(feed.getSnapshot().get(sessionId)),
+    () => ''
+  )
+  return useMemo(() => {
+    if (!key) {
+      return { phase: null, stopping: false, optionStamp: '', agent: null, pendingSwitch: null }
+    }
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingSwitch]: [
+      string | null,
+      number,
+      string,
+      string | null,
+      AgentSessionPendingProviderSwitchSummary | null
+    ] = JSON.parse(key)
+    return {
+      phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
+      stopping: stoppingRaw === 1,
+      optionStamp: optionStamp ?? '',
+      agent: agentRaw || null,
+      pendingSwitch: pendingSwitch ?? null
+    }
+  }, [key])
 }
 
 /** Subscribe only to rewind recovery changes, avoiding unrelated status renders. */

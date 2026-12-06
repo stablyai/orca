@@ -4,12 +4,13 @@ import {
   getClaudeSubagentNavigationDescription
 } from './behavior/claude-subagent-navigation-copy'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { translateLocalExecutionHostLabel } from '../../sidebar/execution-host-label'
+import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { AgentAwakeSetting } from './behavior/AgentAwakeSetting'
 import { AgentCacheTimerSection } from './behavior/AgentCacheTimerSection'
 import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
 import { CodexHistorySharingSetting } from './behavior/CodexHistorySharingSetting'
+import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
 import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesTitle
@@ -18,6 +19,10 @@ import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
+import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
@@ -38,6 +43,8 @@ type AgentSettingProps = {
 type AgentsPaneProps = AgentSettingProps & {
   /** Host whose agent launch settings and detected agents the pane shows. */
   hostScope: SettingsHostScope
+  /** Settings > Agents only; the New Workspace composer's Agents dialog leaves out this destructive switch. */
+  showDeleteAgentHistory?: boolean
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -48,6 +55,7 @@ export function AgentsPane({
   settings,
   updateSettings,
   hostScope,
+  showDeleteAgentHistory = false,
   wslSupportedPlatform,
   wslAvailable,
   wslDistros,
@@ -68,6 +76,9 @@ export function AgentsPane({
           updateSettings={updateSettings}
           hostScope={hostScope}
         />
+        {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
+          <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
+        ) : null}
       </SettingsGroup>
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
         <AgentRuntimeSetting
@@ -84,6 +95,7 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+        <AgentCliUpdateCheckSetting settings={settings} updateSettings={updateSettings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -128,6 +140,26 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
       checked={enabled}
       onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
       ariaLabel={getAgentStatusHooksTitle(t)}
+    />
+  )
+}
+
+function AgentCliUpdateCheckSetting({ settings, updateSettings }: AgentSettingProps) {
+  const t = useTranslate()
+  const enabled = settings.checkAgentCliUpdates !== false
+  return (
+    <SettingsSwitchRow
+      label={getAgentCliUpdateCheckTitle(t)}
+      description={getAgentCliUpdateCheckDescription(t)}
+      checked={enabled}
+      onChange={() => {
+        const next = !enabled
+        if (!next) {
+          useAppStore.getState().clearAgentCliUpdates()
+        }
+        void updateSettings({ checkAgentCliUpdates: next })
+      }}
+      ariaLabel={getAgentCliUpdateCheckTitle(t)}
     />
   )
 }

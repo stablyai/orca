@@ -1,4 +1,6 @@
+import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { inSessionParseFileLane } from '../../ai-vault/parse-cache/session-parse-file-lane'
+import { isTextTaskRequestSession } from '../../ai-vault/parsing/text-task-request-sessions'
 import { requestWholeTranscriptRead } from '../../ai-vault/transcripts/session-transcript-reader'
 import { traceSessionSearch } from '../session-search-trace'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -31,7 +33,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   opencode2: false,
   zcode: false,
   grok: false, // chat_history.jsonl supplies messages.
-  hermes: true,
+  hermes: false, // state.db supplies messages.
   rovo: false, // session_context.json supplies messages.
   openclaw: true,
   pi: true,
@@ -43,7 +45,8 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   kimi: false, // agents/main/wire.jsonl supplies messages.
   muse: true,
   jcode: true,
-  kiro: false // A .jsonl sidecar supplies messages.
+  kiro: false, // A .jsonl sidecar supplies messages.
+  dsh: false // Compressed frames cannot resume from a plain byte offset.
 } satisfies Record<AiVaultAgent, boolean>
 
 /** Proven index gaps need whole reads; declined transfers leave committed coverage unchanged. */
@@ -56,7 +59,11 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
 
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null {
     const { candidate } = start
-    if (this.store.acceptingReads === false) {
+    // A Cursor ACP session lists by its metadata alone; there is no conversation to index.
+    if (
+      this.store.acceptingReads === false ||
+      isCursorAcpSessionRow({ agent: candidate.agent, filePath: candidate.file.path })
+    ) {
       return null
     }
     // A fully covered self-contained transcript has nothing new to publish, even under another agent’s fold.
@@ -176,7 +183,8 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     let committed = false
     try {
       // Incomplete streams cannot advance the index cursor.
-      committed = !this.failed && !outcome.incomplete && this.write.commit(outcome)
+      committed =
+        !this.failed && !outcome.incomplete && this.write.commit(withoutTextTaskSession(outcome))
     } catch (error) {
       this.store.reportWriteFailure(error)
     } finally {
@@ -189,6 +197,13 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     // Stamp and count repeated read failures so unchanged unreadable files can be held out.
     this.store.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
   }
+}
+
+/** One-shot text task runs stay out of search as they stay out of the list; a rejected session drops its rows. */
+function withoutTextTaskSession(outcome: TranscriptReadOutcome): TranscriptReadOutcome {
+  return outcome.session && isTextTaskRequestSession(outcome.session)
+    ? { ...outcome, session: null }
+    : outcome
 }
 
 export function registerSessionSearchIndexConsumer(store: SessionSearchIndexStore): () => void {

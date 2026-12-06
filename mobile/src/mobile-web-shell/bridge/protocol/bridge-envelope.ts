@@ -1,10 +1,12 @@
 import * as z from 'zod'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
+import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
+import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
 import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
 import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../transport/rpc/rpc-response-shape'
+import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
@@ -22,6 +24,7 @@ import {
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
+import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
 import {
   isPageStorageKey,
@@ -137,7 +140,14 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     // Pages that read `connectionPath` frames say so; older pages never receive one.
     connectionPathFrames: z.literal(true).optional().catch(undefined),
     // Pages that read `appInactive` frames say so; older pages never receive one.
-    appInactiveFrames: z.literal(true).optional().catch(undefined)
+    appInactiveFrames: z.literal(true).optional().catch(undefined),
+    // Pages that read `appResumed` frames, and answer each with `swapSafe`, say so.
+    appResumedFrames: z.literal(true).optional().catch(undefined),
+    botItemLinks: z.literal(true).optional().catch(undefined),
+    // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
+    relayedGroupRooms: z.literal(true).optional().catch(undefined),
+    // Pages that read `connectorReturn` frames say so; older pages never receive one.
+    connectorReturnFrames: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,
@@ -227,6 +237,16 @@ const BridgeHostMessageSchema = z.union([
   z.object({ v: versionSchema, type: z.literal('parked') }),
   // The app is leaving the foreground: save what a hide would save (bridge-app-inactive.ts).
   z.object({ v: versionSchema, type: z.literal(BRIDGE_APP_INACTIVE_FRAME) }),
+  // The app came back from the background: answer whether a reload now is safe (bridge-app-resumed.ts).
+  z.object({
+    v: versionSchema,
+    type: z.literal(BRIDGE_APP_RESUMED_FRAME),
+    round: z.number().int().nonnegative(),
+    // A newer build waits on this round's answers: only then does a safe answer owe a retraction.
+    reloading: z.literal(true).optional()
+  }),
+  // One "Open Orca" connector return link forwarded from the native app to the claiming document.
+  z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,
@@ -323,17 +343,22 @@ export function readBridgeClientMessage(raw: string): BridgeRead<BridgeClientMes
 }
 
 export function readBridgeHostMessage(raw: string): BridgeRead<BridgeHostMessage> {
-  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page')
+  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page', tryReadBinaryEventMessage)
 }
 
 function readMessage<TMessage>(
   raw: string,
   schema: z.ZodType<TMessage>,
-  direction: BridgeDirection
+  direction: BridgeDirection,
+  fastPath?: (value: unknown) => TMessage | null | undefined
 ): BridgeRead<TMessage> {
   const framed = parseBridgeMessage(raw, direction)
   if (!framed.ok) {
     return framed
+  }
+  const fast = fastPath?.(framed.message)
+  if (fast !== undefined) {
+    return fast ? { ok: true, message: fast } : { ok: false, refusal: 'unrecognised-message' }
   }
   const parsed = schema.safeParse(framed.message)
   return parsed.success

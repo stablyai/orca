@@ -1,3 +1,4 @@
+import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-host-facts'
@@ -18,6 +19,7 @@ import {
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
+import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 
@@ -31,11 +33,28 @@ type JournalDomainQueueSelection = {
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
+  /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
+  mailOnly?: boolean
+  /** False keeps mail out of a running turn, as for a person's card queued without steering. */
+  mailJoinsTurn?: boolean
+  /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
+   *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
+   *  other agents' cards, which that work may need, go past it. */
+  picks?: JournalQueuePicks
 }
+
+export type JournalQueuePicks = { owner: string; owes?: boolean }
+
+// Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
+// as the journal_queue_agent_cards index, so later pages visit only agent cards: a malformed
+// payload reads as no sender, so it waits like a person's.
+const FROM_KIND = QUEUE_CARD_SENDER_KIND_SQL
 
 export type JournalDomainQueuePick =
   | { kind: 'selected'; card: QueuedMessageRow | null; owed?: QueuedMessageOwed }
   | { kind: 'needs-custody'; source: AgentMessageSource }
+  /** A card picked for another agent comes next: the host says whether the chat owes work. */
+  | { kind: 'needs-owed-work' }
 
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
 export function nextJournalDomainQueueCard(
@@ -47,9 +66,11 @@ export function nextJournalDomainQueueCard(
   const { steer, automatic } = selection
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
+  let pastWaitingPick = false
   for (;;) {
     const rows = db
-      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,
+      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
+      ${selection.picks?.owes ? `${FROM_KIND} AS from_kind,` : ''}
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -64,6 +85,7 @@ export function nextJournalDomainQueueCard(
       FROM journal_queue_cards AS card WHERE card.session_id=? AND card.epoch=?
         AND card.state IN ('waiting','returned')
         ${after ? 'AND (card.position,card.message_id)>(?,?)' : ''}
+        ${pastWaitingPick ? `AND ${FROM_KIND}='agent'` : ''}
       ORDER BY card.position,card.message_id LIMIT 64`)
       .all(
         selection.now,
@@ -89,10 +111,17 @@ export function nextJournalDomainQueueCard(
         : undefined
     )
     for (const row of rows) {
+      // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
+      // own preamble) may go, since the work the pick waits on can need them. Skipped undecoded,
+      // edit hold or not, as later pages are.
+      if (pastWaitingPick && row.from_kind !== 'agent') {
+        after = { position: Number(row.position), messageId: String(row.message_id) }
+        continue
+      }
       if (automatic && row.edit_held) {
         return { kind: 'selected', card: null }
       }
-      const { card } = readJournalDomainQueueRow(target.sessionId, row)
+      const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
       if (
         card.state !== 'waiting' ||
@@ -102,8 +131,23 @@ export function nextJournalDomainQueueCard(
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
-      if (steer && (card.body.command || (!mail && card.deliveryMode !== 'steer'))) {
+      const picks = selection.picks
+      if (picks && card.targetSelection && card.targetSelection.agent !== picks.owner) {
+        if (picks.owes === undefined) {
+          return { kind: 'needs-owed-work' }
+        }
+        if (picks.owes) {
+          pastWaitingPick = true
+          continue
+        }
+      }
+      const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
+      if (steer && (card.body.command || !joins)) {
         continue
+      }
+      if (selection.mailOnly && !mail) {
+        // A person's card that could go now holds every later card until earlier mail is taken in.
+        return { kind: 'selected', card: null }
       }
       if (pastUnavailableMail && mail) {
         continue
@@ -121,7 +165,14 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
-      return { kind: 'selected', card, owed }
+      return {
+        kind: 'selected',
+        card: {
+          ...card,
+          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, card.body)
+        },
+        owed
+      }
     }
     if (rows.length < 64) {
       return { kind: 'selected', card: null }

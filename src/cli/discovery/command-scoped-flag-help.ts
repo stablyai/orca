@@ -4,10 +4,27 @@ import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Orca's window to its worktree)"
 
+const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
+
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"
 
+const SKILLS_FORCE_FLAG_HELP =
+  '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot item add': {
+    title: BOT_ITEM_TITLE_HELP,
+    for: '--for bot:<name>       Make the item for another bot'
+  },
+  'bot item set': {
+    title: BOT_ITEM_TITLE_HELP,
+    comment: '--comment <text>       Add a comment with this change',
+    'expected-version': '--expected-version <n> Only write if the item is still at this version'
+  },
+  'bot item comment': { text: "--text <text>          The comment's text" },
+  'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
+  'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
@@ -15,6 +32,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
+  },
+  'agent send': {
+    id: AGENT_ID_FLAG_HELP,
+    text: '--text <text>          The message to send',
+    now: '--now                  Steer the running turn instead of queueing behind it',
+    'retry-request':
+      '--retry-request <id>   Replay the send with this request ID; never sends twice'
+  },
+  'agent wait': {
+    'request-id': '--request-id <id>      The request ID `orca agent send` printed',
+    timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
   'extension reload': {
     'extension-id':
@@ -73,7 +101,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     name: '--name <display name>  Plugin name shown in Orca'
   },
   'environment update': {
-    force: '--force                Restart over running terminals instead of deferring the update'
+    force: '--force                Restart over running terminals instead of deferring the update',
+    yes: '--yes                  With --force, accept that uncounted terminals the server runs itself end'
   },
   'environment recover': {
     'accept-changed-state':
@@ -101,14 +130,26 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     host: "--host <host>          Which host's copy to show: local, ssh:<target-id>, runtime:<id>, or a host name"
   },
   'skills install': {
-    agent: '--agent <names>        Comma-separated install targets; default is detected agents'
+    agent: '--agent <names>        Comma-separated install targets; default is detected agents',
+    force: SKILLS_FORCE_FLAG_HELP
+  },
+  'skills update': {
+    force: SKILLS_FORCE_FLAG_HELP
   },
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
   },
+  'orchestration worker-start': {
+    'retry-of':
+      '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
+  },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
+  },
+  'worktree rm': {
+    force:
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
@@ -160,6 +201,28 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   download: {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'
+  },
+  highlight: {
+    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
+  },
+  'mouse click': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
+    button: '--button <btn>         Mouse button: left (default), right, or middle'
+  },
+  'mouse move': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
+  },
+  'mouse down': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
+  },
+  'mouse up': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   }
 }
 

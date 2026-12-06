@@ -1,6 +1,10 @@
 import type { TaskPageJiraListProjectionModel } from '../../jira/listing/use-task-page-jira-list-projection'
 import { useState, useMemo, useEffect, useReducer, type SetStateAction } from 'react'
-import { useTeamMembers, useTeamLabels, useTeamStates } from '@/hooks/useIssueMetadata'
+import {
+  useTeamMembers,
+  useTeamLabels,
+  useTeamStates
+} from '@/lib/work-items/linear/useIssueMetadata'
 import {
   useTaskCreationDraftRetention,
   type LinearIssueForm,
@@ -9,8 +13,8 @@ import {
   linearIssueFormSignature as signatureOf,
   completeLinearIssueForm,
   handoffLinearIssueForm as handoff
-} from '@/components/use-task-creation-draft-retention'
-import { useNewLinearIssueProjects } from '../../../use-new-linear-issue-projects'
+} from '@/components/task-page/creation/use-task-creation-draft-retention'
+import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { writeNewLinearIssueDraft, writeNewLinearProjectDraft } from '../../task-page-draft-storage'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
@@ -222,10 +226,13 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
     newLinearIssueTargetTeam?.workspaceId
   )
   useEffect(() => {
-    const defaultState =
-      newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
-    if (!newLinearIssueStateId && defaultState) {
-      setNewLinearIssueStateId(defaultState.id)
+    // Why: a team switch clears the state, but this effect can first run against the previous
+    // team's states and pick one of them. Reset whenever the state is not in the current list.
+    // While the new list loads or after it fails, null lets Linear use the team's default.
+    if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
+      const defaultState =
+        newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
+      setNewLinearIssueStateId(defaultState?.id ?? null)
     }
   }, [newLinearStates.data, newLinearIssueStateId, setNewLinearIssueStateId])
   const [linearConnectOpen, setLinearConnectOpen] = useState(false)

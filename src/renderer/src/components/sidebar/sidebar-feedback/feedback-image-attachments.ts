@@ -128,9 +128,8 @@ export function releaseFeedbackImageDraft(draft: FeedbackImageDraft): void {
 }
 
 export function formatFeedbackImageSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const kilobytes = Math.max(1, Math.round(bytes / 1024))
+  return kilobytes >= 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${kilobytes} KB`
 }
 
 function feedbackImageDisplayName(file: File): string {
@@ -298,7 +297,10 @@ export async function readFeedbackImageFiles(
       translate(
         'auto.lib.feedback.image.attachments.additionalErrors',
         '{{count}} additional images could not be attached.',
-        { count: omittedErrorCount }
+        {
+          count: omittedErrorCount,
+          defaultValue_one: '{{count}} additional image could not be attached.'
+        }
       )
     )
   }

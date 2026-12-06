@@ -1,4 +1,4 @@
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
@@ -40,7 +40,7 @@ export async function stopReplacedPaneOwner(
             worktreeId: args.worktreeId,
             tabId: pane.tabId,
             leafId: pane.leafId,
-            hostId: args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+            hostId: paneSessionPartition(args.worktreeId, args.connectionId)
           }
         : null
   }
@@ -50,11 +50,12 @@ export async function stopReplacedPaneOwner(
 export function swapReplacedPaneBinding(
   store: Store,
   binding: PersistPtyBindingArgs,
-  replaced: ReplacedPaneOwner
+  replaced: ReplacedPaneOwner,
+  hostId: string | undefined
 ): () => PersistPtyBindingArgs | null {
   return () => {
     const bound =
-      store.getWorkspaceSession().terminalLayoutsByTabId?.[binding.tabId]?.ptyIdsByLeafId?.[
+      store.getWorkspaceSession(hostId).terminalLayoutsByTabId?.[binding.tabId]?.ptyIdsByLeafId?.[
         binding.leafId
       ]
     // Unbound is ok: the renderer's pre-connect clear can withdraw it (split tab).
@@ -65,9 +66,10 @@ export function swapReplacedPaneBinding(
   }
 }
 
-/** Clears a stopped id's binding and keeps the pane; false when another owner took the pane. */
+/** Clears a stopped id's binding and keeps the pane; false when another owner took the pane.
+ *  A store that saves no bindings has none to clear. */
 export async function retireReplacedPaneBinding(
-  store: Store,
+  store: Partial<Pick<Store, 'retirePtyBinding'>> | null | undefined,
   replaced: ReplacedPaneOwner & {
     pane: NonNullable<ReplacedPaneOwner['pane']>
     /** Also fence on the saved incarnation, for an id the host reported absent rather than stopped. */
@@ -75,7 +77,13 @@ export async function retireReplacedPaneBinding(
   }
 ): Promise<boolean> {
   const { hostId, ...pane } = replaced.pane
-  return store.retirePtyBinding({ ...pane, ptyId: replaced.ptyId }, hostId, replaced.absenceFence)
+  return (
+    (await store?.retirePtyBinding?.(
+      { ...pane, ptyId: replaced.ptyId },
+      hostId,
+      replaced.absenceFence
+    )) ?? true
+  )
 }
 
 /** Best effort: a failed replacement must not leave the stopped id bound for the remount to reattach. */

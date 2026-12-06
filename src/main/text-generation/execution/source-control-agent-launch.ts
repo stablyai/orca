@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -77,6 +78,9 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
         windowsHide: true,
         wslDistro,
         useWslLoginShell: true,
+        literalArgIndices: input.literalArgIndices?.map(
+          (index) => index + (assignments.length ? assignments.length + 1 : 0)
+        ),
         // Profiles may restore pane identity; clear it in the guest before invoking the agent.
         wslShellCommand: [
           `command unset ${AGENT_PANE_HOOK_ENV_KEYS.join(' ')}`,
@@ -102,9 +106,10 @@ function spawnWindowsAgent(
   input: SourceControlAgentSpawnInput,
   spawnEnv: NodeJS.ProcessEnv
 ): SpawnedSourceControlAgentProcess {
-  const resolvedBinary = resolveCliCommand(input.binary, {
-    pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null
-  })
+  // An absolute path is already resolved, so skip the sync PATH walk on the main thread.
+  const resolvedBinary = isAbsolute(input.binary)
+    ? input.binary
+    : resolveCliCommand(input.binary, { pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null })
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   return spawnProcess({
     program: resolvedBinary,

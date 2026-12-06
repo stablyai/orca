@@ -10,6 +10,7 @@ import {
   type AgentLaunchResult
 } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import {
+  AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY
@@ -23,6 +24,8 @@ export type AgentLaunchSupport = {
   replay: boolean
   /** Its receipt reports setup the host skipped; without it a pinned setup must create through worktree.create. */
   reportsSetupTrustMismatch?: boolean
+  /** Delivers draft prompts on terminal outcomes and keeps structured chats at rest; older hosts drop terminal drafts. */
+  supportsDraftPrompt?: boolean
 }
 
 export function readAgentLaunchSupport(
@@ -35,28 +38,33 @@ export function readAgentLaunchSupport(
     replay: capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY),
     reportsSetupTrustMismatch: capabilities.includes(
       AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY
-    )
+    ),
+    supportsDraftPrompt: capabilities.includes(AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY)
   }
 }
 
 export type WorktreeCreateAgentLaunch = {
   agent: TuiAgent
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
+  prompt?: AgentLaunchPrompt
 }
 
 export type AgentLaunchCreateOutcome = {
   worktreeId: AgentLaunchResult['worktreeId']
+  structuredTabId?: string
   warning?: string
 }
 
 export function agentLaunchCreateParams(
   agent: TuiAgent,
   create: WorkspaceCreateParams,
-  operationId?: string | null
+  operationId?: string | null,
+  prompt?: AgentLaunchPrompt
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
+    ...(prompt ? { prompt } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
 }
@@ -69,17 +77,20 @@ export function agentLaunchExistingParams(args: {
   prompt?: AgentLaunchPrompt
   agentArgs?: string
   surface?: 'chat' | 'terminal'
+  nativeChatDefault?: boolean
   launchSource?: string
   paneKey?: string
   sessionId?: string
   placement?: AgentLaunchPlacement
   sessionOptions?: Readonly<Record<string, string>>
   chatOptions?: Readonly<Record<string, string>>
+  cwd?: string
 }): RpcSendParams<'agent.launchReplay'> {
   return {
     agent: args.agent,
     ...(args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {}),
     ...(args.surface ? { surface: args.surface } : {}),
+    ...(args.nativeChatDefault !== undefined ? { nativeChatDefault: args.nativeChatDefault } : {}),
     operationId: args.operationId,
     target: { kind: 'existing', worktree: `id:${args.worktreeId}` },
     ...(args.prompt ? { prompt: args.prompt } : {}),
@@ -88,7 +99,8 @@ export function agentLaunchExistingParams(args: {
     ...(args.launchSource ? { launchSource: args.launchSource } : {}),
     ...(args.paneKey ? { paneKey: args.paneKey } : {}),
     ...(args.sessionId ? { sessionId: args.sessionId } : {}),
-    ...(args.placement ? { placement: args.placement } : {})
+    ...(args.placement ? { placement: args.placement } : {}),
+    ...(args.cwd ? { cwd: args.cwd } : {})
   }
 }
 
@@ -101,8 +113,34 @@ export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreate
   if (typeof worktreeId !== 'string' || !worktreeId.trim()) {
     return null
   }
+  const structuredTabId = readStructuredLaunchTabId(result)
   const warning = readAgentLaunchNotice(result)
-  return { worktreeId, ...(warning ? { warning } : {}) }
+  return {
+    worktreeId,
+    ...(structuredTabId ? { structuredTabId } : {}),
+    ...(warning ? { warning } : {})
+  }
+}
+
+function readStructuredLaunchTabId(source: unknown): string | undefined {
+  if (!source || typeof source !== 'object' || !('outcome' in source)) {
+    return undefined
+  }
+  const { outcome } = source
+  if (
+    !outcome ||
+    typeof outcome !== 'object' ||
+    !('kind' in outcome) ||
+    outcome.kind !== 'structured'
+  ) {
+    return undefined
+  }
+  if ('tabId' in outcome && typeof outcome.tabId === 'string' && outcome.tabId.trim()) {
+    return outcome.tabId
+  }
+  return 'handle' in outcome && typeof outcome.handle === 'string' && outcome.handle.trim()
+    ? outcome.handle
+    : undefined
 }
 
 /** The launch reply's warning plus, when a chat-capable agent fell back to a terminal, the host's reason. */

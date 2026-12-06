@@ -1,3 +1,4 @@
+import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import React, { useMemo } from 'react'
 import {
   DropdownMenuCheckboxItem,
@@ -22,7 +23,10 @@ import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { translateExecutionHostDetail, translateHostDisplayLabel } from '../../execution-host-label'
+import {
+  translateExecutionHostDetail,
+  translateHostDisplayLabel
+} from '../../../../runtime/hosts/display/execution-host-label'
 
 type SidebarHostScopeMenuSectionProps = {
   hostVisibilityLabel: string
@@ -47,6 +51,15 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
           )
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
+  }
+  const relayed = relayedWslHostOf(host.id)
+  if (relayed?.needsUpdate) {
+    // The only fix is on the machine that runs it: say so instead of showing no projects.
+    return t(
+      'hosts.relayedWsl.needsUpdate',
+      'Update Orca on {{distro}} to open its projects here',
+      { distro: relayed.distro }
+    )
   }
   const presenceLabel =
     host.presence === 'active'
