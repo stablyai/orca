@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   getVisibleWorktreeShortcutTargets,
   setVisibleWorktreeShortcutTargets
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -110,11 +111,16 @@ beforeEach(() => {
       onChanged: () => () => {}
     }
   })
+  // Reset bot host snapshot to a fresh pending local host before each test.
+  setBotHostListing({ hosts: [], updateNeeded: [] })
+  setBotHostListing({ hosts: [{ hostId: HOST, state: 'live' }], updateNeeded: [] })
 })
 
 afterEach(() => {
   cleanup()
   setVisibleWorktreeShortcutTargets(null)
+  setBotHostListing({ hosts: [], updateNeeded: [] })
+  setBotHostListing({ hosts: [{ hostId: HOST, state: 'live' }], updateNeeded: [] })
   useAppStore.setState(originalState)
   Reflect.deleteProperty(window, 'api')
   vi.restoreAllMocks()
@@ -154,13 +160,21 @@ describe('multi-bot window keyboard rows, worker shortcuts, and unresolved offli
     ).toEqual(['fw-bot-1', worker1.id, 'fw-bot-2', worker2.id])
   })
 
-  it('publishes homes and workers for all bots in a multi-bot window and shows unresolved claims as offline', () => {
+  it('publishes homes and workers for all bots in a multi-bot window and shows known-offline claims as offline', () => {
     const bot1 = makeBot('bot-1', 'Alpha Bot', 'fw-bot-1')
     const bot2 = makeBot('bot-2', 'Beta Bot', 'fw-bot-2')
     const home1 = makeFolderWorkspace({ id: 'fw-bot-1', name: 'Alpha Bot' })
     const home2 = makeFolderWorkspace({ id: 'fw-bot-2', name: 'Beta Bot' })
     const worker1 = makeWorker('repo-a::/work/alpha-worker', 'repo-a')
     const worker2 = makeWorker('repo-a::/work/beta-worker', 'repo-a')
+
+    setBotHostListing({
+      hosts: [
+        { hostId: HOST, state: 'live' },
+        { hostId: REMOTE_HOST, state: 'offline' }
+      ],
+      updateNeeded: []
+    })
 
     useAppStore.setState({
       repos: [],
@@ -200,20 +214,54 @@ describe('multi-bot window keyboard rows, worker shortcuts, and unresolved offli
       { id: worker2.id, executionHostId: HOST }
     ])
 
-    // Unresolved claimed bot is rendered as offline instead of being silently dropped.
+    // Unresolved claimed bot on a known-offline host is rendered as offline instead of being dropped.
     const offlineRow = container.querySelector('[data-bot-window-unresolved-bot="bot-remote"]')
     expect(offlineRow).not.toBeNull()
     expect(offlineRow?.getAttribute('data-bot-window-offline')).toBe('true')
     expect(screen.getByText('Offline bot')).toBeTruthy()
-    expect(screen.getByText('Offline')).toBeTruthy()
+    expect(screen.getByText('Disconnected')).toBeTruthy()
   })
 
-  it('keeps multi-bot layout and renders an offline row when a 2-claim window has only one resolved bot', () => {
+  it('shows nothing while a bot list is still loading, then shows offline once the host is down or read without that bot', () => {
+    const localLoadingClaim = makeClaim('bot-loading', 'fw-bot-loading', HOST)
+    const remoteLoadingClaim = makeClaim('bot-remote-loading', 'fw-bot-remote', REMOTE_HOST)
+
+    // Single-bot window while local host bot list is still pending: must NOT show a false offline row.
+    const single = render(
+      <TooltipProvider>
+        <BotWindowSidebarView
+          bot={null}
+          home={null}
+          claim={localLoadingClaim}
+          entries={[{ claim: localLoadingClaim, bot: null, home: null }]}
+          onOpenBot={() => {}}
+        />
+      </TooltipProvider>
+    )
+    expect(single.container.querySelector('[data-bot-window-unresolved-bot]')).toBeNull()
+    expect(screen.queryByText('Offline bot')).toBeNull()
+
+    // Once the local host finishes reading its bot list without that bot, the offline row appears.
+    act(() => {
+      publishBots([], { threadReplies: false, webhooks: undefined }, HOST)
+    })
+    expect(
+      single.container.querySelector('[data-bot-window-unresolved-bot="bot-loading"]')
+    ).not.toBeNull()
+    single.unmount()
+
+    // Multi-bot window with one resolved bot and one bot on a host that is still loading.
+    setBotHostListing({
+      hosts: [
+        { hostId: HOST, state: 'live' },
+        { hostId: REMOTE_HOST, state: 'live' }
+      ],
+      updateNeeded: []
+    })
     const bot1 = makeBot('bot-1', 'Alpha Bot', 'fw-bot-1')
     const home1 = makeFolderWorkspace({ id: 'fw-bot-1', name: 'Alpha Bot' })
-    const unresolvedClaim = makeClaim('bot-missing', 'fw-bot-missing', REMOTE_HOST)
 
-    const { container } = render(
+    const multi = render(
       <TooltipProvider>
         <BotWindowSidebarView
           bot={bot1}
@@ -221,14 +269,27 @@ describe('multi-bot window keyboard rows, worker shortcuts, and unresolved offli
           claim={makeClaim('bot-1', home1.id)}
           entries={[
             { claim: makeClaim('bot-1', home1.id), bot: bot1, home: home1 },
-            { claim: unresolvedClaim, bot: null, home: null }
+            { claim: remoteLoadingClaim, bot: null, home: null }
           ]}
           onOpenBot={() => {}}
         />
       </TooltipProvider>
     )
-
     expect(screen.getByText('Alpha Bot')).toBeTruthy()
-    expect(container.querySelector('[data-bot-window-unresolved-bot="bot-missing"]')).not.toBeNull()
+    expect(multi.container.querySelector('[data-bot-window-unresolved-bot]')).toBeNull()
+
+    // Once the remote host becomes known offline, the offline row appears.
+    act(() => {
+      setBotHostListing({
+        hosts: [
+          { hostId: HOST, state: 'live' },
+          { hostId: REMOTE_HOST, state: 'offline' }
+        ],
+        updateNeeded: []
+      })
+    })
+    expect(
+      multi.container.querySelector('[data-bot-window-unresolved-bot="bot-remote-loading"]')
+    ).not.toBeNull()
   })
 })

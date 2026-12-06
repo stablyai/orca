@@ -1,15 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Loader2, Unplug } from 'lucide-react'
 import {
   setVisibleWorktreeShortcutTargets,
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostDown } from '@/lib/bot-host-views'
+import {
+  readBotHostListed,
+  readBotHostListFailed,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
+import { readBotHostDown, useBotHostDown } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   folderWorkspaceKey,
@@ -49,16 +57,41 @@ function BotWindowOfflineStrip({ down }: { down: 'offline' | 'connecting' }): Re
   )
 }
 
+type UnresolvedBotHostStatus = 'loading' | 'offline' | 'connecting' | 'missing'
+
+function readUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
+  const down = readBotHostDown(hostId)
+  if (down !== null) {
+    return down
+  }
+  if (readBotHostListed(hostId) || readBotHostListFailed(hostId)) {
+    return 'missing'
+  }
+  return 'loading'
+}
+
+function useUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
+  const read = useCallback(() => readUnresolvedBotHostStatus(hostId), [hostId])
+  return useSyncExternalStore(subscribeToBotChanges, read, read)
+}
+
 function BotWindowUnresolvedBotRow({
   claim,
   bot
 }: {
   claim: BotWindowClaim
   bot: Bot | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const down = useBotHostDown(claim.hostId)
-  const statusText = down ? botHostDownText(t, down) : t('bots.offline', 'Offline')
+  const status = useUnresolvedBotHostStatus(claim.hostId)
+  // While the host's bot list is still loading, show nothing rather than a false offline row.
+  if (status === 'loading') {
+    return null
+  }
+  const statusText =
+    status === 'offline' || status === 'connecting'
+      ? botHostDownText(t, status)
+      : t('bots.offline', 'Offline')
   return (
     <div
       role="status"
@@ -67,7 +100,7 @@ function BotWindowUnresolvedBotRow({
       className={cn(BOT_SIDEBAR_ROW_CLASS_NAME, 'cursor-default opacity-60')}
     >
       <span className="mr-2 flex size-8 shrink-0 items-center justify-center rounded-md bg-worktree-sidebar-foreground/6 text-muted-foreground">
-        {down === 'connecting' ? (
+        {status === 'connecting' ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />
         ) : (
           <Unplug className="size-4" aria-hidden />
@@ -79,6 +112,27 @@ function BotWindowUnresolvedBotRow({
         </span>
         <span className="truncate text-2xs leading-4 text-muted-foreground">{statusText}</span>
       </div>
+    </div>
+  )
+}
+
+function BotWindowSingleUnresolvedBody({
+  claim,
+  bot
+}: {
+  claim: BotWindowClaim
+  bot: Bot | null
+}): React.JSX.Element | null {
+  const status = useUnresolvedBotHostStatus(claim.hostId)
+  if (status === 'loading') {
+    return null
+  }
+  return (
+    <div
+      data-bot-window-chat-list=""
+      className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-1.5 pb-2 [overflow-anchor:none]"
+    >
+      <BotWindowUnresolvedBotRow claim={claim} bot={bot} />
     </div>
   )
 }
@@ -276,12 +330,7 @@ export function BotWindowSidebarView({
           onOpenBot={onOpenBot}
         />
       ) : resolvedClaim ? (
-        <div
-          data-bot-window-chat-list=""
-          className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-1.5 pb-2 [overflow-anchor:none]"
-        >
-          <BotWindowUnresolvedBotRow claim={resolvedClaim} bot={resolvedBot} />
-        </div>
+        <BotWindowSingleUnresolvedBody claim={resolvedClaim} bot={resolvedBot} />
       ) : null}
     </div>
   )

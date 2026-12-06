@@ -3,8 +3,8 @@ import {
   AppWindow,
   Bell,
   BellMinus,
+  BellOff,
   BellRing,
-  Check,
   LogIn,
   Pause,
   Play,
@@ -298,7 +298,7 @@ export function BotBatchContextMenuContent({
       <ContextMenuSeparator />
 
       <ContextMenuItem disabled={readToggleTargets.length === 0} onSelect={handleMarkReadToggle}>
-        {isUnreadAction ? <Check className="size-3.5" /> : <Bell className="size-3.5" />}
+        {isUnreadAction ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
         {isUnreadAction
           ? t('bots.batchMenu.markCountRead', 'Mark {{count}} Read', { count: readCount })
           : t('bots.batchMenu.markCountUnread', 'Mark {{count}} Unread', { count: readCount })}
