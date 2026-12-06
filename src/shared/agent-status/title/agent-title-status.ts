@@ -1,5 +1,6 @@
 import { getDeepSeekBuildTitleStatus } from './providers/dsb-terminal-title'
 import { qoderTitleStatus } from './providers/qoder-terminal-title'
+import { mcodeTitleStatus } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
@@ -238,21 +239,14 @@ function hasPermissionTitleSegment(title: string): boolean {
 }
 
 function computeAgentStatusFromTitle(title: string): AgentStatus | null {
-  const buildStatus = getDeepSeekBuildTitleStatus(title)
-  if (buildStatus) {
-    return buildStatus
-  }
-  const qoderStatus = qoderTitleStatus(title)
-  if (qoderStatus) {
-    return qoderStatus
-  }
-  const cursorStatus = cursorTitleStatus(title)
-  if (cursorStatus) {
-    return cursorStatus
-  }
-  const grokStatus = grokFrameTitleStatus(title)
-  if (grokStatus) {
-    return grokStatus
+  const providerStatus =
+    getDeepSeekBuildTitleStatus(title) ??
+    qoderTitleStatus(title) ??
+    cursorTitleStatus(title) ??
+    mcodeTitleStatus(title) ??
+    grokFrameTitleStatus(title)
+  if (providerStatus) {
+    return providerStatus
   }
   if (!title || isClaudeManagementTitle(title)) {
     return null
