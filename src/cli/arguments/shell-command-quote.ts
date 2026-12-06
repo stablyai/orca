@@ -4,10 +4,14 @@ import { quotePowerShellLiteral } from '../../shared/shell/launch/powershell-nat
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { resolveWindowsShellStartupFamily } from '../../shared/shell/launch/windows-terminal-shell'
 
-function resolveWindowsCliShell(env: NodeJS.ProcessEnv): AgentStartupShell {
+export function resolveWindowsCliShell(env: NodeJS.ProcessEnv): AgentStartupShell {
   const configured = env.ORCA_TERMINAL_WINDOWS_SHELL ?? env.ORCA_WINDOWS_SHELL
   if (configured?.trim()) {
     return resolveWindowsShellStartupFamily(configured)
+  }
+  // The WSL bridge exports this marker; the CLI is then running under a POSIX shell.
+  if (env.ORCA_CLI_WSL_DISTRO) {
+    return 'posix'
   }
   if (env.MSYSTEM) {
     return 'posix'
