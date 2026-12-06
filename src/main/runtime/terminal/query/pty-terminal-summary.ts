@@ -216,7 +216,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   /** Whether a handle names a terminal, including one a graph reload cleared the record of. */
-  protected hasMailboxTerminalHandle(handle: string): boolean {
+  hasMailboxTerminalHandle(handle: string): boolean {
     const named = this.getLivePtyForHandle(handle)?.pty ?? this.getRetainedHandlePty(handle)
     return this.handles.has(handle) || named !== undefined
   }
