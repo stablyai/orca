@@ -11,6 +11,10 @@ import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptSt
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 import { useMobileNativeChatPromptInputOwner } from './use-mobile-native-chat-prompt-input-owner'
 import {
+  isMobileNativeChatAskScope,
+  useMobileNativeChatDictationCaptured
+} from '../../composer/drafts/mobile-native-chat-text-destinations'
+import {
   activeMobileNativeChatPrompt,
   useMobilePromptTypingDeferral
 } from './use-mobile-prompt-typing-deferral'
@@ -44,13 +48,13 @@ export function useMobileNativeChatPromptSlot(
   inputRef: RefObject<Pick<TextInputInstance, 'blur'> | null> | undefined
 ) {
   const focused = useMobileComposerFocused(composer.composerScopeKey)
+  // Dictation into the card's typed answer leaves the card up rather than handing the input back.
+  const askDictating = useMobileNativeChatDictationCaptured(isMobileNativeChatAskScope)
+  const micActive = composer.micActive === true && !askDictating
+  const micProcessing = composer.micProcessing === true && !askDictating
   const hasDraft = useMobileNativeChatDraftHasText(composer.draftKey)
   const composerActive =
-    focused ||
-    hasDraft ||
-    composer.hasAttachments ||
-    composer.micActive === true ||
-    composer.micProcessing === true
+    focused || hasDraft || composer.hasAttachments || micActive || micProcessing
   const active = activeMobileNativeChatPrompt({ surfaceId: composer.sendSurfaceId, ...prompt })
   const deferral = useMobilePromptTypingDeferral(
     active?.id ?? null,
@@ -83,8 +87,8 @@ export function useMobileNativeChatPromptSlot(
       ask: prompt.ask,
       askRequiresTerminal: prompt.askRequiresTerminal,
       permission: prompt.permission,
-      micActive: composer.micActive,
-      micProcessing: composer.micProcessing
+      micActive,
+      micProcessing
     },
     inputRef
   )
