@@ -480,7 +480,6 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
 })
 
 it('shows Sign in again on the card only when needed and in the row menu otherwise', async () => {
-  const day = 1
   const previousRateLimits = useAppStore.getState().rateLimits
   useAppStore.setState({
     settingsSearchQuery: 'accounts',
@@ -490,36 +489,31 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
         provider: 'codex',
         session: null,
         weekly: null,
-        updatedAt: day,
+        updatedAt: 1,
         status: 'error',
         error: 'Your access token could not be refreshed'
       },
       codexTarget: { runtime: 'host', wslDistro: null }
     }
   })
+  const base = (id: string) => ({
+    id,
+    email: `${id}@example.test`,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  })
   try {
     vi.stubGlobal('api', {
       claudeAccounts: {
         list: async () => ({
           accounts: [
+            { ...base('claude-ok'), authMethod: 'subscription-oauth', managedAuthRuntime: 'host' },
             {
-              id: 'claude-ok',
-              email: 'claude-ok@example.test',
-              authMethod: 'subscription-oauth',
-              managedAuthRuntime: 'host',
-              createdAt: day,
-              updatedAt: day,
-              lastAuthenticatedAt: day
-            },
-            {
-              id: 'claude-out',
-              email: 'claude-out@example.test',
+              ...base('claude-out'),
               authMethod: 'unknown',
               managedAuthRuntime: 'host',
-              needsSignIn: true,
-              createdAt: day,
-              updatedAt: day,
-              lastAuthenticatedAt: day
+              needsSignIn: true
             }
           ],
           activeAccountId: 'claude-ok'
@@ -530,22 +524,8 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
         onPendingLoginUrlChanged: () => () => {},
         list: async () => ({
           accounts: [
-            {
-              id: 'codex-stale',
-              email: 'codex-stale@example.test',
-              managedHomeRuntime: 'host',
-              createdAt: day,
-              updatedAt: day,
-              lastAuthenticatedAt: day
-            },
-            {
-              id: 'codex-ok',
-              email: 'codex-ok@example.test',
-              managedHomeRuntime: 'host',
-              createdAt: day,
-              updatedAt: day,
-              lastAuthenticatedAt: day
-            }
+            { ...base('codex-stale'), managedHomeRuntime: 'host' },
+            { ...base('codex-ok'), managedHomeRuntime: 'host' }
           ],
           activeAccountId: 'codex-stale'
         })
@@ -556,21 +536,19 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
       zcodePlanCredentials: { getStatus: async () => ({ configured: false }) },
       deepseekCredentials: { getStatus: async () => ({ configured: false }) },
       runtime: {
-        call: async ({ method }: { method: string }) => {
-          if (method === 'accounts.antigravityList') {
-            return {
-              ok: true,
-              result: {
-                accounts: [],
-                activeAccountId: null,
-                selectedAccountId: null,
-                currentAccount: null,
-                agyInstalled: false
+        call: async ({ method }: { method: string }) =>
+          method === 'accounts.antigravityList'
+            ? {
+                ok: true,
+                result: {
+                  accounts: [],
+                  activeAccountId: null,
+                  selectedAccountId: null,
+                  currentAccount: null,
+                  agyInstalled: false
+                }
               }
-            }
-          }
-          return { ok: true, result: {} }
-        },
+            : { ok: true, result: {} },
         subscribe: async () => ({ unsubscribe: () => {} })
       }
     })
@@ -590,21 +568,16 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
     await screen.findByText('codex-stale@example.test')
     expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(2)
 
-    await openMoreMenu('claude-ok@example.test')
-    expect(screen.getByRole('menuitem', { name: 'Sign in again' })).toBeTruthy()
-    closeMenu()
-
-    await openMoreMenu('claude-out@example.test')
-    expect(screen.queryByRole('menuitem', { name: 'Sign in again' })).toBeNull()
-    closeMenu()
-
-    await openMoreMenu('codex-ok@example.test')
-    expect(screen.getByRole('menuitem', { name: 'Sign in again' })).toBeTruthy()
-    closeMenu()
-
-    await openMoreMenu('codex-stale@example.test')
-    expect(screen.queryByRole('menuitem', { name: 'Sign in again' })).toBeNull()
-    closeMenu()
+    for (const [label, inMenu] of [
+      ['claude-ok@example.test', true],
+      ['claude-out@example.test', false],
+      ['codex-ok@example.test', true],
+      ['codex-stale@example.test', false]
+    ] as const) {
+      await openMoreMenu(label)
+      expect(Boolean(screen.queryByRole('menuitem', { name: 'Sign in again' }))).toBe(inMenu)
+      closeMenu()
+    }
   } finally {
     useAppStore.setState({ rateLimits: previousRateLimits })
   }
