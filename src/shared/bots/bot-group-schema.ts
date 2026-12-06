@@ -1,11 +1,11 @@
 import * as z from 'zod'
-import { BotAgentReadSchema } from '../bot-types'
+import { BOT_AGENTS } from '../bot-types'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
-import { isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
+import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
@@ -30,7 +30,7 @@ export {
 } from './bot-group-record-schema'
 
 /** One native operation a post started; the bot's name, avatar and agent as they were then. */
-const BotGroupTurnSchema = lazyZodSchema(() =>
+export const BotGroupTurnSchema = lazyZodSchema(() =>
   z.object({
     operationId: z.string(),
     botId: z.string(),
@@ -38,7 +38,7 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: BotAgentReadSchema,
+    agent: z.enum(BOT_AGENTS),
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
     /** Read from the worker relation, never stored on the message. */
@@ -59,6 +59,17 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     frozenItems: z
       .array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       .optional()
+  })
+)
+
+export const BotGroupPostedReplySchema = lazyZodSchema(() =>
+  z.object({
+    order: z.object({
+      after: z.number().int().nonnegative(),
+      reply: z.number().int().positive(),
+      tie: z.number().int().nonnegative().optional()
+    }),
+    turn: BotGroupTurnSchema
   })
 )
 
@@ -132,6 +143,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** This mail wake can post its finished reply separately from the wake line. */
+    mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off
@@ -155,6 +168,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
+export type BotGroupReplyOrder = BotGroupPostedReply['order']
+export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
@@ -197,11 +212,13 @@ export function botGroupTurnReplyText(
   return said ? `${said}\n\n${answer}` : answer
 }
 
-/** A turn's rows as the room draws them on desktop and mobile: its answer to a member's request
- *  closes them, unless its own words already said it. */
+/** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,
+ *  and by its answer to a member's request, unless the shown words already say it. `journalMessages`
+ *  is the unfolded transcript, so prose that was folded away is not drawn again. */
 export function withBotGroupTurnAnswer(
   messages: NativeChatMessage[],
-  turn: Pick<BotGroupTurn, 'operationId' | 'answer'>
+  turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
+  journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
   const words = messages
     .flatMap((message) =>
@@ -210,13 +227,21 @@ export function withBotGroupTurnAnswer(
         : []
     )
     .join('\n')
-  return turn.answer?.trim() && !holdsAnswer(words, turn.answer)
+  const reply =
+    turn.reply &&
+    !journalMessages.some(
+      (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
+    )
+      ? turn.reply
+      : undefined
+  const text = botGroupTurnReplyText(reply, turn.answer)
+  return text?.trim() && !holdsAnswer(words, text)
     ? [
         ...messages,
         {
           id: `${turn.operationId}:answer`,
           role: 'assistant',
-          blocks: [{ type: 'text', text: turn.answer }],
+          blocks: [{ type: 'text', text }],
           timestamp: null,
           source: 'transcript'
         }

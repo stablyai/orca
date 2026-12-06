@@ -51,6 +51,7 @@ export const SLICE_FIELD_SCOPES = {
   desktopRelayOwnerByTabId: CARRIED,
   desktopRelayAdoptionVersion: CARRIED,
   lastVisitedAtByWorktreeId: 'workspace',
+  tabListChangedAtByWorktree: CARRIED,
   defaultTerminalTabsAppliedByWorktreeId: 'workspace',
   sleepingAgentSessionsByPaneKey: 'pane',
   terminalPtyIncarnationsByPaneKey: 'pane',

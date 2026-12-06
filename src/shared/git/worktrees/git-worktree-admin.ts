@@ -72,7 +72,15 @@ async function readWorktreeAdminDirectories(
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
-      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
+      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
+        (error: unknown) => {
+          // Git skips a registration whose backlink is a directory.
+          if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
+            return null
+          }
+          throw error
+        }
+      )
       const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
       return {
         gitDir,
@@ -89,14 +97,15 @@ async function readWorktreeAdminDirectories(
 export async function doesLinkedWorktreeAdminMatchPath(
   adminDir: string,
   worktreePath: string,
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  relativeBaseDir: string = adminDir
 ): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(relativeBaseDir, gitdir, options)
   const pathLib = hostPathLib(options.platform)
   return (
     !!target &&

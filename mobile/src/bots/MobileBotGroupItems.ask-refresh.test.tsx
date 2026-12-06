@@ -6,7 +6,7 @@ import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { holdNeedsYouAnswer } from './items/needs-you-held-answers'
-import { needsYouAskKey, type PhoneAsk } from './items/phone-needs-you-asks'
+import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './items/phone-needs-you-asks'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -49,15 +49,18 @@ vi.mock('../components/bottom-drawer/BottomDrawer', () => ({
 }))
 vi.mock('../components/nav-bar/SheetHeader', () => ({
   SheetHeader: ({
+    subtitle,
     trailingButtons,
     trailing
   }: {
+    subtitle?: string
     trailingButtons?: ReactNode
     trailing?: { label: string; onPress: () => void }
   }) =>
     createElement(
       'Header',
-      {},
+      { subtitle },
+      subtitle,
       trailingButtons,
       trailing && createElement('Button', { label: trailing.label, onPress: trailing.onPress })
     )
@@ -411,4 +414,35 @@ it('hides a group ask answered under the key its row answers with', async () => 
     expect(held.undo()).toBe(true)
   })
   expect(text()).toContain('Example question')
+})
+
+it('keeps the group header needs-you count aligned with filtered rows during held item answers', async () => {
+  const needsYouItem = makeTestBotItem(2, {
+    status: 'needs_you',
+    question: { eventId: 'e5', text: 'Ship it?' }
+  })
+  await act(async () => {
+    renderer = create(createElement(MobileBotGroupItems, props()))
+  })
+  await act(async () => {
+    request('bots.groups.list').resolve(response({ groups: [group] }))
+  })
+  await flush()
+  await act(async () => {
+    request('bots.items.owner.list').resolve(
+      response({ items: [needsYouItem, planned], counts: {}, seenEventId: 'e10' })
+    )
+    request('bots.chatTree').resolve(response(tree()))
+  })
+  await flush()
+  expect(text()).toContain('{{count}} needs you')
+  let held = { undo: () => false }
+  act(() => {
+    held = holdNeedsYouAnswer(needsYouItemKey(needsYouItem), async () => null)
+  })
+  expect(text()).not.toContain('{{count}} needs you')
+  act(() => {
+    expect(held.undo()).toBe(true)
+  })
+  expect(text()).toContain('{{count}} needs you')
 })

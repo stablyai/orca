@@ -136,6 +136,26 @@ export class AcpTurnMessages {
     return ended
   }
 
+  /** Close an open numbered assistant stream at an in-turn reply boundary so the next reply starts a new row. */
+  closeOpen(turn: string | undefined, running?: string): string | undefined {
+    const scope = turn ?? (running !== undefined && running === this.prompt ? running : undefined)
+    if (scope === undefined) {
+      return undefined
+    }
+    const state = this.turns.get(scope)
+    if (!state || state.channel !== 'agent_message_chunk') {
+      return undefined
+    }
+    state.channel = undefined
+    return this.position(scope, state.ordinal)
+  }
+
+  /** Deterministic replay-safe key for an in-turn reply boundary marker. */
+  boundaryKey(turn: string, ordinal: number): string {
+    const carried = this.carried.get(turn)
+    return `reply-boundary:${JSON.stringify(carried ? [turn, ordinal, carried] : [turn, ordinal])}`
+  }
+
   private position(turn: string, ordinal: number): string {
     const carried = this.carried.get(turn)
     return `turn-message:${JSON.stringify(carried ? [turn, ordinal, carried] : [turn, ordinal])}`

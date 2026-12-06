@@ -5,6 +5,7 @@ import {
   ORCAD_ACTIVATION_FILENAME,
   emptyOrcadActivationRecord,
   parseOrcadActivationRecord,
+  parseOrcadActivationRecordStrict,
   serializeOrcadActivationRecord,
   type OrcadActivationReadResult,
   type OrcadActivationRecord
@@ -50,6 +51,24 @@ export async function readOrcadActivationRecord(
     throw new Error(`Cannot read this host's orcad activation record: ${parsed.reason}`)
   }
   return emptyOrcadActivationRecord()
+}
+
+/** For a supervisor boot: only a missing file or an explicit null means nothing is active. */
+export async function readOrcadActivationRecordStrict(
+  options: ActivationRecordTarget
+): Promise<OrcadActivationRecord> {
+  const path = orcadActivationPath(options.host, options.remoteHome)
+  const read = await readBoundedOrcadRemoteRecord(options, path, ORCAD_ACTIVATION_RECORD_MAX_BYTES)
+  if (read.state === 'absent') {
+    return emptyOrcadActivationRecord()
+  }
+  const parsed = parseOrcadActivationRecordStrict(read.raw)
+  if (parsed.state !== 'ok') {
+    throw new Error(
+      `The activation record at ${path} is malformed (${parsed.state === 'absent' ? 'empty' : parsed.reason}).`
+    )
+  }
+  return parsed.record
 }
 
 /** Refuse replacement of unreadable records, including schemas written by newer clients. */

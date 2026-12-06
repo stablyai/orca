@@ -67,6 +67,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://mimo.xiaomi.com/coder'
     },
     {
+      id: 'minimax-code',
+      label: translate('auto.lib.agent.catalog.minimax_code_label', 'MiniMax Code'),
+      cmd: 'mcode',
+      faviconDomain: 'agent.minimax.io',
+      homepageUrl: 'https://agent.minimax.io/download'
+    },
+    {
       id: 'ante',
       label: translate('auto.lib.agent.catalog.da41abbdd4', 'Ante'),
       cmd: 'ante',
@@ -91,8 +98,7 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.dsh_label', 'DeepSeek Harness'),
       cmd: 'dsh-tui',
       searchAliases: ['deepseek', 'dsh', 'dst', 'deepseek harness'],
-      // Why: Orca launches the community dsh-TUI; DeepSeek's site installs only `dsh`, and the unscoped npm `dsh-tui` is a dead prototype.
-      homepageUrl: 'https://github.com/ccch1mneyyy/dsh-TUI#quick-start'
+      homepageUrl: 'https://deepseek-harness.github.io/deepseek-harness/'
     },
     {
       id: 'qoder',
@@ -131,6 +137,12 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.d443a47995', 'Prime Agent'),
       cmd: 'prime-agent',
       homepageUrl: 'https://github.com/PrimeIntellect-ai/prime-agent'
+    },
+    {
+      id: 'gemini',
+      label: translate('auto.lib.agent.catalog.12e6baa4f7', 'Gemini'),
+      cmd: 'gemini',
+      homepageUrl: 'https://github.com/google-gemini/gemini-cli'
     },
     {
       id: 'antigravity',

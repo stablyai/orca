@@ -17,6 +17,10 @@ import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import {
+  directProviderSpawnAdmission,
+  spawnWithProviderAdmission
+} from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
@@ -45,12 +49,14 @@ async function connectCodexAppServer(
   const relayed = relayAs
     ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
-  const managed =
-    relayed?.managed ??
+  const direct = () =>
     spawnManagedProviderProcess(launch, {
       spawnImpl,
       site: 'codex-app-server-teardown'
     })
+  const admit = directProviderSpawnAdmission()
+  const managed =
+    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed

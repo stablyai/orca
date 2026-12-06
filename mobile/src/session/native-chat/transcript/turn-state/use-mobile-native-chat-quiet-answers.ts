@@ -3,6 +3,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { nativeChatUndrawnQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
 const NO_ROWS: ReadonlySet<number> = new Set()
@@ -29,17 +30,23 @@ export function useMobileNativeChatQuietAnswers({
     [rows, turnKeys]
   )
   const actingTurns = useMemo(() => nativeChatActingTurnKeys(rows, turnKeys), [rows, turnKeys])
-  const undrawnRows = useMemo(
-    () =>
+  const undrawnRows = useMemo(() => {
+    const quiet =
       enabled && botAnswers
         ? nativeChatUndrawnQuietAnswers(rows, turnKeys, {
             automationTurns,
             actingTurns,
             working: inLiveWorkingTurn
           })
-        : NO_ROWS,
-    [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys]
-  )
+        : NO_ROWS
+    const boundaries = rows.flatMap((row, index) =>
+      isAgentSessionReplyBoundary(row) ? [index] : []
+    )
+    if (boundaries.length === 0) {
+      return quiet
+    }
+    return new Set([...quiet, ...boundaries])
+  }, [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
     () => ({ automationTurns, actingTurns, undrawnRows }),

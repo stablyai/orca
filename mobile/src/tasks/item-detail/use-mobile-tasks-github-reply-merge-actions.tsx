@@ -56,8 +56,13 @@ export function useMobileTasksGithubReplyMergeActions<
     tryBeginMutation,
     taskUiReady
   } = model
-  const { commentSendNotice, beginCommentSend, holdUnconfirmedCommentSend, noteCommentNotSent } =
-    useMobileTaskCommentSendOutcome(model)
+  const {
+    commentSendNotice,
+    beginCommentSend,
+    holdUnconfirmedCommentSend,
+    refreshIfReopened,
+    noteCommentNotSent
+  } = useMobileTaskCommentSendOutcome(model)
   const replyToGitHubComment = useCallback(
     async (
       item: Extract<TaskItem, { provider: 'github' }>,
@@ -133,6 +138,7 @@ export function useMobileTasksGithubReplyMergeActions<
         }
         clearDraft()
         if (!isCurrent()) {
+          refreshIfReopened(send)
           return
         }
         const reply: DetailComment = replyResult.comment ?? {

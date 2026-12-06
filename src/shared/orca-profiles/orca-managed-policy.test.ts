@@ -57,10 +57,8 @@ describe('parseRawManagedPolicy', () => {
         source: 'linux-etc'
       }
     })
-    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toMatchObject({
-      managed: true,
-      blocked: false
-    })
+    // Telemetry-only policies must not raise an auth gate (no sign-in copy, no gating).
+    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toBeUndefined()
   })
 
   it('fails closed on contradictory or malformed policies', () => {

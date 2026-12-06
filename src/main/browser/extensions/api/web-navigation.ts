@@ -7,6 +7,7 @@ import {
 import { webFrameMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { urlWithoutHash } from '../../../../shared/browser/navigation/browser-url-hash'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -169,11 +170,6 @@ export function registerWebNavigationNamespace(): void {
   })
 }
 
-function withoutHash(url: string): string {
-  const index = url.indexOf('#')
-  return index === -1 ? url : url.slice(0, index)
-}
-
 /** Translates one webContents' navigation events (main frame and subframes) into webNavigation. */
 export function observeBrowserExtensionWebNavigation(contents: Electron.WebContents): void {
   const tabId = contents.id
@@ -209,7 +205,8 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     }
     const previous = committedUrlByFrame.get(frame)
     committedUrlByFrame.set(frame, url)
-    const fragmentOnly = previous !== undefined && withoutHash(previous) === withoutHash(url)
+    const fragmentOnly =
+      previous !== undefined && previous !== url && urlWithoutHash(previous) === urlWithoutHash(url)
     emitNavigation(
       contents,
       fragmentOnly ? 'onReferenceFragmentUpdated' : 'onHistoryStateUpdated',

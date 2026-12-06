@@ -52,7 +52,9 @@ export function useWorkerDockListWindow<Row extends { id: string }, Other extend
     drawsEveryRow: smallList,
     estimateSize,
     rangeExtractor: extractRange,
-    enabled: mounted && !smallList
+    enabled: mounted && !smallList,
+    // A row flips between one and two lines as its state or note changes.
+    anchorsAboveView: true
   })
   return { listItems, rowWindow }
 }

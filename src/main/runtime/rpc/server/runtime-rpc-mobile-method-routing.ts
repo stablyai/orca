@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
@@ -177,6 +178,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.prFileContents',
   'github.prForBranch',
   'github.removePRReviewers',
+  'github.repoIssueSource',
   'github.repoSlug',
   'github.requestPRReviewers',
   'github.rerunPRChecks',
@@ -235,12 +237,10 @@ export const EXECUTION_HOST_METHODS = [
   // Read-only: the chat's worker strip. Stop and Clear stay on the desktop (the host refuses a phone).
   'orchestration.workerDockRead',
   'orchestration.workerDockSubscribe',
-  // Asks from agents on paired servers wait on this computer for its person, as on its phone. The phone
-  // reads and removes Always allow choices; adding one without a card stays on the desktop.
+  // A paired server's prompt waits on this computer for its person, as on its phone. Released phones'
+  // per-agent server lists get method_not_found and hide; each server's switch is in Settings › Bots.
   'pairedServerAsks.list',
   'pairedServerAsks.decide',
-  'pairedServerAsks.allowances',
-  'pairedServerAsks.disallow',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',
@@ -264,9 +264,11 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.closeLifecycle',
   'session.tabs.createTerminal',
   'session.tabs.list',
+  'session.tabs.openFile',
   'session.tabs.terminalShellChoices',
   'session.tabs.listAll',
   'session.tabs.move',
+  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? (['session.tabs.reopenClosed'] as const) : []),
   'session.tabs.subscribe',
   'session.tabs.subscribeAll',
   'session.tabs.unsubscribe',

@@ -3,6 +3,8 @@
  * must stay self-contained): webNavigation's events.UrlFilter lists and webRequest's RequestFilter.
  */
 
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+
 type Fields = Record<string, unknown>
 
 const isObject = (value: unknown): value is Fields => value !== null && typeof value === 'object'
@@ -15,6 +17,45 @@ const withTrailingDot = (value: string): string => {
     end--
   }
   return `${value.slice(0, end)}.`
+}
+
+// Why: Chromium matches with RE2; JS misreads or rejects RE2-only syntax, so such a condition is
+// not filtered on rather than dropping events Chromium delivers.
+const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
+type CompiledPattern = RegExp | 'unsupported' | 'invalid'
+const compiledPatterns = new Map<string, CompiledPattern>()
+const compilePattern = (pattern: string): CompiledPattern => {
+  if (re2OnlySyntax.test(pattern)) {
+    return 'unsupported'
+  }
+  const flags = /^\(\?([ims]+)\)/.exec(pattern)
+  try {
+    return flags ? new RegExp(pattern.slice(flags[0].length), flags[1]) : new RegExp(pattern)
+  } catch {
+    return 'invalid'
+  }
+}
+const matchesPattern = (pattern: string, input: string, invalidResult: boolean): boolean => {
+  let regex = compiledPatterns.get(pattern)
+  if (regex === undefined) {
+    regex = compilePattern(pattern)
+    compiledPatterns.set(pattern, regex)
+  }
+  if (regex === 'unsupported') {
+    return true
+  }
+  return regex === 'invalid' ? invalidResult : regex.test(input)
+}
+
+// Chromium's originAndPathMatches input: the URL without credentials, query and fragment. Not
+// `origin + pathname`, since origin is 'null' for file: and other opaque-origin URLs.
+const toOriginAndPath = (url: URL): string => {
+  const stripped = new URL(url)
+  stripped.username = ''
+  stripped.password = ''
+  stripped.search = ''
+  stripped.hash = ''
+  return stripped.href
 }
 
 const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
@@ -32,6 +73,12 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   const path = url.pathname
   const query = url.search.replace(/^\?/, '')
   const plain = rawUrl.split('#')[0]
+  // Why: `search` is '' for both `/x` and `/x?`, but Chromium's query anchors need a query present.
+  const hasQuery = query !== '' || plain.endsWith('?')
+  // Chromium drops one leading '?' from query patterns; on suffix/contains it also anchors the start.
+  const queryEquals = (value: string): boolean => hasQuery && query === value.replace(/^\?/, '')
+  const queryPrefix = (value: string): boolean =>
+    hasQuery && query.startsWith(value.replace(/^\?/, ''))
   const checks: Record<string, (value: string) => boolean> = {
     hostContains: (value) => `.${host}`.includes(value),
     hostEquals: (value) => canonicalHost === withLeadingDot(withTrailingDot(value)),
@@ -41,15 +88,19 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     pathEquals: (value) => path === value,
     pathPrefix: (value) => path.startsWith(value),
     pathSuffix: (value) => path.endsWith(value),
-    queryContains: (value) => query.includes(value),
-    queryEquals: (value) => query === value,
-    queryPrefix: (value) => query.startsWith(value),
-    querySuffix: (value) => query.endsWith(value),
+    queryContains: (value) => (value.startsWith('?') ? queryPrefix(value) : query.includes(value)),
+    queryEquals,
+    queryPrefix,
+    querySuffix: (value) =>
+      value.startsWith('?') ? queryEquals(value) : hasQuery && query.endsWith(value),
     urlContains: (value) => plain.includes(value),
     urlEquals: (value) => plain === value,
     urlPrefix: (value) => plain.startsWith(value),
     urlSuffix: (value) => plain.endsWith(value),
-    urlMatches: (value) => new RegExp(value).test(plain)
+    // Why: Chromium never delivers to an invalid urlMatches regex; originAndPathMatches fails open so a
+    // JS-rejected RE2 pattern drops nothing.
+    urlMatches: (value) => matchesPattern(value, plain, false),
+    originAndPathMatches: (value) => matchesPattern(value, toOriginAndPath(url), true)
   }
   for (const [key, value] of Object.entries(filter)) {
     if (key === 'schemes' && Array.isArray(value) && !value.includes(url.protocol.slice(0, -1))) {
@@ -70,54 +121,31 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   }
   return true
 }
-// chrome.webRequest.RequestFilter patterns follow Chrome's match-pattern rules.
-const matchesPattern = (pattern: unknown, rawUrl: string): boolean => {
-  if (typeof pattern !== 'string') {
-    return false
-  }
-  let url: URL
-  try {
-    url = new URL(rawUrl)
-  } catch {
-    return false
-  }
-  const scheme = url.protocol.slice(0, -1)
-  if (pattern === '<all_urls>') {
-    return ['http', 'https', 'ws', 'wss', 'file', 'ftp'].includes(scheme)
-  }
-  const parts = /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*]+|[^/*]+)?(\/.*)$/.exec(pattern)
-  if (!parts) {
-    return false
-  }
-  const [, wantScheme, wantHost = '', wantPath] = parts
-  const schemeOk =
-    wantScheme === '*' ? ['http', 'https', 'ws', 'wss'].includes(scheme) : wantScheme === scheme
-  const host = url.hostname.toLowerCase()
-  const wanted = wantHost.toLowerCase()
-  const hostOk =
-    wanted === '*' ||
-    (wanted.startsWith('*.')
-      ? host === wanted.slice(2) || host.endsWith(wanted.slice(1))
-      : host === wanted)
-  const escaped = wantPath.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
-  return schemeOk && hostOk && new RegExp(`^${escaped}$`).test(`${url.pathname}${url.search}`)
-}
 const passesRequestFilter = (args: unknown[], filter: unknown): boolean => {
   const details = args[0]
   if (!isObject(filter) || !isObject(details) || typeof details.url !== 'string') {
     return true
   }
   const url = details.url
-  if (Array.isArray(filter.urls) && !filter.urls.some((pattern) => matchesPattern(pattern, url))) {
+  if (
+    Array.isArray(filter.urls) &&
+    !filter.urls.some(
+      (pattern) => typeof pattern === 'string' && matchesExtensionMatchPattern(pattern, url)
+    )
+  ) {
     return false
   }
   if (Array.isArray(filter.types) && !filter.types.includes(details.type)) {
     return false
   }
-  if (typeof filter.tabId === 'number' && filter.tabId !== details.tabId) {
+  if (typeof filter.tabId === 'number' && filter.tabId !== -1 && filter.tabId !== details.tabId) {
     return false
   }
-  return typeof filter.windowId !== 'number' || filter.windowId === details.windowId
+  return (
+    typeof filter.windowId !== 'number' ||
+    filter.windowId === -1 ||
+    filter.windowId === details.windowId
+  )
 }
 export const passesBrowserExtensionEventFilter = (
   namespace: string,

@@ -2,10 +2,8 @@ import { resolveBrowserLinkSession } from './browser-link-session'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { captureLinkOpenIntent } from '../../links/placement/link-open-intent'
 import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from '../../workspace/ownership/worktree-operation-route'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
   isExpectedRuntimeBrowserRoute,
   isSshDeploymentClientBrowserRoute,
@@ -28,7 +26,7 @@ export function canOfferHttpLinkGroupAction(
     'managed-browser'
   ]
   const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   const intent = captureLinkOpenIntent(state, request.workspaceId, request.sourceTabId, {
     explicitSourceGroup: true

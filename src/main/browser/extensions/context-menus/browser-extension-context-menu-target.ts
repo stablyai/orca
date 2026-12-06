@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import { sameId } from './browser-extension-context-menu-model'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
 /** Which extension menu items a right-click (or the toolbar menu) shows, and what a click reports. */
@@ -164,7 +164,7 @@ export function visibleContextMenuTree(
     })
 }
 
-/** Chrome: one top-level item shows inline; several go under a submenu named after the extension. */
+/** Chrome: one normal top-level item shows inline; others go under a submenu named after the extension. */
 export function arrangeExtensionContextMenuGroup(
   extensionId: string,
   extensionName: string,
@@ -174,7 +174,7 @@ export function arrangeExtensionContextMenuGroup(
   if (items.length === 0) {
     return null
   }
-  if (items.length === 1) {
+  if (items.length === 1 && items[0].type === 'normal') {
     return { extensionId, items }
   }
   return {

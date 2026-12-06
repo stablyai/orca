@@ -65,6 +65,8 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 
 import { useHostModelCatalogUpgrade } from '../session/options/catalog/use-host-model-catalog-upgrade'
 import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
+import { antigravityChatSignInPrompt } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
+import type { AntigravityChatSignInView } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 
 const HOST: RuntimeClientTarget = { kind: 'environment', environmentId: 'omarchy-test' }
 const TAB_A = { tabId: 'tab-a', worktreeId: 'wt-1', conversation: 'antigravity:sess-a' }
@@ -183,4 +185,34 @@ it('clears signed-out unavailability, re-lists models, and marks prior failures 
   expect(threadCReturn.result.current.unavailable).toBeNull()
   expect(threadCReturn.result.current.signIn?.signedIn).toBe(true)
   await waitFor(() => expect(state.catalogCalls).toContain('sess-c'))
+})
+
+it('suppresses stale signedOut/failed sign-in banners while a session is active, while keeping idle signed-out and active sign-in flows', () => {
+  const signedOutView: AntigravityChatSignInView = {
+    status: 'known',
+    auth: 'signedOut',
+    flow: null,
+    error: null,
+    openFailed: false,
+    retryIntent: 'signIn'
+  }
+  const failedView: AntigravityChatSignInView = {
+    ...signedOutView,
+    flow: { flowId: 'f1', phase: 'failed', error: 'Sign-in failed' }
+  }
+  const signingInView: AntigravityChatSignInView = {
+    ...signedOutView,
+    flow: { flowId: 'f2', phase: 'waiting', url: 'https://accounts.google.com/o/oauth2/auth' }
+  }
+
+  // Genuine signed-out idle sessions still show the sign-in banner.
+  expect(antigravityChatSignInPrompt(signedOutView, { sessionActive: false })).toBe('signedOut')
+  expect(antigravityChatSignInPrompt(failedView, { sessionActive: false })).toBe('failed')
+
+  // An active/ready/answering session never stays stuck behind a stale signed-out or failed banner.
+  expect(antigravityChatSignInPrompt(signedOutView, { sessionActive: true })).toBeNull()
+  expect(antigravityChatSignInPrompt(failedView, { sessionActive: true })).toBeNull()
+
+  // An in-progress in-app sign-in flow still renders its code entry even if a session is active.
+  expect(antigravityChatSignInPrompt(signingInView, { sessionActive: true })).toBe('signingIn')
 })

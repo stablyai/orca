@@ -90,6 +90,10 @@ export async function renameCodexProviderSession(input: {
   const { session, providerSessionId, name } = input
   const live = session && !session.ended && !session.connection.closed ? session : null
   if (live?.threadId === providerSessionId) {
+    // Ephemeral threads reject metadata updates in Codex and never appear in its history.
+    if (live.ephemeral) {
+      return
+    }
     await setThreadName(
       (method, params, options) => live.connection.request(method, params, options),
       providerSessionId,

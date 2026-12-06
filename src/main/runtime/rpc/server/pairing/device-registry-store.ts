@@ -3,7 +3,8 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter } from './device-registry-disk-merge'
-import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
+import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
+import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
@@ -12,6 +13,8 @@ const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 export class DeviceRegistryStore {
   private readonly registryPath: string
   protected devices: DeviceEntry[] = []
+  /** Plaintext tokens kept only in memory for pending offers and delegated syncs minted this session. */
+  protected readonly sessionTokens = new Map<string, string>()
   /** Never overwrite an unreadable registry from the empty in-memory list. */
   protected registryUnreadable = false
   /** Parse failures prevent authoritative absence/revocation verdicts. */
@@ -38,6 +41,50 @@ export class DeviceRegistryStore {
    *  An old quarantined copy alone doesn't count; it stays until someone removes it. */
   isReadable(): boolean {
     return !this.registryUnreadable && !this.registryLostRows
+  }
+
+  getDevice(deviceId: string): DeviceEntry | null {
+    return this.devices.find((d) => d.deviceId === deviceId) ?? null
+  }
+
+  /** Plaintext token for an unscanned offer or delegated child created in this process. */
+  getSessionToken(deviceId: string): string | undefined {
+    const device = this.getDevice(deviceId)
+    return device ? (this.sessionTokens.get(deviceId) ?? device.token) : undefined
+  }
+
+  matchesDeviceToken(deviceId: string, token: string): boolean {
+    const device = this.getDevice(deviceId)
+    return device !== null && matchesDeviceToken(device, token)
+  }
+
+  protected pendingOffersWithSessionTokens(offers: readonly DeviceEntry[]): TokenDeviceEntry[] {
+    const result: TokenDeviceEntry[] = []
+    for (const offer of offers) {
+      const token = this.sessionTokens.get(offer.deviceId) ?? offer.token
+      if (token !== undefined) {
+        result.push({ ...offer, token })
+      }
+    }
+    return result
+  }
+
+  protected dropSessionTokens(deviceIds: Iterable<string>): void {
+    for (const deviceId of deviceIds) {
+      this.sessionTokens.delete(deviceId)
+    }
+  }
+
+  private pruneSessionTokens(devices: readonly DeviceEntry[]): void {
+    if (this.sessionTokens.size === 0) {
+      return
+    }
+    const liveIds = new Set(devices.map((device) => device.deviceId))
+    for (const deviceId of this.sessionTokens.keys()) {
+      if (!liveIds.has(deviceId)) {
+        this.sessionTokens.delete(deviceId)
+      }
+    }
   }
 
   /** Fires when a save or an adopted external edit changes a listed phone or runtime grant. */
@@ -72,6 +119,7 @@ export class DeviceRegistryStore {
       const adopted = this.writer.adoptExternalEdits(this.devices, options)
       if (adopted) {
         this.devices = adopted
+        this.pruneSessionTokens(adopted)
         this.publishPairedDevicesChange(adopted)
       }
     }
@@ -84,9 +132,17 @@ export class DeviceRegistryStore {
     this.registryLostRows = read.lostRows
     this.corruptFilePending = read.corruptFilePending
     this.devices = withoutEphemeralRows(read.devices)
-    // Session-only browser keys died with the prior host; remove their registry rows.
-    if (this.devices.length !== read.devices.length) {
-      this.saveOrLog({ durable: true }, 'drop session-only devices after restart', read.devices)
+    for (const device of this.devices) {
+      if (
+        device.token !== undefined &&
+        (device.lastSeenAt === 0 || device.parentDeviceId !== undefined)
+      ) {
+        this.sessionTokens.set(device.deviceId, device.token)
+      }
+    }
+    // Drop dead session-only keys and migrate legacy plaintext bearer tokens to hashes on boot.
+    if (this.devices.length !== read.devices.length || hasPlaintextTokens(this.devices)) {
+      this.saveOrLog({ durable: true }, 'migrate device registry on startup', read.devices)
     }
     this.pairedDevicesKey = pairedDevicesKeyOf(this.devices)
   }
@@ -111,10 +167,6 @@ export class DeviceRegistryStore {
         `Cannot read the device registry at ${this.registryPath}: the read failed. Refusing to overwrite it, which would revoke every paired device.`
       )
     }
-    if (this.corruptFilePending) {
-      this.writer.quarantineCorrupt()
-      this.corruptFilePending = false
-    }
   }
 
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
@@ -124,9 +176,18 @@ export class DeviceRegistryStore {
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()
-    const written = this.writer.write(before, devices, options)
+    const written = this.writer.write(before, devices, {
+      ...options,
+      backupCorrupt: this.corruptFilePending,
+      onCorruptBackedUp: () => {
+        this.corruptFilePending = false
+      }
+    })
+    this.pruneSessionTokens(written)
     // Every save includes current timestamps, making a pending refresh redundant.
     this.cancelPendingLastSeenFlush()
+    // Memory takes the write before listeners run, so a listener reads the devices it was told of.
+    this.devices = written
     this.publishPairedDevicesChange(written)
     return written
   }
@@ -154,7 +215,7 @@ function pairedDevicesKeyOf(devices: readonly DeviceEntry[]): string {
       .map((device) =>
         device.scope === 'runtime'
           ? device.deviceId
-          : [device.deviceId, device.name, usesLegacyE2EE(device)]
+          : [device.deviceId, device.name, usesLegacyE2EE(device), device.bearerRetired === true]
       )
   )
 }

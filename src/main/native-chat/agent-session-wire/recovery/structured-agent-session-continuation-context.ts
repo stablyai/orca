@@ -18,10 +18,13 @@ import type {
   JournalContinuationContext,
   JournalContinuedPayload
 } from '../../agent-session-journal/journal-reads'
+import { MAX_CONTINUATION_EXCERPTS } from '../../agent-session-journal/journal-reads'
 import {
   ContinuedTranscriptMarkers,
   continuedFileText,
-  readContinuedFileExcerpt
+  continuedTranscriptPayload,
+  readContinuedFileExcerpt,
+  readMissingContinuedExcerpts
 } from '../../conversation-context/agent-session-continued-transcript'
 import { ensureOwnedTempStagingRoot } from '../../../filesystem/owned-temp-staging-root'
 import type {
@@ -79,7 +82,10 @@ export async function writeContinuationContext({
   context: JournalContinuationContext
   journal: {
     readonly stateDirectory: string
-    readonly reads: Pick<StructuredAgentSessionHostSession['journal']['reads'], 'continuationSpill'>
+    readonly reads: Pick<
+      StructuredAgentSessionHostSession['journal']['reads'],
+      'continuationSpill' | 'continuationExcerpts'
+    >
   }
   sessionId: string
   wslDistro: string | null
@@ -92,23 +98,12 @@ export async function writeContinuationContext({
   // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
   const markers = new ContinuedTranscriptMarkers()
   const items = [...context.items]
-  // Handoff summaries hold at most MAX_TOOL_CHARS / MIN_ENTRY_CHARS = 32 recent tool results.
-  const excerptStart = Math.max(0, context.continued.length - 32)
+  const excerptStart = Math.max(0, context.continued.length - MAX_CONTINUATION_EXCERPTS)
   const emptyExcerptIndices = new Set<number>()
   context.continued.forEach((part, index) => {
     const current = items[part.index]
-    if (index >= excerptStart) {
-      const head =
-        part.field === 'patch'
-          ? current.body.kind === 'diff'
-            ? current.body.patch.head
-            : ''
-          : current.body.kind === 'tool-call'
-            ? (current.body.output?.head ?? '')
-            : ''
-      if (!head) {
-        emptyExcerptIndices.add(index)
-      }
+    if (index >= excerptStart && continuedTranscriptPayload(current)?.head === '') {
+      emptyExcerptIndices.add(index)
     }
     items[part.index] = markers.mark(current, index)
   })
@@ -136,7 +131,9 @@ export async function writeContinuationContext({
     if (estimatedBytes > maxSnapshotBytes) {
       return {
         status: 'current',
-        capturedText: buildCapturedText(),
+        capturedText: buildCapturedText(
+          await readMissingContinuedExcerpts(context, journal.reads, signal)
+        ),
         ...(context.truncated ? { truncated: true } : {})
       }
     }

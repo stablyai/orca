@@ -196,11 +196,17 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
   'src/shared/__tests__/process-host/windows-command-line.win32.test.ts',
   'src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts',
   'src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts',
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
+  'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
+  'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
+  'src/main/windows/windows-native-registry.test.ts',
+  'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
+  'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
@@ -210,7 +216,9 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/external-editors/external-editor-launch.win32.test.ts'
+  'src/main/external-editors/external-editor-launch.win32.test.ts',
+  'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
+  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -241,9 +249,19 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'native/windows-security/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
+  'src/cli/orchestration/recovery/orchestration-mutation-recovery',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
+  'src/main/cli/command-paths/cli-install-path-format',
+  'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
+  'src/main/agent-hooks/installation/commands/windows-agent-hook-post-command.ts',
+  'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts',
+  'src/main/command-code/command-code-managed-script.ts',
+  'src/main/jcode/hook-service.ts',
   'src/main/codex/hooks/',
+  'src/main/daemon/provider-relay/provider-relay-host.ts',
+  'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
+  'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
   'src/main/external-editors/external-editor-launch',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',

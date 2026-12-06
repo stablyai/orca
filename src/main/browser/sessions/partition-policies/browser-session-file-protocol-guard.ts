@@ -1,11 +1,18 @@
-import { realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { realpath, stat } from 'node:fs/promises'
+import { dirname, isAbsolute, parse, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export type BrowserFileWebRequest = {
   url: string
   resourceType?: string
   pageUrl?: string
+  /**
+   * Unset for loads Orca or the user started, including across their redirects; a page-started
+   * load keeps the page's origin across redirects.
+   */
+  initiatorOrigin?: string
+  /** Folder of the file the user or Orca last opened in this tab; file pages may move within it. */
+  localRoot?: string
 }
 
 function tryFileUrlToPath(rawUrl: string): string | null {
@@ -20,13 +27,76 @@ function tryFileUrlToPath(rawUrl: string): string | null {
   }
 }
 
-function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
-  const rel = relative(directoryPath, targetPath)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+function folderOf(filePath: string): string {
+  // A directory listing is its own folder, not its parent.
+  return filePath.endsWith(sep) ? filePath : dirname(filePath)
 }
 
-function isHttpUrl(rawUrl: string): boolean {
-  return /^https?:/i.test(rawUrl.trim())
+/** The folder a file URL's page lives in, or null for non-file URLs. */
+export function fileUrlFolder(rawUrl: string): string | null {
+  const filePath = tryFileUrlToPath(rawUrl)
+  return filePath ? folderOf(filePath) : null
+}
+
+/** Path-only containment for synchronous navigation handlers; symlinks need isFileUrlInsideFolder. */
+export function isFileUrlInsideFolderByPath(folder: string, rawUrl: string): boolean {
+  const targetPath = tryFileUrlToPath(rawUrl)
+  return targetPath !== null && isInsideDirectory(folder, targetPath)
+}
+
+/**
+ * Folder a user-opened file URL roots its tab at. Decided by stat, not a trailing slash: a
+ * slashless directory URL roots at the directory itself, never its parent.
+ */
+export async function resolveLocalRootForFileUrl(rawUrl: string): Promise<string | null> {
+  const filePath = tryFileUrlToPath(rawUrl)
+  if (!filePath) {
+    return null
+  }
+  try {
+    return (await stat(filePath)).isDirectory() ? filePath : dirname(filePath)
+  } catch {
+    return folderOf(filePath)
+  }
+}
+
+/** Canonical file URL (keeping search and hash) when it stays inside folder; escaping symlinks fail. */
+export async function resolveFileUrlInsideFolder(
+  folder: string,
+  rawUrl: string
+): Promise<string | null> {
+  const targetPath = tryFileUrlToPath(rawUrl)
+  if (!targetPath || !isOnSameVolume(folder, targetPath)) {
+    return null
+  }
+  try {
+    const [canonicalFolder, canonicalTarget] = await Promise.all([
+      realpath(folder),
+      realpath(targetPath)
+    ])
+    if (!isInsideDirectory(canonicalFolder, canonicalTarget)) {
+      return null
+    }
+    const canonicalUrl = pathToFileURL(canonicalTarget)
+    const original = new URL(rawUrl)
+    canonicalUrl.search = original.search
+    canonicalUrl.hash = original.hash
+    return canonicalUrl.href
+  } catch {
+    return null
+  }
+}
+
+// Checked before realpath: resolving a UNC path on another host opens an SMB connection.
+function isOnSameVolume(folder: string, targetPath: string): boolean {
+  const fold = (root: string): string => (process.platform === 'win32' ? root.toLowerCase() : root)
+  return fold(parse(folder).root) === fold(parse(targetPath).root)
+}
+
+// The folder itself counts as inside: a directory listing never leaves it.
+function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
+  const rel = relative(directoryPath, targetPath)
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 /**
@@ -44,25 +114,34 @@ export async function isAllowedBrowserFileRequest(
   if (!targetPath) {
     return false
   }
-  const pageUrl = request.pageUrl?.trim() ?? ''
   if (request.resourceType === 'mainFrame') {
-    // Web origins must never navigate a guest to file://; direct user/host navigations are allowed.
-    return !isHttpUrl(pageUrl)
-  }
-  // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
-  if (request.resourceType === 'xhr') {
+    // Decided by who started it, not the URL the tab still shows while the load starts.
+    if (request.initiatorOrigin === undefined) {
+      return true
+    }
+    // Otherwise only a file page may move its top frame, within the tab's local root.
+    if (request.initiatorOrigin !== 'file://') {
+      return false
+    }
+  } else if (request.resourceType === 'xhr') {
+    // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
     return false
   }
-  const pagePath = tryFileUrlToPath(pageUrl)
+  const pagePath = tryFileUrlToPath(request.pageUrl?.trim() ?? '')
   if (!pagePath) {
     return false
   }
+  // Report assets may sit anywhere in the root; a symlinked page's own folder can't widen it.
+  const folder = request.localRoot ?? folderOf(pagePath)
+  if (!isOnSameVolume(folder, targetPath)) {
+    return false
+  }
   try {
-    const [canonicalTarget, canonicalPageDir] = await Promise.all([
+    const [canonicalTarget, canonicalFolder] = await Promise.all([
       resolveRealPath(targetPath),
-      resolveRealPath(dirname(pagePath))
+      resolveRealPath(folder)
     ])
-    return isInsideDirectory(canonicalPageDir, canonicalTarget)
+    return isInsideDirectory(canonicalFolder, canonicalTarget)
   } catch {
     return false
   }
