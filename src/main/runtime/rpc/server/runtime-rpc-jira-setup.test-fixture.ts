@@ -30,10 +30,10 @@ import { JIRA_METHODS } from '../methods/integrations/jira/jira'
 import { PAIRING_METHODS } from '../methods/pairing/pairing'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
-const { config, sockets } = vi.hoisted(() => ({
-  config: new Set<string>(),
-  sockets: [] as RequestWebSocket.RemoteRuntimeWebSocket[]
-}))
+const { config, sockets } = vi.hoisted(() => {
+  const sockets: RequestWebSocket.RemoteRuntimeWebSocket[] = []
+  return { config: new Set<string>(), sockets }
+})
 
 export const removeFakeServer = () => config.delete('fake-server')
 export const capturedRelaySockets = () => sockets
@@ -69,18 +69,19 @@ vi.mock(
   })
 )
 
-const openReply = z.object({
-  ok: z.literal(true),
-  result: z.object({
-    executionHost: z.string(),
-    source: ExpectedRuntimeSourceSchema,
-    flowId: z.string().uuid()
+const openReply = z.lazy(() =>
+  z.object({
+    ok: z.literal(true),
+    result: z.object({
+      executionHost: z.string(),
+      source: ExpectedRuntimeSourceSchema,
+      flowId: z.string().uuid()
+    })
   })
-})
-const prepareReply = z.object({
-  ok: z.literal(true),
-  result: z.object({ lease: z.string().uuid() })
-})
+)
+const prepareReply = z.lazy(() =>
+  z.object({ ok: z.literal(true), result: z.object({ lease: z.string().uuid() }) })
+)
 export const fakeInput = {
   siteUrl: 'https://fixture.invalid',
   email: 'phone@example.invalid',
@@ -104,7 +105,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function settingsFor(path: string) {
+function settingsFor(path: string): RuntimeStore & Pick<Store, 'getSettings' | 'updateSettings'> {
   let settings = getDefaultSettings(path)
   const listeners = new Set<Parameters<Store['onSettingsChanged']>[0]>()
   const preference = {
@@ -125,14 +126,27 @@ function settingsFor(path: string) {
       }
     }
   } satisfies Pick<Store, 'getSettings' | 'updateSettings' | 'onSettingsChanged'>
-  return { ...preference, getRepos: () => [], getAllWorktreeMeta: () => ({}) }
+  const unavailable = (): never => {
+    throw new Error('This storage operation is outside the Jira socket fixture')
+  }
+  return {
+    ...preference,
+    getRepos: () => [],
+    getRepo: () => undefined,
+    addRepo: unavailable,
+    updateRepo: unavailable,
+    getAllWorktreeMeta: () => ({}),
+    getWorktreeMeta: unavailable,
+    setWorktreeMeta: unavailable,
+    removeWorktreeMeta: unavailable,
+    getGitHubCache: unavailable
+  }
 }
 
 export async function fakeHost(installation: string, saves: string[]) {
   const path = profile()
   const store = settingsFor(path)
-  // SAFETY: This fixture supplies settings and an empty workspace catalog. It never enters other storage domains.
-  const runtime = new OrcaRuntimeService(store as unknown as RuntimeStore)
+  const runtime = new OrcaRuntimeService(store)
   runtime.jiraConnect = async () => {
     saves.push(installation)
     return {

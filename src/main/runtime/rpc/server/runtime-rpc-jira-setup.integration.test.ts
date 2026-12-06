@@ -102,7 +102,7 @@ it('allows an admitted local write to finish only on its original installation',
   expect(saves).toEqual([desktop.identity.sourceId])
 })
 
-it('admits v2 sends in order, enforces the encoded bound and shared budget, and retires the ambiguous link', async () => {
+it('admits v2 sends in order, enforces the encoded bound, and retires the ambiguous link', async () => {
   const { desktop, saves, phone } = await topology()
   await desktop.select('fake-server')
   const client = await phone()
@@ -111,16 +111,14 @@ it('admits v2 sends in order, enforces the encoded bound and shared budget, and 
   await setup(other, 'other')
   const relay = desktop.server['mobileDesktopRelay']!
   const [link, independent] = [...relay['links'].values()]
-  const [captured, neighbor] = capturedRelaySockets()
-  if (!link?.socket || !independent || !captured || !neighbor) {
+  const [captured] = capturedRelaySockets()
+  if (!link?.socket || !independent || !captured) {
     throw new Error('Fixture needs two live passthrough sockets')
   }
   expect(captured.handshake.framing).toBe('v2')
   const socket = link.socket
   let buffered = 2 * 1024 * 1024
-  let neighborBuffered = 0
   vi.spyOn(captured.ws, 'bufferedAmount', 'get').mockImplementation(() => buffered)
-  vi.spyOn(neighbor.ws, 'bufferedAmount', 'get').mockImplementation(() => neighborBuffered)
   link.replies.noteForwarded('ordinary-queue')
   expect(
     socket.send(
@@ -148,14 +146,7 @@ it('admits v2 sends in order, enforces the encoded bound and shared budget, and 
   expect(socket.sendImmediate?.(prefix + padded + suffix, admit)).toBe('sent')
   expect(await client.next('exact-cap')).toMatchObject({ ok: true })
 
-  const beforeBudget = await setup(client, 'before-budget')
-  neighborBuffered = 32 * 1024 * 1024
-  expect(await commit(client, 'budget-refusal', beforeBudget)).toMatchObject({
-    ok: false,
-    error: { data: { jiraSetup: 'not-dispatched' } }
-  })
-  neighborBuffered = 0
-  const control = await setup(client, 'healthy-after-budget')
+  const control = await setup(client, 'healthy-after-encoded-limit')
   expect(await commit(client, 'healthy-commit', control)).toMatchObject({
     ok: true,
     result: { ok: true }
@@ -178,6 +169,31 @@ it('admits v2 sends in order, enforces the encoded bound and shared budget, and 
   const replacement = await setup(client, 'replacement')
   expect(await commit(client, 'new-link-commit', replacement)).toMatchObject({ ok: true })
   expect(saves).toEqual(['fake-server-installation', 'fake-server-installation'])
+})
+
+it('refuses a credential when another relay link fills the shared outbound budget', async () => {
+  const { desktop, saves, phone } = await topology()
+  await desktop.select('fake-server')
+  const client = await phone()
+  const neighbor = await phone()
+  const beforeBudget = await setup(client, 'before-budget')
+  await setup(neighbor, 'independent')
+  const [, neighborSocket] = capturedRelaySockets()
+  if (!neighborSocket) {
+    throw new Error('Fixture needs a second passthrough socket')
+  }
+  const blocked = vi
+    .spyOn(neighborSocket.ws, 'bufferedAmount', 'get')
+    .mockReturnValue(32 * 1024 * 1024)
+  expect(await commit(client, 'budget-refusal', beforeBudget)).toMatchObject({
+    ok: false,
+    error: { data: { jiraSetup: 'not-dispatched' } }
+  })
+  expect(saves).toEqual([])
+  blocked.mockRestore()
+  const healthy = await setup(client, 'healthy-after-budget')
+  expect(await commit(client, 'healthy-after-cap', healthy)).toMatchObject({ ok: true })
+  expect(saves).toEqual(['fake-server-installation'])
 })
 
 it('refuses old executors and delegated writes lacking verified source without touching persistence', async () => {
