@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   holdsWatchedWorktreeStructure,
-  runOrcaWorktreeMutation
+  runOrcaWorktreeMutation,
+  WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
 } from './orca-worktree-mutation-echo'
 
 beforeEach(() => {
@@ -37,4 +38,48 @@ it('caps one continuous hold across a burst of creates until the repo settles', 
   expect(holdsWatchedWorktreeStructure('burst-repo')).toBe(false)
   await createTakingOneSecond('burst-repo')
   expect(holdsWatchedWorktreeStructure('burst-repo')).toBe(true)
+})
+
+it('holds slow removals past the default create cap and resets the cap for follow-up creates', async () => {
+  let finish!: () => void
+  const removal = runOrcaWorktreeMutation(
+    'slow-remove-repo',
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
+  )
+
+  vi.setSystemTime(30_000)
+  expect(holdsWatchedWorktreeStructure('slow-remove-repo')).toBe(true)
+
+  finish()
+  await removal
+  expect(holdsWatchedWorktreeStructure('slow-remove-repo')).toBe(true)
+
+  // A create burst entering during the removal's settle window gets the normal 13 s cap, not 63 s.
+  vi.setSystemTime(31_000)
+  for (let create = 0; create < 7; create += 1) {
+    await createTakingOneSecond('slow-remove-repo')
+    vi.setSystemTime(Date.now() + 1_000)
+  }
+  expect(holdsWatchedWorktreeStructure('slow-remove-repo')).toBe(false)
+
+  // A stuck removal past its own cap releases and stays released through settle.
+  vi.setSystemTime(100_000)
+  let finishStuck!: () => void
+  const stuck = runOrcaWorktreeMutation(
+    'stuck-remove-repo',
+    () =>
+      new Promise<void>((resolve) => {
+        finishStuck = resolve
+      }),
+    { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
+  )
+  vi.setSystemTime(100_000 + WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS)
+  expect(holdsWatchedWorktreeStructure('stuck-remove-repo')).toBe(false)
+  finishStuck()
+  await stuck
+  expect(holdsWatchedWorktreeStructure('stuck-remove-repo')).toBe(false)
 })

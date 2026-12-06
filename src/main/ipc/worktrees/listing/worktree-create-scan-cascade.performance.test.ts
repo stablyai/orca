@@ -36,6 +36,21 @@ import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
 import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
 import { extendOrcaWorktreeSettle, runOrcaWorktreeMutation } from './orca-worktree-mutation-echo'
+import {
+  closeWorktreeRemovalRecords,
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
+import {
+  finishAcceptedWorktreeRemoval,
+  loadWorktreeRemovalRecords
+} from '../../../workspaces/removal/worktree-background-removal'
+import {
+  projectPendingWorktreeRemovals,
+  snapshotPendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-listing'
+import { removeRegisteredLocalWorktree } from '../removal/remove-registered-local-worktree'
+import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
@@ -88,6 +103,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await _resetWorktreeCreatePreparationsForTests()
+  pendingWorktreeRemovals.clear()
+  failedWorktreeRemovals.clear()
+  await closeWorktreeRemovalRecords()
   vi.useRealTimers()
   await removeTree(scratchDir)
 })
@@ -158,6 +176,10 @@ function rendererHarness() {
     runWorktreeChangeInvalidators(repo.id)
     rendererWindow.webContents.send('worktrees:changed')
   }
+  // Matches RuntimeWorkspaceCatalogEvents.publishWorktreeRemovalChange (notify-only, no Git invalidation).
+  const notifyRemovalChange = (): void => {
+    rendererWindow.webContents.send('worktrees:changed')
+  }
   // Desktop and runtime creates send their full notice at once and keep the repo settling for the rearm.
   const notifyCreated = (): void => {
     extendOrcaWorktreeSettle(repo.id)
@@ -167,6 +189,7 @@ function rendererHarness() {
     gitCommon: join(repo.path, '.git'),
     notice,
     notifyChangedNow,
+    notifyRemovalChange,
     notifyCreated,
     settle,
     rendererLists
@@ -377,4 +400,113 @@ it('serves workspace-cleanup listings from the sidebar owner', async () => {
   const batches = [first, await listCleanupGitWorktrees(store, repo, false)]
   expect(batches.map((batch) => batch.gitWorktrees.length)).toEqual([1, 1])
   expect(worktreeListRuns.count - before).toBe(0)
+})
+
+it('projects accepted background removal without rescanning Git and holds mid-remove watcher echoes', async () => {
+  const worktreePath = join(scratchDir, 'removable')
+  await git(['worktree', 'add', '-q', '-b', 'removable', worktreePath], repo.path)
+  const head = (
+    await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  ).stdout.trim()
+  const recordsDir = join(scratchDir, 'removal-records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const { gitCommon, notice, notifyRemovalChange, settle, rendererLists } = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  markLocalWorktreeMetadataPruneStarted(repo.id)
+
+  const worktreeId = `${repo.id}::${worktreePath}`
+  let enteredGateFinish!: () => void
+  const gateFinishEntered = new Promise<void>((resolve) => {
+    enteredGateFinish = resolve
+  })
+  let releaseGateFinish!: () => void
+  const gateFinishRelease = new Promise<void>((resolve) => {
+    releaseGateFinish = resolve
+  })
+
+  let acceptanceCheck: Promise<void> | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context supplies only members read by removeRegisteredLocalWorktree.
+  const context = {
+    store: {
+      ...minimalStore,
+      getWorktreeMeta: () => undefined,
+      removeWorktreeMeta: () => {},
+      getAllWorktreeMeta: () => ({}),
+      getProfileStorageDirectory: () => scratchDir
+    },
+    runtime: {
+      acquireFileWatcherRemoval: async () => ({
+        finish: async () => {
+          enteredGateFinish()
+          await gateFinishRelease
+        }
+      }),
+      closeFileWatchersForRemoval: async () => {},
+      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
+      clearOptimisticReconcileToken: () => {},
+      releaseRemovedWorktreeHostSessions: () => {},
+      publishWorktreeRemovalChange: () => {
+        if (!acceptanceCheck) {
+          // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
+          const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
+          const scansAtAcceptance = worktreeListRuns.count
+          acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
+            const projected = projectPendingWorktreeRemovals(
+              gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
+              (row) => row.id,
+              true,
+              pendingAtAcceptance
+            )
+            expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
+              removing: true,
+              removalRecorded: true
+            })
+            expect(worktreeListRuns.count).toBe(scansAtAcceptance)
+          })
+        }
+        notifyRemovalChange()
+      }
+    },
+    options: {}
+  } as unknown as WorktreeIpcContext
+
+  const accepted = await removeRegisteredLocalWorktree(
+    context,
+    { worktreeId, force: true },
+    repo,
+    repo.id,
+    {
+      path: worktreePath,
+      head,
+      branch: 'refs/heads/removable',
+      isBare: false,
+      isMainWorktree: false
+    },
+    'local',
+    undefined,
+    {},
+    false,
+    true
+  )
+  // Count catalog scans starting from acceptance.
+  const afterPreflight = worktreeListRuns.count
+  expect(acceptanceCheck).toBeDefined()
+  await acceptanceCheck
+  await settle()
+  expect(worktreeListRuns.count - afterPreflight).toBe(0)
+
+  // Wait until Git has deleted the checkout and paused inside finishBody (while the mutation hold is active).
+  await gateFinishEntered
+  notice(gitCommon)
+  await settle(30_000)
+  expect(worktreeListRuns.count - afterPreflight).toBe(0)
+
+  releaseGateFinish()
+  await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
+  await settle(5_000)
+
+  expect(rendererLists.at(-1)).not.toContain('refs/heads/removable')
+  expect(worktreeListRuns.count - afterPreflight).toBe(1)
 })
