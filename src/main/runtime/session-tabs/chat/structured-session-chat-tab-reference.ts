@@ -12,6 +12,12 @@ export type VisibleStructuredSessionRow = {
   agent: StructuredAgentId
 }
 
+export type VisibleSessionRecoveryResult = {
+  changedWorktrees: Set<string>
+  repairedWorktrees: Set<string>
+  referenceChangedWorktrees: Set<string>
+}
+
 export type ChatTabReferenceSource = 'layout' | 'admission'
 
 export type ResolvedChatTabReference = {
@@ -66,12 +72,19 @@ export function chatTabReferenceForPublication(
   const slots = layout?.tabs.filter(
     (tab) => tab.kind === 'agent-session' && tab.entityId === sessionId
   )
+  const admissionReference = structuredChatTabReference(attestedTabId, sessionId)
   if (slots?.length === 1 && (slots[0]?.id === resolvedTabId || Boolean(attestedTabId))) {
-    const reference = structuredChatTabReference(slots[0]!.id, sessionId)
-    return reference ? { reference, source: 'layout' } : undefined
+    const layoutReference = structuredChatTabReference(slots[0]!.id, sessionId)
+    if (
+      layoutReference &&
+      admissionReference &&
+      sameReference(layoutReference, admissionReference)
+    ) {
+      return { reference: admissionReference, source: 'admission' }
+    }
+    return layoutReference ? { reference: layoutReference, source: 'layout' } : undefined
   }
-  const reference = structuredChatTabReference(attestedTabId, sessionId)
-  return reference ? { reference, source: 'admission' } : undefined
+  return admissionReference ? { reference: admissionReference, source: 'admission' } : undefined
 }
 
 function sameReference(a: TabReference | undefined, b: TabReference): boolean {
@@ -119,7 +132,7 @@ export function recoverChatTabReferences(
   }
   let changed = false
   const recovered = tabs.map((tab) => {
-    if (tab.type !== 'agent-session') {
+    if (tab.type !== 'agent-session' || !sessionsByTabId.has(tab.id)) {
       return tab
     }
     const next = applyChatTabReference(tab, references.get(tab.id))

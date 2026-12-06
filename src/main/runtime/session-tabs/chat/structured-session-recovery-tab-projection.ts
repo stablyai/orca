@@ -18,7 +18,8 @@ import { resolveChatTabPlacement } from './agent-session-tab-layout'
 import {
   chatTabReferenceFields,
   recoverChatTabReferences,
-  type VisibleStructuredSessionRow
+  type VisibleStructuredSessionRow,
+  type VisibleSessionRecoveryResult
 } from './structured-session-chat-tab-reference'
 
 type ProjectedSession = Pick<VisibleStructuredSessionRow, 'sessionId' | 'agent'> & { tabId: string }
@@ -131,7 +132,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     reopenClosedTabs: (tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>) => void
     shouldRepair?: (worktreeId: string, tabIds: readonly string[]) => boolean
   }
-): { changedWorktrees: Set<string>; repairedWorktrees: Set<string> } {
+): VisibleSessionRecoveryResult {
   const destinationByWorkspace = new Map<string, string | null>()
   const batchDestinationsByIdentity = new Map<string, string[]>()
   const byWorktree = new Map<string, Map<string, ProjectedSession>>()
@@ -175,6 +176,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     : () => undefined
   const changedWorktrees = new Set<string>()
   const repairedWorktrees = new Set<string>()
+  const referenceChangedWorktrees = new Set<string>()
   const reopenedByWorktree = new Map<string, Set<string>>()
   for (const [worktreeId, sessionsByTabId] of byWorktree) {
     const existing = runtime.mobileSessionTabsByWorktree.get(worktreeId)
@@ -202,7 +204,7 @@ export function projectVisibleStructuredSessionTabsBatch(
           snapshotVersion: existing.snapshotVersion + 1,
           tabs
         })
-        repairedWorktrees.add(worktreeId)
+        referenceChangedWorktrees.add(worktreeId)
       } else if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
         runtime.storeMobileSessionSnapshot(worktreeId, {
           ...existing,
@@ -302,5 +304,5 @@ export function projectVisibleStructuredSessionTabsBatch(
   if (reopenedByWorktree.size > 0) {
     options.reopenClosedTabs(reopenedByWorktree)
   }
-  return { changedWorktrees, repairedWorktrees }
+  return { changedWorktrees, repairedWorktrees, referenceChangedWorktrees }
 }

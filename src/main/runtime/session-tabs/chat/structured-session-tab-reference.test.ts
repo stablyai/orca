@@ -179,7 +179,7 @@ describe('chat tab reference publication', () => {
       ])
     )
     const repaired = recover(stale)
-    expect(repaired.repairedWorktrees).toEqual(new Set([WORKTREE]))
+    expect(repaired.referenceChangedWorktrees).toEqual(new Set([WORKTREE]))
     expect(stale.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
       tabReference: { unifiedTabId: 'chat-slot-0', kind: 'chat', orcaSessionId: SESSION },
       tabReferenceSource: 'layout'
@@ -267,7 +267,7 @@ describe('chat reference provenance across layout changes', () => {
         reopenClosedTabs: () => {}
       }
     )
-    expect(result.repairedWorktrees).toEqual(new Set([WORKTREE]))
+    expect(result.referenceChangedWorktrees).toEqual(new Set([WORKTREE]))
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toBeUndefined()
   })
 
@@ -314,6 +314,108 @@ describe('chat reference provenance across layout changes', () => {
     publish(runtime, { referenceTabId: 'reserved-slot' })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
       tabReference: { unifiedTabId: 'chat-slot-0', kind: 'chat', orcaSessionId: SESSION },
+      tabReferenceSource: 'layout'
+    })
+  })
+})
+
+describe('chat reference evidence and batch scope regressions', () => {
+  it('keeps admission provenance when first publication has matching layout evidence', () => {
+    const runtime = runtimeWith()
+    publish(runtime, { referenceTabId: 'chat-slot-0' })
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
+      tabReference: { unifiedTabId: 'chat-slot-0', kind: 'chat', orcaSessionId: SESSION },
+      tabReferenceSource: 'admission'
+    })
+    runtime.mainLayoutWorkspace = () => layoutWithSlots(2)
+    publish(runtime)
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
+      tabReference: { unifiedTabId: 'chat-slot-0', kind: 'chat', orcaSessionId: SESSION },
+      tabReferenceSource: 'admission'
+    })
+  })
+
+  it('upgrades layout provenance when admission later confirms the same slot', () => {
+    const runtime = runtimeWith()
+    publish(runtime)
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReferenceSource).toBe(
+      'layout'
+    )
+    publish(runtime, { referenceTabId: 'chat-slot-0' })
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReferenceSource).toBe(
+      'admission'
+    )
+    runtime.mainLayoutWorkspace = () => layoutWithSlots(2)
+    publish(runtime)
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
+      tabReference: { unifiedTabId: 'chat-slot-0', kind: 'chat', orcaSessionId: SESSION },
+      tabReferenceSource: 'admission'
+    })
+  })
+
+  it('does not clear a different session row outside the recovery batch', () => {
+    const sessionB = 'sess-b'
+    const runtime = runtimeWith(
+      snapshot([
+        {
+          type: 'agent-session',
+          id: `agent-session:${SESSION}`,
+          title: 'A',
+          sessionId: SESSION,
+          agent: 'codex',
+          isActive: false,
+          tabReference: { unifiedTabId: 'slot-a', kind: 'chat', orcaSessionId: SESSION },
+          tabReferenceSource: 'layout'
+        },
+        {
+          type: 'agent-session',
+          id: `agent-session:${sessionB}`,
+          title: 'B',
+          sessionId: sessionB,
+          agent: 'codex',
+          isActive: false,
+          tabReference: { unifiedTabId: 'slot-b', kind: 'chat', orcaSessionId: sessionB },
+          tabReferenceSource: 'layout'
+        }
+      ])
+    )
+    runtime.mainLayoutWorkspace = () => ({
+      worktreeId: WORKTREE,
+      groups: [],
+      tabs: [
+        {
+          id: 'slot-a',
+          kind: 'agent-session',
+          entityId: SESSION,
+          agentSessionAgent: 'codex',
+          createdAt: 0,
+          customTitle: null,
+          color: null
+        },
+        {
+          id: 'slot-b',
+          kind: 'agent-session',
+          entityId: sessionB,
+          agentSessionAgent: 'codex',
+          createdAt: 0,
+          customTitle: null,
+          color: null
+        }
+      ]
+    })
+    projectVisibleStructuredSessionTabsBatch(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only the seeded runtime methods and snapshot map.
+      runtime as unknown as Parameters<typeof projectVisibleStructuredSessionTabsBatch>[0],
+      [{ sessionId: SESSION, workspaceId: WORKTREE, agent: 'codex' }],
+      {
+        readSavedOrder: false,
+        getLocalSession: () => null,
+        fallbackSavedOrder: () => undefined,
+        reopenClosedTabs: () => {}
+      }
+    )
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[1]).toMatchObject({
+      tabReference: { unifiedTabId: 'slot-b', kind: 'chat', orcaSessionId: sessionB },
       tabReferenceSource: 'layout'
     })
   })
