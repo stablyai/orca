@@ -152,7 +152,7 @@ const FETCH_WRAPPERS = new Set(['sudo', 'env', 'command', 'nohup'])
 const WRAPPER_PREFIX = /^(?:-|[A-Za-z_][A-Za-z0-9_]*=)/
 // `command -v sudo` asks where sudo is; only the plain form runs it.
 const COMMAND_LOOKUP_FLAGS = new Set(['-v'])
-const MAX_WRAPPER_HOPS = 32
+const MAX_WRAPPER_HOPS = 128
 // A shell's "run this string" flag: `cmd /c "curl …"`, `sh -c "curl …"`.
 const SHELL_COMMAND_FLAGS = new Set(['/c', '/k', '-c', '-command', '-encodedcommand'])
 // `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
@@ -175,7 +175,7 @@ const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
 const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
 // A quoted span is one program path unless it carries an argument: `cmd /c "curl -T file url"` holds several words.
-const PROGRAM_WITH_ARGS = /\s-|\.(?:exe|cmd|bat|ps1)["']?\s/i
+const PROGRAM_WITH_ARGS = /\.(?:exe|cmd|bat|ps1)["']?\s|\s-{1,2}[A-Za-z0-9_/]/i
 
 /** Where a command starts: first, or after a pipe, &&, `&`, ;, a `$`, a wrapper like sudo, or `cmd /c`. */
 function startsCommand(words: readonly string[], index: number): boolean {
