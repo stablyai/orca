@@ -10,6 +10,10 @@ if (args.includes('--version') || args.includes('-v')) {
   process.stdout.write('1.5.22\n')
   process.exit(0)
 }
+if (args.includes('--help') || args.includes('-h')) {
+  process.stdout.write('Usage: agy acp [options]\n  --process-per-session\n')
+  process.exit(0)
+}
 
 const logPath = process.env.ORCA_E2E_AGY_STUB_LOG || ''
 const gateDir = process.env.ORCA_E2E_AGY_STUB_GATE_DIR || ''
