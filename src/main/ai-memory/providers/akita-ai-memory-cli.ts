@@ -177,17 +177,33 @@ export async function readAkitaRepoMarker(repoPath: string): Promise<DetectedRep
   }
 }
 
-function findFirstTomlTableIndex(lines: string[]): number {
+function scanTomlRootLines(lines: string[]): { firstTableIdx: number; inMultiline: boolean[] } {
   let multilineDelim: '"""' | "'''" | null = null
+  const inMultiline: boolean[] = []
+  let firstTableIdx = -1
+
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? ''
+    inMultiline.push(multilineDelim !== null)
     if (!multilineDelim && /^\s*\[/.test(line)) {
-      return i
+      firstTableIdx = i
+      break
     }
     let idx = 0
     while (idx < line.length) {
-      if (multilineDelim) {
-        const end = line.indexOf(multilineDelim, idx)
+      if (multilineDelim === '"""') {
+        if (line[idx] === '\\') {
+          idx += 2
+          continue
+        }
+        if (line.startsWith('"""', idx)) {
+          multilineDelim = null
+          idx += 3
+          continue
+        }
+        idx += 1
+      } else if (multilineDelim === "'''") {
+        const end = line.indexOf("'''", idx)
         if (end === -1) {
           break
         }
@@ -216,7 +232,7 @@ function findFirstTomlTableIndex(lines: string[]): number {
       }
     }
   }
-  return -1
+  return { firstTableIdx, inMultiline }
 }
 
 export async function writeAkitaRepoMarker(
@@ -233,9 +249,10 @@ export async function writeAkitaRepoMarker(
   }
 
   const lines = existing ? existing.split(/\r?\n/) : []
-  const firstTableIdx = findFirstTomlTableIndex(lines)
+  const { firstTableIdx, inMultiline } = scanTomlRootLines(lines)
   const rootEnd = firstTableIdx === -1 ? lines.length : firstTableIdx
   const rootLines = lines.slice(0, rootEnd)
+  const rootInMultiline = inMultiline.slice(0, rootEnd)
   const restLines = lines.slice(rootEnd)
 
   const updateRootKey = (key: string, value: string): void => {
@@ -243,7 +260,7 @@ export async function writeAkitaRepoMarker(
     const keyPattern = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=`)
     const matchingIndices: number[] = []
     for (let i = 0; i < rootLines.length; i += 1) {
-      if (keyPattern.test(rootLines[i] ?? '')) {
+      if (!rootInMultiline[i] && keyPattern.test(rootLines[i] ?? '')) {
         matchingIndices.push(i)
       }
     }
@@ -251,9 +268,11 @@ export async function writeAkitaRepoMarker(
       rootLines[matchingIndices[0]] = `${key} = ${escaped}`
       for (let i = matchingIndices.length - 1; i >= 1; i -= 1) {
         rootLines.splice(matchingIndices[i], 1)
+        rootInMultiline.splice(matchingIndices[i], 1)
       }
     } else {
       rootLines.unshift(`${key} = ${escaped}`)
+      rootInMultiline.unshift(false)
     }
   }
 

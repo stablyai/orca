@@ -102,8 +102,16 @@ export function useRightSidebarAiMemory() {
     [projectOptions, selectedKey]
   )
 
+  const activeKey = activeProject?.key ?? null
+  const activeWs = activeProject?.workspace ?? null
+  const activeProj = activeProject?.project ?? null
+  const searchScope = useMemo(
+    () => (activeWs && activeProj ? { workspace: activeWs, project: activeProj } : null),
+    [activeWs, activeProj]
+  )
+
   const { searchQuery, searchResults, searching, clearSearch, invalidateSearch, runSearch } =
-    useAiMemorySearch(target, activeProject, 20)
+    useAiMemorySearch(target, searchScope, 20)
 
   useEffect(() => {
     reqRef.current.pages += 1
@@ -166,10 +174,6 @@ export function useRightSidebarAiMemory() {
     },
     [target]
   )
-
-  const activeKey = activeProject?.key ?? null
-  const activeWs = activeProject?.workspace ?? null
-  const activeProj = activeProject?.project ?? null
 
   useEffect(() => {
     closePage()

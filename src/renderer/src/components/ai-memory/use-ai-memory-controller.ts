@@ -258,13 +258,13 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
         })
         if (result.ok) {
           toast.success(result.message)
-          if (result.output?.trim()) {
-            setMaintenanceReport({ action, output: result.output.trim() })
-          }
           if (
             selectionRef.current.targetKey === originTargetKey &&
             selectionRef.current.scopeKey === scopeKeyOf(originScope)
           ) {
+            if (result.output?.trim()) {
+              setMaintenanceReport({ action, output: result.output.trim() })
+            }
             await loadPagesForScope(originScope, true)
           }
         } else {

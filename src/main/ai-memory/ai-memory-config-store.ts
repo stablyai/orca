@@ -73,6 +73,7 @@ export function getSharedAiMemoryConfigStore(userDataPath: string): AiMemoryConf
 
 export class AiMemoryConfigStore {
   private cached: AiMemoryGlobalConfig | null = null
+  private readonly preservedSealedTokens = new Map<string, string>()
   private readonly configPath: string
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
@@ -141,7 +142,16 @@ export class AiMemoryConfigStore {
           continue
         }
         const base = mergedProviders[id] ?? defaultProviderConfig
-        const sealedToken = unsealAuthToken(value.sealedAuthToken)
+        const rawSealed =
+          typeof value.sealedAuthToken === 'string' && value.sealedAuthToken.trim()
+            ? value.sealedAuthToken
+            : undefined
+        const sealedToken = unsealAuthToken(rawSealed)
+        if (rawSealed && !sealedToken) {
+          this.preservedSealedTokens.set(id, rawSealed)
+        } else {
+          this.preservedSealedTokens.delete(id)
+        }
         const legacyToken =
           typeof value.authToken === 'string' && value.authToken.trim()
             ? value.authToken
@@ -207,9 +217,18 @@ export class AiMemoryConfigStore {
     for (const [id, providerConfig] of Object.entries(config.providers)) {
       const { authToken, ...rest } = providerConfig
       const trimmedToken = authToken?.trim()
-      sanitizedProviders[id] = trimmedToken
-        ? { ...rest, sealedAuthToken: sealAuthToken(trimmedToken) }
-        : rest
+      if (trimmedToken) {
+        this.preservedSealedTokens.delete(id)
+        sanitizedProviders[id] = { ...rest, sealedAuthToken: sealAuthToken(trimmedToken) }
+      } else if (authToken === '' || !this.preservedSealedTokens.has(id)) {
+        this.preservedSealedTokens.delete(id)
+        sanitizedProviders[id] = rest
+      } else {
+        sanitizedProviders[id] = {
+          ...rest,
+          sealedAuthToken: this.preservedSealedTokens.get(id)
+        }
+      }
     }
 
     await mkdir(path.dirname(this.configPath), { recursive: true })

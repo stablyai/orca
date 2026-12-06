@@ -52,6 +52,7 @@ export function AiMemorySettingsPane({
   const [dataDir, setDataDir] = useState('')
   const [binaryPath, setBinaryPath] = useState('')
   const [authToken, setAuthToken] = useState('')
+  const [authTokenDirty, setAuthTokenDirty] = useState(false)
   const [defaultWorkspace, setDefaultWorkspace] = useState('default')
 
   const syncFormFromSnapshot = useCallback((next: AiMemoryBootstrapSnapshot) => {
@@ -60,6 +61,7 @@ export function AiMemorySettingsPane({
     setDataDir(active?.dataDir ?? '')
     setBinaryPath(active?.binaryPath ?? '')
     setAuthToken(active?.authToken ?? '')
+    setAuthTokenDirty(false)
     setDefaultWorkspace(active?.defaultWorkspace ?? 'default')
   }, [])
 
@@ -100,7 +102,7 @@ export function AiMemorySettingsPane({
           serverUrl: serverUrl.trim(),
           dataDir: dataDir.trim(),
           binaryPath: binaryPath.trim(),
-          authToken: authToken.trim(),
+          ...(authTokenDirty ? { authToken: authToken.trim() } : {}),
           defaultWorkspace: defaultWorkspace.trim() || 'default'
         }
       })
@@ -363,7 +365,10 @@ export function AiMemorySettingsPane({
               variant="code"
               type="password"
               value={authToken}
-              onChange={(event) => setAuthToken(event.target.value)}
+              onChange={(event) => {
+                setAuthToken(event.target.value)
+                setAuthTokenDirty(true)
+              }}
               placeholder={t(
                 'settings.aiMemory.authTokenPlaceholder',
                 'Bearer token if auth is enabled'
