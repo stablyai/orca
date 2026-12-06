@@ -27172,8 +27172,8 @@
       "title": "Switch accounts automatically"
     },
     "pause": {
-      "pause": "Pause",
-      "resume": "Resume"
+      "pause": "Pause auto switching for this account",
+      "resume": "Resume auto switching for this account"
     }
   },
   "fileSearch": {
