@@ -169,6 +169,22 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['automations', 'enable'],
+    summary: 'Enable an Orca automation',
+    usage: 'orca automations enable <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    examples: ['orca automations enable 2f9e...', 'orca automations enable --id 2f9e... --json']
+  },
+  {
+    path: ['automations', 'disable'],
+    summary: 'Disable an Orca automation',
+    usage: 'orca automations disable <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    examples: ['orca automations disable 2f9e...', 'orca automations disable --id 2f9e... --json']
+  },
+  {
     path: ['automations', 'trigger-options'],
     summary: 'List the events a bot automation can start on',
     usage:
