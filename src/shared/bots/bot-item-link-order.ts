@@ -15,7 +15,8 @@ export function botItemLinkPreview(rows: readonly BotItemLinkRow[]): BotItemLink
 /** Running workers, failed workers, open or draft PRs, then the remaining links. */
 function importance(row: BotItemLinkRow): number {
   if (row.kind === 'worker') {
-    const state = botItemWorkerState(row.link.state)
+    // By its open state: a resting worker still ranks with the running ones.
+    const state = botItemWorkerState({ state: row.link.state })
     if (state === 'running') {
       return 0
     }

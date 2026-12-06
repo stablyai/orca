@@ -23,6 +23,8 @@ export type BotChatTreeWorker = {
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
   /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
   waitsOnBackground?: true
+  /** Running, but its turn ended with no report and no open ask. Absent from older hosts. */
+  unreported?: true
   /** An open Dispatch whose agent finished its turn. Absent on older hosts. */
   idle?: true
   /** Stop and open go through it; absent for a handed-over agent. */

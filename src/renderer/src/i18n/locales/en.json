@@ -31645,7 +31645,8 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      }
+      },
+      "unreported": "Stopped without reporting"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

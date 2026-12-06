@@ -31,7 +31,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
+import { botWorkerRestLabel, botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
 
 const ICON = 15
 
@@ -139,7 +139,11 @@ function CiMark({ row }: { row: BotItemGitHubRow }) {
 }
 
 /** What a link says in the UI's language beyond its name, so searches match visible fallbacks and states. */
-export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): string {
+export function botItemLinkSearchWords(
+  row: BotItemLinkRow,
+  t: Translate,
+  bot: { name: string }
+): string {
   switch (row.kind) {
     case 'github':
       return [row.title ? null : gitHubTitle(row, t), stateWord(row, t), checksWord(row.checks, t)]
@@ -150,9 +154,11 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'automation':
       return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
+      const worker = botItemWorkerRow(row.link)
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
+      const stateWord =
+        botWorkerRestLabel(worker, bot.name, t) ?? botWorkerStateWord(worker.state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':
