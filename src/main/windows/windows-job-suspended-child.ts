@@ -125,6 +125,8 @@ class SuspendedJobChild extends EventEmitter {
         }
       })
     }
+    // Windows named pipes lack half-close; destroy on finish so stdin.end() delivers EOF.
+    stdin.once('finish', destroyEndedSocket)
     for (const socket of [stdout, stderr]) {
       socket.once('end', destroyEndedSocket)
       socket.once('close', this.onSocketClose)

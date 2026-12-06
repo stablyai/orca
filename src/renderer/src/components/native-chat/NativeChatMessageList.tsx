@@ -147,7 +147,7 @@ export function NativeChatMessageList({
     inSubagent: subagentId !== null,
     agent: session.agent
   })
-  const { measureContent, typography } = useNativeChatRowTypography(contentRef)
+  const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const {
     slots: allSlots,
     liveLine,
@@ -177,6 +177,7 @@ export function NativeChatMessageList({
       thinking: turnStatuses.active?.thinking === true,
       stopping,
       activityText: turnActivity?.text,
+      retry: turnActivity?.retry ?? null,
       waitingFor
     }
   })

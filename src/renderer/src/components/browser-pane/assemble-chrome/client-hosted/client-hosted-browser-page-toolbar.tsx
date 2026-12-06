@@ -138,6 +138,8 @@ export function ClientHostedBrowserPageToolbar({
             loadFailed={browserTab.loadError !== null}
           />
         }
+        reloadLabel={reload.reloadButtonLabel}
+        reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
         reloadControl={
           <BrowserReloadControl
             menuOpen={reload.reloadMenuOpen}

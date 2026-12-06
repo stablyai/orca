@@ -1,4 +1,4 @@
-import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
+import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -89,7 +89,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localAiVaultScanRoots,
+    resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),
       sessionSearch: sessionSearchServiceInit()

@@ -2,7 +2,6 @@ import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   sameStructuredAgentSessionOwnerInputs,
@@ -13,6 +12,7 @@ import {
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
 import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
+import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-outage-owner'
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
@@ -151,7 +151,6 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: conversationKey }),
     [tab.id, tab.worktreeId, conversationKey]
   )
-  const backdropActive = useWindowBackdropActive()
   const takeChatPaneFlash = useCallback(
     (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
     [tab.id]
@@ -161,39 +160,41 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   }
   return (
     <RetainedPaneHost
+      worktreeId={worktreeId}
       groupId={entry.anchorGroupId ?? groupId}
       isVisible={isActive}
-      // Why not over a backdrop: dimming the translucent chat also dims its text.
-      dimmed={entry.hasSplitGroups && !isFocusedGroup && !backdropActive}
+      unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
       onPointerDownCapture={onFocusEntry ? focusOwningGroup : undefined}
       onShown={takeChatPaneFlash}
     >
-      <NativeChatViewTabContext value={viewTab}>
-        <NativeChatPaneLifetime isVisible={effectsConnected} conversationKey={conversationKey}>
-          <NativeChatHostOutageOwner target={target}>
-            <NativeChatComposerEditorOwner>
-              <ActivityPortalContainer visible={isActive}>
-                <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
-                  <Suspense fallback={null}>
-                    <NativeChatView
-                      mode="structured"
-                      tabId={tab.id}
-                      groupId={groupId}
-                      sessionId={tab.entityId}
-                      agent={tab.agentSessionAgent}
-                      isVisible={isActive}
-                      isFocusedGroup={isFocusedGroup}
-                      target={target}
-                    />
-                  </Suspense>
-                </Activity>
-              </ActivityPortalContainer>
-            </NativeChatComposerEditorOwner>
-          </NativeChatHostOutageOwner>
-        </NativeChatPaneLifetime>
-      </NativeChatViewTabContext>
+      <PaneCard>
+        <NativeChatViewTabContext value={viewTab}>
+          <NativeChatPaneLifetime isVisible={effectsConnected} conversationKey={conversationKey}>
+            <NativeChatHostOutageOwner target={target}>
+              <NativeChatComposerEditorOwner>
+                <ActivityPortalContainer visible={isActive}>
+                  <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
+                    <Suspense fallback={null}>
+                      <NativeChatView
+                        mode="structured"
+                        tabId={tab.id}
+                        groupId={groupId}
+                        sessionId={tab.entityId}
+                        agent={tab.agentSessionAgent}
+                        isVisible={isActive}
+                        isFocusedGroup={isFocusedGroup}
+                        target={target}
+                      />
+                    </Suspense>
+                  </Activity>
+                </ActivityPortalContainer>
+              </NativeChatComposerEditorOwner>
+            </NativeChatHostOutageOwner>
+          </NativeChatPaneLifetime>
+        </NativeChatViewTabContext>
+      </PaneCard>
     </RetainedPaneHost>
   )
 })

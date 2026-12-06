@@ -24,13 +24,12 @@ type WindowWakePtyBinding = IDisposable & {
 
 const DPR_RECOVERY_RETRY_FRAMES = 16
 
-function measureWakeRecovery(kind: string, clearGlyphAtlases: boolean, recover: () => void): void {
+function measureWakeRecovery(recover: () => void, onMeasured: (durationMs: number) => void): void {
   const startedAt = performance.now()
-  recordTerminalFreezeBreadcrumb(kind, { clearGlyphAtlases })
   try {
     recover()
   } finally {
-    recordTerminalFreezeBreadcrumb(`${kind}:end`, { durationMs: performance.now() - startedAt })
+    onMeasured(performance.now() - startedAt)
   }
 }
 
@@ -46,19 +45,22 @@ export function useTerminalWindowWakeRecovery({
     if (!isVisible) {
       return
     }
-    let wakeRecoveryFrameId: number | null = null
+    let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
     let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
     let fittedDevicePixelRatio = observedDevicePixelRatio
     const cancelScheduledWakeRecovery = (): void => {
-      if (wakeRecoveryFrameId === null || typeof cancelAnimationFrame !== 'function') {
-        wakeRecoveryFrameId = null
+      const wake = pendingWake
+      if (!wake) {
         return
       }
-      cancelAnimationFrame(wakeRecoveryFrameId)
-      wakeRecoveryFrameId = null
+      pendingWake = null
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(wake.frameId)
+      }
+      wake.reportCancelled()
     }
     const cancelScheduledDprRecovery = (): void => {
       if (dprRecoveryFrameId !== null && typeof cancelAnimationFrame === 'function') {
@@ -78,47 +80,73 @@ export function useTerminalWindowWakeRecovery({
       clearGlyphAtlases: boolean,
       source: 'focus' | 'visibilitychange' | 'system-resumed'
     ): void => {
-      measureWakeRecovery(`wake-recovery:${source}`, clearGlyphAtlases, () => {
-        // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
-        if (wakeRecoveryFrameId !== null) {
-          // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
-          settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
-          return
-        }
-        const manager = managerRef.current
-        if (!manager) {
-          return
-        }
-        recoverVisibleTerminalWindowWake({
-          manager,
-          isActive: isActiveRef.current,
-          isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
-          clearGlyphAtlases
+      // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
+      if (pendingWake !== null) {
+        // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
+        settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
+        return
+      }
+      const manager = managerRef.current
+      if (!manager) {
+        return
+      }
+      const kind = `wake-recovery:${source}`
+      let immediateMs = 0
+      const reportWake = (settledMs: number | null, clearedGlyphAtlases: boolean): void => {
+        recordTerminalFreezeBreadcrumb(kind, {
+          source,
+          immediateMs,
+          settledMs,
+          clearGlyphAtlases: clearedGlyphAtlases
         })
-        if (typeof requestAnimationFrame !== 'function') {
-          reassertPanePtySizes()
-          return
-        }
-        settledClearGlyphAtlases = clearGlyphAtlases
-        wakeRecoveryFrameId = requestAnimationFrame(() => {
-          measureWakeRecovery(`wake-recovery:${source}:settled`, settledClearGlyphAtlases, () => {
-            wakeRecoveryFrameId = null
+      }
+      measureWakeRecovery(
+        () => {
+          recoverVisibleTerminalWindowWake({
+            manager,
+            isActive: isActiveRef.current,
+            isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
+            clearGlyphAtlases
+          })
+          if (typeof requestAnimationFrame !== 'function') {
+            reassertPanePtySizes()
+            return
+          }
+          settledClearGlyphAtlases = clearGlyphAtlases
+          const frameId = requestAnimationFrame(() => {
+            if (pendingWake?.frameId !== frameId) {
+              return
+            }
+            pendingWake = null
             const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
             settledClearGlyphAtlases = false
             const settledManager = managerRef.current
             if (!settledManager || !isVisibleRef.current) {
+              reportWake(null, clearGlyphAtlases)
               return
             }
-            recoverVisibleTerminalWindowWake({
-              manager: settledManager,
-              isActive: isActiveRef.current,
-              isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(settledManager),
-              clearGlyphAtlases: clearGlyphAtlasesOnSettle
-            })
-            reassertPanePtySizes()
+            measureWakeRecovery(
+              () => {
+                recoverVisibleTerminalWindowWake({
+                  manager: settledManager,
+                  isActive: isActiveRef.current,
+                  isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(settledManager),
+                  clearGlyphAtlases: clearGlyphAtlasesOnSettle
+                })
+                reassertPanePtySizes()
+              },
+              (settledMs) => reportWake(settledMs, clearGlyphAtlasesOnSettle)
+            )
           })
-        })
-      })
+          pendingWake = { frameId, reportCancelled: () => reportWake(null, clearGlyphAtlases) }
+        },
+        (durationMs) => {
+          immediateMs = durationMs
+          if (pendingWake === null) {
+            reportWake(null, clearGlyphAtlases)
+          }
+        }
+      )
     }
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.
     const onFocus = (): void => recoverVisibleWake(false, 'focus')

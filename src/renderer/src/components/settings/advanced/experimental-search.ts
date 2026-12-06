@@ -6,7 +6,6 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
-import { getWslHostsExperimentalSearchEntry } from '../wsl/hosts/wsl-hosts-experimental-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
@@ -215,13 +214,41 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      accountSwitching: {
-        title: translate('accounts.experiment.title', 'Account order and auto-switching'),
-        description: translate(
-          'accounts.experiment.description',
-          'Reorder saved accounts and opt in to automatic switching.'
+      rustTerminalHost: {
+        title: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.title',
+          'Rust terminal host'
         ),
-        keywords: []
+        description: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.description',
+          'Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.rust',
+            'rust'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.terminal',
+            'terminal'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.pty',
+            'pty'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.host',
+            'host'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.shell',
+            'shell'
+          )
+        ]
       },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
@@ -238,13 +265,20 @@ export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boole
 export function getOptInOnlyExperimentVisibility(
   settings:
     | Partial<
-        Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'experimentalTerminalAttention'>
+        Pick<
+          GlobalSettings,
+          | 'experimentalAgentDashboardPopout'
+          | 'experimentalAgentDashboardEverEnabled'
+          | 'experimentalTerminalAttention'
+        >
       >
     | null
     | undefined
 ): OptInOnlyExperimentVisibility {
   return {
-    agentDashboard: settings?.experimentalAgentDashboardPopout === true,
+    agentDashboard:
+      settings?.experimentalAgentDashboardPopout === true ||
+      settings?.experimentalAgentDashboardEverEnabled === true,
     terminalAttention: settings?.experimentalTerminalAttention === true
   }
 }
@@ -263,13 +297,7 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
 export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
-  return [
-    ...getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-      isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
-    ),
-    // Index WSL toggles only on Windows desktops that expose them.
-    ...(typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts
-      ? [getWslHostsExperimentalSearchEntry()]
-      : [])
-  ]
+  return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
+    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+  )
 }

@@ -23,7 +23,10 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
-import { NativeChatTypedByQueuedLine } from '@/components/native-chat/NativeChatTypedByTag'
+import {
+  NativeChatTypedByQueuedLine,
+  useOtherPersonTypist
+} from '@/components/native-chat/NativeChatTypedByTag'
 import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
 import {
   QueuedMessageSendNowIcon,
@@ -150,9 +153,10 @@ export function NativeChatQueuedMessageCard({
   const [clipped, measureLine] = useNativeChatClippedLine(false)
   const [quoteClipped, measureQuote] = useNativeChatClippedLine(false)
   const textId = useId()
+  const typist = useOtherPersonTypist(card.typist)
   const sender = card.from ? (
     <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
-  ) : card.itemOwner || card.typedByOther ? (
+  ) : card.itemOwner || typist ? (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
       {card.itemOwner ? (
         <NativeChatAgentMessageSenders
@@ -161,7 +165,7 @@ export function NativeChatQueuedMessageCard({
           queued
         />
       ) : null}
-      {card.typedByOther ? <NativeChatTypedByQueuedLine typist={card.typedByOther} /> : null}
+      {typist ? <NativeChatTypedByQueuedLine typist={typist} /> : null}
     </div>
   ) : null
   if (editor) {
