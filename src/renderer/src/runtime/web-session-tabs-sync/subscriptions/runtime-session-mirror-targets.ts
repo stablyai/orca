@@ -39,6 +39,8 @@ export type RuntimeSessionMirrorTargetState = Omit<
   runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeMirrorStatus>
   /** Shared agents' hosts, which no paired-server row lists; absent, the share list is read. */
   sharedHostEnvironmentIds?: ReadonlySet<string>
+  /** Host-wide readers can observe a paired host before this window has any of its workspaces. */
+  additionalEnvironmentIds?: Iterable<string>
 }
 
 export function getReachableRuntimeSessionMirrorTargets(
@@ -48,7 +50,11 @@ export function getReachableRuntimeSessionMirrorTargets(
     (state.runtimeEnvironments ?? []).map((environment) => [environment.id, environment])
   )
   const targets: RuntimeSessionMirrorTarget[] = []
-  for (const environmentId of getRuntimeSessionMirrorEnvironmentIds(state)) {
+  const environmentIds = new Set([
+    ...getRuntimeSessionMirrorEnvironmentIds(state),
+    ...(state.additionalEnvironmentIds ?? [])
+  ])
+  for (const environmentId of environmentIds) {
     const entry = state.runtimeStatusByEnvironmentId?.get(environmentId)
     // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (ssh-execution-boundary.md).
     if (isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {

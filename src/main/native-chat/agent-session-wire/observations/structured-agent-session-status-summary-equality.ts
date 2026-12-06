@@ -11,7 +11,20 @@ export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
   b: AgentSessionStatusSummary
 ): boolean {
+  const leftQuestions = a.pendingBlockingQuestions
+  const rightQuestions = b.pendingBlockingQuestions
   return (
+    a.blockingQuestionEpoch === b.blockingQuestionEpoch &&
+    leftQuestions?.length === rightQuestions?.length &&
+    (!leftQuestions ||
+      leftQuestions.every((question, index) => {
+        const next = rightQuestions?.[index]
+        return (
+          question.itemId === next?.itemId &&
+          question.revision === next.revision &&
+          question.observedAt === next.observedAt
+        )
+      })) &&
     a.workspaceId === b.workspaceId &&
     a.usageLimitContinue?.turnItemId === b.usageLimitContinue?.turnItemId &&
     a.usageLimitContinue?.resetsAt === b.usageLimitContinue?.resetsAt &&
