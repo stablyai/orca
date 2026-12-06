@@ -3713,7 +3713,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
       "agentHistoryHint": "Ver e retomar sessões de agentes",
-      "checks": "Verificações"
+      "checks": "Verificações",
+      "copyTabId": "Copiar ID da aba",
+      "tabIdCopied": "ID da aba copiado",
+      "tabIdCopyFailed": "Não foi possível copiar o ID da aba"
     },
     "markdownReader": {
       "changedOnDesktop": "Alterado no desktop",

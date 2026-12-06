@@ -55,6 +55,8 @@ type Scope = {
   generatedTitlesEnabled: boolean
   disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
   reportedEditorFiles?: ReportedWorkspaceView['editorFiles']
+  filePathPlatform?: string
+  filePathWebClient?: boolean
 }
 
 export function projectSessionTabs(
@@ -66,7 +68,8 @@ export function projectSessionTabs(
   /** A client's live view, laid over the saved one (workspace-layout-reported-view.ts). */
   reported?: ReportedWorkspaceView,
   /** The rows last published under this view: a group it never picked a tab in keeps the one shown. */
-  shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
+  shown?: Pick<ProjectedSessionTabs, 'tabGroups'>,
+  filePathOptions?: { platform?: string; webClient?: boolean }
 ): ProjectedSessionTabs {
   if (ORCA_LAYOUT_OWNER_IS_MAIN && reported) {
     view = withReportedView(view, key, workspace, reported)
@@ -96,7 +99,9 @@ export function projectSessionTabs(
     ...(ORCA_LAYOUT_OWNER_IS_MAIN && reported?.editorFiles
       ? { reportedEditorFiles: reported.editorFiles }
       : {}),
-    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
+    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null,
+    filePathPlatform: filePathOptions?.platform,
+    filePathWebClient: filePathOptions?.webClient
   }
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []
@@ -242,6 +247,7 @@ function agentSessionRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSess
       defaultAgentChatLabel(agent),
     sessionId: tab.entityId,
     agent,
+    tabReference: { unifiedTabId: tab.id, kind: 'chat', orcaSessionId: tab.entityId },
     ...tabProps(tab),
     isActive: scope.activeTabId === tab.id
   }

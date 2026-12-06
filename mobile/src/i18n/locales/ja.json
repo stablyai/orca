@@ -3586,7 +3586,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Agent の履歴",
       "agentHistoryHint": "Agent セッションを閲覧・再開",
-      "checks": "チェック"
+      "checks": "チェック",
+      "copyTabId": "タブ ID をコピー",
+      "tabIdCopied": "タブ ID をコピーしました",
+      "tabIdCopyFailed": "タブ ID をコピーできませんでした"
     },
     "markdownReader": {
       "changedOnDesktop": "デスクトップで変更済み",

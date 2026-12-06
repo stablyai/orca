@@ -205,3 +205,66 @@ describe('main session tab rows', () => {
     expect(rows.tabGroups?.[0]?.tabOrder).toEqual(['client-page', 'tab-1'])
   })
 })
+
+describe('browser tab references', () => {
+  it('keeps the layout identity and takes only the target runtime page mapping', () => {
+    const layout = browser({
+      id: 'layout-tab',
+      browserPageId: 'mirror-page',
+      tabReference: { unifiedTabId: 'layout-tab', kind: 'browser', browserPageId: 'mirror-page' }
+    })
+    const live = browser({
+      id: 'runtime-row',
+      browserWorkspaceId: 'browser-1',
+      browserPageId: 'remote-page',
+      tabReference: { unifiedTabId: 'runtime-row', kind: 'browser', browserPageId: 'remote-page' }
+    })
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [layout] },
+      {
+        windowView: null,
+        held: { ...projected, publicationEpoch: 'headless:1', snapshotVersion: 1, tabs: [live] },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['browser-1']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(rows.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'layout-tab',
+      kind: 'browser',
+      browserPageId: 'remote-page'
+    })
+  })
+
+  it('omits an unconfirmed remote page mapping without inventing a layout reference', () => {
+    const layout = browser({ tabReference: { unifiedTabId: 'tab-1', kind: 'browser' } })
+    const live = browser({ id: 'runtime-row', browserPageId: 'mirror-page' })
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [layout] },
+      {
+        windowView: null,
+        held: { ...projected, publicationEpoch: 'headless:1', snapshotVersion: 1, tabs: [live] },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['browser-1']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(rows.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'tab-1',
+      kind: 'browser',
+      browserPageId: null
+    })
+    expect(
+      withMainRowFacts(
+        { ...projected, tabs: [browser({})] },
+        {
+          windowView: null,
+          held: undefined,
+          keepsRuntimePage: () => false,
+          runtimePageIds: () => new Set(),
+          livePage: () => ({ certificateFailure: null })
+        }
+      ).tabs[0]?.tabReference
+    ).toBeUndefined()
+  })
+})

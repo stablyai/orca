@@ -126,6 +126,7 @@ export function getRuntimeMobileSessionSyncKey(
       browserPagesByWorkspace === previousBrowserPagesByWorkspace
         ? previousKey.browserProjection
         : buildRuntimeMobileBrowserProjection(state),
+    remoteBrowserPageHandlesByPageId: state.remoteBrowserPageHandlesByPageId,
     editorDraftsProjection:
       canReusePrevious &&
       state.editorDrafts === previousState.editorDrafts &&

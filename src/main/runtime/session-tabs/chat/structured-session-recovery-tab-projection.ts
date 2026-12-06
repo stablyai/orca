@@ -16,6 +16,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
+import { recoverChatTabReferences } from './structured-session-chat-tab-reference'
 
 export type VisibleStructuredSessionRow = {
   sessionId: string
@@ -23,26 +24,17 @@ export type VisibleStructuredSessionRow = {
   agent: StructuredAgentId
 }
 
-type ProjectedSession = {
-  sessionId: string
-  tabId: string
-  agent: StructuredAgentId
-}
+type ProjectedSession = Pick<VisibleStructuredSessionRow, 'sessionId' | 'agent'> & { tabId: string }
 
 function pickWorkspaceKeys<T>(
   record: Record<string, T> | undefined,
   worktreeIds: ReadonlySet<string>
 ): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  const picked: Record<string, T> = {}
-  for (const id of worktreeIds) {
-    if (Object.hasOwn(record, id)) {
-      picked[id] = record[id]!
-    }
-  }
-  return picked
+  return record
+    ? Object.fromEntries(
+        [...worktreeIds].flatMap((id) => (Object.hasOwn(record, id) ? [[id, record[id]]] : []))
+      )
+    : undefined
 }
 
 function narrowWorkspaceSessionForWorktrees(
@@ -132,6 +124,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     | 'mobileSessionTabsByWorktree'
     | 'storeMobileSessionSnapshot'
     | 'resolveLocalStructuredSessionSnapshotDestination'
+    | 'mainLayoutWorkspace'
   >,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
@@ -188,7 +181,15 @@ export function projectVisibleStructuredSessionTabsBatch(
   const reopenedByWorktree = new Map<string, Set<string>>()
   for (const [worktreeId, sessionsByTabId] of byWorktree) {
     const existing = runtime.mobileSessionTabsByWorktree.get(worktreeId)
-    const existingIds = new Set(existing?.tabs.map((tab) => tab.id) ?? [])
+    const recovered = recoverChatTabReferences(
+      existing?.tabs ?? [],
+      runtime.mainLayoutWorkspace?.(worktreeId),
+      sessionsByTabId
+    )
+    const { references } = recovered
+    let tabs = recovered.tabs
+    const recoveredReference = recovered.changed
+    const existingIds = new Set(tabs.map((tab) => tab.id))
     const missing: ProjectedSession[] = []
     const allTabIds: string[] = []
     for (const session of sessionsByTabId.values()) {
@@ -198,7 +199,14 @@ export function projectVisibleStructuredSessionTabsBatch(
       }
     }
     if (missing.length === 0) {
-      if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
+      if (existing && recoveredReference) {
+        runtime.storeMobileSessionSnapshot(worktreeId, {
+          ...existing,
+          snapshotVersion: existing.snapshotVersion + 1,
+          tabs
+        })
+        repairedWorktrees.add(worktreeId)
+      } else if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
         runtime.storeMobileSessionSnapshot(worktreeId, {
           ...existing,
           snapshotVersion: existing.snapshotVersion + 1
@@ -209,7 +217,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     }
     const savedOrder = getSavedOrder(worktreeId)
     const navigation = existing ?? savedOrder
-    const tabs = [...(existing?.tabs ?? [])]
+    tabs = [...tabs]
     const tabGroups = (
       navigation?.tabGroups ?? [
         {
@@ -251,6 +259,7 @@ export function projectVisibleStructuredSessionTabsBatch(
         title: defaultAgentChatLabel(session.agent),
         sessionId: session.sessionId,
         agent: session.agent,
+        ...(references.has(session.tabId) ? { tabReference: references.get(session.tabId)! } : {}),
         isActive: false
       }
       tabs.push(tab)

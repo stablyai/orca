@@ -8,7 +8,6 @@ import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
-import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
@@ -49,7 +48,6 @@ export function MobileSessionHeader({
   const t = useMobileTranslation()
   const {
     hostId,
-    worktreeId,
     forceReconnectHost,
     worktreeName,
     setHeaderMoreActionsTarget,
@@ -80,9 +78,12 @@ export function MobileSessionHeader({
   const botItems = itemsOnPhone && routeBot ? routeBot : null
   const openMenu = () => {
     const expectedTabId = activeSessionTab?.id ?? null
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+    const scopeKey = controller.tabActions.scopeKey
     openAfterKeyboardDismiss(() => {
-      if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
+      if (
+        controller.tabActions.scopeKeyRef.current !== scopeKey ||
+        (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId)
+      ) {
         return
       }
       setHeaderMoreActionsTarget({ scopeKey, tabId: expectedTabId })

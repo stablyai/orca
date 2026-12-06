@@ -20,6 +20,7 @@ import { mobileChatTabId, newReopenedChatTabId } from './agent-session-tab-ident
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
+import { chatTabReferenceForPublication } from './structured-session-chat-tab-reference'
 
 export type StructuredSessionTabPublicationInput = {
   workspaceId: string
@@ -149,6 +150,8 @@ export function projectStructuredSessionTab(
         OrcaRuntimeService,
         | 'resolveLocalStructuredSessionSnapshotWorktreeId'
         | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+        | 'mainLayoutTabOfRow'
+        | 'mainLayoutWorkspace'
       >
     >,
   input: StructuredSessionRawPublicationInput,
@@ -172,9 +175,27 @@ export function projectStructuredSessionTab(
     (input.tabId && isReopenedChatTabId(input.tabId)
       ? input.tabId
       : mobileChatTabId(input.sessionId))
-  if (existing?.tabs.some((tab) => tab.id === id)) {
-    // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
-    if (!input.activate) {
+  const tabReference = chatTabReferenceForPublication(
+    input.rowId ? undefined : runtime.mainLayoutWorkspace?.(snapshotWorktreeId),
+    input.sessionId,
+    input.rowId ? undefined : input.tabId,
+    input.rowId ? undefined : runtime.mainLayoutTabOfRow?.(snapshotWorktreeId, id)
+  )
+  const priorTab = existing?.tabs.find((tab) => tab.id === id)
+  if (priorTab && existing) {
+    // A restored alias can gain its real slot after the host layout is available.
+    const upgraded =
+      priorTab.type === 'agent-session' && tabReference
+        ? {
+            ...priorTab,
+            tabReference:
+              priorTab.tabReference?.unifiedTabId === tabReference.unifiedTabId &&
+              priorTab.tabReference.orcaSessionId === tabReference.orcaSessionId
+                ? priorTab.tabReference
+                : tabReference
+          }
+        : priorTab
+    if (upgraded === priorTab && !input.activate) {
       if (input.eligible?.() === false) {
         throw new Error('Chat tab publication was superseded')
       }
@@ -189,17 +210,20 @@ export function projectStructuredSessionTab(
     const snapshot: RuntimeMobileSessionTabsSnapshot = {
       ...existing,
       snapshotVersion: existing.snapshotVersion + 1,
-      activeGroupId: groupId ?? existing.activeGroupId,
-      activeTabId: id,
-      activeTabType: 'agent-session',
+      activeGroupId: input.activate ? (groupId ?? existing.activeGroupId) : existing.activeGroupId,
+      activeTabId: input.activate ? id : existing.activeTabId,
+      activeTabType: input.activate ? 'agent-session' : existing.activeTabType,
       ...(existing.tabGroups !== undefined
         ? {
             tabGroups: priorGroups.map((group) =>
-              group.id === groupId ? { ...group, activeTabId: id } : group
+              group.id === groupId && input.activate ? { ...group, activeTabId: id } : group
             )
           }
         : {}),
-      tabs: existing.tabs.map((tab) => ({ ...tab, isActive: tab.id === id }))
+      tabs: existing.tabs.map((tab) => ({
+        ...(tab.id === id ? upgraded : tab),
+        isActive: input.activate ? tab.id === id : tab.isActive
+      }))
     }
     if (input.eligible?.() === false) {
       throw new Error('Chat tab publication was superseded')
@@ -219,6 +243,7 @@ export function projectStructuredSessionTab(
     title: defaultAgentChatLabel(input.agent),
     sessionId: input.sessionId,
     agent: input.agent,
+    ...(tabReference ? { tabReference } : {}),
     isActive: input.activate
   }
   const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({

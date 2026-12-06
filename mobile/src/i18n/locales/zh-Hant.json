@@ -3586,7 +3586,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
       "agentHistoryHint": "瀏覽並恢復代理程式工作階段",
-      "checks": "檢查項目"
+      "checks": "檢查項目",
+      "copyTabId": "複製分頁 ID",
+      "tabIdCopied": "已複製分頁 ID",
+      "tabIdCopyFailed": "無法複製分頁 ID"
     },
     "markdownReader": {
       "changedOnDesktop": "已在電腦上變更",

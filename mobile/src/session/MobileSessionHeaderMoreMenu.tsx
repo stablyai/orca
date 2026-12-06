@@ -22,7 +22,10 @@ import {
   resolveMobileTerminalChatContinuation
 } from './native-chat/history/mobile-terminal-chat-continuation-actions'
 import { continueMobileTerminalInChat } from './mobile-terminal-chat-continuation'
-import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import {
+  useWorkspaceExecutionHost,
+  useWorkspaceOnPairedHost
+} from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
@@ -63,7 +66,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     createTabBusy,
     handleOpenQuickCommands
   } = controller
-  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+  const executionHost = useWorkspaceExecutionHost()
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId, executionHost)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
     scopeKey,
@@ -133,6 +137,19 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         ]
       : [])
   ]
+  const copyTabId: ActionSheetAction[] =
+    menu.visible &&
+    menu.tab &&
+    controller.tabActions.prepare({ scopeKey, tabId: menu.tab.id }, true)
+      ? [
+          {
+            id: 'copyTabId',
+            label: controller.tabActions.label,
+            icon: Copy,
+            onPress: () => void controller.tabActions.copy({ scopeKey, tabId: menu.tab!.id }, true)
+          }
+        ]
+      : []
   const tabRows = (): ActionSheetAction[] => {
     const tab = menuTab
     if (!tab) {
@@ -259,7 +276,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       align={align}
       // A builder, so a closed menu scans no tabs on the header's renders.
       groups={() => [
-        [...tabRows(), ...workerActions],
+        [...copyTabId, ...tabRows(), ...workerActions],
         workspace,
         menuTab ? controller.closeWithBulkActions(menuTab) : []
       ]}

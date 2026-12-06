@@ -5,7 +5,8 @@ import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab,
   RuntimeMobileSessionTerminalClientTab,
-  RuntimeMobileSessionTerminalTab
+  RuntimeMobileSessionTerminalTab,
+  MobileTabReferenceFields
 } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MirroredEvidenceReceipt } from '../../../../src/shared/agent-status/contracts/agent-status-observation'
@@ -41,7 +42,7 @@ export type MobileTerminalTabPhoneFields = {
 }
 
 // The phone reads a subset of each host tab; fields older hosts omit are optional here.
-export type MobileSessionTab =
+type MobileSessionTabRow =
   | (Pick<RuntimeMobileSessionTerminalTab, 'type' | 'id' | 'title' | 'isActive'> &
       Partial<
         Pick<
@@ -108,6 +109,8 @@ export type MobileSessionTab =
       diffSource?: RuntimeMobileSessionFileTab['diffSource'] | 'branch' | 'commit'
     })
   | MobileBrowserTab
+
+export type MobileSessionTab = MobileTabReferenceFields & MobileSessionTabRow
 
 export type SessionTabsResult = Pick<
   RuntimeMobileSessionTabsResult,

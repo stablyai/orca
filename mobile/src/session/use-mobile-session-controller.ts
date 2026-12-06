@@ -39,6 +39,10 @@ import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileSessionBot } from './use-mobile-session-bot'
 import { useTerminalHostSettings } from '../terminal/preferences/terminal-host-settings'
+import { useMobileSessionTabActions } from './tabs/use-mobile-session-tab-actions'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 
 export function useMobileSessionController() {
   const foundation = useMobileSessionFoundation()
@@ -48,12 +52,30 @@ export function useMobileSessionController() {
     terminalRuntime,
     useMobileSessionFeedbackCapabilities(terminalRuntime)
   )
-  const sendLiveTerminalInput = (handle: string, bytes: string) =>
-    feedbackCapabilities.sendLiveTerminalInputRef.current(handle, bytes)
-  const itemLink = useMobileSessionItemLink(feedbackCapabilities.showToast)
-  const nativeChatDictation = Object.assign(
+  const t = useMobileTranslation()
+  const executionHost = useWorkspaceExecutionHost()
+  const tabActions = Object.assign(
     feedbackCapabilities,
-    useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput, itemLink)
+    useMobileSessionTabActions({
+      scopeKey: mobileSessionHeaderMenuScopeKey(
+        feedbackCapabilities.hostId,
+        feedbackCapabilities.worktreeId,
+        executionHost
+      ),
+      sessionTabsRef: feedbackCapabilities.sessionTabsRef,
+      activeSessionTabIdRef: feedbackCapabilities.activeSessionTabIdRef,
+      showToast: feedbackCapabilities.showToast,
+      copyTabIdLabel: t('session.headerMoreActionsSheet.copyTabId', 'Copy tab ID'),
+      copiedLabel: t('session.headerMoreActionsSheet.tabIdCopied', 'Tab ID copied'),
+      failedLabel: t('session.headerMoreActionsSheet.tabIdCopyFailed', "Couldn't copy tab ID")
+    })
+  )
+  const sendLiveTerminalInput = (handle: string, bytes: string) =>
+    tabActions.sendLiveTerminalInputRef.current(handle, bytes)
+  const itemLink = useMobileSessionItemLink(tabActions.showToast)
+  const nativeChatDictation = Object.assign(
+    tabActions,
+    useMobileSessionNativeChatDictation(tabActions, sendLiveTerminalInput, itemLink)
   )
   // Chat covers a split, so only its own terminal stays visible; this is the ref's one writer per commit.
   if (nativeChatDictation.showNativeChat) {
@@ -159,7 +181,7 @@ export function useMobileSessionController() {
   )
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
   const terminalHostSettings = useTerminalHostSettings(bot.client, bot.connState)
-  return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
+  return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings, tabActions })
 }
 
 export type MobileSessionController = ReturnType<typeof useMobileSessionController>

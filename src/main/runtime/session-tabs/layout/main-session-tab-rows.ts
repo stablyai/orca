@@ -59,6 +59,14 @@ function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
     ...page,
     id: row.id,
     browserWorkspaceId: row.browserWorkspaceId,
+    ...(row.tabReference
+      ? {
+          tabReference: {
+            ...row.tabReference,
+            browserPageId: live.tabReference?.browserPageId ?? null
+          }
+        }
+      : {}),
     ...(row.color !== undefined ? { color: row.color } : color !== undefined ? { color } : {}),
     ...(row.isPinned !== undefined
       ? { isPinned: row.isPinned }

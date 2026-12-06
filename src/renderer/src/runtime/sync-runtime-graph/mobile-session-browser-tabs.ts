@@ -4,6 +4,7 @@ import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-r
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { remoteTabFaviconUrl } from '../../../../shared/browser/browser-favicon-url'
+import { getBrowserPageRuntimeEnvironmentId } from '../../../../shared/browser/browser-page-runtime-owner'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isUnifiedTabActiveInActiveGroup } from './mobile-session-surfaces'
 
@@ -17,11 +18,29 @@ export function buildMobileBrowserTab(
   const title =
     activePage?.title || workspace.title || activePage?.url || workspace.url || 'Browser'
   const unifiedTabId = unifiedTab?.id
+  const pageRuntime = activePage
+    ? getBrowserPageRuntimeEnvironmentId(activePage, inputs.browserRuntimeEnvironmentId)
+    : null
+  const remoteHandle = activePage
+    ? inputs.remoteBrowserPageHandlesByPageId.get(activePage.id)
+    : undefined
+  const browserPageId = activePage
+    ? pageRuntime === inputs.browserRuntimeEnvironmentId
+      ? ((remoteHandle?.environmentId === undefined || remoteHandle.environmentId === pageRuntime
+          ? remoteHandle?.remotePageId
+          : undefined) ??
+        activePage.remoteBrowserPageId ??
+        (pageRuntime === null ? activePage.id : null))
+      : null
+    : null
   return redactBrowserMetadata({
     type: 'browser',
     id: unifiedTabId ?? workspace.id,
     title,
     browserWorkspaceId: workspace.id,
+    ...(unifiedTabId
+      ? { tabReference: { unifiedTabId, kind: 'browser' as const, browserPageId } }
+      : {}),
     browserPageId: activePage?.id ?? workspace.activePageId ?? null,
     browserProfileId:
       workspace.sessionProfileId === undefined || activePage?.browserRuntimeEnvironmentId

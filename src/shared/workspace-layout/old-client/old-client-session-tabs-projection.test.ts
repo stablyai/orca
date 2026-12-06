@@ -189,6 +189,7 @@ describe('projectSessionTabs', () => {
             title: 'logs',
             customTitle: 'api server',
             parentTabId: apiTab,
+            tabReference: { unifiedTabId: apiTab, kind: 'terminal', terminalTabId: apiTab },
             leafId: api!.leafId!,
             ptyId: 'pty-1',
             incarnationId: 'inc-1',
@@ -203,6 +204,7 @@ describe('projectSessionTabs', () => {
             title: 'Terminal',
             customTitle: 'api server',
             parentTabId: apiTab,
+            tabReference: { unifiedTabId: apiTab, kind: 'terminal', terminalTabId: apiTab },
             leafId: apiSplit,
             ptyId: 'pty-2',
             parentLayout,
@@ -216,6 +218,11 @@ describe('projectSessionTabs', () => {
             title: 'Claude Code',
             customTitle: null,
             parentTabId: agent!.tabId!,
+            tabReference: {
+              unifiedTabId: agent!.tabId!,
+              kind: 'terminal',
+              terminalTabId: agent!.tabId!
+            },
             leafId: agent!.leafId!,
             launchAgent: 'claude',
             startupCwd: '/Users/dev/orca',
@@ -229,6 +236,11 @@ describe('projectSessionTabs', () => {
           {
             type: 'markdown',
             id: readme!.tabId!,
+            tabReference: {
+              unifiedTabId: readme!.tabId!,
+              kind: 'editor',
+              filePath: '/Users/dev/orca/README.md'
+            },
             title: 'README.md',
             filePath: '/Users/dev/orca/README.md',
             relativePath: 'README.md',
@@ -246,6 +258,7 @@ describe('projectSessionTabs', () => {
           {
             type: 'browser',
             id: browser!.tabId!,
+            tabReference: { unifiedTabId: browser!.tabId!, kind: 'browser' },
             title: 'Example',
             browserWorkspaceId: browser!.tabId!,
             browserPageId: 'page-live',
@@ -263,6 +276,7 @@ describe('projectSessionTabs', () => {
           {
             type: 'agent-session',
             id: 'agent-session:session-1',
+            tabReference: { unifiedTabId: chat!.tabId!, kind: 'chat', orcaSessionId: 'session-1' },
             title: 'Codex Chat',
             sessionId: 'session-1',
             agent: 'codex',

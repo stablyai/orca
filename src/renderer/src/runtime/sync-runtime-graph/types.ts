@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeMobileTerminalTheme } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { LocalPathOpenOwner } from '../../lib/files/os-open/local-path-open-guard'
 
 export type RuntimeMobileSessionSyncKey = {
   // Reference changes signal layout/structural updates without stringifying thousands of tabs.
@@ -28,6 +29,7 @@ export type RuntimeMobileSessionSyncKey = {
   tabsProjection: number
   openFilesProjection: string
   browserProjection: string
+  remoteBrowserPageHandlesByPageId: AppState['remoteBrowserPageHandlesByPageId']
   editorDraftsProjection: ReadonlyMap<string, string>
 }
 
@@ -125,12 +127,17 @@ export type MobileSessionWorktreeInputs = {
   terminalTabs: AppState['tabsByWorktree'][string]
   browserWorkspaces: AppState['browserTabsByWorktree'][string]
   browserRuntimeEnvironmentId: string | null
+  remoteBrowserPageHandlesByPageId: ReadonlyMap<
+    string,
+    { remotePageId: string; environmentId?: string }
+  >
   unifiedTabs: AppState['unifiedTabsByWorktree'][string]
   groups: AppState['groupsByWorktree'][string]
   tabBarOrder: AppState['tabBarOrderByWorktree'][string] | undefined
   activeGroupId: string | null
   tabGroupLayout: TabGroupLayoutNode | undefined
   openFilesById: ReadonlyMap<string, AppState['openFiles'][number]> | undefined
+  fileRevealOwnerByFileId: ReadonlyMap<string, LocalPathOpenOwner>
   openFileIds: readonly string[]
   terminalLayoutByTabId: ReadonlyMap<string, AppState['terminalLayoutsByTabId'][string]>
   paneTitlesByTabId: ReadonlyMap<string, AppState['runtimePaneTitlesByTabId'][string]>

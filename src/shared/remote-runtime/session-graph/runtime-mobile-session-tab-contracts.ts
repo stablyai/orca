@@ -8,8 +8,14 @@ import type { TerminalColorOverrides } from '../../terminal-themes/terminal-colo
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../workspace-layout/terminal-tab-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { StructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { TabReference } from '../../tab-reference/tab-reference'
 
-export type RuntimeMobileSessionTerminalTab = {
+export type MobileTabReferenceFields = {
+  /** The host's real desktop tab identity; older hosts omit it and mobile hides Copy tab ID. */
+  tabReference?: TabReference
+}
+
+export type RuntimeMobileSessionTerminalTab = MobileTabReferenceFields & {
   type: 'terminal'
   id: string
   title: string
@@ -56,7 +62,7 @@ export type RuntimeMobileTerminalTheme = {
   minimumContrastRatio?: number
 }
 
-export type RuntimeMobileSessionMarkdownTab = {
+export type RuntimeMobileSessionMarkdownTab = MobileTabReferenceFields & {
   type: 'markdown'
   id: string
   title: string
@@ -78,7 +84,7 @@ export type RuntimeMobileSessionMarkdownTab = {
   hostRuntimeEnvironmentId?: string
 }
 
-export type RuntimeMobileSessionFileTab = {
+export type RuntimeMobileSessionFileTab = MobileTabReferenceFields & {
   type: 'file'
   id: string
   title: string
@@ -103,7 +109,7 @@ export type RuntimeMobileSessionBrowserClientHost = {
   offline?: true
 }
 
-export type RuntimeMobileSessionBrowserTab = {
+export type RuntimeMobileSessionBrowserTab = MobileTabReferenceFields & {
   type: 'browser'
   id: string
   title: string
@@ -137,7 +143,7 @@ export type RuntimeMobileSessionBrowserTab = {
   hostRuntimeEnvironmentId?: string
 }
 
-export type RuntimeMobileSessionAgentTab = {
+export type RuntimeMobileSessionAgentTab = MobileTabReferenceFields & {
   type: 'agent-session'
   id: string
   title: string

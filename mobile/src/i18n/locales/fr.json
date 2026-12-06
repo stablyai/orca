@@ -3713,7 +3713,10 @@
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
       "agentHistoryHint": "Parcourir et reprendre des sessions d'agent",
-      "checks": "Vérifications"
+      "checks": "Vérifications",
+      "copyTabId": "Copier l’ID de l’onglet",
+      "tabIdCopied": "ID de l’onglet copié",
+      "tabIdCopyFailed": "Impossible de copier l’ID de l’onglet"
     },
     "markdownReader": {
       "changedOnDesktop": "Modifié sur l'ordinateur",
