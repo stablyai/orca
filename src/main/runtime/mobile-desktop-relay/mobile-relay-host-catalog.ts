@@ -20,11 +20,15 @@ import {
   type ServerRowsMode,
   type ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
-import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import { PairedWorktreeIndex } from './paired-worktree-index'
 import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
 import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
-import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
+import {
+  findPairedWorkspaceContext,
+  pairedWorkspaceRowSource,
+  type PairedWorkspaceContext,
+  type PairedWorkspaceRowSource
+} from './paired-workspace-context'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
@@ -59,14 +63,7 @@ export type MobileRelayRecipeEnvironmentLookup = (
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
-export type PairedWorkspaceContext = {
-  worktreeId: string
-  /** Path-free host-qualified identity, present when the row carries an instance id. */
-  identityKey?: string
-  path: string
-  branch: string
-  displayName: string
-}
+export type { PairedWorkspaceContext }
 
 /** Reuse quiet rows briefly after receipt (spans a phone's 3 s signal floor + RTT); watched changes still invalidate via sentAt > quietSince. */
 export const RELAYED_ROWS_REUSE_MS = 6_000
@@ -91,11 +88,15 @@ export class MobileRelayHostCatalog {
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
     }
-  ) {}
+  ) {
+    this.pairedRowSource = pairedWorkspaceRowSource(options, this.worktreeIndex)
+  }
 
   private readonly contextMissFetchedAt = new Map<string, number>()
   /** Rows the plugin git relay forwards to, keyed by the instance id their identity was built from. */
   private readonly worktreeIndex = new PairedWorktreeIndex()
+  /** The row reads a paired-workspace context lookup makes, noted into `worktreeIndex`. */
+  private readonly pairedRowSource: PairedWorkspaceRowSource
 
   /**
    * `pairedWorktreeId` for a caller that cannot wait for an earlier row read — a plugin Git call
@@ -139,7 +140,13 @@ export class MobileRelayHostCatalog {
     const { environmentId } = parsed
     const initialListing = await this.options.hosts.list()
     await this.options.serverRows.sync(initialListing)
-    const cached = this.cachedWorkspaceContext(initialListing, hostId, environmentId, worktreeId)
+    const cached = findPairedWorkspaceContext(
+      this.pairedRowSource,
+      initialListing,
+      hostId,
+      environmentId,
+      worktreeId
+    )
     if (cached !== undefined && cached !== null) {
       return cached
     }
@@ -163,57 +170,17 @@ export class MobileRelayHostCatalog {
     )
     const postListing = refreshed?.listing ?? (await this.options.hosts.list())
     const fetched =
-      this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
+      findPairedWorkspaceContext(
+        this.pairedRowSource,
+        postListing,
+        hostId,
+        environmentId,
+        worktreeId
+      ) ?? null
     if (fetched) {
       this.contextMissFetchedAt.delete(missKey)
     }
     return fetched
-  }
-
-  /** undefined: no rows under the current pairing; null: rows hold no such workspace. */
-  private cachedWorkspaceContext(
-    listing: MobileDesktopRelayListing,
-    hostId: ExecutionHostId,
-    environmentId: string,
-    worktreeId: string
-  ): PairedWorkspaceContext | null | undefined {
-    const current = listing.environments.find((environment) => environment.id === environmentId)
-    const fence = current ? relayHostFence(current) : null
-    const { serverRows } = this.options
-    // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
-    if (!rows) {
-      return undefined
-    }
-    this.worktreeIndex.note(environmentId, relayHostFence(current), rows)
-    const key = worktreeIdentityKey(worktreeId)
-    const pending = this.options.pendingVmCheckouts?.()
-    for (const raw of rows) {
-      if (raw.removing === true || (pending && isPendingVmCheckout(pending, raw))) {
-        continue
-      }
-      const row = normalizePairedServerRow(hostId, raw)
-      if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
-        const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
-        return {
-          worktreeId: row.worktreeId,
-          // The server names its own host `local`; the client-side identity names this pairing.
-          ...(row.instanceId
-            ? {
-                identityKey: canonicalWorktreeIdentity({
-                  worktreeId: row.worktreeId,
-                  executionHostId: hostId,
-                  instanceId: row.instanceId
-                })
-              }
-            : {}),
-          path: row.path,
-          branch: row.branch,
-          displayName: displayName?.trim() ?? ''
-        }
-      }
-    }
-    return null
   }
 
   private announcer: RelayHostListAnnouncer | null = null
