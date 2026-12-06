@@ -157,7 +157,8 @@ export function structuredWorkerAddressable(
   return owned && custody !== 'released'
 }
 
-/** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest. */
+/** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest.
+ *  A task its coordinator left open after the worker's rest was decided (reported, or no news) owes nothing until mail wakes it. */
 export function structuredWorkerOwesWork(
   db: OrchestrationDb | null,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
@@ -168,8 +169,16 @@ export function structuredWorkerOwesWork(
     !!incarnation &&
     db.db
       .prepare(
-        `SELECT 1 FROM dispatch_contexts
-          WHERE process_incarnation = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+        `SELECT 1 FROM dispatch_contexts dispatch
+          WHERE dispatch.process_incarnation = ? AND dispatch.status IN ('pending', 'dispatched')
+            AND NOT EXISTS (
+              SELECT 1 FROM worker_presence rest
+               WHERE rest.dispatch_id = dispatch.id
+                 AND rest.presence IN ('resting', 'gone')
+                 AND rest.report IS NULL
+                 AND rest.reported_generation >= rest.generation
+            )
+          LIMIT 1`
       )
       .get(incarnation) !== undefined
   )
