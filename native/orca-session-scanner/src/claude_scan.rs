@@ -30,69 +30,37 @@ pub struct ClaudeScanner {
 }
 
 pub fn available(options: &Value) -> bool {
-    let mut claude_options = options.clone();
-    if let Some(map) = claude_options.as_object_mut() {
-        for (_, key, _) in FILE_PROVIDERS {
-            map.remove(key);
-        }
-        map.remove("additionalCodexSessionsDirs");
-        map.remove("antigravityAppHome");
-        map.remove("antigravityChatBrainDir");
-        map.remove("includeAntigravityIdeSessions");
-        map.remove("opencodeDbPaths");
-        map.remove("opencodeStorageDir");
-        map.remove("opencodeAccountDataDirs");
-        map.remove("defaultCodexHomeDir");
-        if options["wslOpenCodeReaders"]
-            .as_array()
-            .is_some_and(Vec::is_empty)
-        {
-            map.remove("wslOpenCodeReaders");
-        }
-        if options["devinAccountCliDirs"]
-            .as_array()
-            .is_some_and(Vec::is_empty)
-        {
-            map.remove("devinAccountCliDirs");
-        }
-        map.remove("orcaJournalDbPath");
-        map.remove("folderWorkspacePathsById");
-    }
-    !(!available_claude(&claude_options)
-        || ["claudeProjectsDir"]
-            .into_iter()
-            .any(|key| !options[key].is_null() && local_path(&options[key]).is_none())
-        || options["claudeProfileProjectsDirs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|path| local_path(path).is_none()))
-}
-
-fn available_claude(options: &Value) -> bool {
-    if !options.as_object().is_some_and(|map| {
-        map.keys().all(|key| {
-            matches!(
-                key.as_str(),
-                "claudeProjectsDir"
-                    | "claudeProfileProjectsDirs"
-                    | "wslHomeDirs"
-                    | "limit"
-                    | "limitPerAgent"
-                    | "unlimited"
-                    | "scopePaths"
-                    | "scopeOnly"
-                    | "platform"
-                    | "executionHostId"
-            )
-        })
-    }) {
+    let Some(fields) = options.as_object() else {
         return false;
-    }
-    options["wslHomeDirs"].as_array().is_none_or(Vec::is_empty)
-        && options["platform"]
+    };
+    fields.iter().all(|(key, value)| match key.as_str() {
+        "claudeProjectsDir" => value.is_null() || local_path(value).is_some(),
+        "claudeProfileProjectsDirs" => value
+            .as_array()
+            .is_none_or(|paths| paths.iter().all(|path| local_path(path).is_some())),
+        "wslHomeDirs" => value.as_array().is_none_or(Vec::is_empty),
+        "wslOpenCodeReaders" | "devinAccountCliDirs" => value.as_array().is_some_and(Vec::is_empty),
+        "platform" => value
             .as_str()
-            .is_none_or(|platform| matches!(platform, "linux" | "darwin"))
+            .is_none_or(|platform| matches!(platform, "linux" | "darwin")),
+        "limit"
+        | "limitPerAgent"
+        | "unlimited"
+        | "scopePaths"
+        | "scopeOnly"
+        | "executionHostId"
+        | "additionalCodexSessionsDirs"
+        | "antigravityAppHome"
+        | "antigravityChatBrainDir"
+        | "includeAntigravityIdeSessions"
+        | "opencodeDbPaths"
+        | "opencodeStorageDir"
+        | "opencodeAccountDataDirs"
+        | "defaultCodexHomeDir"
+        | "orcaJournalDbPath"
+        | "folderWorkspacePathsById" => true,
+        _ => FILE_PROVIDERS.iter().any(|(_, root, _)| key == root),
+    })
 }
 
 fn local_path(value: &Value) -> Option<&Path> {
