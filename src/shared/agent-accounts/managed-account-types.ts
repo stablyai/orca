@@ -47,7 +47,7 @@ export type CodexManagedAccountSummary = {
 
 /** Read-only identity of real ~/.codex for system-default (activeAccountId:null) display/attribution; this path never writes it. */
 export type CodexSystemDefaultIdentity = {
-  /** True when ~/.codex/auth.json exists (signed in via a token file). */
+  /** True when ~/.codex/auth.json exists, or Codex reports a sign-in from its OS credential store. */
   hasAuth: boolean
   /** 'oauth' = ChatGPT sign-in with an id token (has ChatGPT usage);
    *  'api-key' = env-key/custom provider (no ChatGPT usage);

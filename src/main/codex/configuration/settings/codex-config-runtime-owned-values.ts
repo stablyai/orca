@@ -6,10 +6,12 @@ import {
   applyCodexSharedSqliteHome,
   readCodexSharedSqliteHome
 } from '../toml/config-toml-shared-sqlite-home'
+import { pinCodexFileCredentialStore } from './codex-credential-store-setting'
 
 /**
  * Values the managed home owns: never mirrored from, or promoted to, the user's own config.
  * The shared sqlite_home line belongs to the history link pass; a mirror only carries it forward.
+ * The credential store pin keeps sign-ins in auth.json, where account switching moves them.
  */
 export function applyRuntimeOwnedConfig(
   config: string,
@@ -32,7 +34,11 @@ export function applyMeasuredRuntimeOwnedConfig(
   daemonSocketPathExceedsLimit: boolean
 ): string {
   return applyCodexSharedSqliteHome(
-    applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit),
+    applyCodexDaemonOverride(
+      pinCodexFileCredentialStore(config),
+      runtimeHomePath,
+      daemonSocketPathExceedsLimit
+    ),
     readCodexSharedSqliteHome(previousConfig ?? '')
   )
 }
