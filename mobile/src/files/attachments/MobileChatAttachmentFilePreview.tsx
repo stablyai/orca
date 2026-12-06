@@ -211,6 +211,8 @@ function MobileChatAttachmentFilePreview({
         <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={name} />
       )
   } else {
+    const progressPercent =
+      state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0
     body = (
       <View style={styles.state}>
         <ActivityIndicator color={colors.textSecondary} />
@@ -222,6 +224,11 @@ function MobileChatAttachmentFilePreview({
               })
             : t('chat.attachmentPreview.loading', 'Loading attachment…')}
         </Text>
+        {state.total > 0 ? (
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+          </View>
+        ) : null}
       </View>
     )
   }

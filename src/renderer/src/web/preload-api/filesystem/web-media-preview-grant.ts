@@ -2,6 +2,7 @@ import {
   filePreviewForPath,
   streamsPreviewByRange
 } from '../../../../../shared/file-preview/file-preview-kind'
+import { playableBrowserMediaMimeType } from '../../../../../shared/file-preview/media-mime-types'
 import {
   remoteFilePath,
   remoteFileRequest
@@ -15,20 +16,6 @@ import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 
 const WEB_MEDIA_PREVIEW_MAX_BYTES = 100 * 1024 * 1024
 const WEB_MEDIA_PREVIEW_URL_CACHE_LIMIT = 12
-
-// Chromium rejects video/quicktime blobs even when the .mov holds H.264/AAC.
-function playableWebBlobMimeType(mimeType: string): string {
-  if (mimeType !== 'video/quicktime' || typeof document === 'undefined') {
-    return mimeType
-  }
-  const probe = document.createElement('video')
-  if (typeof probe.canPlayType !== 'function') {
-    return mimeType
-  }
-  return probe.canPlayType('video/quicktime') === '' && probe.canPlayType('video/mp4') !== ''
-    ? 'video/mp4'
-    : mimeType
-}
 
 /** Browsers have no orca-media scheme, so audio/video stream over files.readChunk into bounded Blob URLs. */
 export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddress) => Promise<{
@@ -93,7 +80,7 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
     if (paged.kind !== 'ok' || paged.bytes.byteLength === 0) {
       return null
     }
-    const blobType = playableWebBlobMimeType(preview.mimeType)
+    const blobType = playableBrowserMediaMimeType(preview.mimeType)
     const mediaUrl = cacheMediaBlobUrl(
       `${args.environmentId}\0${args.worktree}\0${filePath}`,
       URL.createObjectURL(new Blob([paged.bytes], { type: blobType }))

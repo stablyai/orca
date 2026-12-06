@@ -106,6 +106,10 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
               ...(isImage
                 ? {
                     maxBytes: MOBILE_LARGE_IMAGE_MAX_BYTES,
+                    emptyMessage: translate(
+                      'files.filePreviewScreen.loadFailed',
+                      'Unable to load preview'
+                    ),
                     onChunk: (bytes) => {
                       if (headerBytes < RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES) {
                         header.push(bytes)
@@ -123,8 +127,15 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
                     }
                   }
                 : {}),
-              refreshTerminalArtifactSource: (source, refusal) =>
-                refreshRef.current ? refreshRef.current(source, refusal) : Promise.resolve(null)
+              refreshTerminalArtifactSource: async (source, refusal) => {
+                const refreshed = refreshRef.current
+                  ? await refreshRef.current(source, refusal)
+                  : null
+                if (refreshed && mediaRef.current.source === 'terminalArtifact') {
+                  mediaRef.current = { ...mediaRef.current, artifact: refreshed }
+                }
+                return refreshed
+              }
             }
           )
           if (!controller.signal.aborted) {
@@ -188,6 +199,8 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
   if ('error' in state) {
     return <MobileLoadErrorState error={state.error} onRetry={() => setAttempt(attempt + 1)} />
   }
+  const progressPercent =
+    state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0
   return (
     <View style={styles.state}>
       <ActivityIndicator color={colors.textSecondary} />
@@ -199,6 +212,11 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
             })
           : t('files.fileMediaPreview.loading', 'Loading media...')}
       </Text>
+      {state.total > 0 ? (
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+        </View>
+      ) : null}
     </View>
   )
 }

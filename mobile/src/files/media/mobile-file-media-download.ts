@@ -97,6 +97,8 @@ export type MobileMediaStat = {
 export type MobileMediaDownloadOptions = {
   /** A file being shared may be empty; a preview has nothing to play then. */
   allowEmpty?: boolean
+  /** Error text shown when the file is empty or a directory (defaults to media wording). */
+  emptyMessage?: string
   /** Return an already-staged URI when stat proves the remote file has not changed. */
   reuseCached?: (stat: MobileMediaStat) => string | null | Promise<string | null>
   /** Report the verified final stat right before returning a newly downloaded URI. */
@@ -182,7 +184,7 @@ export async function downloadMobileFileMedia(
     const stat = interpretStat(statReply)
     checkDownloadActive(signal)
     if (stat.isDirectory || (stat.size === 0 && !download.allowEmpty)) {
-      throw new Error('This file has no playable media')
+      throw new Error(download.emptyMessage ?? 'This file has no playable media')
     }
     const maxBytes = download.maxBytes ?? MOBILE_MEDIA_MAX_BYTES
     if (stat.size > maxBytes) {
