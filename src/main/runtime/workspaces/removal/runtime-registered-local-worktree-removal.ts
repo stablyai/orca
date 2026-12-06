@@ -16,6 +16,7 @@ export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import { assertRuntimeWorktreeRemovalInstanceUnchanged } from './runtime-worktree-removal-target'
 import {
   removesInBackground,
   startBackgroundWorktreeRemoval,
@@ -97,6 +98,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     !(await nativeWindowsMarkerMissing(canonicalPath, localOptions)) &&
     !(await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
   ) {
+    assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+    await args.target.checkoutGuard?.verify()
     const result = await runHook(
       'archive',
       canonicalPath,
@@ -131,9 +134,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
+    checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
     prelistedWorktrees: canReusePrelisted ? args.prelistedWorktrees : undefined
   })
+  assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
     ...(warning ? { warning } : {})

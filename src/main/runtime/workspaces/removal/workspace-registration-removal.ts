@@ -27,6 +27,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
+import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
 
 type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
@@ -64,6 +65,7 @@ export async function removeOrphanOrFolderWorktree({
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
+    await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
       throw new Error(
@@ -124,6 +126,7 @@ export async function removeOrphanOrFolderWorktree({
   if (!isFolderRepo(repo)) {
     return undefined
   }
+  await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
   if (removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
