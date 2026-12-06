@@ -21,13 +21,18 @@ function ensureDragLifecycleCleanupRegistered(): void {
   }
   dragLifecycleCleanupRegistered = true
   window.addEventListener('dragend', () => clearWorkspaceFileDragToken(), true)
-  // Fallback when a virtualized source row unmounts before dragend fires.
-  window.addEventListener('drop', () => {
-    const token = activeWorkspaceFileDragToken
-    if (token !== null) {
-      setTimeout(() => clearWorkspaceFileDragToken(token), 0)
-    }
-  })
+  // Fallback when a virtualized source row unmounts before dragend fires; capture phase
+  // ensures handlers calling stopPropagation() cannot suppress post-drop token cleanup.
+  window.addEventListener(
+    'drop',
+    () => {
+      const token = activeWorkspaceFileDragToken
+      if (token !== null) {
+        setTimeout(() => clearWorkspaceFileDragToken(token), 0)
+      }
+    },
+    true
+  )
 }
 
 export function issueWorkspaceFileDragToken(): string {
