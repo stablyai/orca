@@ -20498,6 +20498,7 @@
         "shortenMessage": "请缩短或拆分后再发送",
         "optionRejected": "智能体未接受此设置",
         "goalsUnsupported": "此智能体不支持目标",
+        "goalsDisabled": "此智能体的配置中已关闭目标功能，因此未更改目标",
         "agentRefused": "智能体拒绝了此请求",
         "ownerUnproven": "此聊天之前的智能体可能仍在运行",
         "reopenChat": "请重新打开聊天以再次检查",
