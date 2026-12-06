@@ -179,6 +179,18 @@ describe('markdown line edits', () => {
     expect(enter('1|. ```\n   code\n   ```')).toBeNull()
   })
 
+  it('moves no item that would lose the items nested under it', () => {
+    expect(tab('1. a\n2.\tb|\n\t- c')).toBeNull()
+  })
+
+  it('outdents no code line into the block’s closing fence', () => {
+    expect(shiftTab('```\n    ```|\nx\n```')).toBeNull()
+  })
+
+  it('reads an item after a quote line as an item, whatever its number', () => {
+    expect(shiftTab('> q\n2) ```js\n   a|')).toBeNull()
+  })
+
   it('moves no item where code below would go into or out of an item', () => {
     expect(tab('- a\n1. p|\n  ```\n> x')).toBeNull()
     expect(shiftTab('- a\n  1. p|\n  ```\n> x')).toBeNull()

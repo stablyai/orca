@@ -1,6 +1,7 @@
 import { lineStructure, type MarkdownStructure } from './native-chat-markdown-structure'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
+  closesFence,
   columns,
   fencedLines,
   type FencedBlock,
@@ -101,6 +102,11 @@ function indentCode(
     // Outdenting keeps the list item's indent that holds the line in its block.
     const kept = outdent ? containerPrefix(line.text, block.container) : 0
     const cut = outdent ? (/^(?: {1,2}|\t)/.exec(line.text.slice(kept))?.[0].length ?? 0) : 0
+    // Outdented, a fence line of code can become the block's closing fence.
+    const outdented = line.text.slice(0, kept) + line.text.slice(kept + cut)
+    if (cut > 0 && closesFence(outdented, block.fence, block.container)) {
+      return null
+    }
     if (cut > 0 || (!outdent && line.text !== '')) {
       const from = line.start + kept
       changes.push({ from, to: from + cut, text: outdent ? '' : INDENT })
@@ -267,10 +273,13 @@ function movedItem(
   }
   const next = applyMarkdownTextEdit(text, { changes, selection: { start: caret, end: caret } })
   const moved = lineAt(next, mapOffset(changes, caret)).start
-  // Nor may the move take code below into an item or let it out of one.
+  // Nor may the move take code below into an item or let it out of one, or lose an item nested
+  // under it, as a tab after the marker that widens with it can.
   const literal = structure.literalText
   const same = !literal || literal(next) === literal(text)
-  return same && structure.listItemLineStarts(next).has(moved) ? changes : null
+  const items = structure.listItemLineStarts(next)
+  const kept = items.size === structure.listItemLineStarts(text).size
+  return same && kept && items.has(moved) ? changes : null
 }
 
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also

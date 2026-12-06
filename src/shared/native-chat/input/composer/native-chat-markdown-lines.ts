@@ -270,8 +270,8 @@ export function* fencedLines(
       !fence &&
       !inHtml &&
       !opening &&
-      !THEMATIC_BREAK.test(line.text) &&
-      !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
+      // A quote's paragraph is in the quote: an item after it starts the list whatever its number.
+      !BLOCK_START.test(line.text)
     yield { line, index, block, closes: false, item }
   }
 }
