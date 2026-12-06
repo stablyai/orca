@@ -14,8 +14,9 @@ import {
 } from './orcad-daemon-protocol-crossing'
 
 import type { OrcadDaemonProtocolFacts } from './orcad-daemon-protocol-crossing'
+import { planPastStoppedIncumbent } from './orcad-stopped-incumbent-plan'
 
-type OrcadUpdateDecision =
+export type OrcadUpdateDecision =
   | { action: 'noop'; reason: string }
   | {
       action: 'proceed'
@@ -107,6 +108,10 @@ export function planOrcadUpdate(input: {
     }
   }
   const { liveSessions } = input.census
+  // A dead incumbent is no reason to wait forever; the candidate's daemon probe decides (#52171).
+  if (liveSessions === null && input.census.incumbentStopped) {
+    return planPastStoppedIncumbent(input)
+  }
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&

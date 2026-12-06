@@ -17,7 +17,6 @@ import {
   sharesLiveInStore,
   withoutRecordShareFields
 } from '../../../../shared/bots/bot-share-store'
-import { migrateRetiredBotAgent } from '../../../../shared/bots/bot-retired-agents'
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
@@ -69,10 +68,6 @@ export function normalizeLoadedProfileState(
     parsed.bots === undefined && parsed.botsNewerAgents === undefined
       ? undefined
       : normalizePersistedBots(savedBots)
-  // Saved Gemini CLI bots load as Antigravity bots; save once so the switch is on disk.
-  if (savedBots.some((bot) => migrateRetiredBotAgent(bot) !== bot)) {
-    markNeedsSave()
-  }
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
   // records in one write, so a failed save leaves them on the records to move again.
   const sharesMove = moveRecordSharesToStore(savedBots, parsed.botShares)

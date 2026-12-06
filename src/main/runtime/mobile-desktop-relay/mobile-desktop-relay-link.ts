@@ -39,6 +39,10 @@ export class RelayLink {
   readonly opened: Promise<OpenedRelayLink>
   readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
   readonly pendingGenerations = new PendingRelayedGenerationRegistry()
+  /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
+  readonly channels = new Set<number>()
+  /** The host socket once open: client channel frames are sent on it as they arrive. */
+  socket: RemoteRuntimePassthroughSocket | null = null
 
   constructor(
     readonly environmentId: string,
@@ -48,6 +52,12 @@ export class RelayLink {
   ) {
     this.replies = new RelayedPhoneReplies(allocateStreamId)
     this.opened = open(this)
+    this.opened.then(
+      ({ socket }) => {
+        this.socket = socket
+      },
+      () => {}
+    )
   }
 
   /** Whether this link's preparation has returned, fixing the pairing it opens on: a re-pair after

@@ -176,7 +176,7 @@ async function admitBotRequestMail(
   }
   const { bot: target, purpose } = check()
   const groupScope = isBotGroupMemberSession(acting.sessionId)
-    ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn.rootItemId)
+    ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.

@@ -64,7 +64,6 @@ function ShortcutStoryId({
     <LinkPeekCard
       side="top"
       retryKey={undefined}
-      overPopover={false}
       body={
         <NativeChatShortcutPeekBody reference={{ storyId: Number(story), workspaceSlug: null }} />
       }

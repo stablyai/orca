@@ -71,18 +71,21 @@ export function combineCheckpointSignals(
 ): { signal: AbortSignal; cleanup: () => void; timedOut: () => boolean } {
   const controller = new AbortController()
   let expired = false
-  const timer = setTimeout(() => {
-    expired = true
-    controller.abort(new GitCommandTimeoutError(timeoutMs))
-  }, timeoutMs)
-  const onCallerAbort = () => controller.abort(callerSignal?.reason)
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      onCallerAbort()
-    } else {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true })
-    }
+  if (callerSignal?.aborted) {
+    controller.abort(callerSignal.reason)
+    return { signal: controller.signal, timedOut: () => false, cleanup: () => {} }
   }
+  const timer = setTimeout(() => {
+    if (!controller.signal.aborted) {
+      expired = true
+      controller.abort(new GitCommandTimeoutError(timeoutMs))
+    }
+  }, timeoutMs)
+  const onCallerAbort = () => {
+    clearTimeout(timer)
+    controller.abort(callerSignal?.reason)
+  }
+  callerSignal?.addEventListener('abort', onCallerAbort, { once: true })
   return {
     signal: controller.signal,
     timedOut: () => expired,
@@ -94,9 +97,14 @@ export function combineCheckpointSignals(
 }
 
 export {
+  ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
+  ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
+  isWorkspaceRestoreWaitTimeoutError,
   normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
+  WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   WorkspaceLockMap,
+  WorkspaceRestoreWaitTimeoutError,
   workspaceScopesOverlap,
   type WorkspaceScope
 } from './rewind-checkpoint-workspace-fence'
