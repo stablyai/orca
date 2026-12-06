@@ -39,6 +39,7 @@ export function buildShortcutRowVisibility(
   visibleShortcutGroups: ShortcutRowsByGroup[]
 } {
   const shortcutGroups = options.groups.map((group) => ({
+    key: group.key,
     title: group.title,
     rows: group.items
       .filter(
@@ -95,6 +96,7 @@ export function buildShortcutRowVisibility(
   }
   const visibleShortcutGroups = shortcutGroups
     .map((group) => ({
+      key: group.key,
       title: group.title,
       rows: group.rows.filter(
         (row) => matchesSearch(row) && matchesShortcutFilter(row, options.shortcutFilter)

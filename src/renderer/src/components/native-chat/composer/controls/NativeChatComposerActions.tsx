@@ -24,6 +24,10 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import {
+  NativeChatPromptEnhanceButton,
+  type NativeChatPromptEnhanceControl
+} from './NativeChatPromptEnhanceButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -67,6 +71,7 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
+  promptEnhancement?: NativeChatPromptEnhanceControl
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -109,6 +114,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  promptEnhancement,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -273,6 +279,27 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       : [])
   ]
   const right: NativeChatComposerControl[] = [
+    ...(promptEnhancement
+      ? [
+          {
+            id: 'enhance-prompt',
+            priority: 4,
+            content: <NativeChatPromptEnhanceButton control={promptEnhancement} />,
+            // Left in the menu, a second Enter would cancel or undo what it just ran.
+            overflow: (close) => (
+              <NativeChatPromptEnhanceButton
+                control={{
+                  ...promptEnhancement,
+                  activate: () => {
+                    close()
+                    promptEnhancement.activate()
+                  }
+                }}
+              />
+            )
+          }
+        ]
+      : []),
     {
       id: 'model',
       content: (

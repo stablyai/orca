@@ -1,7 +1,7 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -13,6 +13,8 @@ import { NativeChatImageAttachmentPreview } from '../../attachments/chips/Native
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
+import { NativeChatComposerEmptyHint } from './NativeChatComposerEmptyHint'
+import { useNativeChatComposerEmptyHint } from './use-native-chat-composer-empty-hint'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
@@ -40,6 +42,7 @@ export function NativeChatComposerField({
   placeholderHint,
   idleHint,
   promptSuggestion,
+  promptEnhancement,
   autocomplete,
   mentionFiles,
   activeSuggestion,
@@ -105,6 +108,9 @@ export function NativeChatComposerField({
         : 0
   // Value the IME started from, and whether a programmatic clear was dropped on top of it.
   const compositionBaseRef = useRef('')
+  // The gate needs a repaint to step aside, so this mirrors the gesture ref into render state.
+  const [composing, setComposing] = useState(false)
+  const [hintHeight, setHintHeight] = useState(0)
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
   const droppedDraftClearRef = useRef(false)
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
@@ -127,19 +133,27 @@ export function NativeChatComposerField({
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
+  // A launch prompt, an edit session, goal mode or a card above already owns the hint line.
+  const plainBox =
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
+  const placeholderSuggestion = plainBox ? suggestion : undefined
   // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const showsIdleHint = idleHint != null && suggestion == null && plainBox
+  // Only the plain empty box cycles: a status, another hint, or a suggestion already owns that line.
+  const emptyHint = useNativeChatComposerEmptyHint(
+    plainBox &&
+      !composing &&
+      idleHint == null &&
+      suggestion == null &&
+      afterStop == null &&
+      hasPty &&
+      canSend &&
+      draft === '' &&
+      imageAttachments.length === 0,
+    nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t)
+  )
+  // The hint floats over the text, so the box keeps the taller line's room plus its own py-1.
+  const hintFloor = hintHeight > 0 ? { minHeight: hintHeight + 8 } : undefined
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -163,6 +177,7 @@ export function NativeChatComposerField({
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
+    setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
@@ -176,10 +191,12 @@ export function NativeChatComposerField({
     }
     compositionBaseRef.current = textareaRef.current!.value
     imeEnterGesture.setComposing(true)
+    setComposing(true)
   })
   const editorCompositionEnd = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
+    setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
@@ -258,7 +275,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
-          {joinedCard}
+          {docked ? joinedCard : null}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
@@ -268,7 +285,7 @@ export function NativeChatComposerField({
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
               // A joined card above makes the two one shape.
-              joinedCard !== null && 'rounded-t-none',
+              docked && joinedCard !== null && 'rounded-t-none',
               !launch && 'native-chat-composer-card',
               launch
                 ? 'border-foreground/10 bg-background dark:bg-foreground/[0.04]'
@@ -293,7 +310,7 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className="group/suggestion relative">
+            <div className="group/suggestion relative" style={hintFloor}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -342,6 +359,8 @@ export function NativeChatComposerField({
                     : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
                   // A room's own hint is a reminder, not a status, so it reads paler than faint text.
                   showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
+                  // The rotator draws the hint itself, so the editor's own copy stays hidden.
+                  emptyHint && '[&_p.is-editor-empty:only-child]:before:hidden',
                   !launch &&
                     (editSession
                       ? 'min-h-7 pointer-coarse:min-h-11'
@@ -351,6 +370,9 @@ export function NativeChatComposerField({
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                 )}
               />
+              {emptyHint ? (
+                <NativeChatComposerEmptyHint {...emptyHint} onHeight={setHintHeight} />
+              ) : null}
               {placeholderSuggestion ? (
                 <NativeChatPromptSuggestionBadge
                   suggestion={placeholderSuggestion}
@@ -399,6 +421,7 @@ export function NativeChatComposerField({
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
+                promptEnhancement={promptEnhancement}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}

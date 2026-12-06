@@ -9,9 +9,12 @@ import { translateShortcutGroupTitle } from './shortcut-action-copy'
 
 const EMPTY_BINDINGS: readonly string[] = []
 
+const TABS_GROUP = 'Tabs'
+
 export function ShortcutRowsList({
   className,
   groups,
+  messageInputGroup,
   platform,
   errors,
   disableMemory,
@@ -29,6 +32,8 @@ export function ShortcutRowsList({
 }: {
   className?: string
   groups: ShortcutRowsByGroup[]
+  /** Chat's own keys, shown between the Global and Tabs groups; the pane decides when it matches. */
+  messageInputGroup?: React.ReactNode
   platform: NodeJS.Platform
   errors: Partial<Record<KeybindingActionId, string>>
   disableMemory: Partial<Record<KeybindingActionId, string[]>>
@@ -45,7 +50,7 @@ export function ShortcutRowsList({
   onEnableAction: (actionId: KeybindingActionId) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  if (groups.length === 0) {
+  if (groups.length === 0 && !messageInputGroup) {
     return (
       <div
         className={cn(
@@ -64,36 +69,40 @@ export function ShortcutRowsList({
   return (
     <div className={cn('flex flex-col gap-8', className)}>
       {groups.map((group) => (
-        <SettingsGroup key={group.title} title={translateShortcutGroupTitle(group.title)}>
-          {group.rows.map((row) => (
-            <ShortcutCommandBlock
-              key={row.item.id}
-              item={row.item}
-              groupTitle={group.title}
-              platform={platform}
-              effective={row.effective}
-              modified={row.modified}
-              clearOnly={row.clearOnly}
-              error={errors[row.item.id]}
-              warnings={row.warnings}
-              terminalStatus={row.terminalStatus}
-              previousBindings={disableMemory[row.item.id] ?? EMPTY_BINDINGS}
-              recordingBindingIndex={
-                recordingActionId === row.item.id ? recordingBindingIndex : null
-              }
-              onStartRecordingAt={onStartRecordingAt}
-              onAppendBinding={onAppendBinding}
-              onCancelRecording={onCancelRecording}
-              onCapture={onCapture}
-              onClearError={onClearError}
-              onRemoveBindingAt={onRemoveBindingAt}
-              onResetAction={onResetAction}
-              onDisableAction={onDisableAction}
-              onEnableAction={onEnableAction}
-            />
-          ))}
-        </SettingsGroup>
+        <React.Fragment key={group.title}>
+          {group.key === TABS_GROUP ? messageInputGroup : null}
+          <SettingsGroup title={translateShortcutGroupTitle(group.title)}>
+            {group.rows.map((row) => (
+              <ShortcutCommandBlock
+                key={row.item.id}
+                item={row.item}
+                groupTitle={group.title}
+                platform={platform}
+                effective={row.effective}
+                modified={row.modified}
+                clearOnly={row.clearOnly}
+                error={errors[row.item.id]}
+                warnings={row.warnings}
+                terminalStatus={row.terminalStatus}
+                previousBindings={disableMemory[row.item.id] ?? EMPTY_BINDINGS}
+                recordingBindingIndex={
+                  recordingActionId === row.item.id ? recordingBindingIndex : null
+                }
+                onStartRecordingAt={onStartRecordingAt}
+                onAppendBinding={onAppendBinding}
+                onCancelRecording={onCancelRecording}
+                onCapture={onCapture}
+                onClearError={onClearError}
+                onRemoveBindingAt={onRemoveBindingAt}
+                onResetAction={onResetAction}
+                onDisableAction={onDisableAction}
+                onEnableAction={onEnableAction}
+              />
+            ))}
+          </SettingsGroup>
+        </React.Fragment>
       ))}
+      {groups.some((group) => group.key === TABS_GROUP) ? null : messageInputGroup}
     </div>
   )
 }

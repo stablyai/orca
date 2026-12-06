@@ -18,7 +18,7 @@ const dashboard = requireDashboardDefinition()
 
 function dashboardRow(agentDashboardEnabled: boolean, keybindings: KeybindingOverrides) {
   const { shortcutRows } = buildShortcutRowVisibility({
-    groups: [{ title: 'Global', items: [dashboard] }],
+    groups: [{ key: 'Global', title: 'Global', items: [dashboard] }],
     keybindings,
     conflictByAction: new Map(),
     terminalShortcutPolicy: 'orca-first',

@@ -13,6 +13,13 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import {
+  DEFAULT_NATIVE_CHAT_SEND_SHORTCUT,
+  matchesNativeChatSendShortcut,
+  nativeChatAlternateChordAvailable
+} from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import type { NativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
@@ -45,6 +52,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   steerHead?: (() => boolean) | undefined
   /** Cmd/Ctrl+Enter on an empty composer sends the head card now: where its other way is a steer, or no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
+  /** The configured send key; a chord send leaves bare Enter to the editor as a newline. */
+  sendShortcut?: NativeChatSendShortcut
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -68,6 +77,7 @@ export function useNativeChatComposerKeyDown({
   send,
   steerHead,
   chordSteersHead = false,
+  sendShortcut = DEFAULT_NATIVE_CHAT_SEND_SHORTCUT,
   setActiveSuggestion,
   setDraft,
   setCaret
@@ -159,17 +169,36 @@ export function useNativeChatComposerKeyDown({
         return
       }
       if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault()
-        if (!modified) {
-          send()
-        } else if (draft.trim() !== '' || hasAttachments) {
-          // The other thing than the setting, for this one message.
-          send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat) {
-          // Nothing of its own to steer, so the head card goes; never where the chord means queue,
-          // or a second press would steer the card the first one just queued.
-          steerHead?.()
+        if (sendShortcut === 'enter') {
+          event.preventDefault()
+          if (!modified) {
+            send()
+          } else if (draft.trim() !== '' || hasAttachments) {
+            // The other thing than the setting, for this one message.
+            send({ alternate: true })
+          } else if (chordSteersHead && !event.repeat) {
+            // Nothing of its own to steer, so the head card goes; never where the chord means queue,
+            // or a second press would steer the card the first one just queued.
+            steerHead?.()
+          }
+          return
         }
+        if (matchesNativeChatSendShortcut(event, sendShortcut, getShortcutPlatform())) {
+          event.preventDefault()
+          send()
+          return
+        }
+        // Where the send key took Cmd/Ctrl+Enter, nothing is left to send the other way.
+        if (nativeChatAlternateChordAvailable(sendShortcut) && modified && !event.altKey) {
+          event.preventDefault()
+          if (draft.trim() !== '' || hasAttachments) {
+            send({ alternate: true })
+          } else if (chordSteersHead && !event.repeat) {
+            steerHead?.()
+          }
+          return
+        }
+        // Every other Enter goes to the editor, which makes it a newline.
         return
       }
       const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
@@ -218,6 +247,7 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      sendShortcut,
       setActiveSuggestion,
       setCaret,
       setDraft

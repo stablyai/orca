@@ -55,6 +55,7 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
+import { nativeChatPromptPlainTextActions } from './native-chat-prompt-plain-text'
 import { useAppStore } from '@/store'
 import {
   nativeChatAddedSliceProps,
@@ -389,12 +390,12 @@ function NativePromptEditor({
               )
               editor.view.dispatch(closeHistory(editor.state.tr))
             },
-            insertFileReferences: (paths) => {
+            insertFileReferences: (paths) =>
               editor.commands.insertContentAt(
                 editor.state.selection.from,
                 paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
-              )
-            }
+              ),
+            ...nativeChatPromptPlainTextActions(editor)
           }
         : null,
     [editor, scopeKey, applyPosition, textPositions]

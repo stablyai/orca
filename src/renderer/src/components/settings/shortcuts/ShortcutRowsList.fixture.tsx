@@ -30,6 +30,8 @@ const PLATFORM_USER_AGENTS: Record<'darwin' | 'win32', string> = {
 }
 
 // Only the new dashboardOff key is absent from the bundled fr/ja catalogs until catalog sync runs.
+const GROUP_KEY_GLOBAL = 'Global'
+
 const LOCALE_DASHBOARD_OFF: Record<'fr' | 'ja', string> = {
   fr: 'Tableau de bord désactivé',
   ja: 'ダッシュボードはオフ'
@@ -92,6 +94,8 @@ function buildGroups(options: {
 
   return [
     {
+      // The key stays the English definition group, as in production; only the title is translated.
+      key: GROUP_KEY_GLOBAL,
       title: options.groupTitle,
       rows: [
         {
