@@ -127,7 +127,17 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       event,
       model.changeScope,
       model.gitHistoryState.result?.items ?? [],
-      model.setChangeScope
+      (nextScope) => {
+        const commitViewAll = event.currentTarget.querySelector(
+          '[data-testid="source-control-commit-view-all"]'
+        )
+        if (event.target === commitViewAll) {
+          event.currentTarget
+            .querySelector<HTMLButtonElement>('[data-testid="source-control-change-scope-trigger"]')
+            ?.focus({ preventScroll: true })
+        }
+        model.setChangeScope(nextScope)
+      }
     )
   }
 
