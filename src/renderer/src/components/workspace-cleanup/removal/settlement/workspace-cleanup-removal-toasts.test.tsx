@@ -89,7 +89,7 @@ describe('showWorkspaceCleanupRemovalResultToasts', () => {
     renderToastCall(vi.mocked(toast.error).mock.calls[0])
 
     expect(screen.getByTestId('toast-title').textContent).toBe(
-      'Couldn\'t remove "\u2068feat/native-pty-bridge\u2069"'
+      'Couldn\'t remove "\u2068feat/nativ…ty-bridge\u2069"'
     )
     const description = screen.getByTestId('toast-description')
     expect(description.textContent).toContain('Removal failed')
