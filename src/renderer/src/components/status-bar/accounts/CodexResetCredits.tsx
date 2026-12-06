@@ -178,24 +178,24 @@ export function CodexResetConfirmation({
       >
         <DialogHeader>
           <DialogTitle>
-            {t('auto.components.status.bar.StatusBar.972a1ff497', 'Reset Codex limits?')}
+            {t('auto.components.status.bar.StatusBar.972a1ff497', 'Reset Codex limit?')}
           </DialogTitle>
           <DialogDescription>
             {accountLabel && hostLabel
               ? t(
                   'auto.components.status.bar.StatusBar.confirmHostReset',
-                  'This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets any eligible usage windows immediately.',
+                  'This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets its current usage limit immediately.',
                   { account: accountLabel, host: hostLabel }
                 )
               : accountLabel
                 ? t(
                     'components.native-chat.usage.confirmReset',
-                    'This uses one Codex rate-limit reset credit for {{account}} and resets any eligible usage windows immediately.',
+                    'This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.',
                     { account: accountLabel }
                   )
                 : t(
                     'auto.components.status.bar.StatusBar.6d1042aa6f',
-                    'This uses one Codex rate-limit reset credit for the active account and resets any eligible usage windows immediately.'
+                    'This uses one Codex rate-limit reset credit for the active account and resets its current usage limit immediately.'
                   )}
           </DialogDescription>
         </DialogHeader>
