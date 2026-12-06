@@ -86,6 +86,8 @@ export async function stopMissingWorktreeTerminals(
           try {
             await deps.runtime.stopTerminalsForWorktree(worktreeId, {
               list: 'every',
+              // The worktree is already gone; nothing can own a pin here.
+              includePinned: true,
               ...hostFence(repo, worktreeId)
             })
             return worktreeId

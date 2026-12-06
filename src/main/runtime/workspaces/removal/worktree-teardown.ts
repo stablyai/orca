@@ -114,6 +114,8 @@ export async function killAllProcessesForWorktree(
             list: 'every',
             deadline,
             stopPty,
+            // Removal is giving the workspace up: a pin must not strand a shared PTY.
+            includePinned: true,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
             ...(deps.resolvedConnectionId
               ? { resolvedConnectionId: deps.resolvedConnectionId }

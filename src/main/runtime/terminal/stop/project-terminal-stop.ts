@@ -196,6 +196,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
         resolvedWorktreeId: id,
         ...fence,
         ...options,
+        // Project removal takes every workspace under it: a pin must not strand a shared PTY.
+        includePinned: true,
         requestStopsPastDeadline: true
       }
       // Exclusive leases wait for spawns to register; deadline cancels queued waits, and overdue PTYs get stop requests only.
