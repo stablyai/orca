@@ -1,4 +1,5 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import { translate } from '@/i18n/i18n'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -78,8 +79,12 @@ export function useNativeChatSideChatCommand(args: {
     (draft: string) => sideChat?.opening === true && matchesDraft(draft),
     [matchesDraft, sideChat]
   )
-  // The draft whose Send started the opening fork; a later side draft only waits on it.
-  const [sentDraft, setSentDraft] = useState<{ draft: string } | null>(null)
+  // The draft whose Send started the opening fork; a later side draft only waits on it. Kept with
+  // the chat tab, like the fork's own pending guard, so a view released mid-fork returns with it.
+  const [sentDraft, setSentDraft] = useNativeChatViewGuard<{ draft: string } | null>(
+    'side-chat-sent',
+    null
+  )
   const sent = useCallback(
     (draft: string) => opening(draft) && sentDraft?.draft === draft,
     [opening, sentDraft]
@@ -133,7 +138,7 @@ export function useNativeChatSideChatCommand(args: {
       })
       return true
     },
-    [isPickedSkill, setCaret, sideChat, structuredTransport]
+    [isPickedSkill, setCaret, setSentDraft, sideChat, structuredTransport]
   )
   // Completing the row keeps the rest of the draft and ends a same-named skill's claim on it.
   const interceptPick = useCallback(

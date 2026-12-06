@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useNativeChatSideChat } from './use-native-chat-side-chat'
 import type { NativeChatForkSurface } from './use-native-chat-fork'
@@ -9,6 +9,13 @@ import { useNativeChatSideChatCommand } from '../../composer/pickers/use-native-
 import { nativeChatComposerSendState } from '../../composer/submit/native-chat-composer-send-state'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import {
+  NativeChatViewTabContext,
+  releaseNativeChatViewTabs
+} from '../../pane/ownership/native-chat-view-memory'
+import { useAppStore } from '@/store'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { NativeChatSideChat } from './use-native-chat-side-chat'
 
 afterEach(cleanup)
 
@@ -199,4 +206,62 @@ it('shows Send going out only for the side question that was sent', async () => 
   })
   expect(result.current.command.sent(draft)).toBe(false)
   expect(result.current.command.opening(typed)).toBe(false)
+})
+
+it('keeps the sent side question going out when the chat view is released and returns', async () => {
+  const tab = { tabId: 'tab-1', worktreeId: 'wt-1' }
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these checks read only a tab's id.
+      [tab.worktreeId]: [{ id: tab.tabId } as Tab]
+    }
+  })
+  const inTab = ({ children }: { children: ReactNode }) => (
+    <NativeChatViewTabContext value={tab}>{children}</NativeChatViewTabContext>
+  )
+  const fork = Promise.withResolvers<{ started: boolean }>()
+  // The fork's own pending guard outlives the view; this chat stays opening throughout.
+  const sideChat: NativeChatSideChat = {
+    notReadyReason: null,
+    opening: true,
+    finishedForkItemId: 'reply-1',
+    reportForkPoint: () => {},
+    open: () => fork.promise
+  }
+  const useCommand = () =>
+    useNativeChatSideChatCommand({
+      structuredTransport: {
+        sessionId: 's',
+        onError: () => {},
+        capturePresentation: () => () => true,
+        sideChat
+      },
+      picker: {
+        isPickedSkill: () => false,
+        completeItem: () => {},
+        autocomplete: { mode: 'none' }
+      },
+      editor: { setCaret: () => {} }
+    })
+  const draft = '/btw question'
+  writeDraft(draft)
+  try {
+    const first = renderHook(useCommand, { wrapper: inTab })
+    act(() => {
+      first.result.current.consume(draft)
+    })
+    expect(first.result.current.sent(draft)).toBe(true)
+    first.unmount()
+
+    const returned = renderHook(useCommand, { wrapper: inTab })
+    expect(returned.result.current.sent(draft)).toBe(true)
+
+    await act(async () => {
+      fork.resolve({ started: true })
+      await fork.promise
+    })
+    expect(returned.result.current.sent(draft)).toBe(false)
+  } finally {
+    releaseNativeChatViewTabs([tab.tabId])
+  }
 })
