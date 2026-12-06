@@ -7,6 +7,19 @@ import {
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 
+const mountedSourceEditors = new Map<string, editor.IStandaloneCodeEditor>()
+
+export function sourceEditorViewStateKey(
+  file: { id: string; filePath: string },
+  viewStateId: string
+): string {
+  return viewStateId === file.id ? file.id : `${file.filePath}::${viewStateId}`
+}
+
+export function readMountedSourceCaret(viewStateKey: string) {
+  return mountedSourceEditors.get(viewStateKey)?.getPosition() ?? null
+}
+
 type MonacoViewStateTrackingParams = {
   editorInstance: editor.IStandaloneCodeEditor
   fileIdRef: MutableRefObject<string>
@@ -30,6 +43,7 @@ export function installMonacoViewStateTracking(params: MonacoViewStateTrackingPa
   const { editorInstance, fileIdRef, viewStateKey, scrollThrottleTimerRef, setEditorCursorLine } =
     params
 
+  mountedSourceEditors.set(viewStateKey, editorInstance)
   const pos = editorInstance.getPosition()
   if (pos) {
     setEditorCursorLine(fileIdRef.current, pos.lineNumber)
@@ -49,7 +63,17 @@ export function installMonacoViewStateTracking(params: MonacoViewStateTrackingPa
     }, 150)
   })
 
-  return { cursorPositionSub, scrollStateSub }
+  return {
+    cursorPositionSub: {
+      dispose() {
+        cursorPositionSub.dispose()
+        if (mountedSourceEditors.get(viewStateKey) === editorInstance) {
+          mountedSourceEditors.delete(viewStateKey)
+        }
+      }
+    },
+    scrollStateSub
+  }
 }
 
 export function restoreMonacoViewState(

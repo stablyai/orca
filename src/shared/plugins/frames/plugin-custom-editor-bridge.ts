@@ -20,6 +20,9 @@ export const CUSTOM_EDITOR_EDIT_RATE_LIMIT = { maxMessages: 60, perMs: 10_000 }
 /** How long a save waits for the frame to post an edit still in its debounce window. */
 export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
 
+/** One-based text coordinates, with an optional exclusive end column on the same line. */
+export type CustomEditorReveal = { line: number; column: number; endColumn?: number }
+
 /** `bytes` is an ArrayBuffer, never base64; an edit replaces the whole document. */
 export type CustomEditorContent =
   | { kind: 'text'; text: string }

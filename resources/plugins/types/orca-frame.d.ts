@@ -28,6 +28,7 @@ declare module 'orca/frame' {
     readonly ancestor?: EditorContent
   }
   /** The whole new content, made against document `baseVersion`. */
+  export type EditorReveal = { line: number; column: number; endColumn?: number }
   export type EditorEdit = { baseVersion: number; content: EditorContent }
   /** Payloads of `orca.on(event, handler)`: frame events, and workspace and agent events (each
    *  needs the read capability of its domain: `workspace:read` or `agent:read`). */
@@ -36,6 +37,8 @@ declare module 'orca/frame' {
     theme: FrameTheme
     /** Custom editors: a new document; `orca.document.onDidChange` is the usual way to listen. */
     'editor.document': EditorDocument
+    /** Text navigation in the open custom editor. */
+    'editor.reveal': EditorReveal
     /** Custom editors: post pending edits before a save; Orca waits for a returned promise. */
     'editor.flush': undefined
   }
@@ -49,6 +52,8 @@ declare module 'orca/frame' {
     get(): Promise<EditorDocument>
     /** Replays the current document, then each one Orca sends when the file changes outside. */
     onDidChange(handler: (document: EditorDocument) => void): Disposable
+    /** Receives search and editor-switch targets. Coordinates are one-based; endColumn is exclusive on the same line. Replays the latest target for the current document. */
+    onDidReveal(handler: (target: EditorReveal) => void): Disposable
     /** Rejects with `conflict`, `too_large` or `not_permitted` (read-only). */
     applyEdit(edit: EditorEdit): Promise<null>
     /** Document sync in one call; resolves once theme, locale and the first document are in. */
