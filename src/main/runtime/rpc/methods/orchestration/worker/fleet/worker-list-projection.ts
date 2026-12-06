@@ -124,6 +124,8 @@ export async function projectWorkerListFleet(
     completeProjection?: boolean
     includeRemote?: boolean
     includeModelWait?: boolean
+    /** Withdraws the attention read while it is still queued. */
+    signal?: AbortSignal
   }
 ) {
   const db = runtime.getOrchestrationDb()
@@ -133,9 +135,12 @@ export async function projectWorkerListFleet(
   // Off the runtime's thread: observation rows for every listed worker.
   const attention =
     rows.length > 0
-      ? await orchestrationReader().read(db, 'workerAttentionInputs', {
-          dispatchIds: rows.map((row) => row.dispatchId)
-        })
+      ? await orchestrationReader().read(
+          db,
+          'workerAttentionInputs',
+          { dispatchIds: rows.map((row) => row.dispatchId) },
+          options.signal
+        )
       : new Map<string, WorkerAttentionInput>()
   const fleet = projectWorkerFleet({
     rows,
