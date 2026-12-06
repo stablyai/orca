@@ -162,14 +162,20 @@ export const empty320 = defineFixture({
   render: () => <Harness providers={[]} popoverWidth={320} />
 })
 
-// Why repeated ids: one row per provider caps the real roster at 13; 22 rows need repeats, and
-// React warns about the duplicate keys in this fixture only. Ten note rows fill the scrolled end.
+// Why synthetic ids: one row per provider caps the real roster at 13, and rows key by provider id,
+// so 22 rows need 10 extra unique ids ("claude-2" …), which render with the fallback Claude icon.
+function syntheticClaudeId(index: number): ProviderRateLimits['provider'] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture-only ids; display name and icon fall back for unknown providers.
+  return `claude-${index + 2}` as ProviderRateLimits['provider']
+}
+
 function crowdFixture(popoverWidth: 280 | 320) {
   const providers = [
     ...rosterFor(LONG_HOST, true).slice(1),
-    ...Array.from({ length: 10 }, (_, index) =>
-      notSetUp('claude', `host-${index + 1}-${LONG_HOST}`)
-    )
+    ...Array.from({ length: 10 }, (_, index) => ({
+      ...notSetUp('claude', `host-${index + 1}-${LONG_HOST}`),
+      provider: syntheticClaudeId(index)
+    }))
   ]
   return defineFixture({
     width: popoverWidth + 24,

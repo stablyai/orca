@@ -17,8 +17,11 @@ export function UsageNoteInfo({
 }): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
-  const [labelHoverOpen, setLabelHoverOpen] = React.useState(false)
-  const labelHoverTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 'suppressed': a press, scroll or Escape ended the label hover; it re-arms when the pointer leaves.
+  const [labelHover, setLabelHover] = React.useState<'idle' | 'pending' | 'open' | 'suppressed'>(
+    'idle'
+  )
+  const pointerInsideRef = React.useRef(false)
   const [pinned, setPinned] = React.useState(false)
   const {
     highlighted: keyboardOpen,
@@ -97,30 +100,60 @@ export function UsageNoteInfo({
     }
   }, [pinned, menuEl])
 
-  const endLabelHover = (): void => {
-    if (labelHoverTimer.current) {
-      clearTimeout(labelHoverTimer.current)
-      labelHoverTimer.current = null
+  React.useEffect(() => {
+    if (labelHover !== 'pending') {
+      return
     }
-    setLabelHoverOpen(false)
+    const timer = setTimeout(() => setLabelHover('open'), TOOLTIP_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [labelHover])
+
+  // Why: a wheel-scrolled roster moves the row away from a hovered note.
+  React.useEffect(() => {
+    if (!menuEl || (labelHover !== 'pending' && labelHover !== 'open')) {
+      return
+    }
+    const suppress = (): void => setLabelHover('suppressed')
+    menuEl.addEventListener('scroll', suppress, true)
+    return () => menuEl.removeEventListener('scroll', suppress, true)
+  }, [menuEl, labelHover])
+
+  const open = pinned || hoverOpen || labelHover === 'open' || keyboardOpen
+  const closeAll = (): void => {
+    setPinned(false)
+    setHoverOpen(false)
+    setLabelHover(pointerInsideRef.current ? 'suppressed' : 'idle')
+    clearKeyboardOpen()
   }
-  React.useEffect(() => endLabelHover, [])
-  const open = pinned || hoverOpen || labelHoverOpen || keyboardOpen
 
   return (
     // Why the wrapper: moving between the label and the icon keeps the note open.
     <span
       className="flex min-w-0 flex-1 items-center gap-2.5"
       onPointerEnter={(event) => {
-        if (event.pointerType === 'touch' || labelHoverTimer.current) {
-          return
+        pointerInsideRef.current = true
+        // Why: a drag passing over the row is not a hover.
+        if (event.pointerType !== 'touch' && event.buttons === 0) {
+          setLabelHover((state) => (state === 'idle' ? 'pending' : state))
         }
-        labelHoverTimer.current = setTimeout(() => setLabelHoverOpen(true), TOOLTIP_DELAY_MS)
       }}
-      onPointerLeave={endLabelHover}
+      onPointerLeave={() => {
+        pointerInsideRef.current = false
+        setLabelHover('idle')
+      }}
+      onPointerDownCapture={() => setLabelHover('suppressed')}
     >
       {children}
-      <Tooltip open={open} onOpenChange={setHoverOpen}>
+      <Tooltip
+        open={open}
+        onOpenChange={(next) => {
+          setHoverOpen(next)
+          // Why: Radix closing for any reason but the pointer moving to the label ends the label hover too.
+          if (!next && !pointerInsideRef.current) {
+            setLabelHover('idle')
+          }
+        }}
+      >
         {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
         <TooltipTrigger asChild aria-describedby={undefined}>
           <span
@@ -133,7 +166,11 @@ export function UsageNoteInfo({
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              setPinned((value) => !value)
+              if (pinned) {
+                closeAll()
+              } else {
+                setPinned(true)
+              }
             }}
             className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
           >
@@ -150,10 +187,7 @@ export function UsageNoteInfo({
             // Why: Esc closes the note first and leaves the menu open.
             if (open) {
               event.preventDefault()
-              setPinned(false)
-              setHoverOpen(false)
-              endLabelHover()
-              clearKeyboardOpen()
+              closeAll()
             }
           }}
           className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"

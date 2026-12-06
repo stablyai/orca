@@ -40,7 +40,8 @@ function TruncatedLabel({ label }: { label: string }): React.JSX.Element {
         setHoverOpen(next && labelRef.current !== null && isTruncated(labelRef.current))
       }
     >
-      <TooltipTrigger asChild>
+      {/* Why no describedby: the label is row text; linking it to the aria-hidden tooltip adds nothing. */}
+      <TooltipTrigger asChild aria-describedby={undefined}>
         <span ref={labelRef} className={LABEL_CLASS}>
           {label}
         </span>

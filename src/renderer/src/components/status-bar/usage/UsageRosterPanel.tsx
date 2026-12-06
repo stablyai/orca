@@ -200,18 +200,31 @@ function UsageModeSegment({
   label: string
   tooltip: string
 }): React.JSX.Element {
-  const hoveredRef = React.useRef(false)
+  // Set by a pointer move on the segment; cleared by leaving it or by focus a move did not cause.
+  const pointerOpenRef = React.useRef(false)
+  const movingRef = React.useRef(false)
   const [open, setOpen] = React.useState(false)
   return (
-    // Why controlled: keyboard focus asks to open too; only a pointer over the segment may.
-    <Tooltip open={open} onOpenChange={(next) => setOpen(next && hoveredRef.current)}>
+    // Why controlled: Radix also opens on focus, even with a pointer parked on the segment; only an
+    // open that a pointer move on this segment started may show it. A hover focuses the menu item
+    // inside that same move, so only focus outside a move (keyboard) revokes it.
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && pointerOpenRef.current)}>
       <TooltipTrigger
         asChild
-        onPointerEnter={() => {
-          hoveredRef.current = true
+        onFocus={() => {
+          if (!movingRef.current) {
+            pointerOpenRef.current = false
+          }
+        }}
+        onPointerMove={() => {
+          pointerOpenRef.current = true
+          movingRef.current = true
+          queueMicrotask(() => {
+            movingRef.current = false
+          })
         }}
         onPointerLeave={() => {
-          hoveredRef.current = false
+          pointerOpenRef.current = false
         }}
       >
         <DropdownMenuRadioItem
