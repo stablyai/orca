@@ -21,6 +21,7 @@ import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launc
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { CursorTerminalFastModeUnavailableError } from '../../../../agent-launch/cursor-terminal-fast-mode'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -77,7 +78,11 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
     return agentLaunchFailureCode(error)
   }
-  if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {
+  if (
+    targetKind === 'create-worktree' &&
+    (error instanceof WorktreeCreateSetupChoiceRefusedError ||
+      error instanceof CursorTerminalFastModeUnavailableError)
+  ) {
     return agentLaunchFailureCode(error)
   }
   // The unique producer refuses retained cwd lineage before any workspace or agent effects.
