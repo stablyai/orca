@@ -1722,6 +1722,18 @@
         "zapier": "Run actions in the apps you set up in Zapier"
       }
     },
+    "batchMenu": {
+      "deleteConfirm_one": "Delete {{count}} bot",
+      "deleteConfirm_other": "Delete {{count}} bots",
+      "deleteCount_one": "Delete {{count}} Bot…",
+      "deleteCount_other": "Delete {{count}} Bots…",
+      "deleteTitle_one": "Delete {{count}} bot?",
+      "deleteTitle_other": "Delete {{count}} bots?",
+      "pauseCount_one": "Pause {{count}} Bot",
+      "pauseCount_other": "Pause {{count}} Bots",
+      "resumeCount_one": "Resume {{count}} Bot",
+      "resumeCount_other": "Resume {{count}} Bots"
+    },
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
@@ -2413,6 +2425,10 @@
         "add": "Add signing secret…",
         "change": "Signing secret: {{sender}} · Change…"
       }
+    },
+    "windowMenu": {
+      "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
     },
     "workspaces": {
       "moreAgents": "{{count}} more agents",

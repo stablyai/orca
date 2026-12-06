@@ -15,8 +15,12 @@ import {
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
+import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+
+export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
@@ -63,6 +67,8 @@ export type BotSidebarRowProps = {
   /** Rename and Mark Read/Unread lead the menu; these follow. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  /** Multi-selection state and handlers from the Bots sidebar list. */
+  selection?: BotSidebarRowSelection
 }
 
 /** Every Bots row's frame, so a row of any kind lines up with the rest. A two-line workspace card's
@@ -120,12 +126,17 @@ export function BotSidebarRow({
   hoverDetails,
   menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  selection
 }: BotSidebarRowProps): React.JSX.Element {
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const [batchMenuEntries, setBatchMenuEntries] = useState<
+    readonly BotSidebarSelectionEntry[] | null
+  >(null)
+  const isMultiSelected = selection?.isMultiSelected === true
   // Working shows once, at the row's end, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
@@ -134,12 +145,20 @@ export function BotSidebarRow({
     stopTip
   }
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (!open) {
+          setBatchMenuEntries(null)
+        }
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
           data-bot-window-marker={windowMarkerKey ?? undefined}
+          aria-selected={isMultiSelected || undefined}
           aria-expanded={expanded}
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
@@ -147,9 +166,25 @@ export function BotSidebarRow({
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row',
             !isActive && 'worktree-sidebar-card-hover',
+            isActive &&
+              isMultiSelected &&
+              selection?.isBatchSelection &&
+              'ring-1 ring-worktree-sidebar-ring/35',
             dimmed && 'opacity-60'
           )}
-          onClick={onOpen}
+          onClick={(event) => {
+            if (!renaming && event.detail <= 1 && selection?.onSelectionGesture(event)) {
+              return
+            }
+            onOpen(event)
+          }}
+          onContextMenuCapture={() => {
+            if (!selection) {
+              return
+            }
+            const next = selection.onContextMenuSelect()
+            setBatchMenuEntries(next.length > 1 ? next : null)
+          }}
           onContextMenu={() => setHoverOpen(false)}
           // The title is the row's focus stop; its rename input keeps its own keys.
           onKeyDown={(event) => {
@@ -241,17 +276,24 @@ export function BotSidebarRow({
           </ActivityThreadHoverCardRoot>
         </div>
       </ContextMenuTrigger>
-      <BotSidebarRowMenuContent
-        workspaceId={workspaceId}
-        hostId={hostId}
-        isUnread={isUnread}
-        actionsDisabled={actionsDisabled}
-        onRename={() => setRenameRequested(true)}
-        menuHeader={menuHeader}
-        menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
-        menuItems={menuItems}
-        menuFooter={menuFooter}
-      />
+      {batchMenuEntries && batchMenuEntries.length > 1 ? (
+        <BotBatchContextMenuContent
+          entries={batchMenuEntries}
+          onClearSelection={selection?.onClearSelection}
+        />
+      ) : (
+        <BotSidebarRowMenuContent
+          workspaceId={workspaceId}
+          hostId={hostId}
+          isUnread={isUnread}
+          actionsDisabled={actionsDisabled}
+          onRename={() => setRenameRequested(true)}
+          menuHeader={menuHeader}
+          menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
+          menuItems={menuItems}
+          menuFooter={menuFooter}
+        />
+      )}
     </ContextMenu>
   )
 }
