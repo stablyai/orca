@@ -39,10 +39,15 @@ import {
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
+  getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
-  resolveBotProjectRuntimeEnv,
+  resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  getBotPrimaryProjectRepoId
+} from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -134,16 +139,20 @@ export function botStructuredSessionWiring(deps: {
       },
       launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
       listed: async (botId, projects, sessionId) => {
-        const repos = deps.store().getRepos()
+        const store = deps.store()
+        const repos = store.getRepos()
+        const bot = botById(botId)
+        const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
-          const linked = await linkedSkillListing(projects, repos)
+          const linked = await linkedSkillListing(projects, repos, disabled)
           return linkedSkillsSection(linked, linked)
         }
         // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
           { skillProjects: [...projects] },
           repos,
-          botLinkedSkillsFolder(botId)
+          botLinkedSkillsFolder(botId),
+          disabled
         )
         return linkedSkillsSection(linked.projects, [], true)
       }
@@ -175,7 +184,8 @@ export function botStructuredSessionWiring(deps: {
     return linkedSkillProjects(
       { ...bot, skillProjects: effectiveSkillProjects },
       store.getRepos(),
-      botLinkedSkillsFolder(bot.id)
+      botLinkedSkillsFolder(bot.id),
+      getBotProjectDisabledSkills(bot, store)
     )
   }
   const mentions = createBotSessionMentions({
@@ -185,29 +195,18 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      return botSessionInstructions(
+      const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills
       )
+      return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
-    resolveSessionEnv: async (record) => {
-      const bot = botOfRecord(record)
-      if (!bot?.projectId) {
-        return {}
-      }
-      // Never seal owner project secrets into a long-lived bot child process that can serve mixed principals.
-      const resolved = await resolveBotProjectRuntimeEnv({
-        bot,
-        store: deps.store(),
-        isOwnerTurn: false
-      })
-      return resolved.env
-    },
+    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -230,16 +229,13 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const { tools, launched } = await sessionMcpLaunchTools(
-        botOfRecord(record),
-        record,
-        launchDirectory,
-        {
-          relays,
-          ...(spawnToken ? { spawnToken } : {}),
-          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
-        }
-      )
+      const bot = botOfRecord(record)
+      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
+        relays,
+        ...(spawnToken ? { spawnToken } : {}),
+        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+      })
       if (launched) {
         launchedTools.set(record.sessionId, launched)
       } else {

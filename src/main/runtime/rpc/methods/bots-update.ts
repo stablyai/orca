@@ -6,7 +6,10 @@ import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-out
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
-import { mergeBotEffectiveSkillRepoIds } from '../../../bots/bot-project-runtime-env'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
@@ -33,12 +36,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.listRepos()
-    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, {
-      getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
+    const projectStore = {
+      getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),
       getProjectHostSetups: () => context.runtime.listVisibleProjectHostSetups()
-    })
-    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos)
+    }
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, projectStore)
+    const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
+    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})

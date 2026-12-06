@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react'
-import { FolderGit2, KeyRound, Settings, Sparkles, SlidersHorizontal } from 'lucide-react'
+import {
+  FileText,
+  FolderGit2,
+  KeyRound,
+  Plug,
+  Settings,
+  SlidersHorizontal,
+  Sparkles
+} from 'lucide-react'
 import type { Bot } from '../../../../shared/bot-types'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -53,13 +61,15 @@ export function BotProjectContextChip({
     const declaredSecrets = project.config?.secretDeclarations ?? []
     const grantSet = new Set(bot.projectSecretGrants ?? [])
     const grantedCount = declaredSecrets.filter((decl) => grantSet.has(decl.name)).length
+    const instructionsPath = project.config?.instructionsPath?.trim() || null
     return {
       memberLabels,
       repoCount: matchedRepos.length,
       primaryRepoId: matchedRepos[0]?.id ?? project.sourceRepoIds[0] ?? null,
       envKeys,
       declaredSecretsCount: declaredSecrets.length,
-      grantedCount
+      grantedCount,
+      instructionsPath
     }
   }, [bot.projectSecretGrants, project, projectHostSetups, repos])
 
@@ -190,6 +200,28 @@ export function BotProjectContextChip({
                 <span className="text-foreground">
                   {t('bots.panel.contextSkillsLinked', 'Linked')}
                 </span>
+              </div>
+            ) : null}
+
+            {contextSummary.instructionsPath ? (
+              <div className="flex items-center justify-between gap-2 text-2xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <FileText className="size-3 shrink-0" />
+                  <span>{t('bots.panel.contextInstructions', 'Instructions')}</span>
+                </span>
+                <span className="truncate font-mono text-foreground">
+                  {contextSummary.instructionsPath}
+                </span>
+              </div>
+            ) : null}
+
+            {bot.hostMcpServers ? (
+              <div className="flex items-center justify-between gap-2 text-2xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <Plug className="size-3 shrink-0" />
+                  <span>{t('bots.panel.contextMcp', 'Project MCP servers')}</span>
+                </span>
+                <span className="text-foreground">{t('bots.panel.contextEnabled', 'Enabled')}</span>
               </div>
             ) : null}
           </div>

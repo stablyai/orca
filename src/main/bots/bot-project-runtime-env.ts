@@ -53,6 +53,80 @@ export function mergeBotEffectiveSkillRepoIds(
   return [...out, ...base]
 }
 
+/** Returns the set of skill names explicitly disabled by the bot's bound Project config. */
+export function getBotProjectDisabledSkills(
+  bot: Pick<Bot, 'projectId'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): ReadonlySet<string> {
+  if (!bot.projectId || !store?.getProjects) {
+    return new Set()
+  }
+  const project = store.getProjects().find((entry) => entry.id === bot.projectId)
+  const disabled = project?.config?.disabledSkills
+  if (!disabled) {
+    return new Set()
+  }
+  return new Set(
+    Object.entries(disabled)
+      .filter(([, isDisabled]) => isDisabled === true)
+      .map(([name]) => name)
+  )
+}
+
+/** True only when no teammates, Orca shares/invites, or external channels (Slack/Linear/GitHub) can reach this bot. */
+export function isStrictlyOwnerOnlyBot(
+  bot: Pick<
+    Bot,
+    'members' | 'shares' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'
+  >
+): boolean {
+  if (bot.members.length > 0) {
+    return false
+  }
+  if ((bot.shares?.length ?? 0) > 0) {
+    return false
+  }
+  if (bot.slack || (bot.slackApps?.length ?? 0) > 0) {
+    return false
+  }
+  if (bot.linear || (bot.linearWorkspaces?.length ?? 0) > 0) {
+    return false
+  }
+  if (bot.github) {
+    return false
+  }
+  return true
+}
+
+/** Resolves a bot session's project envVars + owner-only granted secrets (never injects secrets into shared/external bots). */
+export async function resolveBotSessionEnv(
+  bot: Pick<
+    Bot,
+    | 'id'
+    | 'projectId'
+    | 'projectSecretGrants'
+    | 'skillProjects'
+    | 'members'
+    | 'shares'
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+  > | null,
+  store: BotProjectRuntimeEnvStore | undefined
+): Promise<Record<string, string>> {
+  if (!bot?.projectId) {
+    return {}
+  }
+  const resolved = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: isStrictlyOwnerOnlyBot(bot)
+  })
+  return resolved.env
+}
+
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */
 export async function resolveBotProjectRuntimeEnv(args: {
   bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'>

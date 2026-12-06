@@ -92,6 +92,8 @@ export async function sessionMcpLaunchTools(
     spawnToken?: string
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
     isHostMcpEnabled?: () => boolean
+    /** Optional bound Project primary repo key so project-scoped host MCP servers apply to the bot. */
+    workspaceKey?: string | null
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -109,9 +111,9 @@ export async function sessionMcpLaunchTools(
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
+    // Use the bound project's primary repo key when available; standalone bots follow the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
+      ? await hostServersFor(record.provider, { key: deps.workspaceKey ?? null }, deps.hostFolder)
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
