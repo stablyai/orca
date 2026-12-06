@@ -15,12 +15,13 @@ import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
 
 /** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
- *  which fold under it as any chat's do. Home alone is the bot's own row. */
-function listsUnderBot(chat: BotChatTreeChat, hasWorkers: boolean): boolean {
+ *  which fold under it as any chat's do. A chat with workspaces lists even when quiet and without
+ *  an open tab, so its worktree stays reachable. Home alone is the bot's own row. */
+function listsUnderBot(chat: BotChatTreeChat, hasLines: boolean): boolean {
   if (chat.origin === 'home') {
-    return hasWorkers && !chat.closed
+    return hasLines && !chat.closed
   }
-  return chatIsGoing(chat) || chat.unread || chat.unseen === true
+  return chatIsGoing(chat) || chat.unread || chat.unseen === true || hasLines
 }
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
@@ -44,8 +45,14 @@ export function hostBotChatItems(args: {
   }
   const dim = args.dimmed ? { dimmed: true as const } : {}
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
+  // A chat whose workspaces map to it lists even with no open tab (the shared lister hides it),
+  // so its worktree line shows in the host list as it does on the desktop's sidebar.
+  const workspaceChatIds = new Set(Object.values(tree.workspaceChats))
+  const chats = tree.chats.map((chat) =>
+    chat.tab === false && workspaceChatIds.has(chat.chatId) ? { ...chat, tab: true as const } : chat
+  )
   const view = buildBotSidebarTree({
-    chats: tree.chats,
+    chats,
     workspaces: args.branches,
     workspaceChats: tree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
@@ -99,6 +106,21 @@ export function hostBotChatItems(args: {
       }
     })
     if (!chatView.open) {
+      // A folded chat still shows one line per workspace, so its worktree stays visible without
+      // unfolding; the workers under each workspace wait for the chat to open.
+      for (const branch of chatView.lines) {
+        const workspaceLine = branch.lines[0]
+        if (!workspaceLine) {
+          continue
+        }
+        items.push({
+          row: workspaceLine.row,
+          view: {
+            ...workspaceLine.view,
+            botChatLine: { depth: workspaceLine.view.projectGroupDepth ?? 1 }
+          }
+        })
+      }
       continue
     }
     for (const branch of chatView.lines) {
