@@ -520,6 +520,28 @@ it('re-keys mixed-separator spellings of one checkout onto the newer row', async
   expect(store.getWorktreeMeta(mixedId)).toBeUndefined()
 })
 
+// The first move stamps its old id on the row; that alone must not make a discovery backfill work.
+it('never lets a moved backfill-only row override a named spelling of the same checkout', async () => {
+  const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  written.setWorktreeMeta(local(backslashId), { lastActivityAt: 300 })
+  written.setWorktreeMeta(local(mixedId), {
+    displayName: 'named',
+    comment: 'note',
+    lastActivityAt: 100
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  const moved = await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(moved.get(backslashId)).toBe(forwardId)
+  expect(moved.get(mixedId)).toBe(forwardId)
+  expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('named')
+  expect(store.getWorktreeMeta(forwardId)?.comment).toBe('note')
+})
+
 it('re-keys every old id of a large repo in one pass, each to its own checkout', async () => {
   const count = 1000
   const oldIds = Array.from({ length: count }, (_, i) => `repo-1::C:\\Work\\wt-${i}`)

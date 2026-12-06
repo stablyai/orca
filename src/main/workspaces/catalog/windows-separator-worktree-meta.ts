@@ -32,9 +32,11 @@ type AdoptStore = HostQualifiedWorktreeMetaStore & {
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
 // The base keeps its instance id (its lineage) and its place in the list.
 const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder'])
-// What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata).
+// What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata),
+// plus the old id an earlier move in this pass stamps on it.
 const BACKFILL_FIELDS = new Set([
   'lastActivityAt',
+  'priorWorktreeIds',
   'instanceId',
   'hostId',
   'projectId',
