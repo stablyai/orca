@@ -3,7 +3,8 @@ import {
   readAgentUpdate,
   readAttachmentProblem,
   type AgentSessionAgentSwitchFailure,
-  type AgentSessionAttachmentProblem
+  type AgentSessionAttachmentProblem,
+  type AgentSessionProviderRetry
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
@@ -113,6 +114,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'sessionNotRestored',
   'sessionRestoredWithHistory',
   'sessionBackendChanged',
+  /** Orca replaced a saved session that may hold an outdated MCP server setup, without trying to
+   *  reopen it; a fresh one with the chat's earlier messages continues it. */
+  'sessionReplacedForMcpServers',
   /** A queued or sent message could not switch the chat to its picked agent. */
   'agentSwitchFailed'
 ] as const
@@ -152,22 +156,9 @@ export {
   type AgentSessionAgentSwitchFailure,
   type AgentSessionAgentSwitchFailureCause,
   type AgentSessionAttachmentProblem,
-  type AgentSessionAttachmentProblemReason
+  type AgentSessionAttachmentProblemReason,
+  type AgentSessionProviderRetry
 } from './agent-session-failure-details'
-
-/** What the provider said it is retrying, in its own fields. */
-export type AgentSessionProviderRetry = {
-  /** The provider's error type, e.g. `rate_limit` or `overloaded`. */
-  error?: string
-  /** The HTTP status the request failed with. */
-  status?: number
-  /** The provider's own account of what failed, written for a person: the row's second line. */
-  cause?: string
-  /** Which retry this is, counted from 1. */
-  attempt?: number
-  /** The most retries the provider makes before it gives up. */
-  maxRetries?: number
-}
 
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
