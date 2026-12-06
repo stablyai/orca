@@ -57,6 +57,7 @@ export function WorktreeVisibilityGroupedList({
     setActiveQuery(query)
     setActive(null)
   }
+  const gridRef = useRef<HTMLDivElement>(null)
   const focusPendingRef = useRef(false)
   // A row shown from the keyboard keeps focus on it until the refresh removes it, then its neighbour takes focus.
   const showingKeyRef = useRef<string | null>(null)
@@ -77,10 +78,14 @@ export function WorktreeVisibilityGroupedList({
 
   // Focus follows the keyboard; windowed rows mount a frame after the active index moves.
   useLayoutEffect(() => {
+    // Why body counts: removing the focused row (a finished Show) drops focus to the body.
+    const active = document.activeElement
+    const listOwnsFocus =
+      active === null || active === document.body || gridRef.current?.contains(active) === true
     const showingKey = showingKeyRef.current
     if (showingKey !== null) {
       const stillListed = items.some((item) => item.key === showingKey)
-      if (stillListed && busyPath !== null) {
+      if (stillListed && busyPath !== null && listOwnsFocus) {
         return
       }
       showingKeyRef.current = null
@@ -90,7 +95,17 @@ export function WorktreeVisibilityGroupedList({
       }
       focusPendingRef.current = true
     }
-    if (!focusPendingRef.current || !effectiveKey) {
+    if (!focusPendingRef.current) {
+      return
+    }
+    // Focus the user moved elsewhere (search, Close) is never pulled back into the list.
+    if (!listOwnsFocus) {
+      focusPendingRef.current = false
+      return
+    }
+    if (!effectiveKey) {
+      focusPendingRef.current = false
+      onExitTop?.()
       return
     }
     const row = findRow(effectiveKey)
@@ -220,7 +235,7 @@ export function WorktreeVisibilityGroupedList({
   }
 
   return (
-    <div role="grid" aria-rowcount={items.length} onKeyDown={handleKeyDown}>
+    <div ref={gridRef} role="grid" aria-rowcount={items.length} onKeyDown={handleKeyDown}>
       <VirtualizedList
         rows={items}
         getRowKey={getItemKey}

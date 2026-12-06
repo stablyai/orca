@@ -10,7 +10,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWorktreeVisibilitySourceLabel,
@@ -20,7 +19,10 @@ import {
   getWorktreeVisibilityOverrideNotice,
   worktreeVisibilityValueLabel
 } from '../sources/worktree-visibility-source-provenance'
-import type { WorktreeVisibilityListSource } from './worktree-visibility-list-model'
+import {
+  splitWorktreeSourceRootForDisplay,
+  type WorktreeVisibilityListSource
+} from './worktree-visibility-list-model'
 
 type Props = {
   source: WorktreeVisibilityListSource
@@ -49,9 +51,8 @@ export function WorktreeVisibilitySourceHeading({
   const rowRef = useRef<HTMLDivElement>(null)
   const { row, provenance, visibility, foundCount } = source
   const label = getWorktreeVisibilitySourceLabel(row, t)
-  // Trimmed first: a stored root may keep its trailing separator, which the basename drops.
-  const rootPath = row.kind === 'custom' ? row.source.rootPath.replace(/[\\/]+$/, '') : ''
-  const folderName = getRuntimePathBasename(rootPath)
+  const customRoot =
+    row.kind === 'custom' ? splitWorktreeSourceRootForDisplay(row.source.rootPath) : null
   const overrideNotice = getWorktreeVisibilityOverrideNotice(provenance, visibility, t)
   const showAllLabel = t(
     'auto.components.sidebar.WorktreeVisibilityDialog.showAllFrom',
@@ -88,10 +89,8 @@ export function WorktreeVisibilitySourceHeading({
           {row.kind === 'custom' ? (
             // Why CSS, not a measured ellipsis: a content-sized label would size itself to its own truncation.
             <span className="flex min-w-0 text-[13px] font-medium whitespace-pre">
-              <span className="min-w-0 shrink-[1000] truncate">
-                {rootPath.slice(0, rootPath.length - folderName.length)}
-              </span>
-              <span className="min-w-0 truncate">{folderName}</span>
+              <span className="min-w-0 shrink-[1000] truncate">{customRoot?.head}</span>
+              <span className="min-w-0 truncate">{customRoot?.folder}</span>
             </span>
           ) : (
             <span className="truncate text-[13px] font-medium">{label}</span>

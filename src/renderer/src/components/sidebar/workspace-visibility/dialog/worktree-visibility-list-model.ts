@@ -220,3 +220,17 @@ export function buildWorktreeVisibilityListItems({
   }
   return items
 }
+
+/** A custom root as heading text: the parent (shortened first) and the folder (kept). */
+export function splitWorktreeSourceRootForDisplay(rootPath: string): {
+  head: string
+  folder: string
+} {
+  const trimmed = rootPath.replace(/[\\/]+$/, '')
+  // A filesystem root such as `/` or `C:\` has no parent to shorten: show it whole.
+  if (!/[\\/]/.test(trimmed)) {
+    return { head: '', folder: rootPath }
+  }
+  const folder = getRuntimePathBasename(trimmed)
+  return { head: trimmed.slice(0, trimmed.length - folder.length), folder }
+}
