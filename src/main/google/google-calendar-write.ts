@@ -202,7 +202,12 @@ export async function updateCalendarEvent(
   }
   const updated = await api.send(
     'calendar',
-    { method: 'PATCH', url: writeUrl(calendar.id, event.id, args.notify), json: patch },
+    {
+      method: 'PATCH',
+      url: writeUrl(calendar.id, event.id, args.notify),
+      ...(event.etag ? { ifMatch: event.etag } : {}),
+      json: patch
+    },
     parseGoogleJson(EventSchema)
   )
   return view(
@@ -225,7 +230,11 @@ export async function deleteCalendarEvent(
   const { calendar, event } = await targetEvent(api, args)
   await api.send(
     'calendar',
-    { method: 'DELETE', url: writeUrl(calendar.id, event.id, args.notify) },
+    {
+      method: 'DELETE',
+      url: writeUrl(calendar.id, event.id, args.notify),
+      ...(event.etag ? { ifMatch: event.etag } : {})
+    },
     () => true
   )
   // Only the organizer's cancel reaches the guests; anyone else just takes it off their calendar.
@@ -272,6 +281,7 @@ export async function respondToCalendarEvent(
     {
       method: 'PATCH',
       url: writeUrl(calendar.id, event.id, true),
+      ...(event.etag ? { ifMatch: event.etag } : {}),
       json: {
         attendees: event.attendees.map((attendee) =>
           attendee.self ? { ...attendee, responseStatus: response } : attendee
