@@ -19,6 +19,8 @@ const encoder = new TextEncoder()
 const hostKeys = nacl.box.keyPair()
 const RELAY_HOST_ID = 'host-0000000001'
 const RESUME_SECRET = 'A'.repeat(43)
+// Fixed clock: challenge and lease timestamps never depend on the time of day.
+const NOW = 1_800_000_000_000
 
 class FakeControlSocket extends EventEmitter {
   readonly OPEN = 1
@@ -92,8 +94,8 @@ function field(name: string, value: Uint8Array): Uint8Array {
   return concat([uint32(encodedName.byteLength), encodedName, uint32(value.byteLength), value])
 }
 
-// A valid edge challenge for a fresh (non-resume) hello on `origin`: a race leg claims its win here.
-function challenge(origin: string): Record<string, unknown> {
+// A valid edge challenge on `origin`: a race leg claims its win here; a failover's accepts its resume.
+function challenge(origin: string, resumeFrom?: number): Record<string, unknown> {
   const relayKeys = nacl.box.keyPair()
   const nonce = randomBytes(24)
   const issuedAt = Date.now()
@@ -114,8 +116,8 @@ function challenge(origin: string): Record<string, unknown> {
     field('relayHostId', encoder.encode(RELAY_HOST_ID)),
     field('hostPublicKey', hostKeys.publicKey),
     field('assignmentEpoch', uint64(3)),
-    field('previousGeneration', new Uint8Array()),
-    field('resumeRequested', new Uint8Array([0]))
+    field('previousGeneration', resumeFrom === undefined ? new Uint8Array() : uint64(resumeFrom)),
+    field('resumeRequested', new Uint8Array([resumeFrom === undefined ? 0 : 1]))
   ])
   const plaintext = concat([
     encoder.encode('orca-relay-host-challenge/v1\0'),
@@ -144,7 +146,7 @@ function helloAck(
     v: 1,
     generation,
     controlResumeSecret: RESUME_SECRET,
-    leaseExpiresAt: Date.now() + 60_000,
+    leaseExpiresAt: NOW + 60_000,
     activeConnIds: conns.activeConnIds ?? [],
     pendingConns: conns.pendingConns ?? []
   }
@@ -203,7 +205,8 @@ function setup(alternateCellUrls?: string[]) {
     onConnectionReleased: vi.fn(),
     onDrain: vi.fn(),
     onDataPathUnhealthy: vi.fn(),
-    onClose: vi.fn()
+    onClose: vi.fn(),
+    random: () => 0
   })
   return { origin, controls, dataDials }
 }
@@ -220,11 +223,14 @@ describe('RelayControlOrigin conn-open in the same read as host-hello-ack', () =
   const origins: RelayControlOrigin[] = []
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(async () => {
     await Promise.all(origins.splice(0).map((origin) => origin.close()))
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -312,6 +318,61 @@ describe('RelayControlOrigin conn-open in the same read as host-hello-ack', () =
 
     expect(dataDials).toEqual([
       { url: `wss://primary.example.test/v1/host/data/conn-1`, generation: '5' }
+    ])
+  })
+
+  it('dials through the alternate a failover promoted', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.setSystemTime(NOW)
+    const { origin, controls, dataDials } = setup([ALTERNATE])
+    origins.push(origin)
+    const opening = origin.open()
+    const primary = await nextControl(controls, 1)
+    primary.open()
+    primary.deliver(challenge(PRIMARY))
+    await vi.waitFor(() => expect(primary.sent.join()).toContain('host-challenge-ack'))
+    primary.deliver(helloAck(5))
+    await opening
+
+    // Unanswered pings stall the primary path; the failover resumes on the alternate.
+    await vi.advanceTimersByTimeAsync(40_000)
+    const alternate = await nextControl(controls, 2)
+    expect(alternate.url).toBe('wss://alternate.example.test/v1/host/control')
+    alternate.open()
+    alternate.deliver(challenge(ALTERNATE, 5))
+    await vi.waitFor(() => expect(alternate.sent.join()).toContain('host-challenge-ack'))
+    alternate.deliver(helloAck(5), connOpen('conn-1'))
+    await vi.waitFor(() => expect(dataDials).toHaveLength(1))
+
+    expect(dataDials).toEqual([
+      { url: 'wss://alternate.example.test/v1/host/data/conn-1', generation: '5' }
+    ])
+  })
+
+  it('drops a control that closes before activation, and the next ack replays its attach', async () => {
+    const { origin, controls, dataDials } = setup()
+    origins.push(origin)
+    const first = origin.open()
+    const closing = await nextControl(controls, 1)
+    closing.open()
+    // hello-ack, conn-open and the close share one read: the control never activates.
+    closing.deliver(helloAck(5), connOpen('conn-1'))
+    closing.terminate()
+    await expect(first).rejects.toThrow('relay_control_closed_before_activation')
+    expect(dataDials).toEqual([])
+
+    const second = origin.open()
+    const next = await nextControl(controls, 2)
+    next.open()
+    const pending = { connId: 'conn-1', connTicket: 'B'.repeat(43) }
+    next.deliver(helloAck(6, { pendingConns: [pending] }))
+    await second
+
+    // The relay states no kind/device; the conn-open observed earlier supplies them.
+    expect(dataDials).toEqual([
+      { url: 'wss://primary.example.test/v1/host/data/conn-1', generation: '6' }
     ])
   })
 })
