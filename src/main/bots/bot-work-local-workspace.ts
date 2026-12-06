@@ -17,7 +17,9 @@ import type { ScopedWorktreeReads } from '../runtime/workspaces/catalog/scoped-w
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import type { BotWorkWorkspace } from './bot-work-types'
 import type { BotWorkWorkspaceShow } from './bot-work-workspace-show'
-import { readLocalGitBranch } from './bot-work-local-git-head'
+import { readLocalGitBranchForRepo, type RepoCommonDirCache } from './bot-work-local-git-head'
+
+export type { RepoCommonDirCache }
 
 export type BotWorkRepo = ReturnType<ExternalConversationLinkStore['getRepos']>[number]
 
@@ -202,7 +204,8 @@ export async function readLocalWorkspacePr(
   worktreeId: string,
   parsed: { repoId: string; worktreePath: string },
   reads: ScopedWorktreeReads,
-  prMetaIndexByRepo: PrMetaIndexByRepo
+  prMetaIndexByRepo: PrMetaIndexByRepo,
+  repoCommonDirCache: RepoCommonDirCache
 ): Promise<BotWorkWorkspace | null> {
   if (isFolderRepo(repo) || isFolderWorkspaceInstanceId(worktreeId)) {
     return null
@@ -213,7 +216,12 @@ export async function readLocalWorkspacePr(
   ) {
     return readLocalWorkspaceMeta(showManagedTerminalWorkspace, store, repo, worktreeId, reads)
   }
-  const head = await readLocalGitBranch(parsed.worktreePath)
+  const head = await readLocalGitBranchForRepo(
+    parsed.worktreePath,
+    repo,
+    repoCommonDirCache,
+    localMetaComparisonKey
+  )
   if (head.kind === 'fallback') {
     return readLocalWorkspaceMeta(showManagedTerminalWorkspace, store, repo, worktreeId, reads)
   }

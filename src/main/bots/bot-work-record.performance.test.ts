@@ -7,7 +7,7 @@
 // This contract enforces O(1) store RPCs for 200+ rows, path-level `existsSync` deduplication,
 // skipped remote/unneeded workspace probes in active-work reads, and in-flight read coalescing.
 import type * as NodeFsPromises from 'node:fs/promises'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -244,15 +244,36 @@ describe('bot_work open-row storm performance contract', () => {
     const linkedWt = join(root, 'wt-feat')
     const detachedGitDir = join(mainGitDir, 'worktrees', 'wt-detached')
     const detachedWt = join(root, 'wt-detached')
+    const aliasGitDir = join(mainGitDir, 'worktrees', 'wt-alias')
+    const aliasWt = join(root, 'wt-alias')
+    const otherRepo = join(root, 'repo-other')
+    const otherGitDir = join(otherRepo, '.git')
+    const otherWtGitDir = join(otherGitDir, 'worktrees', 'wt-other')
+    const otherWt = join(root, 'wt-other')
+    mkdirSync(join(mainGitDir, 'refs', 'heads'), { recursive: true })
     mkdirSync(linkedGitDir, { recursive: true })
     mkdirSync(detachedGitDir, { recursive: true })
+    mkdirSync(aliasGitDir, { recursive: true })
+    mkdirSync(otherWtGitDir, { recursive: true })
     mkdirSync(linkedWt, { recursive: true })
     mkdirSync(detachedWt, { recursive: true })
+    mkdirSync(aliasWt, { recursive: true })
+    mkdirSync(otherWt, { recursive: true })
     writeFileSync(join(mainGitDir, 'HEAD'), 'ref: refs/heads/main-pr\n')
+    writeFileSync(join(mainGitDir, 'refs', 'heads', 'alias-pr'), 'ref: refs/heads/feat-pr\n')
     writeFileSync(join(linkedWt, '.git'), `gitdir: ${linkedGitDir}\r\n`)
+    writeFileSync(join(linkedGitDir, 'commondir'), '../..\n')
     writeFileSync(join(linkedGitDir, 'HEAD'), 'ref: refs/heads/feat-pr\r\n')
     writeFileSync(join(detachedWt, '.git'), `gitdir: ${detachedGitDir}\n`)
+    writeFileSync(join(detachedGitDir, 'commondir'), '../..\n')
     writeFileSync(join(detachedGitDir, 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n')
+    writeFileSync(join(aliasWt, '.git'), `gitdir: ${aliasGitDir}\n`)
+    writeFileSync(join(aliasGitDir, 'commondir'), '../..\n')
+    writeFileSync(join(aliasGitDir, 'HEAD'), 'ref: refs/heads/alias-pr\n')
+    writeFileSync(join(otherGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+    writeFileSync(join(otherWt, '.git'), `gitdir: ${otherWtGitDir}\n`)
+    writeFileSync(join(otherWtGitDir, 'commondir'), '../..\n')
+    writeFileSync(join(otherWtGitDir, 'HEAD'), 'ref: refs/heads/feat-pr\n')
 
     const makePr = (number: number, state: 'open' | 'merged') => ({
       data: {
@@ -333,6 +354,43 @@ describe('bot_work open-row storm performance contract', () => {
       { prOnly: true, skipGoneCheck: true }
     )
     expect(detached).toBeNull()
+
+    // Symbolic-ref chain resolves `refs/heads/alias-pr` -> `refs/heads/feat-pr`.
+    const alias = await reader(makeWorker('w-alias', { worktreeId: `repo-main::${aliasWt}` }), {
+      prOnly: true,
+      skipGoneCheck: true
+    })
+    expect(alias).toMatchObject({
+      branch: 'feat-pr',
+      pullRequest: { number: 42, state: 'merged', headSha: 'sha-42' }
+    })
+
+    // Replacement checkout from another repository at an old worktree path never borrows repo-main's PR cache.
+    const foreign = await reader(makeWorker('w-foreign', { worktreeId: `repo-main::${otherWt}` }), {
+      prOnly: true,
+      skipGoneCheck: true
+    })
+    expect(foreign).toBeNull()
+
+    // Symlinked HEAD (`core.preferSymlinkRefs`) resolves its target branch on POSIX.
+    if (process.platform !== 'win32') {
+      const symlinkGitDir = join(mainGitDir, 'worktrees', 'wt-symlink-head')
+      const symlinkWt = join(root, 'wt-symlink-head')
+      mkdirSync(symlinkGitDir, { recursive: true })
+      mkdirSync(symlinkWt, { recursive: true })
+      writeFileSync(join(symlinkWt, '.git'), `gitdir: ${symlinkGitDir}\n`)
+      writeFileSync(join(symlinkGitDir, 'commondir'), '../..\n')
+      symlinkSync('refs/heads/feat-pr', join(symlinkGitDir, 'HEAD'))
+      const symlinked = await reader(
+        makeWorker('w-symlink-head', { worktreeId: `repo-main::${symlinkWt}` }),
+        { prOnly: true, skipGoneCheck: true }
+      )
+      expect(symlinked).toMatchObject({
+        branch: 'feat-pr',
+        pullRequest: { number: 42, state: 'merged' }
+      })
+    }
+
     expect(showCalls).toBe(0)
     expect(fsAccessSpy).toHaveBeenCalledTimes(0)
 

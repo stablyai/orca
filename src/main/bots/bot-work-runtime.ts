@@ -30,7 +30,8 @@ import {
   repoMatchesPrCacheKeys,
   type BotWorkLinkStore,
   type BotWorkRepo,
-  type PrMetaIndexByRepo
+  type PrMetaIndexByRepo,
+  type RepoCommonDirCache
 } from './bot-work-local-workspace'
 
 type TurnMessage = Pick<AgentJournalMessageItem, 'origin'>
@@ -72,6 +73,7 @@ export function workspaceReader(
   const goneCache = new Map<string, Promise<boolean>>()
   const remoteCache = new Map<string, Promise<BotWorkWorkspace | null>>()
   const prMetaIndexByRepo: PrMetaIndexByRepo = new Map()
+  const repoCommonDirCache: RepoCommonDirCache = new Map()
   let cachedRepos: readonly BotWorkRepo[] | null = null
   const reposById = new Map<string, BotWorkRepo>()
   let cachedPrCache: object | null = null
@@ -210,7 +212,8 @@ export function workspaceReader(
           worker.worktreeId,
           parsed,
           reads,
-          prMetaIndexByRepo
+          prMetaIndexByRepo,
+          repoCommonDirCache
         )
         prOnlyCache.set(worker.worktreeId, prRead)
       }
