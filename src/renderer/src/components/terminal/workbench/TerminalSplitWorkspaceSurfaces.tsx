@@ -4,6 +4,14 @@ import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
+import { useMemo } from 'react'
+import { useAppStore } from '@/store'
+import {
+  createWorkspaceChatSplitSelector,
+  useWorkspaceChatSplitStore
+} from '@/components/native-chat/workspace-split/workspace-chat-split'
+import { WorkspaceChatSplitLayout } from '@/components/native-chat/workspace-split/WorkspaceChatSplitLayout'
+import { focusWorkspaceChatSplitPane } from '@/components/native-chat/workspace-split/workspace-chat-split-actions'
 
 export function TerminalSplitWorkspaceSurfaces({
   controller
@@ -30,6 +38,9 @@ export function TerminalSplitWorkspaceSurfaces({
   } = controller
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
+  const split = useWorkspaceChatSplitStore((state) => state.split)
+  const selectSplitEntries = useMemo(() => createWorkspaceChatSplitSelector(split), [split])
+  const splitEntries = useAppStore(selectSplitEntries)
   if (!anyMountedWorktreeHasLayout) {
     return null
   }
@@ -52,7 +63,8 @@ export function TerminalSplitWorkspaceSurfaces({
           if (!layout) {
             return null
           }
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const isVisible =
+            !splitEntries && activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =
@@ -90,9 +102,12 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
+      {split && splitEntries && <WorkspaceChatSplitLayout split={split} entries={splitEntries} />}
       <NativeChatSurfaceHost
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}
+        entriesOverride={splitEntries}
+        onFocusEntry={splitEntries ? focusWorkspaceChatSplitPane : undefined}
       />
     </div>
   )

@@ -18,6 +18,8 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { WorkspaceChatSplitMenuItem } from './WorkspaceChatSplitMenuItem'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
@@ -191,6 +193,13 @@ export function WorktreeContextMenuPopup({
             onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
             workspaceStatuses={workspaceStatuses}
           />
+          {!isMultiContext && (
+            <WorkspaceChatSplitMenuItem
+              worktreeId={worktree.id}
+              owner={getWorktreeExecutionHostId(worktree, repo ?? undefined)}
+              disabled={isDeleting}
+            />
+          )}
           {!isMultiContext && (
             <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
           )}

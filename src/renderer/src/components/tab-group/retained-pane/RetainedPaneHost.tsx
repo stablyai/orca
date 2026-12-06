@@ -28,6 +28,7 @@ type RetainedPaneHostProps = {
   /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
   unfocusedSplitGroup?: boolean
   onFocusOwningGroup?: (groupId: string) => void
+  onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
   children: React.ReactNode
@@ -43,6 +44,7 @@ export function RetainedPaneHost({
   fitTerminal = false,
   unfocusedSplitGroup = false,
   onFocusOwningGroup,
+  onPointerDownCapture,
   onShown,
   children,
   ...identity
@@ -164,6 +166,7 @@ export function RetainedPaneHost({
       inert={!isVisible}
       aria-hidden={!isVisible}
       onPointerDown={focusGroup}
+      onPointerDownCapture={onPointerDownCapture}
       onFocusCapture={focusGroup}
     >
       {awaitsFirstFallbackRect ? null : children}
