@@ -40,8 +40,12 @@ export function useNativeChatSideChat(
         ? point.throughItemId
         : null
     const start = (): { refused: string } | { throughItemId: string } => {
-      // Another fork from this chat is still opening.
-      if (fork.support.kind === 'unknown' || fork.pendingItemId !== null) {
+      // A fork from this chat is still opening (often this side chat, sent again while its question
+      // waits in the composer); say so, as its row's Fork does, rather than "not ready".
+      if (fork.pendingItemId !== null) {
+        return { refused: t('components.native-chat.fork.pending', 'Forking this chat…') }
+      }
+      if (fork.support.kind === 'unknown') {
         return {
           refused: t(
             'components.native-chat.sideChat.notReady',
