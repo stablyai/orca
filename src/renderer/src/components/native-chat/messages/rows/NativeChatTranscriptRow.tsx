@@ -225,8 +225,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           message={message}
           agentName={context.agentName}
           hostAgentName={context.hostAgentName}
-          previousTodoWrite={predecessors?.todowrite}
-          previousUpdatePlan={predecessors?.update_plan}
+          taskListPredecessors={predecessors}
           revealedDiff={
             context.revealedDiff &&
             (workRun ?? [message]).some((member) => member.id === context.revealedDiff?.messageId)

@@ -1,7 +1,4 @@
-import type {
-  NativeChatMessage,
-  NativeChatToolCallBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
@@ -43,8 +40,7 @@ export type MobileNativeChatTurnRow = {
 export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'> & {
   message: NativeChatMessage
   rowKey: string
-  previousTodoWrite: NativeChatToolCallBlock | undefined
-  previousUpdatePlan: NativeChatToolCallBlock | undefined
+  taskListPredecessors: NativeChatTaskListPredecessors | undefined
   unsentNotice: string | undefined
   /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
   unsentHostUpdate: boolean
@@ -60,7 +56,7 @@ export type MobileNativeChatRowLookups = {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
   runOwners: ReadonlyMap<string, string>
-  /** The last plan each task-list tool wrote before each row, by row id. */
+  /** Task-list history before each row, by row id. */
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
   unsentHostUpdates: ReadonlySet<string>
@@ -86,9 +82,7 @@ export function resolveMobileNativeChatRowProps(
   return {
     message,
     rowKey: lookups.rowKeyOf(message),
-    // The calls, not the record: a rebuilt record would defeat the row's memo.
-    previousTodoWrite: predecessors?.todowrite,
-    previousUpdatePlan: predecessors?.update_plan,
+    taskListPredecessors: predecessors,
     unsentNotice,
     unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
     receipt: lookups.receipts?.get(message.id),

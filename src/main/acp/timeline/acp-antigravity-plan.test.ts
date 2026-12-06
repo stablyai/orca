@@ -57,7 +57,10 @@ it.each(['plan', 'plan_update'])('gives successive %s snapshots distinct journal
   expect(new Set(messages.map(({ id }) => id)).size).toBe(2)
 })
 
-it('only clears the dock when the displayed plan is removed', () => {
+it.each([
+  ['A', 'B'],
+  ['B', 'A']
+])('keeps the remaining plan after removing %s', (removed, remaining) => {
   const { update } = planTranscript()
   for (const planId of ['A', 'B']) {
     update({
@@ -69,8 +72,8 @@ it('only clears the dock when the displayed plan is removed', () => {
       }
     })
   }
-  expect(update({ sessionUpdate: 'plan_removed', planId: 'A' })?.tasks).toEqual([
-    { content: 'B', status: 'pending' }
+  expect(update({ sessionUpdate: 'plan_removed', planId: removed })?.tasks).toEqual([
+    { content: remaining, status: 'pending' }
   ])
-  expect(update({ sessionUpdate: 'plan_removed', planId: 'B' })).toBeNull()
+  expect(update({ sessionUpdate: 'plan_removed', planId: remaining })).toBeNull()
 })

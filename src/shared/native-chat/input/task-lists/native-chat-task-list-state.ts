@@ -47,7 +47,10 @@ export function nativeChatDockedTaskList(
         removed.add(list.planId)
         continue
       }
-      return list.tasks.length && !(list.planId && removed.has(list.planId)) ? list : null
+      if (list.planId && removed.has(list.planId)) {
+        continue
+      }
+      return list.tasks.length ? list : null
     }
   }
   return null

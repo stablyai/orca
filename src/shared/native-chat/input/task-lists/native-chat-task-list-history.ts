@@ -1,8 +1,7 @@
 import {
   nativeChatTaskListTool,
   normalizeNativeChatTaskList,
-  type NativeChatTaskList,
-  type NativeChatTaskListTool
+  type NativeChatTaskList
 } from './native-chat-task-list'
 import type {
   NativeChatBlock,
@@ -11,80 +10,80 @@ import type {
 } from '../../native-chat-types'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 
-export type NativeChatTaskListPredecessors = Partial<
-  Record<NativeChatTaskListTool, NativeChatToolCallBlock>
->
+export type NativeChatTaskListPredecessors = ReadonlyMap<string, NativeChatTaskList>
 export type NativeChatTaskListRow = { list: NativeChatTaskList; previous?: NativeChatTaskList }
 
-function taskListFromCall(call: NativeChatToolCallBlock): NativeChatTaskList | null {
-  return call.state === 'failed' ? null : normalizeNativeChatTaskList(call.name, call.input)
-}
-
-type AcceptedTaskCall = { tool: NativeChatTaskListTool; call: NativeChatToolCallBlock }
-const acceptedTaskCalls = new WeakMap<NativeChatMessage, readonly AcceptedTaskCall[]>()
-
-function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] {
-  const cached = acceptedTaskCalls.get(message)
-  if (cached) {
-    return cached
+function snapshot(call: NativeChatToolCallBlock) {
+  const tool = nativeChatTaskListTool(call.name)
+  if (!tool || call.state === 'failed') {
+    return null
   }
-  const calls = pairToolBlocks(message.blocks).flatMap(({ call, result }) => {
-    const tool = call && nativeChatTaskListTool(call.name)
-    return call && tool && !result?.isError && taskListFromCall(call) ? [{ tool, call }] : []
-  })
-  acceptedTaskCalls.set(message, calls)
-  return calls
+  const list = normalizeNativeChatTaskList(call.name, call.input)
+  return list && { key: list.planId ? `plan:${list.planId}` : tool, list }
 }
 
-/** Store call identities so unchanged rows stay memoized, while prepends replace their context. */
+const emptyHistory: NativeChatTaskListPredecessors = new Map()
+const historyUpdates = new WeakMap<
+  NativeChatMessage,
+  {
+    before: NativeChatTaskListPredecessors
+    after: NativeChatTaskListPredecessors
+  }
+>()
+
+function historyAfter(message: NativeChatMessage, before: NativeChatTaskListPredecessors) {
+  const cached = historyUpdates.get(message)
+  if (cached?.before === before) {
+    return cached.after
+  }
+  let updated: Map<string, NativeChatTaskList> | undefined
+  if (message.role !== 'user') {
+    for (const { call, result } of pairToolBlocks(message.blocks)) {
+      const accepted = call && !result?.isError && snapshot(call)
+      if (accepted) {
+        updated ??= new Map(before)
+        updated.set(accepted.key, accepted.list)
+      }
+    }
+  }
+  const after = updated ?? before
+  historyUpdates.set(message, { before, after })
+  return after
+}
+
 export function nativeChatTaskListPredecessors(
   messages: readonly NativeChatMessage[]
 ): Map<string, NativeChatTaskListPredecessors> {
   const history = new Map<string, NativeChatTaskListPredecessors>()
-  const previous: NativeChatTaskListPredecessors = {}
+  let previous = emptyHistory
   for (const message of messages) {
-    history.set(message.id, { ...previous })
-    if (message.role === 'user') {
-      continue
-    }
-    for (const { tool, call } of taskCalls(message)) {
-      previous[tool] = call
-    }
+    history.set(message.id, previous)
+    previous = historyAfter(message, previous)
   }
   return history
 }
 
 export function buildNativeChatTaskListRows(
   blocks: readonly NativeChatBlock[],
-  predecessors: NativeChatTaskListPredecessors = {}
+  predecessors: NativeChatTaskListPredecessors = emptyHistory
 ): {
   rows: Map<NativeChatBlock, NativeChatTaskListRow>
   consumedResults: Set<NativeChatBlock>
 } {
   const rows = new Map<NativeChatBlock, NativeChatTaskListRow>()
   const consumedResults = new Set<NativeChatBlock>()
-  const previous = new Map<NativeChatTaskListTool, NativeChatTaskList>()
-  for (const call of Object.values(predecessors)) {
-    if (!call) {
-      continue
-    }
-    const tool = nativeChatTaskListTool(call.name)
-    const list = taskListFromCall(call)
-    if (tool && list) {
-      previous.set(tool, list)
-    }
-  }
+  const previous = new Map<string, NativeChatTaskList>()
   for (const { call, result } of pairToolBlocks(blocks)) {
     if (!call || result?.isError) {
       continue
     }
-    const tool = nativeChatTaskListTool(call.name)
-    const list = taskListFromCall(call)
-    if (!tool || !list) {
+    const accepted = snapshot(call)
+    if (!accepted) {
       continue
     }
-    rows.set(call, { list, previous: previous.get(tool) })
-    previous.set(tool, list)
+    const { key, list } = accepted
+    rows.set(call, { list, previous: previous.get(key) ?? predecessors.get(key) })
+    previous.set(key, list)
     if (result) {
       consumedResults.add(result)
     }
