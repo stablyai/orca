@@ -71,7 +71,7 @@ export function AutomaticAccountSwitchingSetting({
   switching: { enabled, save: saveSetting }
 }: {
   label: string
-  switching: NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>
+  switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()

@@ -307,6 +307,8 @@ it('allows manually selecting a paused account without resuming it', async () =>
   const cardButton = (await screen.findByText('first@example.test')).closest('button')!
   expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
   fireEvent.click(cardButton)
+  await screen.findByText('Active')
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
 })

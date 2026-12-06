@@ -132,8 +132,8 @@ export async function switchAntigravityAfterLimit(
       parsed: ReturnType<typeof readDeps.parseCredential>
     }[] = []
     for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
-      const sameSubject = Boolean(sourceAccount.subject && sourceAccount.subject === account.subject)
-      if (paused.has(account.id) || sameSubject) {
+      const same = Boolean(sourceAccount.subject && sourceAccount.subject === account.subject)
+      if (paused.has(account.id) || same) {
         continue
       }
       try {
