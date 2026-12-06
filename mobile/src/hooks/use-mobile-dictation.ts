@@ -200,15 +200,21 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     [capture, run, setKeptFailure]
   )
 
-  const retry = useCallback(async () => {
-    const client = clientRef.current
-    if (!failureRef.current || !client || activeIdRef.current || !enabledRef.current) {
-      return
-    }
-    setError(null)
-    setKeptFailure(null)
-    await retryMobileDictationOnHost(run, client)
-  }, [run, setKeptFailure])
+  const retry = useCallback(
+    async (retryClient?: RpcClient | null) => {
+      if (retryClient !== undefined) {
+        clientRef.current = retryClient
+      }
+      const client = clientRef.current
+      if (!failureRef.current || !client || activeIdRef.current || !enabledRef.current) {
+        return
+      }
+      setError(null)
+      setKeptFailure(null)
+      await retryMobileDictationOnHost(run, client)
+    },
+    [run, setKeptFailure]
+  )
 
   // Only the user’s own cancel (reason:null) ends silently; other interruptions call onError so the tap has a visible outcome.
   const abandonDictation = useCallback(

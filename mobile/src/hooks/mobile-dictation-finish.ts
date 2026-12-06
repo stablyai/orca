@@ -1,3 +1,5 @@
+import { translate } from '../i18n/mobile-i18n'
+import { dictationSessionLostMessage } from '../dictation/mobile-dictation-setup'
 import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
 import type { DictationCapture } from '../platform/audio-capture/dictation-capture-contract'
 import { isCurrentMobileDictationFinish } from './mobile-dictation-session-state'
@@ -17,7 +19,7 @@ export async function finishMobileDictation(
   const client = run.client.current
   const dictationId = run.activeId.current
   const engine = run.engine.current
-  if (!dictationId || (engine.kind === 'host' && !client)) {
+  if (!dictationId) {
     return
   }
   // A replay's host start is still pending: finish once it commits and the kept audio has gone.
@@ -57,11 +59,16 @@ export async function finishMobileDictation(
     }
     run.audioPhase.current = 'closed'
     await Promise.allSettled(Array.from(run.pendingChunks.current))
-    if (!isCurrent() || !client) {
+    if (!isCurrent()) {
+      return
+    }
+    const activeClient = run.client.current ?? client
+    if (!activeClient) {
+      run.failActiveDictation(dictationId, new Error(dictationSessionLostMessage(translate)))
       return
     }
     const sentSeconds = run.pendingAudioBudget.current.sentAudioSeconds
-    const finished = await finishDesktopDictation(client, dictationId, sentSeconds)
+    const finished = await finishDesktopDictation(activeClient, dictationId, sentSeconds)
     if (!isCurrent()) {
       return
     }

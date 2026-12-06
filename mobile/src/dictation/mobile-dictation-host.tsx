@@ -1,6 +1,8 @@
 import { translate } from '../i18n/mobile-i18n'
 import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { useRpcClientContext } from '../transport/connection/client-context'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import {
   useCallback,
   useEffect,
@@ -65,8 +67,16 @@ function isUnderway(dictation: UseMobileDictationResult): boolean {
 // One dictation per host document, above its screens, so it keeps going when its session leaves the screen.
 export function MobileDictationHostProvider({ children }: { children: ReactNode }) {
   const router = useRouteHandoff()
+  const rpcClients = useRpcClientContext()
   const [owner, setOwner] = useState<MobileDictationOwner | null>(null)
   const ownerRef = useRef(owner)
+  const { client: liveHostClient } = useHostClient(owner?.hostId)
+  const resolveHostClient = useCallback(
+    (hostId: string) =>
+      rpcClients.getAllClients().find((entry) => entry.hostId === hostId)?.client ?? null,
+    [rpcClients]
+  )
+  const activeHostClient = owner ? (liveHostClient ?? resolveHostClient(owner.hostId)) : null
   const screensRef = useRef(new Set<MobileDictationScreen>())
   const [, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision((revision) => revision + 1), [])
@@ -136,7 +146,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   })
 
   const dictation = useMobileDictation({
-    client: owner?.client ?? null,
+    client: activeHostClient,
     enabled: true,
     removeFillerWords: owner?.removeFillerWords ?? true,
     dictationTerms: owner?.dictationTerms,
@@ -152,7 +162,11 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       if (starting?.shown() && starting.insert(text)) {
         return
       }
-      void insertMobileDictationAway(current, text).then((inserted) => {
+      const awayOwner = {
+        ...current,
+        client: resolveHostClient(current.hostId) ?? current.client
+      }
+      void insertMobileDictationAway(awayOwner, text).then((inserted) => {
         if (inserted) {
           say(dictationAwayCopy.insertedIn(current, translate), current)
           return
@@ -191,7 +205,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     start: startDictation,
     stop: stopDictation,
     cancel: cancelDictation,
-    retry
+    retry: retryDictation
   } = dictation
   const away =
     owner !== null &&
@@ -207,7 +221,12 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     noteCancel()
     return cancelDictation()
   }, [cancelDictation, noteCancel])
-  const published = useMemo(() => ({ ...dictation, cancel }), [cancel, dictation])
+  const retry = useCallback(() => {
+    const hostId = ownerRef.current?.hostId
+    const latestClient = hostId ? resolveHostClient(hostId) : null
+    return retryDictation(latestClient)
+  }, [resolveHostClient, retryDictation])
+  const published = useMemo(() => ({ ...dictation, cancel, retry }), [cancel, dictation, retry])
   const idle = useMemo<UseMobileDictationResult>(
     () => ({
       status: 'idle',
