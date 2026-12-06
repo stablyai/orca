@@ -52,7 +52,7 @@ async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>):
 
 export function formatBotImportSources(sources: readonly BotImportSource[]): string {
   if (sources.length === 0) {
-    return 'No OpenClaw, Hermes or OpenBot bots on this computer.'
+    return 'No OpenClaw, Hermes, OpenBot or WorkBuddy bots on this computer.'
   }
   return sources
     .map((source) =>
