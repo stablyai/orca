@@ -322,14 +322,14 @@ export function useNativeChatNewRowsMarker(
   const actedSinceArrival = useCallback(() => acts.current !== actsAtArrival.current, [])
   const readerActed = useCallback(() => {
     acts.current += 1
+    // Read at the press: React may run the updater after the chat has become current.
+    const showingLatest = latest.current.isShowingLatest
     setSeen((held) => {
       if (held.watching) {
         return held.arriving ? { ...held, arriving: false } : held
       }
       // Only the window is inactive while the chat shows the latest, so this press brings the window back.
-      return held.pressedAway || !latest.current.isShowingLatest
-        ? held
-        : { ...held, pressedAway: true }
+      return held.pressedAway || !showingLatest ? held : { ...held, pressedAway: true }
     })
   }, [])
   const onArrived = useCallback(() => {
