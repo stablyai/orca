@@ -31,7 +31,8 @@ export function orderWorkspaceCleanupRunRows(
   }
   return [
     ...run.rows.filter((row) => row.status === 'failed'),
-    ...run.rows.filter((row) => row.status !== 'failed')
+    ...run.rows.filter((row) => row.status === 'kept'),
+    ...run.rows.filter((row) => row.status !== 'failed' && row.status !== 'kept')
   ]
 }
 
@@ -68,7 +69,10 @@ export function WorkspaceCleanupRunStep({
             })
           ) : (
             <span className="flex items-center gap-2">
-              <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
+              <WorkspaceCleanupRunOutcomeIcon
+                hasFailures={counts.failed > 0}
+                keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
+              />
               {getWorkspaceCleanupRunFinishedTitle(t, counts)}
             </span>
           )

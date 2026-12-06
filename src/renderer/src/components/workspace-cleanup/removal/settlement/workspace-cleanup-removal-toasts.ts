@@ -26,20 +26,71 @@ export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'
-const SINGLE_TITLE_NAME_MAX_CHARS = 20
+const SINGLE_TITLE_NAME_MAX_COLS = 20
 
 function isolateBidi(value: string): string {
   return `${BIDI_FSI}${value}${BIDI_PDI}`
 }
 
-function middleTruncateName(value: string, maxLength = SINGLE_TITLE_NAME_MAX_CHARS): string {
+function isWideDisplayChar(char: string): boolean {
+  const cp = char.codePointAt(0)
+  if (cp === undefined) {
+    return false
+  }
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    cp === 0x2329 ||
+    cp === 0x232a ||
+    (cp >= 0x2e80 && cp <= 0x303e) ||
+    (cp >= 0x3040 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe19) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x20000 && cp <= 0x3fffd)
+  )
+}
+
+function displayColumnWidth(char: string): number {
+  return isWideDisplayChar(char) ? 2 : 1
+}
+
+function middleTruncateName(value: string, maxColumns = SINGLE_TITLE_NAME_MAX_COLS): string {
   const chars = Array.from(value)
-  if (chars.length <= maxLength) {
+  let totalCols = 0
+  for (const char of chars) {
+    totalCols += displayColumnWidth(char)
+  }
+  if (totalCols <= maxColumns) {
     return value
   }
-  const head = Math.ceil((maxLength - 1) / 2)
-  const tail = Math.floor((maxLength - 1) / 2)
-  return `${chars.slice(0, head).join('')}…${chars.slice(-tail).join('')}`
+  const budget = maxColumns - 1
+  const headBudget = Math.ceil(budget / 2)
+  const tailBudget = Math.floor(budget / 2)
+  let headCols = 0
+  const headChars: string[] = []
+  for (const char of chars) {
+    const width = displayColumnWidth(char)
+    if (headCols + width > headBudget) {
+      break
+    }
+    headChars.push(char)
+    headCols += width
+  }
+  let tailCols = 0
+  const tailChars: string[] = []
+  for (let i = chars.length - 1; i >= headChars.length; i -= 1) {
+    const width = displayColumnWidth(chars[i])
+    if (tailCols + width > tailBudget) {
+      break
+    }
+    tailChars.push(chars[i])
+    tailCols += width
+  }
+  tailChars.reverse()
+  return `${headChars.join('')}…${tailChars.join('')}`
 }
 
 function classifyFailureReasonCode(

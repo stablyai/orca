@@ -24553,7 +24553,11 @@
           "failedLine_one": "{{count}} couldn't be deleted.",
           "failedLine_other": "{{count}} couldn't be deleted.",
           "title": "Deleted {{deleted}} of {{total}} workspaces",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts",
           "singleTitle": "Deleted {{deleted}} of {{total}} workspace",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
           "button": "Done"
         },
         "deleting": {

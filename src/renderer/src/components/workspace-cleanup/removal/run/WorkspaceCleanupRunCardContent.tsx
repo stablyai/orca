@@ -63,7 +63,10 @@ export function WorkspaceCleanupRunCardContent({
               aria-hidden="true"
             />
           ) : (
-            <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
+            <WorkspaceCleanupRunOutcomeIcon
+              hasFailures={counts.failed > 0}
+              keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
+            />
           )}
           <span className="min-w-0 flex-1 truncate text-sm font-semibold" aria-hidden="true">
             {running ? runningTitle : finishedTitle}

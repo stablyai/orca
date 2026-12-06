@@ -14,6 +14,7 @@ import {
   useWorkspaceCleanupRunStore
 } from './run/workspace-cleanup-run-store'
 import { WorkspaceCleanupRunCardContent } from './run/WorkspaceCleanupRunCardContent'
+import { orderWorkspaceCleanupRunRows } from './run/workspace-cleanup-run-step'
 import {
   WORKSPACE_CLEANUP_CHIP_FADE_MS,
   WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS,
@@ -97,7 +98,14 @@ describe('workspace cleanup kept replacement folder settlement', () => {
         <WorkspaceCleanupStatusChip />
       </TooltipProvider>
     )
-    expect(screen.getByRole('status').textContent).toBe('Deleted 0 of 1 workspace')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Deleted 0 of 1 workspace · 1 folder kept for new checkout'
+    )
+    expect(
+      screen.getByRole('button', {
+        name: 'Deleted 0 of 1 workspace · 1 folder kept for new checkout'
+      })
+    ).toBeTruthy()
     expect(screen.getByText('0/1')).toBeTruthy()
     await act(() =>
       vi.advanceTimersByTimeAsync(
@@ -394,6 +402,12 @@ describe('workspace cleanup kept replacement folder settlement', () => {
 
     const run = useWorkspaceCleanupRunStore.getState().run!
     expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
+    expect(orderWorkspaceCleanupRunRows(run).map((row) => row.status)).toEqual([
+      'failed',
+      'kept',
+      'deleted',
+      'deleted'
+    ])
     expect(getWorkspaceCleanupRunCounts(run)).toEqual({
       total: 4,
       deleted: 2,
@@ -417,7 +431,9 @@ describe('workspace cleanup kept replacement folder settlement', () => {
         <WorkspaceCleanupStatusChip />
       </TooltipProvider>
     )
-    expect(screen.getByRole('status').textContent).toBe('Deleted 2 of 4 workspaces')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Deleted 2 of 4 workspaces · 1 folder kept for new checkout'
+    )
     expect(screen.getByText('2/4')).toBeTruthy()
     await act(() =>
       vi.advanceTimersByTimeAsync(

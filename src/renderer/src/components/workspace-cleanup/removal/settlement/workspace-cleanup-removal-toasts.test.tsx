@@ -136,6 +136,27 @@ describe('showWorkspaceCleanupRemovalResultToasts', () => {
     expect(titleSpan?.getAttribute('title')).toBe(`Couldn't remove "\u2068${longName}\u2069"`)
   })
 
+  it('counts wide CJK characters as 2 columns against the 20-column single-title budget', () => {
+    const cjkName = '日本語ブランチ名の長いワークスペース確認用'
+    showWorkspaceCleanupRemovalResultToasts({
+      removedIds: [],
+      removedIdentities: [],
+      failures: [
+        {
+          worktreeId: 'repo::/cjk',
+          displayName: cjkName,
+          reasonCode: 'locked-by-git',
+          message: 'Locked by Git'
+        }
+      ]
+    })
+
+    renderToastCall(vi.mocked(toast.error).mock.calls[0])
+    const titleSpan = screen.getByTestId('toast-title').querySelector('span')
+    expect(titleSpan?.textContent).toBe('Couldn\'t remove "\u2068日本語ブラ…ス確認用\u2069"')
+    expect(titleSpan?.getAttribute('title')).toBe(`Couldn't remove "\u2068${cjkName}\u2069"`)
+  })
+
   it('caps mixed batches at 3 failure rows, appends +N more and quiet kept note, and never joins with "; "', () => {
     showWorkspaceCleanupRemovalResultToasts({
       removedIds: [],
