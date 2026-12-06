@@ -2,9 +2,8 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { ListRow } from '../components/list/ListGroup'
-import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { ListRow } from '../ui/components/ListRow'
+import { SegmentedControl } from '../ui/components/SegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -23,10 +22,11 @@ import {
   StackedRow
 } from './native-chat-text-controls'
 import { NativeChatTextPreview } from './native-chat-text-preview'
-import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
-import { useThemedStyles } from '../theme/themed-styles'
+import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 
 const IOS = Platform.OS === 'ios'
+// Gesture Handler's root takes no className; it only has to fill the screen.
+const GESTURE_ROOT_STYLE = { flex: 1 }
 
 function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
   return [
@@ -49,7 +49,6 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
 }
 
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
@@ -65,7 +64,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
-    <GestureHandlerRootView style={settingsScreenStyles.container}>
+    <GestureHandlerRootView style={GESTURE_ROOT_STYLE}>
       <SettingsScreen
         title={t('settings.menuItems.chat', 'Chat')}
         onBack={onBack ?? (() => router.back())}
@@ -82,7 +81,6 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
       >
         <NativeChatTextPreview fontScale={nativeChatFontScale(size)} />
         <SettingsSection
-          first
           title={t('settings.nativeChatText.heading', 'Text')}
           footer={t(
             'settings.nativeChatText.footer',
@@ -109,7 +107,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             key="font"
             title={t('settings.nativeChatText.font', 'Font')}
             value={fonts.find((option) => option.value === settings.font)?.label}
-            picker
+            navigates
             onPress={() => setFontPickerOpen(true)}
             testID="chat-text-font"
           />
@@ -117,12 +115,10 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             key="spacing"
             title={t('settings.nativeChatText.lineSpacing', 'Line spacing')}
           >
-            <MobileSegmentedControl
+            <SegmentedControl
               segments={nativeChatLineSpacingSegments(t)}
               selected={settings.lineSpacing}
               onSelect={(lineSpacing) => void updateNativeChatTextSettings({ lineSpacing })}
-              fill
-              testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
         </SettingsSection>
@@ -136,13 +132,10 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           <ListRow
             key="chatDefault"
             title={label}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={label}
-                value={chatDefault}
-                onValueChange={(next) => setDefaultView(next ? 'chat' : 'terminal')}
-              />
-            }
+            toggle={{
+              value: chatDefault,
+              onValueChange: (next) => setDefaultView(next ? 'chat' : 'terminal')
+            }}
           />
         </SettingsSection>
 

@@ -1,16 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
-import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
-import { MobileStateView } from '../components/feedback/MobileStateView'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
+import { View } from '../ui/primitives'
 import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
@@ -19,7 +17,6 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
@@ -78,7 +75,6 @@ export default function VoiceSettingsScreen({
   focused: boolean
   onBack: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [loading, setLoading] = useState(true)
@@ -299,7 +295,7 @@ export default function VoiceSettingsScreen({
               onClose={() => setModelDrawerOpen(false)}
             />
             {setup ? (
-              <View style={styles.models}>
+              <View className="px-4 pb-4">
                 <VoiceModelList
                   setup={setup}
                   disabled={false}
@@ -321,10 +317,9 @@ export default function VoiceSettingsScreen({
       }
     >
       {showLoading ? (
-        <MobileStateView
-          loading
-          title={t('settings.voiceSettingsScreen.loading', 'Loading voice settings…')}
-        />
+        <View className="flex-1 items-center justify-center">
+          <Spinner label={t('settings.voiceSettingsScreen.loading', 'Loading voice settings…')} />
+        </View>
       ) : !operations ? (
         <SettingsNote>
           {t(
@@ -333,7 +328,7 @@ export default function VoiceSettingsScreen({
           )}
         </SettingsNote>
       ) : setup === null && hostTooOld ? (
-        <SettingsSection first>
+        <SettingsSection>
           <HostUpdateNotice
             variant="row"
             {...(hostId ? { hostId } : {})}
@@ -352,7 +347,6 @@ export default function VoiceSettingsScreen({
       ) : (
         <>
           <SettingsSection
-            first
             footer={
               enabled
                 ? undefined
@@ -372,14 +366,11 @@ export default function VoiceSettingsScreen({
                     })
                   : undefined
               }
-              accessory={
-                <MobileSwitch
-                  testID="voice-enabled"
-                  accessibilityLabel={dictationTitle}
-                  value={enabled}
-                  onValueChange={(enabled) => void configure({ enabled })}
-                />
-              }
+              toggle={{
+                testID: 'voice-enabled',
+                value: enabled,
+                onValueChange: (enabled) => void configure({ enabled })
+              }}
             />
           </SettingsSection>
 
@@ -391,7 +382,7 @@ export default function VoiceSettingsScreen({
                 key="mode"
                 title={t('settings.voiceSettingsScreen.mode', 'Mode')}
                 value={modes.find((option) => option.value === mode)?.label}
-                picker
+                navigates
                 testID="voice-mode"
                 onPress={() => setModePickerOpen(true)}
               />
@@ -399,7 +390,7 @@ export default function VoiceSettingsScreen({
                 key="model"
                 title={t('settings.voiceSettingsScreen.model', 'Model')}
                 value={selectedModelLabel}
-                picker
+                navigates
                 testID="voice-model-picker"
                 onPress={() => setModelDrawerOpen(true)}
               />
@@ -413,7 +404,3 @@ export default function VoiceSettingsScreen({
     </SettingsScreen>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  models: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }
-}))

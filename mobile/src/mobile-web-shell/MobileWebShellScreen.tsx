@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect } from 'react'
-import { Alert, Linking, View } from 'react-native'
+import { Alert, Linking } from 'react-native'
+import { View } from '../ui/primitives'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shell/src/load-state'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { botLinkUpdateNeededLine } from '../bots/bot-link-copy'
 import { botLinkDisplayName } from '../bots/bot-link-notice'
@@ -101,7 +101,6 @@ export function MobileWebShellScreen({
   runtime,
   notice
 }: MobileWebShellScreenProps) {
-  const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
   const uiLocale = useMobileUiLocale()
@@ -382,12 +381,9 @@ export function MobileWebShellScreen({
     <View
       ref={pageFold.rootRef}
       onLayout={pageFold.onRootLayout}
-      style={[
-        styles.shellRoot,
-        // The page pads system bars from init insets; a visible banner owns the status-bar strip.
-        { paddingTop: noticeShown ? insets.top : 0 },
-        overlay && { backgroundColor: 'transparent' }
-      ]}
+      className={overlay ? 'flex-1' : 'flex-1 bg-background'}
+      // The page pads system bars from init insets; a visible banner owns the status-bar strip.
+      style={{ paddingTop: noticeShown ? insets.top : 0 }}
       testID="mobile-web-shell-ready"
     >
       {/* Keep the notice above the working page so dismissal leaves its document intact. */}
@@ -396,7 +392,7 @@ export function MobileWebShellScreen({
         key={state.sessionId}
         ref={bridge.viewRef}
         // Overlays cannot cover the screen beneath; hide their opaque WebView until first paint.
-        style={[styles.shellView, overlay && pageFrame !== 'painted' && styles.unpaintedOverlay]}
+        style={overlay && pageFrame !== 'painted' ? UNPAINTED_SHELL_VIEW : SHELL_VIEW}
         onLayout={pageFold.onShellLayout}
         generationDirectory={state.generationDirectory}
         sessionId={state.sessionId}
@@ -430,11 +426,6 @@ export function MobileWebShellScreen({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  shellRoot: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  shellView: { flex: 1 },
-  unpaintedOverlay: { opacity: 0 }
-}))
+// The native shell view takes no className.
+const SHELL_VIEW = { flex: 1 }
+const UNPAINTED_SHELL_VIEW = { flex: 1, opacity: 0 }

@@ -37,7 +37,7 @@ export default function SettingsMenuScreen({
       title={t('common.settings', 'Settings')}
       onBack={onBack ?? (() => router.back())}
     >
-      <MobileSettingsSection first items={looks} />
+      <MobileSettingsSection items={looks} />
       <MobileSettingsSection items={surfaces} />
       {children}
       <MobileSettingsSection items={help} />

@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { ListRow } from '../components/list/ListGroup'
-import { PickerModal } from '../components/sheets/PickerModal'
+import { ListRow } from '../ui/components/ListRow'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { SheetOptions } from '../ui/components/sheet-form'
 import { SUPPORTED_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
 import { UI_LANGUAGE_NATIVE_NAMES, UI_LANGUAGE_SYSTEM } from '../../../src/shared/i18n/ui-language'
 import { isMobilePseudoLocalizationEnabled, setMobilePseudoLocalization } from '../i18n/mobile-i18n'
@@ -62,25 +64,36 @@ export function UiLanguageSettingsSection() {
           key="language"
           title={title}
           value={options.find((option) => option.value === selected)?.label}
-          picker
+          navigates
           onPress={() => setPickerOpen(true)}
         />
       </SettingsSection>
-      <PickerModal<string>
+      <Sheet
         visible={pickerOpen}
-        title={title}
-        options={options}
-        selected={selected}
-        onSelect={(choice) => {
-          const isPseudo = choice === PSEUDO
-          setMobilePseudoLocalization(isPseudo)
-          const next = LANGUAGE_CHOICES.find((option) => option === choice)
-          void setMobileUiLanguagePreference(isPseudo ? 'en' : (next ?? UI_LANGUAGE_SYSTEM)).catch(
-            () => {}
-          )
-        }}
         onClose={() => setPickerOpen(false)}
-      />
+        header={
+          <SheetHeader
+            kind="picker"
+            title={title}
+            onClose={() => setPickerOpen(false)}
+            closeLabel={t('common.close', 'Close')}
+          />
+        }
+      >
+        <SheetOptions
+          options={options}
+          value={selected}
+          onSelect={(choice) => {
+            const isPseudo = choice === PSEUDO
+            setMobilePseudoLocalization(isPseudo)
+            const next = LANGUAGE_CHOICES.find((option) => option === choice)
+            void setMobileUiLanguagePreference(
+              isPseudo ? 'en' : (next ?? UI_LANGUAGE_SYSTEM)
+            ).catch(() => {})
+            setPickerOpen(false)
+          }}
+        />
+      </Sheet>
     </>
   )
 }

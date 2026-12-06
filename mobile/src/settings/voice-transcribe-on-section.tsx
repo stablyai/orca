@@ -7,7 +7,7 @@ import {
   speechDownload,
   type SpeechAvailabilityStatus
 } from '@orca/expo-two-way-audio'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -177,8 +177,8 @@ export function VoiceTranscribeOnSection() {
           subtitle={downloadSize}
           // The row's default label is its title alone; screen readers need the size before the tap too.
           accessibilityLabel={downloadSize ? `${downloadTitle}, ${downloadSize}` : downloadTitle}
-          busy={phone.status === 'downloading'}
-          onPress={download}
+          // Ignores taps while downloading, without dimming the row.
+          onPress={phone.status === 'downloading' ? undefined : download}
         />
       ) : null}
     </SettingsSection>

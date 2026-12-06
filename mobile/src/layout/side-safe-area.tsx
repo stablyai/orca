@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { Platform } from 'react-native'
+import { View } from '../ui/primitives'
 import {
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
@@ -35,7 +36,7 @@ export function SideSafeArea({ children }: { children: ReactNode }) {
   )
   // Native SafeAreaView measures its nearest native provider, so nest one inside the padding; web reads the adjusted context.
   return (
-    <View style={[styles.area, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View className="flex-1" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
       {Platform.OS === 'web' ? area : <SafeAreaProvider>{area}</SafeAreaProvider>}
     </View>
   )
@@ -46,7 +47,3 @@ export function useWindowSafeAreaInsets(): EdgeInsets {
   const insets = useSafeAreaInsets()
   return useContext(WindowSafeAreaInsetsContext) ?? insets
 }
-
-const styles = StyleSheet.create({
-  area: { flex: 1 }
-})

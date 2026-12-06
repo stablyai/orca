@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, Text, View, type StyleProp, type TextStyle } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -8,13 +7,15 @@ import Animated, {
   withTiming
 } from 'react-native-reanimated'
 import { Check } from 'lucide-react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
-import { pairScanStylesSheet } from '../pair-scan-styles'
-import { radii } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 /** The reticle's squeeze on a decoded QR, before the screen turns to Connecting. */
 export const SCAN_DECODE_BEAT_MS = 160
@@ -29,7 +30,6 @@ export function waitForBeat(ms: number): Promise<void> {
 
 /** The QR guide's four corners; they squeeze in once a code decodes, or dim under Reduce Motion. */
 export function ScanReticle({ size, decoded }: { size: number; decoded: boolean }) {
-  const scanStyles = useThemedStyles(pairScanStylesSheet)
   const reducedMotion = useReducedMotionEnabled() === true
   const progress = useSharedValue(0)
   useEffect(() => {
@@ -46,12 +46,13 @@ export function ScanReticle({ size, decoded }: { size: number; decoded: boolean 
     [progress, reducedMotion]
   )
   return (
-    <View style={scanStyles.reticle} pointerEvents="none">
-      <Animated.View style={[scanStyles.reticleFrame, { width: size, height: size }, frameStyle]}>
-        <View style={[scanStyles.corner, scanStyles.cornerTL]} />
-        <View style={[scanStyles.corner, scanStyles.cornerTR]} />
-        <View style={[scanStyles.corner, scanStyles.cornerBL]} />
-        <View style={[scanStyles.corner, scanStyles.cornerBR]} />
+    // The camera never takes the app's theme, so the guide is drawn in its own light ink.
+    <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
+      <Animated.View style={[{ width: size, height: size }, frameStyle]}>
+        <View className="absolute top-0 left-0 size-7 rounded-tl-sm border-t-[2.5px] border-l-[2.5px] border-[rgba(255,255,255,0.7)]" />
+        <View className="absolute top-0 right-0 size-7 rounded-tr-sm border-t-[2.5px] border-r-[2.5px] border-[rgba(255,255,255,0.7)]" />
+        <View className="absolute bottom-0 left-0 size-7 rounded-bl-sm border-b-[2.5px] border-l-[2.5px] border-[rgba(255,255,255,0.7)]" />
+        <View className="absolute right-0 bottom-0 size-7 rounded-br-sm border-r-[2.5px] border-b-[2.5px] border-[rgba(255,255,255,0.7)]" />
       </Animated.View>
     </View>
   )
@@ -60,15 +61,12 @@ export function ScanReticle({ size, decoded }: { size: number; decoded: boolean 
 /** The spinner and its label while pairing connects; both turn to Connected, with a check, once the desktop accepts. */
 export function PairingProgress({
   succeeded,
-  connectingLabel,
-  labelStyle
+  connectingLabel
 }: {
   succeeded: boolean
   connectingLabel: string
-  labelStyle: StyleProp<TextStyle>
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const reducedMotion = useReducedMotionEnabled() === true
   const shown = useSharedValue(0)
@@ -90,26 +88,34 @@ export function PairingProgress({
   return (
     <>
       {succeeded ? (
-        <Animated.View style={[styles.check, checkStyle]}>
-          <Check size={22} color={colors.bgBase} strokeWidth={3} />
+        <Animated.View style={checkStyle}>
+          <View className="size-9 items-center justify-center rounded-full bg-success">
+            <Icon icon={Check} size={24} color={colors.brandForeground} />
+          </View>
         </Animated.View>
       ) : (
-        <ActivityIndicator size="large" color={colors.textSecondary} />
+        <Spinner />
       )}
-      <Text style={labelStyle}>
+      <Text tone="muted" className="mt-4">
         {succeeded ? t('connection.connectionHealth.connected', 'Connected') : connectingLabel}
       </Text>
     </>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  check: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.statusGreen
-  }
-}))
+// The camera never takes the app's theme: what sits on it is light text over a dark fade.
+export function CameraFootFade() {
+  return (
+    <View pointerEvents="none" className="absolute inset-0">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="pair-scan-foot-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#000000" stopOpacity={0} />
+            <Stop offset="1" stopColor="#000000" stopOpacity={0.6} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#pair-scan-foot-fade)" />
+      </Svg>
+    </View>
+  )
+}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Platform, StyleSheet } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { downloadFraction, type DownloadProgressFeed } from './download-progress-feed'
 
 const FILL_EASE_MS = 100
@@ -51,7 +52,7 @@ export function DownloadProgressBar({
   accessibilityLabel: string
   testID?: string
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const [fill] = useState(() => new Animated.Value(feed.current()))
   // Default unread motion preference to allowed; read via ref so its delayed commit cannot resubscribe mid-download.
   const reducedMotion = useReducedMotionEnabled() === true
@@ -100,8 +101,9 @@ export function DownloadProgressBar({
     }
   }, [feed, fill])
   return (
+    // Paper's ProgressBar track and fill, moved by the native driver instead of its spring.
     <View
-      style={styles.track}
+      className="h-1 w-[180px] overflow-hidden rounded-full bg-fill"
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{
@@ -111,22 +113,12 @@ export function DownloadProgressBar({
       }}
       testID={testID}
     >
-      <Animated.View style={[styles.fill, { transform: [{ scaleX: fill }] }]} />
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: colors.brand, transformOrigin: 'left', transform: [{ scaleX: fill }] }
+        ]}
+      />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  track: {
-    width: 180,
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised
-  },
-  fill: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.textSecondary,
-    transformOrigin: 'left'
-  }
-}))

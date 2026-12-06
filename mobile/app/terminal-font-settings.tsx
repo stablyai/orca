@@ -1,26 +1,21 @@
 import { useState } from 'react'
-import { useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useRouter } from 'expo-router'
-import { spacing } from '../src/theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { ListRow } from '../src/components/list/ListGroup'
+import { ListRow } from '../src/ui/components/ListRow'
 import { useTerminalFontSettings } from '../src/terminal/preferences/use-terminal-font-settings'
 import {
   TerminalFontPicker,
   TerminalFontSection
 } from '../src/terminal/preferences/settings/TerminalFontSettings'
 import { TerminalFontPreview } from '../src/terminal/preferences/settings/TerminalFontPreview'
-import {
-  SettingsScreen,
-  SettingsSection,
-  settingsScreenStylesSheet
-} from '../src/settings/settings-screen-frame'
+import { SettingsScreen, SettingsSection } from '../src/settings/settings-screen-frame'
+
+// Gesture Handler's root takes no className; it only has to fill the screen.
+const GESTURE_ROOT_STYLE = { flex: 1 }
 
 export default function TerminalFontSettingsScreen() {
-  const styles = useThemedStyles(stylesSheet)
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const fontSettings = useTerminalFontSettings()
@@ -29,7 +24,7 @@ export default function TerminalFontSettingsScreen() {
 
   // The slider's gesture needs a root here, as Chat settings has.
   return (
-    <GestureHandlerRootView style={settingsScreenStyles.container}>
+    <GestureHandlerRootView style={GESTURE_ROOT_STYLE}>
       <SettingsScreen
         title={t('app.terminalSettings.fontAndSize', 'Font and size')}
         onBack={() => router.back()}
@@ -41,14 +36,12 @@ export default function TerminalFontSettingsScreen() {
           />
         }
       >
-        <View style={styles.preview}>
-          <TerminalFontPreview
-            textScale={fontSettings.textScale}
-            fontStyle={fontSettings.fontStyle}
-            columnsWidth={window.width}
-            height={180}
-          />
-        </View>
+        <TerminalFontPreview
+          textScale={fontSettings.textScale}
+          fontStyle={fontSettings.fontStyle}
+          columnsWidth={window.width}
+          height={180}
+        />
         <TerminalFontSection
           settings={fontSettings}
           onOpenFontPicker={() => setFontPickerOpen(true)}
@@ -64,7 +57,3 @@ export default function TerminalFontSettingsScreen() {
     </GestureHandlerRootView>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  preview: { marginBottom: spacing.lg }
-}))

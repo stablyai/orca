@@ -1,14 +1,13 @@
-import { ScrollView, Text, View } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileOnboardingStep } from './mobile-onboarding-plan'
-import { mobileOnboardingStylesSheet } from './mobile-onboarding-styles'
 import { NotificationOnboardingPreview } from './NotificationOnboardingPreview'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
-import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
+import { Button } from '../ui/components/Button'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { cn, ScrollView, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { MobileSessionView } from '../storage/session-view-preferences'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export type NotificationOnboardingChoice = 'enable' | 'skip'
 export type MobileOnboardingBusyChoice = MobileSessionView | NotificationOnboardingChoice | null
@@ -32,29 +31,35 @@ export function MobileOnboardingPage({
   onSessionChoice,
   onNotificationChoice
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(mobileOnboardingStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const busy = busyChoice !== null
   const isSessionView = step === 'session-view'
 
   return (
     <ScrollView
-      style={[styles.page, { width }]}
-      contentContainerStyle={styles.pageContent}
+      className="h-full"
+      style={{ width }}
+      // Scrolls in landscape or at large text sizes, because Back and swipe-to-skip are disabled.
+      contentContainerClassName="grow px-4"
       showsVerticalScrollIndicator={false}
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
     >
-      <View style={[styles.content, !isSessionView && styles.notificationContent]}>
+      <View
+        className={cn(
+          'grow items-center pb-3',
+          isSessionView ? 'justify-center pt-4' : 'justify-start pt-6'
+        )}
+      >
         {isSessionView ? (
-          <View style={styles.iconSurface}>
-            <MessageSquare size={30} color={colors.textPrimary} />
+          <View className="mb-6 size-16 items-center justify-center rounded-md bg-fill">
+            <Icon icon={MessageSquare} size={32} color={colors.foreground} />
           </View>
         ) : (
           <NotificationOnboardingPreview active={active} />
         )}
-        <Text style={styles.title}>
+        <Text variant="display" className="max-w-[420px] text-center">
           {isSessionView
             ? t('onboarding.onboardingPage.sessionViewTitle', 'How should sessions open?')
             : t(
@@ -62,7 +67,7 @@ export function MobileOnboardingPage({
                 'Don’t miss when an agent needs you'
               )}
         </Text>
-        <Text style={styles.body}>
+        <Text tone="muted" className="mt-3 max-w-[420px] text-center">
           {isSessionView
             ? t(
                 'onboarding.onboardingPage.sessionViewLine',
@@ -75,9 +80,9 @@ export function MobileOnboardingPage({
         </Text>
       </View>
 
-      <View style={styles.footer}>
+      <View className="w-full max-w-[420px] gap-2 self-center pb-4">
         {error ? (
-          <Text style={styles.error} accessibilityRole="alert">
+          <Text variant="footnote" tone="danger" accessibilityRole="alert" className="text-center">
             {error}
           </Text>
         ) : null}
@@ -107,19 +112,22 @@ function SessionViewChoices({
   const t = useMobileTranslation()
   return (
     <>
-      <SheetPrimaryButton
+      <Button
+        size="lg"
         label={t('onboarding.onboardingPage.useChatUi', 'Use chat')}
-        busy={busyChoice === 'chat'}
+        loading={busyChoice === 'chat'}
         disabled={disabled}
         onPress={() => onChoice('chat')}
       />
-      <SheetSecondaryButton
+      <Button
+        size="lg"
+        variant="secondary"
         label={t('onboarding.onboardingPage.keepTerminal', 'Keep terminal')}
         accessibilityLabel={t(
           'onboarding.onboardingPage.openInTerminal',
           'Open sessions in the terminal'
         )}
-        busy={busyChoice === 'terminal'}
+        loading={busyChoice === 'terminal'}
         disabled={disabled}
         onPress={() => onChoice('terminal')}
       />
@@ -139,19 +147,22 @@ function NotificationChoices({
   const t = useMobileTranslation()
   return (
     <>
-      <SheetPrimaryButton
+      <Button
+        size="lg"
         label={t('onboarding.onboardingPage.enableNotifications', 'Enable notifications')}
-        busy={busyChoice === 'enable'}
+        loading={busyChoice === 'enable'}
         disabled={disabled}
         onPress={() => onChoice('enable')}
       />
-      <SheetSecondaryButton
+      <Button
+        size="lg"
+        variant="secondary"
         label={t('onboarding.onboardingPage.notNow', 'Not now')}
         accessibilityLabel={t(
           'onboarding.onboardingPage.skipNotifications',
           'Skip notifications for now'
         )}
-        busy={busyChoice === 'skip'}
+        loading={busyChoice === 'skip'}
         disabled={disabled}
         onPress={() => onChoice('skip')}
       />

@@ -1,13 +1,13 @@
-import type { LucideIcon } from 'lucide-react-native'
 import { ArrowUpRight } from 'lucide-react-native'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Icon, type UiIcon } from '../ui/icon'
+import { ListRow } from '../ui/components/ListRow'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { SettingsSection } from './settings-screen-frame'
 
 export type MobileSettingsMenuItem = {
   id: string
   label: string
-  icon: LucideIcon
+  icon: UiIcon
   onPress: () => void
   /** The page's current choice, e.g. Dark on Appearance. */
   value?: string
@@ -22,19 +22,19 @@ export function MobileSettingsSection({
   items: MobileSettingsMenuItem[]
   first?: boolean
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
-    <SettingsSection first={first} separatorInset={LIST_LEADING_INSET}>
-      {items.map(({ id, label, icon: Icon, onPress, value, external }) => (
+    <SettingsSection first={first}>
+      {items.map(({ id, label, icon, onPress, value, external }) => (
         <ListRow
           key={id}
           title={label}
           value={value}
-          leading={<Icon size={18} color={colors.textSecondary} />}
+          leading={{ kind: 'icon', icon }}
           navigates={!external}
-          accessory={
+          trailing={
             external ? (
-              <ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+              <Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} />
             ) : undefined
           }
           onPress={onPress}

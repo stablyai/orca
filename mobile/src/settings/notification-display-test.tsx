@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { pushDeliveryTest } from '../notifications/push-registration/mobile-push-delivery-test-operations'

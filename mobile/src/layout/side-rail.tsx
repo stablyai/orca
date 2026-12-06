@@ -7,7 +7,8 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
+import { View } from '../ui/primitives'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReservedRegions } from './reserved-regions'
 import {
@@ -130,11 +131,8 @@ function SideRailOutlet() {
   }
   return (
     <View
-      style={[
-        styles.outlet,
-        { width: strip.width, top: strip.top, bottom: strip.bottom },
-        strip.side === 'right' ? { right: 0 } : { left: 0 }
-      ]}
+      className={strip.side === 'right' ? 'absolute right-0' : 'absolute left-0'}
+      style={{ width: strip.width, top: strip.top, bottom: strip.bottom }}
     >
       {content.node}
     </View>
@@ -163,7 +161,3 @@ export function useSideRailContent(node: ReactNode | null): void {
     return () => store.hide(owner)
   }, [store, owner, node])
 }
-
-const styles = StyleSheet.create({
-  outlet: { position: 'absolute' }
-})

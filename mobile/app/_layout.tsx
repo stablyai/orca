@@ -6,7 +6,8 @@ import {
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View } from 'react-native'
+import { View } from '../src/ui/primitives'
+import { useUiColors } from '../src/ui/theme/use-ui-colors'
 import { Stack, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
@@ -14,8 +15,7 @@ import * as Notifications from 'expo-notifications'
 import '../global.css'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { startUiSchemeSync } from '../src/ui/theme/ui-scheme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
-import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { OrcaLogo } from '../src/components/icons/OrcaLogo'
 import { RpcClientProvider } from '../src/transport/connection/client-context'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider'
@@ -92,8 +92,7 @@ function NotificationViewingTracker() {
 }
 
 export default function RootLayout() {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
@@ -210,16 +209,17 @@ export default function RootLayout() {
     <RpcClientProvider>
       <OrcaQueryProvider>
         <NotificationViewingTracker />
-        <View style={styles.root} onLayout={onNavigatorLayout}>
+        <View className="flex-1 bg-background" onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <SideRailProvider>
             <SideSafeArea>
               <Stack
                 screenOptions={{
-                  headerStyle: { backgroundColor: colors.bgPanel },
-                  headerTintColor: colors.textPrimary,
-                  headerTitleStyle: { fontSize: 16, fontWeight: '600' },
-                  contentStyle: { backgroundColor: colors.bgBase },
+                  // Paper's Bar: background surface, foreground tint, headline title.
+                  headerStyle: { backgroundColor: colors.background },
+                  headerTintColor: colors.foreground,
+                  headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+                  contentStyle: { backgroundColor: colors.background },
                   headerShadowVisible: false
                   // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
                 }}
@@ -273,10 +273,3 @@ export default function RootLayout() {
     </RpcClientProvider>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  }
-}))

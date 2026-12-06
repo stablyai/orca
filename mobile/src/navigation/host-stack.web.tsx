@@ -1,8 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { cn, View } from '../ui/primitives'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
 import { runStackMotion } from './host-stack-motion.web'
@@ -74,7 +73,6 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
 }
 
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
-  const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
@@ -123,7 +121,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
 
   return (
     // Render descriptors bare like NavigatorSlot; NavigationContent cannot run in this view-only rerender.
-    <View style={styles.stack}>
+    <View className="flex-1 overflow-hidden">
       {drawn.map((route) => {
         const leaving = transition?.kind === 'pop' && route.key === transition.leaving.key
         const descriptor = leaving ? transition.descriptors[route.key] : descriptors[route.key]
@@ -141,7 +139,8 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       })}
       {/* Cover taps mid-slide so repeated row taps cannot push duplicate screens. Not pointer-events none:
           iOS WebKit never lets an iframe that loads under it scroll by touch (a pushed HTML preview). */}
-      {transition ? <View style={styles.tapShield} testID="host-stack-tap-shield" /> : null}
+      {/* z-1 keeps it above the screens even if one ever sets its own z-index. */}
+      {transition ? <View className="absolute inset-0 z-1" testID="host-stack-tap-shield" /> : null}
     </View>
   )
 }
@@ -159,7 +158,6 @@ function StackScreen({
   onPainted: (() => void) | null
   children: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const transparent = isOverlayPageRoute(usePathname())
   const reportToDocument = useRouteScreenPaintReporter()
   // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
@@ -183,7 +181,11 @@ function StackScreen({
           nodes.delete(routeKey)
         }
       }}
-      style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
+      className={cn(
+        'absolute inset-0',
+        transparent ? 'bg-transparent' : 'bg-background',
+        !visible && 'hidden'
+      )}
     >
       <RouteScreenPaintProvider report={report}>
         <BackClaimScopeContext value={routeKey}>
@@ -193,25 +195,3 @@ function StackScreen({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  stack: {
-    flex: 1,
-    overflow: 'hidden'
-  },
-  screen: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.bgBase
-  },
-  transparent: {
-    backgroundColor: 'transparent'
-  },
-  tapShield: {
-    ...StyleSheet.absoluteFill,
-    // Above the screens even if one ever sets its own z-index.
-    zIndex: 1
-  },
-  hidden: {
-    display: 'none'
-  }
-}))

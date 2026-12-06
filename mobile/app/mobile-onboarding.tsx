@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Animated, BackHandler, Easing, Text, View, type LayoutChangeEvent } from 'react-native'
+import { Animated, BackHandler, Easing, type LayoutChangeEvent } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { OrcaLogo } from '../src/components/icons/OrcaLogo'
@@ -12,14 +12,14 @@ import {
 import { parseMobileOnboardingSteps } from '../src/onboarding/mobile-onboarding-plan'
 import { PUSH_CURVE, PUSH_SLIDE_MS } from '../src/navigation/push-motion'
 import { useReducedMotionEnabled } from '../src/platform/accessibility/use-reduced-motion'
-import { mobileOnboardingStylesSheet } from '../src/onboarding/mobile-onboarding-styles'
 import {
   saveDefaultSessionView,
   type MobileSessionView
 } from '../src/storage/session-view-preferences'
 import { setRemotePushEnabled } from '../src/notifications/push-registration'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { useThemedStyles } from '../src/theme/themed-styles'
+import { Text } from '../src/ui/components/Text'
+import { cn, View } from '../src/ui/primitives'
 
 export default function MobileOnboardingScreen() {
   const params = useLocalSearchParams<{
@@ -45,7 +45,6 @@ function MobileOnboardingFlow({
   hostId: string | undefined
   rawSteps: string | undefined
 }) {
-  const styles = useThemedStyles(mobileOnboardingStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const steps = useMemo(() => parseMobileOnboardingSteps(rawSteps), [rawSteps])
@@ -153,59 +152,71 @@ function MobileOnboardingFlow({
   }, [])
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.brandRow}>
-        <OrcaLogo size={22} />
-        <Text style={styles.brandName}>Orca</Text>
-        {steps.length > 1 ? (
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={t('app.mobileOnboarding.progress', 'Onboarding progress')}
-            accessibilityValue={{
-              text: t('app.mobileOnboarding.stepProgress', 'Step {{step}} of {{total}}', {
-                step: activeIndex + 1,
-                total: steps.length
-              })
-            }}
-            style={styles.progress}
-          >
-            {steps.map((step, index) => (
-              <View
-                key={step}
-                style={[styles.progressDot, index === activeIndex && styles.progressDotActive]}
-              />
-            ))}
-          </View>
-        ) : null}
-      </View>
+    <View className="flex-1 bg-background">
+      {/* Measures its real overlap, which is none at the top of the modal sheet this opens in. */}
+      <SafeAreaView style={SAFE_AREA_FILL}>
+        <View className="min-h-13 flex-row items-center gap-2 px-4">
+          <OrcaLogo size={22} />
+          <Text weight="bold">Orca</Text>
+          {steps.length > 1 ? (
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={t('app.mobileOnboarding.progress', 'Onboarding progress')}
+              accessibilityValue={{
+                text: t('app.mobileOnboarding.stepProgress', 'Step {{step}} of {{total}}', {
+                  step: activeIndex + 1,
+                  total: steps.length
+                })
+              }}
+              // Centred on the row whatever the step count; the brand stays leading.
+              className="absolute inset-x-0 flex-row items-center justify-center gap-2"
+              pointerEvents="none"
+            >
+              {steps.map((step, index) => (
+                <View
+                  key={step}
+                  className={cn(
+                    'h-2 rounded-full',
+                    index === activeIndex ? 'w-6 bg-foreground' : 'w-2 bg-separator'
+                  )}
+                />
+              ))}
+            </View>
+          ) : null}
+        </View>
 
-      <View style={styles.carouselViewport} onLayout={onViewportLayout}>
-        {width === null ? null : (
-          <Animated.View
-            style={[
-              styles.carouselTrack,
-              { width: width * steps.length, transform: [{ translateX }] }
-            ]}
-          >
-            {steps.map((step, index) => (
-              <MobileOnboardingPage
-                key={step}
-                step={step}
-                width={width}
-                active={index === activeIndex}
-                busyChoice={busyChoice}
-                error={error}
-                onSessionChoice={(view) => void chooseSessionView(view)}
-                onNotificationChoice={(choice) => void chooseNotifications(choice)}
-              />
-            ))}
-          </Animated.View>
-        )}
-      </View>
-    </SafeAreaView>
+        <View className="flex-1 overflow-hidden" onLayout={onViewportLayout}>
+          {width === null ? null : (
+            <Animated.View
+              style={{
+                height: '100%',
+                flexDirection: 'row',
+                width: width * steps.length,
+                transform: [{ translateX }]
+              }}
+            >
+              {steps.map((step, index) => (
+                <MobileOnboardingPage
+                  key={step}
+                  step={step}
+                  width={width}
+                  active={index === activeIndex}
+                  busyChoice={busyChoice}
+                  error={error}
+                  onSessionChoice={(view) => void chooseSessionView(view)}
+                  onNotificationChoice={(choice) => void chooseNotifications(choice)}
+                />
+              ))}
+            </Animated.View>
+          )}
+        </View>
+      </SafeAreaView>
+    </View>
   )
 }
+
+const SAFE_AREA_FILL = { flex: 1 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value

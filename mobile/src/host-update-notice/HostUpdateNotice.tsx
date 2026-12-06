@@ -7,7 +7,7 @@ import { useGlobalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { CircleArrowUp } from 'lucide-react-native'
-import { MobileStateView, type MobileStateAction } from '../components/feedback/MobileStateView'
+import type { MobileStateAction } from '../components/feedback/MobileStateView'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { ListRow } from '../components/list/ListGroup'
 import { useHostProfile } from '../host-catalog/use-host-profile'
@@ -16,7 +16,9 @@ import { canUpdateOrcaFromPhone } from '../host-descriptors/host-orca-update-sup
 import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
 import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { EmptyState } from '../ui/components/EmptyState'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 
 export type HostUpdateNoticeTarget = {
@@ -121,36 +123,39 @@ export function HostUpdateNotice(props: {
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   // A named server needs no profile read, so its name stands in for the computer's.
   const knownName = props.serverName ?? props.hostName
   const routeTarget = useHostUpdateNoticeTarget(props.hostId, {
     ...(props.computer ? { computer: true } : {}),
     ...(knownName ? { hostName: knownName } : {})
   })
+  const colors = useUiColors()
   const target = props.serverName ? { name: props.serverName, action: null } : routeTarget
   const title = t('host.updateNotice.title', 'Update Orca on {{host}}', { host: target.name })
   const primary = props.unreachable ?? target.action
   if (props.variant === 'row') {
+    // The old row: its title wraps, which Paper's one-line ListRow can't.
     return (
       <ListRow
         title={title}
         wrapTitle
         subtitle={props.feature}
-        leading={<CircleArrowUp size={18} color={colors.accentBlue} />}
+        leading={<CircleArrowUp size={20} color={colors.brandText} strokeWidth={1.5} />}
         {...(target.action ? { navigates: true, onPress: target.action.onPress } : {})}
       />
     )
   }
   return (
-    <MobileStateView
-      icon={CircleArrowUp}
-      title={title}
-      message={props.feature}
-      action={primary ?? props.recheck ?? null}
-      secondaryAction={primary ? (props.recheck ?? null) : null}
-      {...(props.bottomInset !== undefined ? { bottomInset: props.bottomInset } : {})}
-    />
+    // Keeps the state centred above a floating bottom bar.
+    <View className="flex-1" style={{ paddingBottom: props.bottomInset ?? 0 }}>
+      <EmptyState
+        icon={CircleArrowUp}
+        title={title}
+        body={props.feature}
+        action={primary ?? props.recheck ?? undefined}
+        link={primary ? (props.recheck ?? undefined) : undefined}
+      />
+    </View>
   )
 }
 

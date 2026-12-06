@@ -1,5 +1,4 @@
-import { ListRow } from '../../components/list/ListGroup'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { ListRow } from '../../ui/components/ListRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { NotificationDeliveryPreferences } from './notification-delivery-preferences'
@@ -17,15 +16,12 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
       key={key}
       title={label}
       subtitle={hint}
-      accessory={
-        <MobileSwitch
-          accessibilityLabel={label}
-          testID={`notification-${key}`}
-          value={value[key]}
-          disabled={disabled}
-          onValueChange={(enabled) => onChange({ ...value, [key]: enabled })}
-        />
-      }
+      toggle={{
+        testID: `notification-${key}`,
+        value: value[key],
+        disabled,
+        onValueChange: (enabled) => onChange({ ...value, [key]: enabled })
+      }}
     />
   )
   return (

@@ -1,9 +1,10 @@
 import { ArrowUpRight } from 'lucide-react-native'
-import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { KnownAppUpdate } from '../storage/app-update-preferences'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { Icon } from '../ui/icon'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { SettingsSection } from './settings-screen-frame'
 
 export type AppUpdateCheckRowStatus = 'idle' | 'checking' | 'up-to-date' | 'failed'
@@ -76,7 +77,7 @@ export function AppUpdateSettingsRows(props: {
   onCheck?: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
   const { available, onUpdate } = props
   if (!available && !props.onCheck) {
@@ -91,7 +92,7 @@ export function AppUpdateSettingsRows(props: {
             version: available.version
           })}
           // Opens the store, so it ends in ↗ like Settings' other rows that leave the app.
-          accessory={<ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />}
+          trailing={<Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} />}
           onPress={() => onUpdate(available.url)}
         />
       ) : null}
@@ -107,8 +108,8 @@ export function AppUpdateSettingsRows(props: {
               status: checkValue
             }
           )}
-          busy={props.checkStatus === 'checking'}
-          onPress={props.onCheck}
+          // Ignores taps while a check runs, without dimming the row.
+          onPress={props.checkStatus === 'checking' ? undefined : props.onCheck}
         />
       ) : null}
     </SettingsSection>

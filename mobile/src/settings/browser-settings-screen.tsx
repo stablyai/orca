@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
@@ -113,7 +113,6 @@ export default function BrowserSettingsScreen({
       onBack={onBack ?? (() => router.back())}
     >
       <SettingsSection
-        first
         radioGroup
         title={t('settings.browserSettingsScreen.openLinks', 'Open links')}
         footer={errorNote}

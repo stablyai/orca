@@ -1,5 +1,5 @@
 import { Copy, TextWrap } from 'lucide-react-native'
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { ScrollView, Text, View as NativeView, useWindowDimensions } from 'react-native'
 import { MobileSyntaxSegments } from '../components/code-presentation/MobileSyntaxSegments'
 import {
   markdownTonesSheet,
@@ -14,9 +14,9 @@ import {
   toolStylesSheet,
   toolType
 } from '../session/native-chat/transcript/tool-results/mobile-native-chat-tool-styles'
-import { radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { View } from '../ui/primitives'
 
 const PREVIEW_CODE_LANGUAGE = 'ts'
 
@@ -59,7 +59,6 @@ function renderInlineCodeParts(text: string): InlineCodePart[] {
 /** The chat's own parts at the chosen text settings: your bubble, a tool line, prose and code. */
 export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: number }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const markdownStyles = useThemedStyles(markdownStylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
@@ -83,13 +82,14 @@ export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: num
       : null
 
   return (
+    // The chat's own parts draw with the transcript's styles; only the card around them is Paper's.
     <View
-      style={styles.preview}
+      className="gap-3 rounded-lg border border-separator bg-background p-3"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={messageStyles.rowUser}>
-        <View style={messageStyles.userBubble}>
+      <NativeView style={messageStyles.rowUser}>
+        <NativeView style={messageStyles.userBubble}>
           <Text
             style={[
               markdownStyles.paragraph,
@@ -100,12 +100,12 @@ export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: num
           >
             {t('settings.nativeChatText.previewQuestion', 'Why is the resume test flaky?')}
           </Text>
-        </View>
-      </View>
+        </NativeView>
+      </NativeView>
       <Text style={[toolStyles.headerSentence, toolType(fontScale).row]}>
         {t('settings.nativeChatText.previewTools', 'Read 3 files · Ran pnpm test')}
       </Text>
-      <View style={markdownStyles.root}>
+      <NativeView style={markdownStyles.root}>
         <Text
           style={[
             markdownStyles.paragraph,
@@ -127,21 +127,21 @@ export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: num
             )
           )}
         </Text>
-        <View style={markdownStyles.codeBlock}>
-          <View style={markdownStyles.codeHeader}>
+        <NativeView style={markdownStyles.codeBlock}>
+          <NativeView style={markdownStyles.codeHeader}>
             <Text numberOfLines={1} style={markdownStyles.codeLanguage}>
               {PREVIEW_CODE_LANGUAGE}
             </Text>
-            <View style={markdownStyles.codeActions}>
-              <View style={markdownStyles.codeWrapButton}>
+            <NativeView style={markdownStyles.codeActions}>
+              <NativeView style={markdownStyles.codeWrapButton}>
                 <TextWrap size={16} color={colors.textMuted} />
-              </View>
-              <View style={markdownStyles.codeWrapButton}>
+              </NativeView>
+              <NativeView style={markdownStyles.codeWrapButton}>
                 <Copy size={16} color={colors.textMuted} />
-              </View>
-            </View>
-          </View>
-          <View style={markdownStyles.codeBody}>
+              </NativeView>
+            </NativeView>
+          </NativeView>
+          <NativeView style={markdownStyles.codeBody}>
             <Text
               selectable={false}
               aria-hidden
@@ -154,21 +154,9 @@ export function NativeChatTextPreview({ fontScale: chatScale }: { fontScale: num
                 <MobileSyntaxSegments segments={PREVIEW_CODE_SEGMENTS} />
               </Text>
             </ScrollView>
-          </View>
-        </View>
-      </View>
+          </NativeView>
+        </NativeView>
+      </NativeView>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  preview: {
-    gap: spacing.md,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatCanvas,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  }
-}))

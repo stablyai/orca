@@ -1,9 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { KeyRound, RefreshCw } from 'lucide-react-native'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
 import {
   loadPendingHostCredentialCleanup,
   subscribePendingHostCredentialCleanup
@@ -13,7 +12,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from './settings-screen-frame'
 
 export function PendingCredentialCleanupCard() {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [pendingCredentialIds, setPendingCredentialIds] = useState<string[]>([])
   const [credentialStorageUnreadable, setCredentialStorageUnreadable] = useState(false)
@@ -94,30 +92,26 @@ export function PendingCredentialCleanupCard() {
           "Couldn't check cleanup status on this device. Retry to be safe."
         )
   return (
-    <SettingsSection separatorInset={LIST_LEADING_INSET}>
+    <SettingsSection>
       <ListRow
         key="cleanup"
         title={t('settings.pendingCredentialCleanupCard.title', 'Pairing credential cleanup')}
         subtitle={status}
-        subtitleLines={3}
-        leading={<KeyRound size={18} color={colors.statusAmber} />}
+        subtitleLines={2}
+        leading={{ kind: 'icon', icon: KeyRound }}
       />
       <ListRow
         key="retry"
         title={t('common.retry', 'Retry')}
-        accent
-        busy={retryingCredentialCleanup}
-        leading={<RefreshCw size={18} color={colors.accentBlue} />}
-        accessory={
-          retryingCredentialCleanup ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : undefined
-        }
+        tone="action"
+        leading={{ kind: 'icon', icon: RefreshCw }}
+        trailing={retryingCredentialCleanup ? <Spinner /> : undefined}
         accessibilityLabel={t(
           'settings.pendingCredentialCleanupCard.retryCleanup',
           'Retry clearing pairing credentials'
         )}
-        onPress={() => void retryCredentialCleanup()}
+        // Ignores taps while the retry runs, without dimming the row.
+        onPress={retryingCredentialCleanup ? undefined : () => void retryCredentialCleanup()}
       />
     </SettingsSection>
   )
