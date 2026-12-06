@@ -240,10 +240,8 @@ export const BOT_SLACK_METHODS = [
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
-      const currentAccount = (): string | null =>
-        cloud?.signedInAccount?.() ?? cloud?.knownAccount() ?? null
-      const account = currentAccount()
-      const accountChanged = (): boolean => currentAccount() !== account
+      const account = cloud?.signedInAccount() ?? null
+      const accountChanged = (): boolean => (cloud?.signedInAccount() ?? null) !== account
       const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
       const expected = bot ? botSlackApps(bot) : []
       const targets =

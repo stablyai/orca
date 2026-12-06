@@ -50,8 +50,7 @@ export const BOT_GITHUB_METHODS = [
     share: 'not-shared',
     params: BotGitHubUnlink,
     handler: async ({ userId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
-      const account = cloud?.signedInAccount?.() ?? cloud?.knownAccount() ?? null
+      const account = context.runtime.getConnectorCloud()?.signedInAccount() ?? null
       const matching = context.runtime.bots
         .list()
         .flatMap((bot) => (bot.github ? [bot.github] : []))

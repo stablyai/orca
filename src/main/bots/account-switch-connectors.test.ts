@@ -746,14 +746,22 @@ describe('account switch goes through sign-out path for connectors and received 
     expect(direct.bot.slack).toEqual(explicit.bot.slack)
   })
 
-  it('refuses the switch loudly if stamping A’s unowned links fails so B never inherits them', async () => {
+  it('refuses the switch loudly with a plain message and restarts A’s relay if stamping fails', async () => {
     const outcome = await runScenario(true, { failBackfill: true })
 
-    expect(outcome.failed).toMatchObject({ status: 'failed', error: 'disk_write_failed' })
+    expect(outcome.failed).toMatchObject({
+      status: 'failed',
+      error:
+        "Couldn't save which account owns this agent's connectors, so the switch was stopped. Try again."
+    })
     expect(outcome.diskAccountAfterFailure).toBe('user-a')
     expect(outcome.fakeCloud.minted.some((entry) => entry.account === 'user-b')).toBe(false)
-    expect(outcome.hookOrder).toContain('beforeSignOut')
-    expect(outcome.hookOrder).toContain('afterSignOut')
-    expect(outcome.hookOrder).not.toContain('signedIn')
+    // onAuthMutation runs right after onAfterSignOut so A's phone relay restarts with A's connector.
+    expect(outcome.hookOrder).toEqual([
+      'beforeSignOut',
+      'leave:user-a',
+      'afterSignOut',
+      'authMutation'
+    ])
   })
 })

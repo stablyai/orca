@@ -36,6 +36,8 @@ import type {
   CloudAccountTransition,
   CloudSessionCommitGuards
 } from './cloud-session/profile-cloud-session-commit'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 /** Side effects every account change must run, whichever caller (window or runtime RPC) made it. */
 export type OrcaAccountLifecycleHooks = {
@@ -102,8 +104,9 @@ export class OrcaAccountService {
     ) => Promise<ConnectCurrentOrcaProfileResult>
   ): Promise<ConnectCurrentOrcaProfileResult> {
     let leftPreviousAccount = false
+    let result: ConnectCurrentOrcaProfileResult | undefined
     try {
-      const result = await run({
+      result = await run({
         mayCommit: this.mayCommit,
         beforeCommit: async (transition) => {
           if (!transition.currentUserId || transition.currentUserId === transition.nextUserId) {
@@ -112,24 +115,37 @@ export class OrcaAccountService {
           // Stop A's connectors first (fencing any new client), then stamp A's links while A is still committed.
           leftPreviousAccount = true
           this.hooks.onBeforeSignOut?.()
-          await this.hooks.onBeforeAccountLeave?.({
-            userId: transition.currentUserId,
-            ...(transition.currentEmail ? { email: transition.currentEmail } : {})
-          })
+          try {
+            await this.hooks.onBeforeAccountLeave?.({
+              userId: transition.currentUserId,
+              ...(transition.currentEmail ? { email: transition.currentEmail } : {})
+            })
+          } catch (error) {
+            console.warn(
+              '[orca-account] could not save connector owners before switching accounts',
+              error
+            )
+            const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+            throw new Error(
+              translate(
+                'bots.connectors.switchSaveFailed',
+                "Couldn't save which account owns this agent's connectors, so the switch was stopped. Try again."
+              )
+            )
+          }
         }
       })
-      if (leftPreviousAccount) {
-        leftPreviousAccount = false
-        this.hooks.onAfterSignOut?.()
-      }
-      if (result.status === 'connected') {
-        this.hooks.onAuthMutation?.()
-        this.hooks.onSignedIn?.()
-      }
       return result
     } finally {
       if (leftPreviousAccount) {
         this.hooks.onAfterSignOut?.()
+      }
+      if (result?.status === 'connected') {
+        this.hooks.onAuthMutation?.()
+        this.hooks.onSignedIn?.()
+      } else if (leftPreviousAccount) {
+        // Restart A's phone relay alongside A's connector when B never committed.
+        this.hooks.onAuthMutation?.()
       }
     }
   }

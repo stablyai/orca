@@ -70,19 +70,16 @@ export function connectorTriggers(
     Automation,
     'id' | 'enabled' | 'bot' | 'on' | 'missedRunGraceMinutes'
   >[],
-  pausing: (hookId: string) => boolean = () => false,
-  ownerFilter?: ConnectorTriggerOwnerFilter
+  pausing: (hookId: string) => boolean,
+  ownerFilter: ConnectorTriggerOwnerFilter
 ): ConnectorTrigger[] {
-  const botById = ownerFilter ? new Map(ownerFilter.bots.map((bot) => [bot.id, bot])) : null
+  const botById = new Map(ownerFilter.bots.map((bot) => [bot.id, bot]))
   return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes }) =>
     bot
       ? (on ?? [])
           .filter((trigger): trigger is CloudRule => !isGoogleTrigger(trigger))
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
-          .filter(
-            (trigger) =>
-              !ownerFilter || triggerOwnedByAccount(botById?.get(bot.botId), trigger, ownerFilter)
-          )
+          .filter((trigger) => triggerOwnedByAccount(botById.get(bot.botId), trigger, ownerFilter))
           .map((trigger) => ({
             ...withoutNames(trigger),
             automationId: id,

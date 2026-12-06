@@ -32,8 +32,7 @@ export const BOT_LINEAR_METHODS = [
     share: 'not-shared',
     params: BotLinearWorkspace,
     handler: async ({ workspaceId }, context) => {
-      const cloud = context.runtime.getConnectorCloud()
-      const account = cloud?.signedInAccount?.() ?? cloud?.knownAccount() ?? null
+      const account = context.runtime.getConnectorCloud()?.signedInAccount() ?? null
       const matching = context.runtime.bots
         .list()
         .flatMap((bot) => botLinearWorkspaces(bot))

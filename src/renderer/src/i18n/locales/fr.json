@@ -28604,7 +28604,8 @@
       "needYou_other": "{{count}} à traiter",
       "otherAccount": "Autre compte",
       "otherAccountEmail": "Appartient à {{email}}. Revenez à ce compte pour l’utiliser.",
-      "otherAccountFallback": "Appartient à un autre compte Orca. Revenez à ce compte pour l’utiliser."
+      "otherAccountFallback": "Appartient à un autre compte Orca. Revenez à ce compte pour l’utiliser.",
+      "switchSaveFailed": "Impossible d’enregistrer le compte propriétaire des connecteurs de cet agent ; le changement de compte a été arrêté. Réessayez."
     },
     "files": {
       "tab": "Fichiers"

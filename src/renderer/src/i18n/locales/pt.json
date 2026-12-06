@@ -28551,7 +28551,8 @@
       "add": "Adicionar",
       "otherAccount": "Outra conta",
       "otherAccountEmail": "Pertence a {{email}}. Volte para essa conta para usar.",
-      "otherAccountFallback": "Pertence a outra conta do Orca. Volte para essa conta para usar."
+      "otherAccountFallback": "Pertence a outra conta do Orca. Volte para essa conta para usar.",
+      "switchSaveFailed": "Não foi possível salvar qual conta é proprietária dos conectores deste agente, então a troca foi interrompida. Tente novamente."
     },
     "files": {
       "tab": "Arquivos"

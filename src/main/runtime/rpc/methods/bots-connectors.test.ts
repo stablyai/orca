@@ -42,7 +42,7 @@ async function connectorsText(
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-bot-connectors-'))
   onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
   const machine = {
-    wantsConnection: () => hostNeedsConnector(bots, []),
+    wantsConnection: () => hostNeedsConnector(bots, [], account),
     onHelloInputsChanged: () => {},
     seam: () => null
   }

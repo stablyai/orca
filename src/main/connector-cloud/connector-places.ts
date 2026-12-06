@@ -124,8 +124,8 @@ export function connectorBots(
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false,
-  /** The signed-in Orca account; when set, links owned by other accounts are omitted. */
-  accountUserId?: string | null
+  /** The signed-in Orca account; links owned by other accounts are omitted. */
+  accountUserId: string | null = null
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -169,7 +169,7 @@ export function connectorBots(
       }))
   }
   const owned = (link: { ownerUserId?: string } | null | undefined): boolean =>
-    accountUserId === undefined ? Boolean(link) : linkOwnedByAccount(link, accountUserId)
+    linkOwnedByAccount(link, accountUserId)
   // First and never dropped: a cloud with rows reads a workspace without one as the owner's alone.
   const slackWorkspaces = (bot: Bot): ConnectorBotWorkspace[] => {
     if (!sendSlack) {

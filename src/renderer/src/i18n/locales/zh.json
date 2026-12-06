@@ -27890,7 +27890,8 @@
       "needYou_other": "{{count}} 个需要你",
       "otherAccount": "其他账户",
       "otherAccountEmail": "属于 {{email}}。切回该账户以使用。",
-      "otherAccountFallback": "属于另一个 Orca 账户。切回该账户以使用。"
+      "otherAccountFallback": "属于另一个 Orca 账户。切回该账户以使用。",
+      "switchSaveFailed": "无法保存此智能体连接器的所属账户，因此已停止切换。请重试。"
     },
     "files": {
       "tab": "文件"
