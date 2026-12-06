@@ -282,7 +282,7 @@ export async function activateBackendRuntime(
 
   const bindHost = resolveOrcadBindHost(options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
-  pairedEnvironments.bindRpc(rpc)
+  registerCleanup(pairedEnvironments.bindRpc(rpc))
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
