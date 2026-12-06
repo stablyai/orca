@@ -505,6 +505,15 @@
         "title": "Codex 탭이 서버를 공유할 때 경고",
         "description": "에이전트 상태가 잘못되었을 수 있으므로 서버를 다른 탭과 공유할 때 직접 시작한 Codex에 대한 알림을 표시합니다."
       },
+      "cliUpdateCheck": {
+        "title": "에이전트 CLI 업데이트 확인",
+        "description": "설치된 코딩 에이전트 CLI의 새 릴리스가 있는지 주기적으로 확인합니다.",
+        "keywordCli": "CLI",
+        "keywordUpdate": "업데이트",
+        "keywordUpdates": "업데이트",
+        "keywordCheck": "확인",
+        "keywordVersion": "버전"
+      },
       "environmentName": "환경 변수 이름",
       "environmentValue": "{{name}} 값",
       "savedEnvironment": "저장된 값 · 바꾸려면 입력",
@@ -596,6 +605,8 @@
       "agentActions": "{{agent}} 작업",
       "showAgentDetails": "{{agent}} 세부 정보 표시",
       "hideAgentDetails": "{{agent}} 세부 정보 숨기기",
+      "defaultAgentTitle": "기본 에이전트",
+      "defaultAgentAuto": "자동",
       "newAgentsTitle": "새 에이전트",
       "defaultSurfaceServerDescription": "{{host}}이(가) CLI나 오케스트레이션 워커 등으로 직접 시작하는 에이전트의 기본값입니다. 이 컴퓨터에서 여는 에이전트는 이 컴퓨터의 선택을 따릅니다."
     },
@@ -667,7 +678,10 @@
       "invalidServer": "잘못된 서버",
       "serverCount_one": "서버 {{count}}개",
       "serverCount_other": "서버 {{count}}개",
-      "claudeWorkspace": "Claude 워크스페이스"
+      "claudeWorkspace": "Claude 워크스페이스",
+      "connectSshToInspect": "MCP 구성을 검사하거나 추가하려면 이 SSH 저장소를 연결하세요.",
+      "workspacePathUnavailable": "이 호스트에서는 이 워크스페이스 경로를 사용할 수 없습니다.",
+      "workspacePathMissing": "이 워크스페이스 경로가 디스크에 없습니다."
     },
     "shortcuts": {
       "parseFailed": "단축키를 해석할 수 없습니다.",
@@ -872,6 +886,15 @@
       "finishFailed": "Orca가 이 작업을 수행하지 못했습니다."
     },
     "notifications": {
+      "dockUnreadBadge": {
+        "label": "Dock 아이콘의 읽지 않은 항목 수",
+        "description": "읽지 않은 활동이 있는 워크스페이스 수를 Dock 아이콘에 표시합니다. 기본적으로 꺼져 있습니다.",
+        "search": {
+          "dock": "Dock",
+          "badge": "배지",
+          "unread": "읽지 않음"
+        }
+      },
       "perfNotices": {
         "disk": {
           "label": "디스크 공간 부족",
@@ -1136,11 +1159,16 @@
           "unconfirmed": "확인되지 않음",
           "checkAgain": "다시 확인",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "명령은 {{host}}에 있는 이 봇의 홈 폴더에서 실행됩니다. 추가하거나 저장하면 도구 확인 중에 명령이 시작될 수 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요."
+          "commandWarningOnHost": "명령은 {{host}}에 있는 이 봇의 홈 폴더에서 실행됩니다. 추가하거나 저장하면 도구 확인 중에 명령이 시작될 수 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
+          "hideValue": "값 숨기기",
+          "showValue": "값 표시"
         },
         "hostMcpNone": "이 호스트에는 아직 없음",
         "hostMcp": "내 MCP 서버",
-        "hostMcpAndMore": "내 MCP 서버, {{rest}}"
+        "hostMcpAndMore": "내 MCP 서버, {{rest}}",
+        "hostMcpOffForAgent": "{{agent}}에서 모든 호스트 서버가 꺼져 있음",
+        "hostMcpWorkspaceOnly": "호스트 서버가 특정 워크스페이스로 제한됨",
+        "hostMcpManage": "관리"
       },
       "editPicture": "봇 사진 편집",
       "retry": "다시 시도",
@@ -1220,8 +1248,16 @@
       }
     },
     "automaticUpdates": {
-      "title": "자동 업데이트",
-      "description": "지원되는 데스크톱 설치 환경에서는 Orca가 정기 업데이트 확인 시 적용 가능한 업데이트를 다운로드한 후 자동으로 다시 시작하여 설치합니다.",
+      "title": "업데이트 동작",
+      "description": "Orca 업데이트를 끌지, 백그라운드에서 확인할지, 적용 가능한 업데이트를 자동으로 설치할지 선택합니다.",
+      "modeOff": "끔",
+      "modeNotify": "확인",
+      "modeAuto": "설치",
+      "modeOffDescription": "백그라운드에서 확인하지 않습니다. 언제든지 직접 확인할 수 있습니다.",
+      "modeNotifyDescription": "백그라운드에서 확인하고 업데이트가 준비되면 알려 드립니다.",
+      "modeAutoDescription": "적용 가능한 업데이트를 다운로드한 후 자동으로 다시 시작하여 설치합니다.",
+      "teamDisabled": "팀에서 비활성화함",
+      "teamRequired": "팀에서 필수로 지정함",
       "saveFailed": "자동 업데이트 설정을 저장하지 못했습니다."
     },
     "cloudConsole": {
@@ -1373,6 +1409,8 @@
       "diffEncodingKeywordDiff": "차이점",
       "diffEncodingKeywordEncoding": "인코딩",
       "diffEncodingKeywordCharset": "문자 집합",
+      "diffEncodingKeywordGbk": "GBK",
+      "diffEncodingKeywordGb18030": "GB18030",
       "searchFileEncodings": "인코딩 검색",
       "inlineBlameDescription": "커서가 있는 줄을 마지막으로 변경한 사람과 시점을 줄 끝에 표시합니다.",
       "inlineBlameKeywordBlame": "블레임",
@@ -1408,12 +1446,19 @@
         "sourceHint": "서버 URL, 시작 명령 또는 구성을 붙여넣거나 세부 정보를 직접 입력하세요.",
         "nameTaken": "이름이 {{name}}인 서버가 이미 있습니다. 다른 이름을 선택하세요.",
         "line": "URL, 시작 명령 또는 구성",
-        "foundTaken": "이미 추가됨"
+        "foundTaken": "이미 추가됨",
+        "addMany_other": "서버 {{count}}개 추가",
+        "found_other": "서버 {{count}}개를 찾았습니다"
       },
       "empty": {
         "copied": "{{host}}에서 서버 {{count}}개를 복사했습니다",
         "title": "{{host}}에 MCP 서버가 없습니다",
-        "copyFrom": "{{host}}에서 복사"
+        "copyFrom": "{{host}}에서 복사",
+        "copying": "복사 중…",
+        "copyNote": "{{host}}에서 주소와 명령을 복사합니다. 저장된 키와 로그인 정보는 복사되지 않습니다.",
+        "copied_other": "{{host}}에서 서버 {{count}}개를 복사했습니다",
+        "copiedPartial": "오류가 발생하기 전에 서버 {{total}}개 중 {{copied}}개를 복사했습니다: {{reason}}",
+        "copyProgress": "{{host}}에서 서버를 복사하는 중({{total}}개 중 {{done}}개)… 저장된 키와 로그인 정보는 복사되지 않습니다."
       },
       "addServer": "서버 추가",
       "toast": {
@@ -1443,7 +1488,19 @@
         "staleTerminalsRestartSome_other": "{{restartable}}개는 여기에서 재개할 수 있습니다. 나머지 {{count}}개는 직접 다시 시작하세요.",
         "addedMany": "서버 {{count}}개를 추가했습니다",
         "repoOn": "{{repo}}에서 {{name}}을(를) 켰습니다",
-        "repoOff": "{{repo}}에서 {{name}}을(를) 껐습니다"
+        "repoOff": "{{repo}}에서 {{name}}을(를) 껐습니다",
+        "someOn_other": "에이전트 {{count}}개에서 {{name}} 서버를 켰습니다",
+        "someOff_other": "에이전트 {{count}}개에서 {{name}} 서버를 껐습니다",
+        "addedMany_other": "서버 {{count}}개를 추가했습니다",
+        "newSessionsAllBusy_other": "새 세션부터 적용됩니다. 실행 중인 세션 {{count}}개가 아직 작업 중입니다.",
+        "newSessionsSomeBusy_other": "새 세션부터 적용됩니다. 실행 중인 세션 {{count}}개가 아직 작업 중입니다.",
+        "staleTerminalsAllBusy_other": "실행 중인 세션 {{count}}개가 아직 작업 중입니다. Orca의 MCP 서버에 다시 연결하려면 유휴 상태일 때 다시 시작하세요.",
+        "staleTerminalsRestartSomeAndBusy_other": "유휴 세션 {{restartable}}개는 여기서 재개할 수 있고, {{busy}}개는 아직 작업 중이며, {{count}}개는 직접 다시 시작해야 합니다.",
+        "staleTerminalsRestartIdleBusy_other": "유휴 세션 {{restartable}}개는 여기서 재개할 수 있습니다. {{count}}개는 아직 작업 중입니다.",
+        "restarted_other": "세션 {{count}}개를 다시 시작했습니다",
+        "restartedSkippedDetail_other": "세션 {{count}}개는 아직 작업 중이거나 재개할 수 없어 건너뛰었습니다.",
+        "restartNone": "다시 시작한 세션이 없습니다",
+        "restartIdle_other": "유휴 세션 {{count}}개 다시 시작"
       },
       "fileAgent": {
         "title": "Orca가 {{agent}}의 MCP 파일을 편집하도록 허용하시겠습니까?",
@@ -1458,14 +1515,19 @@
         "someOff": "에이전트 {{count}}개 꺼짐",
         "none": "에이전트 없음",
         "some": "에이전트 {{total}}개 중 {{on}}개",
-        "blocked": "조직의 Claude 설정에 의해 차단됨"
+        "blocked": "조직의 Claude 설정에 의해 차단됨",
+        "someOff_other": "에이전트 {{count}}개 꺼짐"
       },
       "stale": "이 서버가 다른 곳에서 변경되었습니다. 현재 상태를 표시합니다.",
       "launch": {
         "title": "실행",
         "command": "명령",
         "args": "인수",
-        "env": "환경"
+        "env": "환경",
+        "loading": "서버 세부 정보를 읽는 중…",
+        "argsFixedHint": "이 인수에는 특수 문자나 줄 바꿈이 포함되어 있어 인라인으로 편집할 수 없습니다.",
+        "name": "이름",
+        "argsInvalid": "닫히지 않은 따옴표나 지원되지 않는 셸 연산자가 있는지 확인하세요."
       },
       "connection": {
         "title": "연결",
@@ -1480,7 +1542,10 @@
         "needsSignIn": "로그인 필요",
         "signedIn": "로그인됨",
         "commandFailed": "{{host}}에서 명령을 찾을 수 없음",
-        "unreachable": "{{host}}에 연결할 수 없음"
+        "unreachable": "{{host}}에 연결할 수 없음",
+        "ready": "연결 확인됨",
+        "notChecked": "아직 확인하지 않음",
+        "startFailed": "{{host}}에서 시작할 수 없음"
       },
       "signIn": "로그인",
       "signInActions": "로그인 작업",
@@ -1491,7 +1556,8 @@
         "title": "{{name}}을(를) 제거하시겠습니까?",
         "line": "{{host}}의 새 세션에서는 이 서버를 사용할 수 없습니다. 저장된 값과 로그인 정보가 삭제됩니다.",
         "confirm": "제거",
-        "button": "서버 제거"
+        "button": "서버 제거",
+        "removing": "제거 중…"
       },
       "found": {
         "onlyIn": "{{agents}} · {{projects}}에서만",
@@ -1502,7 +1568,11 @@
         "copied": "{{name}}을(를) Orca로 복사했습니다",
         "title": "내 에이전트에 있는 서버",
         "summary": "{{agents}}에서 서버 {{count}}개를 찾았습니다",
-        "moveAll": "모두 Orca로 이동"
+        "moveAll": "모두 Orca로 이동",
+        "moved": "{{name}}을(를) Orca로 이동했습니다",
+        "movedMany_other": "서버 {{count}}개를 Orca로 이동했습니다",
+        "movedPartial": "오류가 발생하기 전에 서버 {{total}}개 중 {{moved}}개를 이동했습니다: {{reason}}",
+        "summary_other": "{{agents}}에서 서버 {{count}}개를 찾았습니다"
       },
       "signedInToast": "{{name}}에 로그인했습니다",
       "pasteRefused": "이 로그인에서 나온 주소가 아닙니다.",
@@ -1529,9 +1599,10 @@
       "move": {
         "title": "{{name}}을(를) Orca로 이동하시겠습니까?",
         "allTitle": "서버 {{count}}개를 Orca로 이동하시겠습니까?",
-        "line": "Orca가 {{agents}} 설정에서 이 서버를 제거하고 백업을 보관합니다.",
-        "allLine": "Orca가 {{agents}} 설정에서 서버를 제거하고 백업을 보관합니다.",
-        "confirm": "이동"
+        "line": "Orca는 이 호스트의 MCP 서버 목록에서 새 항목 또는 기존 항목을 사용합니다. {{agents}} 설정에서 제거 가능한 사본을 제거하려고 시도합니다. 설정 파일에서 항목을 제거하기 전에 Orca가 해당 파일을 백업합니다.",
+        "allLine": "Orca는 서버를 하나씩 이동하며, 하나라도 실패하면 중지합니다. 처리하는 각 서버마다 이 호스트의 MCP 서버 목록에서 새 항목 또는 기존 항목을 사용하고, {{agents}} 설정에서 제거 가능한 사본을 제거하려고 시도합니다. 설정 파일에서 항목을 제거하기 전에 Orca가 해당 파일을 백업합니다.",
+        "confirm": "이동",
+        "allTitle_other": "서버 {{count}}개를 Orca로 이동하시겠습니까?"
       },
       "yours": "내 서버",
       "fromPlugins": "플러그인 제공",
@@ -1539,12 +1610,27 @@
       "title": "MCP 서버",
       "description": "에이전트가 사용할 수 있는 서버입니다. 변경 사항은 새 세션부터 적용됩니다.",
       "retry": "다시 시도",
+      "unreadableOnHost": "저장된 로그인 정보나 키를 {{host}}에서 읽을 수 없음",
+      "checkingConnection": "연결 확인 중…",
+      "checkConnection": "연결 확인",
+      "serverFallbackTitle": "MCP 서버",
+      "backToList": "MCP 서버 목록으로 돌아가기",
+      "openServer": "{{name}} 열기",
+      "signInStarting": "로그인을 시작하는 중…",
+      "signInChecking": "{{app}} 확인 중…",
+      "unreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요.",
+      "folder": {
+        "on": "이 폴더에서 켜짐",
+        "add": "이 폴더에 서버 추가",
+        "files": "이 폴더의 파일에서"
+      },
       "repo": {
         "on": "이 저장소에서 사용",
         "add": "이 저장소에 서버 추가",
         "files": "이 저장소 파일에 있는 서버",
         "open": "{{file}} 열기"
-      }
+      },
+      "refresh": "새로고침"
     },
     "pairedServerAccess": {
       "thisServer": "이 서버",
@@ -1625,8 +1711,67 @@
     },
     "integrations": {
       "gitea": {
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 서버 URL",
+        "saveServerUrl": "저장",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수가 설정되어 있습니다. 사용 중인 Gitea 호스트에만 Orca가 토큰을 보내도록 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요).",
         "configureServerUrlMessage": "공개 저장소는 Git 원격 저장소를 기준으로 감지됩니다. 비공개 저장소의 경우 <tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수를 설정하고 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요)."
+      }
+    },
+    "deleteAccount": {
+      "groupTitle": "Orca 계정",
+      "error": {
+        "rateLimitedTitle": "요청이 너무 많음",
+        "expiredTitle": "세션 만료됨",
+        "previewTitle": "계정을 확인하지 못했습니다",
+        "previewDetail": "다시 시도하거나 <mail>help@stably.ai</mail>로 이메일을 보내세요.",
+        "rateLimitedDetail": "1분 정도 기다린 후 다시 시도하세요.",
+        "startRateLimitedDetail": "변경된 사항은 없습니다. 1분 정도 기다린 후 다시 시도하세요.",
+        "alreadyFrozenTitle": "계정이 이미 잠겨 있음",
+        "alreadyFrozenDetail": "도움이 필요하면 <mail>help@stably.ai</mail>로 이메일을 보내세요.",
+        "afterFreezeTitle": "삭제가 시작되었지만 문제가 발생했습니다",
+        "startTitle": "삭제를 시작하지 못했습니다",
+        "startDetail": "변경된 사항은 없습니다. 다시 시도하거나 <mail>help@stably.ai</mail>로 이메일을 보내세요.",
+        "unknownOutcomeTitle": "삭제 여부를 확인하지 못했습니다"
+      },
+      "toast": {
+        "title": "Orca 계정 삭제 중"
+      },
+      "dialogTitle": "Orca 계정을 삭제할까요?",
+      "dialogDescription": "Orca 계정(<email>{{email}}</email>)과 클라우드 데이터가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "teamBlockedDescription": "직접 삭제는 팀에 속하지 않은 계정에서만 가능합니다.",
+      "catchAllBlockedDescription": "이 계정은 자동으로 삭제할 수 없습니다.",
+      "dialogDescriptionNoEmail": "Orca 계정과 클라우드 데이터가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "localDataStays": "이 컴퓨터의 프로젝트와 파일은 유지됩니다.",
+      "confirmEmailLabel": "확인하려면 다음 이메일을 입력하세요: <email>{{email}}</email>",
+      "close": "닫기",
+      "cancel": "취소",
+      "checkAgain": "다시 확인",
+      "tryAgain": "다시 시도",
+      "confirmButton": "계정 삭제",
+      "checking": "계정 확인 중…",
+      "readyAnnouncement": "계정 확인을 마쳤습니다. 삭제를 확인하려면 이메일을 입력하세요.",
+      "blocker": {
+        "manualSupportDetail": "이메일로 계정 삭제를 도와 드립니다.",
+        "emailSupport": "help@stably.ai 주소로 이메일 보내기",
+        "ownerTitle": "{{name}}의 소유자입니다",
+        "ownerTitleGeneric": "팀 소유자입니다",
+        "memberTitle": "{{name}}에 속해 있습니다",
+        "memberTitleGeneric": "팀에 속해 있습니다",
+        "ownerDetail": "다른 사람을 소유자로 지정한 다음 그 사람에게 팀에서 제외해 달라고 요청하거나, 팀을 삭제하세요.",
+        "memberDetail": "{{name}}의 관리자에게 팀에서 제외해 달라고 요청한 다음 계정을 삭제하세요.",
+        "memberDetailGeneric": "팀 관리자에게 팀에서 제외해 달라고 요청한 다음 계정을 삭제하세요.",
+        "openTeam": "팀 열기"
+      },
+      "title": "Orca 계정 삭제",
+      "description": "Orca 계정과 클라우드 데이터를 영구적으로 삭제합니다.",
+      "triggerButton": "계정 삭제…",
+      "keywords": {
+        "deleteAccount": "계정 삭제",
+        "removeAccount": "계정 제거",
+        "erase": "지우기",
+        "closeAccount": "계정 해지",
+        "gdpr": "GDPR"
       }
     }
   },
@@ -1905,6 +2050,36 @@
           "localBaseRefNotUpdatedDirty": "{{value0}}에 커밋되지 않은 변경 사항이 있습니다.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}}에 로컬 전용 커밋이 있습니다.",
           "localBaseRefNotUpdatedError": "Git 오류입니다.",
+          "localBaseRefLocalOnlyCommits_other": "커밋 {{count}}개가 로컬 {{value0}} 브랜치에만 있습니다.",
+          "localBaseRefSync": "동기화",
+          "localBaseRefSyncing": "동기화 중…",
+          "localBaseRefSyncTooltip_other": "커밋 {{count}}개를 새 브랜치로 옮긴 다음 {{value0}}에 맞춥니다",
+          "localBaseRefStopChecking": "{{value0}} 확인 중지",
+          "localBaseRefSynced": "{{value0}} 동기화됨",
+          "localBaseRefSyncedMoved_other": "새 브랜치 {{value0}}에 커밋 {{count}}개가 있습니다",
+          "localBaseRefSyncedDetail": "이제 {{value0}} 브랜치가 {{value1}} 브랜치와 일치합니다.",
+          "localBaseRefUndo": "실행 취소",
+          "localBaseRefUndoing": "실행 취소 중…",
+          "localBaseRefSyncFailed": "{{value0}} 동기화되지 않음",
+          "localBaseRefSyncChanged": "이 확인 이후 로컬 {{value0}} 브랜치가 변경되었습니다.",
+          "localBaseRefSyncCheckedOut": "{{value0}} 브랜치가 현재 체크아웃되어 있습니다.",
+          "localBaseRefUndoFailed": "{{value0}} 복원되지 않음",
+          "localBaseRefUndoUncertainTitle": "{{value0}} 복원 확인 안 됨",
+          "localBaseRefUndoChanged": "동기화 이후 {{value0}} 브랜치가 이동했습니다.",
+          "localBaseRefUndoFailedKept": "커밋이 아직 {{value0}}에 있습니다.",
+          "localBaseRefSyncedCheckedOutAfter": "{{value0}} 브랜치가 체크아웃된 열린 작업 디렉터리의 파일은 변경되지 않았습니다.",
+          "localBaseRefRestored": "{{value0}} 복원됨",
+          "localBaseRefRestoredKept": "커밋이 {{value0}}에 유지됩니다",
+          "localBaseRefSyncUncertainTitle": "{{value0}} 동기화 확인 안 됨",
+          "localBaseRefSyncUncertainNamed": "{{value0}}에 커밋이 있을 수 있습니다",
+          "localBaseRefSyncUncertain": "커밋이 {{value0}}-backup으로 시작하는 새 브랜치에 있을 수 있습니다",
+          "localBaseRefChecking": "확인 중…",
+          "localBaseRefCheckAgain": "다시 확인",
+          "localBaseRefSyncBusy": "Orca가 아직 다른 동기화를 완료하는 중입니다. 다시 시도하세요.",
+          "localBaseRefUndoUncertain": "{{value0}}에 아직 커밋이 있습니다",
+          "localBaseRefSyncUnverifiable": "Orca가 {{value0}} 브랜치를 사용할 수 있는지 확인하지 못했습니다.",
+          "localBaseRefSyncNotEligible": "로컬 {{value0}} 브랜치는 더 이상 동기화 대상이 아닙니다.",
+          "localBaseRefUndoUnavailable": "더 이상 실행 취소할 수 없습니다.",
           "0216895fb5": "브랜치를 삭제하지 못했습니다.",
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
@@ -7220,7 +7395,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 지우기"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
@@ -8038,7 +8214,15 @@
           "wslUnverifiableTitle": "WSL 배포판 {{value0}}이(가) 실행 중인지 확인할 수 없습니다",
           "wslRetained": "Orca가 이미 알고 있던 워크트리를 표시합니다. Orca가 배포판 실행을 확인하면 새로고침됩니다.",
           "wslStartAndScan": "배포판 시작 및 스캔",
-          "wslStartAndScanHint": "아이콘을 클릭하면 배포판을 시작하고 다시 스캔합니다."
+          "wslStartAndScanHint": "아이콘을 클릭하면 배포판을 시작하고 다시 스캔합니다.",
+          "cardTitle": "워크트리를 스캔하지 못했습니다",
+          "xcodeLicenseCause": "Git을 실행하려면 Xcode 라이선스에 동의하세요.",
+          "developerToolsCause": "Apple 개발자 도구가 없습니다.",
+          "architectureMismatchCause": "Git이 이 호스트의 CPU와 맞지 않습니다.",
+          "details": "세부 정보",
+          "retryButton": "다시 시도",
+          "copyDetails": "세부 정보 복사",
+          "copied": "복사됨"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Git을 사용하려면 Xcode 라이선스에 동의하세요",
@@ -9784,7 +9968,7 @@
           "linearTitle": "Linear",
           "linearDescription": "Orca에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
           "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
-          "remoteServersDescription": "다른 컴퓨터에서 Orca를 실행하고 여기에서 작업하세요.",
+          "remoteServersDescription": "여기에서 다른 컴퓨터에 접속해 작업하세요.",
           "noSettingsFoundForQuery": "\"{{value0}}\"에 대한 설정을 찾을 수 없습니다.",
           "045db77e21": "SSH 호스트",
           "c0900fa64a": "작업 소스",
@@ -12857,6 +13041,8 @@
           "updaterNotStartedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca가 업데이터를 시작하지 않았습니다. 서버에서 Orca를 다시 시작한 후 다시 확인하거나 서버에서 업데이트하세요.",
           "headlessServeHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행하므로 새 버전으로 스스로 다시 시작할 수 없습니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
           "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
+          "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 수동으로 한 번 업데이트하세요.",
+          "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Orca 업데이트를 비활성화했습니다.",
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
           "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요."
         },
@@ -13277,7 +13463,8 @@
           "keywordSignIn": "로그인",
           "keywordSignOut": "로그아웃",
           "keywordRelay": "릴레이",
-          "keywordCloud": "클라우드"
+          "keywordCloud": "클라우드",
+          "mdmManaged": "이 기기에서는 조직의 요구에 따라 로그인해야 합니다."
         },
         "automations": {
           "title": "자동화",
@@ -14574,7 +14761,8 @@
             "d84c2f0e61": "에이전트를 시작했지만 선택한 스레드를 해결할 수 없습니다."
           },
           "CreateHostedReviewComposer": {
-            "741ff8a0d2": "{{value0}} 푸시 및 생성"
+            "741ff8a0d2": "{{value0}} 푸시 및 생성",
+            "stopGeneratingDetails": "중지"
           },
           "FileExplorer": {
             "79b1537dd3": "파일을 찾아보려면 워크스페이스를 선택하세요."
@@ -16403,6 +16591,11 @@
             "label": "실행 위치",
             "browse": "실행 대상 검색"
           },
+          "manageSettings": {
+            "discardTitle": "저장되지 않은 변경 사항을 삭제할까요?",
+            "discardForProjectsDescription": "프로젝트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경 사항이 삭제됩니다.",
+            "discardForHostsDescription": "호스트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경 사항이 삭제됩니다."
+          },
           "SetProjectLocationDialog": {
             "title": "프로젝트 위치 설정",
             "description": "{{host}}에서 {{project}}의 위치를 선택하세요.",
@@ -17295,7 +17488,9 @@
           "593f2193f6": "이 초안은 안전한 표시 한도를 초과했지만 계속 저장할 수 있습니다."
         },
         "DiffSectionHeader": {
-          "8915726e93": "경로 복사"
+          "8915726e93": "경로 복사",
+          "expandSection": "{{name}} 펼치기",
+          "collapseSection": "{{name}} 접기"
         },
         "EditorContent": {
           "56dba34e1a": "(소스 모드에서 편집)",
@@ -20267,6 +20462,27 @@
         "wslDistro": "WSL 배포판",
         "wslDistroHint": "이 PC의 Linux 배포판"
       },
+      "ManagedSignInGate": {
+        "invalidTitle": "조직 정책 오류",
+        "invalidDescription": "이 기기의 Orca 관리 구성이 올바르지 않습니다. IT 관리자에게 정책 수정을 요청하세요.",
+        "orgMismatchTitle": "조직 계정 필요",
+        "orgMismatchDescription": "현재 계정은 이 기기에서 사용하도록 승인된 조직의 구성원이 아닙니다. 승인된 회사 계정으로 로그인하세요.",
+        "offlineExpiredTitle": "조직 세션을 새로 고치세요",
+        "offlineExpiredDescription": "Orca에서 조직 세션을 온라인으로 확인해야 합니다. 인터넷에 연결한 후 새로 고치거나 다시 로그인하세요.",
+        "signInTitle": "Orca를 사용하려면 로그인하세요",
+        "signInDescriptionWithDomain": "이 기기는 조직에서 관리합니다. 계속하려면 {{domain}} 계정으로 로그인하세요.",
+        "signInDescription": "이 기기는 조직에서 관리합니다. 계속하려면 회사 계정으로 로그인하세요.",
+        "managedBadge": "조직에서 관리",
+        "signedInAs": "현재 {{email}} 계정으로 로그인되어 있습니다.",
+        "refreshSession": "세션 새로 고침",
+        "signInAgain": "다시 로그인",
+        "signInAction": "조직 계정으로 로그인",
+        "signOut": "로그아웃",
+        "orgSwitchTitle": "승인된 조직으로 전환하세요",
+        "orgSwitchDescription": "현재 활성 조직은 이 기기에서 승인되지 않았습니다. 계속하려면 승인된 조직으로 전환하세요.",
+        "switchToNamedOrg": "{{org}} 조직으로 전환",
+        "switchOrg": "조직 전환"
+      },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "재개하지 못했습니다.",
         "unconfirmedShort": "계속 진행을 확인하지 못했습니다.",
@@ -20310,7 +20526,9 @@
         "requestedVersionUnavailable": "서버 업데이터가 요청한 Orca 버전을 제공하지 않았습니다.",
         "updateUnavailable": "서버가 사용 가능한 업데이트를 보고하지 않았습니다.",
         "downloadIncomplete": "서버 업데이트 다운로드가 완료되지 않았습니다.",
-        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다."
+        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다.",
+        "policyBlocked": "현재 업데이트 정책에서 이 서버 업데이트를 허용하지 않습니다.",
+        "versionMismatch": "다운로드한 서버 업데이트가 설치 전에 변경되었습니다. 다시 시도하기 전에 다시 확인하세요."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "워크스페이스가 원격 Orca 호스트에 연결되어 있지 않습니다.",
@@ -20580,6 +20798,7 @@
         "theAgent": "에이전트",
         "providerStartFailed": "{{agent}}이(가) 시작을 마치기 전에 중지되었습니다.",
         "savedConversationMissing": "{{agent}}에서 이 채팅의 저장된 대화를 찾을 수 없습니다.",
+        "claudeBackgroundSessionOwned": "Claude가 이미 백그라운드 세션에서 이 대화를 실행 중입니다. 여기서 계속하려면 `claude agents`로 해당 세션을 찾아 중지하세요. 중지하면 진행 중인 작업이 중단됩니다.",
         "runCommandAgain": "/{{command}}을(를) 다시 실행하세요.",
         "sendToTryAgain": "다시 시도하려면 메시지를 보내세요.",
         "sendAgainToTryOnceMore": "메시지를 다시 보내 한 번 더 시도하세요.",
@@ -20612,6 +20831,7 @@
         "agentCommandNotRunnable": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다. 변수, 파이프 및 기타 셸 구문은 지원되지 않습니다. 변수는 환경 설정을 사용하세요. 명령을 변경하거나 초기화하세요.",
         "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
         "runtimeNotInstalled": "{{agent}}이(가) 이 채팅을 실행하는 컴퓨터에 설치되어 있지 않습니다. 최신 버전의 Orca에서 채팅을 통해 설치하세요.",
+        "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘나 대신 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "fullAccessAsRoot": "{{agent}}은(는) root로 실행되는 동안 전체 액세스를 사용하지 않습니다. 이 채팅을 실행하는 컴퓨터의 설정 → 에이전트에서 {{agent}}에 다른 권한을 선택한 다음 새 채팅을 시작하세요.",
         "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
         "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
@@ -20692,6 +20912,8 @@
         "usageLimitResetsAt": "{{when}}에 초기화됩니다.",
         "usageLimitSendAfterReset": "초기화된 후 메시지를 보내면 계속할 수 있습니다.",
         "previousExitUnverifiable": "이전에 실행된 {{agent}}을(를) 중지하지 못했습니다.",
+        "sessionBackendChanged": "Antigravity 로그인 방식이 바뀌어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
+        "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionNotRestored": "{{agent}}이(가) 이전 세션을 다시 열 수 없어 이 채팅은 새 세션에서 계속됩니다. {{agent}}은(는) 이전 메시지를 기억하지 않습니다.",
         "agentCommandNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`으로 {{agent}}에 로그인하세요.",
         "interactiveAgentNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`을 실행하고 `{{slashCommand}}`을 사용해 {{agent}}에 로그인하세요.",
@@ -21037,7 +21259,8 @@
         "runBrowser_one": "브라우저 {{count}}번 사용함",
         "runPlan_one": "계획 {{count}}번 업데이트함",
         "runLiveBrowser_one": "브라우저 {{count}}번 사용하는 중",
-        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중"
+        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중",
+        "openCurrentFile": "{{action}} (현재 버전)"
       },
       "status": {
         "responding": "에이전트가 응답 중입니다.",
@@ -21067,6 +21290,7 @@
       "find": {
         "label": "채팅에서 찾기",
         "noResults": "결과 없음",
+        "incomplete": "채팅 검색이 완료되지 않음",
         "previousMatch": "이전 일치 항목",
         "nextMatch": "다음 일치 항목",
         "close": "닫기"
@@ -21218,7 +21442,9 @@
         "changedFiles_other": "변경된 파일 {{count}}개",
         "showMoreFiles": "{{count}}개 더 보기",
         "hide": "숨기기",
-        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다"
+        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
+        "showDiff": "차이점 보기: {{path}}",
+        "deleted": "삭제됨"
       },
       "receipt": {
         "unavailable": "선택한 답변을 사용할 수 없습니다.",
@@ -21273,6 +21499,7 @@
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
         "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
+        "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
         "compactionTokens": "{{before}} → {{after}} 토큰",
         "compactionTokensBefore": "{{before}} 토큰에서",
         "compactionTokensAfter": "현재 {{after}} 토큰",
@@ -21440,6 +21667,9 @@
         "senderNotRunning": "{{name}}이(가) 더 이상 실행되지 않습니다. 작업을 계속하려면 사이드바에서 새 에이전트를 시작하세요.",
         "unnamedSenderSubject": "에이전트",
         "open": "{{name}} 열기",
+        "foldedCount": "메시지 {{count}}개",
+        "foldedCount_other": "메시지 {{count}}개",
+        "foldedSinglePreview": "{{subject}} 외 {{more}}개",
         "row": {
           "started": "시작됨",
           "forItems": "대상",
@@ -21491,7 +21721,8 @@
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
-        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다"
+        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
+        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}} 파일을 열지 못했습니다"
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
@@ -21994,7 +22225,12 @@
         "deleted": "생성 후 삭제됨",
         "does": "하는 일",
         "willPropose": "제안 예정",
-        "details": "{{name}} 세부 정보"
+        "details": "{{name}} 세부 정보",
+        "runsOn": "{{agent}}에서 실행",
+        "runsOnLike": "{{bot}}처럼 {{agent}}에서 실행",
+        "asksFor": "{{agent}} 요청",
+        "agentUnavailable": "{{agent}} 요청 · {{reason}}. 편집해서 에이전트를 선택하세요.",
+        "agentOff": "에이전트 설정에서 꺼짐"
       },
       "usage": {
         "description": "이 채팅의 Codex 계정 사용량 표시",
@@ -22329,6 +22565,7 @@
       },
       "workerDock": {
         "commandOutputPending": "아직 출력이 없습니다.",
+        "copyCommand": "명령 복사",
         "notNow": "나중에",
         "retry": "다시 시도",
         "dismiss": "닫기",
@@ -22339,7 +22576,10 @@
         "clearAllLabel_other": "실패한 워커 {{count}}개 모두 지우기",
         "loadingWorker": "워커 로드 중…",
         "resultUnavailable": "워커 결과를 확인할 수 없음",
+        "subagentResultUnavailable": "서브에이전트 결과를 사용할 수 없음",
         "workersRegion": "워커",
+        "subagentsRegion": "서브에이전트",
+        "workersAndSubagentsRegion": "워커 및 서브에이전트",
         "clearName": "{{name}} 지우기",
         "stopUnavailable": "{{name}} · {{title}} 중지할 수 없음 · {{reason}}",
         "stopName": "{{name}} · {{title}} 중지",
@@ -22356,13 +22596,14 @@
         "unavailableState": "상태를 확인할 수 없음",
         "needsYou": "사용자 대기 중",
         "worker": "워커",
-        "agent": "에이전트",
+        "agent": "서브에이전트",
         "command": "명령",
         "workflow": "워크플로",
         "monitor": "모니터",
         "task": "작업",
         "workerCount_one": "워커 {{count}}개",
         "workerCount_other": "워커 {{count}}개",
+        "subagentCount_other": "서브에이전트 {{count}}개",
         "failedCount": "{{count}}개 실패",
         "needsYouCount": "확인 필요 {{count}}개",
         "newQuestions_one": "사용자 응답을 기다리는 새 워커 질문 {{count}}개",
@@ -22386,6 +22627,8 @@
         "commandCount_one": "명령 {{count}}개",
         "commandCount_other": "명령 {{count}}개",
         "mixedRegion": "워커 및 백그라운드 명령",
+        "subagentsAndCommandsRegion": "서브에이전트 및 백그라운드 명령",
+        "allMixedRegion": "워커, 서브에이전트, 백그라운드 명령",
         "commandsRegion": "백그라운드 명령",
         "stopSubagentsAndCommands": "하위 에이전트 및 명령 중지",
         "workersKeepRunning": "워커는 계속 실행됩니다",
@@ -22508,7 +22751,9 @@
           "plugin": "플러그인",
           "session": "세션"
         },
-        "stillFailing": "다시 연결한 후에도 실패합니다."
+        "stillFailing": "다시 연결한 후에도 실패합니다.",
+        "checking": "확인 중…",
+        "notAvailable": "이 채팅에서는 사용할 수 없음"
       },
       "reply": {
         "action": "답장",
@@ -22523,6 +22768,12 @@
         "cancelled": "답장이 취소됨",
         "replyingToYouLabel": "내 메시지에 답장 중",
         "replyingToYouName": "<name>내 메시지</name>에 답장 중"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다"
+      },
+      "attachment": {
+        "preview": "첨부 파일 미리 보기"
       },
       "notes": {
         "add": "추가",
@@ -22847,7 +23098,10 @@
           },
           "ignoredFilesBlocker": "무시된 로컬 파일",
           "ignoredFilesNamed": "무시된 파일: {{value0}}",
-          "ignoredFilesUnchecked": "무시된 파일을 완전히 확인하지 못함"
+          "ignoredFilesUnchecked": "무시된 파일을 완전히 확인하지 못함",
+          "botWorkActiveBlocker": "봇 작업 진행 중",
+          "botStorageUnverifiedBlocker": "봇 상태 확인 안 됨",
+          "openPrBlocker": "열린 PR"
         },
         "confirm": {
           "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
@@ -22898,6 +23152,8 @@
         "runCard": {
           "title": "워크스페이스 삭제 중",
           "progress": "{{done}}/{{total}}",
+          "minimize": "최소화",
+          "restoreAria": "워크스페이스 삭제 중 {{done}}/{{total}}",
           "dismiss": "닫기",
           "show": "보기"
         },
@@ -23138,7 +23394,12 @@
         "promptSuggestionsTitle": "추천 프롬프트",
         "promptSuggestionsCopy": "Claude 또는 Codex가 답한 뒤, 다음 메시지로 추측한 내용이 빈 메시지 입력란에 표시됩니다. Tab 키를 눌러 사용하세요. 추천마다 요청이 하나 더 발생하며 해당 에이전트 사용량에 포함됩니다.",
         "promptSuggestionsSearchNext": "다음 프롬프트",
-        "promptSuggestionsSearchGhost": "고스트 텍스트"
+        "promptSuggestionsSearchGhost": "고스트 텍스트",
+        "displayFolderAndBranchDetailsTitle": "폴더 및 브랜치 세부 정보 표시",
+        "composerDetailsSearchComposer": "입력란",
+        "composerDetailsSearchRow": "하단 줄",
+        "composerDetailsSearchBranch": "브랜치",
+        "composerDetailsSearchFolder": "폴더"
       },
       "voice": {
         "dictationLanguage": {
@@ -23389,7 +23650,8 @@
           "matchesCount_one": "현재 워크스페이스 1개 해당",
           "matchesCount_other": "현재 워크스페이스 {{count}}개 해당",
           "checking": "해당하는 워크스페이스 확인 중…",
-          "checkFailed": "해당하는 워크스페이스를 확인할 수 없습니다."
+          "checkFailed": "해당하는 워크스페이스를 확인할 수 없습니다.",
+          "botWorkspaces": "완료된 봇 워크스페이스 삭제"
         },
         "protection": {
           "title": "보호",
@@ -23440,7 +23702,8 @@
           "inactive": "비활성",
           "automationRun": "자동화 실행",
           "orchestrationWorker": "오케스트레이션 워커",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "봇 워크스페이스"
         },
         "keep": {
           "pinned": "고정됨",
@@ -23463,7 +23726,10 @@
           "notRemovable": "메인 워크스페이스 또는 폴더 프로젝트",
           "projectOff": "이 프로젝트는 정리 꺼짐",
           "rulesOff": "켜진 규칙 없음",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "봇 작업이 아직 진행 중",
+          "botStorageUnverified": "봇 상태를 확인할 수 없음",
+          "openPr": "PR이 아직 열려 있음"
         },
         "trigger": {
           "startup": "시작 시",
@@ -23492,7 +23758,8 @@
           "automaticDescription": "자동 정리의 사용 여부, 다음 실행 시각, 규칙 지금 실행을 설정합니다.",
           "runRulesNow": "규칙 지금 실행",
           "cleanUpNow": "지금 정리",
-          "schedule": "일정"
+          "schedule": "일정",
+          "bots": "봇"
         },
         "status": {
           "lastRunFailed": "{{when}}의 마지막 실행을 완료하지 못했습니다: {{error}}",
@@ -23523,7 +23790,8 @@
           "inactive": "비활성 항목 삭제",
           "automationRuns": "자동화 워크스페이스",
           "orchestrationWorkers": "오케스트레이션 워커",
-          "off": "꺼짐"
+          "off": "꺼짐",
+          "botWorkspaces": "완료된 봇 워크스페이스"
         },
         "disableIgnoredFiles": {
           "title": "무시된 파일 보호를 끌까요?",
@@ -24448,7 +24716,9 @@
       "pageDidNotLoad": "페이지를 로드하지 못했습니다",
       "discardDrawing": "그림 버리기",
       "discardDrawingTitle": "그림 버리기 (Esc)",
-      "positionCenter": "가운데"
+      "positionCenter": "가운데",
+      "annotateHint": "요소 클릭 · Shift+클릭으로 여러 개 선택 · ↑↓ DOM 탐색",
+      "grabHint": "클릭 또는 마우스 올리기 · Shift+클릭으로 여러 개 선택 · ↑↓ 탐색 · C 복사 · S 스크린샷"
     },
     "profileCookieClear": {
       "label": "쿠키",
@@ -24473,7 +24743,41 @@
       "noScreenshot": "사용할 수 있는 스크린샷이 없습니다",
       "hoverReadFailed": "마우스를 올린 요소를 읽을 수 없습니다",
       "noHover": "마우스를 올린 요소 없음",
-      "copyFailed": "복사하지 못함"
+      "copyFailed": "복사하지 못함",
+      "copiedElements_other": "요소 {{count}}개 복사됨",
+      "cutElements_other": "요소 {{count}}개 잘라냄",
+      "selectedElements_other": "요소 {{count}}개 선택됨",
+      "removedElement": "선택에서 제거됨",
+      "selectionLimit": "한 번에 최대 {{max}}개 요소까지 선택 가능"
+    },
+    "passkey": {
+      "notice": {
+        "titleWithHost": "{{host}}에서 패스키를 기다리는 중입니다",
+        "title": "이 페이지에서 패스키를 기다리는 중입니다",
+        "macosDetail": "Orca 브라우저에서는 Touch ID와 iCloud 키체인을 사용할 수 없습니다.",
+        "systemDetail": "Orca 브라우저에서는 시스템 패스키를 사용할 수 없습니다.",
+        "cancel": "패스키 요청 취소",
+        "openInBrowser": "브라우저에서 열기"
+      }
+    },
+    "annotateNav": {
+      "parent": "상위 요소 선택",
+      "child": "하위 요소 선택"
+    },
+    "annotateSelection": {
+      "label": "선택한 요소",
+      "remove": "요소 {{index}} 제거",
+      "addMore": "다른 요소 추가",
+      "annotateCount": "주석 달기 ({{count}})",
+      "copy": "선택한 요소 복사",
+      "copyTooltip": "선택한 요소 복사 ({{mod}}C)",
+      "cut": "선택한 요소 잘라내기",
+      "cutTooltip": "선택한 요소 잘라내기 ({{mod}}X)",
+      "clear": "선택 해제",
+      "multiPlaceholder": "이 {{count}}개 요소 전체에서 에이전트가 변경할 내용을 설명하세요..."
+    },
+    "annotateTray": {
+      "elementCount": "요소 {{count}}개"
     },
     "notices": {
       "permission": {
@@ -24792,6 +25096,9 @@
       "detailsRow": "상세 정보 줄",
       "workspaceUnread": "이 워크스페이스의 읽지 않은 항목",
       "unreadTab": "읽지 않은 탭"
+    },
+    "agentMarkStack": {
+      "summary": "{{agents}} · {{status}}"
     }
   },
   "editor": {
@@ -25083,9 +25390,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{command}}을(를) 실행하세요.",
       "authRequiredVariable": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{variable}}을(를) 설정하세요.",
+      "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_GITEA_TOKEN과 설정 > 연동의 Gitea 서버 URL(또는 ORCA_GITEA_API_BASE_URL)을 설정하세요.",
       "authRequiredBitbucket": "Bitbucket이 인증되지 않았습니다. 다음 단계: 설정 > 연동에서 Bitbucket을 연결하거나 이 환경에서 ORCA_BITBUCKET_*을(를) 설정하세요.",
       "signInHintCommand": "이 환경에서 {{command}}을(를) 실행하세요",
       "signInHintVariable": "이 환경에서 {{variable}}을(를) 설정하세요",
+      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요",
       "signInHintBitbucket": "설정 > 연동에서 Bitbucket을 연결하세요",
       "dirty": "{{reviewLabel}}을 만들기 전에 로컬 변경 사항을 커밋하거나 버리세요.",
       "detachedHead": "{{reviewLabel}}을 만들기 전에 브랜치로 전환하세요.",
@@ -25520,7 +25829,8 @@
     "cancel": "취소",
     "unassigned": "할당되지 않음",
     "copy": "복사",
-    "delete": "삭제"
+    "delete": "삭제",
+    "close": "닫기"
   },
   "fileExplorer": {
     "root": {
@@ -25796,6 +26106,7 @@
         "reasonOwnFolder": "자체 Claude 폴더 사용",
         "reasonUnknownAccount": "계정 알 수 없음",
         "reasonNoSession": "재개할 수 없음",
+        "reasonHooksOff": "Claude 상태 훅이 꺼져 있음",
         "notMovedOne": "다른 세션 1개는 옮겨지지 않았습니다.",
         "notMovedOther": "다른 세션 {{count}}개는 옮겨지지 않았습니다.",
         "review": "검토",
@@ -26143,7 +26454,8 @@
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
-        "uncommittedPlusShort_other": "미커밋 {{count}}+"
+        "uncommittedPlusShort_other": "미커밋 {{count}}+",
+        "uncommittedPlusShort": "미커밋 {{count}}+"
       },
       "unsavedSuffix": "(저장 안 됨)",
       "onHost": "{{host}}에 있음",
@@ -26177,6 +26489,7 @@
       "notCheckedShort": "확인 불가",
       "notCheckedCount_one": "확인 불가 {{count}}",
       "notCheckedCount_other": "확인 불가 {{count}}",
+      "notCheckedCount": "미확인 {{count}}",
       "lockedWithReason": "Git에 의해 잠겨 있습니다({{reason}}). git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
       "lockedNoReason": "Git에 의해 잠겨 있습니다. git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
       "reason": {
@@ -26691,7 +27004,26 @@
       "endHint": "이 터미널과 하위 프로세스를 종료합니다.",
       "claimed": "이제 에이전트가 이 터미널을 소유합니다. 다시 시도하기 전에 새로고침하세요.",
       "attached": "이제 클라이언트가 이 터미널에 연결되었습니다. 다시 시도하기 전에 새로고침하세요.",
-      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다."
+      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다.",
+      "agentRunning": "에이전트 실행 중",
+      "workStarted": "작업이 시작되었습니다. 검토하려면 ‘모두 종료’를 다시 누르세요.",
+      "project": "프로젝트",
+      "process": "마지막으로 확인된 프로세스",
+      "notInTab": "탭에 없음",
+      "count_other": "PTY {{count}}개",
+      "endAll": "모두 종료",
+      "endAllConfirmTitle": "모든 터미널을 종료하시겠습니까?",
+      "endAllRunningCount_other": "세션 {{count}}개에서 에이전트 또는 다른 프로그램이 실행 중입니다.",
+      "endAllUnverifiableCount_other": "터미널 {{count}}개에서 작업이 실행 중인지 확인하지 못했습니다.",
+      "checkingProcesses": "프로세스 확인 중…",
+      "endAllConfirmWarning": "이 터미널을 종료하면 해당 프로세스가 중지되며 저장하지 않은 작업이 손실될 수 있습니다.",
+      "refreshFailed": "새로고침하지 못했습니다. 마지막으로 관찰된 PTY를 표시합니다.",
+      "selected": "선택됨",
+      "selectedCount": "{{count}}개 선택됨",
+      "clearSelection": "선택 해제",
+      "endCount": "{{count}}개 종료",
+      "notEnded": "종료되지 않음",
+      "endRefusedCount_other": "터미널 {{count}}개를 종료하지 못했습니다."
     },
     "resources": "리소스",
     "ptys": "PTY",
@@ -26714,6 +27046,14 @@
     },
     "browserProcesses": "브라우저 탭",
     "sharedAgentProcesses": "공유 에이전트 프로세스",
+    "homeFolder": "홈 폴더",
+    "moreActions": "추가 작업",
+    "stale": "오래됨",
+    "restartLocalMenu": "로컬 데몬 다시 시작…",
+    "noWorkspacesRunning": "실행 중인 워크스페이스 또는 에이전트 없음",
+    "terminalsWithNoTab_other": "탭 없는 터미널 {{count}}개",
+    "endTerminalsWithNoTab_other": "탭 없는 터미널 {{count}}개 종료",
+    "killAllSessionsMenu": "모든 세션 강제 종료…",
     "memoryUnavailable": "메모리를 사용할 수 없음",
     "terminalsNotMeasured_one": "터미널 {{count}}개 측정되지 않음",
     "terminalsNotMeasured_other": "터미널 {{count}}개 측정되지 않음",
@@ -26731,7 +27071,10 @@
       "linked": "연결됨",
       "linkedAndScannedCount_one": "연결된 워크트리 {{size}} · 워크스페이스 {{count}}개",
       "linkedAndUnavailable": "연결된 워크트리의 {{value0}} · {{value1}}을(를) 사용할 수 없습니다.",
-      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개"
+      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개",
+      "rescan": "다시 스캔",
+      "notScanned": "스캔 안 됨",
+      "scanFailed": "스캔 실패"
     },
     "changes": {
       "empty": "일치하는 파일이 없습니다.",
@@ -28166,7 +28509,9 @@
       "missing": "이 대화는 이 컴퓨터에서 열려 있지 않습니다.",
       "unreachable": "{{hosts}}에 연결할 수 없습니다. 봇이 그곳에 있을 수 있으니 다시 연결되면 링크를 다시 여세요.",
       "pick": "이 링크의 봇이 있는 컴퓨터가 여러 대입니다: {{hosts}}. 사이드바에서 여세요.",
-      "updateNeeded": "이 봇을 여기서 열려면 {{hosts}}의 Orca를 업데이트하세요."
+      "updateNeeded": "이 봇을 여기서 열려면 {{hosts}}의 Orca를 업데이트하세요.",
+      "itemMissing": "해당 항목이 이 컴퓨터에 없습니다.",
+      "itemNotOwner": "이 작업은 소유자의 Orca에서 추적됩니다. 에이전트 소유자만 열 수 있습니다."
     },
     "chatOpen": {
       "homeDidNotLoad": "봇의 홈을 불러오지 못했습니다."
@@ -29069,8 +29414,11 @@
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
       "hidePaused": "일시 중지된 봇 숨기기",
+      "hideSleepingBots": "휴면 중인 봇 숨기기",
+      "hideSleepingBotsAria": "실행 중인 작업, 내 확인을 기다리는 항목 또는 읽지 않은 항목이 없는 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
-      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기"
+      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
+      "noneMatch": "이 필터와 일치하는 봇이 없습니다."
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -29188,7 +29536,9 @@
       },
       "hostSleeping": "절전 중 · 사용하면 깨어남",
       "wslWaking": "{{distro}}을(를) 깨우는 중…",
-      "hostWaking": "깨우는 중…"
+      "hostWaking": "깨우는 중…",
+      "agentAsked": "{{bot}} 봇이 {{agent}} 에이전트를 요청했습니다.",
+      "agentAskedUnavailable": "{{bot}} 봇이 {{agent}} 에이전트를 요청했지만 이 컴퓨터에서는 실행할 수 없습니다."
     },
     "googleSetup": {
       "receipt": {
@@ -29729,7 +30079,8 @@
         "placeholder": "기다리는 대상",
         "keep": "취소",
         "confirm": "대기 중으로 설정"
-      }
+      },
+      "chatDeletedFallback": "원래 채팅이 삭제되었습니다. 홈 채팅이 열립니다."
     },
     "search": {
       "open": "봇 검색",
@@ -29935,7 +30286,9 @@
         "connectAnother": "다른 Slack 워크스페이스 연결",
         "connect": "Slack 연결",
         "openInSlack": "Slack에서 메시지 보내기",
-        "cancel": "취소"
+        "cancel": "취소",
+        "prepare": "계속해서 이 봇의 Slack 앱을 설정한 다음 Slack에서 승인하세요.",
+        "continue": "설정 계속"
       },
       "connection": {
         "appSettings": "Slack 앱 설정",
@@ -29957,7 +30310,7 @@
         "step1": "Slack 앱 설정에서 “Your App Configuration Tokens”를 찾아 Generate Token을 선택하세요.",
         "step2": "봇을 둘 워크스페이스를 선택하세요.",
         "step3": "Refresh Token을 복사해 아래에 붙여넣으세요.",
-        "kept": "Orca Cloud가 이 토큰을 암호화해 보관하므로, 이 워크스페이스에 다음 봇을 추가할 때는 한 번만 누르면 됩니다.",
+        "kept": "Orca Cloud가 이 토큰을 암호화해 보관하므로 이 워크스페이스에 추가하는 다음 봇에서 다시 사용할 수 있습니다.",
         "label": "구성 Refresh Token",
         "accessPasted": "Access Token을 붙여넣었습니다. 바로 옆에 있는 Refresh Token을 복사하세요.",
         "openSettings": "Slack 앱 설정 열기",
@@ -30027,7 +30380,7 @@
         "why": "Slack이 이 워크스페이스의 저장된 토큰을 더 이상 허용하지 않습니다.",
         "submit": "다시 연결",
         "about": "Slack 토큰 정보",
-        "kept": "Orca Cloud가 새 토큰을 암호화해 보관하므로, 여기에 추가하는 다음 bots부터는 클릭 한 번이면 됩니다.",
+        "kept": "Orca Cloud가 새 토큰을 암호화해 보관하므로 앞으로 여기에 추가하는 봇에서 재사용할 수 있습니다.",
         "mineMac": "이 Mac의 토큰이 만료되었습니다. 새 토큰을 붙여넣으세요.",
         "mine": "이 컴퓨터의 토큰이 만료되었습니다. 새 토큰을 붙여넣으세요.",
         "paste": "다시 연결하려면 새 토큰을 붙여넣으세요.",
@@ -30040,9 +30393,9 @@
       },
       "problem": {
         "reconnecting": "{{host}}이(가) 다시 연결되기를 기다리는 중…",
-        "reconnectingNext": "{{host}}이(가) 돌아오면 Slack 설정이 자동으로 다시 시작됩니다. 처음부터 다시 하거나 토큰을 붙여넣을 필요가 없습니다.",
+        "reconnectingNext": "{{host}}에 다시 연결되면 Orca가 Slack을 다시 확인합니다.",
         "offline": "Orca가 {{host}}에 연결할 수 없습니다.",
-        "offlineNext": "{{host}}에서 Orca가 실행 중인지 확인한 다음 다시 연결하세요. {{host}}이(가) 돌아오면 Slack 설정이 다시 시작됩니다.",
+        "offlineNext": "{{host}}에서 Orca가 실행 중인지 확인한 다음 다시 연결하세요. {{host}}에 다시 연결되면 Orca가 Slack을 다시 확인합니다.",
         "otherUser": "다른 Slack 계정이 연결을 승인했습니다.",
         "otherUserNext": "다른 Slack 계정으로 로그인한 사람이 Slack 링크를 승인해서 {{bot}}이(가) 나를 대신해 작업할 수 없습니다. 새 링크를 받아 내 Slack 계정으로 로그인한 상태에서 승인하세요.",
         "expired": "Slack 로그인이 완료되지 않았습니다.",
@@ -31054,6 +31407,7 @@
       "sharingOn": "켜짐"
     },
     "failures": {
+      "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요.",
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",
       "lookTimedOut": "마지막 둘러보기가 {{minutes}}분 후 중지되었습니다.",
       "lookInterrupted": "마지막 둘러보기 중에 Orca가 중지되었습니다.",
@@ -31428,7 +31782,8 @@
       "stopSharing": "공유 중지…",
       "allYourLinks": "내 링크 전체",
       "alreadyUpToDate": "링크가 이미 최신 상태입니다"
-    }
+    },
+    "offline": "오프라인"
   },
   "plugins": {
     "blockedByTeam": "팀에서 차단했습니다.",
@@ -31688,6 +32043,9 @@
     "toastFailedCount_other": "업데이트 {{count}}개 실패",
     "toastClose": "닫기",
     "queued": "대기 중",
+    "sectionHeading": "CLI",
+    "failedStatus": "실패",
+    "cliOnHost": "{{host}}의 {{cli}}",
     "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
     "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다."
@@ -31775,8 +32133,77 @@
     "itemNoLongerNeedsYou": "더 이상 확인 필요 없음",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일",
+    "openInBotMacHint": "봇에서 열기(⌘-클릭)",
+    "openInBotOtherHint": "봇에서 열기(Ctrl-클릭)",
+    "openInBot": "봇에서 열기",
+    "showRead": "읽은 활동 표시",
+    "select": "선택",
+    "markRead": "읽음으로 표시",
+    "markUnread": "읽지 않음으로 표시",
+    "clear": "지우기",
+    "selectRows": "행 선택",
+    "selectMenu": "선택 기준",
+    "pickAll": "모두",
+    "pickNone": "모두 선택 해제",
+    "pickRead": "읽음",
+    "pickUnread": "읽지 않음",
+    "pickedCount": "{{count}}개 선택됨",
+    "unreads": "읽지 않음",
+    "rowUnread": "읽지 않음",
+    "rowRead": "읽음",
+    "noMatchingActivity": "일치하는 활동 없음",
+    "clearFilters": "필터 지우기",
+    "statusAll": "전체",
+    "statusAttention": "확인 필요",
+    "statusDone": "완료",
+    "statusFailed": "실패",
+    "filterByStatus": "상태별 필터",
+    "statusAllFull": "모든 상태",
+    "search": "활동 검색",
+    "searchPlaceholder": "활동 필터링…",
+    "clearSearch": "검색 지우기",
+    "filterByStatusActive": "필터: {{status}}",
     "rowCount_one": "항목 {{count}}개",
     "rowCount_other": "항목 {{count}}개"
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(이전 메모)",
+      "fromSuffix": "({{clock}} 메모)"
+    }
+  },
+  "statusBar": {
+    "attention": {
+      "agents": "에이전트",
+      "updates": "업데이트",
+      "resume": "재개",
+      "resumeAll": "모두 재개",
+      "retry": "다시 시도",
+      "open": "열기",
+      "orca": "Orca",
+      "servers": "서버",
+      "skills": "스킬",
+      "resumingProgress": "재개 중 {{done}}/{{total}}",
+      "updatesCount_other": "업데이트 {{count}}개",
+      "ariaWithMore": "{{headline}}, 대기 중인 항목 더 있음",
+      "popoverLabel": "에이전트 및 업데이트",
+      "actionFor": "{{action}}, {{name}}",
+      "toCheck_other": "확인할 항목 {{count}}개",
+      "failed_other": "{{count}}개 실패",
+      "resumed_other": "{{count}}개 재개됨",
+      "showAgents": "에이전트 표시",
+      "updatesNeedAttention_other": "업데이트 {{count}}개 확인 필요",
+      "updatesWithAttention": "{{updates}}, {{attention}}",
+      "needAttention_other": "{{count}}개 확인 필요",
+      "busy": "처리 중",
+      "busyOn": "처리 중: {{names}}"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "측면에서 Orca 브라우저로 열기",
+      "openMarkdownPreviewToSide": "측면에서 Markdown 미리 보기 열기"
+    }
   },
   "queueBatch": {
     "changed": "대기열이 변경되었습니다. 최신 메시지를 확인한 뒤 다시 시도하세요.",
