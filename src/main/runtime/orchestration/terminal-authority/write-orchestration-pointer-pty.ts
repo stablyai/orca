@@ -26,6 +26,7 @@ import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox/termina
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { sizeField } from '../../../../shared/terminal/runtime/runtime-terminal-size-field'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
@@ -186,6 +187,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
             ? readTerminalTailPreview(slept)
             : ''
           : readTerminalTailPreview(leaf),
+      // A slept agent's process is gone, so it has no grid to report.
+      ...sizeField(leaf.ptyId ? this.getTerminalSize(leaf.ptyId) : null),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
       ...this.resolvePaneAgentIdentityField(
