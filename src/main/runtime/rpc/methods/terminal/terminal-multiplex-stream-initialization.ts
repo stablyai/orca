@@ -6,6 +6,7 @@ import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queri
 import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
 import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
 import { updateViewportForClient } from './terminal-viewport-update'
@@ -173,6 +174,7 @@ export async function initializeMultiplexStream(
           0
         )
         stream.ackPendingOutputOverflowed = false
+        releaseAckPendingHoldbackIfDrained(state, stream)
         stream.lastResizeCols = screen.cols
       })
     : undefined

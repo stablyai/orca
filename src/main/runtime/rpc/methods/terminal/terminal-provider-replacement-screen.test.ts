@@ -45,6 +45,7 @@ it('replaces an already subscribed phone screen before sending live output and d
   const state = {
     closed: false,
     connectionId: 'fixture-connection',
+    ackTotalHoldbackBytes: 100,
     streams: new Map(),
     runtime: {
       registerRemoteTerminalViewSubscriber: () => () => {},
@@ -70,6 +71,7 @@ it('replaces an already subscribed phone screen before sending live output and d
     stream.buffering = false
     stream.ackPendingOutput = [{ bytes: new Uint8Array([1]), seq: 9, displayLength: 1 }]
     stream.ackPendingOutputBytes = 1
+    stream.ackPendingHoldbackBytes = 100
     consumers.publishReplacementScreen(ptyId, {
       data: 'recovered-screen',
       cols: 80,
@@ -86,6 +88,8 @@ it('replaces an already subscribed phone screen before sending live output and d
     ])
     expect(stream.ackPendingOutput).toEqual([])
     expect(stream.ackPendingOutputBytes).toBe(0)
+    expect(stream.ackPendingHoldbackBytes).toBe(0)
+    expect(state.ackTotalHoldbackBytes).toBe(0)
   } finally {
     stream.unsubscribeData()
     stream.outputBatcher.dispose()

@@ -17,12 +17,28 @@ export async function sendTerminalSubscribeRecoverySnapshot(
   const { params, runtime, ptyId } = args
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
-  const resizeGeneration = state.resizeGeneration
-  const recovery = await serializeBudgetedMobileSnapshot(
-    runtime,
-    ptyId,
-    mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, recoveryFrame)
+  const byteBudget = mobileSnapshotByteBudget(
+    params.snapshotByteBudget,
+    state.streamId,
+    recoveryFrame
   )
+  const creditRecovery = reason === 'output-credit-overflow'
+  let resizeGeneration = state.resizeGeneration
+  let recovery = await serializeBudgetedMobileSnapshot(runtime, ptyId, byteBudget)
+  // Row-only resize can invalidate the capture without sending any replacement screen.
+  // Bound retries: a resize storm must not keep building a held queue behind this capture.
+  for (
+    let retry = 0;
+    creditRecovery && !state.closed && state.resizeGeneration !== resizeGeneration;
+    retry++
+  ) {
+    if (retry === 2) {
+      args.registration.release()
+      return undefined
+    }
+    resizeGeneration = state.resizeGeneration
+    recovery = await serializeBudgetedMobileSnapshot(runtime, ptyId, byteBudget)
+  }
   // Without output seq, retain bounded replay rather than an unverifiable renderer snapshot.
   if (
     state.closed ||

@@ -251,6 +251,8 @@ describe('Rex restore ownership and stream replacement', () => {
       getForegroundProcess: async () => null
     })
     runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId: LEAF_ID, incarnationId })
+    runtime.seedHeadlessTerminal(ptyId, 'pre-detach-screen', GRID)
+    expect((await runtime.serializeTerminalBuffer(ptyId))?.data).toContain('pre-detach-screen')
     const generation = runtime.generation(ptyId)
     const events: string[] = []
     const unsubscribeReplacement = runtime.subscribeToPtyReplacementScreen(ptyId, ({ data }) =>
@@ -282,6 +284,9 @@ describe('Rex restore ownership and stream replacement', () => {
       })
       expect(runtime.generation(ptyId)).toBe(generation)
       expect(events).toEqual(['replacement-screen', 'uncovered-tail'])
+      const current = (await runtime.serializeTerminalBuffer(ptyId))?.data
+      expect(current).toContain('replacement-screen')
+      expect(current).not.toContain('pre-detach-screen')
       runtime.synchronizePtyOutputSequenceFromProvider(ptyId, {
         value: 0,
         generation: 'reset',

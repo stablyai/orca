@@ -219,6 +219,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       // This verified stream reset may span missed paint, but old input handles still
       // refer to the same live process. Only the byte coverage needs to start over.
       this.resetPublishedTerminalOutputCoverage(ptyId)
+      this.disposeHeadlessTerminal(ptyId)
     } else if (providerSequence.generation === 'reset') {
       this.advancePtyLifecycleGeneration(ptyId)
       // Why: daemon respawn/cold restore starts a new absolute domain. Old
@@ -263,6 +264,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     this.providerSequenceOffsetByPtyId.set(ptyId, providerOffset)
 
     const snapshotMayCoverMissingState =
+      (providerSequence.generation === 'reset' && preservesProcess) ||
       (providerSequence.generation === 'continued' && !wasInitialized) ||
       (postSpawnSequence > 0 &&
         providerSequence.generation === 'reset' &&

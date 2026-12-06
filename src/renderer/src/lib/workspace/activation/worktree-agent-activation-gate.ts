@@ -248,7 +248,8 @@ export async function runWorktreeAgentActivationGate(
   }
   // Partial census permits positive adoption above, not a new writer.
   if (rexInventoryUnavailable) {
-    return liveSurfaceAdopted ? 'adopted' : 'blocked'
+    // A surfaced shell does not complete the sleeping-agent recovery attempt.
+    return 'blocked'
   }
   const store = deps.getState()
   const claims = liveSleepingAgentClaims(
