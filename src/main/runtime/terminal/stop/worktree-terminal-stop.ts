@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
+import { collectPinnedTerminalTabIds } from './worktree-terminal-pinned-tabs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
@@ -201,8 +202,19 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       options.list
     )
 
+    // A pin outlives an in-process stop: only teardown that removes the workspace may lift it.
+    const pinnedTabIds = options.includePinned
+      ? null
+      : collectPinnedTerminalTabIds(this.store, worktree.id)
+
     let stopped = 0
     for (const ptyId of ptyIds) {
+      if (pinnedTabIds !== null) {
+        const tabId = this.paneOfPty(this.ptysById.get(ptyId)).tabId
+        if (tabId !== null && tabId !== undefined && pinnedTabIds.has(tabId)) {
+          continue
+        }
+      }
       if (pastDeadline()) {
         if (!options.requestStopsPastDeadline) {
           break
