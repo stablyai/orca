@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
@@ -62,8 +63,14 @@ function hostStatuses(state?: WslHostConnectionState): Record<string, WslHostSta
     : {}
 }
 
+function settingsWith(settingOn: boolean | 'unset'): GlobalSettings {
+  const { experimentalWslHosts: _unset, ...rest } = getDefaultSettings('/home/test')
+  return settingOn === 'unset' ? rest : { ...rest, experimentalWslHosts: settingOn }
+}
+
 function renderIndicator(options: {
-  settingOn: boolean
+  /** Unset is the default-on rollout's state for everyone who never chose. */
+  settingOn: boolean | 'unset'
   state?: WslHostConnectionState
   distroStopped?: boolean
 }): void {
@@ -79,10 +86,7 @@ function renderIndicator(options: {
           }
         }
       : {},
-    settings: {
-      ...getDefaultSettings('/home/test'),
-      experimentalWslHosts: options.settingOn
-    },
+    settings: settingsWith(options.settingOn),
     runtimeEnvironments: [wslEnvironment],
     wslHostStatuses: hostStatuses(options.state)
   })
@@ -112,10 +116,18 @@ describe('RepoScanUnavailableIndicator with WSL hosts turned off', () => {
     const openSettingsTarget = vi.fn()
     useAppStore.setState({ openSettingsPage: vi.fn(), openSettingsTarget })
     renderIndicator({ settingOn: false })
-    fireEvent.click(await screen.findByRole('button', { name: TURNED_OFF }))
-    expect(openSettingsTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ pane: 'experimental', sectionId: 'wsl-hosts' })
+    fireEvent.click(
+      await screen.findByRole('button', { name: /turned off in Settings → Remote Orca servers/ })
     )
+    expect(openSettingsTarget).toHaveBeenCalledWith(
+      expect.objectContaining({ pane: 'servers', sectionId: 'wsl-hosts' })
+    )
+  })
+
+  it('stays hidden when the setting was never set, since unset means on', async () => {
+    renderIndicator({ settingOn: 'unset' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
   })
 
   it('stays hidden while the setting is on or the host is connected', async () => {

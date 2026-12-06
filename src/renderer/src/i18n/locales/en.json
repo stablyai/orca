@@ -8127,9 +8127,9 @@
           "addRemoteServerDetail": "Orca on another computer, no SSH needed.",
           "addRemoteHostDetail": "SSH host or Orca server",
           "addWslHost": "Add WSL distro",
-          "addWslHostDetail": "Run an Orca server inside a WSL 2 distro. Experimental.",
           "addRemoteHostDetailWithWsl": "SSH host, Orca server, or WSL distro",
-          "turnOnWslHosts": "Turn on"
+          "turnOnWslHosts": "Turn on",
+          "addWslHostDetailNative": "Run an Orca server inside a WSL 2 distro."
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Scanning repositories. Click to stop.",
@@ -9490,14 +9490,14 @@
           "idle": "Idle",
           "failed": "Failed to start",
           "kind": "WSL distro",
-          "turnedOff": "WSL hosts are turned off in Settings → Experimental",
-          "turnedOffShort": "Turned off in Settings → Experimental",
           "serverFilesMissing": "This build of Orca can’t run WSL hosts (server files missing).",
           "serverFilesMissingShort": "This build can’t run WSL hosts",
           "removalPending": "Removal didn’t finish",
           "notConnected": "Not connected",
           "paused": "WSL hosts are paused in this build. Your saved hosts and their projects keep working; adding hosts and moving projects onto them is paused.",
-          "pausedShort": "Adding WSL distros is paused in this build."
+          "pausedShort": "Adding WSL distros is paused in this build.",
+          "turnedOffInServers": "WSL hosts are turned off in Settings → Remote Orca servers",
+          "turnedOffShortInServers": "Turned off in Settings → Remote Orca servers"
         },
         "wslHostRemoval": {
           "keptForOthers": "Removed from this Orca. The host keeps running for {{value0}}.",
@@ -15211,14 +15211,12 @@
         "wslHostsExperimental": {
           "toggleLabel": "Toggle WSL distros as hosts",
           "title": "WSL distros as hosts",
-          "description": "Run Orca’s server inside a WSL 2 distro, so git, files and terminals run natively in Linux.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "distro"
         },
         "wslHosts": {
           "title": "WSL hosts",
-          "experimental": "Experimental",
           "description": "Orca runs a server inside each distro. To start a stopped distro, click Start, open a terminal, or connect it here.",
           "add": "Add WSL distro",
           "connect": "Connect",
@@ -15228,7 +15226,6 @@
           "stoppedServerTerminalsRunning": "Orca’s server on this host stopped and can’t be updated while its terminals run. Close them, then update.",
           "stoppedServerRetry": "Orca’s server on this host stopped and couldn’t restart. Try the update again.",
           "stoppedServerConfirm": "Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.",
-          "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
           "connectOnLaunch": "Connect on launch",
@@ -15240,7 +15237,8 @@
             "description": "Ends every terminal and agent on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host.",
             "cancel": "Cancel",
             "action": "End terminals and restart"
-          }
+          },
+          "settingDescription": "Orca runs its server inside each WSL 2 distro you add, so git, files and terminals there run natively in Linux. Turn off to stop adding hosts and moving projects; saved hosts keep serving their projects."
         },
         "restartServer": {
           "action": "Restart Orca’s server…",
