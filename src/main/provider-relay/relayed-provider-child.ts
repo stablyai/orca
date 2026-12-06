@@ -8,7 +8,7 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
-import { sendRelayedProviderDetach } from './relayed-provider-detach'
+import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
@@ -268,7 +268,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.output.beginHandOff()
     await this.settle(true, waitMs)
-    const current = epoch === this.transportEpoch
+    await this.handOff(epoch === this.transportEpoch, policy)
+  }
+
+  private async handOff(current: boolean, policy: RelayedDetachPolicy): Promise<void> {
     this.markHandedOff()
     await sendRelayedProviderDetach(current, this.options, policy, () =>
       this.emit(RELAYED_CHILD_DAEMON_DETACHED)
@@ -301,7 +304,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         () => current() && !this.options.quitting?.()
       )
       if (!attached || !current()) {
-        return void (current() && this.options.quitting?.() && this.markHandedOff(true))
+        // A quit mid-retry: a timed-out attempt may have installed an attach, so detach it first.
+        return current() && this.options.quitting?.()
+          ? await this.handOff(true, this.options.policy)
+          : undefined
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()

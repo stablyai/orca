@@ -25,6 +25,9 @@ export type RelayChannelEvent =
   | ProviderRelayAckWantedEvent
   | ProviderRelayExitEvent
 
+/** How long a retry that found its relay removed waits for the stalled attach's exit to arrive. */
+const STALE_EXIT_WAIT_MS = 2_000
+
 type LinePiece = { seq: number; line: string; more?: true }
 
 /**
@@ -42,6 +45,8 @@ export class ProviderRelayLinePieces {
   private readonly echoing = new Set<string>()
   /** The last exit a superseded attach sent: a removed relay's only record of its outcome. */
   private readonly staleExits = new Map<string, ProviderRelayExit>()
+  /** Waits for a stale exit still on the stream socket (see waitForStaleExit). */
+  private readonly exitWaiters = new Map<string, () => void>()
 
   /** Sends a new attach with a fresh ID; its half-joined line, if any, is gone. */
   async attach(
@@ -58,6 +63,7 @@ export class ProviderRelayLinePieces {
       result = await send(id)
     } catch (error) {
       // An attach the daemon never got (no connection) supersedes nothing: the ID stays unreachable.
+      // Two overlapping such attaches can't happen: the reattach that sends them runs one at a time.
       if (error instanceof DaemonConnectionLostError && this.current.get(relayId) === current) {
         void (previous ? this.current.set(relayId, previous) : this.current.delete(relayId))
       }
@@ -73,6 +79,7 @@ export class ProviderRelayLinePieces {
     this.current.delete(relayId)
     this.echoing.delete(relayId)
     this.staleExits.delete(relayId)
+    this.exitWaiters.get(relayId)?.()
   }
 
   /** This relay's daemon echoed an attach's ID, so it stamps every event with its attach. */
@@ -85,6 +92,33 @@ export class ProviderRelayLinePieces {
     const exit = this.staleExits.get(relayId)
     this.staleExits.delete(relayId)
     return exit
+  }
+
+  /**
+   * The stale exit of a relay whose daemon tags its events, waiting up to `waitMs` for it: it comes
+   * on the stream socket and "Relay not found" on the control socket, and nothing orders the two.
+   * Settles as soon as it arrives.
+   */
+  async waitForStaleExit(
+    relayId: string,
+    waitMs = STALE_EXIT_WAIT_MS
+  ): Promise<ProviderRelayExit | undefined> {
+    if (!this.echoing.has(relayId)) {
+      return undefined
+    }
+    if (!this.staleExits.has(relayId)) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(done, waitMs)
+        function done(): void {
+          clearTimeout(timer)
+          resolve()
+        }
+        this.exitWaiters.get(relayId)?.()
+        this.exitWaiters.set(relayId, done)
+      })
+      this.exitWaiters.delete(relayId)
+    }
+    return this.takeStaleExit(relayId)
   }
 
   /** The stream dropped: no half-joined line can be completed. */
@@ -130,6 +164,7 @@ export class ProviderRelayLinePieces {
       if (current && attachmentId !== current.id) {
         if (event.event === 'relayExit') {
           this.staleExits.set(relayId, event.payload)
+          this.exitWaiters.get(relayId)?.()
         }
         current.dropped += 1
         if (current.dropped === 1) {

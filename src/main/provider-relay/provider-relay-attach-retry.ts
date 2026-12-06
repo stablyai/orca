@@ -17,7 +17,7 @@ export type RelayAttachRetry<T> = {
   /** Only a timed-out attach whose daemon tags every event with its attach may be retried. */
   tagged: () => boolean
   /** The relay was removed (it ended); true once its kept outcome was delivered instead. */
-  removed: () => boolean
+  removed: () => Promise<boolean>
   sleep?: (ms: number) => Promise<void>
 }
 
@@ -46,7 +46,11 @@ export async function retryRelayAttach<T>(
       const result = await retry.attach(cursor)
       return retry.current() ? { fromSeq: cursor, result } : null
     } catch (error) {
-      if (error instanceof Error && error.message === 'Relay not found' && retry.removed()) {
+      if (
+        error instanceof Error &&
+        error.message === 'Relay not found' &&
+        (await retry.removed())
+      ) {
         return null
       }
       const timedOut = error instanceof DaemonRequestTimeoutError

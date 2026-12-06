@@ -192,19 +192,21 @@ export class ProviderRelayChannel {
       fromSeq,
       attach: (cursor) => this.attach(relayId, cursor, policy()),
       tagged: () => this.linePieces.echoes(relayId),
-      removed: () => this.deliverStaleExit(relayId)
+      removed: () => this.deliverStaleExit(relayId, current)
     })
   }
 
-  /** A superseded attach's dropped exit, once the newer attach finds the relay removed. */
-  private deliverStaleExit(relayId: string): boolean {
-    const exit = this.linePieces.takeStaleExit(relayId)
+  /** A superseded attach's dropped exit, once the newer attach finds the relay removed; as route()
+   *  does, a sink paused for hand-off (or no longer current) is not given it. */
+  private async deliverStaleExit(relayId: string, current: () => boolean): Promise<boolean> {
+    const exit = await this.linePieces.waitForStaleExit(relayId)
     const sink = this.sinks.get(relayId)
-    if (exit && sink) {
-      this.completion.exit(relayId)
-      sink.exit(exit)
+    void (exit && sink && this.completion.exit(relayId))
+    if (!exit || !sink || sink.paused?.() || !current()) {
+      return false
     }
-    return exit !== undefined && sink !== undefined
+    sink.exit(exit)
+    return true
   }
 
   write(relayId: string, data: string): Promise<unknown> {
