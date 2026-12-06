@@ -19,3 +19,32 @@ export const PATH_OUTSIDE_ALLOWED_DIRECTORIES =
 export function isPathOutsideAllowedDirectoriesError(error: unknown): boolean {
   return error instanceof Error && error.message.includes(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
 }
+
+export const UNC_HOST_NOT_ALLOWED_PREFIX = 'Access denied: UNC network share host not approved:'
+
+export function formatUncHostNotAllowedMessage(host: string): string {
+  return `${UNC_HOST_NOT_ALLOWED_PREFIX} ${host}`
+}
+
+export function parseUncHostNotAllowedError(error: unknown): string | null {
+  if (!(error instanceof Error)) {
+    return null
+  }
+  const index = error.message.indexOf(UNC_HOST_NOT_ALLOWED_PREFIX)
+  if (index === -1) {
+    return null
+  }
+  const host = error.message.slice(index + UNC_HOST_NOT_ALLOWED_PREFIX.length).trim()
+  return host || null
+}
+
+export class UncHostAccessCancelledError extends Error {
+  constructor(host: string) {
+    super(`Cancelled opening network share ${host}`)
+    this.name = 'UncHostAccessCancelledError'
+  }
+}
+
+export function isUncHostAccessCancelledError(error: unknown): boolean {
+  return error instanceof UncHostAccessCancelledError
+}
