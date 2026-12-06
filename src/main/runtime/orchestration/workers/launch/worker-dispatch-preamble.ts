@@ -108,6 +108,20 @@ function checkLines({
 `
 }
 
+// The three commands that carry this Dispatch's IDs. Both the full and the short form print these, so
+// a change to one of them reaches both (#45461).
+function askCommand(cli: string, params: PreambleParams): string {
+  return `${cli} orchestration ask --from ${params.workerHandle} --question "<your question>"`
+}
+
+function escalationCommand(cli: string, params: PreambleParams): string {
+  return `${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}`
+}
+
+function workerDoneCommand(cli: string, params: PreambleParams): string {
+  return `${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded`
+}
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -137,10 +151,10 @@ ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.
-  ${cli} orchestration ask --from ${params.workerHandle} --question "<your question>"
+  ${askCommand(cli, params)}
 
   # Blocked, and the coordinator must act before you can continue:
-  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
+  ${escalationCommand(cli, params)}
 
   # Finish: send exactly once. --body is three sentences: what you did, what
   # you found, what is left. --outcome failed means only that you could not
@@ -148,7 +162,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # results are bad (e.g. tests found bugs); list the problems in --body.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${workerDoneCommand(cli, params)}
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
 \`\`\`
@@ -166,6 +180,33 @@ ${postDoneInstructions}`
     : ''
 
   return `${header}${drift}${subDispatch}
+
+=== TASK ===
+${params.taskSpec}`
+}
+
+/** A follow-up for a chat that still holds an earlier full preamble (#45461): its rules stand from
+ *  there, so only the new IDs, a recap of the key rules, the commands that carry the IDs and the
+ *  task go. It prints the same command and sandbox lines as `buildDispatchPreamble`, and keeps the
+ *  prefix, task ID and TASK markers status previews read. */
+export function buildHeldDispatchPreamble(params: PreambleParams): string {
+  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+  const chat = isSessionHandle(params.workerHandle)
+  const surface = chat ? 'chat' : 'terminal'
+  // The rules that matter most if the earlier ones are gone, stated here so no command is needed.
+  return `You are working inside Orca, a multi-agent IDE. This is a new task for you, the same dispatched worker.
+${dispatchIdentityLines(params)}
+
+The worker instructions Orca gave you earlier in this ${surface} still apply; only this task
+and its IDs are new. In short: the coordinator cannot see this ${surface}, so ask it with the
+first command below and end your turn (never a local question prompt such as AskUserQuestion),
+and finish with exactly one worker_done, then return to an idle prompt.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}
+${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
+${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  ${askCommand(cli, params)}
+  ${escalationCommand(cli, params)}
+  ${workerDoneCommand(cli, params)}
+\`\`\`
 
 === TASK ===
 ${params.taskSpec}`

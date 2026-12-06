@@ -265,22 +265,33 @@ export async function sendStructuredWorkerPreamble(args: {
   host: StructuredWorkerPreambleHost
   sessionId: string
   dispatchId: string
-  preamble: string
+  /** The text, or how to choose it once this send's operation and the runtime fence it carries are known. */
+  preamble: string | ((operationId: string, fence: number) => Promise<string>)
   /** Who the task is from (`dispatchTaskSource`), shown on the worker's turn. */
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
 }): Promise<'accepted' | 'pending' | 'starting'> {
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: args.preamble }],
-    from: args.from
-  }
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
+  const operationId = mintAgentSessionOperationId(Date.now())
+  // Read before the preamble is chosen, so the choice is checked against the fence this send carries.
   const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [
+      {
+        type: 'text',
+        text:
+          typeof args.preamble === 'string'
+            ? args.preamble
+            : await args.preamble(operationId, fence)
+      }
+    ],
+    from: args.from
+  }
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
@@ -290,7 +301,7 @@ export async function sendStructuredWorkerPreamble(args: {
     turn: {
       body,
       delivery: 'now',
-      operationId: mintAgentSessionOperationId(Date.now()),
+      operationId,
       expectedRuntimeFence: fence
     }
   })
