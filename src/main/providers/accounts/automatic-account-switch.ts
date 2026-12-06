@@ -17,6 +17,10 @@ import {
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import {
+  readPausedAccountIds,
+  samePausedAccountIds
+} from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
@@ -44,7 +48,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
+  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
@@ -110,6 +114,7 @@ export function sameAutomaticSwitchSettings(
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
+    samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
@@ -136,7 +141,8 @@ export async function switchAccountAfterLimit(
   const claude = provider === 'claude'
   const id = deps.lane.hostId(settings)
   const accounts = deps.lane.accounts(settings) ?? []
-  if (!accounts.some((account) => account.id !== id)) {
+  const paused = readPausedAccountIds(settings, provider)
+  if (!accounts.some((account) => account.id !== id && !paused.has(account.id))) {
     return
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)

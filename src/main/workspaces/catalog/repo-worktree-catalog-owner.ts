@@ -226,7 +226,8 @@ export async function readWorktreeCatalog(
     if (
       failure?.outcome.kind === 'failed' &&
       isCurrent(entry, failure) &&
-      now - failure.startedAt <= requirement.maxAgeMs &&
+      // Time failure reuse from completion so 30 s timeouts don't expire immediately on finish.
+      now - failure.completedAt <= requirement.maxAgeMs &&
       ((requirement.reusesFailure && failure.startedBy === requirement.kind) ||
         isUnavailableWorktreeCatalogRoot(failure.outcome.error))
     ) {

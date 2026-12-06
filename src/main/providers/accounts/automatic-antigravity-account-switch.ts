@@ -7,6 +7,7 @@ import {
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap
 } from '../../../shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
   collectAgyGroupResets,
@@ -102,6 +103,7 @@ export async function switchAntigravityAfterLimit(
   const signIn = antigravityChatSignIn.get().revision
   const environmentRevision = hostShellEnvironmentRevision()
   const cooldowns = settings.accountCooldowns?.antigravity
+  const paused = readPausedAccountIds(settings, 'antigravity')
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
 
   const stillValid = () =>
@@ -131,7 +133,8 @@ export async function switchAntigravityAfterLimit(
       parsed: ReturnType<typeof readDeps.parseCredential>
     }[] = []
     for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
-      if (sourceAccount.subject && sourceAccount.subject === account.subject) {
+      const same = Boolean(sourceAccount.subject && sourceAccount.subject === account.subject)
+      if (paused.has(account.id) || same) {
         continue
       }
       try {

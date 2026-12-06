@@ -2258,6 +2258,9 @@
     "browserUse": {
       "teamDisabled": "Ваша команда отключила управление браузером агентами."
     },
+    "keepAwake": {
+      "teamDisabled": "Настройка «Не давать компьютеру спать» отключена вашей командой."
+    },
     "navigation": {
       "accounts": {
         "description": "Необязательное переключение учётных записей и настройка использования для Claude, Codex, Antigravity, OpenCode Go, MiniMax и Grok."
@@ -2500,6 +2503,12 @@
         "title": "Канал",
         "switch": "Переключить",
         "unvetted": "Непроверенные сборки могут не работать; переход на более раннюю сборку разрешён."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "Переменная <tokenEnv>{{tokenEnv}}</tokenEnv> задана. Укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), чтобы Orca отправляла ваш токен только на ваш хост Gitea.",
+        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
       }
     }
   },
@@ -3012,6 +3021,9 @@
             "creation": {
               "f3785eddc2": "Новая вкладка браузера"
             }
+          },
+          "availability": {
+            "desktopOnly": "Только в настольном приложении."
           }
         }
       },
@@ -4507,8 +4519,29 @@
           "participant": "Участник",
           "teamMember": "Участник команды"
         },
+        "statusMergedInto": "Слит в {{base}}",
+        "statusChecksFailing_one": "{{count}} проверка не пройдена",
+        "statusChecksFailing_other": "{{count}} проверки не пройдено",
+        "statusNeedsLocalRepo": "Нужен локальный репозиторий",
+        "statusChecksFailing_few": "{{count}} проверки не пройдены",
+        "statusChecksFailing_many": "{{count}} проверок не пройдено",
+        "readyForReview": "Передать на проверку",
+        "mergeOptions": "Варианты слияния",
+        "moreActions": "Другие действия",
+        "markedReady": "PR отмечен как готовый к проверке",
+        "markReadyFailed": "Не удалось отметить PR как готовый к проверке",
+        "filesTab": "Файлы",
+        "hideWhitespace": "Скрывать пробельные символы",
+        "diffUnified": "В одном столбце",
+        "diffSplit": "Рядом",
+        "filesViewedShort": "Просмотрено: {{viewed}}/{{count}}",
+        "diffOptions": "Параметры сравнения",
+        "wrapLines": "Переносить строки",
         "eb722a5a8c": "Развернуть всё",
-        "dd94111c18": "Свернуть всё"
+        "dd94111c18": "Свернуть всё",
+        "openFileOnGitHub": "Открыть файл на GitHub",
+        "review": "Проверить",
+        "reviewOnGitHub": "Проверить на GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Перемещение",
@@ -4582,7 +4615,7 @@
         "93c57f15e5": "Проекты не найдены.",
         "cfb56a7868": "Поиск проектов",
         "00022ec0ba": "Проект",
-        "0c11ca0b6d": "Новая задача Jira",
+        "0c11ca0b6d": "Создать задачу Jira",
         "d0ca4aa1d0": "Метки",
         "1742eafc14": "Без проекта",
         "69591944e7": "Низкий",
@@ -4614,9 +4647,9 @@
         "a98cbe7664": "Команда",
         "02f67c0d09": "Новый проект",
         "bdebffcbfe": "Создайте проект Linear для выбранной команды.",
-        "1361275ec3": "Новый проект Linear",
+        "1361275ec3": "Создать проект Linear",
         "7f3f7b4c18": "Описание (необязательно, Markdown)",
-        "d3d0998b7d": "Новая задача GitHub",
+        "d3d0998b7d": "Создать задачу GitHub",
         "6244a02f46": "Открыть в Linear",
         "606a85c774": "Открыта",
         "592a55611b": "Попробуйте выбрать больше команд или обновить список. Фильтры команд применяются к уже загруженным задачам.",
@@ -4681,7 +4714,7 @@
         "0b65d3fb2c": "Поиск проектов Linear…",
         "eec0c5c079": "Поиск…",
         "8964184a8b": "Обновить Linear",
-        "3feb524d42": "Новая задача Linear",
+        "3feb524d42": "Создать задачу Linear",
         "0cbf7e5cf3": "Режим задач Linear",
         "ff53631e6f": "Обновить задачи GitHub",
         "6ffa6be99f": "Обновление задач GitHub",
@@ -6711,6 +6744,10 @@
             "active": "Активно",
             "inactive": "Неактивно",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Не давать компьютеру спать: Включено",
+            "tooltipAutoActive": "Не давать компьютеру спать: Активно",
+            "tooltipAutoIdle": "Не давать компьютеру спать: В ожидании",
+            "tooltipOff": "Не давать компьютеру спать: Выключено",
             "onDescription": "Не давать этому компьютеру засыпать постоянно",
             "autoDescription": "Не давать компьютеру засыпать, пока работает агент",
             "offDescription": "Разрешить обычный режим сна системы"
@@ -10014,6 +10051,15 @@
             "description": "Чаты Codex с одинаковой настройкой используют один фоновый процесс вместо отдельного для каждого чата.",
             "copy": "Экономит память и ускоряет запуск новых чатов. Если общий процесс аварийно завершится, все его чаты переподключатся. Применяется к чатам на этом компьютере, начатым после изменения; на удалённых серверах и в WSL для каждого чата по-прежнему запускается отдельный процесс.",
             "toggleLabel": "Переключить общие серверы Codex"
+          },
+          "activityCenter": {
+            "title": "Центр активности",
+            "description": "Единый раздел входящих на панели приложения: агенты и боты, которым нужно ваше внимание.",
+            "toggleLabel": "Переключить центр активности",
+            "confirmAppRailTitle": "Включить панель приложения для центра активности?",
+            "confirmAppRailDescription": "Центр активности находится на панели приложения. При его включении также включится экспериментальная функция «Панель приложения».",
+            "confirmAppRailCancel": "Отмена",
+            "confirmAppRailConfirm": "Включить обе функции"
           }
         },
         "FloatingWorkspacePane": {
@@ -12211,6 +12257,16 @@
               "description": "Чаты Codex с одинаковой настройкой используют один фоновый процесс вместо отдельного для каждого чата.",
               "codex": "codex",
               "memory": "память"
+            },
+            "activityCenter": {
+              "title": "Центр активности",
+              "description": "Единый раздел входящих на панели приложения: агенты и боты, которым нужно ваше внимание.",
+              "activity": "активность",
+              "activityCenter": "центр активности",
+              "inbox": "входящие",
+              "notifications": "уведомления",
+              "agents": "агенты",
+              "bots": "боты"
             }
           }
         },
@@ -14565,6 +14621,9 @@
         "TerminalRenderingSection": {
           "fffab5890b": "Показывать изображения прямо в терминале через графические протоколы SIXEL, iTerm2 (IIP) и Kitty.",
           "08db7947d8": "Изображения в терминале"
+        },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Не удалось прочитать данные входа в Copilot CLI"
         },
         "CursorAccountsSection": {
           "source": {
@@ -21119,6 +21178,10 @@
           "deleteNamedFailed": "Не удалось удалить «{{name}}».",
           "deleteBatchStopped_one": "Не удалось удалить «{{name}}». Ещё {{count}} артефакт не удалён.",
           "deleteBatchStopped_other": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
+          "deleted_one": "{{count}} артефакт удалён",
+          "deleted_other": "{{count}} артефакта удалено",
+          "deleted_few": "{{count}} артефакта удалено",
+          "deleted_many": "{{count}} артефактов удалено",
           "deleteBatchStopped_few": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
           "deleteBatchStopped_many": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
           "shareSignInCopy": "Используйте свою учётную запись Orca, чтобы загружать артефакты и управлять их публичными ссылками.",
@@ -22105,6 +22168,7 @@
         "shortenMessage": "Сократите или разделите сообщение и отправьте снова.",
         "optionRejected": "Агент не принял эту настройку.",
         "goalsUnsupported": "Этот агент не поддерживает цели.",
+        "goalsDisabled": "Цели отключены в настройках этого агента, поэтому цель не изменилась.",
         "agentRefused": "Агент отклонил запрос.",
         "ownerUnproven": "Предыдущий агент этого чата может всё ещё работать.",
         "reopenChat": "Откройте чат заново для повторной проверки.",
@@ -26912,6 +26976,16 @@
       "cancel": "Отмена",
       "save": "Сохранить",
       "unsupportedHost": "Обновите Orca на {{host}}, чтобы изменить там этот параметр."
+    },
+    "lastSignedInTooltip": "Последний вход: {{value0}}",
+    "search": {
+      "placeholder": "Поиск учётных записей…",
+      "ariaLabel": "Поиск учётных записей",
+      "noMatches": "Нет учётных записей, соответствующих «{{value0}}»",
+      "resultsStatus": "Учётные записи: {{value0}} из {{value1}}",
+      "matchCount": "{{value0}} из {{value1}}",
+      "clear": "Очистить поиск",
+      "clearButton": "Очистить"
     }
   },
   "fileSearch": {
@@ -28567,7 +28641,19 @@
         "linearProject_one": "{{count}} проекте Linear",
         "linearProject_other": "{{count}} проектах Linear",
         "linearProject_few": "{{count}} проектах Linear",
-        "linearProject_many": "{{count}} проектах Linear"
+        "linearProject_many": "{{count}} проектах Linear",
+        "githubAccount_one": "{{count}} учётной записи GitHub",
+        "githubAccount_few": "{{count}} учётных записях GitHub",
+        "githubAccount_many": "{{count}} учётных записях GitHub",
+        "githubAccount_other": "{{count}} учётных записях GitHub",
+        "slackWorkspace_one": "{{count}} рабочем пространстве Slack",
+        "slackWorkspace_few": "{{count}} рабочих пространствах Slack",
+        "slackWorkspace_many": "{{count}} рабочих пространствах Slack",
+        "slackWorkspace_other": "{{count}} рабочих пространствах Slack",
+        "linearWorkspace_one": "{{count}} рабочем пространстве Linear",
+        "linearWorkspace_few": "{{count}} рабочих пространствах Linear",
+        "linearWorkspace_many": "{{count}} рабочих пространствах Linear",
+        "linearWorkspace_other": "{{count}} рабочих пространствах Linear"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
@@ -29450,6 +29536,14 @@
         "notSentYet": "ещё не отправлено",
         "recommended": "Рекомендуется",
         "suggested": "Предложено",
+        "other": "Другое…",
+        "yourAnswer": "Ваш ответ…",
+        "otherLabel": "Другой ответ",
+        "otherToBox": "Shift+Enter — ответить в поле комментария, чтобы прикрепить файлы",
+        "sendOther": "Отправить ответ",
+        "answered": "Отвечено",
+        "answeredCount": "Отвечено: {{count}} из {{total}}",
+        "change": "Изменить",
         "replaced": "Агент задал новый вопрос. Прочитайте его, затем ответьте.",
         "replacedByNewer": "Заменён более новым вопросом",
         "skipped": "Пропущены",

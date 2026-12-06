@@ -27170,6 +27170,10 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"
+    },
+    "pause": {
+      "pause": "Pause",
+      "resume": "Resume"
     }
   },
   "fileSearch": {
