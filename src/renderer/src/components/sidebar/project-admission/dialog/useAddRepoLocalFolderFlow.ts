@@ -25,7 +25,8 @@ import {
   type LocalPathAddMode,
   type LocalPathAddResult,
   type PausedLocalPathAdd,
-  type OfferWslHost
+  type OfferWslHost,
+  resetLocalFolderAdds
 } from './add-repo-local-path-batch'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -73,18 +74,19 @@ export function useAddRepoLocalFolderFlow({
   offerWslHost?: OfferWslHost
 }): {
   handleBrowse: () => Promise<void>
-  resetLocalFolderFlow: () => void
+  resetLocalFolderFlow: (change?: { settled: boolean }) => void
   handleAddLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 } {
   const localAddGenRef = useRef(0)
   const droppedLocalPathHandledRef = useRef<string | null>(null)
   const pickedLocalPathsHandledRef = useRef<readonly string[] | null>(null)
-
-  const resetLocalFolderFlow = useCallback((): void => {
-    localAddGenRef.current++
-    droppedLocalPathHandledRef.current = null
-    pickedLocalPathsHandledRef.current = null
-  }, [])
+  const resetLocalFolderFlow = useCallback(
+    (change?: { settled: boolean }): void => {
+      const refs = { localAddGenRef, droppedLocalPathHandledRef, pickedLocalPathsHandledRef }
+      resetLocalFolderAdds(change, refs, setIsAdding, setAddProjectBusyLabel)
+    },
+    [setAddProjectBusyLabel, setIsAdding]
+  )
 
   const clearNestedScanState = useCallback((): void => {
     setNestedScanInProgress(false)

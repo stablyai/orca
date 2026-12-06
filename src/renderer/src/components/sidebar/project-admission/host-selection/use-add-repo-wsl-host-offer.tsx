@@ -33,11 +33,13 @@ export function useAddRepoWslHostOffer(
   isOpen: boolean,
   {
     selectedHostId,
+    requestedHostId,
     handleSelectAddProjectHost: selectHost,
     // Starts a host that is not selectable yet; the user's click is what may start its distro.
     handleConnectAddProjectHost: connectHost
   }: {
     selectedHostId: ExecutionHostId | null
+    requestedHostId: ExecutionHostId
     handleSelectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
     handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
   },
@@ -72,11 +74,12 @@ export function useAddRepoWslHostOffer(
     setSeenDrop(droppedHostPath)
     setHostPath(null)
   }
-  // Each offer, close, reopen and host change starts a new request; only the newest may show.
+  // Each offer, close, reopen and host choice starts a new request; only the newest may show.
+  // Not the selected host settling: that would drop the add it answers for without a word.
   const requestRef = useRef(0)
   useEffect(() => {
     requestRef.current += 1
-  }, [isOpen, selectedHostId])
+  }, [isOpen, requestedHostId])
   const offer = useCallback(
     async (
       path: string,

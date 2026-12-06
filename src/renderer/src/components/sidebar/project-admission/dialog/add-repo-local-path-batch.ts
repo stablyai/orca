@@ -7,6 +7,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
+import type { HostScopedReset } from '../host-selection/use-add-repo-host-change-reset'
 
 /** What a paused add added; `imported` lists every repo a nested import added, `repo` included. */
 export type PausedLocalPathAdd = { repo: Repo; imported?: readonly WslMoveRowRef[] }
@@ -246,4 +247,25 @@ export function usePickedLocalPathsAutoAdd({
     pickedLocalPathsHandledRef,
     setIsAdding
   ])
+}
+
+/** Cancels in-flight local adds on a host change; the selected host settling is no user choice. */
+export function resetLocalFolderAdds(
+  change: HostScopedReset | undefined,
+  refs: {
+    localAddGenRef: RefObject<number>
+    droppedLocalPathHandledRef: RefObject<string | null>
+    pickedLocalPathsHandledRef: RefObject<readonly string[] | null>
+  },
+  setIsAdding: (isAdding: boolean) => void,
+  setBusyLabel: (label: null) => void
+): void {
+  if (change?.settled) {
+    return
+  }
+  setIsAdding(false)
+  setBusyLabel(null)
+  refs.localAddGenRef.current++
+  refs.droppedLocalPathHandledRef.current = null
+  refs.pickedLocalPathsHandledRef.current = null
 }
