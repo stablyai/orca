@@ -752,6 +752,10 @@
         "PluginDevelopmentSection": {
           "title": "Development"
         },
+        "PluginInstallConsent": {
+          "allPermissions_one": "{{count}} permission",
+          "allPermissions_other": "All {{count}} permissions"
+        },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
           "empty": "The configured catalogs do not list any plugins.",
