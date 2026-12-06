@@ -20,11 +20,11 @@ import {
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
 import {
   desiredOwners,
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
-  parentWindowKeyOfClaim,
   type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
@@ -187,15 +187,13 @@ export class WindowOwnershipState {
     this.notifyStateChanged()
   }
 
-  /** Recompute each secondary window's nesting parent project window from O1's roots; returns true if changed. */
+  /** Recompute each secondary window's nesting parent window from O1's roots; returns true if changed. */
   syncParentWindowKeys(roots: ProjectRootLookup): boolean {
     const windows = this.currentWindowClaims()
     const next = new Map<string, string>()
     let changed = false
     for (const entry of windows) {
-      const parent = entry.claims[0]
-        ? parentWindowKeyOfClaim(entry.claims[0], windows, roots, entry.windowKey)
-        : undefined
+      const parent = sharedParentWindowKeyOfClaims(entry.claims, windows, roots, entry.windowKey)
       if (parent) {
         next.set(entry.windowKey, parent)
       }
@@ -271,7 +269,10 @@ export class WindowOwnershipState {
       claims,
       view: this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
     })
-    const parentWindowKey = persistedParentOf(this, claims[0], roots, windowKey)
+    const parentWindowKey =
+      claims[0]?.kind === 'group'
+        ? persistedParentOf(this, claims[0], roots, windowKey)
+        : sharedParentWindowKeyOfClaims(claims, this.currentWindowClaims(), roots, windowKey)
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
   }
 

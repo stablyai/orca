@@ -8,7 +8,8 @@ import {
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
-  type WorkspaceSplitWindow
+  type WorkspaceSplitWindow,
+  type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
@@ -24,10 +25,14 @@ import {
   isWorkspaceWindow
 } from './window-ownership-identity'
 import {
+  botClaimsForWindowKey,
+  claimsForWindowKey,
+  isValidOwnershipSnapshot,
   ownerWindowKeyOfAgentSession as resolveAgentSessionOwnerKey,
   ownerWindowKeyOfProject as resolveProjectOwnerKey,
   ownerWindowKeyOfTab as resolveTabOwnerKey,
   ownerWindowKeyOfWorkspace as resolveWorkspaceOwnerKey,
+  workspaceClaimsForWindowKey,
   workspaceIdentityForRenderer,
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
@@ -51,9 +56,11 @@ export {
 export {
   MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
+  claimWindowItems,
   fetchWindowMoveDestinations,
   focusWindowByKey,
-  releaseWindowItem
+  releaseWindowItem,
+  releaseWindowItems
 } from './window-ownership-rpc'
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
@@ -84,20 +91,6 @@ export function useWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
     subscribeWindowOwnershipSnapshot,
     getWindowOwnershipSnapshot,
     getWindowOwnershipSnapshot
-  )
-}
-
-function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  if (!('claims' in value) || !('ownerByWorkspace' in value)) {
-    return false
-  }
-  return (
-    Array.isArray(value.claims) &&
-    typeof value.ownerByWorkspace === 'object' &&
-    value.ownerByWorkspace !== null
   )
 }
 
@@ -161,15 +154,30 @@ export function useCurrentWindowBotClaim(): BotWindowClaim | null {
   return useMemo(() => currentWindowBotClaim(snapshot), [snapshot])
 }
 
-export function currentWindowProjectScope(
+export const currentWindowBotClaims = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): ProjectWindowScope | undefined {
-  return resolveWindowSidebarScope(
+): readonly BotWindowClaim[] =>
+  isBotWindow() ? botClaimsForWindowKey(currentWindowKey(), snapshot) : []
+
+export const useCurrentWindowBotClaims = (): readonly BotWindowClaim[] => {
+  const snapshot = useWindowOwnershipSnapshot()
+  return useMemo(() => currentWindowBotClaims(snapshot), [snapshot])
+}
+
+export const currentWindowWorkspaceClaims = (
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): readonly WorkspaceWindowClaim[] =>
+  isWorkspaceWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
+
+export const currentWindowProjectScope = (
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): ProjectWindowScope | undefined =>
+  resolveWindowSidebarScope(
     snapshot,
     primaryClaimForCurrentWindow(snapshot),
-    currentWindowWorkspaceRef(snapshot)
+    currentWindowWorkspaceRef(snapshot),
+    claimsForCurrentWindow(snapshot)
   )
-}
 
 export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
   const snapshot = useWindowOwnershipSnapshot()
@@ -189,15 +197,13 @@ export function getWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return currentSnapshot
 }
 
-export function primaryClaimForCurrentWindow(
+export const claimsForCurrentWindow = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): WindowClaim | null {
-  const key = currentWindowKey()
-  if (key === MAIN_WINDOW_KEY) {
-    return null
-  }
-  return snapshot.claims.find((entry) => entry.windowKey === key)?.claims[0] ?? null
-}
+): readonly WindowClaim[] => claimsForWindowKey(currentWindowKey(), snapshot)
+
+export const primaryClaimForCurrentWindow = (
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): WindowClaim | null => claimsForCurrentWindow(snapshot)[0] ?? null
 
 export function setWindowOwnershipSnapshot(snapshot: WindowOwnershipSnapshot): void {
   currentSnapshot = isValidOwnershipSnapshot(snapshot) ? snapshot : EMPTY_SNAPSHOT

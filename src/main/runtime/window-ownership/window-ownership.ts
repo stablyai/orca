@@ -26,11 +26,13 @@ import { computeWindowMoveDestinations } from './window-move-destinations'
 import {
   buildWindowOwnershipList,
   describeAllOwnedWindowTitles,
+  describeOwnedClaimsTitle,
   describeOwnedWindowTitle,
   windowViewOf
 } from './window-ownership-listing'
 import {
   runGuardedWindowClosing,
+  runReleaseWindowClaimItems,
   runReleaseWindowClaims,
   runWindowClosedTransfer
 } from './window-ownership-close-release'
@@ -50,6 +52,7 @@ import { runFocusWindowOrReopenMain } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
+import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
 import {
   createNoopWindowOwnershipPorts,
   mergeWindowOwnershipPorts
@@ -143,10 +146,11 @@ export class WindowOwnershipService {
     return computeWindowMoveDestinations(this.state, this.ports, item)
   }
 
-  describeClaimTitle(claim: WindowClaim): string | null {
-    const floatingTerminalLabel = this.ports.windows.translateLabel?.('floatingTerminal')
-    return this.ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
-  }
+  describeClaimTitle = (claim: WindowClaim): string | null =>
+    describeOwnedClaimsTitle(this.ports, [claim])
+
+  describeClaimsTitle = (claims: readonly WindowClaim[]): string | null =>
+    describeOwnedClaimsTitle(this.ports, claims)
 
   describeWindowTitle(windowKey: string): string {
     return describeOwnedWindowTitle(this.state, this.ports, windowKey)
@@ -224,24 +228,29 @@ export class WindowOwnershipService {
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
 
-  claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
-    const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
-    const timeouts = { targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
-    return executeWindowClaim({ ...this.baseCtx(), ...timeouts, item, target, opts })
-  }
+  claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>
+    executeWindowClaim({ ...this.claimCtx(), item, target, opts })
+
+  claimBatch = (
+    items: readonly WindowClaim[],
+    target: ClaimTarget,
+    opts: ClaimOptions
+  ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
   async release(windowKey: string, item?: WindowClaim): Promise<void> {
     if (windowKey === MAIN_WINDOW_KEY) {
       return
     }
     await this.enqueueMutation(() =>
-      runReleaseWindowClaims({
-        ...this.baseCtx(),
-        windowKey,
-        item,
-        targetReadyTimeoutMs: this.targetReadyTimeoutMs
-      })
+      runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item })
     )
+  }
+
+  async releaseItems(items: readonly WindowClaim[]): Promise<void> {
+    if (items.length === 0) {
+      return
+    }
+    await this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
   }
 
   async handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<void> {
@@ -322,6 +331,10 @@ export class WindowOwnershipService {
   private baseCtx() {
     const { state, ports, quiesceTimeoutMs, groups } = this
     return { state, ports, quiesceTimeoutMs, groups }
+  }
+  private claimCtx() {
+    const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
+    return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
   private enqueueMutation(task: () => Promise<void>): Promise<void> {
     const next = this.mutationQueue.then(task, task)

@@ -34,6 +34,8 @@ export type OpenOwnedWindowRequest = {
   readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
   readonly windowKey: string
   readonly primaryClaim: WindowClaim
+  /** Full claim list for multi-claim windows so initial titles include the +N suffix. */
+  readonly claims?: readonly WindowClaim[]
   readonly bounds?: WindowBoundsRect | null
 }
 

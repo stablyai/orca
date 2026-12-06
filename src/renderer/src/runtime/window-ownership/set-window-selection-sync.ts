@@ -1,9 +1,9 @@
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
-  currentWindowBotClaim,
+  currentWindowBotClaims,
   currentWindowKey,
-  currentWindowWorkspaceRef,
+  currentWindowWorkspaceClaims,
   isBotWindow,
   isSetWindow,
   isWorkspaceOwnedByThisWindow,
@@ -79,7 +79,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   const botWindow = isBotWindow()
   const workspaceWindow = isWorkspaceWindow()
   let syncing = false
-  let releasedMissingBotKey: string | null = null
+  const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
 
   const reconcile = (): void => {
@@ -93,23 +93,36 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     syncing = true
     try {
       if (botWindow) {
-        const claim = currentWindowBotClaim()
-        // R5: remote/shared bots cannot be verified by main at restore; only release once the host's list read has landed without the bot.
-        if (claim && claim.hostId !== LOCAL_EXECUTION_HOST_ID) {
+        const botClaims = currentWindowBotClaims()
+        // R5: remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
+        let releasingMissing = false
+        for (const claim of botClaims) {
+          if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
+            continue
+          }
           const claimIdentity = `${claim.hostId}|${claim.botId}`
           if (
             readBotHostState(claim.hostId) === 'live' &&
             readBotHostListed(claim.hostId) &&
             !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)
           ) {
-            if (releasedMissingBotKey !== claimIdentity) {
-              releasedMissingBotKey = claimIdentity
-              void releaseWindowItem(currentWindowKey()).catch((error: unknown) => {
-                console.warn('[ownership] Release missing remote bot window failed:', error)
+            if (!releasedMissingBotKeys.has(claimIdentity)) {
+              releasedMissingBotKeys.add(claimIdentity)
+              const release =
+                botClaims.length === 1
+                  ? releaseWindowItem(currentWindowKey())
+                  : releaseWindowItem(currentWindowKey(), claim)
+              void release.catch((error: unknown) => {
+                console.warn('[ownership] Release missing remote bot claim failed:', error)
               })
             }
-            return
+            if (botClaims.length === 1) {
+              releasingMissing = true
+            }
           }
+        }
+        if (releasingMissing) {
+          return
         }
       }
 
@@ -122,8 +135,11 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       }
 
       if (botWindow) {
-        const claim = currentWindowBotClaim()
-        if (claim && isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)) {
+        const botClaims = currentWindowBotClaims()
+        for (const claim of botClaims) {
+          if (!isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)) {
+            continue
+          }
           const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
           if (homeKnown) {
             activateAndRevealWorkspace(claim.homeWorkspaceKey, {
@@ -154,18 +170,18 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
-        const rootRef = currentWindowWorkspaceRef()
-        if (
-          rootRef &&
-          isWorkspaceOwnedByThisWindow(rootRef.workspaceKey, rootRef.hostId) &&
-          state.getKnownWorktreeById(rootRef.workspaceKey, rootRef.hostId)
-        ) {
-          activateAndRevealWorkspace(rootRef.workspaceKey, {
-            executionHostId: rootRef.hostId,
-            revealInSidebar: false,
-            fromOwnerRouting: true
-          })
-          return
+        for (const rootClaim of currentWindowWorkspaceClaims()) {
+          if (
+            isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
+            state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
+          ) {
+            activateAndRevealWorkspace(rootClaim.workspaceKey, {
+              executionHostId: rootClaim.hostId,
+              revealInSidebar: false,
+              fromOwnerRouting: true
+            })
+            return
+          }
         }
       }
 

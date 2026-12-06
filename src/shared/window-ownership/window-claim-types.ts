@@ -259,13 +259,27 @@ export function cloneWindowClaim(claim: WindowClaim): WindowClaim {
   }
 }
 
-/** True for a bot window's claims: one bot claim as claims[0], plus at most the floating terminal (B4, W11). */
+/** True for any claim other than the ephemeral app-wide floating terminal (W11). */
+export function isNonFloatingWindowClaim(claim: WindowClaim): boolean {
+  return !isFloatingTerminalWindowClaim(claim)
+}
+
+/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
 export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]
   if (first?.kind !== 'bot') {
     return false
   }
-  return claims.every((claim, index) => index === 0 || isFloatingTerminalWindowClaim(claim))
+  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
+}
+
+/** True for a workspace window's claims: one or more non-floating workspace claims (claims[0] non-floating), plus at most the floating terminal (W11). */
+export function isWorkspaceWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'workspace' || isFloatingTerminalWindowClaim(first)) {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'workspace')
 }
 
 /** True for a tab window's claims: group claims only, all of one workspace (S3). */
