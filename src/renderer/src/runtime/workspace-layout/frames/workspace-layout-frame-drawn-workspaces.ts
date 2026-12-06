@@ -1,7 +1,18 @@
 // Track locally held frame-drawn workspaces and their shown terminal panes.
 
 import type { AppState } from '@/store/types'
-import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  isTabWindow,
+  subscribeWindowOwnershipSnapshot,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowOwnershipSnapshot
+} from '../../../../../shared/window-ownership/window-claims'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pairedServerMirrors } from './paired-server-workspace'
 
@@ -10,25 +21,70 @@ type HeldWorkspacesStore = {
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-/** Which workspaces frames draw: ones the window holds (or active in a tab window) that no paired server mirrors. */
+// Local workspaces that arrived via an ownership transfer draw immediately on return instead of waiting for a click.
+const ownershipArrivedKeys = new Set<string>()
+
+export function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
+  for (const key of keys) {
+    ownershipArrivedKeys.delete(key)
+  }
+}
+
+export function resetOwnershipArrivedWorkspacesForTests(): void {
+  ownershipArrivedKeys.clear()
+}
+
+function diffOwnershipArrivals(
+  previous: WindowOwnershipSnapshot,
+  next: WindowOwnershipSnapshot,
+  thisKey: string
+): { readonly arrived: string[]; readonly departed: string[] } {
+  const arrived: string[] = []
+  const departed: string[] = []
+  const touched = new Set<string>([
+    ...Object.keys(previous.ownerByWorkspace),
+    ...Object.keys(next.ownerByWorkspace)
+  ])
+  for (const wsIdentity of touched) {
+    const prevOwner = previous.ownerByWorkspace[wsIdentity] ?? MAIN_WINDOW_KEY
+    const nextOwner = next.ownerByWorkspace[wsIdentity] ?? MAIN_WINDOW_KEY
+    if (prevOwner === nextOwner) {
+      continue
+    }
+    const ref = workspaceRefForRenderer(wsIdentity)
+    if (ref.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
+    if (nextOwner === thisKey) {
+      arrived.push(ref.workspaceKey)
+    } else if (prevOwner === thisKey) {
+      departed.push(ref.workspaceKey)
+    }
+  }
+  return { arrived, departed }
+}
+
+/** Which workspaces frames draw: ones the window holds (or just received via ownership, or active in a tab window) that no paired server mirrors. */
 export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
   const mirrored = pairedServerMirrors(state)
   return (key) =>
     (key in state.groupsByWorktree ||
       key in state.unifiedTabsByWorktree ||
+      ownershipArrivedKeys.has(key) ||
       (state.activeWorktreeId === key && isTabWindow())) &&
     !mirrored(key)
 }
 
-/** Notify first visits to main-only workspaces; no later frame is guaranteed to trigger drawing. */
+/** Notify first visits to main-only workspaces and ownership returns; no later frame is guaranteed to trigger drawing. */
 export function onWorkspaceStartsDrawing(
   store: HeldWorkspacesStore,
   draws: (state: AppState) => (key: string) => boolean,
   unshown: () => string[],
   onDrawn: () => void
 ): () => void {
+  const trackOwnershipArrivals = draws === framesDrawWorkspace
   let held = store.getState()
-  return store.subscribe((state) => {
+  const stopStore = store.subscribe((state) => {
     if (
       state.groupsByWorktree === held.groupsByWorktree &&
       state.unifiedTabsByWorktree === held.unifiedTabsByWorktree &&
@@ -37,10 +93,49 @@ export function onWorkspaceStartsDrawing(
       return
     }
     held = state
+    if (trackOwnershipArrivals && ownershipArrivedKeys.size > 0) {
+      for (const key of ownershipArrivedKeys) {
+        if (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) {
+          ownershipArrivedKeys.delete(key)
+        }
+      }
+    }
     if (unshown().some(draws(state))) {
       onDrawn()
     }
   })
+
+  if (!trackOwnershipArrivals) {
+    return stopStore
+  }
+
+  let prevSnapshot = getWindowOwnershipSnapshot()
+  const stopOwnership = subscribeWindowOwnershipSnapshot(() => {
+    const nextSnapshot = getWindowOwnershipSnapshot()
+    if (nextSnapshot === prevSnapshot) {
+      return
+    }
+    const { arrived, departed } = diffOwnershipArrivals(
+      prevSnapshot,
+      nextSnapshot,
+      currentWindowKey()
+    )
+    prevSnapshot = nextSnapshot
+    if (departed.length > 0) {
+      clearOwnershipArrivedWorkspaces(departed)
+    }
+    for (const key of arrived) {
+      ownershipArrivedKeys.add(key)
+    }
+    if (arrived.length > 0 && unshown().some(draws(store.getState()))) {
+      onDrawn()
+    }
+  })
+
+  return () => {
+    stopStore()
+    stopOwnership()
+  }
 }
 
 /** Whether a frame shows this terminal in this pane. An unbound pane does not count. */

@@ -7,7 +7,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
@@ -26,9 +31,17 @@ export type BotAvatarBadgeState = {
 /** Whether the home sleeps while its status is quiet, so its badge is the moon. */
 export function useBotAvatarBadgeSleeping(
   workspaceId: string,
-  status: WorktreeStatus | null
+  status: WorktreeStatus | null,
+  hostId?: ExecutionHostId | null,
+  windowMarkerKey?: string | null
 ): boolean {
-  return useAppStore((s) => QUIET_STATUSES.has(status) && selectIsSleepingWorktree(s, workspaceId))
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedElsewhere =
+    Boolean(windowMarkerKey) ||
+    (hostId !== undefined && !isWorkspaceOwnedByThisWindow(workspaceId, hostId, ownershipSnapshot))
+  return useAppStore(
+    (s) => !ownedElsewhere && QUIET_STATUSES.has(status) && selectIsSleepingWorktree(s, workspaceId)
+  )
 }
 
 function hasAvatarStatusBadge({ status, sleeping, stopTip }: BotAvatarBadgeState): boolean {

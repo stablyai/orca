@@ -82,6 +82,10 @@
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
                 },
                 {
+                  "el": "WindowMarkerBadge",
+                  "when": "vars.hasWindowMarker"
+                },
+                {
                   "el": "RenameError",
                   "when": "ws.hasRenameError && !ws.isRenaming"
                 },
@@ -113,7 +117,7 @@
                 },
                 {
                   "el": "Row",
-                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle || vars.hasWindowMarker",
+                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
                   "children": [
                     {
@@ -151,10 +155,6 @@
                           "el": "TitleStatus"
                         }
                       ]
-                    },
-                    {
-                      "el": "WindowMarkerBadge",
-                      "when": "vars.hasWindowMarker"
                     }
                   ]
                 }
