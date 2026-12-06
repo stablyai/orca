@@ -16,8 +16,12 @@ import {
   type AcpStructuredLaunch
 } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
-import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
+import {
+  acpKeptLaunchStale,
+  launchRelayedAcpAgent,
+  type AcpRelayedProcess
+} from '../../process/acp-kept-agent'
+import { acpLaunchNote, keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
 import { acpSpecRelays } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
@@ -196,6 +200,11 @@ export async function spawnAcpStructuredConnection(input: {
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, cwd },
                   sessionId,
+                  resumeSessionId: spawning.resume?.sessionId,
+                  kept: spawning.kept,
+                  keptStale: (note) => acpKeptLaunchStale(spawning, true, note),
+                  dialect: spec.dialect,
+                  launchNote: acpLaunchNote(spawning.fullAccess, spawning.toolsKey),
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,

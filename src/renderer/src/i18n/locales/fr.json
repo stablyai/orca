@@ -2190,7 +2190,9 @@
     "taskSearchRetry": "Réessayer",
     "goToWebsite": "Accéder à {{value0}}",
     "websiteBadge": "Site web",
-    "openWebsiteInNewTab": "Ouvrir dans un nouvel onglet de navigateur"
+    "openWebsiteInNewTab": "Ouvrir dans un nouvel onglet de navigateur",
+    "noMatches": "Aucun résultat",
+    "loadingResults": "Chargement des résultats de recherche"
   },
   "auto": {
     "App": {
@@ -2416,6 +2418,7 @@
           "removeProjectFailed": "Échec de la suppression du projet",
           "wslFilesystemBoundaryTitle": "Ce projet est stocké sur un lecteur Windows",
           "wslFilesystemBoundaryDescription": "Git pour ce projet s'exécute dans {{distro}}, qui atteint les lecteurs Windows via le pont du système de fichiers WSL. Attendez-vous à ce que git soit environ 20 fois plus lent que sur une copie stockée dans {{distro}}.",
+          "moveProjectFailed": "Impossible de déplacer le projet",
           "moveToGroupOtherHost": "Impossible de déplacer le projet dans le groupe",
           "moveToGroupOtherHostDesc": "L’ordinateur sur lequel ce projet s’exécute n’a pas ce groupe. Un projet ne peut rejoindre que les groupes enregistrés sur son propre ordinateur.",
           "pendingRemovalRefused": "Le serveur a conservé un projet que vous avez supprimé pendant qu'il était hors ligne",
@@ -21456,6 +21459,8 @@
         "chooseInAgentPicker": "Choisir dans le sélecteur d'agents…",
         "searchModels": "Rechercher des modèles…",
         "noModelsMatch": "Aucun modèle ne correspond à votre recherche.",
+        "noEffortLevels": "Aucun niveau d’effort disponible",
+        "notSet": "Non défini",
         "toggleOption": "Basculer {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Envoyé à l'agent — non confirmé",
@@ -21660,6 +21665,7 @@
         "responding": "L'agent répond",
         "working": "Fonctionnement…",
         "stopping": "Arrêt en cours…",
+        "waitingFor": "En attente : {{agent}}…",
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
@@ -22137,6 +22143,7 @@
       },
       "contextUsage": {
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
+        "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
         "deferredNote": "Chargé à la demande. Non compté dans le total utilisé."
@@ -24717,6 +24724,7 @@
       "markdownOpenFailed": "Impossible d'ouvrir le fichier Markdown.",
       "fileDuplicateFailed": "Impossible de dupliquer « {{name}} ».",
       "fileCreateFailed": "Impossible de créer « {{name}} ».",
+      "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
       "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
@@ -27857,6 +27865,7 @@
     "noModels": "Aucun modèle ne correspond à votre recherche.",
     "argumentsTerminalHint": "S’applique uniquement aux lancements dans le terminal (CLI)",
     "searchAgentModels": "Rechercher des modèles {{agent}}…",
+    "searchAllModelsAndAgents": "Rechercher parmi tous les modèles et agents",
     "moreModelsWithCount": "Plus de modèles ({{total}})",
     "select": "Choisir un agent",
     "promptPlaceholder": "Ajouter un prompt (facultatif) : / pour les skills, @ pour les fichiers",
@@ -31928,5 +31937,10 @@
     "stopping": "Attendez que l’agent soit arrêté avant d’envoyer les messages en attente.",
     "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
     "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
+    }
   }
 }

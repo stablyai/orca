@@ -660,6 +660,7 @@
       "speed": "Velocidade",
       "standard": "Padrão",
       "thinking": "Pensando",
+      "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra alto",
@@ -838,6 +839,7 @@
       "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
       "interruptedAfter": "Interrompido após {{value0}}",
       "minutesSeconds": "{{minutes}}m {{seconds}}s",
+      "waitingFor": "Aguardando {{agent}}…",
       "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
       "responding": "O agente está respondendo",
       "seconds_many": "{{count}}s",
@@ -881,6 +883,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Falha ao anexar",
+      "imageCountLimit": "Você pode anexar até {{max}} imagens por mensagem. Remova outras imagens ou divida a captura de tela.",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
       "permissionDenied": "Permissão de acesso às fotos negada"

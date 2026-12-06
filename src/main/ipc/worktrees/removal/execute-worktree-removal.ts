@@ -176,10 +176,10 @@ export async function executeWorktreeRemoval(
   const archiveScript = hooks?.scripts.archive
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
+  const willCheckOrRunArchiveHook = Boolean(archiveScript && !args.skipArchive)
   let archiveHookOverride: ArchiveHookOverride | undefined
   if (
-    archiveScript &&
-    !args.skipArchive &&
+    willCheckOrRunArchiveHook &&
     !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
     !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
@@ -200,6 +200,16 @@ export async function executeWorktreeRemoval(
     })
   }
 
+  // Reuse the initial listing only when zero async I/O or Git mutations ran since it returned.
+  const staleCheckMayDoIo =
+    registeredWorktree.prunable === true || (args.force === true && process.platform === 'win32')
+  const companionCheckMayDoIo = !args.force && Boolean(removedMeta?.taskFolderMembers)
+  const canReusePrelisted =
+    registeredWorktrees.includes(registeredWorktree) &&
+    !staleCheckMayDoIo &&
+    !willCheckOrRunArchiveHook &&
+    !companionCheckMayDoIo &&
+    !args.expectedCheckout
   const result = await removeRegisteredLocalWorktree(
     context,
     args,
@@ -210,7 +220,8 @@ export async function executeWorktreeRemoval(
     removedPushTarget,
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
-    deleteBranch
+    deleteBranch,
+    canReusePrelisted ? registeredWorktrees : undefined
   )
   return archiveHookOverride ? { ...result, archiveHookOverride } : result
 }

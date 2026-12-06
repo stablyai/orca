@@ -9,6 +9,8 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
+import { acpSpecUsesRelay } from '../shared-server/acp-shared-server-start'
+export { acpSpecUsesRelay }
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -174,7 +176,7 @@ async function readAcpLaunchInvocation(
   )
   const kept =
     deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
+    acpSpecUsesRelay(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
   try {
@@ -257,6 +259,7 @@ export function acpStructuredLaunchPart(
         })) ?? [])
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const also = ownServers.map((one) => one.name)
+    // Pooled servers do not consume daemon tool-front pins; keep daemon fronts on per-chat relays only.
     const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.

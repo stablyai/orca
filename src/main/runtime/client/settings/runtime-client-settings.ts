@@ -25,7 +25,7 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { hermesArgumentsProfileNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
+import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -231,7 +231,7 @@ export class RuntimeClientSettingsController {
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
             !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
-          reconcileHermesHooks: hermesArgumentsProfileNeedsPlugin(before, applied)
+          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(

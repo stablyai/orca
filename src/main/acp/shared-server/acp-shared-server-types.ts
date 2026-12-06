@@ -9,18 +9,42 @@ import type {
 } from '../../provider-process/managed-provider-process'
 import type { ProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import type {
   AuthenticateResponse,
   ClientCapabilities,
   Implementation,
   InitializeResponse
 } from '../generated/acp-protocol.generated'
+import type {
+  AcpKeptLaunch,
+  AcpLaunchSpec,
+  AcpSharedServerArgsResolver
+} from '../launch/acp-launch-contract'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
-import type { AcpSharedServerArgsResolver } from '../launch/acp-launch-contract'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
+import type { acpRelayFloorsBySession, AcpRelayTurns } from '../process/acp-relay-turns'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import type { AcpUnroutedFrame } from './acp-shared-server-session-router'
+
+export type AcpSharedServerRelayPlacement = Extract<
+  AgentSessionRunPlacementLaunch,
+  { kind: 'relayed' }
+>
+export type AcpSharedServerRelayedLaunch = {
+  kind: 'relayed'
+  managed: AcpSharedServerProcess
+  child: RelayedProviderChild
+  chatKey: string
+  reattached: boolean
+  floors: ReturnType<typeof acpRelayFloorsBySession>
+  setDurable: (fn: (force: boolean) => Promise<boolean>) => void
+  placement: AcpSharedServerRelayPlacement
+  serverKey?: string
+  adoptOwner: () => void
+}
 
 export type AcpSharedServerHost = {
   readonly pid: number | undefined
@@ -33,6 +57,8 @@ export type AcpSharedServerHost = {
   readonly exitStatus: ProviderProcessExit | null
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>
   readonly lostBeforeExit: Error | undefined
+  readonly relayId?: string | undefined
+  turnsFor?(sessionId: string): AcpRelayTurns | undefined
   stderrTail(): string
   initialize(): Promise<InitializeResponse>
   authenticate(methodId: string): Promise<AuthenticateResponse>
@@ -59,10 +85,7 @@ export type AcpSharedServerHost = {
   ): void
   beginSessionCreate(): void
   endSessionCreate(): void
-  registerSession(
-    sessionId: string,
-    lease: AcpSharedServerLease
-  ): { method: string; params: unknown }[]
+  registerSession(sessionId: string, lease: AcpSharedServerLease): AcpUnroutedFrame[]
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
   reserveClosingSession(sessionId: string, lease: AcpSharedServerLease): boolean
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
@@ -113,6 +136,7 @@ export type AcpSharedServerConfig = {
   spawnProcess?: SpawnAcpSharedServerProcess
   managed?: AcpSharedServerProcess
   relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
+  relay?: AcpSharedServerRelayedLaunch
   cleanupTemp?: () => Promise<void>
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
@@ -121,6 +145,11 @@ export type AcpSharedServerConfig = {
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
   sessionId?: string
+  resumeSessionId?: string
+  kept?: AcpKeptLaunch
+  keptStale?: (launchNote: string | undefined) => boolean
+  dialect?: AcpLaunchSpec['dialect']
+  launchNote?: string
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]

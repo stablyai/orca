@@ -21,6 +21,7 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   discardUnsavedDrafts?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
+  assertNoLiveChildWorker?: (targetId: string) => void
 }
 
 function hasUnsavedDraft(
@@ -100,6 +101,9 @@ export async function deleteFolderWorkspaceRow(
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
+      if (!options.allowBotHome) {
+        options.assertNoLiveChildWorker?.(worktreeId)
+      }
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)

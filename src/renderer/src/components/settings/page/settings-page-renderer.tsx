@@ -99,8 +99,11 @@ export function renderSettingsPage(
       <SettingsSidebar
         settings={model.settings}
         activeSectionId={model.activeSectionId}
+        activeCheckout={view.activeCheckout}
+        revealRequestTick={model.pendingNavRequestTick}
         generalGroups={view.generalNavGroups}
         repoSections={view.repoNavSections}
+        projectTree={view.projectTree}
         searchCandidates={navigation.searchCandidates}
         searchInputRef={interactions.searchInputRef}
         // Deep-linked panes/modals own focus; plain entry focuses search.
