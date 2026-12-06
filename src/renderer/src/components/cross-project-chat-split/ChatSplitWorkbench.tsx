@@ -255,7 +255,7 @@ export function ChatSplitWorkbench(): React.JSX.Element {
           </span>
           {split.panes.length > 4 ? (
             <span className="shrink-0 text-xs text-muted-foreground">
-              {t('chatSplit.panelCount', '{{count}} panels', { count: split.panes.length })}
+              {t('chatSplit.panelCount', 'Panels: {{count}}', { count: split.panes.length })}
             </span>
           ) : null}
           {[2, 3, 4].map((count) => (

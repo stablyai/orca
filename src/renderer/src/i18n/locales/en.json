@@ -28,7 +28,7 @@
     "sleeping": "This chat is sleeping. Reopen it in its project, or choose another chat above.",
     "missing": "This chat is unavailable. Open it in its project, or choose another chat above.",
     "exit": "Exit workbench",
-    "panelCount": "{{count}} panels"
+    "panelCount": "Panels: {{count}}"
   },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",

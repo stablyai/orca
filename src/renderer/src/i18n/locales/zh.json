@@ -28,7 +28,7 @@
     "sleeping": "此聊天正在休眠。请在所属项目中重新打开，或在上方选择其他聊天。",
     "missing": "此聊天不可用。请在所属项目中打开，或在上方选择其他聊天。",
     "exit": "退出工作台",
-    "panelCount": "{{count}} ???"
+    "panelCount": "面板：{{count}}"
   },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
