@@ -100,7 +100,7 @@ function render(
         fetchPreview={fetchPreview}
         install={{ phaseOf: () => null, install: async () => undefined, dismiss: () => undefined }}
         refreshing={false}
-        reloadCatalog={async () => undefined}
+        reloadCatalog={async () => true}
         onConsent={async () => undefined}
         onBack={() => undefined}
         onOpenShortcuts={() => undefined}

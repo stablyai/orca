@@ -70,8 +70,8 @@ export function usePluginPageModel({
   fetchPreview: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
   /** A catalog refresh is in flight; what the page shows may be about to change. */
   refreshing: boolean
-  /** Rereads the host's catalog, so a release only the preview has seen reaches the list. */
-  reloadCatalog: () => Promise<void>
+  /** Rereads the host's catalog, so a release only the preview has seen reaches the list. False on failure. */
+  reloadCatalog: () => Promise<boolean>
 }) {
   const plugin = entry.installed
   // Why pinned: a catalog refresh mid-view must never swap the rows above an armed button.
@@ -83,6 +83,7 @@ export function usePluginPageModel({
   const [previewAttempt, setPreviewAttempt] = useState(0)
   // Why: Show newer before the list has the newer release waits for the reload to bring it.
   const [wantsNewer, setWantsNewer] = useState(false)
+  const [reloadFailed, setReloadFailed] = useState(false)
 
   useEffect(() => {
     if (plugin || !listing) {
@@ -125,7 +126,14 @@ export function usePluginPageModel({
     }
     // Why reload: the preview read a newer catalog than the list, so this entry is still the old one.
     setWantsNewer(true)
-    void reloadCatalog()
+    setReloadFailed(false)
+    void reloadCatalog().then((ok) => {
+      if (!ok) {
+        // Why: say so, so the click never looks ignored; Show newer stays to try again.
+        setWantsNewer(false)
+        setReloadFailed(true)
+      }
+    })
   }
   // Why disarm while refreshing: the listing under the button may be replaced any moment.
   const disarmed = stale || refreshing
@@ -214,6 +222,8 @@ export function usePluginPageModel({
     previewFailed,
     retryPreview: () => setPreviewAttempt((attempt) => attempt + 1),
     showNewer,
+    /** The catalog reread Show newer asked for failed. */
+    reloadFailed,
     stale,
     disarmed,
     execution,

@@ -82,7 +82,10 @@ describe('usePluginPageModel Show newer', () => {
   it('reloads the catalog and moves to the newer release when only the preview saw it', async () => {
     const fetchPreview = vi.fn(fetchNewest())
     let rerenderWith: (entry: PluginListEntry) => void = () => undefined
-    const reloadCatalog = vi.fn(async () => rerenderWith(newerEntry))
+    const reloadCatalog = vi.fn(async () => {
+      rerenderWith(newerEntry)
+      return true
+    })
     const view = renderHook(
       ({ entry }: Props) =>
         usePluginPageModel({ entry, fetchPreview, refreshing: false, reloadCatalog }),
@@ -108,7 +111,7 @@ describe('usePluginPageModel Show newer', () => {
         preview: previewOf(listing)
       })
     )
-    const reloadCatalog = vi.fn(async () => undefined)
+    const reloadCatalog = vi.fn(async () => true)
     const view = renderHook(
       ({ entry }: Props) =>
         usePluginPageModel({ entry, fetchPreview, refreshing: false, reloadCatalog }),
@@ -126,5 +129,26 @@ describe('usePluginPageModel Show newer', () => {
     expect(reloadCatalog).not.toHaveBeenCalled()
     expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c2')
     expect(view.result.current.stale).toBe(false)
+  })
+
+  it('says the reload failed and keeps Show newer for another try', async () => {
+    const fetchPreview = vi.fn(fetchNewest())
+    const reloadCatalog = vi.fn(async () => false)
+    const view = renderHook(() =>
+      usePluginPageModel({ entry: olderEntry, fetchPreview, refreshing: false, reloadCatalog })
+    )
+    await act(async () => {})
+
+    await act(async () => view.result.current.showNewer())
+
+    expect(view.result.current.reloadFailed).toBe(true)
+    expect(view.result.current.stale).toBe(true)
+    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c1')
+
+    reloadCatalog.mockImplementation(async () => true)
+    await act(async () => view.result.current.showNewer())
+
+    expect(reloadCatalog).toHaveBeenCalledTimes(2)
+    expect(view.result.current.reloadFailed).toBe(false)
   })
 })

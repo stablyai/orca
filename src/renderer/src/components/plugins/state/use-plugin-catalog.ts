@@ -79,7 +79,8 @@ export function usePluginCatalog({
     ])
   }, [teamCapabilities])
 
-  const loadMarketplaceData = useCallback(async (): Promise<void> => {
+  /** Resolves false only when this read failed; a superseded read leaves the answer to the newer one. */
+  const reloadMarketplaceData = useCallback(async (): Promise<boolean> => {
     const requestId = ++requestRef.current
     requestPluginInstallCounts()
     try {
@@ -93,6 +94,7 @@ export function usePluginCatalog({
         previewCache.retainListed(nextListings)
         setError(null)
       }
+      return true
     } catch (cause) {
       if (mountedRef.current && requestId === requestRef.current) {
         setError(
@@ -105,12 +107,16 @@ export function usePluginCatalog({
           )
         )
       }
+      return requestId !== requestRef.current
     } finally {
       if (mountedRef.current && requestId === requestRef.current) {
         setLoading(false)
       }
     }
   }, [previewCache])
+  const loadMarketplaceData = useCallback(async (): Promise<void> => {
+    await reloadMarketplaceData()
+  }, [reloadMarketplaceData])
 
   useEffect(() => {
     mountedRef.current = true
@@ -181,6 +187,7 @@ export function usePluginCatalog({
     refreshBusy,
     error,
     loadMarketplaceData,
+    reloadMarketplaceData,
     refresh
   }
 }

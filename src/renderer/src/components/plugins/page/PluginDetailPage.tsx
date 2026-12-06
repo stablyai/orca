@@ -51,7 +51,7 @@ type PluginDetailPageProps = {
   /** A catalog refresh is in flight. */
   refreshing: boolean
   /** Rereads the host's catalog; Show newer uses it when only the preview saw the newer release. */
-  reloadCatalog: () => Promise<void>
+  reloadCatalog: () => Promise<boolean>
   onConsent: (
     pluginKey: string,
     reviewedFingerprint: string,
@@ -214,10 +214,17 @@ export function PluginDetailPage({
       <Alert
         tone="info"
         title={t('auto.components.settings.PluginDetailPage.newerTitle', 'Newer version available')}
-        body={t(
-          'auto.components.settings.PluginDetailPage.newerBody',
-          'The catalog changed while you were here.'
-        )}
+        body={
+          model.reloadFailed
+            ? t(
+                'auto.components.settings.PluginMarketplaceBrowser.loadFailed',
+                'Could not load catalog plugins.'
+              )
+            : t(
+                'auto.components.settings.PluginDetailPage.newerBody',
+                'The catalog changed while you were here.'
+              )
+        }
         action={
           <Button variant="outline" size="xs" onClick={model.showNewer}>
             {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
