@@ -160,18 +160,16 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
   args.store.onSettingsChanged((updates, settings) => {
+    const ready = (): ReturnType<typeof created.getStatuses> =>
+      created.getStatuses().filter((status) => status.state === 'ready')
     if (changesWslHostAccounts(updates)) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
-        }
+      for (const status of ready()) {
+        pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
     if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
-        }
+      for (const status of ready()) {
+        pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
       }
     }
     if ('experimentalWslHosts' in updates) {

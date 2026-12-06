@@ -2,6 +2,10 @@
 
 import { wslHostMovableDistroOfPath } from '../../shared/file-access/wsl-paths'
 import { wslHostsAcceptNewWork } from '../wsl/host-lifecycle/wsl-host-gate'
+import {
+  isWslHostsSettingOn,
+  type WslHostsSetting
+} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 
@@ -10,15 +14,13 @@ export type WslHostChatFacts = { settingOn: boolean; hostAdded: boolean }
 export type WslHostChatRecovery = { wslDistro: string; nextSteps: string[] }
 
 /** Read only to word a WSL refusal's next steps. */
-export type WslHostChatSettingsSource = { requireStore?: () => { getSettings(): object | null } }
+export type WslHostChatSettingsSource = {
+  requireStore?: () => { getSettings(): WslHostsSetting | null }
+}
 
 function readWslHostsSettingOn(source: WslHostChatSettingsSource): boolean {
   try {
-    const settings = source.requireStore?.().getSettings()
-    // Same rule as isWslHostsSettingOn: on by default, only an explicit false turns it off.
-    return (
-      !!settings && !('experimentalWslHosts' in settings && settings.experimentalWslHosts === false)
-    )
+    return isWslHostsSettingOn(source.requireStore?.().getSettings())
   } catch {
     return false
   }
