@@ -5,7 +5,7 @@ import { spawnProcess } from '@orca/process-host'
 import type * as ProcessHostModule from '@orca/process-host'
 import { afterEach, expect, it, vi } from 'vitest'
 import { killRecipeProcess } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-process'
-import { killLocalPrecheckProcessTree } from '../../automations/dispatch/precheck-runner'
+import { killWindowsPrecheckProcessTree } from '../../automations/dispatch/precheck-runner'
 import { terminateClaudeProcess } from '../../claude-accounts/sign-in/claude-login-process-termination'
 import { killCodexAppServerProcessTree } from '../../codex/app-server/codex-app-server-process-tree-kill'
 import { killSourceControlAgentProcess } from '../../text-generation/execution/source-control-agent-termination'
@@ -26,7 +26,7 @@ afterEach(() => {
 })
 
 const stopSites: [string, (child: ChildProcessWithoutNullStreams) => unknown][] = [
-  ['automation precheck', (child) => killLocalPrecheckProcessTree(child)],
+  ['automation precheck', (child) => killWindowsPrecheckProcessTree(child)],
   ['Codex app-server', (child) => killCodexAppServerProcessTree(child)],
   ['ephemeral VM recipe', (child) => killRecipeProcess(child, true)],
   [

@@ -67,7 +67,9 @@ function ChatClaudeSwitcherMenu(
   const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
   const ownerUsage = useAccountOwnerUsage(
     owner,
-    useAppStore((s) => s.rateLimits)
+    useAppStore((s) => s.rateLimits),
+    null,
+    { includeAntigravity: false }
   )
   return (
     <ClaudeSwitcherForOwner

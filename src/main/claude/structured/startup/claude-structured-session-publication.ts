@@ -8,6 +8,7 @@ import type {
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
+import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import type { ClaudeJournalTranslator } from '../journal/claude-journal-translator-contract'
 import type {
@@ -112,6 +113,13 @@ export function createClaudeSessionPublication(input: {
     ...(linkId ? { linkId } : {}),
     observedAt: input.deps.now?.() ?? Date.now()
   })
+  const resumedHandle =
+    input.launch.continuesChain &&
+    input.request.identity.providerHandle?.nativeId === input.launch.providerSessionId &&
+    claudeProviderHandleLeafUuid(input.request.identity.providerHandle) ===
+      input.launch.resumeLeafUuid
+      ? { providerSessionId: input.launch.providerSessionId, leafUuid: input.launch.resumeLeafUuid }
+      : undefined
   return {
     acquisition: {
       process: input.process,
@@ -124,6 +132,7 @@ export function createClaudeSessionPublication(input: {
       providerSessionId: input.launch.providerSessionId,
       leafUuid: input.leafUuid,
       turnEndLeafUuid: input.launch.resumeLeafUuid,
+      ...(resumedHandle ? { persistedHandle: resumedHandle } : {}),
       fence: input.request.fence,
       acquisitionGeneration,
       prompts: input.prompts,

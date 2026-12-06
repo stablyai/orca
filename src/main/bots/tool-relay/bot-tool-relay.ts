@@ -7,7 +7,6 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { COMPOSIO_HEADER_SOURCE } from '../../../shared/composio/composio-apps'
 import { readComposioKey } from '../../composio/composio-key-store'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
-import { getMainHttpClient } from '../../network/http-client'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
@@ -17,6 +16,7 @@ import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-gr
 import type { ToolRelayKeep } from './bot-tool-relay-fronts'
 import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
 import * as answers from './bot-tool-relay-sign-in-answer'
+import { streamRelayUpstreamResponse } from './bot-tool-relay-tools-list-response'
 import * as upstreamClient from './bot-tool-relay-upstream'
 
 /** Why a call was aborted: the agent hung up, or the tool, its sign-in or the bot went. */
@@ -28,6 +28,7 @@ type Forwarded = {
   scope: keyof grants.RelayFolders
   folder: string
   credentialId: string
+  normalizeArrayItems: boolean
 }
 const credentialKey = (folder: string, credentialId: string) => `${folder}\0${credentialId}`
 const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
@@ -206,14 +207,10 @@ export class BotToolRelay {
           abort.abort(AGENT_LEFT)
         }
       })
-      const { credentialId, process: serverId } = match
-      if (serverId === undefined) {
-        await this.forward(
-          req,
-          res,
-          { owner: grant.owner, scope: match.scope, folder, credentialId },
-          abort.signal
-        )
+      if (match.process === undefined) {
+        const { scope, credentialId, normalizeArrayItems } = match
+        const target = { owner: grant.owner, scope, folder, credentialId, normalizeArrayItems }
+        await this.forward(req, res, target, abort.signal)
         return
       }
       // A host list command server Orca runs once: its child answers, not an upstream address.
@@ -222,7 +219,9 @@ export class BotToolRelay {
         throw new RelayRefusal(404, 'This token has no such tool.')
       }
       const body = method === 'POST' ? await readBody(req) : undefined
-      await processes.handle({ folder, serverId, req, res, body, signal: abort.signal })
+      const { process: serverId, normalizeArrayItems } = match
+      const opts = { folder, serverId, req, res, body, signal: abort.signal, normalizeArrayItems }
+      await processes.handle(opts)
     } catch (error) {
       this.fail(res, call?.abort.signal, error, label)
     } finally {
@@ -260,20 +259,19 @@ export class BotToolRelay {
   private async forward(
     req: IncomingMessage,
     res: ServerResponse,
-    { owner, scope, folder, credentialId }: Forwarded,
+    { owner, scope, folder, credentialId, normalizeArrayItems }: Forwarded,
     signal: AbortSignal
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const key = credentialKey(folder, credentialId)
     const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
-      const request = {
+      const next = await this.source({
         host: 'local' as const,
         folder,
         credentialId,
         signal,
         ...(rejected === undefined ? {} : { rejected })
-      }
-      const next = await this.source(request).catch(() => ({ kind: 'unavailable' as const }))
+      }).catch(() => ({ kind: 'unavailable' as const }))
       signal.throwIfAborted()
       return next
     }
@@ -281,14 +279,12 @@ export class BotToolRelay {
     let answer = await ask()
     let upstream: Response
     for (let tries = 1; ; tries += 1) {
-      if (answer.kind === 'sign-in-needed') {
-        return answers.answerSignInNeeded(req, res, body)
-      }
-      if (answer.kind === 'unavailable') {
-        return answers.answerUnavailable(req, res, body)
-      }
-      if (answer.kind === 'missing' || answer.kind === 'unreadable' || answer.kind === 'lost') {
-        return answers.answerToolGone(req, res, body, scope, answer.kind)
+      if (answer.kind !== 'ready') {
+        return answer.kind === 'sign-in-needed'
+          ? answers.answerSignInNeeded(req, res, body)
+          : answer.kind === 'unavailable'
+            ? answers.answerUnavailable(req, res, body)
+            : answers.answerToolGone(req, res, body, scope, answer.kind)
       }
       if (sessionId) {
         const known = this.sessions.get(`${key}\0${sessionId}`)
@@ -329,13 +325,13 @@ export class BotToolRelay {
     if (req.method === 'DELETE' && sessionId && upstream.ok) {
       this.sessions.delete(`${key}\0${sessionId}`)
     }
-    await upstreamClient.streamUpstreamResponse(res, upstream, signal)
+    await streamRelayUpstreamResponse(req, res, upstream, body, normalizeArrayItems, signal)
   }
 }
 
-/** The relay for this process; upstream calls follow Orca's proxy settings. */
+/** The relay for this process. */
 export const botToolRelay = new BotToolRelay(
-  (url, init) => getMainHttpClient().fetch(url, init),
+  upstreamClient.fetchRelayUpstream,
   credentials.botToolCredentialSource({
     [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey)
   }),

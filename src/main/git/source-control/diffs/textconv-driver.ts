@@ -8,6 +8,8 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReportedPath } from '../git-pathspec'
+import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 
 /** Image/PDF diffs preview the stored bytes, so a diff driver must not replace them. */
 export function isImageOrPdfPreviewPath(filePath: string): boolean {
@@ -20,12 +22,17 @@ export async function hasTextconvDriver(
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<boolean> {
-  if (isImageOrPdfPreviewPath(filePath)) {
+  if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
     return false
   }
-  const gitPath = filePath.replace(/\\/g, '/')
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
+    // If effective Git config defines no `diff.<driver>.textconv`, no path can match a textconv driver.
+    const stampedConfig = await readStampedGitConfig(worktreePath, options)
+    if (stampedConfig && stampedConfig.diffTextconvDrivers.size === 0) {
+      return false
+    }
     const { stdout } = await gitExecFileAsync(
       ['check-attr', '-z', 'diff', '--', gitPath],
       readOptions
@@ -34,6 +41,9 @@ export async function hasTextconvDriver(
     const driver = stdout.split('\0')[2]
     if (!driver || driver === 'set' || driver === 'unset' || driver === 'unspecified') {
       return false
+    }
+    if (stampedConfig) {
+      return stampedConfig.diffTextconvDrivers.has(driver)
     }
     // `git config --get` exits 1 when the driver has no textconv.
     const { stdout: textconv } = await gitExecFileAsync(

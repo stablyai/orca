@@ -107,10 +107,14 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       providerPromptId,
       opensTurn,
       compactTrigger,
-      worktreeId,
+      worktreeId: reportedWorktreeId,
       providerSession,
       agentPresence
     } = envelopeFields
+    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    if (worktreeId === null) {
+      return
+    }
     if (envelope.statusUnavailable === true && envelope.payload === null) {
       const previous = this.state.lastStatusByPaneKey.get(paneKey)
       if (

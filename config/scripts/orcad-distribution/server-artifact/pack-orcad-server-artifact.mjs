@@ -80,11 +80,37 @@ function copyVerified(source, destination, expectedSha256, executable) {
 }
 
 /** Copies exactly the slot files the desktop deploys over SSH, each checked against the manifest. */
-function stageSlot(templateDir, target, slotDir) {
+function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
   const manifest = JSON.parse(
     readFileSync(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8')
   )
+  const validNodeSchemas = new Set([3, 4, 5])
+  if (manifest.schemaVersion === 6) {
+    if (manifest.runtime !== 'standalone-bun') {
+      throw new Error(
+        `Invalid orcad template manifest: schemaVersion 6 requires runtime "standalone-bun", got ${String(manifest.runtime)}`
+      )
+    }
+  } else if (validNodeSchemas.has(manifest.schemaVersion)) {
+    if (manifest.runtime !== undefined && manifest.runtime !== 'node') {
+      throw new Error(
+        `Invalid orcad template manifest: schemaVersion ${String(manifest.schemaVersion)} requires runtime "node" or omitted, got ${String(manifest.runtime)}`
+      )
+    }
+  } else {
+    throw new Error(
+      `Unsupported orcad template manifest schemaVersion: ${String(manifest.schemaVersion)}`
+    )
+  }
   const standalone = manifest.schemaVersion === 6 && manifest.runtime === 'standalone-bun'
+  if (expectedRuntime) {
+    const actualRuntime = standalone ? 'standalone-bun' : 'node'
+    if (actualRuntime !== expectedRuntime) {
+      throw new Error(
+        `Template runtime mismatch: expected ${String(expectedRuntime)}, got ${actualRuntime} (schemaVersion=${String(manifest.schemaVersion)})`
+      )
+    }
+  }
   const targetManifest = manifest.targets?.[target]
   if (!targetManifest) {
     throw new Error(`${templateDir} has no ${target} slot`)
@@ -162,10 +188,10 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
   self=$resolved
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
-unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME
+unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 BUN_BE_BUN=1
 export BUN_BE_BUN
-exec "$root/${SLOT_DIR}/orcad" "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
+exec "$root/${SLOT_DIR}/orcad" --config=/dev/null --no-env-file "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
 `
 }
 
@@ -222,7 +248,12 @@ function listEntries(dir, base = dir) {
   return entries
 }
 
-export async function packOrcaServerArtifact({ templateDir, target, outDir }) {
+export async function packOrcaServerArtifact({
+  templateDir,
+  target,
+  outDir,
+  expectedRuntime = null
+}) {
   // A dark build's template must never ship as a server either.
   assertNotDarkBuild([templateDir])
   const name = orcaServerArtifactName(target)
@@ -236,7 +267,8 @@ export async function packOrcaServerArtifact({ templateDir, target, outDir }) {
   const { version: orcadVersion, standalone } = stageSlot(
     templateDir,
     target,
-    join(staging, SLOT_DIR)
+    join(staging, SLOT_DIR),
+    expectedRuntime
   )
   const launcher = join(staging, ...LAUNCHER.split('/'))
   mkdirSync(dirname(launcher), { recursive: true })
@@ -304,10 +336,15 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       'Usage: pack-orcad-server-artifact.mjs --template <dir> --target <target> [--out-dir <dir>]'
     )
   }
+  const expectedRuntime = argument(process.argv, '--expected-runtime')
+  if (expectedRuntime && expectedRuntime !== 'standalone-bun' && expectedRuntime !== 'node') {
+    throw new Error(`--expected-runtime must be "standalone-bun" or "node", got ${expectedRuntime}`)
+  }
   const result = await packOrcaServerArtifact({
     templateDir: resolve(templateDir),
     target,
-    outDir: resolve(argument(process.argv, '--out-dir') ?? join(root, 'out', 'orca-server'))
+    outDir: resolve(argument(process.argv, '--out-dir') ?? join(root, 'out', 'orca-server')),
+    expectedRuntime
   })
   process.stdout.write(`${JSON.stringify(result)}\n`)
 }

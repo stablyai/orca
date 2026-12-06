@@ -117,6 +117,7 @@ export const uiClipboardAndWindowControlsApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
     forNativeChatDraft?: boolean
     forStructuredChat?: boolean
+    eventImageBytes?: Uint8Array
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {
     text: string

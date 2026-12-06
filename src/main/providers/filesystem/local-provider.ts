@@ -22,7 +22,7 @@ import { renameLocalPathSerializedByDestination } from '../../filesystem/destina
 import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  assertNotExists,
+  createLocalDir,
   createLocalFile
 } from '../../filesystem/local-file-io/filesystem-create-path'
 import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
@@ -156,14 +156,11 @@ export function createLocalFilesystemProvider(
       await rm(await authorizeLink(targetPath), { recursive: recursive === true, force: true })
     },
     createFile: async (filePath) => createLocalFile(await authorize(filePath)),
-    createDir: async (dirPath) => {
+    createDir: async (dirPath) => createLocalDir(await authorize(dirPath)),
+    createDirNoClobber: async (dirPath) => {
       const authorizedPath = await authorize(dirPath)
-      await assertNotExists(authorizedPath)
       assertWindowsUsableEntryName(authorizedPath)
       await mkdir(authorizedPath, { recursive: false })
-    },
-    createDirNoClobber: async (dirPath) => {
-      await mkdir(await authorize(dirPath), { recursive: false })
     },
     renameNoClobber: async (oldPath, newPath) => {
       const authorizedOldPath = await authorizeLink(oldPath)

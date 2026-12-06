@@ -2,6 +2,7 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { AgentSessionRunPlacementLaunch } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { forgetProviderRelayRunVerdict } from './provider-relay-launch-inventory'
 import { takeProviderRelayFrontPin } from './provider-relay-front-pins'
+import { retainProviderRelay } from './provider-relay-ownership'
 
 /** Where each chat's current launch started its run, taken once by the process commit. */
 const placements = new Map<string, AgentSessionRunPlacementLaunch>()
@@ -45,5 +46,8 @@ export function setProviderRelayRunPlacement(
   chatKey: string,
   placement: AgentSessionRunPlacementLaunch
 ): void {
+  if (placement.kind === 'relayed') {
+    retainProviderRelay(placement.daemon.instance, placement.relayId)
+  }
   placements.set(chatKey, placement)
 }

@@ -423,4 +423,18 @@ describe('PTY binding and boundary floors', () => {
       )
     ).toEqual([])
   })
+
+  it('never puts a viewed teammate workspace to sleep', () => {
+    const viewed = 'person:home-1:bot-1:acct-p'
+    const viewedEntry = entry({ worktreeId: viewed })
+    const plan = (worktreeId: string, agent: AgentStatusEntry) =>
+      planAgentHibernationCandidates(
+        snapshot({
+          tabsByWorktree: { [worktreeId]: [tab('tab-1', worktreeId)] },
+          agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({ [agent.paneKey]: agent }))
+        })
+      )
+    expect(plan('wt-bg', entry())).toHaveLength(1)
+    expect(plan(viewed, viewedEntry)).toEqual([])
+  })
 })

@@ -63,8 +63,10 @@ jobs:
         id: validate
         if: steps.restore.outputs.cache-hit == 'true' && steps.restore.outcome == 'success'
         shell: bash
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
         run: |
-          if node -e "require('./config/dark-build-switches.cjs').assertNotDarkBuild(['out/orcad-template']); require(require('node:fs').existsSync('./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs') ? './config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs' : './config/scripts/verify-packaged-orcad-template.cjs').verifyPackagedOrcadTemplate('out')"; then
+          if node -e "const fs=require('node:fs'); require('./config/dark-build-switches.cjs').assertNotDarkBuild(['out/orcad-template']); const m=JSON.parse(fs.readFileSync('out/orcad-template/orcad-template.json','utf8')); const wantBun=process.env.ORCA_ORCAD_STANDALONE_BUN==='1'; if ((m.runtime==='standalone-bun')!==wantBun) process.exit(1); require(fs.existsSync('./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs') ? './config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs' : './config/scripts/verify-packaged-orcad-template.cjs').verifyPackagedOrcadTemplate('out')"; then
             echo 'valid=true' >> "$GITHUB_OUTPUT"
           else
             rm -rf out/orcad-template

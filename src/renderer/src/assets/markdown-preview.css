@@ -735,14 +735,21 @@
   max-width: 100%;
   height: auto;
 }
-/* Mermaid measures labels off-page, so host wrap rules must not reach them; inherit keeps Mermaid's own inline wrap styles. */
-.mermaid-block svg foreignObject {
-  overflow-wrap: normal;
-  word-break: normal;
+/* Diagrams read their colours through these, so a theme switch recolours them without redrawing. */
+.pele {
+  --pele-bg: var(--background);
+  --pele-fg: var(--foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-surface: var(--secondary);
+  --pele-surface-alt: var(--accent);
+  --pele-border: color-mix(in srgb, var(--foreground) 28%, transparent);
+  --pele-accent: var(--chart-2);
+  --pele-critical: var(--destructive);
 }
-.mermaid-block svg foreignObject * {
-  overflow-wrap: inherit;
-  word-break: inherit;
+/* Edge labels and slice outlines are filled with the surface behind the diagram. */
+.native-chat-markdown .pele {
+  --pele-bg: var(--chat-canvas);
 }
 .mermaid-error {
   color: var(--color-warning, #d29922);

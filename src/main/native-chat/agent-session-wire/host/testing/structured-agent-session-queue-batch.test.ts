@@ -75,12 +75,16 @@ async function seedQueue(
   }
 }
 
-async function snapshot(): Promise<AgentSessionQueueBatch> {
+async function publishedCards() {
   const reply = await rig!.host.history({ sessionId: SESSION, direction: 'tail' })
   if (!reply.ok) {
     throw new Error('history refused')
   }
-  const cards = reply.page.queuedMessages ?? []
+  return reply.page.queuedMessages ?? []
+}
+
+async function snapshot(): Promise<AgentSessionQueueBatch> {
+  const cards = await publishedCards()
   return { revision: cards[0]!.batchRevision!, messageIds: cards.map((card) => card.messageId) }
 }
 
@@ -258,12 +262,12 @@ it.each(['delete', 'edit', 'resume'] as const)(
 )
 
 it.each([
-  ['a provider hold', 'A queued message is held and must be sent on its own.'],
-  ['a slash command', 'Queued slash commands must be sent on their own.'],
-  ['different settings', 'Queued messages use different settings.'],
-  ['separate delivery', 'A queued message must be delivered separately.'],
-  ['an edit lease', 'Finish editing the queued message before sending the queue.']
-])('leaves the whole backlog waiting with %s', async (scenario, message) => {
+  ['a provider hold', 'A queued message is held and must be sent on its own.', 'held'],
+  ['a slash command', 'Queued slash commands must be sent on their own.', 'command'],
+  ['different settings', 'Queued messages use different settings.', 'settings'],
+  ['separate delivery', 'A queued message must be delivered separately.', 'separate'],
+  ['an edit lease', 'Finish editing the queued message before sending the queue.', 'editing']
+])('leaves the whole backlog waiting with %s', async (scenario, message, block) => {
   const finish = await seedQueue(
     [hostTestMessage('one'), hostTestMessage(scenario === 'a slash command' ? '/compact' : 'two')],
     (index) =>
@@ -295,9 +299,18 @@ it.each([
       )
     ).toMatchObject({ status: 'held' })
   }
+  expect((await publishedCards())[0]).toMatchObject({ batchBlock: block })
   const batch = await snapshot()
   expect(await sendAll(batch)).toMatchObject({ ok: false, refusal: { message } })
   expect((await snapshot()).messageIds).toEqual(batch.messageIds)
+  if (scenario === 'an edit lease') {
+    await journal().queuedMessages.editLeases.release(
+      { callerKey: 'other-device', editId: 'edit-1' },
+      batch.messageIds[0]!
+    )
+    expect((await publishedCards())[0]).toMatchObject({ batchRevision: batch.revision })
+    expect((await publishedCards())[0]).not.toHaveProperty('batchBlock')
+  }
   expect(rig!.dispatch).toHaveBeenCalledTimes(1)
 })
 

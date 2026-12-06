@@ -66,8 +66,8 @@ export function applyResolvedRefOids(
   }
 }
 
-/** Enumerate loose branch refs under `<commonDir>/refs/heads`; null on transient non-ENOENT error. */
-async function collectLooseHeadRefs(commonDirPath: string): Promise<Set<string> | null> {
+/** Folded keys of loose `refs/heads` refs (macOS/Windows open equivalent spellings); null on transient error. */
+async function collectLooseHeadRefKeys(commonDirPath: string): Promise<Set<string> | null> {
   const headsRoot = join(commonDirPath, 'refs', 'heads')
   const loose = new Set<string>()
   const walk = async (dir: string, prefix: string, depth: number): Promise<boolean> => {
@@ -93,7 +93,7 @@ async function collectLooseHeadRefs(commonDirPath: string): Promise<Set<string> 
           return false
         }
       } else if (entry.isFile() || entry.isSymbolicLink()) {
-        loose.add(refName)
+        loose.add(headIdentityEntryKey(refName))
       }
     }
     return true
@@ -102,9 +102,8 @@ async function collectLooseHeadRefs(commonDirPath: string): Promise<Set<string> 
 }
 
 /**
- * Re-resolve distinct branch refs for cached identities during a packed-refs update.
- * Packed-only `refs/heads/*` hits resolve in O(1) memory; misses fall back to direct ref reads so
- * case-insensitive or NFC/NFD loose refs on macOS/Windows are never falsely evicted.
+ * Re-resolve distinct branch refs for cached identities during a packed-refs update. Packed-only refs
+ * resolve in memory; any folded loose match reads loose-first, as Git's loose refs shadow packed-refs.
  */
 export async function resolveCachedBranchRefs<TUnreadable extends symbol>(args: {
   commonDirPath: string
@@ -144,11 +143,15 @@ export async function resolveCachedBranchRefs<TUnreadable extends symbol>(args: 
   if (namesByRef.size === 0) {
     return unreadableEntries
   }
-  const looseHeadRefs = await collectLooseHeadRefs(commonDirPath)
+  const looseHeadRefKeys = await collectLooseHeadRefKeys(commonDirPath)
   const fallbackRefs: string[] = []
   const packedCandidateRefs: string[] = []
   for (const ref of namesByRef.keys()) {
-    if (looseHeadRefs !== null && ref.startsWith('refs/heads/') && !looseHeadRefs.has(ref)) {
+    if (
+      looseHeadRefKeys !== null &&
+      ref.startsWith('refs/heads/') &&
+      !looseHeadRefKeys.has(headIdentityEntryKey(ref))
+    ) {
       packedCandidateRefs.push(ref)
     } else {
       fallbackRefs.push(ref)
@@ -168,7 +171,7 @@ export async function resolveCachedBranchRefs<TUnreadable extends symbol>(args: 
         if (oid !== null) {
           resolved.set(ref, oid)
         } else {
-          // A miss may be a case-folded or NFC/NFD loose ref on macOS/Windows; verify directly before evicting.
+          // Verify a packed miss directly before evicting; a loose ref may have appeared after the walk.
           fallbackRefs.push(ref)
         }
       }
