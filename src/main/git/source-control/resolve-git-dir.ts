@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import {
   resolveGitMetadataPath,
@@ -23,6 +23,46 @@ export async function resolveGitDir(
   } catch {}
 
   return dotGitPath
+}
+
+/** Walk up from `startPath` (including subdirectories) to locate an enclosing checkout's gitdir and commondir. */
+export async function findEnclosingGitDir(
+  startPath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<{ worktreeRoot: string; gitDir: string; commonDir: string } | null> {
+  const hostStart = resolveWorktreeHostPath(startPath, options)
+  if (!hostStart) {
+    return null
+  }
+  let current = path.resolve(hostStart)
+  for (let depth = 0; depth < 64; depth += 1) {
+    const dotGitPath = path.join(current, '.git')
+    try {
+      const dotGitStat = await stat(dotGitPath)
+      let gitDir: string | null = null
+      if (dotGitStat.isDirectory()) {
+        gitDir = dotGitPath
+      } else if (dotGitStat.isFile()) {
+        const marker = parseGitdirMarkerPayload(await readFile(dotGitPath, 'utf-8'))
+        gitDir = marker ? (resolveGitMetadataPath(current, marker, options) ?? null) : null
+      }
+      if (gitDir) {
+        const headStat = await stat(path.join(gitDir, 'HEAD')).catch(() => null)
+        if (headStat?.isFile()) {
+          const commonDir = await resolveGitCommonDir(gitDir)
+          return { worktreeRoot: current, gitDir, commonDir }
+        }
+      }
+    } catch {
+      // Not at this level; walk up.
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      break
+    }
+    current = parent
+  }
+  return null
 }
 
 /** Linked worktrees name their shared object store in `commondir`; a main gitdir is its own. */

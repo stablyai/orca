@@ -1,5 +1,12 @@
-import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
-import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import {
+  gitExecOptions,
+  type LocalGitExecOptions
+} from '../../git/refs/resolution/repo-default-base-ref'
+import {
+  readSignedCachedRemoteNames,
+  rememberSignedRemoteNames
+} from '../../git/remotes/remote-name-listing'
 import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 export async function resolveRemoteTrackingBase(
@@ -18,12 +25,27 @@ export async function resolveRemoteTrackingBase(
     return null
   }
   try {
-    const remotes = await listCachedRemoteNames(repoPath, null, {
+    const listingOptions = {
       ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
       ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {})
-    })
-    if (!remotes) {
-      return null
+    }
+    const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
+      repoPath,
+      listingOptions
+    )
+    let remotes: string[]
+    if (cached !== null) {
+      remotes = cached
+    } else {
+      if (gitOptions.canStart && !gitOptions.canStart()) {
+        return null
+      }
+      const { stdout } = await gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+      remotes = stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+      await rememberSignedRemoteNames(repoPath, remotes, configSignature, listingOptions)
     }
     const remote = remotes
       .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))

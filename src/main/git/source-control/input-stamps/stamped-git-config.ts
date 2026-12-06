@@ -7,6 +7,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { readStampWithinDeadline, type StampProbes } from './deadline-bounded-stamp'
 import {
   canProveUnchangedByStamp,
@@ -78,7 +79,11 @@ function readConfigFilesStamp(
 
 /** True where Node cannot stamp what Git reads: WSL Git uses the distro's files, not the host's. */
 function runsGitInWsl(worktreePath: string, options: GitRuntimeOptions): boolean {
-  return Boolean(options.wslDistro || wslDistroForCommand(worktreePath))
+  const routed = routeLocalGitOptions({
+    cwd: worktreePath,
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+  })
+  return Boolean(routed.wslDistro || wslDistroForCommand(worktreePath))
 }
 
 /** Read config once and reuse it while every stamped input is unchanged, so polls spawn nothing; null when unstampable. */

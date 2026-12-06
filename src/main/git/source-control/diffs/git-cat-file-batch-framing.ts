@@ -14,6 +14,9 @@ type ParserState =
     }
 
 const MAX_HEADER_BYTES = 8 * 1024
+const VALID_OBJECT_OID_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i
+const VALID_DECIMAL_SIZE_RE = /^\d+$/
+const VALID_OBJECT_TYPES = new Set(['blob', 'tree', 'commit', 'tag'])
 
 function parseBatchHeader(
   line: string
@@ -30,7 +33,12 @@ function parseBatchHeader(
     return { kind: 'fallback' }
   }
   const parts = line.split(' ')
-  if (parts.length !== 3) {
+  if (
+    parts.length !== 3 ||
+    !VALID_OBJECT_OID_RE.test(parts[0]) ||
+    !VALID_OBJECT_TYPES.has(parts[1]) ||
+    !VALID_DECIMAL_SIZE_RE.test(parts[2])
+  ) {
     return { kind: 'desync' }
   }
   const size = Number.parseInt(parts[2], 10)
@@ -51,6 +59,10 @@ export class GitCatFileBatchParser {
   private state: ParserState = { mode: 'header' }
   private buffer: Buffer = Buffer.alloc(0)
 
+  get hasBufferedBytes(): boolean {
+    return this.buffer.length > 0
+  }
+
   push(chunk: Buffer): void {
     this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk])
   }
@@ -65,6 +77,9 @@ export class GitCatFileBatchParser {
       const nl = this.buffer.indexOf(0x0a)
       if (nl === -1) {
         return this.buffer.length > MAX_HEADER_BYTES ? { kind: 'desync' } : { kind: 'need-more' }
+      }
+      if (nl > MAX_HEADER_BYTES) {
+        return { kind: 'desync' }
       }
       const headerLine = this.buffer.subarray(0, nl).toString('utf8').replace(/\r$/, '')
       this.buffer = this.buffer.subarray(nl + 1)

@@ -22,7 +22,7 @@ export async function hasTextconvDriver(
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<boolean> {
-  if (isImageOrPdfPreviewPath(filePath)) {
+  if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
     return false
   }
   // If effective Git config defines no `diff.<driver>.textconv`, no path can match a textconv driver.

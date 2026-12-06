@@ -83,18 +83,62 @@ export function resolveSubmoduleWorktreePath(worktreePath: string, submodulePath
   return resolved
 }
 
+function isGitConfigNoMatchError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
+  const code = 'code' in error ? error.code : undefined
+  const killed = 'killed' in error ? error.killed : undefined
+  const signal = 'signal' in error ? error.signal : undefined
+  const name = 'name' in error ? error.name : undefined
+  return code === 1 && !killed && !signal && name !== 'AbortError'
+}
+
+function raceWithAbortFallback<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  fallback: T
+): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(fallback)
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => resolve(fallback)
+    signal.addEventListener('abort', onAbort, { once: true })
+    void promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 /** Read .gitmodules with a short cache to avoid scanning every index entry. */
 export async function listSubmodulePaths(
   worktreePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
+  if (options.signal?.aborted) {
+    return []
+  }
   const now = Date.now()
   const cacheKey = getSubmodulePathsCacheKey(worktreePath, options)
   const cached = getCachedSubmodulePaths(cacheKey, now)
   if (cached) {
     return cached
   }
-  return submodulePathsInFlight.run(cacheKey, async () => {
+  // Keep interactive and background probes separate; strip caller signal so one abort never cancels peers.
+  const { signal, ...sharedOptions } = options
+  const inFlightKey = `${cacheKey}\0${sharedOptions.admissionTier ?? ''}`
+  const sharedRead = submodulePathsInFlight.run(inFlightKey, async () => {
     const again = getCachedSubmodulePaths(cacheKey, Date.now())
     if (again) {
       return again
@@ -103,7 +147,8 @@ export async function listSubmodulePaths(
     pruneExpiredSubmodulePathsCache(Date.now())
     const cacheGeneration = submodulePathsCacheGeneration
     let paths: string[] = []
-    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+    let shouldCache = false
+    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, sharedOptions)
     let missingGitmodules = false
     if (hostWorktreePath) {
       try {
@@ -119,12 +164,14 @@ export async function listSubmodulePaths(
         }
       }
     }
-    if (!missingGitmodules) {
+    if (missingGitmodules) {
+      shouldCache = true
+    } else {
       try {
         const { stdout } = await gitExecFileAsync(
           ['config', '-z', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
           {
-            ...gitOptionsForWorktree(worktreePath, options),
+            ...gitOptionsForWorktree(worktreePath, sharedOptions),
             env: gitOptionalLocksDisabledEnv()
           }
         )
@@ -138,15 +185,19 @@ export async function listSubmodulePaths(
             paths.push(submodulePath)
           }
         }
-      } catch {
+        shouldCache = true
+      } catch (error) {
         paths = []
+        // Exit code 1 means `.gitmodules` parsed cleanly with zero matching submodule path entries.
+        shouldCache = isGitConfigNoMatchError(error)
       }
     }
-    if (cacheGeneration === submodulePathsCacheGeneration) {
+    if (shouldCache && cacheGeneration === submodulePathsCacheGeneration) {
       rememberSubmodulePaths(cacheKey, paths, Date.now())
     }
     return paths
   })
+  return raceWithAbortFallback(sharedRead, signal, [])
 }
 
 // The trailing `*` matches the directory's own entry (and same-level names), never its subtree.

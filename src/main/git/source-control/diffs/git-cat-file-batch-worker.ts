@@ -1,15 +1,10 @@
-import type { ChildProcess } from 'node:child_process'
-import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
-import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from '../../command-runner/host-routing/wsl-command-resolution'
-import { nonInteractiveGitEnv } from '../../command-runner/git-environment/git-process-env'
-import { killSpawnedCommandTree } from '../../command-runner/process-capture/spawned-command-tree-kill'
-import {
-  canSpawnOnWorkerThread,
-  spawnProcessOnWorkerThread,
-  type WorkerThreadChildProcess
-} from '../../../worker-thread-child-process/worker-thread-child-process'
 import { GitCatFileBatchParser, type BatchBlobOutcome } from './git-cat-file-batch-framing'
+import {
+  forceKillBatchChild,
+  spawnBatchChild,
+  type BatchChildProcess
+} from './git-cat-file-batch-process'
 
 export type { BatchBlobOutcome }
 
@@ -26,77 +21,30 @@ const REQUEST_TIMEOUT_MS = 15_000
 const IDLE_CLOSE_MS = 5_000
 const GRACEFUL_EXIT_MS = 500
 
-function isWorkerChild(
-  child: ChildProcess | WorkerThreadChildProcess
-): child is WorkerThreadChildProcess {
-  return !('stderr' in child && 'connected' in child)
-}
-
-function spawnBatchChild(
-  command: ResolvedCommand,
-  env: NodeJS.ProcessEnv | undefined
-): { child: ChildProcess | WorkerThreadChildProcess; ownedPosixGroup: boolean } {
-  const childEnv = nonInteractiveGitEnv(env)
-  const spawnStartedAt = performance.now()
-  if (process.platform !== 'win32' && !command.wsl) {
-    const child = spawnNativeProcess(
-      command.binary,
-      command.args,
-      {
-        cwd: command.cwd,
-        env: childEnv,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: true
-      },
-      undefined,
-      recordSubprocessSpawn
-    )
-    return { child, ownedPosixGroup: true }
-  }
-  if (process.platform === 'win32' && canSpawnOnWorkerThread()) {
-    const child = spawnProcessOnWorkerThread({
-      program: command.binary,
-      args: command.args,
-      cwd: command.cwd,
-      env: childEnv
-    })
-    recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
-    return { child, ownedPosixGroup: false }
-  }
-  const child = spawnNativeProcess(
-    command.binary,
-    command.args,
-    {
-      cwd: command.cwd,
-      env: childEnv,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
-    },
-    undefined,
-    recordSubprocessSpawn
-  )
-  return { child, ownedPosixGroup: false }
-}
-
 export class GitCatFileBatchWorker {
-  private readonly child: ChildProcess | WorkerThreadChildProcess
+  private readonly child: BatchChildProcess
   private readonly ownedPosixGroup: boolean
   private readonly queue: PendingEntry[] = []
   private readonly parser = new GitCatFileBatchParser()
+  private readonly closedDeferred = Promise.withResolvers<void>()
   private active: PendingEntry | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
+  private closedSettled = false
   private lastUsedAtMs = performance.now()
   readonly mutableStamp: string | null
+  readonly mutableStampCapturedAtMs: number
 
   constructor(
     command: ResolvedCommand,
     env: NodeJS.ProcessEnv | undefined,
     mutableStamp: string | null,
-    private readonly onEvict: () => void
+    mutableStampCapturedAtMs: number,
+    private readonly onEvict: () => void,
+    private readonly onProcessClosed: () => void
   ) {
     this.mutableStamp = mutableStamp
+    this.mutableStampCapturedAtMs = mutableStampCapturedAtMs
     const spawned = spawnBatchChild(command, env)
     this.child = spawned.child
     this.ownedPosixGroup = spawned.ownedPosixGroup
@@ -104,12 +52,26 @@ export class GitCatFileBatchWorker {
     this.child.stdout?.on('data', (chunk: Buffer | string) => {
       this.onStdoutData(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
     })
+    this.child.stdout?.on('end', () => this.failAndDispose())
+    this.child.stdout?.on('error', () => this.failAndDispose())
     // Drain stderr so the OS pipe buffer can never stall the worker.
     this.child.stderr?.on('data', () => {})
+    this.child.stderr?.on('error', () => this.failAndDispose())
     this.child.stdin?.on('error', () => this.failAndDispose())
-    this.child.on('error', () => this.failAndDispose())
-    this.child.on('close', () => this.failAndDispose())
+    this.child.on('error', () => {
+      this.failAndDispose()
+      this.markProcessClosed()
+    })
+    this.child.on('exit', () => this.failAndDispose())
+    this.child.on('close', () => {
+      this.failAndDispose()
+      this.markProcessClosed()
+    })
     this.armIdleTimer()
+  }
+
+  get closed(): Promise<void> {
+    return this.closedDeferred.promise
   }
 
   get isDisposed(): boolean {
@@ -155,9 +117,20 @@ export class GitCatFileBatchWorker {
     } catch {
       // Stdin may already be closed.
     }
-    const grace = setTimeout(() => this.forceKill(), GRACEFUL_EXIT_MS)
+    const grace = setTimeout(() => this.forceKill(false), GRACEFUL_EXIT_MS)
     grace.unref?.()
     this.child.once('close', () => clearTimeout(grace))
+  }
+
+  terminateNow(): Promise<void> {
+    if (!this.disposed) {
+      this.disposed = true
+      this.clearIdleTimer()
+      this.onEvict()
+      this.resolveAllFallback()
+    }
+    this.forceKill(false)
+    return this.closed
   }
 
   forceKillSync(): void {
@@ -167,7 +140,16 @@ export class GitCatFileBatchWorker {
       this.onEvict()
       this.resolveAllFallback()
     }
-    this.forceKill()
+    this.forceKill(true)
+  }
+
+  private markProcessClosed(): void {
+    if (this.closedSettled) {
+      return
+    }
+    this.closedSettled = true
+    this.onProcessClosed()
+    this.closedDeferred.resolve()
   }
 
   private pumpNext(): void {
@@ -199,7 +181,13 @@ export class GitCatFileBatchWorker {
   }
 
   private onStdoutData(chunk: Buffer): void {
-    if (this.disposed || this.active === null) {
+    if (this.disposed) {
+      return
+    }
+    if (this.active === null) {
+      if (chunk.length > 0) {
+        this.failAndDispose()
+      }
       return
     }
     this.parser.push(chunk)
@@ -220,6 +208,9 @@ export class GitCatFileBatchWorker {
         return
       }
       this.pumpNext()
+    }
+    if (!this.disposed && this.active === null && this.parser.hasBufferedBytes) {
+      this.failAndDispose()
     }
   }
 
@@ -270,23 +261,11 @@ export class GitCatFileBatchWorker {
     this.clearIdleTimer()
     this.onEvict()
     this.resolveAllFallback()
-    this.forceKill()
+    this.forceKill(false)
   }
 
-  private forceKill(): void {
-    if (this.ownedPosixGroup && typeof this.child.pid === 'number' && this.child.pid > 0) {
-      try {
-        process.kill(-this.child.pid, 'SIGKILL')
-        return
-      } catch {
-        // Already exited.
-      }
-    }
-    if (isWorkerChild(this.child)) {
-      this.child.kill('SIGKILL')
-      return
-    }
-    killSpawnedCommandTree(this.child)
+  private forceKill(syncOnly: boolean): void {
+    forceKillBatchChild(this.child, this.ownedPosixGroup, syncOnly)
   }
 
   private armIdleTimer(): void {

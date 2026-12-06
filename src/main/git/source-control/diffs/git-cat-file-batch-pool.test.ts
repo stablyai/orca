@@ -1,11 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { shutdownGitCatFileBatchPool, tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  shutdownGitCatFileBatchPool,
+  terminateAllGitCatFileBatchWorkers,
+  tryReadGitBlobFromBatchPool
+} from './git-cat-file-batch-pool'
 import { GitCatFileBatchParser } from './git-cat-file-batch-framing'
 import { hasTextconvDriver } from './textconv-driver'
+import { parseStampedGitConfigList } from '../input-stamps/stamped-git-config-parser'
 import {
   _resetRemoteVerboseCache,
   readCachedRemoteVerbose
@@ -15,17 +20,28 @@ import {
   readDefaultBaseRefWithLocalGit
 } from '../../refs/resolution/repo-default-base-ref'
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): string {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    ...(env ? { env } : {})
+  }).trim()
+}
+
+function advancePastRacyMargin(): void {
+  vi.setSystemTime(Math.max(Date.now(), vi.getRealSystemTime()) + 5_000)
 }
 
 describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () => {
   const dirs: string[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    vi.useRealTimers()
+    await terminateAllGitCatFileBatchWorkers()
     shutdownGitCatFileBatchPool()
     _resetRemoteVerboseCache()
     _resetDefaultBaseRefCache()
+    vi.unstubAllEnvs()
     while (dirs.length > 0) {
       const dir = dirs.pop()
       if (dir) {
@@ -34,7 +50,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     }
   })
 
-  it('reads exact bytes, handles missing/tree/oversized specs, and never serves stale index blobs after git add', async () => {
+  it('reads exact bytes across main/linked worktrees and subdirectories, handles aborts and racy/settled index updates', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-batch-pool-'))
     dirs.push(dir)
     git(dir, ['init', '-b', 'main'])
@@ -42,23 +58,26 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     git(dir, ['config', 'user.name', 'Test'])
 
     const binBytes = Buffer.from([0x00, 0x01, 0x0a, 0x0d, 0xff, 0x42])
+    mkdirSync(join(dir, 'nested'), { recursive: true })
     writeFileSync(join(dir, 'with space.txt'), 'v1-content\n')
+    writeFileSync(join(dir, 'nested', 'empty.txt'), '')
     writeFileSync(join(dir, 'raw.bin'), binBytes)
     writeFileSync(join(dir, 'big.txt'), 'x'.repeat(2048))
     git(dir, ['add', '.'])
     git(dir, ['commit', '-m', 'init'])
     const headOid = git(dir, ['rev-parse', 'HEAD'])
 
-    const textRes = await tryReadGitBlobFromBatchPool({
-      worktreePath: dir,
+    // Subdirectory cwd resolves enclosing commondir for immutable reads, including 0-byte blobs.
+    const emptyRes = await tryReadGitBlobFromBatchPool({
+      worktreePath: join(dir, 'nested'),
       oid: headOid,
-      spec: `${headOid}^{tree}:with space.txt`,
+      spec: `${headOid}^{tree}:nested/empty.txt`,
       maxBytes: 1024,
       options: {}
     })
-    expect(textRes.kind).toBe('blob')
-    if (textRes.kind === 'blob') {
-      expect(textRes.buffer.toString('utf8')).toBe('v1-content\n')
+    expect(emptyRes.kind).toBe('blob')
+    if (emptyRes.kind === 'blob') {
+      expect(emptyRes.buffer.length).toBe(0)
     }
 
     const binRes = await tryReadGitBlobFromBatchPool({
@@ -73,104 +92,223 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       expect(binRes.buffer.equals(binBytes)).toBe(true)
     }
 
-    // Missing path and non-blob (tree) must return fallback without desynchronizing the worker.
-    const missingRes = await tryReadGitBlobFromBatchPool({
-      worktreePath: dir,
+    // Missing path, non-blob (tree), and oversized blob must not poison subsequent reads.
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:does-not-exist.txt`,
+          maxBytes: 1024,
+          options: {}
+        })
+      ).kind
+    ).toBe('fallback')
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}`,
+          maxBytes: 1024,
+          options: {}
+        })
+      ).kind
+    ).toBe('fallback')
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:big.txt`,
+          maxBytes: 512,
+          options: {}
+        })
+      ).kind
+    ).toBe('too-large')
+
+    // Linked worktree reads via --git-dir work identically.
+    const linkedDir = mkdtempSync(join(tmpdir(), 'orca-batch-linked-'))
+    dirs.push(linkedDir)
+    const linkedCheckout = join(linkedDir, 'wt')
+    git(dir, ['worktree', 'add', '-b', 'wt-branch', linkedCheckout])
+    const linkedRes = await tryReadGitBlobFromBatchPool({
+      worktreePath: linkedCheckout,
       oid: headOid,
-      spec: `${headOid}^{tree}:does-not-exist.txt`,
+      spec: `${headOid}^{tree}:with space.txt`,
       maxBytes: 1024,
       options: {}
     })
-    expect(missingRes.kind).toBe('fallback')
+    expect(linkedRes.kind).toBe('blob')
+    if (linkedRes.kind === 'blob') {
+      expect(linkedRes.buffer.toString('utf8')).toBe('v1-content\n')
+    }
 
-    const treeRes = await tryReadGitBlobFromBatchPool({
-      worktreePath: dir,
-      oid: headOid,
-      spec: `${headOid}^{tree}`,
-      maxBytes: 1024,
-      options: {}
-    })
-    expect(treeRes.kind).toBe('fallback')
-
-    // Oversized blob returns too-large and discards worker cleanly; next read still succeeds.
-    const bigRes = await tryReadGitBlobFromBatchPool({
-      worktreePath: dir,
-      oid: headOid,
-      spec: `${headOid}^{tree}:big.txt`,
-      maxBytes: 512,
-      options: {}
-    })
-    expect(bigRes.kind).toBe('too-large')
-
-    // Mutable index read must immediately see a new staged version even within the same second.
-    const idxV1 = await tryReadGitBlobFromBatchPool({
+    // Fresh (<2s) index falls back safely so same-tick external writes can never serve stale blobs.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const freshIdx = await tryReadGitBlobFromBatchPool({
       worktreePath: dir,
       oid: undefined,
       spec: ':with space.txt',
       maxBytes: 1024,
       options: {}
     })
-    expect(idxV1.kind).toBe('blob')
-    if (idxV1.kind === 'blob') {
-      expect(idxV1.buffer.toString('utf8')).toBe('v1-content\n')
+    expect(freshIdx.kind).toBe('fallback')
+
+    // Settled (>=2s) index pools and immediately sees subsequent staged changes after re-stamp.
+    advancePastRacyMargin()
+    const settledV1 = await tryReadGitBlobFromBatchPool({
+      worktreePath: dir,
+      oid: undefined,
+      spec: ':with space.txt',
+      maxBytes: 1024,
+      options: {}
+    })
+    expect(settledV1.kind).toBe('blob')
+    if (settledV1.kind === 'blob') {
+      expect(settledV1.buffer.toString('utf8')).toBe('v1-content\n')
     }
 
     writeFileSync(join(dir, 'with space.txt'), 'v2-staged-immediately\n')
     git(dir, ['add', 'with space.txt'])
-
-    const idxV2 = await tryReadGitBlobFromBatchPool({
+    advancePastRacyMargin()
+    const settledV2 = await tryReadGitBlobFromBatchPool({
       worktreePath: dir,
       oid: undefined,
       spec: ':with space.txt',
       maxBytes: 1024,
       options: {}
     })
-    expect(idxV2.kind).toBe('blob')
-    if (idxV2.kind === 'blob') {
-      expect(idxV2.buffer.toString('utf8')).toBe('v2-staged-immediately\n')
+    expect(settledV2.kind).toBe('blob')
+    if (settledV2.kind === 'blob') {
+      expect(settledV2.buffer.toString('utf8')).toBe('v2-staged-immediately\n')
     }
+
+    // Aborted request resolves cleanly to fallback without throwing or wedging the pool.
+    const controller = new AbortController()
+    controller.abort()
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:with space.txt`,
+          maxBytes: 1024,
+          options: { signal: controller.signal }
+        })
+      ).kind
+    ).toBe('fallback')
   })
 
-  it('invalidates textconv driver, remote-verbose, and default-base caches when git config/refs change', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-git-cache-inv-'))
-    dirs.push(dir)
-    git(dir, ['init', '-b', 'main'])
-    git(dir, ['config', 'user.email', 'test@orca.test'])
-    git(dir, ['config', 'user.name', 'Test'])
-    writeFileSync(join(dir, '.gitattributes'), '*.secret diff=myconv\n')
-    writeFileSync(join(dir, 'a.secret'), 'hello\n')
-    git(dir, ['add', '.'])
-    git(dir, ['commit', '-m', 'init'])
-
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
-    git(dir, ['config', 'diff.myconv.textconv', 'cat'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(true)
-    git(dir, ['config', '--unset', 'diff.myconv.textconv'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
-
-    expect(await readCachedRemoteVerbose(dir)).toBe('')
-    git(dir, ['remote', 'add', 'origin', 'https://github.com/stablyai/example.git'])
-    expect(await readCachedRemoteVerbose(dir)).toContain('https://github.com/stablyai/example.git')
-
-    expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('main')
-    git(dir, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
-    expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('origin/main')
-
-    // Parser must treat submodule/excluded status lines as clean fallbacks without desyncing.
+  it('parses split-chunk frames, status tokens, oversized non-blobs, and strict header desyncs', () => {
     const parser = new GitCatFileBatchParser()
+    const oid = '0123456789abcdef0123456789abcdef01234567'
+
+    // Split across header newline, mid-body, and trailing newline boundary.
+    parser.push(Buffer.from(`${oid} bl`))
+    expect(parser.step(1024)).toEqual({ kind: 'need-more' })
+    parser.push(Buffer.from('ob 4\nab'))
+    expect(parser.step(1024)).toEqual({ kind: 'need-more' })
+    parser.push(Buffer.from('cd'))
+    expect(parser.step(1024)).toEqual({ kind: 'need-more' })
+    parser.push(Buffer.from('\n'))
+    const splitBlob = parser.step(1024)
+    expect(splitBlob.kind).toBe('resolved')
+    if (splitBlob.kind === 'resolved' && splitBlob.outcome.kind === 'blob') {
+      expect(splitBlob.outcome.buffer.toString('utf8')).toBe('abcd')
+    }
+    expect(parser.hasBufferedBytes).toBe(false)
+
+    // Status lines (submodule, excluded, ambiguous, missing) + 0-byte blob.
     parser.push(
       Buffer.from(
-        '0123456789abcdef0123456789abcdef01234567 submodule\n' +
-          'deadbeef missing\n' +
-          '0123456789abcdef0123456789abcdef01234567 blob 3\nabc\n'
+        `${oid} submodule\n${oid} excluded\ndeadbeef ambiguous\ndeadbeef missing\n${oid} blob 0\n\n`
       )
     )
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
-    const third = parser.step(1024)
-    expect(third.kind).toBe('resolved')
-    if (third.kind === 'resolved' && third.outcome.kind === 'blob') {
-      expect(third.outcome.buffer.toString('utf8')).toBe('abc')
+    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
+    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
+    const zeroBlob = parser.step(1024)
+    expect(zeroBlob.kind).toBe('resolved')
+    if (zeroBlob.kind === 'resolved' && zeroBlob.outcome.kind === 'blob') {
+      expect(zeroBlob.outcome.buffer.length).toBe(0)
     }
+
+    // Oversized non-blob aborts worker with fallback (not too-large).
+    parser.push(Buffer.from(`${oid} tree 9999\n`))
+    expect(parser.step(128)).toEqual({ kind: 'too-large-abort', outcome: { kind: 'fallback' } })
+
+    // Strict header checks reject non-hex OID, unknown object type, trailing size garbage, and >8KB headers.
+    for (const badHeader of [
+      'not-a-valid-oid blob 3\n',
+      `${oid} bogus 3\n`,
+      `${oid} blob 10foo\n`,
+      `${'a'.repeat(9000)}\n`
+    ]) {
+      const badParser = new GitCatFileBatchParser()
+      badParser.push(Buffer.from(badHeader))
+      expect(badParser.step(1024)).toEqual({ kind: 'desync' })
+    }
+  })
+
+  it('invalidates warm textconv, global insteadOf remote-verbose, and custom origin/HEAD default-base caches', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-git-cache-inv-'))
+    const globalCfg = join(dir, 'global.gitconfig')
+    dirs.push(dir)
+    writeFileSync(globalCfg, '')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalCfg)
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+
+    git(dir, ['init', '-b', 'main'])
+    git(dir, ['config', 'user.email', 'test@orca.test'])
+    git(dir, ['config', 'user.name', 'Test'])
+    writeFileSync(join(dir, '.gitattributes'), '*.secret diff=MyConv\n')
+    writeFileSync(join(dir, 'a.secret'), 'hello\n')
+    git(dir, ['add', '.'])
+    git(dir, ['commit', '-m', 'init'])
+
+    // Verify case-sensitive driver parsing, empty-value unset, and bare-valueless key rejection.
+    const parsedDrivers = parseStampedGitConfigList(
+      [
+        'file:.git/config',
+        'diff.MyConv.textconv\ncat',
+        'file:.git/config',
+        'diff.Cleared.textconv\ncat',
+        'file:.git/config',
+        'diff.Cleared.textconv\n',
+        'file:.git/config',
+        'diff.Bare.textconv',
+        ''
+      ].join('\0'),
+      { hostWorktreePath: dir, gitDir: join(dir, '.git') }
+    ).diffTextconvDrivers
+    expect([...parsedDrivers]).toEqual(['MyConv'])
+
+    // Advance clock >2s past config mtime/ctime to exercise warm stamped cache hits and invalidation.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    advancePastRacyMargin()
+    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    git(dir, ['config', 'diff.MyConv.textconv', 'cat'])
+    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(true)
+    git(dir, ['config', '--unset', 'diff.MyConv.textconv'])
+    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+
+    // Global insteadOf change must invalidate cached `git remote -v` output immediately.
+    git(dir, ['remote', 'add', 'origin', 'https://github.com/stablyai/example.git'])
+    const beforeInsteadOf = await readCachedRemoteVerbose(dir)
+    expect(beforeInsteadOf).toContain('https://github.com/stablyai/example.git')
+    writeFileSync(globalCfg, '[url "ssh://git@github.com/"]\n\tinsteadOf = https://github.com/\n')
+    const afterInsteadOf = await readCachedRemoteVerbose(dir)
+    expect(afterInsteadOf).toContain('ssh://git@github.com/stablyai/example.git')
+
+    // Custom origin/HEAD target (e.g. origin/develop) creation and deletion must invalidate default-base cache.
+    git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop'])
+    expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('main')
+    git(dir, ['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
+    expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('origin/develop')
+    git(dir, ['update-ref', '-d', 'refs/remotes/origin/develop'])
+    expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('main')
   })
 })

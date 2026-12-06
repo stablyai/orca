@@ -1,5 +1,6 @@
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
+import { terminateAllGitCatFileBatchWorkers } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
@@ -11,6 +12,7 @@ export async function moveWorktree(
   newPath: string
 ): Promise<void> {
   try {
+    await terminateAllGitCatFileBatchWorkers()
     await runWithGitReadCacheInvalidation(() =>
       gitExecFileAsync(['worktree', 'move', oldPath, newPath], { cwd: repoPath })
     )

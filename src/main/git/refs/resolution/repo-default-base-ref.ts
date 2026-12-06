@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import {
   DEFAULT_BASE_REF_PROBES,
@@ -14,8 +13,12 @@ import { readLocalGitConfigSignature } from '../../../github/repositories/local-
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../../repository-git-cause'
-import { resolveGitCommonDir, resolveGitDir } from '../../source-control/resolve-git-dir'
-import { readFileStampComponent } from '../../source-control/input-stamps/worktree-diff-stamp'
+import { findEnclosingGitDir } from '../../source-control/resolve-git-dir'
+import {
+  DIFF_STAMP_RACY_WRITE_MARGIN_MS,
+  isSafeRefName,
+  readWorkingTreeComponent
+} from '../../source-control/input-stamps/worktree-diff-stamp'
 
 export type LocalGitExecOptions = {
   wslDistro?: string
@@ -34,6 +37,7 @@ export type LocalDefaultBaseRefGitOptions = {
 export const DEFAULT_BASE_REF_PROBE_TIMEOUT_MS = 15_000
 const DEFAULT_BASE_REF_CACHE_TTL_MS = 5 * 60_000
 const DEFAULT_BASE_REF_CACHE_MAX_ENTRIES = 512
+const MAX_SYMREF_HOPS = 4
 
 type CachedDefaultBaseRef = {
   value: string | null
@@ -64,12 +68,63 @@ export function gitExecOptions(
   }
 }
 
+function isMissingEntryError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/** Returns '-' only when the file is absent; rethrows I/O errors so callers treat the repo as unstampable. */
 async function readTrimmedIfPresent(filePath: string): Promise<string> {
   try {
     return (await readFile(filePath, 'utf8')).trim()
-  } catch {
+  } catch (error) {
+    if (isMissingEntryError(error)) {
+      return '-'
+    }
+    throw error
+  }
+}
+
+/** Follow `ref: <target>` symref chains so creating/deleting a custom target ref (e.g. origin/develop) changes the stamp. */
+async function readLooseRefChainStamp(
+  commonDir: string,
+  initialRef: string
+): Promise<string | null> {
+  const chain: string[] = []
+  let refName = initialRef
+  const seen = new Set<string>()
+  for (let hop = 0; hop <= MAX_SYMREF_HOPS; hop += 1) {
+    if (!isSafeRefName(refName) || seen.has(refName)) {
+      return null
+    }
+    seen.add(refName)
+    const content = await readTrimmedIfPresent(path.join(commonDir, ...refName.split('/')))
+    chain.push(`${refName}=${content}`)
+    const target = content.match(/^ref:\s*(.+?)\s*$/)?.[1]
+    if (!target) {
+      return chain.join('|')
+    }
+    refName = target
+  }
+  return null
+}
+
+async function readReftableStamp(commonDir: string): Promise<string | null> {
+  const reftableDir = path.join(commonDir, 'reftable')
+  let dirExists = false
+  try {
+    dirExists = (await stat(reftableDir)).isDirectory()
+  } catch (error) {
+    if (isMissingEntryError(error)) {
+      return '-'
+    }
+    throw error
+  }
+  if (!dirExists) {
     return '-'
   }
+  const tablesList = await readTrimmedIfPresent(path.join(reftableDir, 'tables.list'))
+  return tablesList === '-' ? null : tablesList
 }
 
 async function readDefaultBaseRefStamp(
@@ -82,25 +137,35 @@ async function readDefaultBaseRefStamp(
   if (routed.wslDistro || wslDistroForCommand(options.cwd)) {
     return null
   }
-  const hostPath = resolveWorktreeHostPath(options.cwd, {})
-  if (!hostPath) {
-    return null
-  }
   try {
-    const gitDir = await resolveGitDir(hostPath, {})
-    const commonDir = await resolveGitCommonDir(gitDir)
-    const refPaths = [
-      path.join(commonDir, 'refs', 'remotes', 'origin', 'HEAD'),
-      ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => path.join(commonDir, ...ref.split('/')))
-    ]
-    const [headText, packedRefs, reftable, configSignature, ...looseRefs] = await Promise.all([
-      readTrimmedIfPresent(path.join(gitDir, 'HEAD')),
-      readFileStampComponent(path.join(commonDir, 'packed-refs')),
-      readFileStampComponent(path.join(commonDir, 'reftable')),
-      readLocalGitConfigSignature({ repoPath: options.cwd, connectionId: null }),
-      ...refPaths.map(readTrimmedIfPresent)
-    ])
-    if (configSignature === undefined) {
+    const located = await findEnclosingGitDir(options.cwd, {})
+    if (!located) {
+      return null
+    }
+    const { gitDir, commonDir } = located
+    const probeRefs = ['refs/remotes/origin/HEAD', ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
+    const capturedAtMs = Date.now()
+    const [headText, packedRefs, reftableStamp, configSignature, ...looseRefChains] =
+      await Promise.all([
+        readTrimmedIfPresent(path.join(gitDir, 'HEAD')),
+        readWorkingTreeComponent(path.join(commonDir, 'packed-refs')),
+        readReftableStamp(commonDir),
+        readLocalGitConfigSignature({ repoPath: options.cwd, connectionId: null }),
+        ...probeRefs.map((ref) => readLooseRefChainStamp(commonDir, ref))
+      ])
+    if (
+      configSignature === undefined ||
+      reftableStamp === null ||
+      looseRefChains.some((chain) => chain === null)
+    ) {
+      return null
+    }
+    // Reject racy packed-refs within the 2s timestamp bucket (updating a 40-hex OID keeps byte size identical).
+    if (
+      Number.isFinite(packedRefs.timestampMs) &&
+      (packedRefs.timestampMs > capturedAtMs ||
+        capturedAtMs - packedRefs.timestampMs < DIFF_STAMP_RACY_WRITE_MARGIN_MS)
+    ) {
       return null
     }
     return JSON.stringify([
@@ -108,9 +173,9 @@ async function readDefaultBaseRefStamp(
       gitDir,
       headText,
       packedRefs.text,
-      reftable.text,
+      reftableStamp,
       configSignature,
-      ...looseRefs
+      ...looseRefChains
     ])
   } catch {
     return null

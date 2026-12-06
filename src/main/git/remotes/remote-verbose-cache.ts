@@ -66,6 +66,7 @@ export async function readCachedRemoteVerbose(
   repoPath: string,
   options: RemoteVerboseReadOptions = {}
 ): Promise<string> {
+  options.signal?.throwIfAborted()
   const routed = routeLocalGitOptions({
     cwd: repoPath,
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
@@ -105,6 +106,7 @@ export async function readCachedRemoteVerbose(
     }
   }
 
+  const effectiveTimeoutMs = options.timeoutMs ?? REMOTE_URL_PROBE_TIMEOUT_MS
   const runRead = async (): Promise<string> => {
     const { stdout } = await withRepositoryGitCause(
       repoPath,
@@ -117,7 +119,7 @@ export async function readCachedRemoteVerbose(
       () =>
         gitExecFileAsync(['remote', '-v'], {
           cwd: repoPath,
-          timeout: options.timeoutMs ?? REMOTE_URL_PROBE_TIMEOUT_MS,
+          timeout: effectiveTimeoutMs,
           ...(options.signal ? { signal: options.signal } : {}),
           ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
           ...(hostGit ? { hostGit: true as const } : {}),
@@ -143,7 +145,7 @@ export async function readCachedRemoteVerbose(
     return stdout
   }
 
-  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${options.admissionTier ?? ''}`
+  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${options.admissionTier ?? ''}\0${effectiveTimeoutMs}`
   return runCoalescedProbe(remoteVerboseInFlight, inFlightKey, async (ownsKey) => {
     const stdout = await runRead()
     if (ownsKey() && configSignatureBefore !== undefined) {

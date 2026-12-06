@@ -8,7 +8,7 @@ import {
 } from './branch-ref-snapshot-identity'
 import { BranchRefSnapshotStore, BranchSnapshotIdentityChanged } from './branch-ref-snapshot-store'
 import { subscribeGitRefChanges } from '../git-ref-change-signal'
-import { listVisibleWorktreeGraphSharedStrict } from '../../worktrees/catalog/worktree-scan-cache'
+import { readTranslatedWorktreeGraph } from '../../worktrees/catalog/worktree-list-reader'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 
 const snapshots = new BranchRefSnapshotStore({ subscribe: subscribeGitRefChanges })
@@ -68,7 +68,7 @@ export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptio
   return withIdentity(path, git, async (identity) => {
     const [refs, worktrees, head] = await Promise.all([
       snapshots.localRefs(identity),
-      listVisibleWorktreeGraphSharedStrict(identity.cwd, identity.git),
+      readTranslatedWorktreeGraph(identity.cwd, identity.git),
       readFile(join(identity.gitDir, 'HEAD'), 'utf8').catch(() => '')
     ])
     const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head)?.[1]
