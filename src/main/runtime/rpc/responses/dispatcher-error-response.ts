@@ -13,6 +13,7 @@ import { computerUseErrorRecoveryData } from '../../../../shared/computer/comput
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { withEffectFreeRefusal } from './effect-free-refusal'
+import { scrubBrowserPasswordRpcResponse } from './browser-password-reply-response'
 
 export function invalidArgumentResponse(
   request: RpcRequest,
@@ -35,7 +36,11 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  return withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  // The scrub runs last, so nothing the refusal mapping adds can carry a filled password out.
+  return scrubBrowserPasswordRpcResponse(
+    request.method,
+    withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  )
 }
 
 function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
