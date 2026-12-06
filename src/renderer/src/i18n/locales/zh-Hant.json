@@ -21379,6 +21379,7 @@
         "autoReviewApproveHint": "{{agent}} 可能會重試這項完全相同的操作一次，其審查仍會檢查該次重試。",
         "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
         "accountSwitch": "此回合將使用 {{from}} 完成。你的下一則訊息會使用 {{to}}。",
+        "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。 請先在「AI 供應商帳戶」重新選擇帳戶，再啟動 agy。",
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",

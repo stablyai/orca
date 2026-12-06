@@ -20991,6 +20991,7 @@
         "autoReviewApproveHint": "{{agent}} 可以将这个操作原样重试一次，重试仍会经过其审查",
         "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
         "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+        "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。 请在“AI 提供商账户”中重新选择账户，再启动 agy。",
         "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
