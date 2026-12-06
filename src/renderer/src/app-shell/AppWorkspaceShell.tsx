@@ -316,12 +316,6 @@ export function AppWorkspaceShell(props: {
                   </Suspense>
                   <SharedBotPendingPage />
                 </div>
-                {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
-                  <MemoFloatingTerminalToggleButton
-                    open={floatingWorkspace.open}
-                    onToggle={toggleFloatingWorkspace}
-                  />
-                ) : null}
               </div>
             </div>
           </div>
@@ -344,6 +338,13 @@ export function AppWorkspaceShell(props: {
           >
             <RightSidebar />
           </RecoverableRenderErrorBoundary>
+        ) : null}
+        {/* Why: outside the content column, whose `isolation` would scope its z-index under the right sidebar. */}
+        {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
+          <MemoFloatingTerminalToggleButton
+            open={floatingWorkspace.open}
+            onToggle={toggleFloatingWorkspace}
+          />
         ) : null}
       </div>
     </RecoverableRenderErrorBoundary>
