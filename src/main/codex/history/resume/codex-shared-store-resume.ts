@@ -1,10 +1,16 @@
-import { lstat, mkdir, realpath } from 'node:fs/promises'
+import { mkdir, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
-import { isRolloutTwinKeptFromStore } from '../rollouts/codex-rollout-compressed-twin'
-import { copyCodexRolloutWithoutOverwrite } from '../rollouts/codex-rollout-copy'
+import {
+  isRolloutTwinKeptFromStore,
+  rolloutTwinPath
+} from '../rollouts/codex-rollout-compressed-twin'
+import {
+  assertMatchingExistingCodexRollout,
+  copyCodexRolloutWithoutOverwrite
+} from '../rollouts/codex-rollout-copy'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { holdThreadLockFolders, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
@@ -53,15 +59,18 @@ export async function resolvePreviousSharedCodexRollout(
   if (!previousSessions) {
     return null
   }
-  const path = join(previousSessions, relativePath)
-  if (
-    (sourcePath && !samePath(sourcePath, path)) ||
-    !(await lstatIfPresent(path))?.isFile() ||
-    !samePath(path, await realpath(path))
-  ) {
-    return null
+  const candidates = sourcePath ? [relativePath] : [relativePath, rolloutTwinPath(relativePath)]
+  for (const candidate of candidates) {
+    const path = join(previousSessions, candidate)
+    if (
+      (!sourcePath || samePath(sourcePath, path)) &&
+      (await lstatIfPresent(path))?.isFile() &&
+      samePath(path, await realpath(path))
+    ) {
+      return { path, relativePath: candidate, threadId: rollout.threadId }
+    }
   }
-  return { path, relativePath, threadId: rollout.threadId }
+  return null
 }
 
 /** Copy only the requested rollout so its two stores can evolve independently. */
@@ -71,32 +80,33 @@ export async function copyPreviousSharedCodexRollout(
   targetHome: string
 ): Promise<void> {
   const target = join(targetHome, 'sessions', previous.relativePath)
-  const existing = await lstatIfPresent(target)
-  if (existing?.isFile() || (await isRolloutTwinKeptFromStore(previous.path, target))) {
-    return
-  }
-  if (existing) {
-    throw new Error('The destination for this Codex rollout is not a regular file.')
-  }
   const locks = join(previousStoreHome, WRITER_LOCKS)
-  const hold = (await lstatIfPresent(locks))
-    ? await holdThreadLockFolders([locks], undefined, [previous.threadId])
-    : undefined
+  await mkdir(locks, { recursive: true })
+  const hold = await holdThreadLockFolders([locks], undefined, [previous.threadId])
   try {
     if (
-      hold === null ||
-      (hold &&
-        ((await lstatIfPresent(join(locks, `${previous.threadId}.lock`))) || !hold.stillHeld()))
+      !hold ||
+      (await lstatIfPresent(join(locks, `${previous.threadId}.lock`))) ||
+      !hold.stillHeld()
     ) {
       throw new Error(
         'The previous Codex history store is busy. Close the thread and retry resume.'
       )
     }
     const result = await linkCodexRolloutUnlessHeld(previous.path, async () => {
-      await mkdir(dirname(target), { recursive: true })
-      await copyCodexRolloutWithoutOverwrite(previous.path, target)
+      if (await lstatIfPresent(target)) {
+        await assertMatchingExistingCodexRollout(previous.path, target)
+      } else if (!(await isRolloutTwinKeptFromStore(previous.path, target))) {
+        await mkdir(dirname(target), { recursive: true })
+        const copy = await copyCodexRolloutWithoutOverwrite(previous.path, target, hold.stillHeld)
+        if (copy === 'existing') {
+          await assertMatchingExistingCodexRollout(previous.path, target)
+        }
+        return copy
+      }
+      return 'existing'
     })
-    if (result === 'held' || !(await lstat(target)).isFile()) {
+    if (result === 'held' || result === 'refused' || !hold.stillHeld()) {
       throw new Error(
         'Orca could not safely copy this Codex rollout into the current history store.'
       )

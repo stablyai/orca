@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { link, stat } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { link, lstat, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import {
@@ -34,7 +35,7 @@ export async function linkStagedRollout(
   temporaryPath: string,
   targetPath: string
 ): Promise<'copied' | 'existing'>
-/** `stillWanted` is checked again before a retry, which follows an awaited flag clear: `refused` once it fails. */
+/** A rejected publication guard leaves the staged file unpublished. */
 export async function linkStagedRollout(
   temporaryPath: string,
   targetPath: string,
@@ -46,6 +47,9 @@ export async function linkStagedRollout(
   stillWanted?: () => boolean
 ): Promise<'copied' | 'existing' | 'refused'> {
   for (let attempt = 0; ; attempt += 1) {
+    if (stillWanted && !stillWanted()) {
+      return 'refused'
+    }
     try {
       await link(temporaryPath, targetPath)
       return 'copied'
@@ -61,9 +65,6 @@ export async function linkStagedRollout(
         code === 'EPERM' &&
         (await clearDarwinFileFlags(temporaryPath))
       ) {
-        if (stillWanted && !stillWanted()) {
-          return 'refused'
-        }
         continue
       }
       // Node has no portable atomic rename-if-absent; refuse filesystems without hard links.
@@ -81,12 +82,22 @@ export async function linkStagedRollout(
 export async function copyCodexRolloutWithoutOverwrite(
   sourcePath: string,
   targetPath: string
-): Promise<'copied' | 'existing'> {
+): Promise<'copied' | 'existing'>
+export async function copyCodexRolloutWithoutOverwrite(
+  sourcePath: string,
+  targetPath: string,
+  stillWanted: () => boolean
+): Promise<'copied' | 'existing' | 'refused'>
+export async function copyCodexRolloutWithoutOverwrite(
+  sourcePath: string,
+  targetPath: string,
+  stillWanted?: () => boolean
+): Promise<'copied' | 'existing' | 'refused'> {
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
     await stageRolloutCopy(source, sourcePath, temporaryPath)
-    return await linkStagedRollout(temporaryPath, targetPath)
+    return await linkStagedRollout(temporaryPath, targetPath, stillWanted ?? (() => true))
   } finally {
     try {
       await removeStagedCopy(temporaryPath)
@@ -95,4 +106,28 @@ export async function copyCodexRolloutWithoutOverwrite(
       console.warn('[codex-rollout-copy] Failed to remove staged copy:', temporaryPath, error)
     }
   }
+}
+
+export async function assertMatchingExistingCodexRollout(
+  sourcePath: string,
+  targetPath: string
+): Promise<void> {
+  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
+  if (
+    !targetStat.isFile() ||
+    targetStat.isSymbolicLink() ||
+    sourceStat.size !== targetStat.size ||
+    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
+      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
+  ) {
+    throw new Error('A different rollout already occupies the destination path.')
+  }
+}
+
+async function fileDigest(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk as Buffer)
+  }
+  return hash.digest('hex')
 }

@@ -18,6 +18,7 @@ import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
+import { copyCodexRolloutWithoutOverwrite } from '../rollouts/codex-rollout-copy'
 import {
   copyPreviousSharedCodexRollout,
   resolvePreviousSharedCodexRollout
@@ -277,6 +278,30 @@ describe('shareCodexAccountHistory', () => {
 })
 
 describe('switching the shared store', () => {
+  it('recovers a compressed rollout after its former account path disappears', async () => {
+    const { account, store } = fixture()
+    const compressed = join(store, 'sessions', DAY, `${ROLLOUT}.zst`)
+    writeFileSync(compressed, zstdCompressSync(Buffer.from('archived history\n')))
+    await expect(
+      resolvePreviousSharedCodexRollout(
+        { homePath: account, transcriptPath: join(account, 'sessions', DAY, ROLLOUT) },
+        store,
+        '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
+      )
+    ).resolves.toMatchObject({ path: compressed })
+  })
+
+  it('discards a staged rollout when its writer lock is lost before publication', async () => {
+    const f = fixture()
+    const source = join(f.store, 'sessions', DAY, ROLLOUT)
+    const target = join(f.account, 'sessions', DAY, ROLLOUT)
+    writeFileSync(source, 'history\n')
+    await expect(copyCodexRolloutWithoutOverwrite(source, target, () => false)).resolves.toBe(
+      'refused'
+    )
+    expect(readdirSync(join(f.account, 'sessions', DAY))).toEqual([])
+  })
+
   // Windows starts a PowerShell lock probe for each share or detach.
   it('waits for a live writer and sends new rollouts only to the new store', async () => {
     const f = fixture()
@@ -331,6 +356,9 @@ describe('switching the shared store', () => {
     await copyPreviousSharedCodexRollout(previous, f.store, f.account)
     expect(readFileSync(source.transcriptPath, 'utf8')).toBe('old history\n')
     writeFileSync(source.transcriptPath, 'resumed history\n')
+    await expect(copyPreviousSharedCodexRollout(previous, f.store, f.account)).rejects.toThrow(
+      'A different rollout already occupies the destination path.'
+    )
     expect(readFileSync(join(second.account, 'sessions', DAY, ROLLOUT), 'utf8')).toBe(
       'resumed history\n'
     )

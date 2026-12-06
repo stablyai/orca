@@ -175,6 +175,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           args.providerSession.id
         )
         if (args.useSelectedAccount && !restored) {
+          await runtimeHome.prepareAccountHistoryForPinnedHome(resumeHome)
           await prepareCodexAccountRestartResume({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
