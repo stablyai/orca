@@ -249,8 +249,11 @@ export class BotGroupRuntime {
   resumePending = () => resumePendingGroupDeliveries(this)
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
-  peerScope = (sessionId: string, targetBotId: string, rootItemId: string | null) =>
-    groupPeerScope(this, sessionId, targetBotId, rootItemId)
+  peerScope = (
+    sessionId: string,
+    targetBotId: string,
+    sending: Parameters<typeof groupPeerScope>[3]
+  ) => groupPeerScope(this, sessionId, targetBotId, sending)
   assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
     if (scope) {
       assertGroupPeerScope(this, scope)

@@ -593,7 +593,8 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila"
+      "resumeSending": "Retomar o envio das mensagens na fila",
+      "sendAll": "Enviar tudo"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -849,7 +850,15 @@
       "workedFor": "Trabalhou por {{value0}}",
       "working": "Trabalhando…",
       "workingFor": "Trabalhando há {{value0}}",
-      "compacting": "Compactando o contexto…"
+      "compacting": "Compactando o contexto…",
+      "rateLimitedRetryingInAttempts": "Limite de taxa atingido · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Limite de taxa atingido · tentando novamente em {{duration}}",
+      "rateLimitedRetryingAttempts": "Limite de taxa atingido · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Limite de taxa atingido · tentando novamente",
+      "serverBusyRetryingInAttempts": "Servidor ocupado · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Servidor ocupado · tentando novamente em {{duration}}",
+      "serverBusyRetryingAttempts": "Servidor ocupado · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Servidor ocupado · tentando novamente"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",
@@ -2477,7 +2486,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Voltar aos arquivos",
-      "chooseWorkspaceFile": "Selecione um arquivo neste espaço de trabalho.",
       "discard": "Descartar",
       "discardMessage": "As alterações não salvas serão perdidas.",
       "discardMessageSaving": "O salvamento em andamento pode não ser concluído. As edições não salvas serão perdidas.",
@@ -8731,5 +8739,19 @@
     "hostUnavailable": "Esse computador não está acessível",
     "cloneAccessFailed": "Não foi possível encontrar este repositório, ou ele é privado. Entre no {{service}} em {{host}} e tente novamente.",
     "cloneFailedLine": "Não foi possível clonar {{name}}."
+  },
+  "queueBatch": {
+    "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",
+    "command": "Comandos de barra na fila precisam ser enviados separadamente.",
+    "editing": "Termine de editar a mensagem antes de enviar as mensagens da fila.",
+    "held": "Há uma mensagem retida na fila que precisa ser enviada separadamente.",
+    "incomplete": "É preciso carregar a fila inteira para enviar todas as mensagens.",
+    "limits": "As mensagens da fila excedem os limites de uma única mensagem.",
+    "prompt": "Responda à solicitação pendente antes de enviar as mensagens da fila.",
+    "separate": "Uma mensagem da fila precisa ser entregue separadamente.",
+    "settings": "As mensagens da fila usam configurações diferentes.",
+    "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
+    "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
+    "working": "Aguarde o agente terminar para enviar as mensagens da fila."
   }
 }

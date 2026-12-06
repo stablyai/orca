@@ -213,6 +213,11 @@ class OrchestrationDbCore {
         ON worker_dispatches(dispatch_id, worktree_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
         ON worker_terminal_resources(owner_dispatch_id, worktree_id);
+      -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
+        ON bot_requests(to_bot_id, message_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
+        ON messages(id) WHERE read = 0;
       ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)

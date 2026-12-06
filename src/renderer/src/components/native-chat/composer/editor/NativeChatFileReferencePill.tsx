@@ -1,4 +1,10 @@
 import { useContext } from 'react'
+import { isChatAttachmentStorePath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import {
+  handleChatAttachmentClick,
+  isChatAttachmentHtmlPage
+} from '../../media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
 import {
   useNativeChatPastedTextScope,
@@ -25,10 +31,23 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const pasteId = nativeChatPastedTextId(String(node.attrs.token))
   // A paste's pill with no saving behind it was lost to a restart: its text was only in memory.
   const open = useContext(NativeChatAttachmentOpener)
+  const onLinkClick = useNativeChatLinkClick()
   const scope = useNativeChatPastedTextScope()
   const live = pasteId ? nativeChatPastedTextOperations.get(pasteId) : undefined
-  // An unsaved paste opens from memory.
-  const canOpen = open && (live?.scopeKey === scope || open.canOpen(path))
+  const liveText = live?.scopeKey === scope ? live.text : undefined
+  const stored = liveText !== undefined || isChatAttachmentStorePath(path)
+  const openPreview =
+    open && stored && (liveText !== undefined || open.canOpen(path))
+      ? () => open.open(path, liveText)
+      : null
+  const openFile = open && !stored && open.canOpen(path) ? () => open.open(path) : null
+  // An unsaved paste opens from memory; stored files without a preview fall through to the link handler.
+  const canOpen = Boolean(
+    openPreview ||
+    openFile ||
+    isChatAttachmentHtmlPage(path, onLinkClick, liveText) ||
+    (liveText === undefined && isChatAttachmentStorePath(path) && onLinkClick)
+  )
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
   const label = unsaved
@@ -58,7 +77,15 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => open.open(path, live?.scopeKey === scope ? live.text : undefined)}
+          onClick={(event) =>
+            handleChatAttachmentClick(event, {
+              path,
+              text: liveText,
+              onLinkClick,
+              openPreview,
+              openFile
+            })
+          }
         >
           {pill}
         </button>
