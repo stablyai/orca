@@ -19,6 +19,7 @@ import {
   fakeGithub,
   openPr,
   prRun,
+  repoUrl,
   sweep
 } from './obsolete-pr-work-fakes.mjs'
 
@@ -36,25 +37,25 @@ describe('prNumberFromCacheRef', () => {
 })
 
 describe('runDisposition', () => {
+  const dispose = (run, pr) => runDisposition(run, pr, { fullName: 'o/r', path: run.path })
+
   it('cancels only pull_request runs, whatever the PR state', () => {
     for (const event of ['push', 'schedule', 'merge_group', 'release', 'workflow_dispatch']) {
-      expect(runDisposition(prRun(1, 7, { event }), openPr(7))).toBeNull()
-      expect(runDisposition(prRun(1, 7, { event }), closedPr(7))).toBeNull()
+      expect(dispose(prRun(1, 7, { event }), openPr(7))).toBeNull()
+      expect(dispose(prRun(1, 7, { event }), closedPr(7))).toBeNull()
     }
   })
 
   it('marks an open PR run superseded only when the head moved', () => {
-    expect(runDisposition(prRun(1, 7), openPr(7))).toBe('superseded')
-    expect(runDisposition(prRun(1, 7, { head_sha: NEW_SHA }), openPr(7))).toBeNull()
+    expect(dispose(prRun(1, 7), openPr(7))).toBe('superseded')
+    expect(dispose(prRun(1, 7, { head_sha: NEW_SHA }), openPr(7))).toBeNull()
   })
 
   it('marks runs of an unmerged closed PR obsolete only when started before the close', () => {
-    expect(runDisposition(prRun(1, 7), closedPr(7))).toBe('closed')
-    expect(
-      runDisposition(prRun(1, 7, { created_at: '2026-12-05T11:00:00Z' }), closedPr(7))
-    ).toBeNull()
-    expect(runDisposition(prRun(1, 7), closedPr(7, { merged: true }))).toBeNull()
-    expect(runDisposition(prRun(1, 7), closedPr(7, { closedAt: 'garbage' }))).toBeNull()
+    expect(dispose(prRun(1, 7), closedPr(7))).toBe('closed')
+    expect(dispose(prRun(1, 7, { created_at: '2026-12-05T11:00:00Z' }), closedPr(7))).toBeNull()
+    expect(dispose(prRun(1, 7), closedPr(7, { merged: true }))).toBeNull()
+    expect(dispose(prRun(1, 7), closedPr(7, { closedAt: 'garbage' }))).toBeNull()
   })
 
   it('skips runs it cannot tie to the PR head or to a target workflow', () => {
@@ -66,11 +67,11 @@ describe('runDisposition', () => {
       { head_branch: 'other' },
       { head_repository: { full_name: 'fork/r' } }
     ]) {
-      expect(runDisposition(prRun(1, 7, overrides), pr), JSON.stringify(overrides)).toBeNull()
+      expect(dispose(prRun(1, 7, overrides), pr), JSON.stringify(overrides)).toBeNull()
     }
-    expect(runDisposition(prRun(1, 7), { ...pr, head: { ...pr.head, repo: null } })).toBeNull()
-    expect(runDisposition(prRun(1, 7), openPr(7, { sha: 'not-a-sha' }))).toBeNull()
-    expect(runDisposition(prRun(1, 7), { ...openPr(7), state: 'draft' })).toBeNull()
+    expect(dispose(prRun(1, 7), { ...pr, head: { ...pr.head, repo: null } })).toBeNull()
+    expect(dispose(prRun(1, 7), openPr(7, { sha: 'not-a-sha' }))).toBeNull()
+    expect(dispose(prRun(1, 7), { ...openPr(7), state: 'draft' })).toBeNull()
   })
 })
 
@@ -147,7 +148,7 @@ describe('scheduled sweep: runs', () => {
             { number: 9, base: { repo: { id: REPO_ID } } }
           ]
         }),
-        prRun(104, 8, { pull_requests: [{ number: 8, base: { repo: { id: 999 } } }] }),
+        prRun(104, 8, { pull_requests: [{ number: 8, base: { repo: { url: repoUrl('x/r') } } }] }),
         prRun(105, 8, { path: '.github/workflows/ci-closed-pr-caches.yml' }),
         prRun(106, 8, { event: 'push' })
       ]
@@ -155,7 +156,8 @@ describe('scheduled sweep: runs', () => {
     const { summary } = await sweep(fake)
     const listed = fake.named('listWorkflowRunsForRepo').map(({ params }) => params)
     expect(listed.map((params) => `${params.event}:${params.status}`).join()).toBe(
-      'pull_request:queued,pull_request:in_progress,pull_request:pending,pull_request:waiting'
+      'pull_request:queued,pull_request:in_progress,pull_request:pending,pull_request:waiting,' +
+        'pull_request:requested'
     )
     // One lookup for PR 7, one more right before cancelling run 100.
     expect(fake.named('pulls.get').map((call) => call.params.pull_number)).toEqual([7, 7])
@@ -197,7 +199,7 @@ describe('caps', () => {
       runs: [prRun(100, 7), prRun(101, 7, { status: 'queued' })]
     })
     const { summary, core } = await sweep(fake, {
-      limits: { maxPrLookups: 10, maxHeadResolves: 0, maxCacheDeletions: 2, maxRunCancellations: 1 }
+      limits: { maxPrLookups: 10, maxHeadResolves: 1, maxCacheDeletions: 2, maxRunCancellations: 1 }
     })
     expect(fake.named('deleteActionsCacheById')).toHaveLength(2)
     expect(fake.named('cancelWorkflowRun')).toHaveLength(1)

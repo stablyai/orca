@@ -27,25 +27,30 @@ export const TARGETS = Object.freeze([
 const TARGET_PATHS = new Set(TARGETS.map(([workflow]) => `.github/workflows/${String(workflow)}`))
 
 // GITHUB_TOKEN gets ~1,000 requests/hour per repo, so every attempted call counts against a cap and the
-// rest waits for the next sweep. pulls.get/pulls.list lookups split into fork/closed run mapping
-// (maxHeadResolves), one fresh lookup per cancellation (maxRunCancellations), and the remaining window
-// of PRs a sweep checks; open-PR hint pages are only fetched when candidates exceed that window.
+// rest waits for the next sweep. pulls.get/pulls.list lookups split into owner:branch ownership checks
+// for sweep runs (maxHeadResolves), one fresh lookup per cancellation (maxRunCancellations), and the
+// remaining window of PRs a sweep checks; open-PR hint pages are only fetched when candidates exceed it.
 export const DEFAULT_LIMITS = Object.freeze({
-  maxPrLookups: 150,
-  maxHeadResolves: 20,
+  maxPrLookups: 160,
+  maxHeadResolves: 30,
   maxRunCancellations: 30,
   maxCacheDeletions: 100,
-  maxOpenPrPages: 15
+  maxOpenPrPages: 15,
+  maxRunPages: 10
 })
 
-const ACTIVE_RUN_STATUSES = ['queued', 'in_progress', 'pending', 'waiting']
+const ACTIVE_RUN_STATUSES = ['queued', 'in_progress', 'pending', 'waiting', 'requested']
 const SHA = /^[0-9a-f]{40}$/
 const PR_CACHE_REF = /^refs\/pull\/(\d+)\/merge$/
 const CONCURRENCY_API_VERSION = '2026-03-10'
 const HOUR_MS = 3_600_000
 const HEAD_PAGE = 10
+const RUN_PAGE = 100
 
 const isPositiveInt = (value) => Number.isSafeInteger(value) && value > 0
+const timeOf = (value) => (typeof value === 'string' ? Date.parse(value) : Number.NaN)
+const namesRepo = (url, fullName) =>
+  typeof url === 'string' && typeof fullName === 'string' && url.endsWith(`/repos/${fullName}`)
 
 export function prNumberFromCacheRef(ref) {
   const match = typeof ref === 'string' ? PR_CACHE_REF.exec(ref) : null
@@ -53,44 +58,60 @@ export function prNumberFromCacheRef(ref) {
   return isPositiveInt(number) ? number : null
 }
 
-// 'superseded' | 'closed' | null, judged against a freshly fetched PR; anything unexpected is null.
-export function runDisposition(run, pr) {
+// 'superseded' | 'closed' | null for a run of the given target workflow, judged against a freshly
+// fetched PR of fullName; anything missing, mismatched or unexpected is null (keep the run).
+// Rerun policy: on an open PR a run is obsolete once the head moved past its SHA, reruns included. On a
+// closed, unmerged PR a run is obsolete only if it was created and (re)started no later than the close,
+// so a deliberate rerun after the close is kept. Merged PRs keep every run, and a run created before
+// the PR opened belongs to some other PR.
+export function runDisposition(run, pr, { fullName, path } = {}) {
+  const prCreated = timeOf(pr?.created_at)
+  const runCreated = timeOf(run?.created_at)
   if (
     run?.event !== 'pull_request' ||
-    !TARGET_PATHS.has(run.path) ||
+    !TARGET_PATHS.has(path) ||
+    run.path !== path ||
     run.status === 'completed' ||
     !SHA.test(run.head_sha ?? '') ||
-    typeof pr?.head?.repo?.full_name !== 'string' ||
+    run.repository?.full_name !== fullName ||
+    pr?.base?.repo?.full_name !== fullName ||
+    typeof pr.head?.repo?.full_name !== 'string' ||
     run.head_repository?.full_name !== pr.head.repo.full_name ||
-    run.head_branch !== pr.head.ref
+    run.head_branch !== pr.head.ref ||
+    !Number.isFinite(prCreated) ||
+    !Number.isFinite(runCreated) ||
+    runCreated < prCreated
   ) {
     return null
   }
   if (pr.state === 'open') {
     return SHA.test(pr.head.sha ?? '') && run.head_sha !== pr.head.sha ? 'superseded' : null
   }
-  // Merged PRs keep their runs; runs started after the close belong to a reopen or to close handlers.
-  const closedAt = Date.parse(pr.closed_at)
-  const createdAt = Date.parse(run.created_at)
+  const closedAt = timeOf(pr.closed_at)
+  const startedAt = run.run_started_at == null ? runCreated : timeOf(run.run_started_at)
   return pr.state === 'closed' &&
     pr.merged_at === null &&
     Number.isFinite(closedAt) &&
-    Number.isFinite(createdAt) &&
-    createdAt <= closedAt
+    runCreated <= closedAt &&
+    Number.isFinite(startedAt) &&
+    startedAt <= closedAt
     ? 'closed'
     : null
 }
 
-// Open PRs list their runs; closed and fork PRs' runs carry an empty array and need resolveHead.
-function sweepRunPrNumber(run) {
+// The PR GitHub links to a sweep run: 0 when none is linked (closed and fork PRs), null when the link is
+// ambiguous or names another base or head repo, so the run is left alone.
+function linkedPrNumber(run, fullName) {
   const entries = Array.isArray(run.pull_requests) ? run.pull_requests : []
-  if (entries.length !== 1) {
-    return null
+  if (entries.length === 0) {
+    return Array.isArray(run.pull_requests) ? 0 : null
   }
   const [entry] = entries
-  return isPositiveInt(entry?.number) &&
-    entry.base?.repo?.id !== undefined &&
-    entry.base.repo.id === run.repository?.id
+  const headUrl = entry?.head?.repo?.url
+  return entries.length === 1 &&
+    isPositiveInt(entry?.number) &&
+    namesRepo(entry.base?.repo?.url, fullName) &&
+    (headUrl === undefined || namesRepo(headUrl, run.head_repository?.full_name))
     ? entry.number
     : null
 }
@@ -121,6 +142,19 @@ export function rotateWindow(list, window, slot) {
   return [...list.slice(start), ...list.slice(0, start)]
 }
 
+// The share of a window each priority group gets: a non-empty group never gets zero slots while the
+// window has room (a one-slot window alternates by slot), and slots one group cannot use spill over.
+export function splitWindow(window, firstCount, restCount, slot) {
+  let share = window > 1 ? Math.max(1, Math.floor(window / 4)) : slot % 2
+  if (firstCount === 0) {
+    share = window
+  } else if (restCount === 0) {
+    share = 0
+  }
+  const firstBudget = Math.min(firstCount, window - Math.min(restCount, share))
+  return [firstBudget, Math.min(restCount, window - firstBudget)]
+}
+
 const wellFormedMember = (member) =>
   member !== null &&
   typeof member === 'object' &&
@@ -130,13 +164,18 @@ const wellFormedMember = (member) =>
 export async function cleanObsoletePrWork({ github, core, owner, repo, ...options }) {
   const { prNumber = null, closed = false, findRuns = true, dryRun = false } = options
   const limits = { ...DEFAULT_LIMITS, ...options.limits }
+  const fullName = `${owner}/${repo}`
   const slot = Math.floor((options.now ?? Date.now()) / HOUR_MS)
-  const summary = { cancelled: [], deleted: [], deferred: 0, errors: [], dryRun }
+  const summary = { cancelled: [], deleted: [], deferred: 0, errors: [], warnings: [], dryRun }
   Object.assign(summary, { lookups: 0, cancelAttempts: 0, deleteAttempts: 0, openHintPages: 0 })
   let halted = false
   const report = (message) => {
     summary.errors.push(message)
     core.error(message)
+  }
+  const warn = (message) => {
+    summary.warnings.push(message)
+    core.warning(message)
   }
   // One API call; ignored statuses, failures and calls after a halt all yield null, so callers skip.
   const call = async (detail, request, ignore = [404]) => {
@@ -169,20 +208,23 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
     const pr = response?.status === 200 ? response.data : null
     return pr?.number === number && (pr.state === 'open' || pr.state === 'closed') ? pr : null
   }
-  // Every attempted mutation counts against its cap, whatever the API answers.
+  // Every attempted mutation counts against its cap, whatever the API answers. Returns true when the
+  // call failed with an unexpected status, so the caller can stop working on that PR.
   const mutate = async (done, attempts, cap, id, what, request, ignore) => {
     if (summary[attempts] >= cap) {
       summary.deferred += 1
-      return
+      return false
     }
     if (halted) {
-      return
+      return false
     }
     summary[attempts] += 1
     core.info(`${dryRun ? 'Would ' : ''}${what}`)
+    const errorsBefore = summary.errors.length
     if (dryRun || (await call(what, request, ignore))) {
       done.push(id)
     }
+    return summary.errors.length > errorsBefore
   }
   const work = new Map()
   const entryFor = (number) => {
@@ -211,17 +253,28 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
     }
   }
   if (prNumber === null) {
-    const unresolved = new Map()
+    const byLabel = new Map()
     for (const status of ACTIVE_RUN_STATUSES) {
+      let pages = 0
+      let total = 0
       const runs = await call(`Listing ${status} runs`, () =>
-        github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-          owner,
-          repo,
-          event: 'pull_request',
-          status,
-          per_page: 100
-        })
+        github.paginate(
+          github.rest.actions.listWorkflowRunsForRepo,
+          { owner, repo, event: 'pull_request', status, per_page: RUN_PAGE },
+          (response, done) => {
+            pages += 1
+            total = Math.max(total, Number(response.data?.total_count) || 0)
+            if (pages >= limits.maxRunPages) {
+              done()
+            }
+            return response.data
+          }
+        )
       )
+      // Filtered run searches stop at 1,000 results, so runs past that are not seen this sweep.
+      if (runs && (total > runs.length || runs.length >= limits.maxRunPages * RUN_PAGE)) {
+        warn(`Listing ${status} runs stopped at ${runs.length} of ${total} matching runs`)
+      }
       for (const run of runs ?? []) {
         if (
           run?.event !== 'pull_request' ||
@@ -230,46 +283,46 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
         ) {
           continue
         }
-        const number = sweepRunPrNumber(run)
-        const label = run.pull_requests?.length === 0 ? headLabel(run) : null
-        if (number) {
-          entryFor(number).runs.set(run.id, run)
-        } else if (label) {
-          unresolved.set(label, [...(unresolved.get(label) ?? []), run])
+        const linked = linkedPrNumber(run, fullName)
+        const label = headLabel(run)
+        if (linked !== null && label) {
+          byLabel.set(label, [...(byLabel.get(label) ?? []), { run, linked }])
         }
       }
     }
-    // Closed and fork PR runs: map owner:branch to exactly one PR of this repo, or leave them alone.
-    const labels = rotateWindow([...unresolved.keys()].sort(), limits.maxHeadResolves, slot)
+    // Ownership: owner:branch must have exactly one PR into this repo, ever. A reused branch name is
+    // ambiguous even when GitHub links the run to one PR, so its runs are left alone.
+    const labels = rotateWindow([...byLabel.keys()].sort(), limits.maxHeadResolves, slot)
     for (const [index, label] of labels.entries()) {
       if (index >= limits.maxHeadResolves) {
         summary.deferred += labels.length - index
         break
       }
-      const [first] = unresolved.get(label)
+      const runs = byLabel.get(label)
+      const { run: first } = runs[0]
       const response = await lookup(`Head lookup for run ${first.id}`, () =>
         github.rest.pulls.list({ owner, repo, state: 'all', head: label, per_page: HEAD_PAGE })
       )
       const listed = Array.isArray(response?.data) ? response.data : []
-      const matches = listed.filter(
-        (pr) =>
-          isPositiveInt(pr?.number) &&
-          pr.head?.repo?.full_name === first.head_repository.full_name &&
-          pr.head.ref === first.head_branch &&
-          pr.base?.repo?.full_name === `${owner}/${repo}`
-      )
-      // A full page may hide more PRs from the same branch, so it counts as ambiguous too.
-      if (matches.length === 1 && listed.length < HEAD_PAGE) {
-        for (const run of unresolved.get(label)) {
-          entryFor(matches[0].number).runs.set(run.id, run)
+      const [pr] = listed
+      const owned =
+        listed.length === 1 &&
+        isPositiveInt(pr?.number) &&
+        pr.head?.repo?.full_name === first.head_repository.full_name &&
+        pr.head.ref === first.head_branch &&
+        pr.base?.repo?.full_name === fullName
+      for (const { run, linked } of owned ? runs : []) {
+        if (linked === 0 || linked === pr.number) {
+          entryFor(pr.number).runs.set(run.id, { run, path: run.path })
         }
       }
     }
   } else if (findRuns) {
-    // Concurrency groups name the PR number, so they map closed and superseded runs exactly.
+    // Concurrency groups name the PR number, and each group belongs to exactly one target workflow.
     const { runs } = entryFor(prNumber)
-    for (const [, group] of TARGETS) {
+    for (const [workflow, group] of TARGETS) {
       const name = group(prNumber)
+      const path = `.github/workflows/${String(workflow)}`
       const response = await call(`Concurrency group ${name}`, () =>
         github.request('GET /repos/{owner}/{repo}/actions/concurrency_groups/{name}', {
           owner,
@@ -293,23 +346,27 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
           const run = await call(`Run ${id} lookup`, () =>
             github.rest.actions.getWorkflowRun({ owner, repo, run_id: id })
           )
-          if (run?.data?.id === id) {
-            runs.set(id, run.data)
+          if (run?.data?.id === id && run.data.path === path) {
+            runs.set(id, { run: run.data, path })
+          } else if (run?.data?.id === id) {
+            core.info(`Run ${id} in ${name} is not a ${String(workflow)} run; skipped`)
           }
         }
       }
     }
   }
 
-  // Phase 2: check a rotating window of PRs; closed-PR candidates come first when the open list is known.
+  // Phase 2: choose this sweep's PRs. When candidates exceed the window, the open-PR list puts likely
+  // closed PRs first, but open PRs with runs keep a share so neither group starves the other.
   const window = Math.max(
     1,
     limits.maxPrLookups - limits.maxHeadResolves - limits.maxRunCancellations
   )
-  let ordered = [...work.keys()]
+  const candidates = [...work.keys()]
     .filter((number) => work.get(number).caches.size > 0 || work.get(number).runs.size > 0)
     .sort((a, b) => a - b)
-  if (prNumber === null && ordered.length > window) {
+  let batch = candidates
+  if (prNumber === null && candidates.length > window) {
     // A hint only orders work; deletion still needs the fresh lookup below. Truncation is harmless.
     const listed = await call('Open PR listing', () =>
       github.paginate(
@@ -326,16 +383,24 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
     )
     const open = new Set((listed ?? []).map((pr) => pr?.number))
     // Open PRs with only caches have nothing to clean, so the hint drops them.
-    const first = ordered.filter((number) => !open.has(number))
-    const rest = ordered.filter((number) => open.has(number) && work.get(number).runs.size > 0)
-    ordered = [...rotateWindow(first, window, slot), ...rotateWindow(rest, window, slot)]
+    const first = candidates.filter((number) => !open.has(number))
+    const rest = candidates.filter((number) => open.has(number) && work.get(number).runs.size > 0)
+    const [firstBudget, restBudget] = splitWindow(window, first.length, rest.length, slot)
+    const pick = (list, budget) =>
+      budget > 0 ? rotateWindow(list, budget, slot).slice(0, budget) : []
+    batch = [...pick(first, firstBudget), ...pick(rest, restBudget)]
+    summary.deferred += first.length - firstBudget + rest.length - restBudget
   }
-  for (const [index, number] of ordered.entries()) {
+  // Start each sweep at a different PR so one that keeps failing cannot always go first.
+  const offset = batch.length > 0 ? slot % batch.length : 0
+  batch = [...batch.slice(offset), ...batch.slice(0, offset)]
+
+  for (const [index, number] of batch.entries()) {
     const capsFull =
       summary.cancelAttempts >= limits.maxRunCancellations &&
       summary.deleteAttempts >= limits.maxCacheDeletions
-    if (halted || capsFull || index >= window) {
-      summary.deferred += halted ? 0 : ordered.length - index
+    if (halted || capsFull) {
+      summary.deferred += halted ? 0 : batch.length - index
       break
     }
     // A 404 or any failed lookup is never treated as closed.
@@ -346,7 +411,7 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
     }
     const { caches, runs } = work.get(number)
     for (const cache of pr.state === 'closed' ? caches.values() : []) {
-      await mutate(
+      const failed = await mutate(
         summary.deleted,
         'deleteAttempts',
         limits.maxCacheDeletions,
@@ -354,9 +419,13 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
         `delete closed PR #${number} cache ${cache.id} (${cache.size_in_bytes ?? 0} B)`,
         () => github.rest.actions.deleteActionsCacheById({ owner, repo, cache_id: cache.id })
       )
+      // One failing PR spends at most one deletion attempt per sweep, leaving the rest to other PRs.
+      if (failed) {
+        break
+      }
     }
-    for (const run of runs.values()) {
-      if (!runDisposition(run, pr)) {
+    for (const { run, path } of runs.values()) {
+      if (!runDisposition(run, pr, { fullName, path })) {
         continue
       }
       if (summary.cancelAttempts >= limits.maxRunCancellations) {
@@ -365,7 +434,7 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
       }
       // Decision-time freshness: a reopen or push during this batch must not cancel a current run.
       const fresh = await fetchPr(number)
-      const reason = fresh && runDisposition(run, fresh)
+      const reason = fresh && runDisposition(run, fresh, { fullName, path })
       if (!reason) {
         core.info(`PR #${number} changed before run ${run.id} could be cancelled; skipping`)
         continue
@@ -383,14 +452,14 @@ export async function cleanObsoletePrWork({ github, core, owner, repo, ...option
     }
   }
 
+  if (summary.deferred > 0) {
+    warn(`${summary.deferred} item(s) exceeded this run's caps; left for the next sweep`)
+  }
   core.info(
     `${dryRun ? 'Dry run: ' : ''}${summary.cancelled.length} run(s) cancelled, ` +
       `${summary.deleted.length} cache(s) deleted, ${summary.lookups} PR lookup(s), ` +
-      `${summary.openHintPages} open-PR hint page(s)`
+      `${summary.openHintPages} open-PR hint page(s), ${summary.warnings.length} warning(s)`
   )
-  if (summary.deferred > 0) {
-    core.warning(`${summary.deferred} item(s) exceeded this run's caps; left for the next sweep`)
-  }
   return summary
 }
 

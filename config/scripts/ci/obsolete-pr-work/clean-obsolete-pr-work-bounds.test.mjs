@@ -106,9 +106,10 @@ describe('CI-C1-02: decision-time freshness before each cancellation', () => {
 })
 
 describe('CI-C1-03: attempted calls count against caps', () => {
+  // One cache on each of three closed PRs, so the per-PR stop after a failure does not mask the cap.
   const closedCaches = () => ({
-    prs: { 1: closedPr(1) },
-    caches: [1, 2, 3].map((id) => cache(id, 'refs/pull/1/merge'))
+    prs: { 1: closedPr(1), 2: closedPr(2), 3: closedPr(3) },
+    caches: [1, 2, 3].map((n) => cache(n, `refs/pull/${n}/merge`))
   })
   const limits = { maxCacheDeletions: 2, maxRunCancellations: 1 }
 
