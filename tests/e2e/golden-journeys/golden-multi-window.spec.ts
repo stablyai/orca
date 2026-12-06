@@ -140,7 +140,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       `[data-scoped-window-sidebar][data-project-window-repo-id="${repoA.repoId}"]`
     )
     const createBtn = projectSidebar.getByRole('button', {
-      name: /Create workspace for|New workspace in/i
+      name: /Create (?:new worktree|workspace) for|New workspace in/i
     })
     await createBtn.first().click({ force: true })
     const createDialog = projectPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })

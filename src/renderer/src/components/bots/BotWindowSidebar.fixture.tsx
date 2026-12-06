@@ -199,9 +199,8 @@ function botSidebarFixture(options: {
   bot: Bot
   hostState?: 'live' | 'offline' | 'connecting'
   sharedOwnerName?: string
-  openActionsMenu?: boolean
 }) {
-  const { bot, hostState = 'live', sharedOwnerName, openActionsMenu = false } = options
+  const { bot, hostState = 'live', sharedOwnerName } = options
   const home = makeFolderWorkspace({
     id: bot.folderWorkspaceId,
     executionHostId: bot.hostId,
@@ -300,21 +299,8 @@ function botSidebarFixture(options: {
       }
       seedBotRpcs(TREE)
     },
-    interact: async (frame: HTMLElement) => {
+    interact: async () => {
       await new Promise((resolve) => setTimeout(resolve, 140))
-      if (openActionsMenu) {
-        const trigger = frame.querySelector<HTMLButtonElement>('[data-bot-window-actions]')
-        trigger?.dispatchEvent(
-          new PointerEvent('pointerdown', {
-            button: 0,
-            ctrlKey: false,
-            bubbles: true,
-            cancelable: true
-          })
-        )
-        trigger?.click()
-        await new Promise((resolve) => setTimeout(resolve, 160))
-      }
     },
     render: () => (
       <ConfirmationDialogProvider>
@@ -327,7 +313,6 @@ function botSidebarFixture(options: {
 }
 
 export const active = botSidebarFixture({ bot: makeBot() })
-export const actionsMenu = botSidebarFixture({ bot: makeBot(), openActionsMenu: true })
 export const paused = botSidebarFixture({ bot: makeBot({ paused: true }) })
 export const offline = botSidebarFixture({
   bot: makeBot({ hostId: REMOTE_HOST }),
@@ -342,6 +327,5 @@ export const sharedReadOnly = botSidebarFixture({
     folderWorkspaceId: 'fw-release-helper',
     avatar: mascotAvatar('H1')
   }),
-  sharedOwnerName: 'Alice Chen',
-  openActionsMenu: true
+  sharedOwnerName: 'Alice Chen'
 })

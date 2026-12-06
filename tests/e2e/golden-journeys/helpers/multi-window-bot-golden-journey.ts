@@ -210,8 +210,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
     await checkStep('5. after CLI bot chats open --focus', 3, botWindowKey, sideTabWindowKey)
 
     // 6. Move the bot back to main while the side chat tab window is still open (silent, no toast).
-    await botPage.locator('[data-bot-window-actions]').click()
-    await botPage.getByRole('menuitem', { name: /Move Back to Main Window/i }).click()
+    await botPage.getByTestId('titlebar-move-back').click()
     await checkStep('6. after moving bot back to main', 2, 'main', sideTabWindowKey)
     await assertNoMoveBackToast(mainPage)
     await expectConversationText(sideTabPage, seeded.sidePromptMarker, 15_000)
