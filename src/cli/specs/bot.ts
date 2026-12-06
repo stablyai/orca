@@ -152,7 +152,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'import', 'sources'],
-    summary: 'List the bots OpenClaw, Hermes and OpenBot keep on this computer, and their folders',
+    summary:
+      'List the bots OpenClaw, Hermes, OpenBot and WorkBuddy keep on this computer, and their folders',
     usage: 'orca bot import sources [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: ['Reads folder names only; it opens no config, keys or databases.']

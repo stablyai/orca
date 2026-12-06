@@ -162,12 +162,40 @@ async function openBot(input: BotImportSourcesEnv): Promise<BotImportSource | nu
   return { app: 'openbot', home: tilde(data, input.home), bots }
 }
 
+async function isWorkBuddyHome(folder: string): Promise<boolean> {
+  return (await exists(join(folder, 'SOUL.md'))) || (await exists(join(folder, 'IDENTITY.md')))
+}
+
+async function workBuddy(input: BotImportSourcesEnv): Promise<BotImportSource | null> {
+  const root = join(input.home, '.workbuddy')
+  if (!(await isWorkBuddyHome(root))) {
+    return null
+  }
+  return {
+    app: 'workbuddy',
+    home: tilde(root, input.home),
+    bots: [
+      {
+        agent: 'default',
+        name: (await identityName(root)) ?? 'WorkBuddy',
+        path: tilde(root, input.home),
+        absolutePath: root
+      }
+    ]
+  }
+}
+
 /** The apps found, each with its bots, and the Orca bot an earlier import made from each. */
 export async function findBotImportSources(
   input: BotImportSourcesEnv,
   bots: readonly Pick<Bot, 'id' | 'name' | 'importedFrom'>[]
 ): Promise<BotImportSource[]> {
-  const found = await Promise.all([openClaw(input), hermes(input), openBot(input)])
+  const found = await Promise.all([
+    openClaw(input),
+    hermes(input),
+    openBot(input),
+    workBuddy(input)
+  ])
   return found
     .filter((source): source is BotImportSource => source !== null)
     .map((source) => ({

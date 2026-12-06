@@ -7,13 +7,14 @@ import { type BotSharedFrom, botShareKickoff } from './bot-shared-from'
 import { botTemplate, botTemplateKickoff } from './bot-templates'
 import { getRuntimePathBasename } from '../file-access/cross-platform-path'
 
-export const BOT_IMPORT_APPS = ['openclaw', 'hermes', 'openbot', 'export'] as const
+export const BOT_IMPORT_APPS = ['openclaw', 'hermes', 'openbot', 'workbuddy', 'export'] as const
 export type BotImportApp = (typeof BOT_IMPORT_APPS)[number]
 
 export const BOT_IMPORT_APP_LABELS: Record<BotImportApp, string> = {
   openclaw: 'OpenClaw',
   hermes: 'Hermes',
   openbot: 'OpenBot',
+  workbuddy: 'WorkBuddy',
   export: 'another app'
 }
 
