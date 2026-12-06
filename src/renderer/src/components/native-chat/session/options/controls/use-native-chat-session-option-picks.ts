@@ -13,7 +13,7 @@ const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
 export function useNativeChatSessionOptionPicks(surface: SessionOptionsSurface | null): {
   pending: ReadonlyMap<string, PendingPick>
   readPending: () => ReadonlyMap<string, PendingPick>
-  setOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  setOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => Promise<boolean>
   invokeAction: (descriptor: SessionOptionDescriptor) => void
 } {
   // Kept with the chat tab: a view released while a pick is being set returns still showing it pending.
@@ -34,12 +34,18 @@ export function useNativeChatSessionOptionPicks(surface: SessionOptionsSurface |
     })
   }
 
-  const setOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+  const setOption = (
+    descriptor: SessionOptionDescriptor,
+    value: SessionOptionValue
+  ): Promise<boolean> => {
     if (surface && !readPending().has(descriptor.id)) {
-      runSessionOptionSurfaceCall({ id: descriptor.id, value }, markPending(descriptor.id), () =>
-        surface.setOption(descriptor.id, value)
+      return runSessionOptionSurfaceCall(
+        { id: descriptor.id, value },
+        markPending(descriptor.id),
+        () => surface.setOption(descriptor.id, value)
       )
     }
+    return Promise.resolve(false)
   }
 
   const invokeAction = (descriptor: SessionOptionDescriptor): void => {

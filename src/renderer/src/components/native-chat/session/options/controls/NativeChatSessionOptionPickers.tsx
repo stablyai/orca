@@ -370,8 +370,9 @@ function NativeChatSessionOptionPickersInner({
     isWorking,
     setEffort: (descriptor, value) => {
       if (reportedModel && !readPending().has(reportedModel.id)) {
-        setOption(descriptor, value)
+        return setOption(descriptor, value)
       }
+      return Promise.resolve(false)
     }
   })
 

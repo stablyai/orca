@@ -58,6 +58,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'chat.increaseReasoningEffort',
+    conflictGroups: ['global', 'chat'],
     title: 'Increase reasoning effort',
     group: 'Chat',
     scope: 'chat',
@@ -67,6 +68,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'chat.decreaseReasoningEffort',
+    conflictGroups: ['global', 'chat'],
     title: 'Decrease reasoning effort',
     group: 'Chat',
     scope: 'chat',

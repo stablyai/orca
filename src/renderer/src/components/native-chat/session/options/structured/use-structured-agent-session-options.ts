@@ -156,8 +156,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
-      await setStructuredOption(id, value)
+      const accepted = await setStructuredOption(id, value)
       return {
+        accepted,
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(
             optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
