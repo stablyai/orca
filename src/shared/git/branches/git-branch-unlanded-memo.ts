@@ -64,7 +64,8 @@ export function createUnlandedProofMemo(args: {
   const { proofs, scope, rereadScope, runGit, capabilities } = args
   return async (branchOid, targetOid, prove) => {
     const key = JSON.stringify([scope, branchOid, targetOid])
-    if (proofs.has(key)) {
+    // Revalidate scope before serving a cached negative proof so a mid-run history rewrite (e.g. refs/replace) cannot mask a landed branch.
+    if (proofs.has(key) && (await rereadScope()) === scope) {
       return false
     }
     let conclusive = true
