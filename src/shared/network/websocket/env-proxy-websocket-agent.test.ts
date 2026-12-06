@@ -4,7 +4,7 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from 'n
 import { connect as netConnect, isIP, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { TLSSocket } from 'node:tls'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { createConnectorWakeSocket } from '../../../main/connector-cloud/connector-wake-socket'
 import { createRelayControlSocket } from '../../../main/runtime/mobile-cloud-relay/control-channel/relay-control-socket-factory'
@@ -18,7 +18,12 @@ import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
 } from './env-proxy-websocket-agent'
-import { RoutedWebSocketAgent, type WebSocketRoute } from './routed-websocket-agent'
+import {
+  FAILED_PROXY_SKIP_MS,
+  FALLBACK_TUNNEL_BUDGET_MS,
+  RoutedWebSocketAgent,
+  type WebSocketRoute
+} from './routed-websocket-agent'
 
 function tlv(tag: number, ...parts: Buffer[]): Buffer {
   const body = Buffer.concat(parts)
@@ -711,4 +716,48 @@ describe('env-proxy-websocket-agent', () => {
     expect(interceptingProxy.connects).toHaveLength(2)
     expect(tlsServer.requests).toHaveLength(3)
   })
+
+  it(
+    'gives a hanging OS-proxy tunnel a short budget, then dials directly and skips that proxy for a while',
+    async () => {
+      const tlsServer = await startWsEchoServer('127.0.0.1')
+      cleanups.push(tlsServer.close)
+      const hanging = await startConnectProxy({ hang: true })
+      cleanups.push(hanging.close)
+      withProcessProxyEnv({})
+      let clock = 0
+      const agent = new RoutedWebSocketAgent({
+        secure: true,
+        resolveProxy: async () => ({
+          proxy: new URL(`http://127.0.0.1:${hanging.port}`),
+          directFallback: true
+        }),
+        now: () => clock
+      })
+      const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+      const dial = (): WebSocket => {
+        const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+        cleanups.push(async () => ws.terminate())
+        return ws
+      }
+
+      const startedAt = performance.now()
+      expect(await waitForOpenAndEcho(dial(), 'after-budget')).toBe('after-budget')
+      const elapsedMs = performance.now() - startedAt
+      expect(elapsedMs).toBeGreaterThanOrEqual(FALLBACK_TUNNEL_BUDGET_MS - 100)
+      expect(elapsedMs).toBeLessThan(FALLBACK_TUNNEL_BUDGET_MS + 2_000)
+      expect(hanging.connects).toHaveLength(1)
+
+      // Within the skip window the proxy is not tried again; after it, it is.
+      expect(await waitForOpenAndEcho(dial(), 'skipped')).toBe('skipped')
+      expect(hanging.connects).toHaveLength(1)
+      clock = FAILED_PROXY_SKIP_MS
+      // Torn down by cleanup before it opens: its close-before-open error is expected.
+      dial().on('error', () => {})
+      await hanging.firstConnect
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2))
+    },
+    // The first dial waits out the real 3 s tunnel budget before going direct.
+    15_000
+  )
 })

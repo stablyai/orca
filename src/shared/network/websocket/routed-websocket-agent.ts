@@ -12,6 +12,9 @@ import {
 } from './env-proxy-websocket-agent'
 
 const MAX_CACHED_TLS_SESSIONS = 16
+// Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
+export const FALLBACK_TUNNEL_BUDGET_MS = 3_000
+export const FAILED_PROXY_SKIP_MS = 5 * 60_000
 
 /**
  * A resumed session skips certificate checks, so, like https.Agent, sessions are only shared between
@@ -60,12 +63,20 @@ export class RoutedWebSocketAgent extends Agent {
   readonly protocol: 'http:' | 'https:'
   private readonly resolveProxy: WebSocketProxyResolver
   private readonly tlsSessions = new Map<string, Buffer>()
+  /** Fallback-route proxies that just failed, by proxy authority: dialled around for a while. */
+  private readonly failedProxies = new Map<string, number>()
+  private readonly now: () => number
 
-  constructor(options: { secure: boolean; resolveProxy: WebSocketProxyResolver }) {
+  constructor(options: {
+    secure: boolean
+    resolveProxy: WebSocketProxyResolver
+    now?: () => number
+  }) {
     super({ keepAlive: false, maxSockets: Infinity })
     // Node's ClientRequest requires agent.protocol to match https.request or http.request.
     this.protocol = options.secure ? 'https:' : 'http:'
     this.resolveProxy = options.resolveProxy
+    this.now = options.now ?? Date.now
   }
 
   override createConnection(
@@ -101,40 +112,89 @@ export class RoutedWebSocketAgent extends Agent {
           direct()
           return
         }
+        if (route.directFallback && this.recentlyFailed(route.proxy)) {
+          direct()
+          return
+        }
         const tunnel = new HttpConnectProxyAgent(route.proxy, target)
         if (!route.directFallback) {
           tunnel.createConnection(options, callback)
           return
         }
-        tunnel.createConnection(options, (error, stream) => {
-          if (error) {
-            direct()
-            return
-          }
-          if (!secure) {
-            callback(null, stream)
-            return
-          }
-          // Only a completed handshake proves the tunnel: an intercepting proxy fails it here.
-          const settle = (ok: boolean): void => {
-            stream.off('secureConnect', onSecure)
-            stream.off('error', onError)
-            if (ok) {
-              callback(null, stream)
-            } else {
-              stream.destroy()
-              direct()
-            }
-          }
-          const onSecure = (): void => settle(true)
-          const onError = (): void => settle(false)
-          stream.once('secureConnect', onSecure)
-          stream.once('error', onError)
-        })
+        this.tunnelOrDirect(tunnel, route.proxy, options, secure, callback, direct)
       },
       (error: unknown) => invokeConnectError(callback, asError(error))
     )
     return undefined
+  }
+
+  private recentlyFailed(proxy: URL): boolean {
+    const failedAt = this.failedProxies.get(proxy.host)
+    if (failedAt === undefined) {
+      return false
+    }
+    if (this.now() - failedAt < FAILED_PROXY_SKIP_MS) {
+      return true
+    }
+    this.failedProxies.delete(proxy.host)
+    return false
+  }
+
+  /**
+   * A fallback route's tunnel gets FALLBACK_TUNNEL_BUDGET_MS for CONNECT and, for TLS, the handshake
+   * through it: a proxy that hangs must leave the dial time to go direct inside the caller's own
+   * deadline. Any failure dials directly and skips that proxy for FAILED_PROXY_SKIP_MS.
+   */
+  private tunnelOrDirect(
+    tunnel: HttpConnectProxyAgent,
+    proxy: URL,
+    options: ConnectRequestOptions,
+    secure: boolean,
+    callback: ConnectCallback,
+    direct: () => void
+  ): void {
+    let settled = false
+    let tunnelled: Duplex | null = null
+    const give = (stream: Duplex): void => {
+      settled = true
+      clearTimeout(budget)
+      callback(null, stream)
+    }
+    const fallBack = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(budget)
+      this.failedProxies.set(proxy.host, this.now())
+      tunnelled?.destroy()
+      tunnel.destroy()
+      direct()
+    }
+    const budget = setTimeout(fallBack, FALLBACK_TUNNEL_BUDGET_MS)
+    budget.unref?.()
+    tunnel.createConnection({ ...options, timeout: FALLBACK_TUNNEL_BUDGET_MS }, (error, stream) => {
+      if (settled) {
+        stream.destroy()
+        return
+      }
+      if (error) {
+        fallBack()
+        return
+      }
+      tunnelled = stream
+      if (!secure) {
+        give(stream)
+        return
+      }
+      // Only a completed handshake proves the tunnel: an intercepting proxy fails it here.
+      stream.once('secureConnect', () => {
+        if (!settled) {
+          give(stream)
+        }
+      })
+      stream.once('error', fallBack)
+    })
   }
 
   private connectTls(options: ConnectRequestOptions, host: string, port: number): Duplex {
