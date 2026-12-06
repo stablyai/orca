@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { BRANCH_SWITCH_REFUSED_CODE } from '../../../shared/git/branch-switch-target'
+import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
+import type { PluginGitHostDeps } from '../workers/host-api/plugin-git-host-router'
+import { callGitOnWorkspace } from '../workers/host-api/plugin-git-host-router'
+import {
+  createPluginGitHostRelay,
+  PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+  PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS,
+  type PluginGitHostRelayDeps
+} from './plugin-git-host-relay'
+
+const userDataPath = '/tmp/orca-user-data'
+
+type RelayCall = PluginGitHostRelayDeps['callRuntimeEnvironment']
+
+function reply(result: unknown): RuntimeRpcResponse<unknown> {
+  return { id: 'req-1', ok: true, result, _meta: { runtimeId: 'rt-1' } }
+}
+
+function refusal(message: string, code = 'boom'): RuntimeRpcResponse<unknown> {
+  return { id: 'req-1', ok: false, error: { code, message, data: undefined } }
+}
+
+function relay(options: { paired?: Record<string, string>; call?: RelayCall }): PluginGitHostRelay {
+  const paired = options.paired ?? {}
+  return createPluginGitHostRelay({
+    userDataPath,
+    resolvePairedWorktreeId: async (environmentId, instanceId) => {
+      const worktreeId = paired[`${environmentId}\0${instanceId}`]
+      return worktreeId ? { worktreeId, pairingRevision: 3 } : null
+    },
+    callRuntimeEnvironment: options.call ?? (async () => reply(null))
+  })
+}
+
+describe('createPluginGitHostRelay', () => {
+  it('TC-RELAY-1 正常：按环境与 instanceId 找到配对行的原始 id 与配对修订', async () => {
+    const found = relay({
+      paired: {
+        'env-1\0inst-9': 'repo1::/home/dev/app',
+        'env-1\0inst-10': 'repo1::/home/dev/other'
+      }
+    })
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-10')).resolves.toEqual({
+      worktreeId: 'repo1::/home/dev/other',
+      pairingRevision: 3
+    })
+  })
+
+  it('TC-RELAY-2 边界：环境或 instanceId 未命中时回答 null，不猜', async () => {
+    const found = relay({ paired: { 'env-1\0inst-9': 'repo1::/home/dev/app' } })
+    await expect(found.resolvePairedWorktreeId('env-2', 'inst-9')).resolves.toBeNull()
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-missing')).resolves.toBeNull()
+  })
+
+  it('TC-RELAY-3 正常：转发成功时返回 result，并带上 15 秒超时与取消信号', async () => {
+    const call = vi.fn<RelayCall>(async () => reply({ items: [] }))
+    const found = relay({ call })
+    const signal = new AbortController().signal
+    await expect(
+      found.callRuntimeEnvironment('env-1', 'git.history', { worktree: 'id:a' }, signal)
+    ).resolves.toEqual({ items: [] })
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:a' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      undefined,
+      undefined,
+      { signal },
+      undefined
+    )
+  })
+
+  it('TC-RELAY-6 正常：配对修订作为期望修订传给底层调用', async () => {
+    const call = vi.fn<RelayCall>(async () => reply(null))
+    const found = relay({ call })
+
+    await found.callRuntimeEnvironment('env-1', 'git.history', { worktree: 'id:a' }, undefined, 7)
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:a' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      7,
+      undefined,
+      {},
+      undefined
+    )
+  })
+
+  it('TC-RELAY-7 正常：插件调用链把解析出的配对修订原样送到底层调用', async () => {
+    const call = vi.fn<RelayCall>(async () => reply({ items: [] }))
+    const found = relay({ paired: { 'env-1\0inst-9': 'repo::/home/dev/app' }, call })
+    // The deps the binding builds: router -> relay -> transport.
+    const deps: PluginGitHostDeps = {
+      callLocal: async () => {
+        throw new Error('a paired workspace must never run locally')
+      },
+      resolvePairedWorktreeId: found.resolvePairedWorktreeId,
+      callRuntimeEnvironment: found.callRuntimeEnvironment
+    }
+
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.history',
+      params: {}
+    })
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:repo::/home/dev/app' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      3,
+      undefined,
+      {},
+      undefined
+    )
+  })
+
+  it('TC-RELAY-8 正常：插件身份随转发调用原样传到底层', async () => {
+    const call = vi.fn<RelayCall>(async () => reply(null))
+    const found = relay({ call })
+    const plugin = { key: 'acme.git', name: 'Acme Git' }
+
+    await found.callRuntimeEnvironment('env-1', 'git.history', {}, undefined, 3, plugin)
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      {},
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      3,
+      undefined,
+      {},
+      plugin
+    )
+  })
+
+  it('TC-RELAY-4 异常：服务端拒绝时按本地投影抛 action_failed 与固定文案，原文只进日志', async () => {
+    const found = relay({ call: async () => refusal('server refused') })
+    await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toMatchObject({
+      code: 'action_failed',
+      message: 'Orca could not complete this action',
+      detail: 'server refused'
+    })
+  })
+
+  it('TC-RELAY-5 异常：传输失败原样抛出，不回落本机', async () => {
+    const failure = new Error('unreachable')
+    const found = relay({
+      call: async () => {
+        throw failure
+      }
+    })
+    await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toBe(failure)
+  })
+
+  it('TC-009-1 正常：四个写方法使用 120 秒超时', async () => {
+    for (const method of ['git.fetch', 'git.pull', 'git.createBranch', 'git.switchBranch']) {
+      const call = vi.fn<RelayCall>(async () => reply({ ok: true }))
+      const found = relay({ call })
+
+      await found.callRuntimeEnvironment('env-1', method, { worktree: 'id:a' })
+
+      expect(call).toHaveBeenCalledWith(
+        userDataPath,
+        'env-1',
+        method,
+        { worktree: 'id:a' },
+        PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS,
+        undefined,
+        undefined,
+        {},
+        undefined
+      )
+    }
+  })
+
+  it('TC-009-2 异常：写方法的冲突/拒绝保留服务端原文，code 为 action_failed', async () => {
+    const message = 'Commit or stash the changes before switching branches.'
+    const found = relay({
+      call: async () => refusal(message, BRANCH_SWITCH_REFUSED_CODE)
+    })
+    await expect(
+      found.callRuntimeEnvironment('env-1', 'git.switchBranch', { worktree: 'id:a' })
+    ).rejects.toMatchObject({ code: 'action_failed', message })
+  })
+
+  it('TC-009-3 异常：写方法的其它失败用固定文案，不泄露服务端原文', async () => {
+    const found = relay({
+      call: async () => refusal('dial tcp 10.0.0.1:443: connect: refused', 'runtime_error')
+    })
+    const failure = await found
+      .callRuntimeEnvironment('env-1', 'git.fetch', { worktree: 'id:a' })
+      .catch((error: unknown) => error)
+    expect(failure).toMatchObject({
+      code: 'action_failed',
+      message: 'Orca could not complete this action',
+      detail: 'dial tcp 10.0.0.1:443: connect: refused'
+    })
+    expect(failure instanceof Error && failure.message).not.toContain('10.0.0.1')
+  })
+})

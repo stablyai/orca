@@ -113,8 +113,11 @@ export function createOpenHistoryDiff(
     openCommitDiff: (worktreeId, worktreePath, entry, compare, language, options) => {
       const contentOwner = editorOpenOwner(get(), worktreeId, options)
       const commitCompare = toCommitCompareSnapshot(compare)
+      const repoPath = options?.repoPath || undefined
+      // Why workspace-relative: the tab identity and label must tell the same path in two repos apart.
+      const fileRelativePath = repoPath ? joinPath(repoPath, entry.path) : entry.path
       const id = qualifyEditorContentId(
-        `${worktreeId}::diff::commit::${commitCompare.compareVersion}::${entry.path}`,
+        `${worktreeId}::diff::commit::${commitCompare.compareVersion}::${fileRelativePath}`,
         contentOwner.runtimeEnvironmentId,
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
@@ -141,6 +144,7 @@ export function createOpenHistoryDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
+            ...(repoPath ? { repoPath } : {}),
             ...contentOwner
           })
           return {
@@ -150,8 +154,8 @@ export function createOpenHistoryDiff(
         }
         const newFile: OpenFile = {
           id,
-          filePath: joinPath(worktreePath, entry.path),
-          relativePath: entry.path,
+          filePath: joinPath(worktreePath, fileRelativePath),
+          relativePath: fileRelativePath,
           worktreeId,
           language,
           isDirty: false,
@@ -163,6 +167,7 @@ export function createOpenHistoryDiff(
           skippedConflicts: undefined,
           conflictReview: undefined,
           isPreview: isPreview || undefined,
+          ...(repoPath ? { repoPath } : {}),
           ...contentOwner
         }
         if (isPreview) {
@@ -190,7 +195,7 @@ export function createOpenHistoryDiff(
           get(),
           id,
           placementId,
-          entry.path,
+          fileRelativePath,
           'diff',
           isPreview,
           editorItemTargetGroupId
