@@ -1,12 +1,11 @@
 import { basename } from 'node:path'
-import {
-  DEFAULT_WAKATIME_API_URL,
-  type WakaTimeActivityEvent,
-  type WakaTimeApiKeySource,
-  type WakaTimeCurrentActivity,
-  type WakaTimeSettings,
-  type WakaTimeTodayBreakdownItem,
-  type WakaTimeTodaySummary
+import type {
+  WakaTimeActivityEvent,
+  WakaTimeApiKeySource,
+  WakaTimeCurrentActivity,
+  WakaTimeSettings,
+  WakaTimeTodayBreakdownItem,
+  WakaTimeTodaySummary
 } from '../../shared/wakatime/wakatime-types'
 import { getWakaTimeConfigPath, getWakaTimeLogPath } from './wakatime-config-file'
 
@@ -100,6 +99,27 @@ export function isWakaTimeSourceEnabled(
   }
 }
 
+export function resolveWakaTimeSkipStage(
+  event: WakaTimeActivityEvent,
+  entity: string,
+  settings: WakaTimeSettings,
+  paused: boolean
+): 'skipped_disabled' | 'skipped_paused' | 'skipped_excluded' | null {
+  if (!settings.enabled || !isWakaTimeSourceEnabled(event.source, settings)) {
+    return 'skipped_disabled'
+  }
+  if (paused) {
+    return 'skipped_paused'
+  }
+  if (
+    event.entityType === 'file' &&
+    matchesWakaTimeExcludePattern(entity, settings.excludePatterns)
+  ) {
+    return 'skipped_excluded'
+  }
+  return null
+}
+
 export function buildWakaTimeBaseCliArgs(options: {
   pluginUserAgent: string
   apiKey: string | null
@@ -107,10 +127,15 @@ export function buildWakaTimeBaseCliArgs(options: {
   apiUrl: string
 }): string[] {
   const args: string[] = ['--plugin', options.pluginUserAgent]
-  if (options.apiKey && (options.apiKeySource === 'orca' || options.apiKeySource === 'vault')) {
+  if (
+    options.apiKey &&
+    (options.apiKeySource === 'orca' ||
+      options.apiKeySource === 'env' ||
+      options.apiKeySource === 'vault')
+  ) {
     args.push('--key', options.apiKey)
   }
-  if (options.apiUrl && options.apiUrl !== DEFAULT_WAKATIME_API_URL) {
+  if (options.apiUrl) {
     args.push('--api-url', options.apiUrl)
   }
   args.push('--config', getWakaTimeConfigPath(), '--log-file', getWakaTimeLogPath())
@@ -120,7 +145,8 @@ export function buildWakaTimeBaseCliArgs(options: {
 export function buildWakaTimeHeartbeatArgs(
   baseArgs: readonly string[],
   event: WakaTimeActivityEvent,
-  hasExtras: boolean
+  hasExtras: boolean,
+  options?: { syncAiHeartbeats?: boolean }
 ): string[] {
   const args = [...baseArgs]
   args.push(
@@ -162,6 +188,9 @@ export function buildWakaTimeHeartbeatArgs(
   }
   if (hasExtras) {
     args.push('--extra-heartbeats')
+  }
+  if (options?.syncAiHeartbeats === false) {
+    args.push('--sync-ai-disabled')
   }
   return args
 }

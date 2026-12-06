@@ -12,6 +12,19 @@ import {
   serializeExtraHeartbeats
 } from './wakatime-cli-codec'
 
+export const MAX_WAKATIME_LAUNCH_RETRY_BACKOFF_MS = 5 * 60_000
+
+export function computeWakaTimeLaunchRetryDelayMs(
+  flushIntervalSeconds: number,
+  consecutiveFailures: number
+): number {
+  const baseDelay = flushIntervalSeconds * 1000
+  return Math.min(
+    MAX_WAKATIME_LAUNCH_RETRY_BACKOFF_MS,
+    baseDelay * 2 ** Math.min(Math.max(0, consecutiveFailures - 1), 6)
+  )
+}
+
 export type HeartbeatBatchOutcome = {
   connectionState: WakaTimeConnectionState
   lastError: string | null
@@ -70,9 +83,12 @@ export async function runWakaTimeHeartbeatBatch(options: {
   cliPath: string
   baseArgs: readonly string[]
   batch: readonly WakaTimeActivityEvent[]
+  syncAiHeartbeats?: boolean
 }): Promise<HeartbeatBatchOutcome> {
   const [primary, ...extras] = options.batch
-  const args = buildWakaTimeHeartbeatArgs(options.baseArgs, primary, extras.length > 0)
+  const args = buildWakaTimeHeartbeatArgs(options.baseArgs, primary, extras.length > 0, {
+    syncAiHeartbeats: options.syncAiHeartbeats
+  })
   const input = extras.length > 0 ? serializeExtraHeartbeats(extras) : undefined
   const startedAt = Date.now()
   try {

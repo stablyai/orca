@@ -7,7 +7,7 @@ import type {
 import {
   getWakaTimeConfigPath,
   normalizeWakaTimeApiUrl,
-  readIniSetting
+  readIniSettingWithImports
 } from './wakatime-config-file'
 
 export type ResolvedWakaTimeCredentials = {
@@ -125,7 +125,7 @@ export async function resolveWakaTimeCredentials(
 ): Promise<ResolvedWakaTimeCredentials> {
   const cfgPath = getWakaTimeConfigPath()
 
-  const cfgApiUrl = await readIniSetting(cfgPath, 'settings', 'api_url')
+  const cfgApiUrl = await readIniSettingWithImports(cfgPath, 'settings', 'api_url')
   const apiUrl = normalizeWakaTimeApiUrl(
     settingsApiUrl?.trim() || process.env.WAKATIME_API_URL?.trim() || cfgApiUrl
   )
@@ -145,12 +145,12 @@ export async function resolveWakaTimeCredentials(
     return { apiKey: envKey, apiKeySource: 'env', ...oauth, apiUrl }
   }
 
-  const cfgKey = await readIniSetting(cfgPath, 'settings', 'api_key')
+  const cfgKey = await readIniSettingWithImports(cfgPath, 'settings', 'api_key')
   if (cfgKey) {
     return { apiKey: cfgKey, apiKeySource: 'wakatime-cfg', ...oauth, apiUrl }
   }
 
-  const vaultCmd = await readIniSetting(cfgPath, 'settings', 'api_key_vault_cmd')
+  const vaultCmd = await readIniSettingWithImports(cfgPath, 'settings', 'api_key_vault_cmd')
   if (vaultCmd) {
     const vaultKey = await resolveVaultApiKey(vaultCmd)
     if (vaultKey) {

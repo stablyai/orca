@@ -33,7 +33,11 @@ function emitOwnershipChange(): void {
 }
 
 function isHostOwner(entry: WakaTimeHostStatusEntry | undefined): boolean {
-  return entry?.status === 'ready' && entry.snapshot?.hasApiKey === true
+  return (
+    entry?.status === 'ready' &&
+    entry.snapshot?.enabled === true &&
+    entry.snapshot?.hasApiKey === true
+  )
 }
 
 function replaceHostEntry(hostKey: string, next: WakaTimeHostStatusEntry): void {

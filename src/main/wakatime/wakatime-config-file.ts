@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { DEFAULT_WAKATIME_API_URL } from '../../shared/wakatime/wakatime-types'
 
 const WAKATIME_UUID_KEY_PATTERN =
@@ -109,6 +109,48 @@ export async function readIniSetting(
     const parsed = parseIniConfig(content)
     const value = parsed[section.toLowerCase()]?.[key.toLowerCase()]
     return value !== undefined && value.length > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function resolveImportedConfigPath(baseFilePath: string, rawImportPath: string): string {
+  const trimmed = rawImportPath.trim().replace(/^["']|["']$/g, '')
+  if (trimmed === '~' || trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return join(homedir(), trimmed.slice(2))
+  }
+  return isAbsolute(trimmed) ? trimmed : resolve(dirname(baseFilePath), trimmed)
+}
+
+/** Reads an INI setting and follows `[settings] import_cfg` links without cycling. */
+export async function readIniSettingWithImports(
+  filePath: string,
+  section: string,
+  key: string,
+  visited = new Set<string>()
+): Promise<string | null> {
+  const normalizedPath = resolve(filePath)
+  if (visited.has(normalizedPath) || visited.size >= 5) {
+    return null
+  }
+  visited.add(normalizedPath)
+  try {
+    const content = await readFile(normalizedPath, 'utf8')
+    const parsed = parseIniConfig(content)
+    const direct = parsed[section.toLowerCase()]?.[key.toLowerCase()]
+    if (direct !== undefined && direct.length > 0) {
+      return direct
+    }
+    const importCfg = parsed.settings?.import_cfg
+    if (importCfg) {
+      return await readIniSettingWithImports(
+        resolveImportedConfigPath(normalizedPath, importCfg),
+        section,
+        key,
+        visited
+      )
+    }
+    return null
   } catch {
     return null
   }

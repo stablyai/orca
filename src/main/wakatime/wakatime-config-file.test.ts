@@ -1,8 +1,14 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_WAKATIME_API_URL } from '../../shared/wakatime/wakatime-types'
+import { buildWakaTimeBaseCliArgs, buildWakaTimeHeartbeatArgs } from './wakatime-cli-codec'
 import {
   isValidWakaTimeApiKey,
   normalizeWakaTimeApiUrl,
   parseIniConfig,
+  readIniSettingWithImports,
   upsertIniSetting
 } from './wakatime-config-file'
 
@@ -40,5 +46,52 @@ describe('wakatime-config-file', () => {
     expect(parsed.settings.api_key).toBe(SAMPLE_WAKA_KEY)
     expect(parsed.settings.debug).toBe('false')
     expect(parsed.internal.cli_version).toBe('v1.100.0')
+  })
+
+  it('follows import_cfg in INI files without looping on cycles', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-waka-cfg-'))
+    try {
+      const mainCfg = join(dir, '.wakatime.cfg')
+      const importedCfg = join(dir, 'imported.cfg')
+      await writeFile(mainCfg, '[settings]\nimport_cfg = ./imported.cfg\n', 'utf8')
+      await writeFile(
+        importedCfg,
+        `[settings]\napi_key = ${SAMPLE_WAKA_KEY}\nimport_cfg = ./.wakatime.cfg\n`,
+        'utf8'
+      )
+      expect(await readIniSettingWithImports(mainCfg, 'settings', 'api_key')).toBe(SAMPLE_WAKA_KEY)
+      expect(await readIniSettingWithImports(mainCfg, 'settings', 'missing_key')).toBeNull()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('forwards env API key, explicit default api_url, and --sync-ai-disabled to wakatime-cli', () => {
+    const baseArgs = buildWakaTimeBaseCliArgs({
+      pluginUserAgent: 'orca/1.0 orca-wakatime/1.0',
+      apiKey: SAMPLE_WAKA_KEY,
+      apiKeySource: 'env',
+      apiUrl: DEFAULT_WAKATIME_API_URL
+    })
+    expect(baseArgs).toContain('--key')
+    expect(baseArgs).toContain(SAMPLE_WAKA_KEY)
+    expect(baseArgs).toContain('--api-url')
+    expect(baseArgs).toContain(DEFAULT_WAKATIME_API_URL)
+
+    const disabledArgs = buildWakaTimeHeartbeatArgs(
+      baseArgs,
+      { entity: '/tmp/a.ts', entityType: 'file', category: 'coding', source: 'editor' },
+      false,
+      { syncAiHeartbeats: false }
+    )
+    expect(disabledArgs).toContain('--sync-ai-disabled')
+
+    const enabledArgs = buildWakaTimeHeartbeatArgs(
+      baseArgs,
+      { entity: '/tmp/a.ts', entityType: 'file', category: 'coding', source: 'editor' },
+      false,
+      { syncAiHeartbeats: true }
+    )
+    expect(enabledArgs).not.toContain('--sync-ai-disabled')
   })
 })

@@ -90,7 +90,11 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
   const settings = normalizeWakaTimeSettings(rawSettings, getDefaultWakaTimeSettings())
   const doesRemoteOwn = (envId: string): boolean => {
     const entry = allHostStatuses.get(envId)
-    return entry?.status === 'ready' && entry.snapshot?.hasApiKey === true
+    return (
+      entry?.status === 'ready' &&
+      entry.snapshot?.enabled === true &&
+      entry.snapshot?.hasApiKey === true
+    )
   }
 
   const activeTarget = resolveActiveWakaTimeTarget(activeEnvironmentId, doesRemoteOwn)

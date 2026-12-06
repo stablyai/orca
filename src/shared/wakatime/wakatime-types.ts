@@ -90,7 +90,7 @@ export const DEFAULT_WAKATIME_API_URL = 'https://api.wakatime.com/api/v1'
 
 export function getDefaultWakaTimeSettings(): WakaTimeSettings {
   return {
-    enabled: true,
+    enabled: false,
     apiUrl: '',
     statusBarEnabled: true,
     statusBarShowToday: true,

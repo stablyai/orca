@@ -1,33 +1,34 @@
 import type {
-  WakaTimeApiKeySource,
+  WakaTimeConnectionState,
+  WakaTimeCurrentActivity,
   WakaTimeHealthCheckItem,
   WakaTimeHealthCheckResult,
+  WakaTimeStatusSnapshot,
   WakaTimeTodaySummary
 } from '../../shared/wakatime/wakatime-types'
 import { isValidWakaTimeApiKey } from './wakatime-config-file'
+import type { WakaTimeHeartbeatBuffer } from './wakatime-heartbeat-buffer'
+import type { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
 
 export function buildWakaTimeHealthCheckResult(input: {
-  cliPath: string | null
-  cliVersion: string | null
+  env: WakaTimeRuntimeEnvironment
   lastError: string | null
-  apiKey: string | null
-  apiKeySource: WakaTimeApiKeySource
-  apiUrl: string
   enabled: boolean
   paused: boolean
   today: WakaTimeTodaySummary | null
-  queuedCount: number
+  buffer: WakaTimeHeartbeatBuffer
   sentCountSession: number
 }): WakaTimeHealthCheckResult {
-  const hasKey = Boolean(input.apiKey)
-  const keyValid = input.apiKey ? isValidWakaTimeApiKey(input.apiKey, input.apiUrl) : false
+  const { env, buffer } = input
+  const hasKey = Boolean(env.apiKey)
+  const keyValid = env.apiKey ? isValidWakaTimeApiKey(env.apiKey, env.apiUrl) : false
   const items: WakaTimeHealthCheckItem[] = [
     {
       id: 'cli-binary',
       label: 'wakatime-cli binary',
-      status: input.cliPath ? 'ok' : 'error',
-      detail: input.cliPath
-        ? `${input.cliPath} (${input.cliVersion ?? 'unknown'})`
+      status: env.cliPath ? 'ok' : 'error',
+      detail: env.cliPath
+        ? `${env.cliPath} (${env.cliVersion ?? 'unknown'})`
         : (input.lastError ?? 'Not installed')
     },
     {
@@ -36,9 +37,9 @@ export function buildWakaTimeHealthCheckResult(input: {
       status: hasKey ? (keyValid ? 'ok' : 'warn') : 'error',
       detail: !hasKey
         ? 'No API key found in Orca, WAKATIME_API_KEY, or ~/.wakatime.cfg'
-        : `Configured via ${input.apiKeySource}`
+        : `Configured via ${env.apiKeySource}`
     },
-    { id: 'api-url', label: 'API endpoint', status: 'ok', detail: input.apiUrl },
+    { id: 'api-url', label: 'API endpoint', status: 'ok', detail: env.apiUrl },
     {
       id: 'tracking-state',
       label: 'Tracking status',
@@ -57,12 +58,51 @@ export function buildWakaTimeHealthCheckResult(input: {
       id: 'queue',
       label: 'Heartbeat queue',
       status: 'ok',
-      detail: `${input.queuedCount} queued, ${input.sentCountSession} sent this session`
+      detail: `${buffer.queuedCount} queued, ${input.sentCountSession} sent this session`
     }
   ]
   return {
     checkedAt: Date.now(),
     ok: items.every((item) => item.status !== 'error'),
     items
+  }
+}
+
+export function buildWakaTimeStatusSnapshot(input: {
+  enabled: boolean
+  paused: boolean
+  env: WakaTimeRuntimeEnvironment
+  connectionState: WakaTimeConnectionState
+  lastError: string | null
+  today: WakaTimeTodaySummary | null
+  currentActivity: WakaTimeCurrentActivity | null
+  buffer: WakaTimeHeartbeatBuffer
+  sentCountSession: number
+  lastSentAt: number | null
+}): WakaTimeStatusSnapshot {
+  const { env, buffer } = input
+  return {
+    enabled: input.enabled,
+    paused: input.paused,
+    cliState: env.cliState,
+    cliVersion: env.cliVersion,
+    cliPath: env.cliPath,
+    hasApiKey: Boolean(env.apiKey),
+    apiKeySource: env.apiKeySource,
+    hasOAuthToken: Boolean(env.oauthToken),
+    oauthTokenSource: env.oauthTokenSource,
+    apiUrl: env.apiUrl,
+    connectionState: input.connectionState,
+    lastError: input.lastError,
+    today: input.today,
+    currentActivity: input.currentActivity,
+    queuedCount: buffer.queuedCount,
+    sentCountSession: input.sentCountSession,
+    activeAgentCount: 0,
+    relayActive: false,
+    openProjectCount: 0,
+    lastSentAt: input.lastSentAt,
+    recentEvents: buffer.getRecentEvents(),
+    recentCliCalls: buffer.getRecentCliCalls()
   }
 }

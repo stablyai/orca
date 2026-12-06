@@ -45,6 +45,15 @@ export class WakaTimeHeartbeatBuffer {
     return this.queue.splice(0)
   }
 
+  public requeueFront(events: readonly WakaTimeActivityEvent[]): void {
+    if (events.length === 0) {
+      return
+    }
+    const merged = [...events, ...this.queue]
+    const excess = merged.length - MAX_QUEUE_SIZE
+    this.queue.splice(0, this.queue.length, ...(excess > 0 ? merged.slice(excess) : merged))
+  }
+
   public recordEvent(
     stage: WakaTimePipelineStage,
     source: WakaTimeActivityEvent['source'] | 'system',
