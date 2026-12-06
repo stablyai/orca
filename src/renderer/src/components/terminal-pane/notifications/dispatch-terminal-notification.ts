@@ -49,6 +49,7 @@ import {
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { isAgentNeedsInputAlert } from '../../../../../shared/notifications/mobile-push-alert'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
 
@@ -196,7 +197,10 @@ export function dispatchTerminalNotification(
               )
             }),
           readOrchestration
-        )
+        ),
+      needsInput: isAgentNeedsInputAlert(event.source, turnState),
+      unreadOnlyWhenNeedsInput:
+        state.settings?.notifications?.unreadOnlyWhenAgentNeedsInput === true
     },
     createTerminalAttentionSurface(state)
   )

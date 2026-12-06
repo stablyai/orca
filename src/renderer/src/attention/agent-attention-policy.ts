@@ -17,6 +17,10 @@ export type AgentAttentionRequest = {
   botSpawnedNews?: boolean | (() => boolean)
   /** Delivered, but no tab can read it, so it leaves no unread (a bot's tabless thread or run). */
   chatListOnlyNews?: boolean | (() => boolean)
+  /** The settled turn ends on a permission or question prompt. */
+  needsInput?: boolean
+  /** The person asked for unread markers only on turns that need their input. */
+  unreadOnlyWhenNeedsInput?: boolean
 }
 
 export type AgentAttentionUnreadWrite = {
@@ -108,10 +112,11 @@ export function resolveAgentAttention(
     subjectKey === null
       ? surface.isWorkspaceViewed(workspaceId)
       : surface.isSurfaceViewed({ workspaceId, surfaceKey: subjectKey })
+  const quietFinish = request.unreadOnlyWhenNeedsInput === true && request.needsInput !== true
   return {
     admitted: true,
     unread:
-      viewed || holds(request.chatListOnlyNews)
+      viewed || quietFinish || holds(request.chatListOnlyNews)
         ? null
         : { workspaceId, subjectKey, groupId, reason: request.reason },
     delivery

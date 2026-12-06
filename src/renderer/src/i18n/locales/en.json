@@ -10721,7 +10721,9 @@
           "f5b0498e1f": "Send test notification",
           "b3c7207c8f": "Notification sound",
           "38e3bbeb25": "Choose custom file",
-          "05f5c5ab50": "Agent needs input"
+          "05f5c5ab50": "Agent needs input",
+          "6e2cbb09d0": "Unread only when an agent needs input",
+          "f1ac89b3b6": "When on, a finished agent turn keeps its status icon but leaves no unread dot. Permission prompts and questions from an agent question tool, such as AskUserQuestion, still mark the workspace unread. A question in plain text does not."
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.",
