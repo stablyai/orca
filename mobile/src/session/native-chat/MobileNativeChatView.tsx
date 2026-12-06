@@ -5,7 +5,6 @@ import { MobileMarkdownBotCardContext } from '../../components/markdown/blocks/m
 import type { NativeChatDirectiveBotCard } from '../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
@@ -13,13 +12,16 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
+import { View } from '../../ui/primitives'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { stylesSheet as listHeaderStylesSheet } from './mobile-native-chat-view-styles'
+import { Spinner } from '../../ui/components/Progress'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
-import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatComposerMenuHost } from './composer/menus/MobileNativeChatComposerMenuHost'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
 import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
@@ -57,7 +59,6 @@ import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPro
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
 
@@ -149,11 +150,13 @@ export function MobileNativeChatView({
   onOpenFile,
   keyboardInset = 0
 }: Props): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  // The transcript's list header still takes its sheet (another area's file).
+  const listHeaderStyles = useThemedStyles(listHeaderStylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
-  const rootStyle = [styles.root, { paddingBottom: bottomPad }]
+  // The chat's one ground, under its header, tabs, transcript and composer.
+  const root = { className: 'flex-1 bg-background', style: { paddingBottom: bottomPad } }
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
 
@@ -296,7 +299,7 @@ export function MobileNativeChatView({
       />
     ) : null
 
-  const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, styles)
+  const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, listHeaderStyles)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.
   const layoutKey = `${fontScale}:${font}:${lineSpacing}`
   const footer = mobileNativeChatListFooter(liveStatus, turns.waitingRows, renderItem)
@@ -335,7 +338,7 @@ export function MobileNativeChatView({
         {...{ onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <View className={promptOwnsInput || offlineQueue.composerHidden ? 'hidden' : undefined}>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
@@ -360,21 +363,20 @@ export function MobileNativeChatView({
   )
 
   if (readFailedFinally && emptyStateView) {
-    return <View style={rootStyle}>{emptyStateView}</View>
+    return <View {...root}>{emptyStateView}</View>
   }
 
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>
-      <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
+      <MobileNativeChatComposerMenuHost testID="native-chat-view" {...root}>
         {status === 'loading' && messages.length === 0 ? (
-          <MobileStateView
-            loading
-            title={t('session.nativeChatView.loading', 'Loading conversation…')}
-          />
+          <View className="flex-1 items-center justify-center">
+            <Spinner label={t('session.nativeChatView.loading', 'Loading conversation…')} />
+          </View>
         ) : firstScreen ? (
           <MobileBotFirstScreen firstScreen={firstScreen} />
         ) : (
-          <GestureHandlerRootView style={styles.listWrap}>
+          <GestureHandlerRootView style={{ flex: 1 }}>
             <MobileNativeChatDisclosureContext.Provider value={disclosures}>
               <MobileBotCardSendContext.Provider value={sendFromCard}>
                 <MobileMarkdownBotCardContext.Provider value={drawReplyCard}>
@@ -398,7 +400,7 @@ export function MobileNativeChatView({
                         rows={turns.listMessages}
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
-                        contentContainerStyle={styles.listContent}
+                        contentContainerStyle={{ paddingVertical: 16, flexGrow: 1 }}
                         {...{ itemJump, pinchGesture }}
                         promptCardState={asksNow ? 'shown' : collapsed ? 'folded' : null}
                       />

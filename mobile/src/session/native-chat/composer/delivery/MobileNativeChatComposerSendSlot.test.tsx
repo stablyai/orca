@@ -14,6 +14,10 @@ import { MobileNativeChatComposerMic } from '../dictation/MobileNativeChatCompos
 import { useMobileNativeChatComposerDictation } from '../dictation/use-mobile-native-chat-composer-dictation'
 import { MobileNativeChatComposerSendSlot } from './MobileNativeChatComposerSendSlot'
 
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
@@ -24,6 +28,7 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => true,
   useReducedMotionEnabled: () => true
 }))
 vi.mock('react-native', () => {

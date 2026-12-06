@@ -1,13 +1,15 @@
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
 import type { RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
-import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
-import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, MotionSurface, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
@@ -84,19 +86,28 @@ export function MobileNativeChatComposerMenu({
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View testID="native-chat-composer-menu-card" style={styles.card}>
+    // Paper's menu surface: popover, radius 16, elevation 1 with its ring. The page's layer measures
+    // this card's padding, so the scroll stays its first child.
+    <View
+      testID="native-chat-composer-menu-card"
+      className="mx-3 mb-2 shrink overflow-hidden rounded-lg bg-popover py-1.5 shadow-menu"
+    >
       <ScrollView
         keyboardShouldPersistTaps="always"
         nestedScrollEnabled={nestedScrollEnabled}
-        style={styles.scroll}
+        style={{ maxHeight: COMPOSER_MENU_MAX_HEIGHT }}
       >
         {rows.map((row, index) => {
           const heading = rows[index - 1]?.kind !== row.kind ? HEADINGS[row.kind] : undefined
           return (
             <View key={row.id}>
-              {heading ? <Text style={styles.heading}>{heading}</Text> : null}
+              {heading ? (
+                // A list's section header: sentence case, at the rows' edge.
+                <Text variant="footnote" tone="muted" className="px-4 pt-2 pb-1">
+                  {heading}
+                </Text>
+              ) : null}
               {isMentionBotRow(row) ? (
                 <MobileNativeChatComposerBotRow
                   row={row}
@@ -121,9 +132,8 @@ function MenuRow({
   row: Exclude<ComposerMenuRow, MentionBotRow>
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const Icon =
+  const colors = useUiColors()
+  const RowIcon =
     row.kind === 'skill'
       ? Package
       : row.kind === 'command'
@@ -142,112 +152,43 @@ function MenuRow({
       accessibilityLabel={
         row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
       }
-      style={({ pressed }) => [
-        styles.row,
-        member && styles.memberRow,
-        pressed && styles.rowPressed
-      ]}
       onPress={() => onPick(row)}
     >
-      {row.kind === 'member' && row.icon ? (
-        row.icon
-      ) : (
-        <Icon size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
+      {({ pressed }) => (
+        <MotionSurface
+          // A room member reads like the agent chat's `@` bot rows: a face and its name, not code.
+          className={cn('min-h-11 flex-row gap-3 px-4 py-2', member && 'items-center')}
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          {row.kind === 'member' && row.icon ? (
+            row.icon
+          ) : (
+            <Icon icon={RowIcon} size={16} color={colors.mutedForeground} />
+          )}
+          <View className="min-w-0 flex-1 gap-0.5">
+            <View className="flex-row items-baseline gap-1.5">
+              <Text variant={member ? 'body' : 'mono'} numberOfLines={1} className="shrink">
+                {label}
+              </Text>
+              {row.kind !== 'file' && row.kind !== 'member' && row.argumentHint ? (
+                <Text variant="caption" tone="muted" numberOfLines={1} className="shrink font-mono">
+                  {row.argumentHint}
+                </Text>
+              ) : null}
+            </View>
+            {description ? (
+              <Text variant="caption" tone="muted" numberOfLines={2}>
+                {description}
+              </Text>
+            ) : null}
+            {row.kind === 'skill' && row.location ? (
+              <Text variant="caption" tone="muted">
+                {row.location}
+              </Text>
+            ) : null}
+          </View>
+        </MotionSurface>
       )}
-      <View style={styles.body}>
-        <View style={styles.nameLine}>
-          <Text style={[styles.name, member ? styles.memberName : styles.code]} numberOfLines={1}>
-            {label}
-          </Text>
-          {row.kind !== 'file' && row.kind !== 'member' && row.argumentHint ? (
-            <Text style={styles.hint} numberOfLines={1}>
-              {row.argumentHint}
-            </Text>
-          ) : null}
-        </View>
-        {description ? (
-          <Text style={styles.description} numberOfLines={2}>
-            {description}
-          </Text>
-        ) : null}
-        {row.kind === 'skill' && row.location ? (
-          <Text style={styles.description}>{row.location}</Text>
-        ) : null}
-      </View>
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    flexShrink: 1,
-    marginHorizontal: 10,
-    marginBottom: spacing.sm,
-    paddingVertical: 6,
-    borderRadius: radii.floating,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.chatPanel,
-    overflow: 'hidden'
-  },
-  scroll: {
-    maxHeight: COMPOSER_MENU_MAX_HEIGHT
-  },
-  // A list's section header: sentence case, at the rows' edge.
-  heading: {
-    ...type.sectionHeader,
-    color: colors.textSecondary,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    minHeight: 44
-  },
-  // A room member reads like the agent chat's `@` bot rows: a face and its name, not code.
-  memberRow: {
-    alignItems: 'center'
-  },
-  rowPressed: {
-    backgroundColor: colors.translucentFill
-  },
-  icon: {
-    marginTop: 2
-  },
-  body: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2
-  },
-  nameLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6
-  },
-  name: {
-    flexShrink: 1,
-    color: colors.textPrimary
-  },
-  code: {
-    fontFamily: typography.monoFamily,
-    fontSize: 13.5
-  },
-  memberName: {
-    ...type.rowTitle
-  },
-  hint: {
-    flexShrink: 1,
-    color: colors.textMuted,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
-  },
-  description: {
-    color: colors.textMuted,
-    fontSize: 12.5,
-    lineHeight: 17
-  }
-}))

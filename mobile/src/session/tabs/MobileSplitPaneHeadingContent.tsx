@@ -1,12 +1,12 @@
 import { useContext, useSyncExternalStore } from 'react'
-import { View, Text, StyleSheet, type StyleProp, type TextStyle } from 'react-native'
+import { Text, type StyleProp, type TextStyle } from 'react-native'
+import { View } from '../../ui/primitives'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
-import { spacing } from '../../theme/mobile-theme'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionTabSummariesContext } from './use-mobile-session-tab-summaries'
 
-const PANE_MARK_SIZE = 14
+const PANE_MARK_SIZE = 16
 const NO_SUMMARIES: readonly MobileSessionTabSummary[] = []
 const noSummaries = () => NO_SUMMARIES
 const noSubscription = () => () => {}
@@ -35,7 +35,7 @@ export function MobileSplitPaneHeadingContent({
   return (
     <>
       {row ? (
-        <View style={styles.marks}>
+        <View className="flex-row items-center gap-1">
           {dot ? <AgentStateDot state={dot} decorative /> : null}
           <MobileSessionTabMark row={row} size={PANE_MARK_SIZE} />
         </View>
@@ -47,7 +47,3 @@ export function MobileSplitPaneHeadingContent({
     </>
   )
 }
-
-const styles = StyleSheet.create({
-  marks: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs }
-})

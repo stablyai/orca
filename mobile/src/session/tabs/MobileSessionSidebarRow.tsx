@@ -1,15 +1,16 @@
 import { useRef, type ReactNode } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { MotionView } from '../../components/motion/css-transition'
+import type { HostInstance } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { fontWeights, textStyles } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { isPathTitle, type MobileSessionTabRow } from './mobile-session-tab-rows'
 
 /** A sidebar row: tap to go there; × (when given) closes it, › marks a page it opens. The open tab keeps the pressed fill. */
@@ -36,9 +37,7 @@ export function SidebarRow({
   onCurrentLayout?: (row: HostInstance) => void
   children: ReactNode
 }) {
-  const colors = useMobileColors()
-  const reduceMotion = useReduceMotion()
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
+  const colors = useUiColors()
   const rowRef = useRef<HostInstance>(null)
   return (
     <Pressable
@@ -58,38 +57,40 @@ export function SidebarRow({
       }
     >
       {({ pressed }) => (
-        <MotionView
-          style={[
-            sidebarRowStyles.row,
-            pane && sidebarRowStyles.paneRow,
-            pressFeedbackStyle('row', pressed || current, {
-              fill: colors.translucentFill,
-              reduceMotion
-            })
-          ]}
+        <MotionSurface
+          className={cn(
+            'flex-row items-center gap-3 rounded-md',
+            // 44 pt for one line, 58 with an ask under it; a pane indents under its tab's mark.
+            pane ? 'min-h-10 py-1 pl-11' : 'min-h-11 py-2.5 pl-3'
+          )}
+          style={pressFillStyle(pressed || current, colors.fillPressed)}
         >
           {children}
           {onClose ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={closeLabel}
-              style={({ pressed: closePressed }) => [
-                sidebarRowStyles.close,
-                closePressed && sidebarRowStyles.closePressed
-              ]}
+              className={CLOSE_SLOT_CLASS}
               onPress={(event) => {
                 event.stopPropagation()
                 onClose()
               }}
             >
-              <X size={13} color={colors.textMuted} strokeWidth={2.2} />
+              {({ pressed: closePressed }) => (
+                <MotionSurface
+                  className="size-11 items-center justify-center rounded-full"
+                  style={pressFillStyle(closePressed, colors.fillPressed)}
+                >
+                  <Icon icon={X} size={16} color={colors.mutedForeground} />
+                </MotionSurface>
+              )}
             </Pressable>
           ) : opensPage ? (
-            <View style={sidebarRowStyles.close}>
-              <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+            <View className={cn(CLOSE_SLOT_CLASS, 'items-center justify-center')}>
+              <Icon icon={ChevronRight} size={16} color={colors.faintForeground} />
             </View>
           ) : null}
-        </MotionView>
+        </MotionSurface>
       )}
     </Pressable>
   )
@@ -103,13 +104,16 @@ export function SidebarRowMark({
   mark: ReactNode
   state: MobileSessionTabRow['dotState']
 }) {
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
+  const ground = useSidebarGround()
   const dot = state && state !== 'idle' ? state : undefined
   return (
-    <View style={sidebarRowStyles.mark}>
+    <View className="size-5 items-center justify-center">
       {mark}
       {dot ? (
-        <View style={sidebarRowStyles.markBadge}>
+        <View
+          className="absolute -right-1.5 -bottom-1 rounded-full p-0.5"
+          style={{ backgroundColor: ground }}
+        >
           <AgentStateDot state={dot} decorative />
         </View>
       ) : null}
@@ -127,14 +131,23 @@ export function SidebarRowText({
   unread: boolean
   children?: ReactNode
 }) {
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
-  const titleStyle = [sidebarRowStyles.title, unread && sidebarRowStyles.titleUnread]
+  const colors = useUiColors()
   return (
-    <View style={sidebarRowStyles.text}>
+    <View className="min-w-0 flex-1">
       {typeof title === 'string' && isPathTitle(title) ? (
-        <TailClippedText style={titleStyle}>{title}</TailClippedText>
+        // TailClippedText takes a style: Paper's body at the row's weight.
+        <TailClippedText
+          style={{
+            ...textStyles.body,
+            fontWeight: unread ? fontWeights.semibold.native : fontWeights.medium.native,
+            color: colors.foreground
+          }}
+        >
+          {title}
+        </TailClippedText>
       ) : (
-        <Text style={titleStyle} numberOfLines={1}>
+        // A tab is a thing in a list, semibold while unread.
+        <Text weight={unread ? 'semibold' : 'medium'} numberOfLines={1}>
           {title}
         </Text>
       )}
@@ -149,14 +162,17 @@ export function SidebarRowAsk({
 }: {
   row: Pick<MobileSessionTabRow, 'stateWord' | 'content' | 'dotState'>
 }) {
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   if (!row.stateWord && !row.content) {
     return null
   }
   return (
-    <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-      <Text style={row.dotState === 'failed' ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
+    <Text variant="subhead" tone="muted" numberOfLines={1}>
+      <Text
+        variant="subhead"
+        weight="semibold"
+        tone={row.dotState === 'failed' ? 'danger' : 'warning'}
+      >
         {row.stateWord || t('session.sidebar.needsYou', 'Needs you')}
       </Text>
       {row.content ? ` ${row.content}` : ''}
@@ -166,80 +182,28 @@ export function SidebarRowAsk({
 
 /** A section's label, the list's 13 pt label lined up with the rows' marks, with its count. */
 export function SidebarLabel({ title, count }: { title: string; count?: number }) {
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   return (
-    <View style={sidebarRowStyles.label}>
-      <Text style={sidebarRowStyles.labelText} numberOfLines={1}>
+    // Paper's section header, lined up with the rows' marks.
+    <View className="flex-row items-baseline gap-1.5 pt-4 pb-1.5 pl-3">
+      <Text variant="footnote" tone="muted" numberOfLines={1}>
         {title}
       </Text>
-      {count ? <Text style={sidebarRowStyles.labelText}>{count}</Text> : null}
+      {count ? (
+        <Text variant="footnote" tone="muted">
+          {count}
+        </Text>
+      ) : null}
     </View>
   )
 }
 
-const ROW_RADIUS = radii.control
 export const SIDEBAR_MARK_SIZE = 20
 
-export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
-  const ground = scheme === 'dark' ? colors.bgPanel : colors.bgRaised
-  return {
-    row: {
-      minHeight: 44,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingLeft: spacing.md,
-      // 44 pt for one line, 58 with an ask under it, as the mock's rows.
-      paddingVertical: 10,
-      borderRadius: ROW_RADIUS
-    },
-    // Indented under its tab's mark, so the corner arrow points into the split.
-    paneRow: {
-      minHeight: 40,
-      paddingVertical: spacing.xs,
-      paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md
-    },
-    // 44 tall; its glyph sits 22 pt from the panel's edge, as the mock's does.
-    close: {
-      width: 44,
-      height: 44,
-      marginVertical: -10,
-      marginRight: -spacing.xs,
-      borderRadius: radii.pill,
-      alignItems: 'center',
-      justifyContent: 'center'
-    },
-    closePressed: { backgroundColor: colors.translucentFill },
-    mark: {
-      width: SIDEBAR_MARK_SIZE,
-      height: SIDEBAR_MARK_SIZE,
-      alignItems: 'center',
-      justifyContent: 'center'
-    },
-    markBadge: {
-      position: 'absolute',
-      right: -5,
-      bottom: -4,
-      padding: 2,
-      borderRadius: radii.pill,
-      backgroundColor: ground
-    },
-    // ListGroup's SectionHeader type and spacing.
-    label: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: spacing.xsm,
-      paddingLeft: spacing.md,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.xsm
-    },
-    labelText: { ...type.sectionHeader, color: colors.textSecondary },
-    text: { flex: 1, minWidth: 0 },
-    // rowTitle at the content weight: a tab is a thing in a list, 600 while unread.
-    title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
-    titleUnread: { fontWeight: '600' },
-    detail: { ...type.rowSubtitle, color: colors.textSecondary },
-    ask: { fontWeight: '600', color: colors.agentQuestionText },
-    failed: { fontWeight: '600', color: colors.statusRed }
-  }
-})
+// 44 tall; its glyph sits 22 pt from the panel's edge.
+const CLOSE_SLOT_CLASS = '-my-2.5 -mr-1 size-11'
+
+/** The sidebar's ground: grouped grey under the white card in light, the card's lift in dark. */
+export function useSidebarGround(): string {
+  const colors = useUiColors()
+  return useMobileColorScheme() === 'dark' ? colors.card : colors.backgroundGrouped
+}

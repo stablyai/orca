@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { FileText, Globe, SquareTerminal, UserRound } from 'lucide-react-native'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
@@ -7,21 +6,17 @@ import {
   type ActionSheetAction
 } from '../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { ActivityIndicator, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { MobileNewTabAgentOption } from '../agent-launch/mobile-new-tab-agent-options'
 import type { NewTabAgentSurfaceChoice } from '../agent-launch/use-mobile-new-tab-agent-options'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
   WINDOWS_GIT_BASH_SHELL,
   type BuiltInWindowsTerminalShell
@@ -94,8 +89,7 @@ export function MobileNewTabSheet({
   onChooseBrowserProfile,
   onCreateMarkdownNote
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // Wait for the iOS sheet window to unmount before presenting another native modal.
   const afterCloseRef = useRef<(() => void) | null>(null)
@@ -108,7 +102,6 @@ export function MobileNewTabSheet({
     action()
   }
   const showAgentRows = bot === null && agentStatusRow === null && agentOptions.length > 0
-  const iconColor = colors.textSecondary
   return (
     <BottomDrawer
       visible={visible}
@@ -140,43 +133,37 @@ export function MobileNewTabSheet({
         </>
       ) : null}
       {showAgentRows && surfaceChoice ? (
-        <MobileSegmentedControl
-          segments={[
-            { value: 'chat', label: t('session.sheets.chat', 'Chat') },
-            { value: 'terminal', label: t('session.sheets.cli', 'CLI') }
-          ]}
-          selected={surfaceChoice.selected}
-          onSelect={surfaceChoice.onSelect}
-          fill
-          onSheet
-          testIDPrefix="new-tab-agent-surface-"
-          style={styles.surfaceChoice}
-        />
+        // The old control: it can show no segment picked yet, which Paper's can't.
+        <View className="pt-4">
+          <MobileSegmentedControl
+            segments={[
+              { value: 'chat', label: t('session.sheets.chat', 'Chat') },
+              { value: 'terminal', label: t('session.sheets.cli', 'CLI') }
+            ]}
+            selected={surfaceChoice.selected}
+            onSelect={surfaceChoice.onSelect}
+            fill
+            onSheet
+            testIDPrefix="new-tab-agent-surface-"
+          />
+        </View>
       ) : null}
       {bot ? <SectionHeader title={t('session.sheets.more', 'More')} /> : null}
       {/* One group: the agents, then the other kinds of tab. Rows that act carry no chevron. */}
-      <ListGroup
-        separatorInset={LIST_LEADING_INSET}
-        style={
-          bot ? undefined : showAgentRows && surfaceChoice ? styles.underChoice : styles.actions
-        }
-      >
+      <ListSection first={bot !== null || (showAgentRows && Boolean(surfaceChoice))}>
         {bot === null && agentStatusRow ? (
           <ListRow
             key="agentStatus"
             title={agentStatusRow.label}
             subtitle={agentStatusRow.hint}
             value={agentStatusRow.status}
-            leading={
-              agentStatusRow.icon ? <agentStatusRow.icon size={16} color={iconColor} /> : undefined
-            }
-            accessory={
+            leading={agentStatusRow.icon ? { kind: 'icon', icon: agentStatusRow.icon } : undefined}
+            trailing={
               agentStatusRow.loading ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
+                <ActivityIndicator size="small" color={colors.mutedForeground} />
               ) : undefined
             }
-            disabled={agentStatusRow.disabled}
-            busy={agentStatusRow.loading}
+            disabled={agentStatusRow.disabled || agentStatusRow.loading}
             onPress={agentStatusRow.onPress}
           />
         ) : null}
@@ -185,7 +172,11 @@ export function MobileNewTabSheet({
               <ListRow
                 key={option.agent}
                 title={option.label}
-                leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
+                leading={{
+                  kind: 'custom',
+                  node: <MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />,
+                  width: 24
+                }}
                 {...(surfaceChoice?.selected === 'chat' && option.cliOnly
                   ? { value: t('session.sheets.cliOnly', 'CLI only') }
                   : {})}
@@ -202,7 +193,7 @@ export function MobileNewTabSheet({
               title={t('session.sheets.terminalWithShell', 'Terminal: {{shell}}', {
                 shell: windowsShellLabel(shell, t)
               })}
-              leading={<SquareTerminal size={16} color={iconColor} />}
+              leading={{ kind: 'icon', icon: SquareTerminal }}
               onPress={() => closeAndRun(() => onCreateTerminal(shell))}
             />
           ))
@@ -210,7 +201,7 @@ export function MobileNewTabSheet({
           <ListRow
             key="terminal"
             title={t('session.sheets.terminal', 'Terminal')}
-            leading={<SquareTerminal size={16} color={iconColor} />}
+            leading={{ kind: 'icon', icon: SquareTerminal }}
             onPress={() => closeAndRun(() => onCreateTerminal())}
           />
         )}
@@ -218,7 +209,7 @@ export function MobileNewTabSheet({
           <ListRow
             key="browser"
             title={t('session.sheets.browser', 'Browser')}
-            leading={<Globe size={16} color={iconColor} />}
+            leading={{ kind: 'icon', icon: Globe }}
             onPress={() => closeThen(onCreateBrowser)}
           />
         ) : null}
@@ -226,9 +217,9 @@ export function MobileNewTabSheet({
           <ListRow
             key="browserProfile"
             title={t('session.browserProfile.title', 'Profile')}
-            leading={<UserRound size={16} color={iconColor} />}
+            leading={{ kind: 'icon', icon: UserRound }}
             value={browserProfileLabel}
-            picker
+            navigates
             onPress={() => closeThen(onChooseBrowserProfile)}
           />
         ) : null}
@@ -236,20 +227,14 @@ export function MobileNewTabSheet({
           <ListRow
             key="markdownNote"
             title={t('session.sheets.markdownNote', 'Markdown note')}
-            leading={<FileText size={16} color={iconColor} />}
+            leading={{ kind: 'icon', icon: FileText }}
             onPress={() => closeAndRun(onCreateMarkdownNote)}
           />
         ) : null}
-      </ListGroup>
+      </ListSection>
     </BottomDrawer>
   )
 }
 
-// An agent's mark is drawn a little larger than the 16 pt icons, in the same 24 pt slot.
-const AGENT_MARK_SIZE = 18
-
-const stylesSheet = themedStyleSheet(() => ({
-  surfaceChoice: { marginTop: spacing.lg },
-  underChoice: { marginTop: spacing.md },
-  actions: { marginTop: spacing.lg }
-}))
+// An agent's mark at Paper's 20 row icon size, in the 24 leading slot.
+const AGENT_MARK_SIZE = 20

@@ -1,16 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  type HostInstance,
-  type ViewStyle
-} from 'react-native'
+import { Platform, StyleSheet, type HostInstance, type ViewStyle } from 'react-native'
 import { GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { cn, Pressable, View } from '../../ui/primitives'
+import { elevationShadows, type UiColors } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { useSidebarGround } from './MobileSessionSidebarRow'
 import {
   SIDEBAR_DOCKED_WIDTH,
   SIDEBAR_PEEK,
@@ -47,7 +44,9 @@ export function MobileSessionSidebarStage({
   cardLabel: string
   children: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const ground = useSidebarGround()
+  const styles = layerStyles(colors, ground, useMobileColorScheme() === 'dark')
   const t = useMobileTranslation()
   const { progress, width, reducedMotion: reduced, docked, shown, open } = sidebar
   const moves = !docked && !reduced
@@ -113,7 +112,8 @@ export function MobileSessionSidebarStage({
   ) : null
   return (
     <View
-      style={[styles.stage, docked && styles.stageDocked]}
+      className={cn('flex-1 overflow-hidden', docked && 'flex-row-reverse')}
+      style={{ backgroundColor: ground }}
       onLayout={(event) => sidebar.onStageLayout(event.nativeEvent.layout.width)}
     >
       {/* Docked, the panel comes first so row-reverse puts it on the right. */}
@@ -126,7 +126,7 @@ export function MobileSessionSidebarStage({
         style={[styles.card, shown && moves && styles.cardAside, cardStyle]}
       >
         {/* Live but out of reach while aside: no focus, no screen reader, no touches. */}
-        <View ref={inertRef} style={styles.cardContent} aria-hidden={aside || undefined}>
+        <View ref={inertRef} className="flex-1" aria-hidden={aside || undefined}>
           {children}
         </View>
         {shown && moves ? (
@@ -143,7 +143,8 @@ export function MobileSessionSidebarStage({
         // The strip of card still showing: a tap or a drag brings the session back.
         <GestureDetector gesture={sidebar.cardDrag} touchAction="pan-y">
           <Pressable
-            style={styles.cover}
+            className="absolute top-0 bottom-0 left-0"
+            style={{ width: SIDEBAR_PEEK }}
             accessibilityRole="button"
             accessibilityLabel={t('session.sidebar.backTo', 'Back to {{title}}', {
               title: cardLabel
@@ -160,70 +161,41 @@ export function MobileSessionSidebarStage({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => {
-  const dark = scheme === 'dark'
-  // The ground under the card: the panel colour dark, the off-white raised colour light.
-  const ground = dark ? colors.bgPanel : colors.bgRaised
+// The layers are Reanimated views, which take no className: their layout as values, in Paper's
+// colours. The card floats over the sidebar at Paper's modal elevation (its ring parts a dark card
+// from a dark ground); the veil and scrim dim with Paper's overlay.
+function layerStyles(colors: UiColors, ground: string, dark: boolean) {
+  const fill = {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0
+  } as const
   return {
-    stage: { flex: 1, backgroundColor: ground, overflow: 'hidden' },
-    stageDocked: { flexDirection: 'row-reverse' },
-    card: { flex: 1, backgroundColor: colors.bgBase },
-    cardContent: { flex: 1 },
-    cover: { position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_PEEK },
+    card: { flex: 1, backgroundColor: colors.background },
     cardAside: {
       overflow: 'hidden',
       borderRadius: CARD_RADIUS,
       ...webLayer('transform')
     },
-    panel: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: SIDEBAR_PEEK,
-      ...webLayer('transform')
-    },
+    panel: { ...fill, left: SIDEBAR_PEEK, ...webLayer('transform') },
     panelOver: { backgroundColor: ground, ...webLayer('opacity') },
     docked: {
       width: SIDEBAR_DOCKED_WIDTH,
       backgroundColor: ground,
       borderLeftWidth: StyleSheet.hairlineWidth,
-      borderLeftColor: colors.borderSubtle
+      borderLeftColor: colors.separator
     },
     // A shadow drawn once and faded with the card, never animated itself.
     shadow: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
+      ...fill,
       borderRadius: CARD_RADIUS,
-      backgroundColor: colors.bgBase,
-      shadowColor: '#000000',
-      shadowOpacity: dark ? 0.55 : 0.14,
-      shadowRadius: dark ? 48 : 40,
-      shadowOffset: { width: 0, height: dark ? 18 : 14 },
-      // A faint rim so a black card parts from a near-black ground.
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)',
+      backgroundColor: colors.background,
+      boxShadow: elevationShadows(colors, dark).modal,
       ...webLayer('transform, opacity')
     },
-    veil: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      backgroundColor: '#000000',
-      ...webLayer('opacity')
-    },
-    scrim: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      left: 0,
-      width: SIDEBAR_PEEK,
-      backgroundColor: '#000000'
-    }
-  }
-})
+    veil: { ...fill, backgroundColor: colors.overlay, ...webLayer('opacity') },
+    scrim: { ...fill, right: undefined, width: SIDEBAR_PEEK, backgroundColor: colors.overlay }
+  } as const
+}

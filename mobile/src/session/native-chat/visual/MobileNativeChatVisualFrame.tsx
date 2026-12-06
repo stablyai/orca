@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { StyleSheet, View } from 'react-native'
+import { View } from '../../../ui/primitives'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
@@ -35,7 +35,10 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
   return (
-    <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>
+    <View
+      className={mode === 'inline' ? 'w-full' : 'flex-1'}
+      style={mode === 'inline' ? INLINE : undefined}
+    >
       {scripted ? (
         <ScriptedVisualFrame
           html={html}
@@ -145,7 +148,4 @@ const IFRAME_STYLE = {
   backgroundColor: 'transparent'
 } as const
 
-const styles = StyleSheet.create({
-  inline: { width: '100%', height: INLINE_HEIGHT },
-  fullscreen: { flex: 1 }
-})
+const INLINE = { height: INLINE_HEIGHT } as const

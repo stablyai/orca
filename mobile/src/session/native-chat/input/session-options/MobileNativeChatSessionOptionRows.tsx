@@ -1,13 +1,14 @@
 import type { ReactElement, ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { LIST_ROW_PADDING, ListRow } from '../../../../components/list/ListGroup'
+import { ListRow } from '../../../../components/list/ListGroup'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { pressScaleStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import {
   sessionOptionValueMarker,
   type SessionOptionDescriptor,
@@ -25,14 +26,18 @@ import {
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { Switch } from '../../../../ui/components/Switch'
 import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
 import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  return <Text style={styles.caption}>{children}</Text>
+  // A footnote under its group, lined up with the row text.
+  return (
+    <Text variant="footnote" tone="muted" className="px-4 pt-2">
+      {children}
+    </Text>
+  )
 }
 
 export function SessionOptionLockCaption(): React.JSX.Element {
@@ -51,7 +56,7 @@ export function SessionOptionLockCaption(): React.JSX.Element {
 export function ModelPill({
   primary,
   warning,
-  icon: Icon,
+  icon,
   leading,
   accessibleName,
   disabled,
@@ -66,46 +71,61 @@ export function ModelPill({
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   // A held pick's clock never hides the full-access warning.
-  const PillIcon = Icon ?? (warning ? ShieldAlert : leading)
+  const PillIcon = icon ?? (warning ? ShieldAlert : leading)
   return (
     <Pressable
       accessibilityLabel={accessibleName}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
       onPress={onPress}
       disabled={disabled}
-      hitSlop={6}
+      className="max-w-full min-w-0"
     >
-      {PillIcon ? (
-        <PillIcon
-          size={15}
-          color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
-          strokeWidth={2.2}
-        />
-      ) : null}
-      {!Icon ? (
-        <Text
-          style={[styles.pillText, disabled && styles.pillTextDisabled]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
+      {({ pressed }) => (
+        // Paper's secondary capsule at the composer controls' 44.
+        <MotionSurface
+          className="h-11 max-w-full min-w-0 flex-row items-center gap-1 rounded-full bg-fill pr-3 pl-4"
+          style={pressScaleStyle(pressed && !disabled, reduceMotion)}
         >
-          {primary}
-        </Text>
-      ) : null}
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+          {PillIcon ? (
+            <Icon
+              icon={PillIcon}
+              size={16}
+              color={
+                warning
+                  ? colors.warningText
+                  : disabled
+                    ? colors.faintForeground
+                    : colors.mutedForeground
+              }
+            />
+          ) : null}
+          {!icon ? (
+            <Text
+              variant="subhead"
+              weight="medium"
+              tone={disabled ? 'faint' : 'foreground'}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              className="min-w-0 shrink"
+            >
+              {primary}
+            </Text>
+          ) : null}
+          <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
 
 /** A trailing value in a colour of its own, as Full access reads in amber. */
 function TintedValue({ value, color }: { value: string; color: string }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <Text style={[styles.value, { color }]} numberOfLines={1}>
+    <Text tone="inherit" numberOfLines={1} className="max-w-[180px] shrink" style={{ color }}>
       {value}
     </Text>
   )
@@ -225,7 +245,7 @@ export function descriptorRowElements(
               : t('chat.sessionOptionRows.notReportedMarker', 'Not reported')
         }
         accessory={
-          <MobileSwitch
+          <Switch
             accessibilityLabel={label}
             value={
               kind.type === 'boolean'
@@ -339,41 +359,3 @@ export function DescriptorRows(props: DescriptorRowsProps): React.JSX.Element {
   const t = useMobileTranslation()
   return <>{descriptorRowElements(props, t)}</>
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minWidth: 0,
-    maxWidth: '100%',
-    height: COMPOSER_CONTROL_SIZE,
-    paddingLeft: 14,
-    paddingRight: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.composerControl
-  },
-  pillText: {
-    flexShrink: 1,
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  },
-  pillTextDisabled: {
-    color: colors.textMuted
-  },
-  pressed: pressedStyle,
-  // A footnote under its group, lined up with the row text.
-  caption: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.sm
-  },
-  value: {
-    fontSize: 15,
-    flexShrink: 1,
-    maxWidth: 180
-  }
-}))

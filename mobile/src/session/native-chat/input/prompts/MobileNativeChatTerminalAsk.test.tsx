@@ -4,6 +4,10 @@ import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/q
 
 const getImageSize = vi.hoisted(() => vi.fn())
 
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
@@ -31,7 +35,15 @@ vi.mock('../../../../components/motion/ImageFadeIn', () => ({ ImageFadeIn: () =>
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('expo-haptics', () => ({ impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: 'light' } }))
 
+vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false,
+  useReducedMotionEnabled: () => false
+}))
+vi.mock('../../../../components/motion/use-working-motion', () => ({
+  useWorkingRingRotation: () => ({ ref: undefined, style: undefined })
+}))
 vi.mock('react-native', () => ({
+  Animated: { View: 'AnimatedView' },
   Image: Object.assign('Image', { getSize: getImageSize }),
   Linking: { openURL: vi.fn() },
   Platform: { OS: 'ios', select: (map: Record<string, unknown>) => map.ios ?? map.default },

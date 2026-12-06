@@ -1,13 +1,15 @@
 import type { ReactNode, Ref } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { pressedStyle } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { cn, Pressable, View } from '../ui/primitives'
+import { fontWeights, textStyles } from '../ui/theme/tokens'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import {
@@ -47,12 +49,20 @@ export function MobileSessionTitleBlock({
   onRetry: () => void
   swipe?: MobileSessionTabSwipe
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const colors = useUiColors()
+  // TailClippedText takes a style: Paper's headline in foreground.
+  const pathTitle = {
+    ...textStyles.body,
+    fontWeight: fontWeights.semibold.native,
+    color: colors.foreground,
+    flexShrink: 1,
+    minWidth: 0
+  }
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
-      <Text style={styles.subtitle} numberOfLines={1}>
+      <Text variant="caption" tone="muted" numberOfLines={1} className="shrink">
         {subtitle}
       </Text>
     </>
@@ -66,13 +76,14 @@ export function MobileSessionTitleBlock({
   const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
-    <View ref={ref} style={styles.block}>
+    <View ref={ref} className="min-h-11 max-w-full items-center justify-center">
       <Pressable
-        style={({ pressed }) => [
-          styles.titleAction,
-          !showConnectionRetry && styles.titleActionFull,
-          pressed && onPress && !swipe?.dragging && pressedStyle
-        ]}
+        className={cn(
+          'max-w-full items-center',
+          // Without a reconnect row the title action keeps the whole 44 pt bar.
+          !showConnectionRetry && 'min-h-11 justify-center',
+          onPress && !swipe?.dragging && 'active:opacity-85'
+        )}
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
@@ -81,26 +92,31 @@ export function MobileSessionTitleBlock({
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
       >
-        <View style={swipe ? styles.track : styles.fit} onLayout={swipe?.onTrackLayout}>
+        <View
+          // Asks for all the room the bar's centre allows, so a neighbour's title has it too.
+          className={swipe ? 'w-[9999px] max-w-full items-center overflow-hidden' : 'max-w-full'}
+          onLayout={swipe?.onTrackLayout}
+        >
           {layers.map((layer, slot) =>
             layer ? (
               <Animated.View
                 key={slot}
-                style={[styles.titleRow, slot !== 1 && styles.sideLayer, swipe?.layerStyles[slot]]}
+                style={[TITLE_ROW, slot !== 1 && SIDE_LAYER, swipe?.layerStyles[slot]]}
                 importantForAccessibility={slot === 1 ? 'auto' : 'no-hide-descendants'}
                 accessibilityElementsHidden={slot !== 1}
               >
-                {layer.leading ? <View style={styles.leading}>{layer.leading}</View> : null}
+                {/* Keeps web SVGs from shrinking before the title ellipsizes. */}
+                {layer.leading ? <View className="shrink-0">{layer.leading}</View> : null}
                 {layer.forked ? (
-                  <Text style={styles.title} numberOfLines={1}>
+                  <Text variant="headline" numberOfLines={1} className="min-w-0 shrink">
                     <MobileForkMarkedName name={layer.title} />
                   </Text>
                 ) : isPathTitle(layer.title) ? (
-                  <View style={styles.pathTitle}>
-                    <TailClippedText style={styles.title}>{layer.title}</TailClippedText>
+                  <View className="min-w-0 shrink">
+                    <TailClippedText style={pathTitle}>{layer.title}</TailClippedText>
                   </View>
                 ) : (
-                  <Text style={styles.title} numberOfLines={1}>
+                  <Text variant="headline" numberOfLines={1} className="min-w-0 shrink">
                     {layer.title}
                   </Text>
                 )}
@@ -108,11 +124,11 @@ export function MobileSessionTitleBlock({
             ) : null
           )}
         </View>
-        {showConnectionRetry ? null : <View style={styles.subtitleRow}>{subtitleRow}</View>}
+        {showConnectionRetry ? null : <View className={SUBTITLE_ROW_CLASS}>{subtitleRow}</View>}
       </Pressable>
       {showConnectionRetry ? (
         <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+          className={cn(SUBTITLE_ROW_CLASS, 'active:opacity-85')}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
@@ -124,34 +140,15 @@ export function MobileSessionTitleBlock({
   )
 }
 
-// NavBar's title and subtitle, so the session bar reads like every other screen's.
-const stylesSheet = themedStyleSheet((colors) => ({
-  block: { maxWidth: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  titleAction: { maxWidth: '100%', alignItems: 'center' },
-  // Without a reconnect row the title action keeps the whole 44 pt bar.
-  titleActionFull: { minHeight: 44, justifyContent: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
-  // Asks for all the room NavBar's centre allows, as a long title does, so a neighbour's title has it too.
-  track: { width: 9999, maxWidth: '100%', alignItems: 'center', overflow: 'hidden' },
-  fit: { maxWidth: '100%' },
-  sideLayer: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    justifyContent: 'center'
-  },
-  // Keeps web SVGs from shrinking before the title ellipsizes.
-  leading: { flexShrink: 0 },
-  title: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
-  pathTitle: { flexShrink: 1, minWidth: 0 },
-  subtitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0,
-    maxWidth: '100%'
-  },
-  subtitle: { flexShrink: 1, color: colors.textSecondary, fontSize: 12 }
-}))
+const SUBTITLE_ROW_CLASS = 'min-w-0 max-w-full flex-row items-center gap-1'
+
+// Reanimated takes no className: the title row's layout, and a neighbour's layer stacked over it.
+const TITLE_ROW = { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' } as const
+const SIDE_LAYER = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  justifyContent: 'center'
+} as const

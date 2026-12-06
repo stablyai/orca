@@ -1,5 +1,4 @@
 import { useContext, useMemo, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
 import {
   Check,
   ChevronRight,
@@ -36,9 +35,11 @@ import {
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { ScrollView, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
@@ -75,28 +76,28 @@ export function useMobileBotFirstScreen(
 }
 
 function StepMark({ state }: { state: BotSetupStepState }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   switch (state) {
     case 'running':
-      return <LoadingSpinner size={17} color={colors.textMuted} />
+      return <Spinner />
     case 'done':
-      return <CircleCheck size={17} color={colors.textMuted} strokeWidth={2} />
+      return <Icon icon={CircleCheck} size={20} color={colors.mutedForeground} />
     case 'failed':
-      return <CircleX size={17} color={colors.statusRed} strokeWidth={2} />
+      return <Icon icon={CircleX} size={20} color={colors.dangerText} />
     case 'pending':
-      return <Circle size={17} color={colors.textMuted} strokeWidth={2} />
+      return <Icon icon={Circle} size={20} color={colors.mutedForeground} />
   }
 }
 
 function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   switch (state) {
     case 'done':
-      return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
+      return <Icon icon={Check} size={16} color={colors.mutedForeground} />
     case 'running':
-      return <LoadingSpinner size={15} color={colors.textMuted} />
+      return <LoadingSpinner size={16} color={colors.mutedForeground} />
     case 'stopped':
-      return <X size={15} color={colors.textMuted} strokeWidth={2.2} />
+      return <Icon icon={X} size={16} color={colors.mutedForeground} />
   }
 }
 
@@ -107,9 +108,10 @@ export function MobileBotFirstScreen({
 }: {
   firstScreen: NativeChatFirstScreen
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
+  // The old grouped list takes only a style: Paper's card, a step above the chat's ground.
+  const group = { backgroundColor: colors.card }
   const identity = useContext(MobileNativeChatBotIdentityContext)
   const bot = useHostBotById(identity?.botId ?? '')
   const client = useMobileBotCardHost()?.client ?? null
@@ -180,16 +182,18 @@ export function MobileBotFirstScreen({
   }
   const reading = rows.some((row) => row.state === 'running')
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <View style={styles.who}>
+    <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6">
+      <View className="items-center gap-1 pt-6">
         <MobileBotAvatar avatar={identity.avatar} size={80} />
-        <Text style={styles.name}>{bot.name}</Text>
-        <Text style={styles.subtitle}>
+        <Text variant="title" className="mt-2">
+          {bot.name}
+        </Text>
+        <Text variant="subhead" tone="muted" className="text-center">
           {t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', { agent })}
         </Text>
       </View>
       <SectionHeader title={t('bots.firstScreen.setup', 'Setup')} />
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+      <ListGroup separatorInset={LIST_LEADING_INSET} style={group}>
         {steps.map(({ id, step, label }) => (
           <ListRow
             key={id}
@@ -206,12 +210,12 @@ export function MobileBotFirstScreen({
             leading={steps.length > 0 ? null : undefined}
             accessory={
               <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
-                <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+                <Icon icon={ChevronRight} size={20} color={colors.faintForeground} />
               </DisclosureChevron>
             }
             detail={
               detailsOpen ? (
-                <Text selectable style={styles.providerDetail}>
+                <Text selectable variant="mono" tone="muted" className="mt-1">
                   {providerDetail}
                 </Text>
               ) : undefined
@@ -231,7 +235,7 @@ export function MobileBotFirstScreen({
               ) : undefined
             }
             accessory={
-              <View style={styles.actions}>
+              <View className="flex-row gap-2">
                 {signInCommand && runInTerminal ? (
                   <MobileNativeChatNoticePill
                     label={t('chat.notice.signIn', 'Sign in')}
@@ -263,7 +267,7 @@ export function MobileBotFirstScreen({
                 : t('bots.firstScreen.read', 'Getting to know your setup')
             }
           />
-          <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+          <ListGroup separatorInset={LIST_LEADING_INSET} style={group}>
             {rows.map((row) => (
               <ListRow
                 key={row.area}
@@ -277,25 +281,3 @@ export function MobileBotFirstScreen({
     </ScrollView>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: { flex: 1 },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  // On the chat's own background, not a sheet's, so a step above it in both themes.
-  group: { backgroundColor: colors.bgRaised },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  who: { alignItems: 'center', paddingTop: spacing.xl, gap: spacing.xs },
-  name: {
-    marginTop: spacing.sm,
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  subtitle: { fontSize: typography.bodySize, color: colors.textMuted, textAlign: 'center' },
-  providerDetail: {
-    marginTop: spacing.xs,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    color: colors.textSecondary
-  }
-}))

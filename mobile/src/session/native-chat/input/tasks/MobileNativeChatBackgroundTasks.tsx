@@ -1,13 +1,5 @@
 import { memo, useMemo, useState } from 'react'
-import {
-  Dimensions,
-  type LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from 'react-native'
+import { Dimensions, type LayoutChangeEvent } from 'react-native'
 import {
   Activity,
   Bot,
@@ -20,7 +12,13 @@ import type { AgentChildRowModel } from '../../../../../../src/shared/agent-stat
 import type { AgentSessionBackgroundTask } from '../../../../../../src/shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { mobileBackgroundTaskSay } from './mobile-background-task-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { Button } from '../../../../ui/components/Button'
+import { Text } from '../../../../ui/components/Text'
+import { Icon, ICON_STROKE } from '../../../../ui/icon'
+import { MotionSurface, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import type { UiColors } from '../../../../ui/theme/tokens'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import {
   backgroundTasksHeaderContent,
   backgroundTasksHeaderText,
@@ -36,9 +34,6 @@ import {
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { useNow } from '../../../../hooks/use-now'
-import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import {
   useMobileBackgroundTaskStops,
@@ -48,7 +43,7 @@ import {
   mobileAgentChildRowName,
   mobileAgentChildRowText
 } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import { TRAY_STRIP_CLASS, useTrayStripListClass } from './mobile-native-chat-tray-strip-styles'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
 
@@ -62,8 +57,8 @@ export function BackgroundTaskKindIcon({
   /** Defaults to the strip's tone, where a monitor reads as live. */
   color?: string
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const props = { size, color: color ?? kindIconColor(colors, kind), strokeWidth: 2 }
+  const colors = useUiColors()
+  const props = { size, color: color ?? kindIconColor(colors, kind), strokeWidth: ICON_STROKE }
   switch (kind) {
     case 'agent':
       return <Bot {...props} />
@@ -81,8 +76,8 @@ export function BackgroundTaskKindIcon({
 // React Native has no root font; its points stand in for desktop's 16 px rem.
 const NARROW_STRIP_WIDTH = NARROW_BACKGROUND_TASKS_STRIP_REM * 16
 
-function kindIconColor(colors: MobilePalette, kind: TaskKind): string {
-  return kind === 'monitor' ? colors.agentWorking : colors.textMuted
+function kindIconColor(colors: UiColors, kind: TaskKind): string {
+  return kind === 'monitor' ? colors.warningText : colors.mutedForeground
 }
 
 function TaskRow({
@@ -101,8 +96,6 @@ function TaskRow({
   stopping: Stopping
   onStop: (taskId: string) => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const say = mobileBackgroundTaskSay(t)
   const { lead, trail } = mobileAgentChildRowText(row, now, t)
@@ -111,36 +104,46 @@ function TaskRow({
   const busy = stopId !== null && stopping.taskIds.has(stopId)
   return (
     <>
-      <View testID="background-task-row" style={styles.row}>
-        <BackgroundTaskKindIcon kind={row.kind} size={14} />
+      <View testID="background-task-row" className="min-h-8 flex-row items-center gap-2">
+        <BackgroundTaskKindIcon kind={row.kind} size={16} />
         <AgentStateDot state={row.displayState} />
-        <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
-          <Text style={styles.lead}>{lead}</Text>
-          {trail ? <Text style={styles.trail}>{` · ${trail}`}</Text> : null}
+        <Text variant="caption" numberOfLines={1} ellipsizeMode="tail" className="min-w-0 flex-1">
+          <Text variant="caption" weight="medium">
+            {lead}
+          </Text>
+          {trail ? (
+            <Text variant="caption" tone="muted">
+              {` · ${trail}`}
+            </Text>
+          ) : null}
         </Text>
         {meta ? (
           // Reticks every second; screen readers hear the row's state, not its clock.
-          <Text style={styles.meta} importantForAccessibility="no" accessibilityElementsHidden>
+          <Text
+            variant="caption"
+            tone="muted"
+            className="font-mono"
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+          >
             {meta}
           </Text>
         ) : null}
         {stopId !== null ? (
           // Held until the task's row leaves after a confirmed stop.
-          <MobilePendingButton
+          <Button
             label={say('stop')}
             accessibilityLabel={say('stopTask', { value0: mobileAgentChildRowName(row, t) })}
-            hitSlop={6}
-            style={styles.textAction}
-            labelStyle={styles.actionLabel}
-            spinnerColor={colors.textPrimary}
-            pending={busy}
+            variant="tertiary"
+            size="sm"
+            loading={busy}
             onPress={() => onStop(stopId)}
           />
         ) : null}
       </View>
       {row.owned.length > 0 ? (
         // Work a child owns (its shell, a nested agent) reads beneath it, not in its kind's group.
-        <View style={styles.owned}>
+        <View className="ml-4">
           {row.owned.map((owned) => (
             <TaskRow
               key={owned.id}
@@ -164,17 +167,15 @@ function MobileNativeChatBackgroundTasksImpl({
 }: {
   tasks: MobileStructuredBackgroundTasks
 }): React.JSX.Element | null {
-  const strip = useThemedStyles(trayStripStylesSheet)
-  const stripList = useTrayStripListStyle()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const stripList = useTrayStripListClass()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const say = useMemo(() => mobileBackgroundTaskSay(t), [t])
   const { view, rowContext } = tasks
   const [expanded, setExpanded] = useState(false)
   // Seed from usable window width to avoid changing form after first layout.
   const [narrow, setNarrow] = useState(
-    () => Dimensions.get('window').width - 2 * spacing.lg < NARROW_STRIP_WIDTH
+    () => Dimensions.get('window').width - 2 * 16 < NARROW_STRIP_WIDTH
   )
   const { stopping, onStop } = useMobileBackgroundTaskStops(tasks)
   const groups = useMemo(
@@ -198,48 +199,81 @@ function MobileNativeChatBackgroundTasksImpl({
   }
 
   return (
-    <View style={stripList} onLayout={onLayout} testID="background-tasks-strip">
-      <View style={strip.box}>
+    <View className={stripList} onLayout={onLayout} testID="background-tasks-strip">
+      <View className={TRAY_STRIP_CLASS.box}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           accessibilityLabel={backgroundTasksHeaderText(header)}
-          hitSlop={spacing.xs}
-          style={({ pressed }) => [strip.header, pressed && strip.pressed]}
+          hitSlop={4}
           onPress={() => setExpanded(!expanded)}
         >
-          <View style={styles.headerText}>
-            {header.segments.map((segment, index) => {
-              return (
-                <View key={segment.kind ?? 'total'} style={styles.segment}>
-                  {index > 0 ? <Text style={styles.separator}>·</Text> : null}
-                  {segment.kind ? (
-                    <View style={view.isMonitoring ? undefined : styles.dimmed}>
-                      <BackgroundTaskKindIcon kind={segment.kind} size={12} />
+          {({ pressed }) => (
+            <MotionSurface
+              className={TRAY_STRIP_CLASS.header}
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <View className="min-w-0 flex-1 flex-row items-center gap-1 overflow-hidden">
+                {header.segments.map((segment, index) => {
+                  return (
+                    // Every piece may shrink, so large Dynamic Type ellipsizes the header instead of clipping it.
+                    <View
+                      key={segment.kind ?? 'total'}
+                      className="min-w-0 shrink flex-row items-center gap-1"
+                    >
+                      {index > 0 ? (
+                        <Text variant="caption" tone="muted">
+                          ·
+                        </Text>
+                      ) : null}
+                      {segment.kind ? (
+                        <BackgroundTaskKindIcon
+                          kind={segment.kind}
+                          size={16}
+                          color={view.isMonitoring ? undefined : colors.faintForeground}
+                        />
+                      ) : null}
+                      <Text
+                        variant="caption"
+                        weight="medium"
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                        className="shrink"
+                      >
+                        {segment.text}
+                      </Text>
                     </View>
-                  ) : null}
-                  <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
-                    {segment.text}
+                  )
+                })}
+                {header.detail ? (
+                  <Text
+                    variant="caption"
+                    tone="muted"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="shrink"
+                  >
+                    {header.segments.length > 0 ? `— ${header.detail}` : header.detail}
                   </Text>
-                </View>
-              )
-            })}
-            {header.detail ? (
-              <Text style={styles.detail} numberOfLines={1} ellipsizeMode="tail">
-                {header.segments.length > 0 ? `— ${header.detail}` : header.detail}
-              </Text>
-            ) : null}
-          </View>
-          <View style={expanded ? strip.caretOpen : undefined}>
-            <ChevronDown size={14} color={colors.textMuted} strokeWidth={2} />
-          </View>
+                ) : null}
+              </View>
+              <View className={expanded ? 'rotate-180' : undefined}>
+                <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
+              </View>
+            </MotionSurface>
+          )}
         </Pressable>
         {expanded ? (
-          <ScrollView style={styles.body} nestedScrollEnabled>
+          <ScrollView
+            className="max-h-[220px] border-t-[0.5px] border-separator"
+            nestedScrollEnabled
+          >
             {groups.length > 0 ? (
               groups.map((group) => (
-                <View key={group.kind} style={styles.group}>
-                  <Text style={strip.groupLabel}>{backgroundTaskGroupLabel(group.kind, say)}</Text>
+                <View key={group.kind} className="px-3 py-1">
+                  <Text variant="footnote" tone="muted" className={TRAY_STRIP_CLASS.groupLabel}>
+                    {backgroundTaskGroupLabel(group.kind, say)}
+                  </Text>
                   {group.tasks.map((entry) => (
                     <TaskRow
                       key={entry.row.id}
@@ -254,21 +288,24 @@ function MobileNativeChatBackgroundTasksImpl({
                 </View>
               ))
             ) : (
-              <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
+              <Text variant="caption" tone="muted" className="p-3">
+                {say('detailsUnavailable')}
+              </Text>
             )}
             {view.incomplete && groups.length > 0 ? (
-              <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
+              <Text variant="caption" tone="muted" className="p-3">
+                {say('detailsUnavailable')}
+              </Text>
             ) : null}
             {view.offersStopAll ? (
-              <MobilePendingButton
+              <Button
                 label={say('stop')}
                 accessibilityLabel={say('stopAll')}
-                hitSlop={6}
-                style={[styles.textAction, styles.stopAll]}
-                labelStyle={styles.actionLabel}
-                spinnerColor={colors.textPrimary}
-                pending={stopping.all}
+                variant="tertiary"
+                size="sm"
+                loading={stopping.all}
                 onPress={() => onStop()}
+                className="mx-2 self-start"
               />
             ) : null}
           </ScrollView>
@@ -279,101 +316,3 @@ function MobileNativeChatBackgroundTasksImpl({
 }
 
 export const MobileNativeChatBackgroundTasks = memo(MobileNativeChatBackgroundTasksImpl)
-
-// hitSlop requests 44pt hit rects; compact native parent bounds still limit their reach.
-const MIN_TOUCH_TARGET = 44
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  headerText: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    overflow: 'hidden'
-  },
-  // Every piece may shrink, so large Dynamic Type ellipsizes the header instead of clipping it.
-  segment: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 1,
-    minWidth: 0
-  },
-  separator: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  segmentText: {
-    flexShrink: 1,
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    fontWeight: '500'
-  },
-  detail: {
-    flexShrink: 1,
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  dimmed: {
-    opacity: 0.4
-  },
-  body: {
-    maxHeight: 220,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
-  },
-  group: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.xs
-  },
-  row: {
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  owned: {
-    marginLeft: spacing.lg
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: typography.metaSize
-  },
-  lead: {
-    color: colors.textPrimary,
-    fontWeight: '500'
-  },
-  trail: {
-    color: colors.textMuted
-  },
-  meta: {
-    color: colors.textMuted,
-    fontSize: 10,
-    fontFamily: typography.monoFamily
-  },
-  unavailable: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    padding: spacing.md
-  },
-  textAction: {
-    minHeight: 32,
-    minWidth: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
-  },
-  stopAll: {
-    alignSelf: 'flex-start',
-    marginHorizontal: spacing.sm
-  },
-  actionLabel: {
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    fontWeight: '500'
-  }
-}))

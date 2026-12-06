@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { FlatList, Keyboard, StyleSheet, View } from 'react-native'
-import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
-import { MobileNoMatchState } from '../../../../components/feedback/MobileStateView'
-import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { FlatList, Keyboard, StyleSheet } from 'react-native'
+import { SearchX } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { EmptyState } from '../../../../ui/components/EmptyState'
+import { SearchField } from '../../../../ui/components/SearchField'
+import { View } from '../../../../ui/primitives'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -51,7 +50,6 @@ export function MobileNativeChatModelSearchList({
   moreChoices: { shown: boolean; onToggle: () => void }
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
   const say = mobileNativeChatSessionOptionSay(t)
@@ -78,67 +76,60 @@ export function MobileNativeChatModelSearchList({
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t('chat.sessionOptionPickers.searchModels', 'Search models')}
-        autoFocus={autoFocus}
-        returnKeyType="done"
-        onSubmitEditing={() => {
-          if (only && typeof only !== 'string' && !disabled && model.settable) {
-            pick(only.value)
-          }
-        }}
-        style={styles.search}
-      />
+      <View className="mb-2">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('chat.sessionOptionPickers.searchModels', 'Search models')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+          autoFocus={autoFocus}
+          returnKeyType="done"
+          onSubmitEditing={() => {
+            if (only && typeof only !== 'string' && !disabled && model.settable) {
+              pick(only.value)
+            }
+          }}
+        />
+      </View>
       {items.length === 0 ? (
-        <MobileNoMatchState
-          message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+        <EmptyState
+          icon={SearchX}
+          title={t('common.noMatch.title', 'No matches')}
+          body={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
             query: query.trim()
           })}
-          onClear={() => setQuery('')}
+          action={{
+            label: t('common.noMatch.clearSearch', 'Clear search'),
+            onPress: () => setQuery('')
+          }}
         />
       ) : (
-        <FlatList
-          data={items}
-          extraData={colorScheme}
-          keyExtractor={selectListItemKey}
-          // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
-          renderItem={({ item }) =>
-            selectItemRow(model, item, { disabled, onSetOption: pick, moreChoices }, t)
-          }
-          ItemSeparatorComponent={RowSeparator}
-          style={styles.group}
-          initialNumToRender={16}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-        />
+        // A grouped section's card, as a list that scrolls under the pinned search and shrinks to few matches.
+        <View className="min-h-0 shrink grow-0 overflow-hidden rounded-lg bg-card">
+          <FlatList
+            data={items}
+            extraData={colorScheme}
+            keyExtractor={selectListItemKey}
+            // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
+            renderItem={({ item }) =>
+              selectItemRow(model, item, { disabled, onSetOption: pick, moreChoices }, t)
+            }
+            ItemSeparatorComponent={RowSeparator}
+            style={LIST_FIT}
+            initialNumToRender={16}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
       )}
     </>
   )
 }
 
-function RowSeparator(): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.separator} />
-}
+// FlatList takes no className; it shrinks to few matches instead of filling the card.
+const LIST_FIT = { flexGrow: 0 } as const
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  search: {
-    marginBottom: spacing.sm
-  },
-  // ListGroup's surface, as a list that scrolls under the pinned search and shrinks to few matches.
-  group: {
-    flexGrow: 0,
-    flexShrink: 1,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    overflow: 'hidden'
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
-  }
-}))
+function RowSeparator(): React.JSX.Element {
+  return <View className="ml-4 bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+}

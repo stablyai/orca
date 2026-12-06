@@ -1,70 +1,24 @@
-import { spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import {
-  COMPOSER_CONTROL_SIZE,
-  COMPOSER_LINE_HEIGHT,
-  COMPOSER_PILL_INSET,
-  composerInputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
+import { controlHeights } from '../../../../ui/theme/tokens'
 
 /** Space above the composer box; the queue box above reaches through it. */
 export const COMPOSER_INSET_TOP = 6
 /** How far a box docked on the composer's top edge reaches under it, past its rounded corners. */
 export const COMPOSER_TUCK = 12
 
-/** The box's edge, top and bottom, which its eased height counts. */
-export const COMPOSER_BOX_EDGE = 1
 /** The pill's inset and the gap between its +, field and send slot. */
-export const COMPOSER_PILL_GAP = COMPOSER_PILL_INSET
-// The field's 2 pt text inset sits inside this, so its line centres on the 38 pt row.
-const PILL_FIELD_TOP = COMPOSER_PILL_GAP + (COMPOSER_CONTROL_SIZE - COMPOSER_LINE_HEIGHT) / 2 - 2
+export const COMPOSER_PILL_GAP = 8
+/** The composer's round controls are Paper IconButtons: 44. */
+export const COMPOSER_CONTROL = controlHeights.default
+/** The field's text line (Paper body 17/22). */
+export const COMPOSER_TEXT_LINE = 22
+// The field's 2 pt text inset sits inside this, so its line centres on the 44 pt row.
+export const COMPOSER_PILL_FIELD_TOP =
+  COMPOSER_PILL_GAP + (COMPOSER_CONTROL - COMPOSER_TEXT_LINE) / 2 - 2
+export const COMPOSER_PILL_FIELD_LEFT = COMPOSER_PILL_GAP + COMPOSER_CONTROL + COMPOSER_PILL_GAP
 
-export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, scheme) => ({
-  composerInset: {
-    paddingHorizontal: spacing.md,
-    paddingTop: COMPOSER_INSET_TOP,
-    paddingBottom: spacing.sm
-  },
-  // The box draws its look and holds its height; the content inside sets the padding.
-  bar: { ...composerInputStylesSheet.resolve(scheme).box, padding: 0, justifyContent: 'flex-end' },
-  // The controls sit on the pill's inset in both states, so expanding moves only the field.
-  barContent: {
-    flexShrink: 0,
-    paddingTop: spacing.md,
-    paddingHorizontal: COMPOSER_PILL_GAP,
-    paddingBottom: COMPOSER_PILL_GAP
-  },
-  // Idle and empty: one row of +, the field and the send slot.
-  barContentPill: { paddingTop: COMPOSER_PILL_GAP },
-  pillField: {
-    position: 'absolute',
-    left: COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE + COMPOSER_PILL_GAP,
-    top: PILL_FIELD_TOP,
-    // Over the action row, whose leading side would otherwise take the field's taps.
-    zIndex: 1
-  },
-  pillPlaceholder: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    color: colors.textMuted,
-    // Taps pass through to the field.
-    pointerEvents: 'none'
-  },
-  pillActionRow: { marginTop: 0 },
-  leadingExtras: { flex: 1, minWidth: 0 },
-  leadingExtrasRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  trailingControls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  leadingControls: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  }
-}))
+/** The composer box: the chat ground's card surface, 1 pt separator edge, Paper's 28 corner. */
+export const COMPOSER_BOX_CLASS = 'overflow-hidden rounded-xl border border-separator bg-card'
+
+/** The message text: body 17/22, inset 6 across and 2 down; the field caps its own height. Colour comes with it. */
+export const COMPOSER_MESSAGE_TEXT_CLASS =
+  'w-full min-h-[30px] px-1.5 py-0.5 text-body font-regular'

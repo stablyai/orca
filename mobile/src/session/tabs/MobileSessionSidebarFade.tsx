@@ -1,17 +1,12 @@
-import { View } from 'react-native'
+import { View } from '../../ui/primitives'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSidebarGround } from './MobileSessionSidebarRow'
 
 /** Rows scroll out under the New tab pill through a fade to the sidebar's ground, as BottomSearchBar's do. */
 export function SidebarFade({ height }: { height: number }) {
-  const scheme = useMobileColorScheme()
-  const colors = useMobileColors()
-  const ground = scheme === 'dark' ? colors.bgPanel : colors.bgRaised
+  const ground = useSidebarGround()
   return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}
-    >
+    <View pointerEvents="none" className="absolute right-0 bottom-0 left-0" style={{ height }}>
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id="sidebar-fade" x1="0" y1="0" x2="0" y2="1">

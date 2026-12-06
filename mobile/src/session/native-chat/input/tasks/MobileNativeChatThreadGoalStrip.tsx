@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronDown, Goal, Pause, Play, Trash2 } from 'lucide-react-native'
 import {
   agentSessionThreadGoalElapsedSeconds,
@@ -12,12 +11,14 @@ import {
 } from '../../../../../../src/shared/agent-session/view/agent-session-thread-goal-presentation'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { queuedMessageStylesSheet } from '../queued-messages/mobile-native-chat-queued-message-styles'
+import { Button } from '../../../../ui/components/Button'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, MotionSurface, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { DOCK_TAB_CLASS } from '../mobile-native-chat-dock-classes'
 import type { MobileStructuredThreadGoal } from './use-mobile-structured-thread-goal'
 
 type Translate = ReturnType<typeof useMobileTranslation>
@@ -43,9 +44,7 @@ export function MobileNativeChatThreadGoalStrip({
 }: {
   threadGoal: MobileStructuredThreadGoal
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const { pending, run } = useMobilePendingControl<'status' | 'clear'>()
@@ -78,25 +77,27 @@ export function MobileNativeChatThreadGoalStrip({
     : t('chat.goal.expand', 'Show full goal')
   const toggle = (): void => setExpanded(!expanded)
   const chevron = (
-    <View style={[styles.chevron, expanded && styles.chevronOpen]}>
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2} />
+    <View className={cn('size-8 items-center justify-center', expanded && 'rotate-180')}>
+      <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
     </View>
   )
   return (
-    <View
-      style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
-      testID="thread-goal-strip"
-    >
+    <View className={DOCK_TAB_CLASS} testID="thread-goal-strip">
       {expanded ? (
         <>
-          <View style={styles.openLine}>
-            <View style={styles.openIcon}>
-              <Goal size={14} color={colors.textMuted} strokeWidth={2} />
+          <View className="flex-row items-start gap-2 pr-1 pl-3">
+            <View className="pt-2">
+              <Icon icon={Goal} size={16} color={colors.mutedForeground} />
             </View>
-            <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
-              <Text style={[styles.text, styles.openText]}>
-                <Text style={styles.status}>{status}</Text> {goal.objective}
-                <Text style={styles.elapsed}>{` · ${elapsed}${checks ? ` · ${checks}` : ''}`}</Text>
+            <ScrollView className="max-h-40 flex-1" nestedScrollEnabled>
+              <Text variant="caption" tone="muted" className="pt-2 pb-1">
+                <Text variant="caption" weight="semibold">
+                  {status}
+                </Text>{' '}
+                {goal.objective}
+                <Text variant="caption" tone="muted" className="tabular-nums">
+                  {` · ${elapsed}${checks ? ` · ${checks}` : ''}`}
+                </Text>
                 {goal.lastCheck
                   ? `\n\n${t('chat.goal.last-check', 'Last goal check')}\n${goal.lastCheck}`
                   : null}
@@ -106,34 +107,33 @@ export function MobileNativeChatThreadGoalStrip({
               accessibilityRole="button"
               accessibilityLabel={toggleLabel}
               accessibilityState={{ expanded }}
-              hitSlop={spacing.xs}
-              style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}
+              hitSlop={4}
               onPress={toggle}
             >
-              {chevron}
+              {({ pressed }) => (
+                <MotionSurface
+                  className="rounded-full"
+                  style={pressFillStyle(pressed, colors.fillPressed)}
+                >
+                  {chevron}
+                </MotionSurface>
+              )}
             </Pressable>
           </View>
           {changes !== null ? (
-            <View style={styles.actions}>
+            // On the objective's text edge: 12 + 16 icon + 8.
+            <View className="flex-row flex-wrap gap-2 pt-0.5 pb-2 pl-9">
               {statusChange !== null ? (
-                <MobilePendingButton
+                <Button
                   label={
                     statusChange === 'paused'
                       ? t('chat.goal.pause', 'Pause')
                       : t('chat.goal.resume', 'Resume')
                   }
-                  icon={
-                    statusChange === 'paused' ? (
-                      <Pause size={13} color={colors.textPrimary} strokeWidth={2} />
-                    ) : (
-                      <Play size={13} color={colors.textPrimary} strokeWidth={2} />
-                    )
-                  }
-                  hitSlop={6}
-                  style={styles.action}
-                  labelStyle={styles.actionLabel}
-                  spinnerColor={colors.textPrimary}
-                  pending={pending === 'status'}
+                  icon={statusChange === 'paused' ? Pause : Play}
+                  variant="secondary"
+                  size="sm"
+                  loading={pending === 'status'}
                   disabled={changes === 'agent' ? threadGoal.clearLocked : locked}
                   onPress={() =>
                     void run('status', () =>
@@ -142,14 +142,12 @@ export function MobileNativeChatThreadGoalStrip({
                   }
                 />
               ) : null}
-              <MobilePendingButton
+              <Button
                 label={t('chat.goal.clear', 'Clear goal')}
-                icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
-                hitSlop={6}
-                style={styles.action}
-                labelStyle={[styles.actionLabel, styles.destructive]}
-                spinnerColor={colors.statusRed}
-                pending={pending === 'clear'}
+                icon={Trash2}
+                variant="destructive"
+                size="sm"
+                loading={pending === 'clear'}
                 disabled={threadGoal.clearLocked}
                 onPress={() => void run('clear', () => threadGoal.change({ kind: 'clear' }))}
               />
@@ -162,109 +160,34 @@ export function MobileNativeChatThreadGoalStrip({
           accessibilityLabel={`${status} ${goal.objective}, ${elapsed}${checks ? `, ${checks}` : ''}`}
           accessibilityHint={toggleLabel}
           accessibilityState={{ expanded }}
-          style={({ pressed }) => [styles.line, pressed && styles.pressed]}
           onPress={toggle}
         >
-          <Goal size={14} color={colors.textMuted} strokeWidth={2} />
-          <Text style={[styles.text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
-            <Text style={styles.status}>{status}</Text> {goal.objective}
-          </Text>
-          <Text style={[styles.text, styles.elapsed]}>
-            {checks ? `${elapsed} · ${checks}` : elapsed}
-          </Text>
-          {chevron}
+          {({ pressed }) => (
+            <MotionSurface
+              className="min-h-9 flex-row items-center gap-2 pr-1 pl-3"
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Icon icon={Goal} size={16} color={colors.mutedForeground} />
+              <Text
+                variant="caption"
+                tone="muted"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                className="min-w-0 flex-1"
+              >
+                <Text variant="caption" weight="semibold">
+                  {status}
+                </Text>{' '}
+                {goal.objective}
+              </Text>
+              <Text variant="caption" tone="muted" className="tabular-nums">
+                {checks ? `${elapsed} · ${checks}` : elapsed}
+              </Text>
+              {chevron}
+            </MotionSurface>
+          )}
         </Pressable>
       )}
     </View>
   )
 }
-
-// Line height of the strip's meta text; the icon aligns with its first line.
-const LINE_HEIGHT = 17
-const LINE_MIN_HEIGHT = 34
-const CHEVRON_SIZE = 32
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: {
-    minHeight: LINE_MIN_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs
-  },
-  openLine: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs
-  },
-  openIcon: {
-    paddingTop: (LINE_MIN_HEIGHT - 14) / 2
-  },
-  objectiveScroll: {
-    flex: 1,
-    maxHeight: 160
-  },
-  text: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: LINE_HEIGHT
-  },
-  lineText: {
-    flex: 1,
-    minWidth: 0
-  },
-  openText: {
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs
-  },
-  status: {
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  elapsed: {
-    fontVariant: ['tabular-nums']
-  },
-  chevronButton: {
-    borderRadius: radii.pill
-  },
-  chevron: {
-    width: CHEVRON_SIZE,
-    height: CHEVRON_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  chevronOpen: {
-    transform: [{ rotate: '180deg' }]
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingLeft: spacing.md + 14 + spacing.sm,
-    paddingTop: 2,
-    paddingBottom: spacing.sm
-  },
-  action: {
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.composerControl
-  },
-  actionLabel: {
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    fontWeight: '500'
-  },
-  destructive: {
-    color: colors.statusRed
-  },
-  pressed: {
-    backgroundColor: colors.translucentFill
-  }
-}))

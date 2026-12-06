@@ -1,11 +1,17 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal } from 'react-native'
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
-import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Bar } from '../../../ui/components/Bar'
+import { IconButton } from '../../../ui/components/IconButton'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { ActivityIndicator, cn, MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+
+const FRAME_CLASS = 'mb-2 overflow-hidden rounded-lg border-[0.5px] border-separator'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
@@ -14,11 +20,13 @@ import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-c
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
 function MobileNativeChatVisualPlaceholder() {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
-    <View style={[styles.frame, styles.placeholder]}>
-      <ActivityIndicator size="small" color={colors.textMuted} />
+    <View
+      className={cn(FRAME_CLASS, 'items-center justify-center')}
+      style={{ height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT }}
+    >
+      <ActivityIndicator size="small" color={colors.mutedForeground} />
     </View>
   )
 }
@@ -42,8 +50,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   directive: NativeChatVisualDirective
   source: MobileNativeChatVisualSource
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
@@ -69,16 +76,16 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
         accessibilityRole="button"
         accessibilityLabel={t('chat.nativeChatVisual.unavailable', 'Visualization unavailable')}
         accessibilityHint={t('chat.nativeChatVisual.retryHint', 'Tries to load it again')}
-        style={({ pressed }) => [styles.unavailable, pressed && pressedStyle]}
+        className="mb-2 py-1 active:opacity-85"
       >
-        <Text style={styles.unavailableText}>
+        <Text variant="caption" tone="muted">
           {t('chat.nativeChatVisual.unavailable', 'Visualization unavailable')}
         </Text>
       </Pressable>
     )
   }
   return (
-    <View style={styles.frame}>
+    <View className={FRAME_CLASS}>
       <MobileNativeChatVisualFrame
         html={state.html}
         hasLocalImages={state.hasLocalImages}
@@ -97,9 +104,16 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
           }
         )}
         hitSlop={8}
-        style={({ pressed }) => [styles.openButton, pressed && pressedStyle]}
+        className="absolute top-1 right-1"
       >
-        <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
+        {({ pressed }) => (
+          <MotionSurface
+            className="size-8 items-center justify-center rounded-md border-[0.5px] border-separator"
+            style={pressFillStyle(pressed, colors.fillPressed, colors.card)}
+          >
+            <Icon icon={Maximize2} size={16} color={colors.mutedForeground} />
+          </MotionSurface>
+        )}
       </Pressable>
       {fullscreen ? (
         <MobileNativeChatVisualFullscreen
@@ -127,37 +141,30 @@ function MobileNativeChatVisualFullscreen({
   onClose: () => void
   onFailed: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View
-        style={[
-          styles.sheet,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
+        className="flex-1 bg-background"
+        style={{
+          paddingTop: insets.top,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left
+        }}
       >
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close', 'Close')}
-            hitSlop={8}
-            style={({ pressed }) => [styles.closeButton, pressed && pressedStyle]}
-          >
-            <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
-          </Pressable>
-        </View>
+        <Bar
+          title={title}
+          leading={
+            <IconButton
+              icon={X}
+              accessibilityLabel={t('common.close', 'Close')}
+              onPress={onClose}
+            />
+          }
+          hairline
+        />
         <MobileNativeChatVisualFrame
           html={html}
           hasLocalImages={hasLocalImages}
@@ -169,49 +176,3 @@ function MobileNativeChatVisualFullscreen({
     </Modal>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  frame: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    marginBottom: spacing.sm,
-    overflow: 'hidden'
-  },
-  placeholder: {
-    height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  unavailable: { marginBottom: spacing.sm, paddingVertical: spacing.xs },
-  unavailableText: { color: colors.textMuted, fontSize: typography.metaSize },
-  openButton: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
-    width: 28,
-    height: 28,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.chatPanel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
-  },
-  sheet: { flex: 1, backgroundColor: colors.bgBase },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  sheetTitle: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  closeButton: { padding: spacing.xs }
-}))

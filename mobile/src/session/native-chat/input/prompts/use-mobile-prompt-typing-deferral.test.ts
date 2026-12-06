@@ -17,6 +17,10 @@ import { MobileNativeChatPromptCard } from './MobileNativeChatPromptCard'
 const reducedMotionState = { enabled: false }
 const animatedTimingCalls: { finish: () => void }[] = []
 
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))

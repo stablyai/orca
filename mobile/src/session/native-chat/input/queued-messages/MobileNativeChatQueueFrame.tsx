@@ -1,11 +1,10 @@
 import { useContext, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { View } from '../../../../ui/primitives'
 import {
   MobileNativeChatComposerPresenceContext,
   MobileNativeChatQueueAbovePromptContext
 } from '../../lower-region/mobile-native-chat-lower-region-context'
-import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { QUEUE_CLASS } from './mobile-native-chat-queued-message-styles'
 
 export function MobileNativeChatQueueFrame({
   box = false,
@@ -16,7 +15,6 @@ export function MobileNativeChatQueueFrame({
   editing: boolean
   children: ReactNode
 }) {
-  const styles = useThemedStyles(queuedMessageStylesSheet)
   const composerPresent = useContext(MobileNativeChatComposerPresenceContext)
   // Native keeps the composer mounted (hidden) under a prompt, so presence alone cannot tell.
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
@@ -25,10 +23,18 @@ export function MobileNativeChatQueueFrame({
   return (
     <View
       testID={box ? 'queued-box' : undefined}
-      style={
+      className={
         box
-          ? [styles.queueBox, inline && styles.inlineBox, abovePrompt && styles.closedBox]
-          : [styles.queueList, inline && styles.inlineList, abovePrompt && styles.closedList]
+          ? abovePrompt
+            ? QUEUE_CLASS.boxClosed
+            : inline
+              ? QUEUE_CLASS.boxInline
+              : QUEUE_CLASS.box
+          : abovePrompt
+            ? QUEUE_CLASS.listClosed
+            : inline
+              ? QUEUE_CLASS.listInline
+              : QUEUE_CLASS.list
       }
     >
       {children}

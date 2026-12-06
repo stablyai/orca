@@ -1,17 +1,19 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { StyleSheet, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
 import { ChevronLeft, ListChecks, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
-import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
+import { NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { IconButton } from '../ui/components/IconButton'
+import { View } from '../ui/primitives'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
+import { CountBadge } from '../ui/components/Badge'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
@@ -22,9 +24,6 @@ import {
 import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
-import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -44,8 +43,6 @@ export function MobileSessionHeader({
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
     hostId,
@@ -112,13 +109,13 @@ export function MobileSessionHeader({
   const leading = (
     <>
       {revealSidebar ? (
-        <NavBarButton
+        <IconButton
           accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
           icon={PanelLeftOpen}
           onPress={press(revealSidebar)}
         />
       ) : null}
-      <NavBarButton
+      <IconButton
         accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
         icon={ChevronLeft}
         onPress={press(requestLeaveSession)}
@@ -161,29 +158,39 @@ export function MobileSessionHeader({
   const trailing = (
     <>
       {botItems ? (
-        <NavBarButton
-          icon={ListChecks}
-          active={activePanel === 'items'}
-          accessibilityLabel={
-            botItems.needsYou > 0
-              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-                  count: botItems.needsYou
-                })
-              : t('session.header.items', 'Items')
-          }
-          badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
-          // Docked and open, it closes again as the sidebar row does.
-          onPress={press(() =>
-            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
-          )}
-        />
+        <View>
+          <IconButton
+            icon={ListChecks}
+            selected={activePanel === 'items'}
+            accessibilityLabel={
+              botItems.needsYou > 0
+                ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
+                    count: botItems.needsYou
+                  })
+                : t('session.header.items', 'Items')
+            }
+            // Docked and open, it closes again as the sidebar row does.
+            onPress={press(() =>
+              activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
+            )}
+          />
+          {botItems.needsYou > 0 ? (
+            <CountBadge
+              count={botItems.needsYou}
+              tone="warning"
+              className="pointer-events-none absolute top-1 left-5.5"
+            />
+          ) : null}
+        </View>
       ) : (
-        <NavBarButton
-          ref={moreRef}
-          accessibilityLabel={t('session.header.moreActions', 'More session actions')}
-          icon={MoreHorizontal}
-          onPress={press(openMenu)}
-        />
+        // The ⋯ menu drops from this button, so the anchor is its own box.
+        <View ref={moreRef}>
+          <IconButton
+            accessibilityLabel={t('session.header.moreActions', 'More session actions')}
+            icon={MoreHorizontal}
+            onPress={press(openMenu)}
+          />
+        </View>
       )}
       <MobileSessionTabsButton
         tabs={tabs}
@@ -197,26 +204,29 @@ export function MobileSessionHeader({
     <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
-          <SafeAreaView
-            style={[
-              // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
-              styles.sessionChrome,
-              topChrome.space && {
-                paddingLeft: topChrome.space.left,
-                paddingRight: topChrome.space.right,
-                minHeight: topChrome.space.minHeight
+          {/* Every tab is one ground from the top: the header sits on the background, with no line under it. */}
+          <View className="bg-background">
+            <SafeAreaView
+              style={
+                topChrome.space
+                  ? {
+                      paddingLeft: topChrome.space.left,
+                      paddingRight: topChrome.space.right,
+                      minHeight: topChrome.space.minHeight
+                    }
+                  : undefined
               }
-            ]}
-            edges={topChrome.space ? [] : ['top']}
-          >
-            <NavBar
-              leading={leading}
-              center={title}
-              trailing={trailing}
-              style={barStyles.inChrome}
-            />
-            {showRefreshLine ? <NavBarRefreshLine /> : null}
-          </SafeAreaView>
+              edges={topChrome.space ? [] : ['top']}
+            >
+              {/* Paper's Bar row (44, 4 inset, symbol sides); its title is the tab's own block. */}
+              <View className="h-11 flex-row items-center px-1">
+                <View className="min-w-22 flex-row items-center">{leading}</View>
+                <View className="min-w-0 flex-1 basis-0 items-center">{title}</View>
+                <View className="min-w-22 flex-row items-center justify-end">{trailing}</View>
+              </View>
+              {showRefreshLine ? <NavBarRefreshLine /> : null}
+            </SafeAreaView>
+          </View>
         </View>
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
@@ -227,11 +237,3 @@ export function MobileSessionHeader({
     </View>
   )
 }
-
-const barStyles = StyleSheet.create({
-  // The session chrome already draws the background.
-  inChrome: {
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0
-  }
-})

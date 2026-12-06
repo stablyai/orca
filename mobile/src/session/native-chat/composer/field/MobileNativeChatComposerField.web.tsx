@@ -1,32 +1,23 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import {
-  StyleSheet,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type TextInputInstance
-} from 'react-native'
+import { useWindowDimensions, type TextInputInstance } from 'react-native'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
 import { useTextInputSelectionReveal } from '../../../../platform/text-input/text-input-selection-reveal.web'
-import {
-  composerInputStylesSheet,
-  MESSAGE_MIN_HEIGHT
-} from '../../../../components/composer-input/composer-input-styles'
+import { MESSAGE_MIN_HEIGHT } from '../../../../components/composer-input/composer-input-styles'
+import { cn, TextInput, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { COMPOSER_MESSAGE_TEXT_CLASS } from './mobile-native-chat-composer-styles'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import type { MobilePalette } from '../../../../theme/mobile-theme'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 // Share of the space above the keyboard the field may grow into before it scrolls.
 const MAX_HEIGHT_SHARE = 0.35
 
 // Textareas cannot style tokens: hide their text under a styled copy while preserving the caret. RN types omit caretColor.
-function clearText(colors: MobilePalette) {
-  return { field: { color: 'transparent', caretColor: colors.textPrimary } }
+function clearText(caretColor: string) {
+  return { color: 'transparent', caretColor }
 }
 
 function scrollTopOf(event: unknown): number {
@@ -54,8 +45,7 @@ export function MobileNativeChatComposerField({
   maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
-  const colors = useMobileColors()
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  const colors = useUiColors()
   const allocation = useMobileNativeChatComposerAllocation()
   const [scrollTop, setScrollTop] = useState(0)
   const [fieldHeight, setFieldHeight] = useState(0)
@@ -96,7 +86,7 @@ export function MobileNativeChatComposerField({
   // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
   return (
     <View
-      style={styles.frame}
+      className="w-full overflow-hidden"
       onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
     >
       {copied ? (
@@ -111,7 +101,8 @@ export function MobileNativeChatComposerField({
       <TextInput
         ref={input}
         value={value}
-        style={[composerInputStyles.messageText, sizing, copied ? clearText(colors).field : null]}
+        className={cn(COMPOSER_MESSAGE_TEXT_CLASS, !copied && 'text-foreground')}
+        style={[sizing, copied ? clearText(colors.foreground) : null]}
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
         placeholder={dictationPreview ? undefined : placeholder}
         {...props}
@@ -142,10 +133,3 @@ export function MobileNativeChatComposerField({
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  frame: {
-    width: '100%',
-    overflow: 'hidden'
-  }
-})

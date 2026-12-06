@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { Text } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { CountBadge } from '../../ui/components/Badge'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
 import { useNavigation } from 'expo-router'
@@ -45,8 +45,7 @@ export function MobileSessionOtherWorkspaces({
   now: number
   sidebar: MobileSessionSidebar
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const navigation = useNavigation<
@@ -128,11 +127,7 @@ export function MobileSessionOtherWorkspaces({
           <SidebarRowMark
             state={undefined}
             mark={
-              <FolderGit2
-                size={SIDEBAR_MARK_SIZE - 2}
-                color={colors.textSecondary}
-                strokeWidth={2}
-              />
+              <Icon icon={FolderGit2} size={SIDEBAR_MARK_SIZE} color={colors.mutedForeground} />
             }
           />
           <SidebarRowText title={row.name} unread={row.needsYou > 0}>
@@ -143,26 +138,14 @@ export function MobileSessionOtherWorkspaces({
             ) : null}
           </SidebarRowText>
           {row.needsYou > 0 ? (
-            <NavBarBadge
-              count={row.needsYou}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
+            <CountBadge count={row.needsYou} tone="warning" />
           ) : row.activityAt !== null ? (
-            <Text style={styles.time}>{formatTimeAgo(row.activityAt, now, t)}</Text>
+            <Text variant="footnote" tone="muted" className="tabular-nums">
+              {formatTimeAgo(row.activityAt, now, t)}
+            </Text>
           ) : null}
         </SidebarRow>
       ))}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  badge: { position: 'relative', top: 0, right: 0 },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
-}))

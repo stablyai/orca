@@ -7,7 +7,8 @@ import {
   terminalPaneDirection,
   terminalPaneKeyboardLayout
 } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
-import { useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
+import { View } from '../ui/primitives'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
@@ -19,9 +20,7 @@ import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
-import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { stylesSheet } from './mobile-session-styles'
 import { TransientToast } from '../components/feedback/TransientToast'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
@@ -43,7 +42,6 @@ export function MobileSessionActiveContent(props: {
   onTerminalHeightChange: (height: number) => void
 }) {
   const { controller, onTerminalHeightChange } = props
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
@@ -174,7 +172,7 @@ export function MobileSessionActiveContent(props: {
         onNewTab={controller.handleOpenNewTab}
       />
     ) : activeMarkdownTab ? (
-      <View style={styles.markdownFrame}>
+      <View className="min-h-0 flex-1 bg-background">
         <MarkdownReader
           tab={activeMarkdownTab}
           session={{ client, hostId, executionHost, worktreeId }}
@@ -191,7 +189,7 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activeFileTab ? (
-      <View style={styles.markdownFrame}>
+      <View className="min-h-0 flex-1 bg-background">
         <FileReader
           documentId={JSON.stringify([hostId, executionHost, worktreeId, activeFileTab.id])}
           client={client}
@@ -225,7 +223,7 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activeBrowserTab ? (
-      <View style={styles.browserFrame}>
+      <View className="min-h-0 flex-1 bg-background">
         {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
         <MobileBrowserTabBody
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
@@ -263,7 +261,7 @@ export function MobileSessionActiveContent(props: {
         />
       )
     ) : (
-      <View style={styles.terminalFrame}>
+      <View className="relative min-h-0 flex-1 overflow-hidden">
         <MountedTerminalPanes terminals={terminals} visibleHandles={visibleTerminalHandles}>
           {(terminal) => (
             <TerminalPaneView
@@ -383,7 +381,7 @@ export function MobileSessionActiveContent(props: {
   return (
     <View
       // Why: one frame under every branch; react-native-web observes onLayout only on a View that mounts with it.
-      style={styles.contentFrame}
+      className="min-h-0 flex-1"
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout
         notifyTerminalFrame({ width, height })

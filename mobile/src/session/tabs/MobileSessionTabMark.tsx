@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Image } from 'react-native'
+import { Image } from '../../ui/primitives'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ICON_STROKE } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 
 /** The tab's agent icon, else the page's favicon, else an icon for what kind of tab it is. */
@@ -30,8 +31,8 @@ function MobileSessionTabKindIcon({
   type: MobileSessionTabRow['tab']['type']
   size: number
 }) {
-  const colors = useMobileColors()
-  const Icon =
+  const colors = useUiColors()
+  const KindIcon =
     type === 'browser'
       ? Globe
       : type === 'markdown'
@@ -39,7 +40,7 @@ function MobileSessionTabKindIcon({
         : type === 'file'
           ? File
           : SquareTerminal
-  return <Icon size={size} color={colors.textSecondary} strokeWidth={2.1} />
+  return <KindIcon size={size} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
 }
 
 // Icons React Native can't decode (SVG, some ICOs) fall back to the globe, as desktop does.

@@ -1,9 +1,6 @@
-import { MobilePendingButton } from '../../../components/controls/MobilePendingButton'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
+import { Button } from '../../../ui/components/Button'
 
-/** A `/mcp` tray button: primary, secondary or plain. */
+/** A `/mcp` tray button: primary, secondary or plain, as Paper's primary, soft and ghost buttons. */
 export function McpButton({
   label,
   tone,
@@ -19,28 +16,14 @@ export function McpButton({
   disabled?: boolean
   onPress: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   return (
-    <MobilePendingButton
+    <Button
       label={label}
-      pending={busy}
+      variant={tone === 'primary' ? 'primary' : tone === 'secondary' ? 'secondary' : 'tertiary'}
+      size={tall ? 'md' : 'sm'}
+      loading={busy}
       disabled={disabled}
       onPress={onPress}
-      hitSlop={tall ? undefined : 6}
-      style={[
-        styles.button,
-        tall && styles.buttonTall,
-        tone === 'primary' && styles.buttonPrimary,
-        tone === 'secondary' && styles.buttonSecondary,
-        tone === 'plain' && styles.buttonPlain
-      ]}
-      labelStyle={[
-        styles.buttonLabel,
-        tone === 'primary' && styles.buttonLabelPrimary,
-        tone === 'plain' && styles.buttonLabelPlain
-      ]}
-      spinnerColor={tone === 'primary' ? colors.bgBase : colors.textPrimary}
     />
   )
 }

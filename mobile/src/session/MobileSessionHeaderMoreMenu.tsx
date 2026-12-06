@@ -12,8 +12,8 @@ import {
 } from 'lucide-react-native'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Menu } from '../ui/components/Menu'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
@@ -42,7 +42,7 @@ type Props = {
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
   const {
@@ -102,7 +102,11 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
               'Browse and resume agent sessions'
             ),
             renderIcon: () => (
-              <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
+              <MobileAgentSessionHistoryIcon
+                size={20}
+                color={colors.foreground}
+                strokeWidth={1.5}
+              />
             ),
             onPress: openAgentSessionHistory
           }
@@ -253,7 +257,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     }
   }
   return (
-    <PullDownMenu
+    <Menu
       visible={menu.visible}
       anchorRef={anchorRef}
       align={align}

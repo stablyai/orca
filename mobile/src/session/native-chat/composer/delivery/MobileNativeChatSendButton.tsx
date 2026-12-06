@@ -1,22 +1,22 @@
 import { useState } from 'react'
-import { Pressable } from 'react-native'
-import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
-import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
+import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { Icon } from '../../../../ui/icon'
+import { MotionSurface, Pressable } from '../../../../ui/primitives'
+import { MobileNativeChatPendingDisc } from '../../input/MobileNativeChatPendingDisc'
+import { pressScaleStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const FOLLOW_UP_ICON = { queue: ListEnd, steer: CornerDownRight } as const
 
@@ -38,6 +38,7 @@ export function MobileNativeChatSendButton({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
+  const sendLabel = t('chat.composer.sendMessage', 'Send message')
   const label = {
     queue: t('chat.composer.sendQueue', 'Queue'),
     steer: steerInterrupts
@@ -58,13 +59,25 @@ export function MobileNativeChatSendButton({
     action === 'queue' ? ['queue', 'steer'] : ['steer', 'queue']
   return (
     <>
-      <ComposerSendButton
-        onPress={() => onSend()}
-        onLongPress={sendFollowUp?.offersChoice && canSend ? () => setOpen(true) : undefined}
-        canSend={canSend}
-        sending={sending}
-        label={t('chat.composer.sendMessage', 'Send message')}
-      />
+      {sending ? (
+        <MobileNativeChatPendingDisc label={sendLabel} variant="filled" />
+      ) : (
+        <IconButton
+          icon={ArrowUp}
+          variant="filled"
+          accessibilityLabel={sendLabel}
+          disabled={!canSend}
+          onPress={() => onSend()}
+          onLongPress={
+            sendFollowUp?.offersChoice && canSend
+              ? () => {
+                  triggerMediumImpact()
+                  setOpen(true)
+                }
+              : undefined
+          }
+        />
+      )}
       <ActionSheetModal
         visible={open}
         onClose={() => setOpen(false)}
@@ -93,8 +106,8 @@ export function MobileNativeChatSteerPreviewButton({
   interrupts?: boolean
   onPress: () => void
 }): React.JSX.Element {
-  const inputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   // A press must leave focus in the field, or its focusout ends the preview before the press lands.
   const keepsField = useKeyboardPersistingTaps('always')
@@ -107,13 +120,13 @@ export function MobileNativeChatSteerPreviewButton({
         : preview === 'steer'
           ? t('chat.composer.sendSteer', 'Steer')
           : t('chat.composer.sendSteerQueued', 'Steer queued')
-  const Icon = preview === 'queue' ? ListEnd : interruptsTurn ? CircleStop : CornerDownRight
+  const PreviewIcon = preview === 'queue' ? ListEnd : interruptsTurn ? CircleStop : CornerDownRight
+  // Drawn as IconButton's filled Send, since the press reads the click count.
   return (
     <Pressable
       ref={keepsField}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [inputStyles.sendButton, pressed && inputStyles.pressed]}
       onPress={(event) => {
         // As desktop: the action can change between a double-click's presses (Steer, then Steer queued).
         const native = event.nativeEvent
@@ -122,9 +135,15 @@ export function MobileNativeChatSteerPreviewButton({
           onPress()
         }
       }}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
-      <Icon size={19} color={colors.bgBase} strokeWidth={2.4} />
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-11 items-center justify-center rounded-full bg-primary"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <Icon icon={PreviewIcon} size={24} color={colors.primaryForeground} />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }

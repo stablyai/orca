@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, StyleSheet, View, type LayoutRectangle } from 'react-native'
+import { Platform, type LayoutRectangle } from 'react-native'
+import { View } from '../../../../ui/primitives'
 import Animated, {
   useAnimatedRef,
   useSharedValue,
   type AnimatedRef,
   type SharedValue
 } from 'react-native-reanimated'
-import { spacing } from '../../../../theme/mobile-theme'
 import { MobileEdgeFade } from '../../../../components/list/MobileEdgeFade'
 import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native-chat-lower-region-context'
 
@@ -16,6 +16,8 @@ import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native
  * one line at every width, so narrow phones share the cap.
  */
 export const QUEUE_LIST_MAX_HEIGHT = 212
+// A revealed row keeps the screen margin's room above and below it.
+const SCROLL_MARGIN = 16
 
 export type MobileQueueDragViewport = {
   scrollRef: AnimatedRef<Animated.ScrollView>
@@ -101,8 +103,8 @@ export function MobileQueuedMessageScrollList({
     }
     const rowBottom = row.y + row.height
     // Never past the content's end, which may not have caught up with a row that just grew.
-    const top = Math.max(0, row.y - spacing.lg)
-    const bottom = Math.min(Math.max(content, rowBottom), rowBottom + spacing.lg)
+    const top = Math.max(0, row.y - SCROLL_MARGIN)
+    const bottom = Math.min(Math.max(content, rowBottom), rowBottom + SCROLL_MARGIN)
     if (row.height > viewport || top < offset) {
       scrollRef.current?.scrollTo({ y: top, animated: false })
     } else if (bottom > offset + viewport) {
@@ -134,10 +136,11 @@ export function MobileQueuedMessageScrollList({
   return (
     // Always shrinkable: under a height limit the list gives up rows (and scrolls) before the box
     // clips the fold row below it.
-    <View style={styles.inline}>
+    <View className="min-h-0 shrink">
       <Animated.ScrollView
         ref={scrollRef}
-        style={inlineEditorActive ? styles.inline : styles.scroll}
+        // Reanimated's scroll view takes no className; layout only.
+        style={inlineEditorActive ? INLINE : SCROLL}
         scrollEnabled={!dragging}
         nestedScrollEnabled
         showsVerticalScrollIndicator
@@ -171,7 +174,5 @@ export function MobileQueuedMessageScrollList({
   )
 }
 
-const styles = StyleSheet.create({
-  scroll: { maxHeight: QUEUE_LIST_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },
-  inline: { flexShrink: 1, minHeight: 0 }
-})
+const INLINE = { flexShrink: 1, minHeight: 0 } as const
+const SCROLL = { maxHeight: QUEUE_LIST_MAX_HEIGHT, flexShrink: 1, minHeight: 0 } as const

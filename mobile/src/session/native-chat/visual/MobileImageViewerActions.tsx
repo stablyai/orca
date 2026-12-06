@@ -11,9 +11,10 @@ import {
 } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-image-verbs'
 import { useImageActions } from '../../../platform/image-actions/image-actions'
 import { ImageActionRefusedError } from '../../../platform/image-actions/image-actions-contract'
-import { feedback } from '../../../theme/mobile-theme'
+import { PRESS_OPACITY } from '../../../ui/motion'
+import { Icon } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { ImageViewerActionsProps } from '../../../files/media/presentation/MobileImageViewer'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 type OperationCopy = {
   icon: LucideIcon
@@ -62,7 +63,7 @@ export function MobileImageViewerActions({
   buttonStyle,
   toastInset
 }: ImageViewerActionsProps): React.JSX.Element | null {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const actionsFor = useImageActions()
   const act = useMemo(() => actionsFor?.(uri) ?? null, [actionsFor, uri])
@@ -83,12 +84,12 @@ export function MobileImageViewerActions({
   return (
     <>
       <Pressable
-        style={({ pressed }) => [buttonStyle, pressed && { opacity: feedback.pressedOpacity }]}
+        style={({ pressed }) => [buttonStyle, pressed && { opacity: PRESS_OPACITY }]}
         onPress={() => setMenuOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={t('chat.nativeChatImageViewer.imageActions', 'Image actions')}
       >
-        <Share size={20} color={colors.textPrimary} strokeWidth={2} />
+        <Icon icon={Share} size={24} color={colors.foreground} />
       </Pressable>
       <ActionSheetModal
         visible={menuOpen}

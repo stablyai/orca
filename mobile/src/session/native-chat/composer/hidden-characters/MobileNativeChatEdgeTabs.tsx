@@ -1,13 +1,14 @@
 import type { RefObject } from 'react'
-import { Pressable, Text, View, type TextInputInstance } from 'react-native'
+import type { TextInputInstance } from 'react-native'
 import { EyeOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { queuedMessageStylesSheet } from '../../input/queued-messages/mobile-native-chat-queued-message-styles'
-import { MobileNativeChatQuoteTab, quoteTabStylesSheet } from '../quotes/MobileNativeChatQuoteTab'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { DOCK_TAB_CLASS, DOCK_TAB_LINE_CLASS } from '../../input/mobile-native-chat-dock-classes'
+import { MobileNativeChatQuoteTab } from '../quotes/MobileNativeChatQuoteTab'
 import type { MobileNativeChatHiddenCharacters } from './use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
@@ -27,9 +28,7 @@ export function MobileNativeChatEdgeTabs({
   /** A queued message being edited offers no quote. */
   editSession?: object
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
-  const styles = useThemedStyles(quoteTabStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   return (
     <>
@@ -42,21 +41,20 @@ export function MobileNativeChatEdgeTabs({
       )}
       {hidden.removal ? (
         <View
-          style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
+          className={DOCK_TAB_CLASS}
           testID="hidden-characters-tab"
           accessibilityLiveRegion="polite"
         >
-          <View style={styles.line}>
-            <EyeOff size={14} color={colors.textMuted} strokeWidth={2} />
-            <Text style={styles.text}>{hiddenCharacterRemovalNotice(hidden.removal, t)}</Text>
-            <Pressable
-              accessibilityRole="button"
+          <View className={DOCK_TAB_LINE_CLASS}>
+            <Icon icon={EyeOff} size={16} color={colors.mutedForeground} />
+            <Text variant="caption" tone="muted" className="min-w-0 flex-1">
+              {hiddenCharacterRemovalNotice(hidden.removal, t)}
+            </Text>
+            <IconButton
+              icon={X}
               accessibilityLabel={t('chat.sendError.dismiss', 'Dismiss')}
               onPress={hidden.dismiss}
-              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
-            >
-              <X size={16} color={colors.textMuted} />
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}

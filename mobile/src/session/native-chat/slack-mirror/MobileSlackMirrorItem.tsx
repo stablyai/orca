@@ -1,17 +1,16 @@
 // The phone's composer under-row Slack item ("#eng thread"); a press opens the chat's Slack sheet.
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { MobileConnectorSourceIcon } from '../../../bots/MobileConnectorSourceIcon'
-import { spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { Pressable, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { slackMirrorView } from '../../../../../src/shared/connectors/slack-mirror-state'
 import { useMobileSlackMirrorContext } from './use-mobile-slack-mirror'
 import { useMobileSlackMirrorCopy } from './mobile-slack-mirror-copy'
 
 export function MobileSlackMirrorItem(): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const mirror = useMobileSlackMirrorContext()
   const say = useMobileSlackMirrorCopy()
   if (!mirror) {
@@ -23,34 +22,16 @@ export function MobileSlackMirrorItem(): React.JSX.Element | null {
       onPress={mirror.openSheet}
       accessibilityRole="button"
       accessibilityLabel={say(view.label)}
-      style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+      className="flex-row items-center gap-1 self-start px-3 py-1 active:opacity-85"
       testID="native-chat-slack-mirror-item"
     >
-      <View style={view.on ? undefined : styles.off}>
-        <MobileConnectorSourceIcon source="slack" size={12} />
+      <View className={view.on ? undefined : 'opacity-60'}>
+        <MobileConnectorSourceIcon source="slack" size={16} />
       </View>
-      <Text style={styles.label} numberOfLines={1}>
+      <Text variant="caption" tone="muted" numberOfLines={1} className="shrink">
         {view.on ? say(view.short) : say(view.label)}
       </Text>
-      <ChevronDown size={12} color={colors.textMuted} />
+      <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs
-  },
-  pressed: { opacity: 0.7 },
-  off: { opacity: 0.6 },
-  label: {
-    flexShrink: 1,
-    fontSize: typography.metaSize,
-    color: colors.textSecondary
-  }
-}))

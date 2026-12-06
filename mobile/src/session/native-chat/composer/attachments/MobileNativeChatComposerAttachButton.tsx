@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
+import { Keyboard } from 'react-native'
 import {
   AtSign,
   Goal,
@@ -10,18 +10,13 @@ import {
   Plus,
   Terminal
 } from 'lucide-react-native'
-import { spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStylesSheet as inputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
+import { Sheet } from '../../../../ui/components/Sheet'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
+import { MobileNativeChatPendingDisc } from '../../input/MobileNativeChatPendingDisc'
 
 /** Plan mode as the + sheet's switch; absent where the chat has none. */
 export type MobileNativeChatPlanSwitch = {
@@ -58,8 +53,6 @@ export function MobileNativeChatComposerAttachButton({
   /** Enters goal mode; absent while it is on or where the chat has none. */
   onGoal?: (() => void) | undefined
 }): React.JSX.Element | null {
-  const inputStyles = useThemedStyles(inputStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
@@ -68,29 +61,26 @@ export function MobileNativeChatComposerAttachButton({
   if (!open) {
     return null
   }
+  const label = sheet
+    ? t('chat.composer.addToMessage', 'Add to message')
+    : t('chat.composer.attachImage', 'Attach image')
   const attachPress = () => {
     Keyboard.dismiss()
     open()
   }
   return (
     <>
-      <Pressable
-        accessibilityLabel={
-          sheet
-            ? t('chat.composer.addToMessage', 'Add to message')
-            : t('chat.composer.attachImage', 'Attach image')
-        }
-        style={({ pressed }) => [inputStyles.controlButton, pressed && inputStyles.pressed]}
-        onPress={attachPress}
-        disabled={isAttaching || disabled}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-      >
-        {isAttaching ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : (
-          <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-        )}
-      </Pressable>
+      {isAttaching ? (
+        <MobileNativeChatPendingDisc label={label} variant="tonal" />
+      ) : (
+        <IconButton
+          icon={Plus}
+          variant="tonal"
+          accessibilityLabel={label}
+          onPress={attachPress}
+          disabled={disabled}
+        />
+      )}
       {sheet ? (
         <AddToMessageSheet
           visible={attachOpen}
@@ -123,8 +113,6 @@ function AddToMessageSheet({
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [planPending, setPlanPending] = useState<boolean | null>(null)
   // Pickers wait for the sheet to go: iOS cannot present them over its Modal.
@@ -133,7 +121,7 @@ function AddToMessageSheet({
     afterCloseRef.current = action
     onClose()
   }
-  const icon = (Icon: typeof Image) => <Icon size={16} color={colors.textSecondary} />
+  const icon = (glyph: typeof Image) => ({ kind: 'icon' as const, icon: glyph })
   const planOn = planPending ?? plan?.on === true
   const setPlan = (on: boolean) => {
     if (!plan || planPending !== null) {
@@ -144,7 +132,7 @@ function AddToMessageSheet({
   }
   const planLabel = t('session.nativeChatAttachActions.plan', 'Plan first')
   return (
-    <BottomDrawer
+    <Sheet
       visible={visible}
       onClose={onClose}
       onAfterClose={() => {
@@ -152,11 +140,17 @@ function AddToMessageSheet({
         afterCloseRef.current = null
         run?.()
       }}
-      dragContentToDismiss
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('chat.composer.addToMessage', 'Add to message')}
+          onClose={onClose}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
     >
-      <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} />
       {onPhotos || onFiles ? (
-        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+        <ListSection first>
           {onPhotos ? (
             <ListRow
               key="photos"
@@ -173,9 +167,9 @@ function AddToMessageSheet({
               onPress={closeThen(onFiles)}
             />
           ) : null}
-        </ListGroup>
+        </ListSection>
       ) : null}
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+      <ListSection first={!onPhotos && !onFiles}>
         <ListRow
           key="workspaceFile"
           title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
@@ -195,22 +189,21 @@ function AddToMessageSheet({
           leading={icon(Terminal)}
           onPress={closeThen(() => sheet.openSlashMenu('command'))}
         />
-      </ListGroup>
+      </ListSection>
       {plan || onGoal ? (
-        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+        <ListSection>
           {plan ? (
             <ListRow
               key="plan"
               title={planLabel}
               leading={icon(PencilRuler)}
-              accessory={
-                <MobileSwitch
-                  value={planOn}
-                  disabled={plan.disabled || planPending !== null}
-                  accessibilityLabel={planLabel}
-                  onValueChange={setPlan}
-                />
-              }
+              toggle={{
+                value: planOn,
+                disabled: plan.disabled,
+                pending: planPending !== null,
+                accessibilityLabel: planLabel,
+                onValueChange: setPlan
+              }}
             />
           ) : null}
           {onGoal ? (
@@ -221,12 +214,8 @@ function AddToMessageSheet({
               onPress={closeThen(onGoal)}
             />
           ) : null}
-        </ListGroup>
+        </ListSection>
       ) : null}
-    </BottomDrawer>
+    </Sheet>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  group: { marginTop: spacing.lg }
-}))
