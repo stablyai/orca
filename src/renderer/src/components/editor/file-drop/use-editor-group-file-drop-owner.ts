@@ -15,6 +15,7 @@ import {
 import { fileOwnerUnresolvedMessage } from '@/lib/files/access/file-owner-runtime-target'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { captureEditorFileDropOpen, editorGroupStillExists } from './editor-dropped-file-open'
+import { openFileExplorerHtmlPreviewDrops } from '../../right-sidebar/file-explorer/mutations/file-explorer-html-preview-open'
 
 type GroupSequenceEntry = { sequence: OsFileDropSequence; owners: number }
 
@@ -115,7 +116,14 @@ export function useEditorGroupFileDropOwner({
         }
         const open = captureEditorFileDropOpen({ worktreeId, groupId }, source)
         sequence.deliveryTail = sequence.deliveryTail
-          .then(() => open(result.paths))
+          // File Explorer HTML rows follow the Default HTML view and open as pages in this pane.
+          .then(() =>
+            open(
+              openFileExplorerHtmlPreviewDrops(worktreeId, groupId, result.paths, (paths) => {
+                void open(paths)
+              })
+            )
+          )
           .catch((error: unknown) => console.error('Workspace file drop failed', error))
       }
       root.addEventListener('dragover', claimWorkspaceDrag, true)

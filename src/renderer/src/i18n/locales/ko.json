@@ -1375,7 +1375,13 @@
       "inlineBlameKeywordBlame": "블레임",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "작성자",
-      "inlineBlameKeywordAnnotation": "주석"
+      "inlineBlameKeywordAnnotation": "주석",
+      "htmlDefaultViewTitle": "기본 HTML 보기",
+      "htmlDefaultViewDesc": "파일 탐색기에서 HTML 파일을 여는 방식입니다. 미리 보기를 선택하면 Orca 브라우저에 렌더링된 페이지가 표시됩니다.",
+      "htmlDefaultViewPreview": "미리 보기",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "미리 보기",
+      "htmlDefaultViewKeywordBrowser": "브라우저"
     },
     "openInApp": {
       "preset": {

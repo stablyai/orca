@@ -1793,7 +1793,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "yazar",
-      "inlineBlameKeywordAnnotation": "açıklama"
+      "inlineBlameKeywordAnnotation": "açıklama",
+      "htmlDefaultViewTitle": "Varsayılan HTML görünümü",
+      "htmlDefaultViewDesc": "HTML dosyalarının Dosya Gezgini'nden nasıl açılacağı. Önizleme, işlenmiş sayfayı Orca Tarayıcısı'nda gösterir.",
+      "htmlDefaultViewPreview": "Önizleme",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "önizleme",
+      "htmlDefaultViewKeywordBrowser": "tarayıcı"
     },
     "updateDelay": {
       "keywordDelay": "gecikme",

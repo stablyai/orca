@@ -2248,7 +2248,13 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "註解"
+      "inlineBlameKeywordAnnotation": "註解",
+      "htmlDefaultViewTitle": "預設 HTML 檢視",
+      "htmlDefaultViewDesc": "從檔案總管開啟 HTML 檔案的方式。預覽會在 Orca 瀏覽器中顯示轉譯後的頁面。",
+      "htmlDefaultViewPreview": "預覽",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "預覽",
+      "htmlDefaultViewKeywordBrowser": "瀏覽器"
     },
     "openInApp": {
       "preset": {

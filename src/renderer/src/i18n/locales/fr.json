@@ -1820,7 +1820,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "auteur",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "htmlDefaultViewTitle": "Vue HTML par défaut",
+      "htmlDefaultViewDesc": "Comment les fichiers HTML s'ouvrent depuis l'Explorateur de fichiers. Aperçu affiche la page rendue dans le navigateur Orca.",
+      "htmlDefaultViewPreview": "Aperçu",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "aperçu",
+      "htmlDefaultViewKeywordBrowser": "navigateur"
     },
     "openInApp": {
       "preset": {

@@ -2606,7 +2606,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "autor",
-      "inlineBlameKeywordAnnotation": "anotação"
+      "inlineBlameKeywordAnnotation": "anotação",
+      "htmlDefaultViewTitle": "Visualização HTML padrão",
+      "htmlDefaultViewDesc": "Como os arquivos HTML são abertos pelo Explorador de arquivos. Visualizar mostra a página renderizada no navegador do Orca.",
+      "htmlDefaultViewPreview": "Visualizar",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "visualizar",
+      "htmlDefaultViewKeywordBrowser": "navegador"
     },
     "openInApp": {
       "preset": {
