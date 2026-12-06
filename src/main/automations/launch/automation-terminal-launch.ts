@@ -3,6 +3,7 @@ import { getRepoExecutionHostId } from '../../../shared/execution-host/execution
 // Automations observe PTYs, so launch terminal agents regardless of the chat default.
 
 import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launch-execution'
+import { runUnattendedLaunch } from '../../endpoint-profiles/unattended-launch-scope'
 import { openAgentLaunch } from '../../agent-launch/agent-launch-executor'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { RuntimeTerminalCreate } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -180,7 +181,7 @@ export async function launchAutomationTerminalAgent(
       }
     }
   }
-  const opened = await openAgentLaunch(execution)
+  const opened = await runUnattendedLaunch(() => openAgentLaunch(execution))
   const { outcome, worktreeId } = opened.surface
   if (outcome.kind !== 'terminal') {
     throw new Error(TERMINAL_ONLY_MESSAGE)

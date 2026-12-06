@@ -9,6 +9,8 @@ import {
   getAccountsMiniMaxSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
+import { getAccountsEndpointProfilesSearchEntries } from './accounts-endpoint-profiles-search'
+import { EndpointProfilesSection } from './endpoint-profiles/EndpointProfilesSection'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
@@ -72,6 +74,12 @@ export function renderAccountsUsageSections(options: {
         key={`deepseek:${accountOwnerKey}`}
         host={usageCredentialHost}
         deepseekRateLimits={deepSeekRateLimits}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getAccountsEndpointProfilesSearchEntries()) ? (
+      <EndpointProfilesSection
+        key={`endpoint-profiles:${accountOwnerKey}`}
+        host={usageCredentialHost}
       />
     ) : null
   ]

@@ -16,6 +16,14 @@ import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
+import type {
+  EndpointProfileAddInput,
+  EndpointProfileSelectInput,
+  EndpointProfilesState,
+  EndpointProfileTestResult,
+  EndpointProfileUpdateInput
+} from '../../../shared/endpoint-profiles/endpoint-profile-types'
+
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
@@ -125,6 +133,16 @@ export type DeepSeekCredentialsApi = {
   getStatus: () => Promise<DeepSeekCredentialsStatus>
   saveApiKey: (key: string) => Promise<DeepSeekCredentialsStatus>
   clearApiKey: () => Promise<DeepSeekCredentialsStatus>
+}
+
+export type EndpointProfilesApi = {
+  // Profiles come back with a key hint only; the key never reaches the renderer.
+  getState: () => Promise<EndpointProfilesState>
+  add: (input: EndpointProfileAddInput) => Promise<EndpointProfilesState>
+  update: (input: EndpointProfileUpdateInput) => Promise<EndpointProfilesState>
+  remove: (input: { id: string }) => Promise<EndpointProfilesState>
+  select: (input: EndpointProfileSelectInput) => Promise<EndpointProfilesState>
+  test: (input: { id: string }) => Promise<EndpointProfileTestResult>
 }
 
 export type CodexConfigSyncApi = {
