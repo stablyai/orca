@@ -267,7 +267,12 @@ export function MobileBotItemLinkRow({
       const title = automationTitle(entry, t)
       const line = automationStatusLine(t)
       return (
-        <ListRow title={title} subtitle={line} leading={leading(<MutedIcon icon={Hourglass} />)} />
+        <ListRow
+          title={title}
+          subtitle={line}
+          subtitleLines={2}
+          leading={leading(<MutedIcon icon={Hourglass} />)}
+        />
       )
     }
   }

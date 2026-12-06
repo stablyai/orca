@@ -26,17 +26,20 @@ import {
   type ConnectorGitHubInstallation
 } from '../../../../src/shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+import { LIST_LEADING_INSET, ListRow as OldListRow } from '../../components/list/ListGroup'
 import { IconButton } from '../../ui/components/IconButton'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { Menu } from '../../ui/components/Menu'
+import { Icon } from '../../ui/icon'
 import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
-import { SettingsNote } from '../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import type { BotAccessRequests } from '../use-bot-access-requests'
@@ -70,6 +73,7 @@ export function MobileBotGitHubPage(props: {
   /** `signIn`: the setup opens on GitHub's sign-in with the account picker. */
   onSetUp: (signIn?: boolean) => void
 }) {
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { bot, installation, github, hostName } = props
   const [menuOpen, setMenuOpen] = useState(false)
@@ -338,18 +342,27 @@ export function MobileBotGitHubPage(props: {
         </ListSection>
       ) : null}
       {installation ? (
-        <ListSection header={t('bots.github.setup.repositories', 'Repositories')} className="-mx-4">
+        // Old rows: Add more is a link, which the Paper row can't say.
+        <SettingsSection
+          title={t('bots.github.setup.repositories', 'Repositories')}
+          separatorInset={LIST_LEADING_INSET}
+        >
           {repositories.map((name) => (
-            <ListRow key={name} leading={{ kind: 'icon', icon: BookMarked }} title={name} />
+            <OldListRow
+              key={name}
+              leading={<Icon icon={BookMarked} size={20} color={colors.mutedForeground} />}
+              title={name}
+            />
           ))}
-          <ListRow
-            leading={{ kind: 'icon', icon: ArrowUpRight }}
-            tone="action"
+          <OldListRow
+            leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
+            accent
             title={t('bots.github.addMore', 'Add repositories or an organization')}
+            accessibilityRole="link"
             disabled={!props.online}
             onPress={addRepositories}
           />
-        </ListSection>
+        </SettingsSection>
       ) : null}
       {followOn ? (
         <SettingsNote>

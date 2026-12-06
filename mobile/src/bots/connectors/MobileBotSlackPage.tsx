@@ -249,6 +249,7 @@ export function MobileBotSlackPage(props: {
         <ListSection header={t('bots.slack.replies', 'Replies')} className="-mx-4">
           <ListRow
             title={t('bots.slack.postAs.title', 'Post as')}
+            subtitleLines={2}
             subtitle={
               !canPostAs
                 ? t('bots.slack.postAs.changeOn', 'Change it on {{host}}', { host: props.hostName })

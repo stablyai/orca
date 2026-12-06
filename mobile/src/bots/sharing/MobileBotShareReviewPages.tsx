@@ -116,7 +116,12 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
       ) : (
         <ListSection first className="-mx-4">
           {bot.tools.map((tool) => (
-            <ListRow key={tool.id} title={tool.name} subtitle={toolHost(tool.url)} />
+            <ListRow
+              key={tool.id}
+              title={tool.name}
+              subtitle={toolHost(tool.url)}
+              subtitleLines={2}
+            />
           ))}
         </ListSection>
       )
@@ -204,6 +209,7 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
               key={entry}
               title={entry}
               subtitle={t('bots.share.review.notIncluded', 'Not included')}
+              subtitleLines={2}
             />
           ))}
         </ListSection>

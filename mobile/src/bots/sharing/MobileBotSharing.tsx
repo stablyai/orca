@@ -328,6 +328,7 @@ function SharingPage(props: {
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
             date: botShareDate(link.updatedAt, intlLocale, true)
           })}
+          subtitleLines={2}
           trailing={<MobileShareLinkCopyButton onPress={copy} />}
         />
         <ListRow

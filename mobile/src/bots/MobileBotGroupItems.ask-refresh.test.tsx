@@ -19,17 +19,37 @@ vi.mock('react-native', () => ({
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
 // The design-system primitives wrap react-native through react-native-css; route them to the stubs above.
-vi.mock('react-native-css/components', async () => {
-  const reactNative: Record<string, unknown> = await import('react-native')
-  return {
-    Image: 'Image',
-    TextInput: 'TextInput',
-    ActivityIndicator: 'ActivityIndicator',
-    KeyboardAvoidingView: 'KeyboardAvoidingView',
-    ScrollView: 'ScrollView',
-    Pressable: 'Pressable',
-    ...reactNative
-  }
+vi.mock('react-native-css/components/ActivityIndicator', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { ActivityIndicator: reactNative.ActivityIndicator ?? 'ActivityIndicator' }
+})
+vi.mock('react-native-css/components/Image', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { Image: reactNative.Image ?? 'Image' }
+})
+vi.mock('react-native-css/components/KeyboardAvoidingView', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { KeyboardAvoidingView: reactNative.KeyboardAvoidingView ?? 'KeyboardAvoidingView' }
+})
+vi.mock('react-native-css/components/Pressable', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { Pressable: reactNative.Pressable ?? 'Pressable' }
+})
+vi.mock('react-native-css/components/ScrollView', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { ScrollView: reactNative.ScrollView ?? 'ScrollView' }
+})
+vi.mock('react-native-css/components/Text', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { Text: reactNative.Text ?? 'Text' }
+})
+vi.mock('react-native-css/components/TextInput', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { TextInput: reactNative.TextInput ?? 'TextInput' }
+})
+vi.mock('react-native-css/components/View', async () => {
+  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
+  return { View: reactNative.View ?? 'View' }
 })
 vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
 vi.mock('../components/motion/css-transition', () => ({
@@ -110,6 +130,13 @@ vi.mock('../ui/components/sheet-header', () => ({
       {},
       confirm && createElement('Button', { label: confirm.label, onPress: confirm.onPress })
     )
+}))
+vi.mock('../components/list/ListGroup', () => ({
+  ListGroup: ({ children }: { children: ReactNode }) => children,
+  ListRow: ({ title }: { title: string }) => createElement('Row', {}, title),
+  SectionHeader: () => null,
+  LIST_ROW_PADDING: 16,
+  LIST_LEADING_INSET: 52
 }))
 vi.mock('../ui/components/ListSection', () => ({
   ListSection: ({ children }: { children: ReactNode }) => children

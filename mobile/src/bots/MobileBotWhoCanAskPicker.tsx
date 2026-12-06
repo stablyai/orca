@@ -3,15 +3,14 @@
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
 import { MobileStateView } from '../components/feedback/MobileStateView'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { ListRow } from '../ui/components/ListRow'
-import { ListSection } from '../ui/components/ListSection'
 import { Spinner } from '../ui/components/Progress'
 import { SearchField } from '../ui/components/SearchField'
 import { View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { MobileWhoCanAskMemberFace, whoCanAskName } from './MobileWhoCanAskRows'
+import { MobileWhoCanAskMemberFace, WHO_FACE_INSET, whoCanAskName } from './MobileWhoCanAskRows'
 import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -104,15 +103,17 @@ export function MobileBotWhoCanAskPicker(props: {
   const handleLine = (name: string, handle: string | undefined) =>
     handle && handle !== name ? handle : undefined
 
+  // Old rows: each person is a checkbox, which the Paper row can't report.
   const pickRow = (member: BotMember, handle?: string) => {
     const on = isPicked(member.id)
     return (
       <ListRow
         key={member.id}
-        leading={{ kind: 'custom', node: <MobileWhoCanAskMemberFace member={member} />, width: 40 }}
+        leading={<MobileWhoCanAskMemberFace member={member} />}
         title={whoCanAskName(member)}
         subtitle={handleLine(member.name, handle)}
         selected={on}
+        accessibilityRole="checkbox"
         disabled={full && !on}
         onPress={() => toggle(member)}
       />
@@ -133,13 +134,14 @@ export function MobileBotWhoCanAskPicker(props: {
       <Spinner label={t('bots.whoCanAsk.searching', 'Searching…')} />
     </View>
   ) : addable.length > 0 ? (
-    <View className="-mx-4">
-      <ListSection header={connector.peopleHeading}>
+    <>
+      <SectionHeader title={connector.peopleHeading} />
+      <ListGroup separatorInset={WHO_FACE_INSET}>
         {addable.map((person) =>
           pickRow(asMember(person, connector), handleLine(person.name, person.handle))
         )}
-      </ListSection>
-    </View>
+      </ListGroup>
+    </>
   ) : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
   ) : needle === '' ? null : (
@@ -176,11 +178,12 @@ export function MobileBotWhoCanAskPicker(props: {
         />
       </View>
       {offScreen.length > 0 ? (
-        <View className="-mx-4">
-          <ListSection header={t('bots.whoCanAsk.selectedHeading', 'Selected')}>
+        <>
+          <SectionHeader title={t('bots.whoCanAsk.selectedHeading', 'Selected')} />
+          <ListGroup separatorInset={WHO_FACE_INSET}>
             {offScreen.map((member) => pickRow(member))}
-          </ListSection>
-        </View>
+          </ListGroup>
+        </>
       ) : null}
       {people}
       {note ? <SettingsNote>{note}</SettingsNote> : null}

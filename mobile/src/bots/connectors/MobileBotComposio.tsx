@@ -7,10 +7,12 @@ import { COMPOSIO_PAGES, composioLogoUrl } from '../../../../src/shared/composio
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader as OldSheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useSheetPageTop } from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { openConnectorLink } from './connector-link'
 import {
@@ -25,12 +27,12 @@ import {
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { Button } from '../../ui/components/Button'
-import { ListRow } from '../../ui/components/ListRow'
-import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
 import { SheetHeader } from '../../ui/components/sheet-header'
 import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
 import { Image, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 
 export type ComposioScope = {
@@ -273,6 +275,7 @@ export function MobileBotComposioFixKey(props: ComposioScope & { onClose: () => 
 
 /** The host's Composio key: asked before an app's sign-in, or alone (Fix key) to replace a refused one. */
 export function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { client } = props
   const clipboard = useClipboardReader()
@@ -330,16 +333,16 @@ export function MobileBotComposioKey(props: ComposioScope & { onClose: () => voi
           )}
         </Text>
       ) : null}
-      <View className="-mx-4">
-        <ListSection first={!rejected}>
-          <ListRow
-            leading={{ kind: 'icon', icon: ArrowUpRight }}
-            tone="action"
-            title={t('bots.composio.key.getKey', 'Get a key')}
-            onPress={() => openConnectorLink(COMPOSIO_PAGES.apiKeys)}
-          />
-        </ListSection>
-      </View>
+      {/* Old row: it's a link, which the Paper row can't say. */}
+      <SettingsSection first={!rejected}>
+        <ListRow
+          leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
+          accent
+          title={t('bots.composio.key.getKey', 'Get a key')}
+          accessibilityRole="link"
+          onPress={() => openConnectorLink(COMPOSIO_PAGES.apiKeys)}
+        />
+      </SettingsSection>
       <View className="pt-6">
         <TextField
           label={t('bots.composio.key.label', 'Composio API key')}

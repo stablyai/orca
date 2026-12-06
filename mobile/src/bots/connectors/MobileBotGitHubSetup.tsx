@@ -12,11 +12,12 @@ import {
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
-import { SettingsNote } from '../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
@@ -173,9 +174,9 @@ export function MobileBotGitHubSetup(props: {
         const failed = trip.status === 'failed' ? trip.error : null
         return (
           <>
-            <ListSection
+            {/* Old rows: Sign in is a link, which the Paper row can't say. */}
+            <SettingsSection
               first
-              className="-mx-4"
               footer={
                 failed
                   ? undefined
@@ -190,34 +191,27 @@ export function MobileBotGitHubSetup(props: {
                     ])
               }
             >
-              <ListRow
-                leading={{
-                  kind: 'custom',
-                  node: <MobileConnectorLogo source="github" size={20} />,
-                  width: 24
-                }}
+              <OldListRow
+                leading={<MobileConnectorLogo source="github" size={20} />}
                 title={BOT_CONNECTOR_NAMES.github}
                 subtitle={t(
                   'bots.github.connect.pickSubtitle',
                   'Choose the repositories it can work in'
                 )}
               />
-              <ListRow
-                leading={{
-                  kind: 'custom',
-                  node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
-                  width: 24
-                }}
-                tone="action"
+              <OldListRow
+                leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
+                accent
                 title={
                   failed
                     ? t('bots.github.setup.retry', 'Try again')
                     : t('bots.github.connect.signIn', 'Sign in to GitHub')
                 }
+                accessibilityRole="link"
                 disabled={!props.online}
                 onPress={() => start(props.signIn)}
               />
-            </ListSection>
+            </SettingsSection>
             {failed ? <SettingsNote error>{error(failed)}</SettingsNote> : null}
           </>
         )
@@ -233,9 +227,9 @@ export function MobileBotGitHubSetup(props: {
         )
       case 'install':
         return (
-          <ListSection
+          // Old row: Install is a link, which the Paper row can't say.
+          <SettingsSection
             first
-            className="-mx-4"
             footer={
               opened
                 ? t(
@@ -245,9 +239,9 @@ export function MobileBotGitHubSetup(props: {
                 : undefined
             }
           >
-            <ListRow
-              leading={{ kind: 'icon', icon: ArrowUpRight }}
-              tone="action"
+            <OldListRow
+              leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
+              accent
               title={t('bots.github.setup.install', 'Install the Orca app')}
               subtitle={
                 trip.status === 'linked' && trip.link?.install === 'requested'
@@ -260,11 +254,12 @@ export function MobileBotGitHubSetup(props: {
                       'The Orca app is not on any of your repositories yet.'
                     )
               }
-              trailing={opened ? <Spinner /> : undefined}
+              accessory={opened ? <Spinner /> : undefined}
+              accessibilityRole="link"
               disabled={!props.online}
               onPress={openInstall}
             />
-          </ListSection>
+          </SettingsSection>
         )
       case 'turn-on':
         return (
@@ -285,6 +280,7 @@ export function MobileBotGitHubSetup(props: {
                   width: 24
                 }}
                 title={installation.accountLogin}
+                subtitleLines={2}
                 subtitle={gitHubRepositoriesLine(installation, (account) =>
                   t('bots.github.allRepositories', 'All repositories of {{account}}', {
                     account

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import { ListGroup, ListRow as SettingsListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -15,6 +16,7 @@ import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
 import { SearchField } from '../../ui/components/SearchField'
+import { Icon } from '../../ui/icon'
 import { View } from '../../ui/primitives'
 import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -111,10 +113,19 @@ function ProjectRow(props: {
   const t = useMobileTranslation()
   const { project } = props
   const local = project.status === 'local'
+  const colors = useUiColors()
   const count = local && project.skillsDir ? project.skills.length : 0
   return (
     <ListRow
-      leading={{ kind: 'icon', icon: Folder }}
+      leading={
+        local
+          ? { kind: 'icon', icon: Folder }
+          : {
+              kind: 'custom',
+              node: <Icon icon={Folder} size={20} color={colors.faintForeground} />,
+              width: 24
+            }
+      }
       title={project.name}
       subtitle={
         project.status === 'remote'
@@ -376,7 +387,7 @@ function LinkProjectPage(
         onBack={{ label: t('bots.skills.back', 'Back to Skills'), onPress: props.onBack }}
       />
       {props.banner}
-      <View className="pt-2">
+      <View className="pt-2 pb-3">
         <SearchField
           value={query}
           onChangeText={setQuery}
@@ -389,7 +400,8 @@ function LinkProjectPage(
           <Spinner label={t('bots.skills.reading', 'Reading its skills…')} />
         </View>
       ) : (
-        <ListSection className="-mx-4" first>
+        // Old rows: a pick is a checkbox, which the Paper row can't say.
+        <ListGroup>
           {shown.length === 0 ? (
             <SettingsEmptyRow key="none">
               {t('bots.skills.noMatch', 'No projects match your search.')}
@@ -399,18 +411,19 @@ function LinkProjectPage(
             const view = views.get(repo.id)
             const isLinked = picked.includes(repo.id)
             return (
-              <ListRow
+              <SettingsListRow
                 key={repo.id}
                 title={repo.displayName}
                 value={detail(view)}
                 selected={isLinked}
+                accessibilityRole="checkbox"
                 // A linked project on another host can still be unlinked.
                 disabled={!props.online || (view?.status === 'remote' && !isLinked)}
                 onPress={() => toggle(repo.id)}
               />
             )
           })}
-        </ListSection>
+        </ListGroup>
       )}
     </>
   )

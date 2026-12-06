@@ -239,6 +239,7 @@ export function MobileBotItemPage({
                     <ListRow
                       title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
                       subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
+                      subtitleLines={2}
                       trailing={
                         <MobileBotTextButton
                           label={t('bots.items.retry', 'Retry')}

@@ -11,11 +11,13 @@ import {
 } from '../../../../src/shared/bots/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { Plus, SearchX, SlidersHorizontal, Webhook } from 'lucide-react-native'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useSheetPageFooter } from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { SettingsSection } from '../../settings/settings-screen-frame'
 import { EmptyState } from '../../ui/components/EmptyState'
 import { ListRow, type ListRowLeading } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
@@ -217,7 +219,7 @@ export function MobileBotAddConnector(props: {
 
   if (filtering) {
     const choice = (value: Filter, label: string) => (
-      <ListRow
+      <OldListRow
         key={value ?? 'all'}
         title={label}
         selected={filter === value}
@@ -230,13 +232,12 @@ export function MobileBotAddConnector(props: {
           title={t('bots.apps.filter', 'Filter')}
           trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
         />
-        <View className="-mx-4" accessibilityRole="radiogroup">
-          <ListSection first>
-            {choice(null, t('bots.apps.all', 'All apps'))}
-            {mineCount > 0 ? choice('mine', mineLabel) : null}
-            {categories.map((category) => choice(category, categoryLabel[category]))}
-          </ListSection>
-        </View>
+        {/* Old rows: the choices are radios, which the Paper row can't say. */}
+        <SettingsSection first radioGroup>
+          {choice(null, t('bots.apps.all', 'All apps'))}
+          {mineCount > 0 ? choice('mine', mineLabel) : null}
+          {categories.map((category) => choice(category, categoryLabel[category]))}
+        </SettingsSection>
       </>
     )
   }

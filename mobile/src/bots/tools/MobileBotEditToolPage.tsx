@@ -30,7 +30,6 @@ import { MobileBotToolValuePage } from './MobileBotToolValuePage'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
-import { View } from '../../ui/primitives'
 
 type Loaded = { platform: NodeJS.Platform; saved: BotToolDetails }
 type Sub =
@@ -158,18 +157,19 @@ export function MobileBotEditToolPage(props: {
             title={t('bots.tools.serverType', 'Server type')}
             onBack={{ label: t('bots.tools.editTitle', 'Edit tool'), onPress: close }}
           />
-          <View className="-mx-4" accessibilityRole="radiogroup">
-            <ListSection first>
-              {(['url', 'command'] as const).map((mode) => (
-                <ListRow
-                  key={mode}
-                  title={mode === 'url' ? urlLabel : commandLabel}
-                  selected={url === (mode === 'url')}
-                  onPress={() => patch({ mode })}
-                />
-              ))}
-            </ListSection>
-          </View>
+          {/* Old rows: each is a radio, which the Paper row can't say. */}
+          <SettingsSection first radioGroup>
+            <SettingsListRow
+              title={urlLabel}
+              selected={url}
+              onPress={() => patch({ mode: 'url' })}
+            />
+            <SettingsListRow
+              title={commandLabel}
+              selected={!url}
+              onPress={() => patch({ mode: 'command' })}
+            />
+          </SettingsSection>
         </>
       )
     }

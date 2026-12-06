@@ -361,6 +361,7 @@ export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContex
               key={entry}
               title={entry}
               subtitle={t('bots.share.review.notIncluded', 'Not included')}
+              subtitleLines={2}
             />
           ))}
         </ListSection>

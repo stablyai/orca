@@ -9,16 +9,19 @@ import {
   GOOGLE_CHOICE_SERVICES,
   GOOGLE_SERVICE_CHOICES
 } from '../../../../src/shared/google/google-scopes'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { IconButton } from '../../ui/components/IconButton'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { Menu } from '../../ui/components/Menu'
+import { Icon } from '../../ui/icon'
 import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote } from '../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
@@ -63,6 +66,7 @@ export function MobileBotGooglePage(props: {
   /** Google's sign-in; `account`: the account page to come back to. */
   onSignIn: (ask: GoogleSignInAsk, account?: string) => void
 }) {
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { bot, google, hostName } = props
   // An older host signs Google in only itself, so its pages say so instead.
@@ -192,15 +196,17 @@ export function MobileBotGooglePage(props: {
     // An ended sign-in's one fix, in the slot its services had.
     const reconnectGroup = (account: GoogleAccount, back: string | undefined) =>
       signsIn ? (
-        <ListSection className="-mx-4">
-          <ListRow
-            leading={{ kind: 'icon', icon: ArrowUpRight }}
-            tone="action"
+        // Old row: Reconnect is a link, which the Paper row can't say.
+        <SettingsSection>
+          <OldListRow
+            leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
+            accent
             title={t('bots.google.reconnect', 'Reconnect')}
+            accessibilityRole="link"
             disabled={!props.online}
             onPress={() => props.onSignIn({ account: account.email }, back)}
           />
-        </ListSection>
+        </SettingsSection>
       ) : null
     if (opened) {
       const canSetDefault =
@@ -374,6 +380,7 @@ export function MobileBotGooglePage(props: {
                 key={account.email}
                 title={account.email}
                 subtitle={accountLine(account)}
+                subtitleLines={2}
                 value={
                   several && account.email === defaultAccount
                     ? t('bots.google.defaultBadge', 'Default')
