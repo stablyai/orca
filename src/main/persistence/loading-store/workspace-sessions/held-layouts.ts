@@ -1,10 +1,10 @@
 // Keep what main's layout holds but never saves (editor tab views, empty split groups) in memory through partition applies and tab moves.
 
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+  savedSessionPartitionIds,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
@@ -38,7 +38,7 @@ type ViewsRuntime = Pick<StoreRuntimeState, 'heldLayouts'>
 /** Window-owned builds retain no main-process views. */
 export function partitionHeldLayoutOf(
   runtime: ViewsRuntime,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ): PartitionHeldLayout | undefined {
   return ORCA_LAYOUT_OWNER_IS_MAIN ? (runtime.heldLayouts.get(hostId) ?? {}) : undefined
 }
@@ -88,7 +88,7 @@ export function heldLayoutLoadContext(
  *  True when any went. */
 export function forgetHeldLayouts(
   runtime: ViewsRuntime,
-  removed: (hostId: ExecutionHostId, key: string) => boolean
+  removed: (hostId: WorkspaceSessionPartitionId, key: string) => boolean
 ): boolean {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return false
@@ -107,7 +107,7 @@ export function forgetHeldLayouts(
 /** Removed worktrees' held layouts in one partition, under either key a session names them by. */
 export function forgetHeldWorktrees(
   runtime: ViewsRuntime,
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   worktreeIds: Iterable<string>
 ): boolean {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -120,7 +120,7 @@ export function forgetHeldWorktrees(
 /** Restore only if no later keep replaced this partition's views. */
 export function keepPartitionHeldLayout(
   runtime: ViewsRuntime,
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   views: PartitionHeldLayout
 ): () => void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -138,7 +138,7 @@ export function keepPartitionHeldLayout(
 /** Follow moved/rekeyed tabs and drop removed ones; preserve untouched identity for pending rollbacks. */
 export function refileHeldLayouts(
   runtime: Pick<StoreRuntimeState, 'heldLayouts' | 'state'>
-): ReadonlySet<ExecutionHostId> {
+): ReadonlySet<WorkspaceSessionPartitionId> {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return new Set()
   }
@@ -149,8 +149,8 @@ export function refileHeldLayouts(
     string,
     { views: Record<string, LayoutEditorView>; emptyGroups?: readonly HeldEmptyGroup[] }
   >
-  const edited = new Map<ExecutionHostId, Editable>()
-  const editable = (hostId: ExecutionHostId) => {
+  const edited = new Map<WorkspaceSessionPartitionId, Editable>()
+  const editable = (hostId: WorkspaceSessionPartitionId) => {
     let partition = edited.get(hostId)
     if (!partition) {
       const current = runtime.heldLayouts.get(hostId) ?? {}
@@ -216,7 +216,7 @@ export function refileHeldLayouts(
 
 function sessionOf(
   runtime: Pick<StoreRuntimeState, 'state'>,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ): WorkspaceSessionState | undefined {
   return hostId === LOCAL_EXECUTION_HOST_ID
     ? runtime.state.workspaceSession
@@ -258,13 +258,8 @@ function holdsEditorTab(
 function placesHolding(
   runtime: Pick<StoreRuntimeState, 'state'>,
   tabId: string
-): { hostId: ExecutionHostId; key: string }[] {
-  const hostIds = new Set<ExecutionHostId>([
-    LOCAL_EXECUTION_HOST_ID,
-    ...Object.keys(runtime.state.workspaceSessionsByHostId ?? {}).flatMap(
-      (id) => normalizeExecutionHostId(id) ?? []
-    )
-  ])
+): { hostId: WorkspaceSessionPartitionId; key: string }[] {
+  const hostIds = savedSessionPartitionIds(runtime.state.workspaceSessionsByHostId)
   return [...hostIds].flatMap((hostId) => {
     const session = sessionOf(runtime, hostId)
     return Object.keys(session?.unifiedTabs ?? {})

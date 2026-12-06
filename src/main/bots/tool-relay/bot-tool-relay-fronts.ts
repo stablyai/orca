@@ -20,6 +20,7 @@ import {
   keptRunningProviderRelayPid
 } from '../../provider-relay/provider-relay-launch-inventory'
 import { daemonMayRelayIn } from '../../provider-relay/provider-relay-spawn-request'
+import { isNewerDaemonRelayClient } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 const CONNECT_TIMEOUT_MS = 1_000
 const TOKEN_READ_MS = 5_000
@@ -125,7 +126,9 @@ export class ToolRelayFronts {
     if (!route || this.closed) {
       return
     }
-    for (const client of await route.all().catch(() => [])) {
+    for (const client of (await route.all().catch(() => [])).filter(
+      (c) => !isNewerDaemonRelayClient(c)
+    )) {
       this.watch(client)
       if (await connected(client)) {
         await this.serveOnce(client).catch(() => {})
@@ -361,11 +364,8 @@ export class ToolRelayFronts {
   }
 }
 
-async function connected(client: DaemonClient): Promise<boolean> {
-  try {
-    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
-    return true
-  } catch {
-    return false
-  }
-}
+const connected = (client: DaemonClient): Promise<boolean> =>
+  client.ensureConnectedWithin(CONNECT_TIMEOUT_MS).then(
+    () => true,
+    () => false
+  )

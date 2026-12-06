@@ -1,3 +1,4 @@
+import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -13,6 +14,7 @@ import {
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
+import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
@@ -20,7 +22,8 @@ import {
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 
-export type QueuedRigProviderOptions = {
+// With how the rig opens its record store, such as the bots teammates' Homes are titled by.
+export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   acquiredAccountHome?: () => AgentSessionAccountHome
   /** The saved account each child launches on, and what a start would record now. */
   accountKey?: () => string
@@ -44,6 +47,12 @@ export type QueuedRigProviderOptions = {
   endedBeforeAcquire?: true | 'during-startup'
   /** Set false to simulate a provider adapter that lacks turn-only interruptTurn. */
   supportsTurnInterrupt?: boolean
+  /** Link the conversation as the child opens, as ACP agents do, not as it is acquired. */
+  linksOnOpen?: true
+  /** The process each child reports as its own; otherwise a fixed one that never ran. */
+  agentProcess?: { pid: number; processStartTimeMs: number | null }
+  /** Puts real provider code ahead of the scripted provider (its opener before each acquire). */
+  wrapAdapter?: (scripted: StructuredAgentSessionAdapter) => StructuredAgentSessionAdapter
 }
 
 export const KEPT_ENDED_GENERATION = 'kept-ended'
@@ -85,6 +94,7 @@ export function createQueuedRigProvider(
     vi.fn(async () => true)
   let events: StructuredAgentSessionEventSink | undefined
   let proveOpen: (() => void) | null = null
+  const openLinks = new Map<string, AgentSessionProviderHandleLink>()
 
   const reported = () => ({
     model: options.reportsModel ?? 'default',
@@ -92,15 +102,18 @@ export function createQueuedRigProvider(
   })
   const scripted: StructuredAgentSessionAdapter = {
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
-    open: (input) =>
-      options.endedBeforeAcquire === 'during-startup' &&
-      input.acquisitionGeneration === KEPT_ENDED_GENERATION
+    open: (input) => {
+      const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
+      const opened = () => ({ reportedOptions: reported(), ...(link ? { link } : {}) })
+      return options.endedBeforeAcquire === 'during-startup' &&
+        input.acquisitionGeneration === KEPT_ENDED_GENERATION
         ? Promise.reject(new Error('kept agent connection closed'))
         : options.starting
           ? new Promise((resolve) => {
-              proveOpen = () => resolve({ reportedOptions: reported() })
+              proveOpen = () => resolve(opened())
             })
-          : Promise.resolve({ reportedOptions: reported() }),
+          : Promise.resolve(opened())
+    },
     acquire: async ({ identity, fence, spawnToken, events: sink }) => {
       starts()
       const hold = startHold
@@ -120,11 +133,25 @@ export function createQueuedRigProvider(
         : (context?.head?.handle.nativeId ?? THREAD)
       const accountHome = options.acquiredAccountHome?.()
       const accountKey = options.accountKey?.()
+      const link: AgentSessionProviderHandleLink = {
+        linkId: `link-${fence}`,
+        handle:
+          identity.agent === 'claude'
+            ? claudeProviderHandle(thread, null)
+            : identity.agent === 'codex'
+              ? codexProviderHandle(thread)
+              : { transport: 'acp', agent: identity.agent, nativeId: thread },
+        origin: resumes ? 'resumed' : 'created',
+        mintedAtFence: fence,
+        observedAt: NOW
+      }
+      openLinks.set(identity.sessionId, link)
       return {
         process: {
           hostId: 'local',
           pid: 4242,
           processStartTimeMs: 1_700_000_000_000,
+          ...options.agentProcess,
           spawnToken
         },
         acquisitionGeneration:
@@ -133,16 +160,7 @@ export function createQueuedRigProvider(
             : 'generation-1',
         ...(accountHome ? { accountHome } : {}),
         ...(accountKey === undefined ? {} : { accountKey }),
-        link: {
-          linkId: `link-${fence}`,
-          handle:
-            identity.agent === 'claude'
-              ? claudeProviderHandle(thread, null)
-              : codexProviderHandle(thread),
-          origin: resumes ? ('resumed' as const) : ('created' as const),
-          mintedAtFence: fence,
-          observedAt: NOW
-        }
+        ...(options.linksOnOpen ? {} : { link })
       }
     },
     dispatch,
@@ -218,7 +236,8 @@ export function createQueuedRigProvider(
     return (await host().currentWork(sessionId))?.working() ?? false
   }
 
-  const adapter = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const started = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const adapter = options.wrapAdapter?.(started) ?? started
 
   function finishCompact(): void {
     const { command } = compact.mock.calls.at(-1)![0]
@@ -277,10 +296,14 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 
 export type RigSendOptions = {
   internal?: true
+  /** With internal: a host send of a person's words, as a bot room delivers one. */
+  personsMessage?: true
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
+  /** Another chat on the rig's host; the rig's own otherwise. */
+  sessionId?: string
 }

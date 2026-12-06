@@ -1,19 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { useTranslate } from '@/i18n/use-translate'
 import {
   importNewExternalWorktreeInboxPaths,
   type NewExternalWorktreesInboxActionState
 } from '../../worktree-list/listing/new-external-worktrees-inbox-actions'
-import WorktreeVisibilityHelpPopover from './WorktreeVisibilityHelpPopover'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
 import {
   resolveWorktreeVisibilityHostTarget,
@@ -26,8 +18,7 @@ import {
   type ActiveVisibilityMutation,
   useVisibilityMutationFence
 } from './worktree-visibility-mutation-fence'
-import WorktreeVisibilitySourceList from '../sources/WorktreeVisibilitySourceList'
-import type { WorktreeVisibilitySourceRow } from '../sources/WorktreeVisibilitySourceList'
+import type { WorktreeVisibilitySourceRow } from '../sources/worktree-visibility-source-rows'
 import type { WorktreeVisibilitySourceAddResult } from '../sources/WorktreeVisibilitySourceAddForm'
 import type {
   CustomWorktreeVisibilitySource,
@@ -43,7 +34,6 @@ import {
   buildWorktreeSourcePreferenceUpdate,
   removeCustomWorktreeSourcePreference
 } from '../../../../../../shared/worktree/visibility/visibility-source-preferences'
-import HiddenWorktreeRecoveryList from './HiddenWorktreeRecoveryList'
 import { worktreeVisibilityUpdateError } from './worktree-visibility-update-error'
 import { useRepoOwnerVisibilityDefaults } from '../sources/use-repo-owner-visibility-defaults'
 import {
@@ -51,8 +41,7 @@ import {
   getRepoCustomWorktreeVisibilitySourceIds,
   isDuplicateWorktreeVisibilitySource
 } from './worktree-visibility-repo-sources'
-import { WorktreeVisibilityGlobalSettingsLink } from './WorktreeVisibilityGlobalSettingsLink'
-import { WorktreeVisibilityScanStatus } from './WorktreeVisibilityScanStatus'
+import { WorktreeVisibilityDialogBody } from './WorktreeVisibilityDialogBody'
 import {
   createWorktreeVisibilityUseGlobalMutation,
   shouldUseGlobalWorktreeVisibility
@@ -62,7 +51,6 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
-  const t = useTranslate()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
@@ -343,54 +331,33 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
 
   return (
     <Dialog open onOpenChange={(open) => !open && closeModal()}>
-      <DialogContent className="scrollbar-sleek max-h-[calc(100vh-6rem)] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <div className="flex items-center gap-1.5">
-            <DialogTitle>
-              {t(
-                'auto.components.sidebar.WorktreeVisibilityDialog.83a5ba8dd1',
-                'Non-Orca worktrees'
-              )}
-            </DialogTitle>
-            <WorktreeVisibilityHelpPopover />
-          </div>
-          <DialogDescription>{repo.displayName}</DialogDescription>
-        </DialogHeader>
-
-        <WorktreeVisibilitySourceList
-          repo={repo}
-          worktrees={detected?.authoritative ? detected.worktrees : []}
-          visibilityDefaults={visibilityDefaults}
-          removableSourceIds={removableSourceIds}
-          disabled={effectiveBusyPath !== null || effectivelyToggling || listState === 'checking'}
-          onAdd={handleAddSource}
-          onRemove={handleRemoveSource}
-          onToggle={handleSourceToggle}
-          onUseDefault={handleUseDefault}
-        />
-
-        <WorktreeVisibilityGlobalSettingsLink repo={repo} visibilityDefaults={visibilityDefaults} />
-
-        <WorktreeVisibilityScanStatus
-          state={listState}
-          retryDisabled={effectiveBusyPath !== null || effectivelyToggling}
-          onRetry={handleRetryList}
-        />
-
-        <HiddenWorktreeRecoveryList
+      <DialogContent
+        surface="opaque-panel"
+        // Bounded so a long list scrolls inside its own region instead of growing the dialog.
+        className="flex max-h-[64vh] flex-col sm:max-w-[520px]"
+        onEscapeKeyDown={(event) => {
+          // Esc in the folder field cancels the field, not the dialog.
+          if (event.target instanceof Element && event.target.closest('[data-add-source-form]')) {
+            event.preventDefault()
+          }
+        }}
+      >
+        <WorktreeVisibilityDialogBody
           repo={repo}
           detected={detected}
+          visibilityDefaults={visibilityDefaults}
+          removableSourceIds={removableSourceIds}
           listState={listState}
           busyPath={effectiveBusyPath}
-          toggling={effectivelyToggling}
-          onShow={handleShowWorktree}
+          busy={effectiveBusyPath !== null || effectivelyToggling || listState === 'checking'}
+          actionError={actionState?.error ?? undefined}
+          onShow={(path) => void handleShowWorktree(path)}
+          onToggle={(source, enabled) => void handleSourceToggle(source, enabled)}
+          onUseGlobal={(source) => void handleUseDefault(source)}
+          onAdd={handleAddSource}
+          onRemove={(source) => void handleRemoveSource(source)}
+          onRetry={() => void handleRetryList()}
         />
-
-        {actionState?.error ? (
-          <p className="text-xs text-destructive" role="alert">
-            {actionState.error}
-          </p>
-        ) : null}
       </DialogContent>
     </Dialog>
   )

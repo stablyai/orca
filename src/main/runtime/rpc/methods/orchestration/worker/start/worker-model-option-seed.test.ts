@@ -35,7 +35,9 @@ type Scenario = {
       'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentLaunchChoices'
     >
   >
-  coordinatorPermission?: 'ask' | 'full-access'
+  coordinatorPermission?: 'ask' | 'auto' | 'full-access'
+  /** The coordinator chat's agent; a worker's own agent unless a scenario starts across agents. */
+  coordinatorAgent?: TuiAgent
   expected: Record<string, string>
 }
 
@@ -241,12 +243,21 @@ it.each<Scenario>([
       effort: 'max',
       permissionMode: 'full-access'
     }
+  },
+  {
+    // Its start, not its seed, finds out whether the account offers Auto (#56673).
+    name: 'Antigravity worker keeps a Claude coordinator in Auto',
+    agent: 'antigravity',
+    coordinatorAgent: 'claude',
+    coordinatorPermission: 'auto',
+    settings: {},
+    expected: { permissionMode: 'auto' }
   }
 ])('$name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
-    provider: scenario.agent,
+    provider: scenario.coordinatorAgent ?? scenario.agent,
     permissionMode: scenario.coordinatorPermission
   }
   const caller: OrchestrationSessionCaller = {

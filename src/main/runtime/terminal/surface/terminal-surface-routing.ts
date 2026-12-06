@@ -1,6 +1,6 @@
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
@@ -9,10 +9,10 @@ export type TerminalSurfaceIndexDeps = {
   /** Main's one layout projection, which the layout stream publishes from. */
   reads: () => WorkspaceLayoutReads | null
   /** Every session partition the Store holds. */
-  hostIds: () => readonly ExecutionHostId[]
+  hostIds: () => readonly WorkspaceSessionPartitionId[]
   /** The partition that owns a workspace key; null when none does. */
-  homeHostId: (key: string) => ExecutionHostId | null
-  savedSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null
+  savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null
   cacheOwner?: () => Parameters<typeof loadChatTabLayout>[3]
   onStateWritten?: (listener: (domains?: readonly string[]) => void) => (() => void) | undefined
   routeListingToken?: () => unknown
@@ -47,9 +47,9 @@ export function startSurfaceWatchers(
 
 /** Resolves a workspace's home host id, returning null if the router cannot place it. */
 export function resolveHomeHost(
-  homeHostId: (key: string) => ExecutionHostId | null,
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null,
   key: string
-): ExecutionHostId | null {
+): WorkspaceSessionPartitionId | null {
   try {
     return homeHostId(key)
   } catch {
@@ -61,9 +61,9 @@ export function resolveHomeHost(
 /** Resolves each workspace key present across loaded partitions to its home host id. */
 export function buildPartitionRoutes(
   loaded: readonly ({ layout: { workspaces: Record<string, unknown> } } | null)[],
-  homeOf: (key: string) => ExecutionHostId | null
-): Map<string, ExecutionHostId | null> {
-  const routes = new Map<string, ExecutionHostId | null>()
+  homeOf: (key: string) => WorkspaceSessionPartitionId | null
+): Map<string, WorkspaceSessionPartitionId | null> {
+  const routes = new Map<string, WorkspaceSessionPartitionId | null>()
   for (const partition of loaded) {
     if (!partition) {
       continue
@@ -88,12 +88,12 @@ export function serializeWholeSurfaces(next: {
 /** True when any affected worktree's route, host list, or listing token changed since the last projection. */
 export function worktreeRoutingChanged(args: {
   worktreeIds: Iterable<string>
-  hostIds: readonly ExecutionHostId[]
-  projectedHostIds: readonly ExecutionHostId[]
+  hostIds: readonly WorkspaceSessionPartitionId[]
+  projectedHostIds: readonly WorkspaceSessionPartitionId[]
   listingToken: unknown
   projectedListingToken: unknown
-  routes: ReadonlyMap<string, ExecutionHostId | null>
-  homeOf: (key: string) => ExecutionHostId | null
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
+  homeOf: (key: string) => WorkspaceSessionPartitionId | null
 }): boolean {
   const {
     worktreeIds,

@@ -22,7 +22,7 @@ export async function structuredAgentSessionKeptAtOpen(
   >,
   waitMs = KEPT_LISTING_OPEN_WAIT_MS
 ): Promise<boolean> {
-  return (await providerRelayRunLiveness(record, { waitMs })) !== 'gone'
+  return (await providerRelayRunLiveness(record, { waitMs, restart: true })) !== 'gone'
 }
 
 /**

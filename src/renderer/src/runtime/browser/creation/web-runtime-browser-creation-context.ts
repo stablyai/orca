@@ -1,6 +1,9 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeStatuses,
+  runtimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -104,8 +107,8 @@ export function createWebRuntimeBrowserCreationContext(
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
   const shouldFocusOnCreate = args.focusOnCreate !== false
   const provisionalPageId = createBrowserUuid()
-  const advertisedCapabilities =
-    readRuntimeStatuses()?.get(environmentId)?.status?.capabilities ?? []
+  const hostStatus = runtimeHostStatusEntry(readRuntimeStatuses(), environmentId)?.status
+  const advertisedCapabilities = hostStatus?.capabilities ?? []
   const hostSupportsKnownPageId = advertisedCapabilities.includes(
     BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
   )
@@ -113,7 +116,7 @@ export function createWebRuntimeBrowserCreationContext(
   const expectsClientHosting = expectsBrowserClientHosting({
     enabled: useAppStore.getState().settings?.browserClientHostedRemoteEnabled !== false,
     preference: args.placementPreference,
-    deviceScope: readRuntimeStatuses()?.get(environmentId)?.status?.deviceScope,
+    deviceScope: hostStatus?.deviceScope,
     capabilities: advertisedCapabilities
   })
   return {

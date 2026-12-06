@@ -1,3 +1,4 @@
+import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -13,6 +14,10 @@ import {
   type OrchestrationCliCommand,
   type OrchestrationCliTarget
 } from './orchestration-cli-command'
+import {
+  buildWindowsDispatchBriefPointerWithHint,
+  resolveWindowsBriefPointerSandboxHint
+} from './windows-brief-pointer-sandbox-hint'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
 
 export { buildWindowsDispatchBriefPointer }
@@ -29,6 +34,33 @@ export function resolveBriefPointerCliCommand(
   devMode: boolean | undefined
 ): OrchestrationCliCommand {
   return devMode ? 'orca-dev' : cliTarget.cliCommand
+}
+
+function readRuntimeLaunchProfileSettings(
+  runtime: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } } | undefined
+): AgentLaunchProfileSettings | undefined {
+  if (!runtime?.requireStore) {
+    return undefined
+  }
+  try {
+    return runtime.requireStore().getSettings()
+  } catch {
+    return undefined
+  }
+}
+
+export function buildWindowsDispatchBriefPointerForTarget(
+  dispatchId: string,
+  cliTarget: OrchestrationCliTarget | undefined,
+  devMode: boolean | undefined,
+  runtime?: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } }
+): string {
+  const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
+  const sandboxHint = resolveWindowsBriefPointerSandboxHint({
+    agent: cliTarget?.agent,
+    settings: readRuntimeLaunchProfileSettings(runtime)
+  })
+  return buildWindowsDispatchBriefPointerWithHint(dispatchId, cli, sandboxHint)
 }
 
 function readWorkerStartAgent(db: OrchestrationDb, dispatchId: string): string | null {
