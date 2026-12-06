@@ -70,7 +70,9 @@ export function useBotRowCardPlacement() {
 
   const onPointerLeave = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
-      if (!open || event.pointerType === 'touch') {
+      // Focus inside the card holds it open wherever the pointer goes.
+      const focused = cardNode.current?.contains(document.activeElement)
+      if (!open || focused || event.pointerType === 'touch') {
         return
       }
       const row = event.currentTarget
@@ -111,6 +113,9 @@ export function useBotRowCardPlacement() {
   )
 
   return {
+    nodes: { trigger: triggerNode, card: cardNode },
+    /** Drops the tracking of a pointer on its way from the row to the card. */
+    settle,
     root: { open, onOpenChange },
     trigger: {
       ref: useCallback((node: HTMLElement | null) => {

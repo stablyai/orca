@@ -16,6 +16,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
+import { BotItemWorkLinks } from './BotItemWorkLinks'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
@@ -166,6 +167,7 @@ export function BotItemCommentCard({
           <span className="min-w-0 truncate">{replyTo.text}</span>
         </button>
       ) : null}
+      {waiting ? <BotItemWorkLinks links={item.links} className="mt-0.5 mb-1.5" /> : null}
       {folded ? (
         <button
           type="button"

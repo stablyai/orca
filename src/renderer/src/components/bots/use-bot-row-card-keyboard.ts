@@ -1,0 +1,113 @@
+// Radix keeps a hover card's controls out of the Tab order. Where a row's card has some (an item's PR
+// and issue chips), Tab from the row goes into them, and Tab or Shift+Tab past either end comes back.
+import { useRef } from 'react'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { plainTab } from './items/bot-item-row-tab-stops'
+import type { useBotRowCardPlacement } from './use-bot-row-card-placement'
+
+const CONTROLS = 'button:not(:disabled), a[href]'
+
+export function useBotRowCardKeyboard({
+  nodes,
+  settle,
+  root,
+  trigger,
+  content
+}: ReturnType<typeof useBotRowCardPlacement>) {
+  const escaped = useRef(false)
+  const returning = useRef(false)
+  const inCard = (node: EventTarget | null): boolean =>
+    node instanceof Node && Boolean(nodes.card.current?.contains(node))
+  const controls = (): HTMLElement[] => [
+    ...(nodes.card.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])
+  ]
+  const toRow = (): void => {
+    returning.current = true
+    nodes.trigger.current?.focus()
+    returning.current = false
+  }
+  return {
+    root: {
+      open: root.open,
+      onOpenChange: (next: boolean): void => {
+        const byEscape = escaped.current
+        escaped.current = false
+        if (!next && inCard(document.activeElement)) {
+          // A drifting pointer must not take the card from under keyboard focus; Escape still closes it.
+          if (!byEscape && isKeyboardOrVirtualFocus()) {
+            return
+          }
+          toRow()
+        }
+        root.onOpenChange(next)
+      }
+    },
+    trigger: {
+      ...trigger,
+      onKeyDown: (event: React.KeyboardEvent<HTMLElement>): void => {
+        const first = root.open && plainTab(event) && !event.shiftKey ? controls()[0] : undefined
+        if (first) {
+          event.preventDefault()
+          first.focus()
+        }
+      },
+      // Back from the card: focusing the row must not open it again after Escape.
+      onFocus: (event: React.FocusEvent): void => {
+        if (returning.current) {
+          event.preventDefault()
+        }
+      },
+      // Into its card: the card stays, and the list still counts focus as on this row.
+      onBlur: (event: React.FocusEvent): void => {
+        if (inCard(event.relatedTarget)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }
+    },
+    content: {
+      ...content,
+      onEscapeKeyDown: (): void => {
+        escaped.current = true
+        content.onEscapeKeyDown()
+      },
+      // The card is portaled, so React would hand its keys and focus on to the row's list.
+      onKeyDown: (event: React.KeyboardEvent<HTMLElement>): void => {
+        event.stopPropagation()
+        if (!plainTab(event)) {
+          return
+        }
+        const all = controls()
+        const at = event.target instanceof HTMLElement ? all.indexOf(event.target) : -1
+        const next = all[at + (event.shiftKey ? -1 : 1)]
+        if (next) {
+          event.preventDefault()
+          next.focus()
+          return
+        }
+        // Shift+Tab before the first lands on the row; past the last, the browser's Tab goes on from it.
+        if (event.shiftKey) {
+          event.preventDefault()
+        }
+        toRow()
+      },
+      onFocus: (event: React.FocusEvent): void => {
+        event.stopPropagation()
+        // A pointer still tracked on its way here would close the card under focus at its next stray move.
+        settle()
+      },
+      onBlur: (event: React.FocusEvent): void => {
+        const to = event.relatedTarget
+        // Within the card, back to the row, or only the window losing focus: still on this row.
+        if (inCard(to) || to === nodes.trigger.current || document.activeElement === event.target) {
+          event.stopPropagation()
+          return
+        }
+        // Focus left for elsewhere: the row's list hears it, as for a blur of the row itself.
+        if (to) {
+          root.onOpenChange(false)
+        }
+      }
+    }
+  }
+}

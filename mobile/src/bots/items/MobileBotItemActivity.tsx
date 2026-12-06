@@ -39,6 +39,7 @@ import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduce
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
+import { MobileBotItemLinkedLine } from './MobileBotItemWorkLinks'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
@@ -137,12 +138,11 @@ function EventLine({ event, item, viewer }: EventLineProps) {
       return waits ? (
         <MobileItemWaitSetLine by={by} automations={waits} />
       ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.linked', 'linked {{links}}', {
-            links: Array.isArray(data.links) ? data.links.join(', ') : ''
-          })}
-        </Text>
+        <MobileBotItemLinkedLine
+          by={by}
+          links={Array.isArray(data.links) ? data.links.map(String) : []}
+          itemLinks={item.links}
+        />
       )
     }
     case 'wait_ended':
