@@ -1733,20 +1733,6 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
-/* A tinted left sidebar is a different color from the frame, so the panel's rounded left corners would show untinted
-   frame patches against it. The sidebar's own-color shadow fills a corner-radius strip behind the panel's left edge;
-   the panel paints over all of it but the corners. */
-[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted] {
-  box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
-}
-
-/* Material and theme backgrounds leave the panel transparent, so there are no corners to fill. */
-:root:is([data-window-material], [data-theme-background])
-  [data-shell-card]
-  [data-sidebar-content-shell][data-sidebar-tinted] {
-  box-shadow: none;
-}
-
 /* Header-row chrome sits on the frame. The docked left header keeps its own --worktree-sidebar fill: that is the
    frame color, except under a tinted sidebar, whose tint is scoped to the left column and must reach its header. */
 [data-shell-card] :is(.titlebar, .titlebar-left-floating) {
@@ -1765,8 +1751,8 @@ body[data-modal-overlay-open]
   border-left: none;
 }
 
-/* The right sidebar's header strip and activity icons sit on the frame; below them its panel is its own card
-   (RightSidebarPanelCard: --sidebar fill, gap and rounded left corners), so its content has a surface. */
+/* The right sidebar's header strip and activity icons sit on the frame; below them its panel
+   (RightSidebarPanelCard) keeps its --sidebar fill, so its content has a surface. */
 [data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
   background-color: transparent;
 }
@@ -1840,14 +1826,8 @@ body[data-modal-overlay-open]
   background-color: var(--tab-strip-divider);
 }
 
-/* The landing page fills the canvas panel edge to edge; round it like the panel so its bg-background does not square
-   off the panel's corners below the header row. */
-[data-shell-card] [data-landing-surface] {
-  border-radius: var(--shell-card-radius);
-}
-
-/* Like .tab-group-canvas: the creation stand-in sits on the frame so its rounded pane card reads as one, instead of
-   blending into a square bg-background fill. */
+/* Like .tab-group-canvas: the creation stand-in sits on the frame, as a real tab group does, so the swap to the
+   created workspace does not flash a different backdrop. */
 [data-shell-card] [data-creation-surface] {
   background-color: var(--shell-frame);
 }
@@ -1998,7 +1978,9 @@ html.native-shell .app-layout {
   background-color: var(--app-canvas);
 }
 
-/* Tab group splits draw a 1px hairline divider with an expanded invisible grab area. */
+/* Tab group splits draw a 1px line (pre-E′ thin seam). The invisible grab area reaches into one neighbor: right of a
+   vertical line (the left pane's scrollbar is on its right edge) and above a horizontal line (the lower group's tab
+   strip sits below it). */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: 1px;
 }
@@ -2008,11 +1990,11 @@ html.native-shell .app-layout {
 }
 
 .tab-group-split-resize-handle.is-gutter.is-vertical > .tab-group-split-grab {
-  inset: 0 -4px;
+  inset: 0 calc(-1 * var(--divider-grab-reach)) 0 0;
 }
 
 .tab-group-split-resize-handle.is-gutter.is-horizontal > .tab-group-split-grab {
-  inset: -4px 0;
+  inset: calc(-1 * var(--divider-grab-reach)) 0 0 0;
 }
 
 .tab-group-split-grab {
@@ -2042,12 +2024,12 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* The right sidebar draws a 1px vertical seam on its left edge when open. */
-[data-right-sidebar-open] > :first-child {
+/* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). */
+[data-shell-card] [data-right-sidebar-open] > :first-child {
   border-left: 1px solid var(--sidebar-border);
 }
 
-/* The right sidebar handle sits on the 1px left border; center the band on that line. */
+/* The right sidebar handle sits on that 1px left border; center the band on the line. */
 .panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
   left: 0;
 }
@@ -2087,9 +2069,9 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Tab group splits show a quiet 1px resting line; the right sidebar draws its own 1px border-left. */
+/* Tab group splits show the pre-E′ --split-divider line at rest; the right sidebar draws its own 1px border-left. */
 .panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
-  background-color: var(--sidebar-border);
+  background-color: var(--split-divider);
   opacity: 1;
 }
 

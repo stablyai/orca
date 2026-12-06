@@ -63,20 +63,30 @@
   visibility: hidden;
 }
 
-/* Divider: a 1px hairline between split terminal panes inside one tab group card. ::before is an
-   invisible grab area reaching into one neighbor: right of a vertical line (the left pane's scrollbar
-   is on its right edge) and above a horizontal line (the lower pane's drag handle is on its top edge). */
+/* Divider (pre-E′ look): a 3px line between split terminal panes, drawn by ::after so that setting
+   `background` on the element never hides it. ::before is an invisible grab area reaching into one
+   neighbor: right of a vertical line (the left pane's scrollbar is on its right edge) and above a
+   horizontal line (the lower pane's drag handle is on its top edge). */
+:root {
+  --orca-terminal-divider-color: #d4d4d8;
+}
+
+.dark {
+  --orca-terminal-divider-color: #3f3f46;
+}
+
 .pane-divider {
+  --divider-thickness: 3px;
   z-index: 11;
   background: transparent;
 }
 
 .pane-divider.is-vertical {
-  width: 1px;
+  width: var(--divider-thickness);
 }
 
 .pane-divider.is-horizontal {
-  height: 1px;
+  height: var(--divider-thickness);
 }
 
 .pane-divider::before {
@@ -96,24 +106,43 @@
 .pane-divider::after {
   content: '';
   position: absolute;
-  inset: 0;
+  /* The line extends into perpendicular dividers for the visual join; the parent divider owns those hits. */
   pointer-events: none;
-  background: var(--orca-pane-title-border);
+  border-radius: 1px;
+  background: var(--orca-terminal-divider-color);
   transition: background 100ms ease;
 }
 
+/* Negative insets on the cross axis extend the line into perpendicular dividers so that intersecting
+   splits visually connect (├ not |-). */
+.pane-divider.is-vertical::after {
+  top: calc(-0.5 * var(--divider-thickness));
+  bottom: calc(-0.5 * var(--divider-thickness));
+  left: 0;
+  right: 0;
+}
+
+.pane-divider.is-horizontal::after {
+  left: calc(-0.5 * var(--divider-thickness));
+  right: calc(-0.5 * var(--divider-thickness));
+  top: 0;
+  bottom: 0;
+}
+
+/* Crossing a divider should not flash it; the highlight waits for a resting pointer, a drag shows it at once. */
 .pane-divider:hover::after {
-  background: var(--orca-pane-title-border-active);
+  background: var(--orca-terminal-divider-color-strong, var(--orca-terminal-divider-color));
   transition-delay: var(--divider-hover-delay, 200ms);
 }
 
+/* Dropping the transition also cancels a hover delay still pending from a quick grab. */
 .pane-divider.is-dragging::after {
-  background: var(--orca-pane-title-border-active);
+  background: var(--orca-terminal-divider-color-strong, var(--orca-terminal-divider-color));
   transition: none;
 }
 
-/* Each tab group is one rounded hairline card; split terminal panes inside it share that card and
-   divide flush with 1px hairlines. A zoomed terminal pane fills the root edge to edge instead. */
+/* Each tab group is one square hairline card; split terminal panes inside it share that card and divide
+   with the divider lines above. A zoomed terminal pane fills the root edge to edge instead. */
 .terminal-pane-root {
   background: var(--orca-pane-surface);
 }
@@ -378,7 +407,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 0 8px 0 var(--pane-padding-x, 6px);
+  padding: 0 8px 0 var(--pane-padding-x, 4px);
   font-size: var(--text-2xs);
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -668,7 +697,7 @@
 /* Remove title padding while editing; the input supplies edge-to-edge padding. */
 .pane-title-bar[data-editing] {
   padding: 0;
-  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
+  border-radius: 0;
 }
 
 .pane-title-input {
@@ -677,10 +706,10 @@
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
-  padding: 0 var(--pane-padding-x, 6px);
+  padding: 0 var(--pane-padding-x, 4px);
   margin: 0;
   border: 1px solid transparent;
-  /* Follows a card header's rounded top corners. */
+  /* Follows the title bar's corners. */
   border-radius: inherit;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
@@ -705,10 +734,10 @@
 .xterm-container {
   box-sizing: border-box;
   position: relative;
-  width: calc(100% - 2 * var(--pane-padding-x, 6px));
+  width: calc(100% - 2 * var(--pane-padding-x, 4px));
   height: calc(100% - 2 * var(--pane-padding-y, 4px));
   margin-top: var(--pane-padding-y, 4px);
-  margin-left: var(--pane-padding-x, 6px);
+  margin-left: var(--pane-padding-x, 4px);
   /* Why (#10481): a blinking cursor otherwise invalidates paint all the way up
      the pane ancestry. The link tooltip and drag handle are .pane siblings, so
      clipping to this box costs no visible chrome. */

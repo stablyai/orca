@@ -307,9 +307,12 @@ export function TerminalSettingsPreview({
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* The stub pane shows inactive-pane opacity across a 1px split hairline, visible on white themes too. */}
+        {/* The stub pane shows inactive-pane opacity across the 3px split divider, in the live divider color. */}
         <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-border/50">
-          <div className="flex min-h-0 flex-1 gap-px overflow-hidden bg-border" aria-hidden="true">
+          <div
+            className="flex min-h-0 flex-1 gap-[3px] overflow-hidden bg-(--orca-terminal-divider-color)"
+            aria-hidden="true"
+          >
             <div
               ref={containerRef}
               className="min-w-0 flex-1 overflow-hidden p-2"
