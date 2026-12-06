@@ -42,6 +42,7 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
     _meta: { runtimeId }
   })
   const prepare = vi.fn<() => Promise<RpcResponse>>().mockImplementation(async () => ok({ lease }))
+  let opening = ok({ executionHost, source, label: 'Same computer name', flowId })
   let commit: RpcResponse | Promise<RpcResponse> = ok({ ok: true })
   let jiraStatus: RpcResponse = {
     id: 'fake',
@@ -63,7 +64,7 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
         ) {
           return prepare()
         }
-        return ok({ executionHost, source, label: 'Same computer name', flowId })
+        return opening
       }
       if (method === 'jira.connect') {
         return commit
@@ -91,6 +92,9 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
     sent,
     source,
     prepare,
+    setOpen: (reply: RpcResponse) => {
+      opening = reply
+    },
     setCommit: (reply: RpcResponse | Promise<RpcResponse>) => {
       commit = reply
     },
@@ -228,6 +232,53 @@ describe('Jira setup transport ownership', () => {
       kind: 'refused',
       outcome: { reason: 'jira_setup_shell_unavailable' }
     })
+  })
+
+  it('requires explicit reopen after an older executor is refused during the secret-free open', async () => {
+    const firstHop = fakeHost('a', 'runtime:fake-server')
+    firstHop.setOpen({
+      id: 'old-executor',
+      ok: false,
+      error: {
+        code: 'jira_setup_update_needed',
+        message: 'fake refusal',
+        data: { jiraSetup: 'not-dispatched' }
+      },
+      _meta: { runtimeId: 'fake-runtime-a' }
+    })
+    await show('paired-a', firstHop.client)
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(model.view).toMatchObject({
+      kind: 'refused',
+      outcome: { kind: 'nothing-sent', reason: 'jira_setup_update_needed' }
+    })
+    expect(firstHop.sent.map(({ method }) => method)).toEqual([JIRA_MOBILE_SETUP])
+    expect(model.unresolved).toBeUndefined()
+    expect(Boolean(model.draft.apiToken)).toBe(false)
+
+    firstHop.setOpen({
+      id: 'current-executor',
+      ok: true,
+      result: {
+        executionHost: 'runtime:fake-server',
+        source: firstHop.source,
+        flowId,
+        label: 'Same computer name'
+      },
+      _meta: { runtimeId: 'fake-runtime-a' }
+    })
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(firstHop.sent.map(({ method }) => method)).toEqual([
+      JIRA_MOBILE_SETUP,
+      JIRA_MOBILE_SETUP,
+      JIRA_MOBILE_SETUP,
+      'jira.connect'
+    ])
+    expect(model.view).toMatchObject({ kind: 'attempt', attempt: { outcome: 'connected' } })
   })
 
   it('drops typed input when a bridge stamp is replaced with no disconnect', async () => {
