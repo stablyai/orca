@@ -105,6 +105,7 @@ export function SourceControlBranchSection({
               type="button"
               variant="muted-field-icon"
               size="xs"
+              data-testid={sectionKey === 'commit' ? 'source-control-commit-view-all' : undefined}
               onClick={(e) => {
                 e.stopPropagation()
                 onViewAll()
