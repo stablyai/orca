@@ -78,6 +78,7 @@ export function useAiMemorySearch(
         setSearching(false)
         return
       }
+      setSearchResults(null)
       setSearching(true)
       try {
         const results = await searchAiMemory(target, {
@@ -92,6 +93,7 @@ export function useAiMemorySearch(
         setSearchResults(results)
       } catch (error) {
         if (searchReqRef.current === id) {
+          setSearchResults(null)
           toast.error(formatErrorMessage(error))
         }
       }

@@ -46,6 +46,10 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
   const [runningMaintenance, setRunningMaintenance] = useState<AiMemoryMaintenanceAction | null>(
     null
   )
+  const [maintenanceReport, setMaintenanceReport] = useState<{
+    action: AiMemoryMaintenanceAction
+    output: string
+  } | null>(null)
   const {
     searchQuery,
     setSearchQuery,
@@ -215,6 +219,8 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
       ) {
         return
       }
+      reqRef.current.detail += 1
+      setPageLoading(false)
       setPageDetail(updated)
       void loadPagesForScope(originScope)
     },
@@ -252,6 +258,9 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
         })
         if (result.ok) {
           toast.success(result.message)
+          if (result.output?.trim()) {
+            setMaintenanceReport({ action, output: result.output.trim() })
+          }
           if (
             selectionRef.current.targetKey === originTargetKey &&
             selectionRef.current.scopeKey === scopeKeyOf(originScope)
@@ -288,6 +297,8 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
     searchResults,
     searching,
     runningMaintenance,
+    maintenanceReport,
+    clearMaintenanceReport: () => setMaintenanceReport(null),
     loadSnapshot,
     loadPagesForScope,
     clearSearch,

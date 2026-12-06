@@ -4,9 +4,7 @@ import type { AiMemoryRemoteProject } from '../../shared/ai-memory/ai-memory-typ
 
 function normalizePathForCompare(targetPath: string): string {
   const resolved = path.resolve(targetPath).replace(/[\\/]+$/, '')
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
 export function getFolderBasename(repoPath: string): string {

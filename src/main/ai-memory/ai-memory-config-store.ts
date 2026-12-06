@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type {
   AiMemoryGlobalConfig,
@@ -14,7 +14,41 @@ import {
 } from './ai-memory-provider-registry'
 
 const CONFIG_FILENAME = 'ai-memory-config.json'
-const TOKENS_FILENAME = 'ai-memory-tokens.bin'
+const SEALED_ENC_PREFIX = 'enc:'
+const SEALED_PLAIN_PREFIX = 'plain:'
+
+function sealAuthToken(token: string): string {
+  const secretStore = getSecretStore()
+  if (secretStore.isEncryptionAvailable()) {
+    return `${SEALED_ENC_PREFIX}${secretStore.encryptString(token).toString('base64')}`
+  }
+  return `${SEALED_PLAIN_PREFIX}${Buffer.from(token, 'utf8').toString('base64')}`
+}
+
+function unsealAuthToken(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return undefined
+  }
+  if (raw.startsWith(SEALED_ENC_PREFIX)) {
+    const secretStore = getSecretStore()
+    if (!secretStore.isEncryptionAvailable()) {
+      return undefined
+    }
+    try {
+      const decrypted = secretStore.decryptString(
+        Buffer.from(raw.slice(SEALED_ENC_PREFIX.length), 'base64')
+      )
+      return decrypted.trim() || undefined
+    } catch {
+      return undefined
+    }
+  }
+  if (raw.startsWith(SEALED_PLAIN_PREFIX)) {
+    const decoded = Buffer.from(raw.slice(SEALED_PLAIN_PREFIX.length), 'base64').toString('utf8')
+    return decoded.trim() || undefined
+  }
+  return undefined
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -40,12 +74,10 @@ export function getSharedAiMemoryConfigStore(userDataPath: string): AiMemoryConf
 export class AiMemoryConfigStore {
   private cached: AiMemoryGlobalConfig | null = null
   private readonly configPath: string
-  private readonly tokensPath: string
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(userDataPath: string) {
     this.configPath = path.join(userDataPath, CONFIG_FILENAME)
-    this.tokensPath = path.join(userDataPath, TOKENS_FILENAME)
   }
 
   private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
@@ -57,72 +89,14 @@ export class AiMemoryConfigStore {
     return next
   }
 
-  private async readProtectedTokens(): Promise<Record<string, string>> {
-    try {
-      const raw = await readFile(this.tokensPath)
-      if (raw.length === 0) {
-        return {}
-      }
-      const secretStore = getSecretStore()
-      let decoded: string
-      if (secretStore.isEncryptionAvailable()) {
-        try {
-          decoded = secretStore.decryptString(raw)
-        } catch {
-          decoded = raw.toString('utf8')
-        }
-      } else {
-        decoded = raw.toString('utf8')
-      }
-      const parsed: unknown = JSON.parse(decoded)
-      if (!isRecord(parsed)) {
-        return {}
-      }
-      const tokens: Record<string, string> = {}
-      for (const [id, value] of Object.entries(parsed)) {
-        if (typeof value === 'string' && value.trim()) {
-          tokens[id] = value
-        }
-      }
-      return tokens
-    } catch (error) {
-      if (isEnoent(error)) {
-        return {}
-      }
-      throw error
+  load(): Promise<AiMemoryGlobalConfig> {
+    if (this.cached) {
+      return Promise.resolve(this.cached)
     }
+    return this.runSerialized(() => this.loadUnlocked())
   }
 
-  private async writeProtectedTokens(tokens: Record<string, string>): Promise<void> {
-    const entries = Object.entries(tokens).filter(([, v]) => v.trim().length > 0)
-    if (entries.length === 0) {
-      try {
-        await unlink(this.tokensPath)
-      } catch (error) {
-        if (!isEnoent(error)) {
-          throw error
-        }
-      }
-      return
-    }
-    const serialized = JSON.stringify(Object.fromEntries(entries))
-    const secretStore = getSecretStore()
-    const payload = secretStore.isEncryptionAvailable()
-      ? secretStore.encryptString(serialized)
-      : Buffer.from(serialized, 'utf8')
-
-    await mkdir(path.dirname(this.tokensPath), { recursive: true })
-    const tempPath = `${this.tokensPath}.${process.pid}.${Date.now()}.tmp`
-    await writeFile(tempPath, payload, { mode: 0o600 })
-    try {
-      await chmod(tempPath, 0o600)
-    } catch {
-      // Best-effort on Windows.
-    }
-    await rename(tempPath, this.tokensPath)
-  }
-
-  async load(): Promise<AiMemoryGlobalConfig> {
+  private async loadUnlocked(): Promise<AiMemoryGlobalConfig> {
     if (this.cached) {
       return this.cached
     }
@@ -153,7 +127,6 @@ export class AiMemoryConfigStore {
       throw new Error(`Invalid AI Memory config format in ${this.configPath}`)
     }
 
-    const protectedTokens = await this.readProtectedTokens()
     const activeProviderId =
       typeof parsed.activeProviderId === 'string' && hasAiMemoryProvider(parsed.activeProviderId)
         ? parsed.activeProviderId
@@ -168,6 +141,7 @@ export class AiMemoryConfigStore {
           continue
         }
         const base = mergedProviders[id] ?? defaultProviderConfig
+        const sealedToken = unsealAuthToken(value.sealedAuthToken)
         const legacyToken =
           typeof value.authToken === 'string' && value.authToken.trim()
             ? value.authToken
@@ -176,7 +150,7 @@ export class AiMemoryConfigStore {
           serverUrl: typeof value.serverUrl === 'string' ? value.serverUrl : base.serverUrl,
           dataDir: typeof value.dataDir === 'string' ? value.dataDir : base.dataDir,
           binaryPath: typeof value.binaryPath === 'string' ? value.binaryPath : base.binaryPath,
-          authToken: protectedTokens[id] ?? legacyToken ?? base.authToken,
+          authToken: sealedToken ?? legacyToken ?? base.authToken,
           defaultWorkspace:
             typeof value.defaultWorkspace === 'string' && value.defaultWorkspace.trim()
               ? value.defaultWorkspace
@@ -226,17 +200,18 @@ export class AiMemoryConfigStore {
   }
 
   private async persistLocked(config: AiMemoryGlobalConfig): Promise<AiMemoryGlobalConfig> {
-    const tokens: Record<string, string> = {}
-    const sanitizedProviders: Record<string, Omit<AiMemoryProviderConfig, 'authToken'>> = {}
+    const sanitizedProviders: Record<
+      string,
+      Omit<AiMemoryProviderConfig, 'authToken'> & { sealedAuthToken?: string }
+    > = {}
     for (const [id, providerConfig] of Object.entries(config.providers)) {
-      if (providerConfig.authToken?.trim()) {
-        tokens[id] = providerConfig.authToken.trim()
-      }
-      const { authToken: _omitted, ...rest } = providerConfig
-      sanitizedProviders[id] = rest
+      const { authToken, ...rest } = providerConfig
+      const trimmedToken = authToken?.trim()
+      sanitizedProviders[id] = trimmedToken
+        ? { ...rest, sealedAuthToken: sealAuthToken(trimmedToken) }
+        : rest
     }
 
-    await this.writeProtectedTokens(tokens)
     await mkdir(path.dirname(this.configPath), { recursive: true })
     const tempPath = `${this.configPath}.${process.pid}.${Date.now()}.tmp`
     const diskConfig = {
@@ -245,7 +220,15 @@ export class AiMemoryConfigStore {
       projectLinks: config.projectLinks,
       unlinkedRepoIds: config.unlinkedRepoIds ?? []
     }
-    await writeFile(tempPath, `${JSON.stringify(diskConfig, null, 2)}\n`, 'utf8')
+    await writeFile(tempPath, `${JSON.stringify(diskConfig, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600
+    })
+    try {
+      await chmod(tempPath, 0o600)
+    } catch {
+      // Best-effort on Windows.
+    }
     await rename(tempPath, this.configPath)
     this.cached = config
     return config
@@ -261,7 +244,7 @@ export class AiMemoryConfigStore {
     providerConfig?: Partial<AiMemoryProviderConfig>
   }): Promise<AiMemoryGlobalConfig> {
     return this.runSerialized(async () => {
-      const current = await this.load()
+      const current = await this.loadUnlocked()
       const nextActiveId =
         patch.activeProviderId && hasAiMemoryProvider(patch.activeProviderId)
           ? patch.activeProviderId
@@ -290,7 +273,7 @@ export class AiMemoryConfigStore {
 
   setProjectLink(link: AiMemoryProjectLink): Promise<AiMemoryGlobalConfig> {
     return this.runSerialized(async () => {
-      const current = await this.load()
+      const current = await this.loadUnlocked()
       const nextUnlinked = (current.unlinkedRepoIds ?? []).filter((id) => id !== link.repoId)
       return this.persistLocked({
         ...current,
@@ -305,7 +288,7 @@ export class AiMemoryConfigStore {
 
   removeProjectLink(repoId: string): Promise<AiMemoryGlobalConfig> {
     return this.runSerialized(async () => {
-      const current = await this.load()
+      const current = await this.loadUnlocked()
       const nextLinks = { ...current.projectLinks }
       delete nextLinks[repoId]
       const unlinkedSet = new Set(current.unlinkedRepoIds ?? [])

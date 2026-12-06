@@ -33317,7 +33317,9 @@
       "bootstrap": "Bootstrap from repo",
       "curator": "Curator report",
       "autoImproveReport": "Auto-improve report",
-      "compact": "Compact database"
+      "compact": "Compact database",
+      "compactConfirmTitle": "Compact AI Memory database?",
+      "compactConfirmDescription": "Compaction runs VACUUM and removes old historical data across the AI Memory database. Continue?"
     },
     "page": {
       "title": "AI Memory",

@@ -159,7 +159,7 @@ function buildMaintenanceArgs(
   project: string
 ): string[] {
   if (action === 'compact') {
-    return ['compact']
+    return ['compact', '--confirm']
   }
   return [action, '--workspace', workspace, '--project', project]
 }

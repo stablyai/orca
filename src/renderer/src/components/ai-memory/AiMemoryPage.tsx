@@ -36,6 +36,7 @@ import { AiMemoryCreatePageDialog } from './AiMemoryCreatePageDialog'
 import { AiMemoryExportDialog } from './AiMemoryExportDialog'
 import { AiMemoryImportDialog } from './AiMemoryImportDialog'
 import { AiMemoryLinkProjectDialog } from './AiMemoryLinkProjectDialog'
+import { AiMemoryMaintenanceDialogs } from './AiMemoryMaintenanceDialogs'
 import {
   AiMemoryHostUnavailableState,
   AiMemoryLoadingState,
@@ -84,6 +85,7 @@ export default function AiMemoryPage(): React.JSX.Element {
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [compactConfirmOpen, setCompactConfirmOpen] = useState(false)
 
   const maintenanceLabels: Record<AiMemoryMaintenanceAction, string> = {
     lint: t('aiMemory.maintenance.lint', 'Lint wiki'),
@@ -183,7 +185,13 @@ export default function AiMemoryPage(): React.JSX.Element {
                   {MAINTENANCE_ACTION_IDS.map((actionId) => (
                     <DropdownMenuItem
                       key={actionId}
-                      onSelect={() => void ctrl.runMaintenance(actionId)}
+                      onSelect={() => {
+                        if (actionId === 'compact') {
+                          setCompactConfirmOpen(true)
+                        } else {
+                          void ctrl.runMaintenance(actionId)
+                        }
+                      }}
                     >
                       {maintenanceLabels[actionId]}
                     </DropdownMenuItem>
@@ -367,6 +375,18 @@ export default function AiMemoryPage(): React.JSX.Element {
           />
         </>
       ) : null}
+      <AiMemoryMaintenanceDialogs
+        compactConfirmOpen={compactConfirmOpen}
+        onCompactConfirmOpenChange={setCompactConfirmOpen}
+        onConfirmCompact={() => void ctrl.runMaintenance('compact')}
+        report={ctrl.maintenanceReport}
+        reportTitle={
+          ctrl.maintenanceReport
+            ? maintenanceLabels[ctrl.maintenanceReport.action]
+            : t('aiMemory.page.maintain', 'Maintain')
+        }
+        onCloseReport={ctrl.clearMaintenanceReport}
+      />
     </RailPage>
   )
 }

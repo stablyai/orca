@@ -47,9 +47,13 @@ describe('AiMemoryConfigStore', () => {
       providerId: DEFAULT_AI_MEMORY_PROVIDER_ID,
       providerConfig: {
         serverUrl: 'http://127.0.0.1:48100',
+        authToken: 'secret-token-123',
         defaultWorkspace: 'team-alpha'
       }
     })
+    const diskRaw = await readFile(path.join(dir, 'ai-memory-config.json'), 'utf8')
+    expect(diskRaw).not.toContain('secret-token-123')
+    expect(diskRaw).toContain('sealedAuthToken')
     await store.setProjectLink({
       repoId: 'repo-1',
       repoPath: '/repos/demo',
@@ -65,6 +69,7 @@ describe('AiMemoryConfigStore', () => {
     expect(reloaded.providers[DEFAULT_AI_MEMORY_PROVIDER_ID]?.serverUrl).toBe(
       'http://127.0.0.1:48100'
     )
+    expect(reloaded.providers[DEFAULT_AI_MEMORY_PROVIDER_ID]?.authToken).toBe('secret-token-123')
     expect(reloaded.providers[DEFAULT_AI_MEMORY_PROVIDER_ID]?.defaultWorkspace).toBe('team-alpha')
     expect(reloaded.projectLinks['repo-1']?.project).toBe('demo-mem')
 
@@ -112,7 +117,11 @@ describe('akita repo marker TOML round-trip', () => {
   it('writes, reads, preserves extra TOML sections, and removes .ai-memory.toml', async () => {
     const dir = await createTempDir()
     const markerPath = path.join(dir, '.ai-memory.toml')
-    await writeFile(markerPath, '[recall]\ndefault_global = true\n', 'utf8')
+    await writeFile(
+      markerPath,
+      'notes = """\n[not-a-table]\n"""\nproject = "old"\n[recall]\ndefault_global = true\n',
+      'utf8'
+    )
 
     await writeAkitaRepoMarker(dir, 'work-1', 'proj-1')
     const detected = await readAkitaRepoMarker(dir)
@@ -125,6 +134,7 @@ describe('akita repo marker TOML round-trip', () => {
     const raw = await readFile(markerPath, 'utf8')
     expect(raw).toContain('[recall]')
     expect(raw).toContain('default_global = true')
+    expect(raw.match(/^\s*project\s*=/gm)?.length).toBe(1)
 
     await removeAkitaRepoMarker(dir)
     expect(await readAkitaRepoMarker(dir)).toBeNull()

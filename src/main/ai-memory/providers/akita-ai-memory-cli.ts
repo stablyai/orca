@@ -177,6 +177,48 @@ export async function readAkitaRepoMarker(repoPath: string): Promise<DetectedRep
   }
 }
 
+function findFirstTomlTableIndex(lines: string[]): number {
+  let multilineDelim: '"""' | "'''" | null = null
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? ''
+    if (!multilineDelim && /^\s*\[/.test(line)) {
+      return i
+    }
+    let idx = 0
+    while (idx < line.length) {
+      if (multilineDelim) {
+        const end = line.indexOf(multilineDelim, idx)
+        if (end === -1) {
+          break
+        }
+        multilineDelim = null
+        idx = end + 3
+      } else if (line[idx] === '#') {
+        break
+      } else if (line.startsWith('"""', idx)) {
+        multilineDelim = '"""'
+        idx += 3
+      } else if (line.startsWith("'''", idx)) {
+        multilineDelim = "'''"
+        idx += 3
+      } else if (line[idx] === '"' || line[idx] === "'") {
+        const quote = line[idx]
+        idx += 1
+        while (idx < line.length && line[idx] !== quote) {
+          if (quote === '"' && line[idx] === '\\') {
+            idx += 1
+          }
+          idx += 1
+        }
+        idx += 1
+      } else {
+        idx += 1
+      }
+    }
+  }
+  return -1
+}
+
 export async function writeAkitaRepoMarker(
   repoPath: string,
   workspace: string,
@@ -191,7 +233,7 @@ export async function writeAkitaRepoMarker(
   }
 
   const lines = existing ? existing.split(/\r?\n/) : []
-  const firstTableIdx = lines.findIndex((line) => /^\s*\[/.test(line))
+  const firstTableIdx = findFirstTomlTableIndex(lines)
   const rootEnd = firstTableIdx === -1 ? lines.length : firstTableIdx
   const rootLines = lines.slice(0, rootEnd)
   const restLines = lines.slice(rootEnd)

@@ -24,9 +24,7 @@ async function hasChildProjectMarker(dirPath: string): Promise<boolean> {
 
 function pathKey(targetPath: string): string {
   const resolved = path.resolve(targetPath)
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
 export async function expandMultiRootFolders(repos: OrcaKnownRepo[]): Promise<OrcaKnownRepo[]> {

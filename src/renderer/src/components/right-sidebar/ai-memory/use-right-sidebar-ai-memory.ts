@@ -42,18 +42,22 @@ export function useRightSidebarAiMemory() {
   const [loadingPage, setLoadingPage] = useState(false)
 
   const reqRef = useRef({ bootstrap: 0, pages: 0, detail: 0 })
-  const selectionRef = useRef<{
+  type SelectionSnapshot = {
     targetKey: string | null
     selectedKey: string | null
     pagePath: string | null
-  }>({
-    targetKey,
-    selectedKey: null,
-    pagePath: null
-  })
+  }
+  const selectionRef = useRef<SelectionSnapshot>({ targetKey, selectedKey: null, pagePath: null })
   useEffect(() => {
     selectionRef.current = { targetKey, selectedKey, pagePath: selectedPagePath }
   }, [targetKey, selectedKey, selectedPagePath])
+
+  const closePage = useCallback(() => {
+    reqRef.current.detail += 1
+    setSelectedPagePath(null)
+    setPageDetail(null)
+    setLoadingPage(false)
+  }, [])
 
   const loadSnapshot = useCallback(async () => {
     const id = ++reqRef.current.bootstrap
@@ -68,22 +72,20 @@ export function useRightSidebarAiMemory() {
     setBootstrapError(null)
     try {
       const next = await getAiMemoryBootstrapSnapshot(target)
-      if (reqRef.current.bootstrap !== id) {
-        return
+      if (reqRef.current.bootstrap === id) {
+        setSnapshot(next)
       }
-      setSnapshot(next)
     } catch (error) {
-      if (reqRef.current.bootstrap !== id) {
-        return
+      if (reqRef.current.bootstrap === id) {
+        if (isAiMemoryUnsupportedOnHostError(error)) {
+          setUnsupportedHost(true)
+        } else {
+          const message = formatErrorMessage(error)
+          setBootstrapError(message)
+          toast.error(message)
+        }
+        setSnapshot(null)
       }
-      if (isAiMemoryUnsupportedOnHostError(error)) {
-        setUnsupportedHost(true)
-      } else {
-        const message = formatErrorMessage(error)
-        setBootstrapError(message)
-        toast.error(message)
-      }
-      setSnapshot(null)
     }
     if (reqRef.current.bootstrap === id) {
       setLoadingSnapshot(false)
@@ -105,16 +107,15 @@ export function useRightSidebarAiMemory() {
 
   useEffect(() => {
     reqRef.current.pages += 1
-    reqRef.current.detail += 1
+    closePage()
     clearSearch()
     setSnapshot(null)
     setBootstrapError(null)
     setSelectedKey(null)
     setPages([])
-    setSelectedPagePath(null)
-    setPageDetail(null)
+    setLoadingPages(false)
     void loadSnapshot()
-  }, [targetKey, loadSnapshot, clearSearch])
+  }, [targetKey, loadSnapshot, clearSearch, closePage])
 
   const lastWorkspaceSwitchKeyRef = useRef<string | null>(null)
   const workspaceSwitchKey = `${activeWorktreeId ?? ''}::${activeWorkspaceKey ?? ''}`
@@ -123,10 +124,8 @@ export function useRightSidebarAiMemory() {
     const workspaceChanged = lastWorkspaceSwitchKeyRef.current !== workspaceSwitchKey
     if (workspaceChanged) {
       lastWorkspaceSwitchKeyRef.current = workspaceSwitchKey
-      reqRef.current.detail += 1
+      closePage()
       clearSearch()
-      setSelectedPagePath(null)
-      setPageDetail(null)
     }
     if (projectOptions.length === 0) {
       setSelectedKey(null)
@@ -138,10 +137,10 @@ export function useRightSidebarAiMemory() {
         ? prev
         : (workspaceDefault ?? projectOptions[0]).key
     )
-  }, [projectOptions, workspaceSwitchKey, clearSearch])
+  }, [projectOptions, workspaceSwitchKey, clearSearch, closePage])
 
   const loadPages = useCallback(
-    async (project: RightSidebarMemoryProjectOption) => {
+    async (project: Pick<RightSidebarMemoryProjectOption, 'workspace' | 'project'>) => {
       const id = ++reqRef.current.pages
       if (!target) {
         return
@@ -152,16 +151,14 @@ export function useRightSidebarAiMemory() {
           workspace: project.workspace,
           project: project.project
         })
-        if (reqRef.current.pages !== id) {
-          return
+        if (reqRef.current.pages === id) {
+          setPages(next)
         }
-        setPages(next)
       } catch (error) {
-        if (reqRef.current.pages !== id) {
-          return
+        if (reqRef.current.pages === id) {
+          toast.error(formatErrorMessage(error))
+          setPages([])
         }
-        toast.error(formatErrorMessage(error))
-        setPages([])
       }
       if (reqRef.current.pages === id) {
         setLoadingPages(false)
@@ -170,17 +167,21 @@ export function useRightSidebarAiMemory() {
     [target]
   )
 
+  const activeKey = activeProject?.key ?? null
+  const activeWs = activeProject?.workspace ?? null
+  const activeProj = activeProject?.project ?? null
+
   useEffect(() => {
-    reqRef.current.detail += 1
+    closePage()
     invalidateSearch()
-    setSelectedPagePath(null)
-    setPageDetail(null)
-    if (!activeProject) {
+    if (!activeKey || !activeWs || !activeProj) {
+      reqRef.current.pages += 1
       setPages([])
+      setLoadingPages(false)
       return
     }
-    void loadPages(activeProject)
-  }, [activeProject, loadPages, invalidateSearch])
+    void loadPages({ workspace: activeWs, project: activeProj })
+  }, [targetKey, activeKey, activeWs, activeProj, loadPages, invalidateSearch, closePage])
 
   const openPage = useCallback(
     async (pagePath: string) => {
@@ -196,16 +197,14 @@ export function useRightSidebarAiMemory() {
           project: activeProject.project,
           path: pagePath
         })
-        if (reqRef.current.detail !== id) {
-          return
+        if (reqRef.current.detail === id) {
+          setPageDetail(detail)
         }
-        setPageDetail(detail)
       } catch (error) {
-        if (reqRef.current.detail !== id) {
-          return
+        if (reqRef.current.detail === id) {
+          toast.error(formatErrorMessage(error))
+          setPageDetail(null)
         }
-        toast.error(formatErrorMessage(error))
-        setPageDetail(null)
       }
       if (reqRef.current.detail === id) {
         setLoadingPage(false)
@@ -214,12 +213,9 @@ export function useRightSidebarAiMemory() {
     [activeProject, target]
   )
 
-  const closePage = useCallback(() => {
-    reqRef.current.detail += 1
-    setSelectedPagePath(null)
-    setPageDetail(null)
-    setLoadingPage(false)
-  }, [])
+  const isSameOrigin = (originTargetKey: string | null, originKey: string): boolean =>
+    selectionRef.current.targetKey === originTargetKey &&
+    selectionRef.current.selectedKey === originKey
 
   const handlePageSaved = useCallback(
     (
@@ -227,15 +223,14 @@ export function useRightSidebarAiMemory() {
       originProject: RightSidebarMemoryProjectOption,
       updated: AiMemoryPageDetail
     ) => {
-      const cur = selectionRef.current
-      if (
-        cur.targetKey !== originTargetKey ||
-        cur.selectedKey !== originProject.key ||
-        cur.pagePath !== updated.path
-      ) {
+      if (!isSameOrigin(originTargetKey, originProject.key)) {
         return
       }
-      setPageDetail(updated)
+      if (selectionRef.current.pagePath === updated.path) {
+        reqRef.current.detail += 1
+        setLoadingPage(false)
+        setPageDetail(updated)
+      }
       void loadPages(originProject)
     },
     [loadPages]
@@ -247,11 +242,10 @@ export function useRightSidebarAiMemory() {
       originProject: RightSidebarMemoryProjectOption,
       deletedPath: string
     ) => {
-      const cur = selectionRef.current
-      if (cur.targetKey !== originTargetKey || cur.selectedKey !== originProject.key) {
+      if (!isSameOrigin(originTargetKey, originProject.key)) {
         return
       }
-      if (cur.pagePath === deletedPath) {
+      if (selectionRef.current.pagePath === deletedPath) {
         closePage()
       }
       await loadPages(originProject)
@@ -265,11 +259,13 @@ export function useRightSidebarAiMemory() {
       originProject: RightSidebarMemoryProjectOption,
       pagePath: string
     ) => {
-      const cur = selectionRef.current
-      if (cur.targetKey !== originTargetKey || cur.selectedKey !== originProject.key) {
+      if (!isSameOrigin(originTargetKey, originProject.key)) {
         return
       }
       await loadPages(originProject)
+      if (!isSameOrigin(originTargetKey, originProject.key)) {
+        return
+      }
       await openPage(pagePath)
     },
     [loadPages, openPage]

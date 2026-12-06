@@ -100,7 +100,7 @@ export function AiMemorySettingsPane({
           serverUrl: serverUrl.trim(),
           dataDir: dataDir.trim(),
           binaryPath: binaryPath.trim(),
-          authToken: authToken.trim() || undefined,
+          authToken: authToken.trim(),
           defaultWorkspace: defaultWorkspace.trim() || 'default'
         }
       })

@@ -30,11 +30,13 @@ export type WorkspaceMemoryRepoScope = {
   groupIds: Set<string>
 }
 
+const WINDOWS_PATH_RE = /^(?:[a-zA-Z]:[\\/]|\\\\)/
+
 export function normalizeFsPath(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
-  return /^[a-zA-Z]:\//.test(normalized) || filePath.includes('\\')
-    ? normalized.toLowerCase()
-    : normalized
+  if (WINDOWS_PATH_RE.test(filePath)) {
+    return filePath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  }
+  return filePath.replace(/\/+$/, '')
 }
 
 export function projectOptionKey(workspace: string, project: string): string {
