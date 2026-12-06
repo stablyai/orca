@@ -27,27 +27,44 @@ it('keeps a cancelled share reply from settling a newer attempt for the same fil
     renderer = create(<PreviewShare />)
   })
   try {
-    await act(() => read().share(file))
+    await act(async () => {
+      read().share(file)
+    })
     expect(read().sharing).toBe('dist/build.apk')
 
-    await act(() => read().cancel())
+    await act(async () => {
+      read().cancel()
+    })
     expect(read().sharing).toBeNull()
     expect(read().failure).toBeNull()
     expect(sharer.cancel).toHaveBeenCalledTimes(1)
 
-    await act(() => read().share(file))
-    await act(() => cancelled.reject(new Error('Aborted transfer')))
+    await act(async () => {
+      read().share(file)
+    })
+    await act(async () => {
+      cancelled.reject(new Error('Aborted transfer'))
+      await Promise.resolve()
+    })
     expect(read().sharing).toBe('dist/build.apk')
     expect(read().failure).toBeNull()
 
-    await act(() => failed.reject(new Error('Presenter failed')))
+    await act(async () => {
+      failed.reject(new Error('Presenter failed'))
+      await Promise.resolve()
+    })
     expect(read().sharing).toBeNull()
     expect(read().failure).toMatchObject({ retryable: true })
 
-    await act(() => read().share(file))
+    await act(async () => {
+      read().share(file)
+    })
     expect(read().failure).toBeNull()
     expect(read().sharing).toBe('dist/build.apk')
-    await act(() => retried.resolve())
+    await act(async () => {
+      retried.resolve()
+      await Promise.resolve()
+    })
     expect(read().sharing).toBeNull()
     expect(read().failure).toBeNull()
   } finally {

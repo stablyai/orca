@@ -3,13 +3,20 @@ import { useFocusEffect, useNavigation } from 'expo-router'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 
+export type MobileFilePreviewShare = {
+  busy: boolean
+  failure: { message: string; retryable: boolean } | null
+  cancel: () => void
+  onPress: () => void
+}
+
 export function useMobileFilePreviewShare(
   scope: string | null,
   worktreeId: string | undefined,
   name: string,
   relativePath: string
-) {
-  const sharing = useMobileFileExplorerShare(scope, worktreeId ?? '')
+): MobileFilePreviewShare | null {
+  const sharing = useMobileFileExplorerShare(scope, relativePath ? (worktreeId ?? '') : '')
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))

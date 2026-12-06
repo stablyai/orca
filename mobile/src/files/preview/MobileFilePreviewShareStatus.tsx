@@ -1,7 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { AccessibilityInfo, ActivityIndicator, Platform, Text, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -20,23 +28,32 @@ export function MobileFilePreviewShareStatus({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const announce = useAccessibilityAnnouncer()
   const message = busy
     ? t('files.filePreviewShare.preparing', 'Preparing file to share…')
     : failure?.message
+  const showFailure = !busy && failure !== null
   const previousMessage = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (Platform.OS === 'ios' && message && message !== previousMessage.current) {
-      AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true })
+    if (message && message !== previousMessage.current) {
+      if (Platform.OS === 'web') {
+        void announce(message)
+      } else if (Platform.OS === 'ios') {
+        AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true })
+      }
     }
     previousMessage.current = message
-  }, [message])
+  }, [announce, message])
 
   return (
     <View accessibilityLiveRegion="polite">
       {message ? (
-        <View style={styles.row} testID="file-preview-share-status">
+        <View
+          style={[styles.row, showFailure && styles.failureRow]}
+          testID="file-preview-share-status"
+        >
           {busy ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null}
-          <Text style={[styles.message, failure && styles.error]}>{message}</Text>
+          <Text style={[styles.message, showFailure && styles.error]}>{message}</Text>
           {busy ? (
             <MobileStateButton inRow label={t('common.cancel', 'Cancel')} onPress={cancel} />
           ) : failure?.retryable ? (
@@ -59,8 +76,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: layout.screenInset,
     paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
   },
+  failureRow: { borderBottomColor: colors.statusRed },
   message: { flex: 1, ...type.footnote, color: colors.textSecondary },
   error: { color: colors.statusRed }
 }))

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { translate } from '../../i18n/mobile-i18n'
-import { formatPreviewByteLength, previewErrorFromRefusal } from './mobile-file-preview-response'
+import {
+  formatPreviewByteLength,
+  isFileTooLargePreviewRefusal,
+  previewErrorFromRefusal
+} from './mobile-file-preview-response'
 
 describe('formatPreviewByteLength', () => {
   it('rolls a size that rounds to 1024 KB over to 1.0 MB', () => {
@@ -27,5 +31,22 @@ describe('previewErrorFromRefusal', () => {
       status: 'error',
       unavailable: true
     })
+  })
+})
+
+describe('isFileTooLargePreviewRefusal', () => {
+  it('matches only exact file_too_large codes or bare-code messages', () => {
+    expect(
+      isFileTooLargePreviewRefusal({
+        code: 'runtime_error',
+        message: "ENOENT: no such file or directory, open 'workspace/file_too_large.png'"
+      })
+    ).toBe(false)
+    expect(
+      isFileTooLargePreviewRefusal({ code: 'file_too_large', message: 'File exceeds limit' })
+    ).toBe(true)
+    expect(isFileTooLargePreviewRefusal({ code: 'runtime_error', message: 'file_too_large' })).toBe(
+      true
+    )
   })
 })
