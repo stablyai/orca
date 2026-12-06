@@ -4,7 +4,12 @@ export type NativeChatTask = {
   status: NativeChatTaskStatus
   activeForm?: string
 }
-export type NativeChatTaskList = { tasks: NativeChatTask[]; explanation?: string }
+export type NativeChatTaskList = {
+  tasks: NativeChatTask[]
+  explanation?: string
+  planId?: string
+  removed?: true
+}
 export type NativeChatTaskChange = {
   kind: 'added' | 'removed' | 'started' | 'completed' | 'pending' | 'updated'
   task: NativeChatTask
@@ -79,7 +84,14 @@ export function normalizeNativeChatTaskList(
     return null
   }
   const explanation = tool === 'update_plan' ? nonemptyString(value?.explanation) : undefined
-  return { tasks, ...(explanation ? { explanation } : {}) }
+  const planId =
+    format.entries === 'steps' && typeof value?.planId === 'string' ? value.planId : undefined
+  return {
+    tasks,
+    ...(explanation ? { explanation } : {}),
+    ...(planId ? { planId } : {}),
+    ...(planId && value?.removed === true && !tasks.length ? { removed: true } : {})
+  }
 }
 
 /** Shared task copy for desktop translations and direct mobile rendering. */

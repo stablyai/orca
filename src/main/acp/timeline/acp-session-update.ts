@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
@@ -76,17 +77,26 @@ export function acpSessionUpdate(
     handedOff && handedOff.tasks.length > 0
       ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
       : []
-  function planTasks(item: string, entries: PlanEntry[]): ProviderTimelineEvent[] {
+  function planTasks(
+    planId: string,
+    entries: PlanEntry[],
+    removed = false
+  ): ProviderTimelineEvent[] {
     return [
       ...prefix,
       {
         type: 'item.update',
-        item,
+        // Each snapshot is a separate completed call; the journal seals settled calls.
+        item: `acp-plan-snapshot:${randomUUID()}`,
         body: {
           kind: 'tool-call',
           name: 'update_steps',
           state: 'completed',
-          input: { steps: entries.map(({ content, status }) => ({ title: content, status })) }
+          input: {
+            planId,
+            ...(removed ? { removed: true } : {}),
+            steps: entries.map(({ content, status }) => ({ title: content, status }))
+          }
         },
         ...join
       }
@@ -97,7 +107,7 @@ export function acpSessionUpdate(
       return planTasks(`acp-plan:${update.plan.planId}`, update.plan.entries)
     }
     if (update.sessionUpdate === 'plan_removed') {
-      return planTasks(`acp-plan:${update.planId}`, [])
+      return planTasks(`acp-plan:${update.planId}`, [], true)
     }
   }
   switch (update.sessionUpdate) {

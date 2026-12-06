@@ -2,7 +2,7 @@ import { normalizeNativeChatTaskList, type NativeChatTaskList } from './native-c
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 
-const snapshots = new WeakMap<NativeChatMessage, NativeChatTaskList | null>()
+const snapshots = new WeakMap<NativeChatMessage, NativeChatTaskList[]>()
 // Folding copies messages but keeps their blocks, so the list keeps its identity until the plan changes.
 const callSnapshots = new WeakMap<NativeChatToolCallBlock, NativeChatTaskList | null>()
 
@@ -13,11 +13,12 @@ function callSnapshot(call: NativeChatToolCallBlock): NativeChatTaskList | null 
   return callSnapshots.get(call) ?? null
 }
 
-function latestSnapshot(message: NativeChatMessage): NativeChatTaskList | null {
-  if (snapshots.has(message)) {
-    return snapshots.get(message) ?? null
+function messageSnapshots(message: NativeChatMessage): NativeChatTaskList[] {
+  const cached = snapshots.get(message)
+  if (cached) {
+    return cached
   }
-  let list: NativeChatTaskList | null = null
+  const lists: NativeChatTaskList[] = []
   if (message.role === 'assistant') {
     for (const { call, result } of pairToolBlocks(message.blocks)) {
       if (!call || call.state === 'failed' || result?.isError) {
@@ -25,22 +26,28 @@ function latestSnapshot(message: NativeChatMessage): NativeChatTaskList | null {
       }
       const snapshot = callSnapshot(call)
       if (snapshot) {
-        list = snapshot
+        lists.push(snapshot)
       }
     }
   }
-  snapshots.set(message, list)
-  return list
+  snapshots.set(message, lists)
+  return lists
 }
 
 /** The plan docked above the composer: the latest accepted snapshot, gone once it is emptied. */
 export function nativeChatDockedTaskList(
   messages: readonly NativeChatMessage[]
 ): NativeChatTaskList | null {
+  const removed = new Set<string>()
   for (let index = messages.length - 1; index >= 0; index--) {
-    const list = latestSnapshot(messages[index])
-    if (list) {
-      return list.tasks.length > 0 ? list : null
+    const lists = messageSnapshots(messages[index])
+    for (let i = lists.length - 1; i >= 0; i--) {
+      const list = lists[i]
+      if (list.removed && list.planId) {
+        removed.add(list.planId)
+        continue
+      }
+      return list.tasks.length && !(list.planId && removed.has(list.planId)) ? list : null
     }
   }
   return null
