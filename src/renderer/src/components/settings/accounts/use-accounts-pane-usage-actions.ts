@@ -6,7 +6,9 @@ import {
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type {
+  AttributedProviderUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -30,65 +32,123 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
 
 type RosterState = ReturnType<typeof useAccountsPaneRoster>
 
-async function executeProviderUsageRefresh({
-  provider,
-  isRemoteAccountScope,
-  scopeEnvironmentId,
-  accountRuntime,
-  applyRemoteUsageSnapshot,
-  isCurrentAccountOwner,
-  isMounted,
-  onSettled
-}: {
+export function isSameRateLimitTarget(
+  left: RateLimitRuntimeTarget,
+  right: RateLimitRuntimeTarget
+): boolean {
+  return (
+    left.runtime === right.runtime &&
+    (left.runtime === 'host' ||
+      (left.wslDistro ?? null)?.toLowerCase() === (right.wslDistro ?? null)?.toLowerCase())
+  )
+}
+
+function stampTargetUsageReading(
+  attributed: AttributedProviderUsage | undefined,
+  target: RateLimitRuntimeTarget
+): ProviderRateLimits | null {
+  if (!attributed?.reading || attributed.accountId === null) {
+    return null
+  }
+  const reading = attributed.reading
+  if (reading.usageMetadata?.readingAccount || reading.usageMetadata?.attemptedAccount) {
+    return reading
+  }
+  const slot = {
+    accountId: attributed.accountId,
+    runtime: target.runtime,
+    wslDistro: target.runtime === 'wsl' ? (target.wslDistro ?? null) : null
+  }
+  return {
+    ...reading,
+    usageMetadata: {
+      ...reading.usageMetadata,
+      ...(reading.status === 'ok' ? { readingAccount: slot } : { attemptedAccount: slot })
+    }
+  }
+}
+
+async function requestRemoteProviderUsage(
+  environmentId: string,
+  provider: 'claude' | 'codex'
+): Promise<ProviderAccountsSnapshot> {
+  const send = (withProvider: boolean) =>
+    callRuntimeRpc<ProviderAccountsSnapshot>(
+      { kind: 'environment', environmentId },
+      'accounts.list',
+      {
+        refreshUsage: true,
+        ...(withProvider ? { refreshProvider: provider } : {}),
+        displayedAccounts: [provider]
+      },
+      { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
+    )
+  try {
+    return await send(true)
+  } catch (error) {
+    // Older remote hosts reject claude/codex refreshProvider; fall back to refreshUsage + displayedAccounts.
+    if (hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
+      return await send(false)
+    }
+    throw error
+  }
+}
+
+type ProviderUsageRefreshArgs = {
   provider: 'claude' | 'codex'
   isRemoteAccountScope: boolean
   scopeEnvironmentId: string | null
   accountRuntime: LocalAccountRuntime
   applyRemoteUsageSnapshot: RosterState['applyRemoteUsageSnapshot']
-  isCurrentAccountOwner: () => boolean
+  applyLocalTargetUsage: RosterState['applyLocalTargetUsage']
+  isCurrentScope: () => boolean
   isMounted: () => boolean
   onSettled: () => void
-}): Promise<void> {
+}
+
+async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Promise<void> {
+  const { provider, isRemoteAccountScope, scopeEnvironmentId, accountRuntime } = args
   try {
     if (isRemoteAccountScope && scopeEnvironmentId) {
-      const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
-        { kind: 'environment', environmentId: scopeEnvironmentId },
-        'accounts.list',
-        { refreshUsage: true, displayedAccounts: [provider] },
-        { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
-      )
-      if (isMounted() && isCurrentAccountOwner()) {
-        applyRemoteUsageSnapshot(scopeEnvironmentId, snapshot.rateLimits)
+      const snapshot = await requestRemoteProviderUsage(scopeEnvironmentId, provider)
+      if (args.isMounted() && args.isCurrentScope()) {
+        args.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, snapshot.rateLimits)
       }
-    } else {
-      const target: RateLimitRuntimeTarget = {
-        runtime: accountRuntime.runtime,
-        wslDistro: accountRuntime.wslDistro ?? null
-      }
-      const store = useAppStore.getState()
-      const tasks =
-        provider === 'claude'
-          ? [
-              store.refreshClaudeRateLimitsForTarget(target),
-              ...(target.runtime === 'host' ? [store.fetchInactiveClaudeAccountUsage()] : [])
-            ]
-          : [
-              store.refreshCodexRateLimitsForTarget(target),
-              ...(target.runtime === 'host' ? [store.fetchInactiveCodexAccountUsage()] : [])
-            ]
-      await Promise.allSettled(tasks)
+      return
     }
+    const target: RateLimitRuntimeTarget = {
+      runtime: accountRuntime.runtime,
+      wslDistro: accountRuntime.wslDistro ?? null
+    }
+    const store = useAppStore.getState()
+    const liveTarget =
+      provider === 'claude' ? store.rateLimits.claudeTarget : store.rateLimits.codexTarget
+    // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
+    const activeRefresh = isSameRateLimitTarget(liveTarget, target)
+      ? provider === 'claude'
+        ? store.refreshClaudeRateLimitsForTarget(target)
+        : store.refreshCodexRateLimitsForTarget(target)
+      : window.api.rateLimits.readUsageForRuntimeTarget(target, [provider], true).then((read) => {
+          const stamped = stampTargetUsageReading(read?.[provider], target)
+          if (stamped && args.isMounted() && args.isCurrentScope()) {
+            args.applyLocalTargetUsage(provider, stamped)
+          }
+        })
+    const inactiveRefresh =
+      provider === 'claude'
+        ? store.fetchInactiveClaudeAccountUsage(false, true)
+        : store.fetchInactiveCodexAccountUsage(true)
+    await Promise.allSettled([activeRefresh, inactiveRefresh])
   } catch {
     // Errors keep the last good reading; the host stream or store publishes any failure state.
   } finally {
-    onSettled()
+    args.onSettled()
   }
 }
 
 export function useAccountsPaneUsageActions(
   model: AccountsPaneSectionModel,
   context: {
-    isCurrentAccountOwner: () => boolean
     wslHostDistro: string | null
     codexSectionShown: boolean
     roster: RosterState
@@ -97,7 +157,7 @@ export function useAccountsPaneUsageActions(
   usageActions: AccountsPaneUsageActions
   codexResetDialogProps: ComponentProps<typeof CodexResetConfirmation>
 } {
-  const { isCurrentAccountOwner, wslHostDistro, codexSectionShown, roster } = context
+  const { wslHostDistro, codexSectionShown, roster } = context
   const accountOwnerKey = getProviderAccountsOwnerKey(model.accountOwner)
   const scopeEnvironmentId = runtimeTargetEnvironmentId(model.accountOwner)
   const {
@@ -110,10 +170,16 @@ export function useAccountsPaneUsageActions(
     codexRateLimits,
     codexRateLimitTarget
   } = model
+  const refreshScopeKey = `${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro?.toLowerCase() ?? ''}`
+  const currentScopeKeyRef = useRef(refreshScopeKey)
   const [refreshing, setRefreshing] = useState<{ claude: boolean; codex: boolean }>({
     claude: false,
     codex: false
   })
+  const [activeResetTarget, setActiveResetTarget] = useState<{
+    scopeKey: string
+    accountId: string
+  } | null>(null)
   const inFlightRef = useRef<{ claude: Set<string>; codex: Set<string> }>({
     claude: new Set(),
     codex: new Set()
@@ -128,19 +194,20 @@ export function useAccountsPaneUsageActions(
   }, [])
 
   useEffect(() => {
+    currentScopeKeyRef.current = refreshScopeKey
     setRefreshing({
-      claude: inFlightRef.current.claude.has(accountOwnerKey),
-      codex: inFlightRef.current.codex.has(accountOwnerKey)
+      claude: inFlightRef.current.claude.has(refreshScopeKey),
+      codex: inFlightRef.current.codex.has(refreshScopeKey)
     })
-  }, [accountOwnerKey])
+  }, [refreshScopeKey])
 
   const refreshProvider = (provider: 'claude' | 'codex'): void => {
     const activeSet = inFlightRef.current[provider]
-    if (activeSet.has(accountOwnerKey) || accountRuntimeUnavailable) {
+    if (activeSet.has(refreshScopeKey) || accountRuntimeUnavailable) {
       return
     }
-    const ownerAtStart = accountOwnerKey
-    activeSet.add(ownerAtStart)
+    const scopeAtStart = refreshScopeKey
+    activeSet.add(scopeAtStart)
     setRefreshing((current) => ({ ...current, [provider]: true }))
     void executeProviderUsageRefresh({
       provider,
@@ -148,12 +215,13 @@ export function useAccountsPaneUsageActions(
       scopeEnvironmentId,
       accountRuntime,
       applyRemoteUsageSnapshot: roster.applyRemoteUsageSnapshot,
-      isCurrentAccountOwner,
+      applyLocalTargetUsage: roster.applyLocalTargetUsage,
+      isCurrentScope: () => currentScopeKeyRef.current === scopeAtStart,
       isMounted: () => mountedRef.current,
       onSettled: () => {
-        activeSet.delete(ownerAtStart)
-        if (mountedRef.current && isCurrentAccountOwner()) {
-          setRefreshing((current) => ({ ...current, [provider]: activeSet.has(ownerAtStart) }))
+        activeSet.delete(scopeAtStart)
+        if (mountedRef.current && currentScopeKeyRef.current === scopeAtStart) {
+          setRefreshing((current) => ({ ...current, [provider]: activeSet.has(scopeAtStart) }))
         }
       }
     })
@@ -188,9 +256,18 @@ export function useAccountsPaneUsageActions(
     codexSectionShown,
     resetEnabled
   )
+
+  useEffect(() => {
+    if (!codexReset.isRedeemingReset && !codexReset.resetConfirmOpen && !codexReset.resetFailed) {
+      setActiveResetTarget(null)
+    }
+  }, [codexReset.isRedeemingReset, codexReset.resetConfirmOpen, codexReset.resetFailed])
+
   const resetAccountId = isRemoteAccountScope
     ? codexReset.confirmedResetAccountId
-    : activeCodexAccountId
+    : activeResetTarget?.scopeKey === refreshScopeKey
+      ? activeResetTarget.accountId
+      : activeCodexAccountId
   const resetAccount = resetAccountId
     ? codexAccounts.accounts.find((entry) => entry.id === resetAccountId)
     : undefined
@@ -205,8 +282,13 @@ export function useAccountsPaneUsageActions(
         canRedeem: codexReset.canRedeemReset,
         creditCount: codexReset.resetCreditCount ?? 0,
         isRedeeming: codexReset.isRedeemingReset,
-        failed: false,
-        onReset: codexReset.handleResetMenuSelect
+        redeemingAccountId:
+          activeResetTarget?.scopeKey === refreshScopeKey ? activeResetTarget.accountId : null,
+        failed: codexReset.resetFailed,
+        onReset: (accountId: string) => {
+          setActiveResetTarget({ scopeKey: refreshScopeKey, accountId })
+          codexReset.handleResetMenuSelect()
+        }
       }
     },
     codexResetDialogProps: {

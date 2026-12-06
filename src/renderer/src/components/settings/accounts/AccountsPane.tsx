@@ -156,6 +156,7 @@ export function AccountsPane({
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
     ownerUsage: remoteRateLimits,
+    localTargetUsage: roster.localTargetUsage,
     claudeShown: claudeSectionShown,
     codexShown: codexSectionShown
   })
@@ -322,7 +323,6 @@ export function AccountsPane({
     recordOpenCodeSettingEdit
   }
   const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(baseModel, {
-    isCurrentAccountOwner,
     wslHostDistro,
     codexSectionShown,
     roster

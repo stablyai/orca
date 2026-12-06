@@ -1,21 +1,19 @@
-import { Loader2, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { Button } from '../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import {
   AccountUsageGauge,
   AccountUsageNotChecked
 } from '../../status-bar/accounts/AccountUsageGauge'
+import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
+import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import { AccountRowActionButton } from './provider-account-list'
 
-const REFRESH_FAILED_KEY = 'auto.components.status.bar.tooltip.e740f92596'
-const NETWORK_ISSUE_KEY = 'auto.components.status.bar.tooltip.f8f0f9d8cc'
-const returnKey = (key: string): string => key
+const MAX_TIMEOUT_MS = 2_147_483_647
+const RESET_WAKE_SLACK_MS = 50
 
 export type AccountCardResetAction = {
   canRedeem: boolean
@@ -25,37 +23,39 @@ export type AccountCardResetAction = {
   onReset: () => void
 }
 
-export function hasExhaustedUsageWindow(reading: ProviderRateLimits): boolean {
-  return getUsageWindowSections(reading).some(
-    ({ window }) =>
-      window !== null && window !== undefined && clampUsedPercent(window.usedPercent) >= 100
-  )
-}
-
 /** True when a free re-read could change what a Claude or Codex card displays. */
 export function needsAccountUsageRefresh(
   reading: ProviderRateLimits | null,
   now = Date.now()
 ): boolean {
+  return Boolean(
+    reading &&
+    (reading.provider === 'claude' || reading.provider === 'codex') &&
+    needsUsageRefresh(reading, now)
+  )
+}
+
+/** Earliest future reset time across used windows so Refresh appears once a window expires. */
+export function getNextAccountUsageResetAt(
+  reading: ProviderRateLimits | null,
+  now: number
+): number | null {
   if (!reading || (reading.provider !== 'claude' && reading.provider !== 'codex')) {
-    return false
+    return null
   }
-  const sections = getUsageWindowSections(reading)
-  const hasAnyWindow = sections.some(({ window }) => window !== null && window !== undefined)
-  if (
-    reading.status === 'error' ||
-    (reading.status === 'fetching' && !hasAnyWindow && reading.error)
-  ) {
-    const statusKey = getProviderUsageStatusLabel(reading, returnKey)
-    return statusKey === REFRESH_FAILED_KEY || statusKey === NETWORK_ISSUE_KEY
-  }
-  return sections.some(({ window }) => {
-    if (!window) {
-      return false
+  let earliest: number | null = null
+  for (const { window } of getUsageWindowSections(reading)) {
+    if (!window || window.resetsAt === null || !Number.isFinite(window.resetsAt)) {
+      continue
     }
-    const used = clampUsedPercent(window.usedPercent)
-    return used >= 100 || (used > 0 && window.resetsAt !== null && window.resetsAt <= now)
-  })
+    if (!Number.isFinite(window.usedPercent) || window.usedPercent <= 0) {
+      continue
+    }
+    if (window.resetsAt > now && (earliest === null || window.resetsAt < earliest)) {
+      earliest = window.resetsAt
+    }
+  }
+  return earliest
 }
 
 /** True when a Codex card can offer the confirmed Use reset action. */
@@ -70,59 +70,12 @@ export function canOfferAccountReset({
   isWsl: boolean
   canRedeemReset: boolean
 }): boolean {
-  return (
-    reading !== null &&
-    reading.provider === 'codex' &&
-    reading.status !== 'error' &&
-    isActive &&
+  return Boolean(
+    reading &&
     !isWsl &&
-    canRedeemReset &&
+    reading.status !== 'error' &&
     (reading.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
-    hasExhaustedUsageWindow(reading)
-  )
-}
-
-function AccountCardResetButton({
-  reset,
-  t
-}: {
-  reset: AccountCardResetAction
-  t: Translate
-}): React.JSX.Element {
-  const button = (
-    <Button
-      variant="outline"
-      size="xs"
-      disabled={reset.isRedeeming}
-      onClick={(event) => {
-        event.stopPropagation()
-        reset.onReset()
-      }}
-    >
-      {reset.isRedeeming ? <Loader2 className="size-3 animate-spin" /> : null}
-      {reset.isRedeeming
-        ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-        : reset.failed
-          ? t('accounts.usage.retryReset', 'Retry')
-          : t('accounts.usage.useReset', 'Use reset')}
-    </Button>
-  )
-  if (reset.isRedeeming) {
-    return button
-  }
-  const tooltip = reset.failed
-    ? t('accounts.usage.retryResetTooltip', "Reset didn't finish. Retry won't use a second credit")
-    : t('accounts.usage.useResetTooltip', 'Uses 1 of {{count}} reset credits', {
-        count: reset.creditCount,
-        defaultValue_one: 'Uses 1 of {{count}} reset credit'
-      })
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
+    canOfferReset(reading, { canRedeemReset, isSelectedAccount: isActive })
   )
 }
 
@@ -145,8 +98,25 @@ export function AccountCardUsage({
   reset?: AccountCardResetAction | null
   t?: Translate
 }): React.JSX.Element | null {
+  const [now, setNow] = useState(() => Date.now())
   const showReset = Boolean(reset && (reset.canRedeem || reset.isRedeeming || reset.failed))
-  const showRefresh = Boolean(onRefresh && needsAccountUsageRefresh(reading))
+  const showRefresh = Boolean(onRefresh && needsAccountUsageRefresh(reading, now))
+  const nextResetAt = onRefresh && !showRefresh ? getNextAccountUsageResetAt(reading, now) : null
+
+  useEffect(() => {
+    if (nextResetAt === null) {
+      return
+    }
+    const remaining = nextResetAt - Date.now()
+    const delay = remaining <= 0 ? 0 : Math.min(remaining + RESET_WAKE_SLACK_MS, MAX_TIMEOUT_MS)
+    const timer = setTimeout(() => {
+      setNow(Date.now())
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [nextResetAt])
+
   const gauge = reading ? (
     <AccountUsageGauge
       limits={reading}
@@ -160,14 +130,23 @@ export function AccountCardUsage({
     return null
   }
 
-  const refreshLabel =
-    provider === 'claude'
-      ? t('accounts.usage.refreshClaude', 'Refresh Claude usage')
-      : t('accounts.usage.refreshCodex', 'Refresh Codex usage')
+  const refreshLabel = t(
+    'auto.components.status.bar.UsageRosterPanel.refreshProvider',
+    'Refresh {{provider}} usage',
+    { provider: provider === 'claude' ? 'Claude' : 'Codex' }
+  )
 
   return (
     <>
-      {showReset && reset ? <AccountCardResetButton reset={reset} t={t} /> : null}
+      {showReset && reset ? (
+        <CodexResetActionButton
+          resetCreditCount={reset.creditCount}
+          isRedeemingReset={reset.isRedeeming}
+          resetFailed={reset.failed}
+          onReset={reset.onReset}
+          stopRowEvents
+        />
+      ) : null}
       {showRefresh && onRefresh ? (
         <AccountRowActionButton
           icon={<RefreshCw className="size-3.5" />}

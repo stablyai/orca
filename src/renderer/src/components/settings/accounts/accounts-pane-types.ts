@@ -18,14 +18,23 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 import type { AccountsPanePaused } from './account-pause-button'
-import type { AccountCardResetAction } from './account-card-usage'
+
+export type AccountsPaneCodexResetAction = {
+  canRedeem: boolean
+  creditCount: number
+  isRedeeming: boolean
+  /** Account id that owns the active or failed reset so progress never appears on another card. */
+  redeemingAccountId?: string | null
+  failed: boolean
+  onReset: (accountId: string) => void
+}
 
 export type AccountsPaneUsageActions = {
   refreshingClaude: boolean
   refreshingCodex: boolean
   refreshClaude: () => void
   refreshCodex: () => void
-  codexReset?: AccountCardResetAction | null
+  codexReset?: AccountsPaneCodexResetAction | null
 }
 
 export type AccountsPaneProps = {

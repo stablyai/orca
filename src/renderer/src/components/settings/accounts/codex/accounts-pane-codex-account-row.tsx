@@ -75,18 +75,31 @@ export function renderCodexAccountRow(
     : getObservedAccountUsage(codexAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
   const codexReset = usageActions?.codexReset
-  const resetAction =
+  const resetMatchesThisRow =
+    codexReset?.redeemingAccountId === undefined
+      ? isActive && accountRuntimeView.runtime !== 'wsl'
+      : codexReset.redeemingAccountId === account.id
+  const isResetRedeemingHere = Boolean(codexReset?.isRedeeming && resetMatchesThisRow)
+  const isResetFailedHere = Boolean(codexReset?.failed && resetMatchesThisRow)
+  const canOfferResetHere = Boolean(
     codexReset &&
-    (canOfferAccountReset({
+    !codexReset.isRedeeming &&
+    canOfferAccountReset({
       reading,
       isActive,
       isWsl: accountRuntimeView.runtime === 'wsl',
       canRedeemReset: codexReset.canRedeem
-    }) ||
-      (isActive &&
-        accountRuntimeView.runtime !== 'wsl' &&
-        (codexReset.isRedeeming || codexReset.failed)))
-      ? codexReset
+    })
+  )
+  const resetAction =
+    codexReset && (canOfferResetHere || isResetRedeemingHere || isResetFailedHere)
+      ? {
+          canRedeem: canOfferResetHere,
+          creditCount: codexReset.creditCount,
+          isRedeeming: isResetRedeemingHere,
+          failed: isResetFailedHere,
+          onReset: () => codexReset.onReset(account.id)
+        }
       : null
   const isReauthing = codexAction === `reauth:${account.id}`
   const isRemoving = codexAction === `remove:${account.id}`

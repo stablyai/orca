@@ -138,17 +138,14 @@ export function AccountCard({
         primaryContent
       )}
       {usage || actions ? (
-        <div
-          className={cn(
-            'relative flex shrink-0 items-center justify-end gap-3 @max-[420px]:w-full',
-            usage && actions && '@max-[420px]:justify-between'
-          )}
-        >
+        <div className="relative flex shrink-0 items-center justify-end gap-3 @max-[420px]:w-full">
           {usage ? (
             <div className="flex shrink-0 items-center gap-1.5 empty:hidden">{usage}</div>
           ) : null}
           {actions ? (
-            <div className="flex shrink-0 items-center justify-end gap-0.5">{actions}</div>
+            <div className="flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:ml-auto">
+              {actions}
+            </div>
           ) : null}
         </div>
       ) : null}

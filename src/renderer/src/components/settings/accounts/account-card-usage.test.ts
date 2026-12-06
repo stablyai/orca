@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { canOfferAccountReset, needsAccountUsageRefresh } from './account-card-usage'
+import {
+  canOfferAccountReset,
+  getNextAccountUsageResetAt,
+  needsAccountUsageRefresh
+} from './account-card-usage'
+import { applyLocalTargetReading, mergeRemoteProviderUsage } from './use-accounts-pane-roster'
+import { isSameRateLimitTarget } from './use-accounts-pane-usage-actions'
 
 const NOW = Date.UTC(2026, 11, 6, 12, 0, 0)
 const HOUR = 60 * 60 * 1000
@@ -53,6 +60,21 @@ describe('needsAccountUsageRefresh', () => {
         reading({
           session: {
             usedPercent: 42,
+            windowMinutes: 300,
+            resetsAt: NOW - 1000,
+            resetDescription: null
+          }
+        }),
+        NOW
+      )
+    ).toBe(true)
+
+    // Fractional usage past reset time still warrants refresh
+    expect(
+      needsAccountUsageRefresh(
+        reading({
+          session: {
+            usedPercent: 0.4,
             windowMinutes: 300,
             resetsAt: NOW - 1000,
             resetDescription: null
@@ -208,5 +230,160 @@ describe('canOfferAccountReset', () => {
         canRedeemReset: true
       })
     ).toBe(false)
+  })
+})
+
+describe('getNextAccountUsageResetAt', () => {
+  it('returns the earliest future reset time across nonzero usage windows', () => {
+    expect(getNextAccountUsageResetAt(null, NOW)).toBeNull()
+    expect(
+      getNextAccountUsageResetAt(
+        reading({
+          session: {
+            usedPercent: 0,
+            windowMinutes: 300,
+            resetsAt: NOW + 10_000,
+            resetDescription: null
+          },
+          weekly: {
+            usedPercent: 0.4,
+            windowMinutes: 10080,
+            resetsAt: NOW + 60_000,
+            resetDescription: null
+          }
+        }),
+        NOW
+      )
+    ).toBe(NOW + 60_000)
+    expect(
+      getNextAccountUsageResetAt(
+        reading({
+          session: {
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: NOW + 30_000,
+            resetDescription: null
+          },
+          weekly: {
+            usedPercent: 40,
+            windowMinutes: 10080,
+            resetsAt: NOW + 10_000,
+            resetDescription: null
+          }
+        }),
+        NOW
+      )
+    ).toBe(NOW + 10_000)
+    expect(
+      getNextAccountUsageResetAt(
+        reading({
+          session: {
+            usedPercent: 12,
+            windowMinutes: 300,
+            resetsAt: NOW - 1000,
+            resetDescription: null
+          },
+          weekly: {
+            usedPercent: 0,
+            windowMinutes: 10080,
+            resetsAt: NOW + 10_000,
+            resetDescription: null
+          }
+        }),
+        NOW
+      )
+    ).toBeNull()
+  })
+})
+
+describe('mergeRemoteProviderUsage', () => {
+  it('updates only the refreshed provider so overlapping Claude and Codex refreshes do not revert each other', () => {
+    const freshCodex = reading({
+      provider: 'codex',
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt: NOW + HOUR, resetDescription: null }
+    })
+    const staleCodex = reading({
+      provider: 'codex',
+      session: {
+        usedPercent: 100,
+        windowMinutes: 300,
+        resetsAt: NOW + HOUR,
+        resetDescription: null
+      }
+    })
+    const freshClaude = reading({
+      provider: 'claude',
+      session: { usedPercent: 15, windowMinutes: 300, resetsAt: NOW + HOUR, resetDescription: null }
+    })
+    const current = {
+      ...createEmptyRateLimitState(),
+      codex: freshCodex,
+      inactiveCodexAccounts: [
+        { accountId: 'b', rateLimits: freshCodex, updatedAt: NOW, isFetching: false }
+      ]
+    }
+    const claudeReply = {
+      ...createEmptyRateLimitState(),
+      claude: freshClaude,
+      codex: staleCodex,
+      inactiveClaudeAccounts: [
+        { accountId: 'c', rateLimits: freshClaude, updatedAt: NOW, isFetching: false }
+      ],
+      inactiveCodexAccounts: []
+    }
+    const merged = mergeRemoteProviderUsage(current, 'claude', claudeReply)
+    expect(merged?.claude?.session?.usedPercent).toBe(15)
+    expect(merged?.inactiveClaudeAccounts).toHaveLength(1)
+    expect(merged?.codex?.session?.usedPercent).toBe(20)
+    expect(merged?.inactiveCodexAccounts).toHaveLength(1)
+  })
+})
+
+describe('isSameRateLimitTarget and applyLocalTargetReading', () => {
+  it('matches targets case-insensitively and separates host from WSL', () => {
+    expect(
+      isSameRateLimitTarget(
+        { runtime: 'host', wslDistro: null },
+        { runtime: 'host', wslDistro: null }
+      )
+    ).toBe(true)
+    expect(
+      isSameRateLimitTarget(
+        { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        { runtime: 'wsl', wslDistro: 'ubuntu' }
+      )
+    ).toBe(true)
+    expect(
+      isSameRateLimitTarget(
+        { runtime: 'host', wslDistro: null },
+        { runtime: 'wsl', wslDistro: 'Ubuntu' }
+      )
+    ).toBe(false)
+    expect(
+      isSameRateLimitTarget(
+        { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        { runtime: 'wsl', wslDistro: 'Debian' }
+      )
+    ).toBe(false)
+  })
+
+  it('keeps the previous good reading when a non-live target refresh fails for the same slot', () => {
+    const slot = { accountId: 'acc-1', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const okReading = reading({
+      provider: 'claude',
+      usageMetadata: { readingAccount: slot }
+    })
+    const errReading = reading({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      status: 'error',
+      error: 'timeout',
+      usageMetadata: { attemptedAccount: slot }
+    })
+    const afterOk = applyLocalTargetReading({ claude: null, codex: null }, 'claude', okReading)
+    expect(afterOk.claude).toBe(okReading)
+    const afterErr = applyLocalTargetReading(afterOk, 'claude', errReading)
+    expect(afterErr.claude).toBe(okReading)
   })
 })
