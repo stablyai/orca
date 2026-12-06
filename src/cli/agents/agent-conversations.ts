@@ -10,6 +10,7 @@ import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
 import { structuredAgentSessionIdFromTabId } from '../../shared/agent-session/view/structured-agent-session-tab-id'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import type { AgentSessionOptionsResult } from '../../shared/agent-session/options/protocol/agent-session-options-result'
+import { readAgentOptionChoices, type AgentOptionChoices } from './agent-option-choices'
 import {
   annotateOmittedHostScope,
   formatListingHostScope,
@@ -134,12 +135,9 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         ? { permissionMode: raw.current.permissionMode }
         : {})
     }
-    const choices = {
-      models: raw.models,
-      ...(raw.modelsKnown !== undefined ? { modelsKnown: raw.modelsKnown } : {}),
-      ...(raw.listedModelIds !== undefined ? { listedModelIds: raw.listedModelIds } : {}),
-      ...(raw.fastModeSupport !== undefined ? { fastModeSupport: raw.fastModeSupport } : {})
-    }
+    const choices = await readAgentOptionChoices(client, sessionId, raw, {
+      closedCodexChat: !activePlace && agent === 'codex'
+    })
     printResult(
       {
         ...optionsResponse,
@@ -254,10 +252,7 @@ type AgentOptionsCommandResult = {
     interactionMode?: 'default' | 'plan'
     permissionMode?: string
   }
-  choices: Pick<
-    AgentSessionOptionsResult,
-    'models' | 'modelsKnown' | 'listedModelIds' | 'fastModeSupport'
-  >
+  choices: AgentOptionChoices
 }
 
 function formatAgentOptions(result: AgentOptionsCommandResult): string {
