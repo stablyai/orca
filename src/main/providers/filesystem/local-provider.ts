@@ -1,4 +1,5 @@
 import {
+  access,
   constants,
   copyFile,
   lstat,
@@ -68,12 +69,22 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
+    readableLinkType: typeof readableLocalLinkType
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
       precondition: FileWriteDiskPrecondition | undefined
     ): Promise<FileWriteResult>
   }
+
+export async function readableLocalLinkType(path: string): Promise<'directory' | 'file' | null> {
+  const stats = await stat(path)
+  if (!stats.isFile()) {
+    return stats.isDirectory() ? 'directory' : null
+  }
+  await access(path, constants.R_OK)
+  return 'file'
+}
 
 /** Build per call so path authorization uses the current store. */
 export function createLocalFilesystemProvider(
@@ -143,6 +154,7 @@ export function createLocalFilesystemProvider(
     writeFileWithDiskPrecondition: writeTextFile,
     writeFileBase64: (filePath, contentBase64) => writeBase64(filePath, contentBase64, false),
     writeFileBase64Chunk: writeBase64,
+    readableLinkType: async (filePath) => readableLocalLinkType(await authorize(filePath)),
     stat: async (filePath) => {
       const stats = await stat(await authorize(filePath))
       return {

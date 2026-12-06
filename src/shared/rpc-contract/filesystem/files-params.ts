@@ -48,6 +48,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
+    statOnly: z.boolean().optional(),
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),

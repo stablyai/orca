@@ -8,8 +8,10 @@ import {
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
+import { readableLocalLinkType } from '../../providers/filesystem/local-provider'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isPermissionError } from '../../filesystem/permission-errors'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
@@ -39,7 +41,8 @@ export class RuntimeTerminalPathResolver {
     clientId?: string,
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
-    nativeChatContext?: RuntimeNativeChatFileContext | null
+    nativeChatContext?: RuntimeNativeChatFileContext | null,
+    statOnly = false
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -107,18 +110,27 @@ export class RuntimeTerminalPathResolver {
     // Replace the full route with the path owner's; optional connection coalescing could stat a sibling local path on SSH.
     const ownedRoute = runtimeFileRouteForTarget(knownWorkspaceTarget ?? target)
     const ownedRelativePath = knownWorkspaceTarget?.relativePath ?? relativePath
+    // An unowned Windows drive letter can name a network share. Only a click may access it.
+    const checkLocalReadability =
+      statOnly &&
+      route.kind === 'local' &&
+      ownedRoute.kind === 'local' &&
+      process.platform !== 'win32' &&
+      !/^[\\/]{2}/.test(absolutePath)
 
     try {
       if (
         ownedRelativePath !== null &&
         (ownedRelativePath === '' || isSafeMobileRelativePath(ownedRelativePath))
       ) {
-        const isDirectory =
-          (
-            await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
-              absolutePath
-            )
-          ).type === 'directory'
+        const provider = requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host)
+        const type = checkLocalReadability
+          ? await provider.readableLinkType(absolutePath)
+          : (await provider.stat(absolutePath)).type
+        if (type === null) {
+          return empty
+        }
+        const isDirectory = type === 'directory'
         // Why: a workspace nested inside this one is inside its root, so the outside-root lookup above never sees it.
         const nestedWorkspace =
           crossWorkspace && isDirectory && !knownWorkspaceTarget && ownedRelativePath !== ''
@@ -142,20 +154,33 @@ export class RuntimeTerminalPathResolver {
           absolutePath,
           exists: true,
           isDirectory,
-          openTarget: isDirectory
-            ? undefined
-            : {
-                kind: 'worktree-file',
-                provider: ownedRoute.kind,
-                relativePath: ownedRelativePath,
-                absolutePath
-              }
+          openTarget:
+            isDirectory || statOnly
+              ? undefined
+              : {
+                  kind: 'worktree-file',
+                  provider: ownedRoute.kind,
+                  relativePath: ownedRelativePath,
+                  absolutePath
+                }
         }
       }
 
       // Why: grants read this machine; answering absent would let the client open its own same-path file instead.
       if (connectionId) {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+      }
+      if (statOnly) {
+        if (!checkLocalReadability) {
+          return empty
+        }
+        const type = await readableLocalLinkType(absolutePath)
+        return {
+          ...empty,
+          absolutePath,
+          exists: type !== null,
+          isDirectory: type === 'directory'
+        }
       }
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
       return await this.artifacts.resolveAbsoluteFileGrant({
@@ -164,8 +189,7 @@ export class RuntimeTerminalPathResolver {
         clientId
       })
     } catch (error) {
-      // Report genuine not-found as missing; let transport/permission errors surface so remote taps aren't all reported missing.
-      if (isENOENT(error)) {
+      if (isENOENT(error) || (checkLocalReadability && isPermissionError(error))) {
         return {
           ...empty,
           worktree: ownedWorktree.id,
