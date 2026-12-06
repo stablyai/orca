@@ -48,6 +48,8 @@ export function translateRemotePairingEndpointKind(
       return t('auto.lib.remotePairingCopy.loopback', 'Loopback')
     case 'tailscale':
       return t('auto.lib.remotePairingCopy.tailscale', 'Tailscale address')
+    case 'vpn':
+      return t('auto.lib.remotePairingCopy.vpn', 'VPN address')
     case 'lan':
       return t('auto.lib.remotePairingCopy.lan', 'Private LAN address')
     case 'public':

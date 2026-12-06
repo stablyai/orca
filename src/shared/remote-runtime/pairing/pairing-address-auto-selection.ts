@@ -1,4 +1,4 @@
-import { isTailnetIPv4Address } from '../../network/tailnet-address'
+import { isCgnatIPv4Address } from '../../network/tailnet-address'
 
 export type PairingNetworkInterface = {
   name: string
@@ -33,7 +33,7 @@ export function selectAutoAdvertisedPairingAddress(
     (iface) => !isVirtualBridgeInterface(iface.name, iface.hasDefaultRoute)
   )
   return (
-    advertisable.find((iface) => isTailnetIPv4Address(iface.address))?.address ??
+    advertisable.find((iface) => isCgnatIPv4Address(iface.address))?.address ??
     advertisable[0]?.address
   )
 }
