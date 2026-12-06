@@ -205,6 +205,11 @@ export function markdownKeyEdit(
   structure: MarkdownStructure
 ): MarkdownTextEdit | null {
   const block = codeBlockAt(text, start, structure)
+  const lineStart = lineAt(text, start).start
+  // Only a marker the parser reads opens an item: `2.` under a paragraph, a marker in indented
+  // code, HTML or a code span is text.
+  const listed = (): boolean =>
+    structure.listItemLineStarts(text).has(lineStart) && !structure.inHtmlBlock(text, lineStart)
   let changes: MarkdownTextChange[] | null = null
   if (block) {
     changes =
@@ -212,10 +217,10 @@ export function markdownKeyEdit(
         ? indentCode(text, start, end, block, shift, structure)
         : codeLineBreak(text, start, end, block)
   } else if (start === end && key === 'Tab') {
-    changes = indentListItem(text, start, shift)
+    changes = listed() ? indentListItem(text, start, shift) : null
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
-    if (structure.inHtmlBlock(text, lineAt(text, start).start)) {
+    if (structure.inHtmlBlock(text, lineStart)) {
       return null
     }
     // A table places the caret in its new row, not after the inserted text.
@@ -227,7 +232,7 @@ export function markdownKeyEdit(
     if (quoted) {
       return quoted
     }
-    changes = listLineBreak(text, start) ?? quoteLineBreak(text, start)
+    changes = (listed() ? listLineBreak(text, start) : null) ?? quoteLineBreak(text, start)
   }
   if (!changes?.length) {
     return null

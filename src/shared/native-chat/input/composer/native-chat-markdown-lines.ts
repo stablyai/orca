@@ -203,17 +203,22 @@ export function* fencedLines(
       prose = false
       continue
     }
-    const listed = blank ? null : parseListItem(line.text)
+    // Four columns past the text of the item holding it, a marker or fence is indented code, or
+    // text going on with a paragraph.
+    const holder = items.findLast((open) => open.contentColumn <= indent)?.contentColumn ?? 0
+    const listed = blank || indent - holder >= 4 ? null : parseListItem(line.text)
     // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
     const item: ListItem | null =
       listed &&
       paragraph &&
       !items.some((open) => open.width === listed.width) &&
       ((listed.ordered && listed.ordered.number !== 1) ||
-        line.text.slice(listed.contentStart).trim() === '')
+        /^[ \t]*$/.test(line.text.slice(listed.contentStart)))
         ? null
         : listed
-    const fence = openingFence(line.text) && opens(line) ? openingFence(line.text) : null
+    const fenceLike = openingFence(line.text)
+    const fence =
+      fenceLike && opens(line) && (item || fenceLike.column - holder <= 3) ? fenceLike : null
     // A line that only goes on with the paragraph above stays in the items that hold it.
     const lazy = prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
     while (

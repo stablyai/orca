@@ -118,6 +118,26 @@ describe('markdown line edits', () => {
 
   it('reads a no-break space after a quote marker as text', () => {
     expect(lineBreak('> text\n> |')).toBe('> text\n> \n> |')
+    expect(lineBreak('-  |')).toBe('-  \n- |')
+  })
+
+  it('goes on only with a list the parser reads, to the last number a marker may have', () => {
+    expect(lineBreak('foo \n2. b|')).toBeNull()
+    expect(lineBreak('foo `a\n2. b|` c')).toBeNull()
+    expect(lineBreak('999999999. a|')).toBeNull()
+  })
+
+  it('leaves a marker in HTML or indented code alone on Tab', () => {
+    expect(tab('<div>\n- a\n- b|')).toBeNull()
+    expect(tab('<!--\n- a\n- b|\n-->')).toBeNull()
+    expect(tab('    - a\n    - b|')).toBeNull()
+    expect(lineBreak('    - a|')).toBeNull()
+  })
+
+  it('reads a fence four columns in as indented code, not a code block', () => {
+    expect(enter('    ```js\nx|')).toBeNull()
+    expect(enter('Run:\n    ```\nx|')).toBeNull()
+    expect(enter('\t```\nx|')).toBeNull()
   })
 
   it('keeps a quoted code line tab on the next line', () => {

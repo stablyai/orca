@@ -9,6 +9,7 @@ import { tableEdit, type TableOperation } from './native-chat-markdown-table-edi
 import {
   edit,
   linePrefixEdit,
+  literalValues,
   transformLines,
   unmarkableLines,
   type MarkdownFormatEdit
@@ -116,9 +117,11 @@ function headingEdit(text: string, start: number, end: number, level: number): M
     return `${lead}${marker}${body}`
   })
   const change = transformLines(text, start, end, () => next)
-  // Without its hashes, `# ---` would be a rule and hide the heading's text.
+  // Without its hashes, `# ---` would be a rule and hide the heading's text; `# <div>` would be
+  // block HTML; with them, a paragraph's indented second line would turn into code.
   const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
-  if (shownText(result) !== shownText(text)) {
+  const literal = literalValues(markdownNodes(result)) !== literalValues(markdownNodes(text))
+  if (literal || shownText(result) !== shownText(text)) {
     return unchanged
   }
   const index = text.slice(change.from, start).split('\n').length - 1

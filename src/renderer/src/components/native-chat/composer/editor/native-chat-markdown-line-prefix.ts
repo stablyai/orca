@@ -106,13 +106,16 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
-/** The text of every code block and code span, in order: a marker must not move their spaces. */
-function codeValues(nodes: readonly Nodes[]): string {
-  return JSON.stringify(
-    nodes.flatMap((node) =>
-      node.type === 'code' || node.type === 'inlineCode' ? [node.value] : []
+/** The text of every code block, code span and piece of HTML, in order, and of the HTML that stands
+ *  as a block: a marker must not move their spaces, split them or make inline HTML a block. */
+export function literalValues(nodes: readonly Nodes[]): string {
+  const values = (list: readonly Nodes[]) =>
+    list.flatMap((node) =>
+      node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
+        ? [`${node.type}:${node.value}`]
+        : []
     )
-  )
+  return JSON.stringify([values(nodes), values(htmlBlocks(nodes))])
 }
 
 export function transformLines(
@@ -335,8 +338,8 @@ export function linePrefixEdit(
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
   // A new empty task shows its box as text until its text is typed, so that box is left out here.
   const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
-  // Nor does it change code, whose every space and tab counts.
-  const same = codeValues(markdownNodes(next)) === codeValues(nodes)
+  // Nor does it change code, whose every space and tab counts, or HTML.
+  const same = literalValues(markdownNodes(next)) === literalValues(nodes)
   if (!same || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }

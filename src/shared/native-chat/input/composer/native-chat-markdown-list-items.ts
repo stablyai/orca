@@ -133,7 +133,12 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
   if (!item || caret < line.start + item.contentStart) {
     return null
   }
-  if (line.text.slice(item.contentStart).trim() !== '') {
+  // Only spaces and tabs are blank; a no-break space is text.
+  if (!/^[ \t]*$/.test(line.text.slice(item.contentStart))) {
+    // A tenth digit would make the next marker text.
+    if (item.ordered && String(item.ordered.number + 1).length > 9) {
+      return null
+    }
     return [
       { from: caret, to: caret, text: `\n${nextMarker(item)}` },
       ...renumberFollowing(text, line, item)

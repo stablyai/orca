@@ -318,6 +318,18 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(span, markdownFormatEdit(span, 0, span.length, 'quote'))).toBe(span)
   })
 
+  it('leaves lines whose heading or marker would change HTML or make code as they are', () => {
+    const comment = 'Some text <!-- a note\nmore -->'
+    for (const command of ['heading1', 'bulletList'] as const) {
+      expect(applyEdit(comment, markdownFormatEdit(comment, 25, 25, command))).toBe(comment)
+    }
+    for (const heading of ['# <details>', '## <div>x</div>']) {
+      expect(applyEdit(heading, markdownFormatEdit(heading, 3, 3, 'paragraph'))).toBe(heading)
+    }
+    const indented = 'Intro\n    indented continuation'
+    expect(applyEdit(indented, markdownFormatEdit(indented, 5, 5, 'heading1'))).toBe(indented)
+  })
+
   it('keeps a bare caret in a heading’s text when its hashes change', () => {
     const heading = '# hello ###'
     expect(markdownFormatEdit(heading, 7, 7, 'heading2').selectionStart).toBe(8)

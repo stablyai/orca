@@ -56,6 +56,14 @@ describe('composer Markdown syntax', () => {
     expect(styled('[r]: <https://example.com/a&#10;b>\n\n[go][r]').marks).toEqual(['link:[go][r]'])
   })
 
+  it('reads a fence four columns in as indented code or paragraph text', () => {
+    expect(styled('Run:\n    ```\nthen **bold** here').marks).toEqual(['strong:**bold**'])
+    for (const text of ['    ```js\nthen **bold** here', '\t```\nthen **bold** here']) {
+      expect(styled(text).code).toEqual([])
+      expect(styled(text).marks).toEqual(['strong:**bold**'])
+    }
+  })
+
   it('reads a lone tag opening a later list item as HTML', () => {
     expect(styled('- a\n- <x>\n  ```\n  ```\n    **x**').marks).toEqual([])
   })
