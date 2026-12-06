@@ -117,13 +117,11 @@ async function migrateFromLegacySharedDir(): Promise<boolean> {
 
   let workspacesComplete = await credentialFileExists(workspacesMarkerPath)
   if (!workspacesComplete) {
-    workspacesComplete = (await credentialFileExists(targetWorkspaceFilePath))
-      ? true
-      : await migrateWorkspacesRegistry(
-          legacyWorkspacesPath,
-          legacyTokensDir,
-          targetWorkspaceFilePath
-        )
+    workspacesComplete = await migrateWorkspacesRegistry(
+      legacyWorkspacesPath,
+      legacyTokensDir,
+      targetWorkspaceFilePath
+    )
     if (workspacesComplete) {
       await writeMigrationMarker(workspacesMarkerPath)
     }
@@ -151,43 +149,92 @@ async function migrateFromLegacySharedDir(): Promise<boolean> {
   return true
 }
 
+type RegistryReadResult =
+  | { status: 'absent' }
+  | { status: 'ok'; registry: LinearWorkspaceFile }
+  | { status: 'transient-error' }
+
+function resolveRegistrySelection(
+  workspaces: LinearWorkspace[],
+  preferredActiveId: unknown,
+  preferredSelectedId: unknown
+): { activeWorkspaceId: string | null; selectedWorkspaceId: string | null } {
+  const activeWorkspaceId =
+    typeof preferredActiveId === 'string' &&
+    workspaces.some((workspace) => workspace.id === preferredActiveId)
+      ? preferredActiveId
+      : (workspaces[0]?.id ?? null)
+  const selectedWorkspaceId =
+    preferredSelectedId === 'all' ||
+    (typeof preferredSelectedId === 'string' &&
+      workspaces.some((workspace) => workspace.id === preferredSelectedId))
+      ? preferredSelectedId
+      : activeWorkspaceId
+  return { activeWorkspaceId, selectedWorkspaceId }
+}
+
+async function readWorkspaceRegistryFile(path: string, label: string): Promise<RegistryReadResult> {
+  if (!(await credentialFileExists(path))) {
+    return { status: 'absent' }
+  }
+  let rawText: string
+  try {
+    rawText = await readFile(path, 'utf-8')
+  } catch (error) {
+    console.warn(`[linear] unable to read ${label} workspaces file during migration:`, error)
+    return { status: 'transient-error' }
+  }
+  try {
+    const rawJson: unknown = JSON.parse(rawText)
+    if (!rawJson || typeof rawJson !== 'object' || Array.isArray(rawJson)) {
+      return { status: 'absent' }
+    }
+    const obj = Object.fromEntries(Object.entries(rawJson))
+    const workspaces = Array.isArray(obj.workspaces)
+      ? obj.workspaces
+          .map((workspace) => normalizeWorkspace(workspace))
+          .filter((workspace): workspace is LinearWorkspace => workspace !== null)
+      : []
+    const { activeWorkspaceId, selectedWorkspaceId } = resolveRegistrySelection(
+      workspaces,
+      obj.activeWorkspaceId,
+      obj.selectedWorkspaceId
+    )
+    return {
+      status: 'ok',
+      registry: { version: 1, activeWorkspaceId, selectedWorkspaceId, workspaces }
+    }
+  } catch {
+    return { status: 'absent' }
+  }
+}
+
 async function migrateWorkspacesRegistry(
   legacyWorkspacesPath: string,
   legacyTokensDir: string,
   targetWorkspaceFilePath: string
 ): Promise<boolean> {
-  if (!(await credentialFileExists(legacyWorkspacesPath))) {
-    return true
-  }
-  let rawText: string
-  try {
-    rawText = await readFile(legacyWorkspacesPath, 'utf-8')
-  } catch (error) {
-    console.warn('[linear] unable to read legacy workspaces file during migration:', error)
+  const legacyRead = await readWorkspaceRegistryFile(legacyWorkspacesPath, 'legacy')
+  if (legacyRead.status === 'transient-error') {
     return false
   }
-  let parsed: Record<string, unknown>
-  try {
-    const rawJson: unknown = JSON.parse(rawText)
-    if (!rawJson || typeof rawJson !== 'object' || Array.isArray(rawJson)) {
-      return true
-    }
-    parsed = Object.fromEntries(Object.entries(rawJson))
-  } catch {
-    return true
-  }
-  const candidates = Array.isArray(parsed.workspaces)
-    ? parsed.workspaces
-        .map((workspace) => normalizeWorkspace(workspace))
-        .filter((workspace): workspace is LinearWorkspace => workspace !== null)
-    : []
-  if (candidates.length === 0) {
+  if (legacyRead.status === 'absent' || legacyRead.registry.workspaces.length === 0) {
     return true
   }
 
+  const existingRead = await readWorkspaceRegistryFile(targetWorkspaceFilePath, 'destination')
+  if (existingRead.status === 'transient-error') {
+    return false
+  }
+  const existing = existingRead.status === 'ok' ? existingRead.registry : null
+  const existingIds = new Set(existing?.workspaces.map((workspace) => workspace.id) ?? [])
+
   let hadTransientError = false
-  const migratedWorkspaces: LinearWorkspace[] = []
-  for (const workspace of candidates) {
+  const newlyMigratedWorkspaces: LinearWorkspace[] = []
+  for (const workspace of legacyRead.registry.workspaces) {
+    if (existingIds.has(workspace.id)) {
+      continue
+    }
     const targetTokenPath = getWorkspaceTokenPath(workspace.id)
     const targetLoginPath = getWorkspaceLoginPath(workspace.id)
     const targetTokenExists = await credentialFileExists(targetTokenPath)
@@ -217,36 +264,26 @@ async function migrateWorkspacesRegistry(
     if (loginRaw && !targetLoginExists) {
       await writeCredentialFileAtomic(targetLoginPath, loginRaw)
     }
-    migratedWorkspaces.push(workspace)
+    newlyMigratedWorkspaces.push(workspace)
   }
 
-  // Keep registry unpublished on transient read failure so retries can finish remaining workspaces.
-  if (hadTransientError) {
-    return false
+  if (newlyMigratedWorkspaces.length === 0) {
+    return !hadTransientError
   }
 
-  if (migratedWorkspaces.length === 0) {
-    return true
-  }
-
-  const activeWorkspaceId =
-    typeof parsed.activeWorkspaceId === 'string' &&
-    migratedWorkspaces.some((workspace) => workspace.id === parsed.activeWorkspaceId)
-      ? parsed.activeWorkspaceId
-      : migratedWorkspaces[0].id
-  const selectedWorkspaceId =
-    parsed.selectedWorkspaceId === 'all' ||
-    (typeof parsed.selectedWorkspaceId === 'string' &&
-      migratedWorkspaces.some((workspace) => workspace.id === parsed.selectedWorkspaceId))
-      ? parsed.selectedWorkspaceId
-      : activeWorkspaceId
-
+  const mergedWorkspaces = [...(existing?.workspaces ?? []), ...newlyMigratedWorkspaces]
+  const { activeWorkspaceId, selectedWorkspaceId } = resolveRegistrySelection(
+    mergedWorkspaces,
+    existing?.activeWorkspaceId ?? legacyRead.registry.activeWorkspaceId,
+    existing?.selectedWorkspaceId ?? legacyRead.registry.selectedWorkspaceId
+  )
   const next: LinearWorkspaceFile = {
     version: 1,
     activeWorkspaceId,
     selectedWorkspaceId,
-    workspaces: migratedWorkspaces
+    workspaces: mergedWorkspaces
   }
+  await ensureOrcaDir()
   await writeCredentialFileAtomic(
     targetWorkspaceFilePath,
     Buffer.from(JSON.stringify(next, null, 2), 'utf-8')
