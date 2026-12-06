@@ -108,14 +108,6 @@ function recording(database: RelayDatabase, statements: string[]): RelayDatabase
   return wrap(database)
 }
 
-async function wipeOwed(raw: RelayDatabase, identity: { userId: string }): Promise<number | null> {
-  const [row] = await raw.query(`SELECT wipe_owed_epoch FROM relay_edge_host_regions WHERE user_id = ? AND relay_host_id = ?`, [
-    identity.userId,
-    HOST
-  ])
-  return row?.wipe_owed_epoch === null || row?.wipe_owed_epoch === undefined ? null : Number(row.wipe_owed_epoch)
-}
-
 // The sticky check's push: the row's own placement again, without devices.
 function probe(identity: { userId: string }, assignmentEpoch: number) {
   return [identity.userId, assignmentEpoch, undefined]
@@ -196,6 +188,8 @@ async function setup(frontDoorUrls?: ReadonlySet<string>, stickyVerify = true) {
     rowEpoch,
     devicesOf,
     counterLines,
+    config,
+    now: () => now,
     advance: (ms: number) => (now += ms)
   }
 }
@@ -252,10 +246,11 @@ describe('edge account switch on one machine (plain edge)', () => {
     advance(5_000)
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(reclaimed.assignmentEpoch)
-    expect(shape(relay.pushes.slice(2))).toEqual([probe(FIRST, reclaimed.assignmentEpoch)])
+    // Read at epoch 1 (stale: the edge is at the row's epoch), then whose: the row's epoch, unchanged.
+    expect(shape(relay.pushes.slice(2))).toEqual([probe(FIRST, 1), probe(FIRST, reclaimed.assignmentEpoch)])
     advance(5_000)
     await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(relay.pushes).toHaveLength(3)
+    expect(relay.pushes).toHaveLength(4)
   })
 
   it('switching to the second account again reclaims for it, the same way (no loop without asks)', async () => {
@@ -292,72 +287,6 @@ describe('edge account switch on one machine (plain edge)', () => {
     expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), [FIRST.userId, 51, []]])
     expect(relay.accepts(FIRST, 51)).toBe(true)
     expect(await rowEpoch(FIRST)).toBe(51)
-  })
-
-  it('an unreachable edge answers the row as today, and the push that may have landed is owed a wipe', async () => {
-    const { edge, relay, raw, advance, first, rowEpoch } = await switchedAway()
-    await edge.moveToEdge(FIRST, 0, 'us-central1')
-    advance(5_000)
-    relay.down = true
-    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
-    relay.down = false
-    expect(await wipeOwed(raw, FIRST)).toBe(first.assignmentEpoch)
-    // Owed: the next ask reclaims with a wipe at once, outside any window, with no verify push.
-    advance(EDGE_DISPLACED_CHECK_WINDOW_MS + 1)
-    relay.pushes.length = 0
-    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(shape(relay.pushes)).toEqual([[FIRST.userId, reclaimed.assignmentEpoch, []]])
-    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
-    expect(await rowEpoch(FIRST)).toBe(reclaimed.assignmentEpoch)
-    expect(await wipeOwed(raw, FIRST)).toBeNull()
-  })
-
-  it('a wipe that fails after an applied verify stays owed: busy, and the next ask retries it (never verifies)', async () => {
-    const { edge, relay, raw, advance, rowEpoch, addDevice } = await setup()
-    await addDevice(device(FIRST, 'phone-first'))
-    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    // An emptied object restarted under an earlier account, holding its devices.
-    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 0 }
-    relay.devices = [device(SECOND, 'phone-second')]
-    relay.pushes.length = 0
-    advance(5_000)
-    // The verify push applies; the wiped push after it fails.
-    relay.downAfter = 1
-    await expect(edge.moveToEdge(FIRST, 0, 'us-central1')).rejects.toBeInstanceOf(EdgeMoveBusyError)
-    relay.downAfter = undefined
-    // The object names this row over the other account's devices; the row is marked, not verified.
-    expect(relay.accepts(FIRST, first.assignmentEpoch)).toBe(true)
-    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
-    expect(await rowEpoch(FIRST)).toBe(first.assignmentEpoch)
-    expect(await wipeOwed(raw, FIRST)).toBe(first.assignmentEpoch)
-    // The next ask (however late) wipes instead of verifying 'unchanged'.
-    advance(60 * 60_000)
-    relay.pushes.length = 0
-    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(shape(relay.pushes)).toEqual([[FIRST.userId, first.assignmentEpoch + 1, []]])
-    expect(relay.devices).toEqual([])
-    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
-    expect(await wipeOwed(raw, FIRST)).toBeNull()
-  })
-
-  it('a crash after an applied verify push (no answer recorded) leaves the wipe owed', async () => {
-    const { edge, relay, raw, advance } = await setup()
-    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 0 }
-    relay.devices = [device(SECOND, 'phone-second')]
-    advance(5_000)
-    // The edge takes the push, then the director dies before it reads the answer.
-    const assign = relay.assign.bind(relay)
-    relay.assign = async (body) => {
-      await assign(body)
-      throw new Error('director crashed')
-    }
-    await expect(edge.moveToEdge(FIRST, 0, 'us-central1')).rejects.toThrow('director crashed')
-    relay.assign = assign
-    expect(await wipeOwed(raw, FIRST)).toBe(first.assignmentEpoch)
-    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(relay.devices).toEqual([])
-    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
 
   it('a regionless keep-only ask reclaims too, writing no region', async () => {
@@ -458,7 +387,7 @@ describe('edge sticky ask checked against the edge', () => {
     relay.pushes.length = 0
     advance(5_000)
     expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(reclaimed.assignmentEpoch)
-    expect(shape(relay.pushes)).toEqual([probe(FIRST, reclaimed.assignmentEpoch)])
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), probe(FIRST, reclaimed.assignmentEpoch)])
     expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
 
@@ -588,21 +517,21 @@ describe('edge account switch guards', () => {
     expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
   })
 
-  it('applied: an object that was behind (emptied, restarted at a low epoch) is reclaimed with a wipe, not kept', async () => {
-    const { edge, relay, advance, rowEpoch, addDevice } = await setup()
-    await addDevice(device(FIRST, 'phone-first'))
-    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    // The object restarted under an earlier account at epoch 0 and holds that account's devices.
-    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 0 }
+  it('an object behind this row (restarted under an earlier account) is reclaimed with a wipe, never pushed at the row epoch', async () => {
+    const { edge, relay, raw, advance, rowEpoch } = await setup()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    await raw.query(`UPDATE relay_assignments SET assignment_epoch = 3 WHERE user_id = ?`, [FIRST.userId])
+    // The object restarted under an earlier account at epoch 2 and holds that account's devices.
+    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 2 }
     relay.devices = [device(SECOND, 'phone-second')]
     relay.pushes.length = 0
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(reclaimed.assignmentEpoch).toBe(first.assignmentEpoch + 1)
-    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch), [FIRST.userId, first.assignmentEpoch + 1, []]])
+    expect(reclaimed.assignmentEpoch).toBe(4)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), [FIRST.userId, 4, []]])
     expect(relay.devices).toEqual([])
-    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
-    expect(await rowEpoch(FIRST)).toBe(reclaimed.assignmentEpoch)
+    expect(relay.accepts(FIRST, 4)).toBe(true)
+    expect(await rowEpoch(FIRST)).toBe(4)
   })
 
   it("another director's export is not seen here: its freeze is lifted by the verify push (it ends within 30 s anyway)", async () => {
@@ -714,5 +643,136 @@ describe('ORCA_RELAY_EDGE_STICKY_VERIFY', () => {
       edge_unreachable: 0
     })
     expect(JSON.stringify(line)).not.toContain(HOST)
+  })
+})
+
+describe('the edge read by probes that cannot change a placement', () => {
+  it('a healthy host whose probe times out is answered as today and nothing changes', async () => {
+    const { edge, relay, raw, advance, addDevice, devicesOf, rowEpoch } = await setup()
+    await addDevice(device(FIRST, 'phone-first'))
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    const before = await raw.query(`SELECT * FROM relay_edge_host_regions WHERE user_id = ?`, [FIRST.userId])
+    relay.down = true
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    relay.down = false
+    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-first'])
+    expect(await devicesOf(FIRST)).toEqual(['phone-first'])
+    expect(await raw.query(`SELECT * FROM relay_edge_host_regions WHERE user_id = ?`, [FIRST.userId])).toEqual(before)
+    // The next re-ask reads it again and finds it healthy: no wipe, ever.
+    advance(5_000)
+    relay.pushes.length = 0
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1)])
+    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-first'])
+    expect(await rowEpoch(FIRST)).toBe(first.assignmentEpoch)
+  })
+
+  it('an empty object: the epoch-1 probe applies with no host data, then a wiped reclaim', async () => {
+    const { edge, relay, advance, rowEpoch } = await setup()
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    relay.assignment = null
+    relay.devices = []
+    relay.pushes.length = 0
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(reclaimed.assignmentEpoch).toBe(first.assignmentEpoch + 1)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), [FIRST.userId, first.assignmentEpoch + 1, []]])
+    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
+    expect(await rowEpoch(FIRST)).toBe(reclaimed.assignmentEpoch)
+  })
+
+  it('epoch 1: this placement verifies; another account at 1 is held; the edge at 1 under a newer row is wiped', async () => {
+    // This row at 1, the edge at 1: verified by the probe alone.
+    {
+      const { edge, relay, advance } = await setup()
+      expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(1)
+      relay.pushes.length = 0
+      advance(5_000)
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+      expect(shape(relay.pushes)).toEqual([probe(FIRST, 1)])
+    }
+    // This row at 1, another account at 1 on the edge that asked just now: held, nothing reclaimed.
+    {
+      const { edge, relay, raw, advance, now } = await setup()
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+      relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 1 }
+      await raw.query(
+        `INSERT INTO relay_assignments
+         (user_id, relay_host_id, cell_id, assignment_epoch, lease_expires_at, last_activity_at, reserved_controls,
+          reserved_splices, reserved_invites, pending_installs, pending_confirmations, migration_leases)
+         VALUES (?, ?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0)`,
+        [SECOND.userId, HOST, EDGE_CELL_ID, now() + 60_000, now()]
+      )
+      await raw.query(
+        `INSERT INTO relay_edge_host_regions (user_id, relay_host_id, region, recorded_at) VALUES (?, ?, 'us-central1', ?)`,
+        [SECOND.userId, HOST, now()]
+      )
+      relay.pushes.length = 0
+      advance(5_000)
+      expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(1)
+      expect(shape(relay.pushes)).toEqual([probe(FIRST, 1)])
+      expect(relay.assignment?.userId).toBe(SECOND.userId)
+    }
+    // This row at 5, the edge back at 1 (this placement or another): behind the row, wiped.
+    for (const holder of [FIRST, SECOND]) {
+      const { edge, relay, raw, advance } = await setup()
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+      await raw.query(`UPDATE relay_assignments SET assignment_epoch = 5 WHERE user_id = ?`, [FIRST.userId])
+      relay.assignment = { userId: holder.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 1 }
+      relay.devices = [device(holder, 'phone')]
+      relay.pushes.length = 0
+      advance(5_000)
+      const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+      expect(reclaimed.assignmentEpoch).toBe(6)
+      // Never the row's own epoch without devices over an older object.
+      expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), [FIRST.userId, 6, []]])
+      expect(relay.devices).toEqual([])
+    }
+  })
+
+  it('a row without a region record (keep-only asks write none) is checked too', async () => {
+    const { edge, relay, raw, advance } = await switchedAway()
+    await raw.query(`DELETE FROM relay_edge_host_regions WHERE user_id = ?`, [FIRST.userId])
+    await edge.moveToEdge(FIRST, 0, 'us-central1', undefined, { keepOnly: true })
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1', undefined, { keepOnly: true })
+    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
+  })
+
+  it('two directors verifying at once reclaim once; the other verdict is stale and answers the new epoch', async () => {
+    const context = await switchedAway()
+    const other = new EdgeAssignments(context.raw, context.config, () => context.now(), context.relay)
+    await context.edge.moveToEdge(FIRST, 0, 'us-central1')
+    context.advance(5_000)
+    context.relay.pushes.length = 0
+    const [a, b] = await Promise.all([
+      context.edge.moveToEdge(FIRST, 0, 'us-central1'),
+      other.moveToEdge(FIRST, 0, 'us-central1')
+    ])
+    expect(a.assignmentEpoch).toBe(b.assignmentEpoch)
+    expect(context.relay.accepts(FIRST, a.assignmentEpoch)).toBe(true)
+    expect(context.relay.pushes.filter((push) => push.devices !== undefined)).toHaveLength(1)
+  })
+
+  it('a verdict made stale by a concurrent move is not applied', async () => {
+    const { edge, relay, raw, advance, rowEpoch } = await switchedAway()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    // While the probe is out, another director moves this row to a newer placement it pushed itself.
+    const assign = relay.assign.bind(relay)
+    relay.assign = async (body) => {
+      const result = await assign(body)
+      relay.assign = assign
+      await raw.query(`UPDATE relay_assignments SET assignment_epoch = 40 WHERE user_id = ?`, [FIRST.userId])
+      relay.assignment = { userId: FIRST.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 40 }
+      return result
+    }
+    relay.pushes.length = 0
+    const answer = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(answer.assignmentEpoch).toBe(40)
+    expect(await rowEpoch(FIRST)).toBe(40)
+    expect(relay.pushes.filter((push) => push.devices !== undefined)).toEqual([])
+    expect(relay.accepts(FIRST, 40)).toBe(true)
   })
 })
