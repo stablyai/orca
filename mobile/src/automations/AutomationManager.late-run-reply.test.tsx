@@ -48,6 +48,7 @@ vi.mock('react-native-gesture-handler', () => ({
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
   Easing: { bezier: () => (t: number) => t },
+  cubicBezier: () => 'ease',
   runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedStyle: () => ({}),
   useSharedValue: (value: number) => ({ value }),
@@ -80,6 +81,27 @@ vi.mock(
 )
 
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
+vi.mock('../ui/components/Toast', () => ({ Toast: () => null }))
+vi.mock('../ui/components/Button', async () => {
+  const { createElement } = await import('react')
+  return {
+    Button: (props: {
+      label: string
+      onPress?: () => void
+      accessibilityLabel?: string
+      testID?: string
+    }) =>
+      createElement(
+        'Pressable',
+        {
+          onPress: props.onPress,
+          accessibilityLabel: props.accessibilityLabel ?? props.label,
+          testID: props.testID
+        },
+        createElement('Text', null, props.label)
+      )
+  }
+})
 vi.mock('./AutomationEditorSheet', () => ({ AutomationEditorSheet: () => null }))
 
 function makeAutomation(id: string, name: string): MobileAutomation {

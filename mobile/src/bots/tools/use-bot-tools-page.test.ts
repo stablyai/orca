@@ -66,6 +66,13 @@ vi.mock('../../host-screen/workspace-options/workspace-option-rows', () => ({
   DrillRow: () => null
 }))
 vi.mock('../../components/sheets/ConfirmModal', () => ({ ConfirmContent: () => null }))
+vi.mock('../../components/nav-bar/SheetHeader', async () => {
+  const { createElement } = await import('react')
+  return {
+    SheetHeader: ({ title, subtitle }: { title: string; subtitle?: string }) =>
+      createElement('Text', null, title, subtitle)
+  }
+})
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
   PushLevels: ({ children }: { children: unknown }) => children
 }))

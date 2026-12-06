@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, radii, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { pressScaleStyle } from '../../ui/press'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 type ContentProps = {
@@ -29,6 +30,8 @@ type Props = ContentProps & {
   dismissible?: boolean
 }
 
+// The confirm stays a sheet (screens swap ConfirmContent into an open sheet, and iOS can't present
+// an alert window over it); its content is Paper's alert: centred text, Cancel leading, verb trailing.
 export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   return (
     <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
@@ -37,6 +40,8 @@ export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   )
 }
 
+// Paper Components › Dialog (alert): 24 in from the sheet's edge, 20 between the text and the
+// buttons, two 44 capsules on fill; destructive is red text, never a red fill.
 export function ConfirmContent({
   media,
   title,
@@ -50,101 +55,69 @@ export function ConfirmContent({
   onCancel
 }: ContentProps) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
+  const cancel = cancelLabel ?? t('common.cancel', 'Cancel')
+  const confirm = confirmLabel ?? t('common.confirm', 'Confirm')
   return (
-    <>
-      <View style={styles.content}>
-        {media ? <View style={styles.media}>{media}</View> : null}
-        <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
+    <View className="gap-5 px-2 pt-1 pb-2">
+      <View className="gap-2">
+        {media ? <View className="items-center pb-1">{media}</View> : null}
+        <Text variant="headline" accessibilityRole="header" className="text-center">
+          {title}
+        </Text>
         {message ? (
-          <Text style={[styles.message, styles.text, media ? styles.centred : null]}>
+          <Text variant="footnote" tone="muted" className="text-center">
             {message}
           </Text>
         ) : null}
         {details}
       </View>
-      <View style={styles.buttons}>
+      <View className="flex-row gap-2">
         {cancelLabel === null ? null : (
           <Pressable
-            style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={cancel}
+            className="flex-1"
             onPress={() => {
               onCancelPress?.()
               onCancel()
             }}
           >
-            <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
+            {({ pressed }) => (
+              <MotionSurface
+                className="h-11 items-center justify-center rounded-full bg-fill px-4"
+                style={pressScaleStyle(pressed, reduceMotion)}
+              >
+                <Text numberOfLines={1}>{cancel}</Text>
+              </MotionSurface>
+            )}
           </Pressable>
         )}
         <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            destructive ? styles.destructiveButton : styles.confirmButton,
-            pressed && styles.pressed
-          ]}
+          accessibilityRole="button"
+          accessibilityLabel={confirm}
+          className="flex-1"
           onPress={() => {
             onConfirm?.()
             onCancel()
           }}
         >
-          <Text style={destructive ? styles.destructiveText : styles.confirmText}>
-            {confirmLabel ?? t('common.confirm', 'Confirm')}
-          </Text>
+          {({ pressed }) => (
+            <MotionSurface
+              className="h-11 items-center justify-center rounded-full bg-fill px-4"
+              style={pressScaleStyle(pressed, reduceMotion)}
+            >
+              <Text
+                variant="headline"
+                tone={destructive ? 'danger' : 'foreground'}
+                numberOfLines={1}
+              >
+                {confirm}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       </View>
-    </>
+    </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  content: {
-    paddingBottom: spacing.lg
-  },
-  // The title and message sit on the sheet's header edge (its groups' row text); details and buttons on the groups' edge.
-  text: { paddingHorizontal: spacing.lg },
-  media: { alignItems: 'center', marginBottom: spacing.md },
-  centred: { textAlign: 'center' },
-  title: {
-    ...type.navTitle,
-    color: colors.textPrimary
-  },
-  message: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    marginTop: spacing.xs
-  },
-  buttons: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
-  button: {
-    flex: 1,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center'
-  },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  confirmButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  cancelText: {
-    ...type.button,
-    color: colors.textSecondary
-  },
-  confirmText: {
-    ...type.button,
-    color: colors.bgBase
-  },
-  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed
-  }
-}))

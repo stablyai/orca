@@ -791,5 +791,45 @@
     "text": "https://github.com/owner/repo",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "mobile/src/ui/components/Text.tsx",
+    "kind": "object-property:title",
+    "text": "text-title font-semibold",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind classes for the Title text style; design-system components carry no copy."
+  },
+  {
+    "filePath": "mobile/src/ui/components/Text.tsx",
+    "kind": "object-property:title",
+    "text": "title3",
+    "dynamic": false,
+    "count": 1,
+    "reason": "iOS Dynamic Type ramp name for the Title text style, not copy."
+  },
+  {
+    "filePath": "mobile/src/ui/components/TextField.tsx",
+    "kind": "object-property:error",
+    "text": "border border-danger px-[15px]",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind classes for the error state; design-system components carry no copy."
+  },
+  {
+    "filePath": "mobile/src/ui/components/TextField.tsx",
+    "kind": "object-property:error",
+    "text": "border border-danger px-[15px] py-[11px]",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind classes for the error state; design-system components carry no copy."
+  },
+  {
+    "filePath": "mobile/src/ui/components/TextField.tsx",
+    "kind": "object-property:error",
+    "text": "border border-danger pl-[15px] pr-[3px]",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind classes for the error state; design-system components carry no copy."
   }
 ]
