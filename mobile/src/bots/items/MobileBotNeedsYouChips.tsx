@@ -1,3 +1,7 @@
+import {
+  approvalDecisionReason,
+  type ApprovalAutoReview
+} from '../../../../src/shared/agent-session/requests/prompts/approval-auto-review'
 // The chips under a Needs you row, from the title's start to the trailing edge, plus the bound
 // consent context (reason, path, command/detail) rendered directly above approval chips.
 import { useState } from 'react'
@@ -24,6 +28,7 @@ export type InlineApprovalConsent = {
   toolName?: string
   description?: string
   decisionReason?: string
+  automaticReview?: ApprovalAutoReview
   blockedPath?: string
   detail?: string
 }
@@ -43,6 +48,7 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
   const shell = consent.detail
     ? readShellApprovalDetail(consent.detail, consent.toolName, consent.description)
     : null
+  const reasonText = approvalDecisionReason(consent, t)
   const text = shell?.command ?? consent.detail
   const preview = text ? approvalDetailPreview(text) : undefined
   // Allow grants the sandbox opt-out too, so it never waits behind Details.
@@ -54,16 +60,16 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
     shell && !otherArguments ? { ...consent, toolName: undefined, detail: preview } : consent
   )
   const hasMore = preview !== text || (Boolean(shell?.otherArguments) && !unsandboxed)
-  if (!consent.description && !consent.decisionReason && !neededPath && !text && !otherArguments) {
+  if (!consent.description && !reasonText && !neededPath && !text && !otherArguments) {
     return null
   }
   return (
     <View testID="needs-you-approval-context" style={styles.context}>
       {consent.description ? <Text style={styles.line}>{consent.description}</Text> : null}
-      {consent.decisionReason ? (
+      {reasonText ? (
         <Text style={styles.line}>
           <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
-          {consent.decisionReason}
+          {reasonText}
         </Text>
       ) : null}
       {neededPath ? (

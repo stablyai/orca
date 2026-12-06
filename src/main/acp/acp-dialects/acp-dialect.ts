@@ -5,6 +5,7 @@ import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failu
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
+  AgentJournalApprovalItem,
   AgentJournalThreadGoal,
   AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -242,6 +243,10 @@ export type AcpDialect = {
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
+  permissionReview?(
+    params: unknown,
+    context?: { expectsAutoReview?: boolean }
+  ): Pick<AgentJournalApprovalItem, 'decisionReason' | 'automaticReview'> | undefined
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
