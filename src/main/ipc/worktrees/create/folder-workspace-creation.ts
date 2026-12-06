@@ -103,7 +103,8 @@ export async function createFolderWorkspace(
             taskFolderId: materializedTaskFolder.taskFolderId,
             taskFolderRoot: materializedTaskFolder.taskFolderRoot,
             taskFolderMembers: materializedTaskFolder.members,
-            displayName: baseMeta.displayName || path.basename(materializedTaskFolder.taskFolderRoot)
+            displayName:
+              baseMeta.displayName || path.basename(materializedTaskFolder.taskFolderRoot)
           }
         : {})
     })

@@ -2,6 +2,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { folderCreateResultWorktree } from '../catalog/runtime-folder-workspace'
 import { createRuntimePerforceCopy } from '../../runtime-perforce-copy-commands'
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -39,4 +41,12 @@ export async function createRuntimeFolderPerforceCopy(
     recorded: invalidateAuthorizedRootsCache,
     result: { perforceCopy: copy.summary }
   }
+}
+
+/** The folder create's result worktree, plus the copy's summary when the create made one. */
+export function folderCopyResult(
+  copy: RuntimeFolderPerforceCopy | null,
+  worktree: Worktree
+): Pick<CreateWorktreeResult, 'worktree' | 'perforceCopy'> {
+  return { worktree: folderCreateResultWorktree(worktree), ...copy?.result }
 }
