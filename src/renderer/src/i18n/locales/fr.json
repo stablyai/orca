@@ -8119,6 +8119,8 @@
               "lockedReason": "Cet espace de travail est verrouillé par Git. Git a signalé : {{value0}}. Exécutez git worktree unlock <worktree-path> depuis son dépôt, puis relancez la suppression.",
               "unstoppedPty": "Orca n'a pas pu confirmer que tous les terminaux de cet espace de travail sont fermés, il s'est donc arrêté avant de supprimer des fichiers. Utilisez Forcer la suppression pour le retirer quand même.",
               "unstoppedPtyLive": "Cet espace de travail a encore des terminaux actifs, Orca s'est donc arrêté avant de supprimer des fichiers. Forcer la suppression les arrêtera et abandonnera tout travail non commité qu'ils contiennent.",
+              "runningAgentSession": "Orca n'a pas pu confirmer que toutes les sessions d'agent de cet espace de travail sont fermées. Utilisez Forcer la suppression pour le supprimer quand même.",
+              "runningAgentSessionLive": "Cet espace de travail a encore des sessions d'agent en cours d'exécution qu'Orca n'a pas pu fermer. Forcer la suppression abandonnera tout travail qu'elles contiennent.",
               "submodules": "Cet espace de travail contient des sous-modules. Git ne le supprime donc qu’avec Forcer la suppression. Cette option supprime aussi définitivement tout ce qui n’a jamais été poussé dans ces sous-modules : commits, branches locales et stashes."
             },
             "failure": {
@@ -26616,6 +26618,7 @@
       "keepChildren": "Conserver les enfants",
       "forceReason": {
         "runningAgentSession": "Suppression impossible car une session d’agent est encore en cours.",
+        "runningAgentSessionUnconfirmed": "Impossible de confirmer que toutes les sessions d’agent sont fermées.",
         "unstoppedPty": "Suppression impossible car un processus de terminal est encore actif.",
         "submodules": "Contient des sous-modules. La suppression forcée efface définitivement leurs commits non poussés, branches locales et stashes.",
         "orphanDirectory": "Le dossier reste sur le disque sans enregistrement Git.",

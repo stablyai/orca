@@ -13841,6 +13841,8 @@
               "lockedReason": "Este espaço de trabalho está bloqueado pelo Git. O Git relatou: {{value0}}. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
               "unstoppedPty": "O Orca não conseguiu confirmar que todos os terminais neste espaço de trabalho foram encerrados, então parou antes de excluir qualquer arquivo. Use Forçar Exclusão para removê-lo mesmo assim.",
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
+              "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",
+              "runningAgentSessionLive": "Este espaço de trabalho ainda tem sessões de agente em execução que o Orca não conseguiu encerrar. Forçar Exclusão vai descartar qualquer trabalho que elas mantenham.",
               "submodules": "Este espaço de trabalho contém submódulos, então o Git só o exclui com Excluir à força. Excluir à força também remove permanentemente tudo nesses submódulos que nunca foi enviado: commits, branches locais e stashes."
             },
             "failure": {
@@ -26568,6 +26570,7 @@
       "keepChildren": "Manter filhos",
       "forceReason": {
         "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
+        "runningAgentSessionUnconfirmed": "Não foi possível confirmar se todas as sessões de agente foram encerradas.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
         "submodules": "Contém submódulos. A exclusão forçada remove permanentemente seus commits não enviados, branches locais e stashes.",
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
