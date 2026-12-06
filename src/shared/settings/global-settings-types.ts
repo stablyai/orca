@@ -55,9 +55,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
   nestWorkspaces: boolean
   workspaceDirHistory?: OrcaWorkspaceLayout[]
-  refreshLocalBaseRefOnWorktreeCreate: boolean
-  /** Permanently dismisses the suggestion to enable local base refresh. */
-  localBaseRefSuggestionDismissed: boolean
   /** Rename generated creature branches from first-prompt work; users can disable this in global Git settings. */
   autoRenameBranchFromWork: boolean
   /** One-shot migration guard for the default-on rollout. Existing profiles
