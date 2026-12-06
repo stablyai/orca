@@ -4,13 +4,15 @@ import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useRuntimeHostMarkState } from './worktree-card-runtime-host-mark'
 
-const state = vi.hoisted(() => ({
-  runtimeEnvironments: [] as { id: string; orcadDeployment?: { kind: string } | null }[],
-  wslHostStatuses: {} as Record<string, { state: string }>
-}))
+type MockState = {
+  runtimeEnvironments: { id: string; orcadDeployment?: { kind: string } | null }[]
+  wslHostStatuses: Record<string, { state: string }>
+}
+
+const state = vi.hoisted((): MockState => ({ runtimeEnvironments: [], wslHostStatuses: {} }))
 
 vi.mock('@/store/index', () => ({
-  useAppStore: (select: (s: typeof state) => unknown) => select(state)
+  useAppStore: (select: (s: MockState) => unknown) => select(state)
 }))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
   useRuntimeHostStatusSelector: () => false
