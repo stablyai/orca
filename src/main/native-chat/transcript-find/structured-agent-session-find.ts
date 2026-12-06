@@ -110,7 +110,11 @@ async function countRows(
         counts.byRow.set(key, count)
       } else if (text) {
         count = text.count
-        counts.byRow.set(key, count)
+        if (text.unsettled) {
+          stable = false
+        } else {
+          counts.byRow.set(key, count)
+        }
       } else if (cached === undefined) {
         count = UNKNOWN_COUNT
         if (text === null) {

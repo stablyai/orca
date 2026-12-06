@@ -27,6 +27,7 @@ import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-sess
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
+import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -49,6 +50,13 @@ import {
   mobileAgentMessageUnnamed
 } from './mobile-agent-message-row-labels'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import {
+  mobileBotRequestHandoffMeaning,
+  mobileBotRequestKind,
+  mobileBotRequestLead,
+  mobileBotRequestNotesHidden,
+  useMobileBotRequestMail
+} from './use-mobile-bot-request-mail'
 
 type Sender = AgentMessageSource['senders'][number]
 
@@ -104,6 +112,9 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const prose = useNativeChatProseText(fontScale)
   // A sender's status change redraws the row; the body's text and first line are read once per body.
   const text = useMemo(() => mobileNativeChatDisplayCopyText(message), [message])
+  // A verified question or handoff shows without Orca's notes; Copy keeps the whole text.
+  const request = useMobileBotRequestMail(message, from)
+  const visibleText = request?.text ?? text
   const sender = agentMessagePrimarySender(from)
   const dispatchId = message.agentStartDispatchId
   const { shown, more } = agentMessageSendersShown(from)
@@ -117,9 +128,13 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const resolvedSenderName = useMobileAgentMessageName(sender, senderDispatchId)
   const senderName = foldedMailSenderLabel(sender, resolvedSenderName, unnamed)
   const view = useMobileAgentMessageView(sender, dispatchId)
-  const words = mobileAgentMessageLead(heading, t)
-  const kind = mobileAgentMessageKind(heading, t)
-  const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
+  const words = request
+    ? mobileBotRequestLead(request.purpose, t)
+    : mobileAgentMessageLead(heading, t)
+  const kind = request
+    ? mobileBotRequestKind(request.purpose, t)
+    : mobileAgentMessageKind(heading, t)
+  const preview = useMemo(() => agentMessagePreviewLine(visibleText).line, [visibleText])
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
@@ -198,11 +213,21 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
             ) : null}
             {attachments}
             <MobileNativeChatMarkdown
-              content={text}
+              content={visibleText}
               rangeSelectable
               {...prose}
               onLongPress={onLongPress}
             />
+            {request?.purpose === 'handoff' ? (
+              <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
+                {mobileBotRequestHandoffMeaning(t)}
+              </Text>
+            ) : null}
+            {request ? (
+              <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
+                {mobileBotRequestNotesHidden(t)}
+              </Text>
+            ) : null}
             {status}
             {merged.map((earlier) => {
               const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
@@ -357,6 +382,7 @@ function OpenSender({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   copy: { alignSelf: 'flex-start' },
+  note: { color: colors.textMuted },
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

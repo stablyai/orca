@@ -23118,6 +23118,18 @@
       "agentMessage": {
         "unnamedSender": "an agent",
         "goToAgent": "Go to agent",
+        "botRequest": {
+          "kind": {
+            "question": "Question",
+            "handoff": "Handoff"
+          },
+          "row": {
+            "question": "Question from",
+            "handoff": "Handoff from"
+          },
+          "notesHidden": "Copy includes hidden notes.",
+          "handoffMeaning": "This chat now owns the job."
+        },
         "senderReplaced": "{{name}} is no longer running in its terminal; another agent is running there now. Open that terminal from the sidebar if you need it.",
         "senderAmbiguous": "Orca can't tell which terminal {{name}} is running in. Open it from the sidebar.",
         "senderNotRunning": "{{name}} is no longer running. Start a new agent from the sidebar to continue its work.",

@@ -58,6 +58,24 @@ describe('bots.request.outcome', () => {
     })
   })
 
+  it('says Orca admitted the request, and not an unknown message', () => {
+    expect(readAs({ kind: 'desktop' })).toMatchObject({ admitted: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+    const context = {
+      runtime: {
+        getOrchestrationDb: () => ({ ...dbFor('bot-asks'), getBotRequest: () => undefined })
+      },
+      caller: { kind: 'desktop' }
+    } as unknown as RpcContext
+    expect(BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_1' }, context)).toEqual({
+      outcome: null,
+      answer: null,
+      mailIds: [],
+      chatId: null,
+      admitted: false
+    })
+  })
+
   it('refuses an agent over a paired device', () => {
     expect(() => readAs({ kind: 'paired-device', deviceId: 'desktop_b', agent: true })).toThrow()
   })

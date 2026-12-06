@@ -4137,6 +4137,18 @@
     },
     "agentMessage": {
       "open": "Open {{name}}",
+      "botRequest": {
+        "kind": {
+          "question": "Question",
+          "handoff": "Handoff"
+        },
+        "row": {
+          "question": "Question from",
+          "handoff": "Handoff from"
+        },
+        "notesHidden": "Copy includes hidden notes.",
+        "handoffMeaning": "This chat now owns the job."
+      },
       "foldedCount": "{{count}} messages",
       "foldedSinglePreview": "{{subject}}, and {{more}} more",
       "row": {
