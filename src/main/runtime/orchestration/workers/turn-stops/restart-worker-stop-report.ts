@@ -29,7 +29,8 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
+   *  By default, the custody's own arm. */
   armBackgroundWait?: (dispatchId: string) => void
   /** Holds every quiet-wait notice until the sweep has decided whose restart offer is known, and
    *  arms again the waits a failed or stalled sweep left unarmed. */
@@ -55,6 +56,8 @@ export type RestartWorkerStopReportDeps = {
 }
 
 export type BackgroundWaitCustody = {
+  /** Arms a recorded wait across a restart, once per process. */
+  arm: (db: OrchestrationDb, dispatchId: string) => void
   /** The sweep began: one that never reports back is bounded from here. `resuming` names the
    *  Dispatches it leaves to the restart resume, which no fallback arms either. */
   began: (resuming: (dispatchId: string) => boolean) => void
@@ -184,6 +187,24 @@ export function reportDismissedCutWorkers(
   }
 }
 
+/** Begins the custody's 10-minute bound before the restart sweep waits on what it needs first (a
+ *  start's launch continuation, its restored owners), and returns the wrapper for each of those.
+ *  One that never settles leaves every recorded wait to be armed at the bound; one that fails arms
+ *  them at once (`stopped`). Either way their notices are held until the bound, as an unread offer
+ *  state holds them. */
+export function boundRestartSweep(
+  stops: { backgroundWaits: { custody: BackgroundWaitCustody } },
+  resume: { isResumingThisStart: (dispatchId: string) => boolean }
+): <T>(prerequisite: Promise<T>) => Promise<T> {
+  const { custody } = stops.backgroundWaits
+  custody.began((dispatchId) => resume.isResumingThisStart(dispatchId))
+  return (prerequisite) =>
+    prerequisite.catch((error: unknown) => {
+      custody.stopped()
+      throw error
+    })
+}
+
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
@@ -301,7 +322,11 @@ async function reportStopsAcrossRestart(deps: RestartWorkerStopReportDeps): Prom
       recordUndecidedGoneWorker(db, dispatchId)
     }
     try {
-      deps.armBackgroundWait?.(dispatchId)
+      if (deps.armBackgroundWait) {
+        deps.armBackgroundWait(dispatchId)
+      } else {
+        deps.backgroundWaitCustody?.arm(db, dispatchId)
+      }
     } catch (error) {
       // One wait failing to arm stops no other; the custody arms it again (`BackgroundWaitCustody`).
       console.warn('[orchestration] arming a background wait failed', dispatchId, error)

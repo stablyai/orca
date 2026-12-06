@@ -8,6 +8,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import {
+  boundRestartSweep,
   reportWorkerStopsAcrossRestart,
   type RestartWorkerStopReportDeps
 } from './restart-worker-stop-report'
@@ -137,6 +138,40 @@ export class QuietWaitHost {
     }
     const orca = this.startOrca(incarnation, false)
     seed(orca)
+    await this.sweep(orca, incarnation, chats, overrides)
+    return orca
+  }
+
+  /** As production runs the sweep: bounded from when it first waits on `prerequisite`, which
+   *  stands for a start's launch continuation and restored owners. */
+  async restartAfter(
+    prerequisite: Promise<unknown>,
+    rows: Record<string, AgentStatusIpcPayload | null>,
+    chats: RestartWorkerStopReportDeps['chats'],
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({})
+  ): Promise<TerminalWorkerTurnStops> {
+    for (const timer of this.timers) {
+      timer.cancelled = true
+    }
+    this.dbClosed = false
+    for (const [paneKey, row] of Object.entries(rows)) {
+      this.rows.set(paneKey, row)
+    }
+    const orca = this.startOrca('incarnation_2', false)
+    const bound = boundRestartSweep(orca, {
+      isResumingThisStart: (dispatchId) => overrides(orca).resuming?.(dispatchId) === true
+    })
+    await bound(prerequisite)
+    await this.sweep(orca, 'incarnation_2', chats, overrides)
+    return orca
+  }
+
+  private async sweep(
+    orca: TerminalWorkerTurnStops,
+    incarnation: string,
+    chats: RestartWorkerStopReportDeps['chats'],
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps>
+  ): Promise<void> {
     await reportWorkerStopsAcrossRestart({
       db: this.db,
       reportDeps: this.deps(incarnation),
@@ -148,7 +183,6 @@ export class QuietWaitHost {
       ...overrides(orca)
     })
     this.stampWrites()
-    return orca
   }
 
   /** The pane's row changes and its hook posts: an edge when its phase moved, else a re-post. */

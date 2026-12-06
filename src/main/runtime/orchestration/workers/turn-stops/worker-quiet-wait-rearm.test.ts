@@ -11,6 +11,7 @@ import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/a
 import type { RestartWorkerStopReportDeps } from './restart-worker-stop-report'
 import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { WorkerBackgroundWaits } from './worker-background-waits'
 import { QUIET_WAIT_NOTICE_AFTER_MS } from './worker-quiet-wait-notice'
 import {
   MINUTE,
@@ -195,5 +196,89 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
     host.advanceTo(restartedAt + 10 * MINUTE)
     host.advanceTo(TURN_END + 120 * MINUTE)
     expect(host.quietNotices()).toHaveLength(2)
+  })
+
+  /** As production restarts: the sweep waits on `prerequisite` first, bounded from then. */
+  function restartAfter(
+    at: number,
+    prerequisite: Promise<unknown>,
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({})
+  ) {
+    vi.setSystemTime(at)
+    return host.restartAfter(
+      prerequisite,
+      Object.fromEntries(SESSIONS.map((session) => [chatPaneKey(session), null])),
+      {
+        cutByLastRun: new Set(),
+        lineageRoot: (sessionId) => sessionId,
+        open: () => Promise.resolve(),
+        lastOutput: () => undefined,
+        offeredCuts: () => NO_OFFERS,
+        cutOf: () => Promise.resolve(null)
+      },
+      overrides
+    )
+  }
+
+  const liveTimers = () => host.timers.filter((t) => !t.cancelled)
+
+  it('arms the waits by the bound while a prerequisite never settles, but a resumed one', () => {
+    const restartedAt = TURN_END + 2 * MINUTE
+    void restartAfter(restartedAt, new Promise(() => {}), () => ({
+      resuming: (dispatchId) => dispatchId === dispatches[1]
+    }))
+    // Only the bound's own timer stands while the prerequisite is pending.
+    host.advanceTo(restartedAt + 10 * MINUTE - 1)
+    expect(liveTimers().map((t) => t.at)).toEqual([restartedAt + 10 * MINUTE])
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    host.advanceTo(GRACE_END - 1)
+    expect(host.quietNotices()).toEqual([])
+    host.advanceTo(GRACE_END)
+    expect(host.quietNotices()).toHaveLength(2)
+    host.advanceTo(TURN_END + 120 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(2)
+  })
+
+  it('arms the waits at once when a prerequisite fails, their notices held to the bound', async () => {
+    const restartedAt = TURN_END + 10 * MINUTE
+    await expect(
+      restartAfter(restartedAt, Promise.reject(new Error('restoration failed')))
+    ).rejects.toThrow('restoration failed')
+    // Armed now, each by its own timer; the bound's timer is gone.
+    expect(liveTimers()).toHaveLength(3)
+    host.advanceTo(GRACE_END)
+    host.advanceTo(restartedAt + 10 * MINUTE - 1)
+    expect(host.quietNotices()).toEqual([])
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(3)
+  })
+
+  it('runs the sweep once a late prerequisite settles, arming no wait twice', async () => {
+    const arm = vi.spyOn(WorkerBackgroundWaits.prototype, 'arm')
+    const restartedAt = TURN_END + 2 * MINUTE
+    let settle: () => void = () => {}
+    const restarting = restartAfter(restartedAt, new Promise<void>((resolve) => (settle = resolve)))
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    expect(arm).toHaveBeenCalledTimes(3)
+    host.advanceTo(restartedAt + 11 * MINUTE)
+    settle()
+    await restarting
+    expect(arm).toHaveBeenCalledTimes(3)
+    expectThreeAtGraceEnd()
+    host.advanceTo(TURN_END + 120 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(3)
+  })
+
+  it('leaves no bound timer once the prerequisite and the sweep settle', async () => {
+    const restartedAt = TURN_END + 2 * MINUTE
+    let settle: () => void = () => {}
+    const restarting = restartAfter(restartedAt, new Promise<void>((resolve) => (settle = resolve)))
+    expect(liveTimers().map((t) => t.at)).toEqual([restartedAt + 10 * MINUTE])
+    settle()
+    await restarting
+    // Only the three waits' own timers, at their due time.
+    expect(liveTimers().map((t) => t.at)).toEqual([GRACE_END, GRACE_END, GRACE_END])
+    expectThreeAtGraceEnd()
+    expect(liveTimers()).toEqual([])
   })
 })

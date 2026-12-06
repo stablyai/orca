@@ -97,6 +97,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
 
   readonly stopped = (): void => {
     this.sweepStopped = true
+    // The re-arm below takes over from the bound's timer; the bound still gates release.
+    this.deadlineTimer?.cancel()
     this.deps.release((dispatchIds) => this.knownAll(dispatchIds))
     this.rearm()
   }
