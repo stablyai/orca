@@ -11,6 +11,8 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
 
 export type ShortcutGroup = {
+  /** The group name before localization, so a caller can find a group in any language. */
+  key: string
   title: string
   items: KeybindingDefinition[]
 }
@@ -39,7 +41,12 @@ export function groupDefinitions(
       continue
     }
     const localized = localizeKeybindingDefinition(definition)
-    groups.set(localized.group, [...(groups.get(localized.group) ?? []), localized])
+    groups.set(definition.group, [...(groups.get(definition.group) ?? []), localized])
   }
-  return Array.from(groups.entries()).map(([title, items]) => ({ title, items }))
+  // The key is the definition group itself; the title is whatever this language shows for it.
+  return Array.from(groups.entries()).map(([key, items]) => ({
+    key,
+    title: items[0]?.group ?? key,
+    items
+  }))
 }
