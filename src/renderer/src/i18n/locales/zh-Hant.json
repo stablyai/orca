@@ -21499,6 +21499,8 @@
         "agents": "代理程式",
         "recent": "最近",
         "moreControls": "更多聊天控制項",
+        "previewMarkdown": "預覽 Markdown",
+        "editDraft": "編輯草稿",
         "exitPlanMode": "結束計畫模式",
         "permissionAppliesNextMessage": "{{saved}} 將從下一則訊息生效；目前使用 {{active}}",
         "modelAndEffortValue": "{{model}} · {{effort}}",

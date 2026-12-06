@@ -22,6 +22,7 @@ import { NativeChatComposerPermissionPicker } from '../../session/options/contro
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
+import { NativeChatComposerPreviewButton } from './NativeChatComposerPreviewButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -67,6 +68,8 @@ export type NativeChatComposerActionsProps = {
   agent?: string
   /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
   launchPrompt?: boolean
+  markdownPreviewActive?: boolean
+  onToggleMarkdownPreview?: () => void
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -98,7 +101,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   contextUsage,
   focusComposer,
   agent,
-  launchPrompt = false
+  launchPrompt = false,
+  markdownPreviewActive = false,
+  onToggleMarkdownPreview
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -197,6 +202,19 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(onToggleMarkdownPreview
+      ? [
+          {
+            id: 'markdown-preview',
+            content: (
+              <NativeChatComposerPreviewButton
+                active={markdownPreviewActive}
+                onToggle={onToggleMarkdownPreview}
+              />
+            )
+          }
+        ]
+      : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',

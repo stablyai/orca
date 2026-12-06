@@ -18,6 +18,8 @@ import type { NativeChatComposerFieldProps } from '../../native-chat-composer-fi
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
 import { acceptNativeChatPromptSuggestion } from './native-chat-prompt-suggestion-accept'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
+import { NativeChatComposerMarkdownPreview } from './NativeChatComposerMarkdownPreview'
+import { useNativeChatComposerMarkdownPreview } from './use-native-chat-composer-markdown-preview'
 
 function noop(): void {}
 
@@ -189,6 +191,15 @@ export function NativeChatComposerField({
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
+  const previewRef = useRef<HTMLDivElement>(null)
+  const preview = useNativeChatComposerMarkdownPreview({
+    scope: draftScopeKey,
+    source: draft,
+    enabled: docked && !disabled && !isDictating,
+    isComposing: imeEnterGesture.isComposing,
+    inputRef: textareaRef,
+    previewRef
+  })
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
@@ -196,6 +207,7 @@ export function NativeChatComposerField({
   return (
     <div
       data-composer-field={launch ? undefined : ''}
+      data-markdown-preview={preview.active || undefined}
       className={cn(!launch && '@container/composer-field shrink-0', docked && 'bg-chat-pane')}
     >
       <div className={docked ? 'native-chat-composer-gutter pt-2 pb-4' : undefined}>
@@ -326,6 +338,13 @@ export function NativeChatComposerField({
                   'hidden group-focus-within/composer:flex'
               )}
             >
+              {preview.active ? (
+                <NativeChatComposerMarkdownPreview
+                  ref={previewRef}
+                  source={draft}
+                  onClose={preview.close}
+                />
+              ) : null}
               <NativeChatComposerActions
                 editSession={editSession}
                 attachDisabled={attachDisabled}
@@ -352,6 +371,8 @@ export function NativeChatComposerField({
                 contextUsage={contextUsage}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 focusComposer={focusComposer}
+                markdownPreviewActive={preview.active}
+                onToggleMarkdownPreview={preview.toggle}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}
