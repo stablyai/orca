@@ -46,7 +46,7 @@ function effectiveRemoteListingOptions(
     cwd: repoPath,
     ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
   })
-  const wslDistro = routed.wslDistro ?? wslDistroForCommand(repoPath) ?? undefined
+  const wslDistro = wslDistroForCommand(repoPath) ?? routed.wslDistro ?? undefined
   return {
     ...(wslDistro ? { wslDistro } : {}),
     ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})

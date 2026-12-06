@@ -5,9 +5,13 @@ import type { ResolvedCommand } from '../../command-runner/host-routing/wsl-comm
 import { nonInteractiveGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { killSpawnedCommandTree } from '../../command-runner/process-capture/spawned-command-tree-kill'
 import {
+  canSignalNumericPid,
+  readBoundCreationTime
+} from '../../command-runner/process-capture/windows-pid-signal-admission'
+import {
   canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
-  type WorkerThreadChildProcess
+  WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
 export type BatchChildProcess = ChildProcess | WorkerThreadChildProcess
@@ -63,12 +67,12 @@ export function forceKillBatchChild(
   child: BatchChildProcess,
   ownedPosixGroup: boolean,
   syncOnly: boolean
-): void {
+): Promise<void> {
   const pid = child.pid
   if (ownedPosixGroup && typeof pid === 'number' && pid > 0) {
     try {
       process.kill(-pid, 'SIGKILL')
-      return
+      return Promise.resolve()
     } catch {
       // Already exited.
     }
@@ -76,10 +80,15 @@ export function forceKillBatchChild(
   if (syncOnly) {
     if (
       process.platform === 'win32' &&
+      child instanceof WorkerThreadChildProcess &&
       typeof pid === 'number' &&
       pid > 0 &&
       child.exitCode === null &&
-      child.signalCode === null
+      child.signalCode === null &&
+      canSignalNumericPid(
+        { pid, creationTimeMs: readBoundCreationTime(child) },
+        'git-cat-file-batch-exit'
+      )
     ) {
       try {
         process.kill(pid, 'SIGKILL')
@@ -92,7 +101,7 @@ export function forceKillBatchChild(
     } catch {
       // Child handle may already be closed.
     }
-    return
+    return Promise.resolve()
   }
-  void killSpawnedCommandTree(child)
+  return killSpawnedCommandTree(child)
 }

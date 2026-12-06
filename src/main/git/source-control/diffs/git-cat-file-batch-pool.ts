@@ -147,7 +147,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
   try {
     const routed = routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options))
-    const initialDistro = routed.wslDistro ?? wslDistroForCommand(worktreePath) ?? undefined
+    const initialDistro = wslDistroForCommand(worktreePath) ?? routed.wslDistro ?? undefined
     failureDistro = initialDistro
     const rawBaseArgs = ['--no-optional-locks', 'cat-file', '--batch']
 

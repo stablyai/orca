@@ -13,7 +13,7 @@ async function readOriginStandInRemoteName(
     return null
   }
   const routed = routeLocalGitOptions({ cwd: repoPath, wslDistro: localGitOptions.wslDistro })
-  const effectiveWslDistro = routed.wslDistro ?? wslDistroForCommand(repoPath) ?? undefined
+  const effectiveWslDistro = wslDistroForCommand(repoPath) ?? routed.wslDistro ?? undefined
   const routedListingOptions: RemoteNameListingGitOptions = {
     ...localGitOptions,
     ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {})

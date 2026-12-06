@@ -31,6 +31,7 @@ export class GitCatFileBatchWorker {
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
   private closedSettled = false
+  private killPromise: Promise<void> | null = null
   private lastUsedAtMs = performance.now()
   readonly mutableStamp: string | null
   readonly mutableStampCapturedAtMs: number
@@ -59,8 +60,7 @@ export class GitCatFileBatchWorker {
     this.child.stderr?.on('error', () => this.failAndDispose())
     this.child.stdin?.on('error', () => this.failAndDispose())
     this.child.on('error', () => {
-      this.failAndDispose()
-      this.markProcessClosed()
+      void this.failAndDispose().finally(() => this.markProcessClosed())
     })
     this.child.on('exit', () => this.failAndDispose())
     this.child.on('close', () => {
@@ -253,19 +253,23 @@ export class GitCatFileBatchWorker {
     this.parser.reset()
   }
 
-  private failAndDispose(): void {
+  private failAndDispose(): Promise<void> {
     if (this.disposed) {
-      return
+      return this.killPromise ?? Promise.resolve()
     }
     this.disposed = true
     this.clearIdleTimer()
     this.onEvict()
     this.resolveAllFallback()
-    this.forceKill(false)
+    return this.forceKill(false)
   }
 
-  private forceKill(syncOnly: boolean): void {
-    forceKillBatchChild(this.child, this.ownedPosixGroup, syncOnly)
+  private forceKill(syncOnly: boolean): Promise<void> {
+    if (syncOnly) {
+      return forceKillBatchChild(this.child, this.ownedPosixGroup, true)
+    }
+    this.killPromise ??= forceKillBatchChild(this.child, this.ownedPosixGroup, false)
+    return this.killPromise
   }
 
   private armIdleTimer(): void {

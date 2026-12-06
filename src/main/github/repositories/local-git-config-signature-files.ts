@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import { gitHomeDirectories } from '../../git/source-control/input-stamps/stamped-git-config-parser'
@@ -29,7 +29,7 @@ function isMissingEntryError(error: unknown): boolean {
 }
 
 export function normalizeConfigPathKey(configPath: string): string {
-  return process.platform === 'win32' ? configPath.toLowerCase() : configPath
+  return process.platform === 'win32' ? normalize(configPath).toLowerCase() : configPath
 }
 
 /** Match Git's `git_env_bool("GIT_CONFIG_NOSYSTEM", 0)` semantics. */

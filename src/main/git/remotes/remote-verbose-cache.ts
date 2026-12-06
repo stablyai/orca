@@ -74,7 +74,7 @@ export async function readCachedRemoteVerbose(
   })
   const effectiveWslDistro = options.hostGit
     ? undefined
-    : (routed.wslDistro ?? wslDistroForCommand(repoPath) ?? undefined)
+    : (wslDistroForCommand(repoPath) ?? routed.wslDistro ?? undefined)
   const hostGit = options.hostGit === true
   const configContext = {
     repoPath,
