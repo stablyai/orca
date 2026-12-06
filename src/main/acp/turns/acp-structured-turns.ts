@@ -43,8 +43,7 @@ export class AcpStructuredTurns {
         ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
         : null
     this.steers = new AcpPendingSteers(deps, {
-      // A preparing steer's model command or recycle close owns the prompt slot.
-      busy: () => this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling'),
+      busy: () => this.promptSlotTaken,
       joinableTurn,
       start: (send) => this.flight.start(send),
       cancel: () => this.flight.cancelForSteer(),
@@ -196,7 +195,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (!this.promptSlotTaken && !this.steers.held) {
       this.flight.start(send)
       return
     }
@@ -208,7 +207,7 @@ export class AcpStructuredTurns {
     await runAcpCompactTurn(
       this.deps,
       command,
-      () => this.running || this.steers.held || this.ended || this.steerCancel.is('recycling'),
+      () => this.promptSlotTaken || this.steers.held || this.ended,
       (send, promptId) => this.flight.startCompact(send, promptId)
     )
     return { state: 'accepted', providerIdentity: null }
@@ -238,6 +237,11 @@ export class AcpStructuredTurns {
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
     }
+  }
+
+  /** A running prompt, a preparing steer's model command, or a recycle close owns the prompt slot. */
+  private get promptSlotTaken(): boolean {
+    return this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling')
   }
 
   private notifyIdle = (): void => this.idleWaiters.wake()

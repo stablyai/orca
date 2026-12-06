@@ -722,3 +722,38 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.turns.running).toBe(false)
   })
 })
+
+describe('AcpStructuredTurns holdSteer prompt slot', () => {
+  it('queues a send while a steer is preparing and starts it on release', async () => {
+    const h = await createHarness({ promptSteers: false })
+    const release = h.turns.holdSteer()
+    h.send('m1', 'first')
+    await tick()
+    expect(h.prompts).toHaveLength(0)
+
+    release()
+    await tick()
+    expect(h.prompts).toHaveLength(1)
+
+    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
+    await tick()
+    expect(h.turns.running).toBe(false)
+  })
+
+  it('refuses compact while a steer is preparing', async () => {
+    const h = await createHarness({ promptSteers: false })
+    const release = h.turns.holdSteer()
+    await expect(
+      h.turns.compact({
+        clientMessageId: 'cmp-1',
+        turnId: 'turn-compact',
+        identity: { provider: 'orca', clientMessageId: 'cmp-1' },
+        resultIdentity: { provider: 'orca', clientMessageId: 'cmp-1:result' },
+        running: { kind: 'turn', turnId: 'turn-compact', state: 'running' }
+      })
+    ).rejects.toThrow('Antigravity is still working')
+    release()
+    await tick()
+    expect(h.prompts).toHaveLength(0)
+  })
+})
