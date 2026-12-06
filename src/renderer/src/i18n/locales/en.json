@@ -892,7 +892,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "Use each chat’s agent to name it from its first message. Choose another naming agent in Advanced. Until a name is generated, a chat shows its first message.",
+        "description": "New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",

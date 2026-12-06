@@ -153,6 +153,73 @@ describe('automatic naming of a hand-off chat', () => {
     expect((await autoName(lookalike)).name).toMatch(/^Continue work from the prior/)
   })
 
+  it('keeps the seed when regeneration overtakes automatic preparation', async () => {
+    const submitted = 'Plan the release'
+    const firstPrompt = firstStructuredAgentSessionPrompt([
+      {
+        itemId: 'u1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: submitted }] }
+      }
+    ])
+    let record = agentSessionRecordFixture({ sessionId: SESSION })
+    let beginRead: (() => void) | undefined
+    let finishRead: ((prompt: typeof firstPrompt) => void) | undefined
+    const reading = new Promise<void>((resolve) => (beginRead = resolve))
+    const prompt = new Promise<typeof firstPrompt>((resolve) => (finishRead = resolve))
+    const generatedFrom: string[] = []
+    const naming = createStructuredChatNamingHandler({
+      getStore: () => ({
+        getRecord: (id) => (id === SESSION ? record : null),
+        compareAndSetConversationName: async (id, name, expected) => {
+          if (id !== SESSION || (record.conversationName ?? null) !== expected) {
+            return null
+          }
+          record = { ...record, conversationName: name ?? undefined }
+          return record
+        },
+        setUserConversationName: async () => {
+          throw new Error('not renamed by the user here')
+        }
+      }),
+      getSettings: () => ({}),
+      readFirstPrompt: async () => {
+        beginRead?.()
+        return prompt
+      },
+      readJournalFirstPrompt: async () => firstPrompt,
+      workerTaskTitle: () => null,
+      generate: async (_record, text) => {
+        generatedFrom.push(text)
+        return null
+      },
+      onNamed: () => {},
+      logger: createStructuredAgentSessionLogger(),
+      wait: async () => {}
+    })
+    naming(
+      {
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        agent: 'claude',
+        status: 'working',
+        latestPrompt: submitted,
+        updatedAt: 1
+      },
+      { replay: false, firstInputSubmissionKey: 'submission-1' }
+    )
+    await reading
+    naming.regenerate(SESSION)
+    finishRead?.(firstPrompt)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(record.conversationName).toBe(submitted)
+    expect(generatedFrom).toEqual([submitted])
+  })
+
   it('seeds a hand-off whose source chat was itself named with the opening seed', async () => {
     // Chaining hand-offs: the source chat's stored title is the seed, not a real name. A next-message
     // hand-off opens differently, so inheriting that title would leak the earlier boilerplate.

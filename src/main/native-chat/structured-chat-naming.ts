@@ -187,10 +187,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
 
   async function prepare(
     request: NamingRequest,
-    stillDesired: () => boolean
+    desiredRequest: () => NamingRequest | undefined
   ): Promise<NamingRequest | null> {
     const store = deps.getStore()
-    if (!store || !stillDesired() || !applicable(request)) {
+    if (!store || desiredRequest() !== request || !applicable(request)) {
       return null
     }
     const { record, automatic } = request
@@ -210,7 +210,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
         : deps.readJournalFirstPrompt(record.sessionId))
     )
-    if (!hasStructuredChatPromptText(firstPrompt) || !stillDesired() || !applicable(request)) {
+    if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
       return null
     }
     if (!automatic) {
@@ -228,7 +228,13 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     request.record = seeded
     request.firstPrompt = firstPrompt
     refresh(seeded.location.workspaceId, seeded.sessionId)
-    return keepsAutomaticGeneration(deps.getSettings(), request.record) ? request : null
+    const nextRequest = desiredRequest()
+    if (nextRequest && nextRequest !== request && !nextRequest.automatic) {
+      return { ...nextRequest, record: seeded }
+    }
+    return nextRequest === request && keepsAutomaticGeneration(deps.getSettings(), request.record)
+      ? request
+      : null
   }
 
   const observe = (
