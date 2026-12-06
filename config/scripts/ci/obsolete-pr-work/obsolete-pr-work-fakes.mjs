@@ -174,3 +174,86 @@ export async function sweep(fake, options = {}) {
   })
   return { summary, core }
 }
+
+// Evaluates a workflow `${{ }}` template against an event context, covering the expression subset the
+// target workflows' concurrency groups use: string literals, context paths, ==, !=, !, &&, ||, () and
+// format(). Anything else throws, so a new construct cannot silently evaluate to the wrong group.
+export function evaluateTemplate(template, context) {
+  return template.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, source) =>
+    String(evaluateExpression(source, context) ?? '')
+  )
+}
+
+function evaluateExpression(source, context) {
+  const tokens = source.match(/'(?:[^']|'')*'|[A-Za-z_][\w.-]*|==|!=|&&|\|\||\S/g) ?? []
+  let index = 0
+  const take = (expected) => {
+    const token = tokens[index++]
+    if (expected !== undefined && token !== expected) {
+      throw new Error(`Expected ${expected} in ${source}`)
+    }
+    return token
+  }
+  const call = () => {
+    take('(')
+    const args = [or()]
+    while (tokens[index] === ',') {
+      take(',')
+      args.push(or())
+    }
+    take(')')
+    return String(args[0]).replace(/\{(\d+)\}/g, (_, n) => String(args[Number(n) + 1]))
+  }
+  const primary = () => {
+    const token = take() ?? ''
+    if (token === '(') {
+      const value = or()
+      take(')')
+      return value
+    }
+    if (token === '!') {
+      return !primary()
+    }
+    if (token.startsWith("'")) {
+      return token.slice(1, -1).replaceAll("''", "'")
+    }
+    if (token === 'format') {
+      return call()
+    }
+    if (/^[A-Za-z_]/.test(token)) {
+      return token.split('.').reduce((value, key) => value?.[key], context)
+    }
+    throw new Error(`Unsupported token ${token} in ${source}`)
+  }
+  const comparison = () => {
+    let value = primary()
+    while (tokens[index] === '==' || tokens[index] === '!=') {
+      const equal = take() === '=='
+      value = (value === primary()) === equal
+    }
+    return value
+  }
+  const and = () => {
+    let value = comparison()
+    while (tokens[index] === '&&') {
+      take()
+      const right = comparison()
+      value = value ? right : value
+    }
+    return value
+  }
+  const or = () => {
+    let value = and()
+    while (tokens[index] === '||') {
+      take()
+      const right = and()
+      value = value || right
+    }
+    return value
+  }
+  const value = or()
+  if (index !== tokens.length) {
+    throw new Error(`Unexpected ${tokens[index]} in ${source}`)
+  }
+  return value
+}

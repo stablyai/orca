@@ -1,10 +1,11 @@
 name: Sweep idle branch caches
 
 # Branch-scoped caches serve only their branch, and nothing else removes them before LRU eviction
-# reaches main's shared entries. Closed PR merge refs belong to ci-closed-pr-caches.yml, whose hourly
-# sweep runs before this one; tag refs belong to releases. Main keeps only the newest entry per key
-# family plus anything still in use, so superseded lockfile stores and rebuilt artifacts stop
-# evicting current ones at the 10 GB quota.
+# reaches main's shared entries. Closed PR merge refs belong to ci-closed-pr-caches.yml's hourly sweep;
+# nothing orders the two schedules, so closed-PR caches it has not removed yet still count toward the
+# budget check below, and a rerun after that sweep clears a failure they caused. Tag refs belong to
+# releases. Main keeps only the newest entry per key family plus anything still in use, so superseded
+# lockfile stores and rebuilt artifacts stop evicting current ones at the 10 GB quota.
 on:
   schedule:
     - cron: '23 */3 * * *'

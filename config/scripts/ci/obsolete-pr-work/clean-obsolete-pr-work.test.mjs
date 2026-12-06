@@ -15,6 +15,7 @@ import {
   REPO_ID,
   cache,
   closedPr,
+  evaluateTemplate,
   fakeCore,
   fakeGithub,
   idOf,
@@ -24,6 +25,18 @@ import {
 } from './obsolete-pr-work-fakes.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../../../..')
+
+// What a pull_request run of PR 1234 sees when GitHub evaluates its concurrency group.
+const PR_EVENT = {
+  github: {
+    event_name: 'pull_request',
+    event: { pull_request: { number: 1234 } },
+    ref: 'refs/pull/1234/merge',
+    sha: NEW_SHA,
+    run_id: 987654321
+  },
+  inputs: {}
+}
 
 describe('prNumberFromCacheRef', () => {
   it('accepts only refs/pull/<positive number>/merge', () => {
@@ -64,6 +77,8 @@ describe('runDisposition', () => {
     for (const overrides of [
       { path: '.github/workflows/release-cut.yml' },
       { status: 'completed' },
+      { status: undefined },
+      { status: 'unknown' },
       { head_sha: 'short' },
       { head_branch: 'other' },
       { head_repository: { full_name: 'fork/r' } }
@@ -419,11 +434,8 @@ describe('workflow wiring', () => {
       expect(existsSync(path), file).toBe(true)
       const target = parse(readFileSync(path, 'utf8'))
       expect(Object.keys(target.on), file).toContain('pull_request')
-      // Group expressions substitute the PR number (or github.ref for cloud-verify); compare the fixed prefix.
-      const prefix = group(1234).split('1234')[0]
-      expect(JSON.stringify(target.concurrency), file).toContain(
-        prefix === 'cloud-verify-refs/pull/' ? 'cloud-verify-' : prefix.replace(/-$/, '')
-      )
+      // The fast path queries group(n) by name, so the whole group a PR run gets must match it.
+      expect(evaluateTemplate(target.concurrency.group, PR_EVENT), file).toBe(group(1234))
     }
   })
 })

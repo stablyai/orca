@@ -87,7 +87,7 @@ export function runDisposition(run, pr, { repoId, fullName, path, sameRepo = fal
     run?.event !== 'pull_request' ||
     !TARGET_PATHS.has(path) ||
     run.path !== path ||
-    run.status === 'completed' ||
+    !ACTIVE_RUN_STATUSES.includes(run.status) ||
     !SHA.test(run.head_sha ?? '') ||
     !sameId(run.repository?.id, repoId) ||
     !sameId(pr?.base?.repo?.id, repoId) ||
