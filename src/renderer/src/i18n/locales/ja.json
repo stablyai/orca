@@ -24117,6 +24117,7 @@
         "deniedFromOrigin": "{{origin}} が{{permission}}を要求しましたが、Orca が拒否しました。",
         "deniedFromThisPage": "このページが{{permission}}を要求しましたが、Orca が拒否しました。",
         "media": "カメラまたはマイクへのアクセス",
+        "mediaBlockedByMacos": "macOS が Orca のカメラまたはマイクへのアクセスをブロックしました。",
         "pointerLock": "ポインターロック",
         "storageAccess": "このページに埋め込まれている間の自身の Cookie とストレージへのアクセス",
         "topLevelStorageAccess": "埋め込みサイトに代わる Cookie へのアクセス",
@@ -24138,10 +24139,10 @@
         "speakerSelection": "音声出力デバイスの選択許可"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}} が既定のブラウザで新しいウィンドウを開きました。",
-        "openedExternalFromSite": "サイトが既定のブラウザで新しいウィンドウを開きました。",
-        "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
-        "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
+        "openedExternalToOrigin": "{{origin}} を既定のブラウザで開きました。",
+        "openedExternalLink": "リンクを既定のブラウザで開きました。",
+        "blockedToOrigin": "Orca が {{origin}} へのポップアップをブロックしました。",
+        "blockedFromThisPage": "Orca がこのページのポップアップをブロックしました。"
       }
     }
   },

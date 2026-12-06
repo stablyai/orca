@@ -755,6 +755,7 @@
         "deniedFromOrigin": "{{origin}} запросил {{permission}}, и Orca отклонила запрос.",
         "deniedFromThisPage": "Эта страница запросила {{permission}}, и Orca отклонила запрос.",
         "media": "доступ к камере или микрофону",
+        "mediaBlockedByMacos": "macOS заблокировала доступ Orca к камере или микрофону.",
         "pointerLock": "блокировку указателя",
         "storageAccess": "доступ к собственным файлам cookie и хранилищу при встраивании на эту страницу",
         "topLevelStorageAccess": "доступ к файлам cookie от имени встроенного сайта",
@@ -776,10 +777,10 @@
         "speakerSelection": "разрешение на выбор устройства вывода звука"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}} открыл новое окно в вашем браузере по умолчанию.",
-        "openedExternalFromSite": "Сайт открыл новое окно в вашем браузере по умолчанию.",
-        "blockedFromOrigin": "{{origin}} попытался открыть всплывающее окно, которое Orca здесь не поддерживает.",
-        "blockedFromSite": "Сайт попытался открыть всплывающее окно, которое Orca здесь не поддерживает."
+        "openedExternalToOrigin": "{{origin}} открыт в вашем браузере по умолчанию.",
+        "openedExternalLink": "Ссылка открыта в вашем браузере по умолчанию.",
+        "blockedToOrigin": "Orca заблокировала всплывающее окно, ведущее на {{origin}}.",
+        "blockedFromThisPage": "Orca заблокировала всплывающее окно с этой страницы."
       }
     }
   },
