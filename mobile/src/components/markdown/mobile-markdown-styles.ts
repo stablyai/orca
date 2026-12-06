@@ -1,14 +1,16 @@
 import { StyleSheet, type TextStyle } from 'react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, themedStyles } from '../../theme/themed-styles'
 
 /** Lifts the 13pt base to 14pt body text for documents (file preview, PR bodies); headings scale with it. */
 export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
 
-export const styles = themedStyleSheet(() => ({
-  root: {
-    gap: spacing.md
-  },
+// Typed as number so the chat ramp can set its own gaps.
+const BLOCK_GAP: number = spacing.lg
+const LIST_GAP: number = spacing.sm
+
+export const stylesSheet = themedStyleSheet((colors) => ({
+  root: { gap: BLOCK_GAP },
   paragraph: {
     fontSize: 13,
     lineHeight: 21,
@@ -17,7 +19,7 @@ export const styles = themedStyleSheet(() => ({
   heading: {
     fontSize: 14,
     lineHeight: 21,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.textPrimary
   },
   headingLarge: {
@@ -38,17 +40,18 @@ export const styles = themedStyleSheet(() => ({
   strike: {
     textDecorationLine: 'line-through'
   },
+  // In the text's own colour, told apart by a muted underline rather than the accent.
   link: {
-    color: colors.accentBlue,
-    textDecorationLine: 'underline'
+    textDecorationLine: 'underline',
+    textDecorationColor: colors.textMuted
   },
+  // A soft fill without an edge, a step smaller than the text around it; translucent so it reads in
+  // your bubble, quotes and tables too.
   inlineCode: {
     fontFamily: typography.monoFamily,
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textPrimary,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    backgroundColor: colors.translucentFill,
     borderRadius: radii.mark,
     paddingHorizontal: 4
   },
@@ -57,15 +60,22 @@ export const styles = themedStyleSheet(() => ({
   sub: { fontSize: 10, position: 'relative', top: 3 },
   kbd: { borderWidth: 1, borderColor: colors.borderSubtle },
   ins: { textDecorationLine: 'underline' },
+  // Desktop's mention chip: medium weight on a fill that reads on any surface, the user bubble too.
+  mention: {
+    fontWeight: '500',
+    color: colors.textPrimary,
+    backgroundColor: colors.translucentFill,
+    borderRadius: radii.mark
+  },
   inlineCodeLink: {
-    color: colors.accentBlue,
-    textDecorationLine: 'underline'
+    textDecorationLine: 'underline',
+    textDecorationColor: colors.textMuted
   },
   callout: {
     borderLeftWidth: 2,
     borderTopRightRadius: radii.surface,
     borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     gap: spacing.sm
@@ -77,7 +87,7 @@ export const styles = themedStyleSheet(() => ({
     borderLeftColor: colors.borderSubtle,
     borderTopRightRadius: radii.surface,
     borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     gap: spacing.sm
@@ -87,33 +97,32 @@ export const styles = themedStyleSheet(() => ({
     lineHeight: 21,
     color: colors.textSecondary
   },
+  // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
   codeBlock: {
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.chatPanel,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
+    borderRadius: radii.surface
   },
   codeHeader: {
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
     minHeight: 32,
     paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
+    paddingRight: spacing.xs
   },
   codeLanguage: {
     flexShrink: 1,
     fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    textTransform: 'uppercase'
+    color: colors.textMuted
   },
   codeBody: {
     flexDirection: 'row',
-    paddingVertical: spacing.sm
+    paddingTop: spacing.xxs,
+    paddingBottom: spacing.md
   },
   codeLineNumbers: {
     paddingHorizontal: spacing.sm,
@@ -127,14 +136,15 @@ export const styles = themedStyleSheet(() => ({
     flex: 1,
     paddingLeft: spacing.md
   },
+  // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
   codeActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.md
   },
   codeWrapButton: {
-    width: 24,
-    height: 24,
+    width: spacing.xxl,
+    height: spacing.xxl,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.control
@@ -145,8 +155,8 @@ export const styles = themedStyleSheet(() => ({
 
   codeText: {
     fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 11,
+    lineHeight: 16,
     color: colors.textPrimary
   },
   imageParagraph: {
@@ -192,7 +202,7 @@ export const styles = themedStyleSheet(() => ({
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
     overflow: 'hidden',
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.chatPanel
   },
   tableRow: {
     flexDirection: 'row'
@@ -214,21 +224,19 @@ export const styles = themedStyleSheet(() => ({
     fontWeight: '700',
     backgroundColor: colors.bgRaised
   },
-  list: {
-    gap: spacing.sm
-  },
+  list: { gap: LIST_GAP },
   listItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm
   },
   listMarker: {
-    // A floor, not a width: "10." would wrap inside a fixed 22.
-    minWidth: 22,
+    // A floor, not a width: "10." would wrap inside a fixed 16.
+    minWidth: 16,
     fontSize: 13,
     lineHeight: 21,
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily
+    color: colors.textMuted,
+    textAlign: 'center'
   },
   listItemBody: {
     flex: 1,
@@ -245,10 +253,14 @@ export const styles = themedStyleSheet(() => ({
     color: colors.accentBlue
   },
   rule: {
-    marginVertical: spacing.xs,
+    marginVertical: spacing.sm,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle
-  }
+  },
+  // A callout's mark and a task's box: the width is the glyph size.
+  markerIcon: { width: 14 },
+  // Room around a heading after other blocks: none in the compact ramp.
+  headingSpacing: {}
 }))
 
 /** A style's size and line height under the reader's zoom and line spacing; null at 1x, where the sheet holds. */
@@ -265,35 +277,54 @@ export function scaledMarkdownText(
     : null
 }
 
+export type MarkdownStyles = ReturnType<typeof stylesSheet.resolve>
+
 export type MarkdownTone = {
   text: TextStyle | null
   secondary: TextStyle | null
   link: TextStyle | null
   inlineCode: TextStyle | null
+  /** Headings, where they differ from `text`. */
+  heading?: TextStyle | null
+}
+
+export type MarkdownToneName =
+  | 'default'
+  | 'userMessage'
+  | 'reply'
+  | 'strong'
+  | 'medium'
+  | 'muted'
+  | 'quiet'
+
+export const DEFAULT_MARKDOWN_TONE: MarkdownTone = {
+  text: null,
+  secondary: null,
+  link: null,
+  inlineCode: null
 }
 
 /** Colours and weight over the styles above, for one surface. The default tone overrides nothing. */
-export const MARKDOWN_TONES: Record<
-  'default' | 'userMessage' | 'strong' | 'medium' | 'muted',
-  MarkdownTone
-> = {
-  default: { text: null, secondary: null, link: null, inlineCode: null },
-  // A card's title: the question an agent asks.
-  strong: { text: { fontWeight: '600' }, secondary: null, link: null, inlineCode: null },
-  // The answer card's question: body size, lighter than its options' bold labels.
-  medium: { text: { fontWeight: '500' }, secondary: null, link: null, inlineCode: null },
-  // Settled text beside a receipt's muted answer.
-  muted: themedStyles(() => ({
-    text: { color: colors.textMuted },
-    secondary: null,
-    link: null,
-    inlineCode: null
-  })),
-  // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
-  userMessage: themedStyles(() => ({
-    text: { color: colors.chatForegroundStrong },
-    secondary: null,
-    link: null,
-    inlineCode: null
-  }))
-}
+export const markdownTonesSheet = themedStyles(
+  (colors): Record<MarkdownToneName, MarkdownTone> => ({
+    default: DEFAULT_MARKDOWN_TONE,
+    // A card's title: the question an agent asks.
+    strong: { text: { fontWeight: '600' }, secondary: null, link: null, inlineCode: null },
+    // The answer card's question: body size, lighter than its options' bold labels.
+    medium: { text: { fontWeight: '500' }, secondary: null, link: null, inlineCode: null },
+    // Settled text beside a receipt's muted answer.
+    muted: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textMuted } },
+    // Text under the heading it follows, such as an item's description under its title.
+    quiet: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textSecondary } },
+    // An agent's reply in the chat: desktop's softer strong chat foreground, headings at full strength.
+    reply: {
+      text: { color: colors.chatForegroundStrong },
+      secondary: null,
+      link: null,
+      inlineCode: null,
+      heading: { color: colors.textPrimary }
+    },
+    // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
+    userMessage: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.chatForegroundStrong } }
+  })
+)

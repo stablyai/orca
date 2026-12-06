@@ -153,6 +153,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'reasonix',
+      label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
+      cmd: 'reasonix',
+      searchAliases: ['deepseek'],
+      homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
     }
   ]
 }

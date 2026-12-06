@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect } from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
-import { SelectedTextCopyMenu } from '@/components/SelectedTextCopyMenu'
+import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
 import { useTranslate } from '@/i18n/use-translate'
-import CommentMarkdown from '../../sidebar/CommentMarkdown'
+import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import {
   DetailHeader,
   MetadataActionIcon
@@ -112,7 +112,7 @@ function ActivityThreadHoverCardContent({
     worktree,
     repo: repo ?? undefined,
     settings: foundation.settings,
-    projectGroups: foundation.projectGroups,
+    hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
@@ -174,6 +174,7 @@ function ActivityThreadHoverCardContent({
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
     linkedGiteaPR: review.linkedGiteaPR,
     newCardStyle: foundation.newCardStyle,
+    newCardStyleV2: foundation.newCardStyleV2,
     compactCards: foundation.compactCards,
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,

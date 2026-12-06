@@ -62,12 +62,17 @@ export async function readClipboardImageThumbnail(): Promise<ClipboardImageThumb
     const canvas = document.createElement('canvas')
     canvas.width = thumbnailSize.width
     canvas.height = thumbnailSize.height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      return null
+    try {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return null
+      }
+      context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
+      return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
     }
-    context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
-    return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
   } finally {
     bitmap.close()
   }
@@ -100,6 +105,26 @@ export async function writeWebClipboardText(text: string): Promise<void> {
   if (!copyClipboardTextViaExecCommand(text)) {
     throw new Error('Clipboard write is unavailable in this browser context')
   }
+}
+
+// Matches the desktop's secret clear (clipboard-secret-clear.ts).
+const SECRET_CLIPBOARD_CLEAR_MS = 60_000
+
+/** A secret copy: cleared after a minute only if the browser still lets this page read it, so never promised. */
+export async function writeWebSecretClipboardText(text: string): Promise<{ clearsLater: false }> {
+  await writeWebClipboardText(text)
+  setTimeout(() => {
+    const clipboard = navigator.clipboard
+    // Some contexts can write but not read; then nothing can be compared, so nothing is cleared.
+    if (typeof clipboard?.readText !== 'function' || typeof clipboard.writeText !== 'function') {
+      return
+    }
+    Promise.resolve()
+      .then(() => clipboard.readText())
+      .then((current) => (current === text ? clipboard.writeText('') : undefined))
+      .catch(() => {})
+  }, SECRET_CLIPBOARD_CLEAR_MS)
+  return { clearsLater: false }
 }
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'

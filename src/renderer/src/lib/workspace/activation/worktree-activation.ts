@@ -1,4 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
@@ -7,7 +8,7 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/ident
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
-import { shouldAutoCreateInitialTerminal } from '@/components/terminal/initial-terminal'
+import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -61,6 +62,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   folderWorkspaceId: string,
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {
+  signalWorkspaceActivation()
   const state = useAppStore.getState()
   const folderWorkspaceOwner = findFolderWorkspaceOwner(
     state,
@@ -157,6 +159,7 @@ export function activateAndRevealWorktreeWithOutcome(
   worktreeId: string,
   opts?: WorktreeActivationOptions
 ): WorkspaceActivationOutcome {
+  signalWorkspaceActivation()
   const state = useAppStore.getState()
   // The floating workspace owns a separate panel, never the main window's selection.
   if (isFloatingWorkspaceId(worktreeId)) {
@@ -253,6 +256,7 @@ export function activateAndRevealWorktreeWithOutcome(
             ...(providesInitialSurface ? { callerProvidesSurface: true } : {}),
             ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
             ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+            ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {}),
             reseedEmptiedWorkspace: !providesInitialSurface
           }
         )

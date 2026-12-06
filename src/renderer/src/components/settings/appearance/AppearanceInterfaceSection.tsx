@@ -8,11 +8,10 @@ import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effect
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useAppStore } from '../../../store/index'
-import { useShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
-import { FontAutocomplete } from './fonts/FontAutocomplete'
+import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
@@ -247,28 +246,31 @@ export function AppearanceInterfaceSection({
         />
       ) : null}
 
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-        description={zoomEntry?.description}
-        keywords={zoomEntry?.keywords ?? ['zoom', 'scale', 'shortcut']}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-          // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
-          description={
-            <>
-              <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
-              <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
-            </>
-          }
-          control={<UIZoomControl />}
-        />
-      </SearchableSetting>
+      {/* getZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
+      {zoomEntry ? (
+        <SearchableSetting
+          title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+          description={zoomEntry.description}
+          keywords={zoomEntry.keywords}
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsRow
+            label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+            // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
+            description={
+              <>
+                <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
+                <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
+                {t(
+                  'auto.components.settings.AppearancePane.ef89200c1f',
+                  'when not in a terminal pane.'
+                )}
+              </>
+            }
+            control={<UIZoomControl />}
+          />
+        </SearchableSetting>
+      ) : null}
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
@@ -279,14 +281,11 @@ export function AppearanceInterfaceSection({
         <SettingsRow
           label={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
           control={
-            <FontAutocomplete
+            <AppFontFamilyControl
               value={settings.appFontFamily}
               suggestions={fontSuggestions}
-              placeholder={DEFAULT_APP_FONT_FAMILY}
+              updateSettings={updateSettings}
               onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(value) =>
-                updateSettings({ appFontFamily: value.trim() || DEFAULT_APP_FONT_FAMILY })
-              }
             />
           }
         />

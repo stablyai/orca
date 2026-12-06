@@ -7,11 +7,13 @@ import type {
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
+  ARTIFACT_RATE_LIMITED_CODE,
   artifactContentByteLength,
   artifactWriteRequestByteLength
 } from '../../../../shared/artifacts/artifacts'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
@@ -45,12 +47,24 @@ export function validateArtifactPublishRequest(
   return request
 }
 
+/** A request the sharer should hear about first: `notice` says what the shared copy leaves out. */
+export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: string }
+
+export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
+
+/** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
 export async function publishArtifactFromSurface(
-  createRequest: () => Promise<ArtifactWriteRequest>
+  createRequest: ArtifactRequestSource,
+  hold?: (prepared: PreparedArtifactRequest) => void
 ): Promise<ArtifactPublishResult | null> {
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
-    const request = validateArtifactPublishRequest(await createRequest())
+    const created = await createRequest()
+    const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    if ('notice' in created && hold) {
+      hold({ request, notice: created.notice })
+      return null
+    }
     if (!(await ensureArtifactAccountConnected())) {
       return null
     }
@@ -94,7 +108,10 @@ export async function publishArtifactFromSurface(
       ),
       error instanceof ArtifactPublishPreparationError
         ? { description: artifactPreparationErrorDescription(error.code) }
-        : undefined
+        : // The desktop already wrote the limit and its reset time into the message.
+          error instanceof RuntimeRpcCallError && error.code === ARTIFACT_RATE_LIMITED_CODE
+          ? { description: error.message }
+          : undefined
     )
   }
   return null

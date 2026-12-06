@@ -1,4 +1,7 @@
-import { replaceTabBuckets, replaceRecordEntries } from '@/store/keyed-record-transitions'
+import {
+  replaceTabBuckets,
+  replaceRecordEntries
+} from '@/store/record-transitions/keyed-record-transitions'
 import { getFirstTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -13,11 +16,13 @@ export function createTerminalPtyReleaseActions(
   get: TerminalStoreGet
 ): Pick<TerminalSlice, 'clearTabPtyId'> {
   return {
-    clearTabPtyId: (tabId, ptyId) => {
+    clearTabPtyId: (tabId, ptyId, options) => {
       if (ptyId && get().pendingPtyShutdownIds[ptyId]) {
         // Why: an owner exit can arrive before its post-stop inventory; keep the renderer binding retryable until verification commits.
         return
       }
+      const preserveSharedPtyState = options?.preserveSharedPtyState === true
+      const skipActivityBump = preserveSharedPtyState || options?.skipActivityBump === true
       let worktreeId: string | null = null
       let wasActivationSpawn = false
       let isRemoteRuntimeMirror = isRemoteRuntimePtyId(ptyId)
@@ -67,15 +72,21 @@ export function createTerminalPtyReleaseActions(
         const nextPtyIdsByTabId = replaceRecordEntries(s.ptyIdsByTabId, [
           [tabId, worktreeId ? remainingPtyIds : null]
         ])
-        const nextPendingPaneAccountRestarts = { ...s.pendingPaneAccountRestarts }
-        const nextCodexRestartNoticeByPtyId = { ...s.codexRestartNoticeByPtyId }
-        if (ptyId) {
-          delete nextPendingPaneAccountRestarts[ptyId]
-          delete nextCodexRestartNoticeByPtyId[ptyId]
-        } else {
-          for (const currentPtyId of s.ptyIdsByTabId[tabId] ?? []) {
-            delete nextPendingPaneAccountRestarts[currentPtyId]
-            delete nextCodexRestartNoticeByPtyId[currentPtyId]
+        const nextPendingPaneAccountRestarts = preserveSharedPtyState
+          ? s.pendingPaneAccountRestarts
+          : { ...s.pendingPaneAccountRestarts }
+        const nextCodexRestartNoticeByPtyId = preserveSharedPtyState
+          ? s.codexRestartNoticeByPtyId
+          : { ...s.codexRestartNoticeByPtyId }
+        if (!preserveSharedPtyState) {
+          if (ptyId) {
+            delete nextPendingPaneAccountRestarts[ptyId]
+            delete nextCodexRestartNoticeByPtyId[ptyId]
+          } else {
+            for (const currentPtyId of s.ptyIdsByTabId[tabId] ?? []) {
+              delete nextPendingPaneAccountRestarts[currentPtyId]
+              delete nextCodexRestartNoticeByPtyId[currentPtyId]
+            }
           }
         }
         // Why: an explicit exit drops the dead relay ID; bulk clears retain it for relay grace.
@@ -95,13 +106,18 @@ export function createTerminalPtyReleaseActions(
             s.lastKnownRelayPtyIdByTabId,
             relayReplacements
           ),
-          pendingPaneAccountRestarts: nextPendingPaneAccountRestarts,
-          codexRestartNoticeByPtyId: nextCodexRestartNoticeByPtyId
+          ...(nextPendingPaneAccountRestarts !== s.pendingPaneAccountRestarts
+            ? { pendingPaneAccountRestarts: nextPendingPaneAccountRestarts }
+            : {}),
+          ...(nextCodexRestartNoticeByPtyId !== s.codexRestartNoticeByPtyId
+            ? { codexRestartNoticeByPtyId: nextCodexRestartNoticeByPtyId }
+            : {})
         }
       })
-      // Bump activity on PTY exit, but skip intentional shutdowns (suppressed exits) and click-driven pane unmounts (pendingActivationSpawn).
+      // Bump activity on PTY exit, but skip intentional shutdowns (suppressed exits), shared-owner unbinds, and click-driven pane unmounts (pendingActivationSpawn).
       if (
         worktreeId &&
+        !skipActivityBump &&
         !wasActivationSpawn &&
         !isRemoteRuntimeMirror &&
         !hasWorktreeSleepIntent(worktreeId) &&

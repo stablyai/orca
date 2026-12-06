@@ -6,10 +6,11 @@ import {
 import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createAgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator'
 import { dispatchAgentHookTerminalLifecycle } from '../../agent-completion/agent-hook-terminal-lifecycle'
+import { subscribePaneAgentStatus } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
-} from '@/hooks/agent-hook-turn-end-ownership'
+} from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
 import { absorbBurstBellForHookOwnedIdle } from '../notifications/agent-task-complete-notify'
 import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
 import { isAgentTaskCompleteTrackingEnabled } from '../notifications/agent-task-complete-settings'
@@ -26,6 +27,7 @@ export function installPaneAgentCompletion(session: ConnectPanePtySession): void
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     inspectProcess: inspectRuntimeTerminalProcess,
+    receivesForegroundExitNotices: () => session.mainSideEffectAuthority,
     confirmForegroundProcess: confirmRuntimeTerminalForegroundProcess,
     dispatchHookLifecycle: (payload) =>
       dispatchAgentHookTerminalLifecycle(session.cacheKey, payload),
@@ -101,6 +103,8 @@ export function installPaneAgentCompletion(session: ConnectPanePtySession): void
       session.scheduleAgentTaskCompleteNotification(title, {
         agentStatusSnapshot: meta.agentStatus
       }),
+    readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey),
+    subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(session.cacheKey, onChange),
     shouldPollProcessCadence: () => {
       const ptyId = session.transport.getPtyId()
       if (isRemoteExecutionHostPtyId(ptyId)) {

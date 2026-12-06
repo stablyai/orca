@@ -6,6 +6,7 @@ import {
   HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX
 } from './hidden-output-restore-limits'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
+import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 
 export function initializeHiddenOutputRestoreState(session: ConnectPanePtySession): void {
   session.hiddenOutputRestoreNeeded = false
@@ -22,8 +23,8 @@ export function initializeHiddenOutputRestoreState(session: ConnectPanePtySessio
   session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
   session.hiddenOutputRestoreLocalGateAttempts = 0
   session.hiddenOutputRestoreLegacyPtyId = null
-  // Bounded remote re-arms spent instead of the loss banner (per PTY stream).
-  session.hiddenOutputRestoreRemoteAbandonCycles = 0
+  // Bounded quiet re-arms spent instead of the loss banner (per PTY stream).
+  session.hiddenOutputRestoreAbandonCycles = 0
   // Track latest/disclosed drop episodes because main’s unserved-gap latch re-marks on every reveal.
   session.hiddenOutputRestoreLatestDropEpisode = null
   session.hiddenOutputRestoreUnhideSeq = null
@@ -64,6 +65,30 @@ export function bindHiddenOutputRestoreDemand(session: ConnectPanePtySession): v
       session.requestHiddenOutputRestoreIfNeeded()
     }
   }
+
+  session.markHiddenOutputRestoreAfterGap = (
+    ptyId: string | null = session.transport.getPtyId(),
+    generation: number = session.transportStreamGeneration
+  ): boolean => {
+    if (
+      session.disposed ||
+      ptyId !== session.transport.getPtyId() ||
+      generation !== session.transportStreamGeneration ||
+      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport ||
+      !session.canUseHiddenOutputSnapshot(ptyId)
+    ) {
+      return false
+    }
+    const revoked = session.revokeHiddenGraphicsAfterGap(ptyId)
+    // The legacy relay owns its replay and sends the screen before later data.
+    if (
+      ptyId !== session.legacyRelayBridgePtyId ||
+      !hasHiddenGraphicsOutputGap(session.transport, ptyId)
+    ) {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    return revoked
+  }
 }
 
 export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): void {
@@ -103,7 +128,7 @@ export function bindHiddenOutputRestoreReset(session: ConnectPanePtySession): vo
     session.cancelSnapshotScrollRestore()
     session.clearPendingLiveChunksDuringRestore()
     // Re-arm budget is per PTY stream, like the rest of this state.
-    session.hiddenOutputRestoreRemoteAbandonCycles = 0
+    session.hiddenOutputRestoreAbandonCycles = 0
     session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
     session.hiddenOutputRestoreLocalGateAttempts = 0
     session.hiddenStartupRendererQueryPending = ''

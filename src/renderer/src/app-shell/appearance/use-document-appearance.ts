@@ -3,12 +3,11 @@ import { useShallow } from 'zustand/react/shallow'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-code-font'
-import { useSplitDividerSetting } from '@/hooks/use-split-divider-setting'
 import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manager-registry'
 import { applyThemeBackground } from './theme-background'
 import { syncThemeBackgroundVideo } from './theme-background-video'
-import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
-import { useWindowActive } from '../../hooks/use-window-active'
+import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
+import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
 import {
   findCodeEditorTheme,
@@ -30,7 +29,7 @@ import { usePluginIconThemeActivation } from '../../store/plugins/appearance/plu
 import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin-fonts'
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
-import { useReduceVisualEffects } from '@/hooks/use-reduce-visual-effects'
+import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
 
 export function useDocumentAppearance(): void {
   const {
@@ -50,7 +49,6 @@ export function useDocumentAppearance(): void {
   )
   usePluginTerminalPaletteRefresh()
   usePluginAppThemeSync()
-  useSplitDividerSetting()
   const appFontFamily = useAppStore((s) => s.settings?.appFontFamily)
   const codeFontSmoothing = useAppStore((s) => s.settings?.codeFontSmoothing)
   const editorFontFamily = useAppStore((s) => s.settings?.editorFontFamily)

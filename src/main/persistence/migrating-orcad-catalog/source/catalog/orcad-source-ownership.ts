@@ -30,6 +30,19 @@ export function projectGroupBelongsToOrcadSource(
   return host?.kind === 'ssh' && host.targetId === targetId
 }
 
+/** One row's possible source owners (the predicate `orcadSourceFolderWorkspaceIds` applies per target). */
+export function orcadSourceTargetIdsForFolder(
+  state: FolderWorkspaceHostState,
+  workspace: FolderWorkspace,
+  groupConnection: string | null | undefined
+): (string | null)[] {
+  const host = resolveFolderWorkspaceHost(state, workspace.id)
+  return [
+    workspace.connectionId ?? groupConnection ?? null,
+    host.kind === 'ssh' ? host.targetId : null
+  ]
+}
+
 /** Resolve inferred folder ownership before removing repos. */
 export function orcadSourceFolderWorkspaceIds(
   state: FolderWorkspaceHostState,

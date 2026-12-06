@@ -1,5 +1,8 @@
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type {
+  AgentChatPermissionChoice,
+  AgentChatPermissionMode
+} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpChildStops } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -19,6 +22,12 @@ export type AcpStructuredSession = {
   cwd: string
   /** Session modes this launch reports as Orca's permission modes. */
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
+  /** The chat's permission choice this agent applies now; a pick moves it once applied. */
+  permission: AgentChatPermissionChoice
+  /** Full access came from launch arguments, so only a restart can take it away. */
+  launchArgsGrantFullAccess: boolean
+  /** A kept agent that had ended when its acquisition finished: it only replays its output. */
+  endedBeforeAcquire?: true
   childStops?: AcpChildStops
   connection: AcpStructuredConnection
   lane: AcpStructuredLane
@@ -31,6 +40,11 @@ export type AcpStructuredSession = {
   /** Null while provider events can still reach the journal. */
   journalClosed: string | null
   historyCatchUp?: AbortController
+  resumeCursor?: string
+  persistedResumeCursor?: string
+  resumeCursorWriteRevision?: number
+  resumeCursorWrite?: Promise<void>
+  syncResumeCursor?: () => void
   /** Exit was proven and reported to the host. */
   ended: boolean
   exitObservedAt: number | null

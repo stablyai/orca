@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 // IPC payload for aiVault:deleteSession.
 export type AiVaultDeleteSessionArgs = {
   agent: AiVaultAgent
-  // Mixed-version optional field; delete validates path/host/agent only, never session identity/liveness.
+  // Mixed-version optional field; when provided for Antigravity, must match the conversation ID in filePath.
   sessionId?: string
   filePath: string
   // The session's host; a runtime-hosted session is deleted by that host.
@@ -18,13 +18,12 @@ export type AiVaultDeleteSessionResult =
   | { outcome: 'rejected'; agent: AiVaultAgent; reason: AiVaultSessionDeleteRejectionCode }
   | { outcome: 'failed'; agent: AiVaultAgent; error: string }
 
-// Allow only sessions whose complete unshared data is derivable from the scanned path.
-// Exclude Antigravity/Kimi registries (Antigravity lacks IDs), Codex indexes/hardlink aliases (one-sided deletion reappears), and OpenCode 1.17.x SQLite rows.
-export const AI_VAULT_DELETABLE_AGENTS = [
+// Agents whose transcript is a discoverable file or directory under the scanned roots.
+export const AI_VAULT_FILE_DELETABLE_AGENTS = [
+  'antigravity',
   'gemini',
   'copilot',
   'cursor',
-  'hermes',
   'devin',
   'openclaw',
   'droid',
@@ -37,10 +36,34 @@ export const AI_VAULT_DELETABLE_AGENTS = [
   'cline'
 ] as const satisfies readonly AiVaultAgent[]
 
+export type AiVaultFileDeletableAgent = (typeof AI_VAULT_FILE_DELETABLE_AGENTS)[number]
+
+// Every agent the UI may offer Delete for: file transcripts, Codex rollouts through `codex delete`,
+// and OpenCode 2 rows through `opencode session delete`. Excludes Kimi/Kiro registries, OpenCode 1
+// legacy rows (the current CLI reports success without removing them), and SQLite stores without a
+// delete command (Hermes, ZCode).
+export const AI_VAULT_DELETABLE_AGENTS = [
+  ...AI_VAULT_FILE_DELETABLE_AGENTS,
+  'codex',
+  'opencode2'
+] as const satisfies readonly AiVaultAgent[]
+
 export type AiVaultDeletableAgent = (typeof AI_VAULT_DELETABLE_AGENTS)[number]
 
 export function isAiVaultDeletableAgent(agent: AiVaultAgent): agent is AiVaultDeletableAgent {
-  return (AI_VAULT_DELETABLE_AGENTS as readonly AiVaultAgent[]).includes(agent)
+  return AI_VAULT_DELETABLE_AGENTS.some((deletable) => deletable === agent)
+}
+
+export function isAiVaultFileDeletableAgent(
+  agent: AiVaultAgent
+): agent is AiVaultFileDeletableAgent {
+  return AI_VAULT_FILE_DELETABLE_AGENTS.some((deletable) => deletable === agent)
+}
+
+export type AiVaultDatabaseRowAgent = 'opencode2'
+
+export function isAiVaultDatabaseRowAgent(agent: AiVaultAgent): agent is AiVaultDatabaseRowAgent {
+  return agent === 'opencode2'
 }
 
 // OpenCode 1.17.x uses synthetic dbPath#sessionId identities, never real transcript files to open/delete.
@@ -56,6 +79,8 @@ export const AI_VAULT_SESSION_DELETE_REJECTION_CODES = [
   'host-update-required',
   'synthetic-path',
   'path-outside-known-roots',
+  // Codex refuses to delete a thread another process has open.
+  'session-in-use',
   // Reject paths the scanner would not surface (wrong extensions or pruned subagents).
   'undiscoverable-path',
   // A root-level file does not name a session directory; deleting its parent would erase every session.
@@ -78,12 +103,14 @@ export type AiVaultSessionDeleteRemoval = {
 // CALLER CONTRACT: allowed is path-only. Before removal recheck kind and realpath containment in roots to reject same-named directories/symlinks.
 export type AiVaultSessionDeleteAllowedResult = {
   allowed: true
-  agent: AiVaultDeletableAgent
+  agent: AiVaultFileDeletableAgent
   // The transcript path (also the last `removals` entry); cache invalidation
   // keys off it.
   resolvedPath: string
   // Remove companions before the transcript so failures leave an on-screen row to retry instead of stranding companions.
   removals: readonly AiVaultSessionDeleteRemoval[]
+  // On-disk transcript witness that must exist as a real file inside its root before deleting any target.
+  witness?: AiVaultSessionDeleteRemoval
 }
 
 export type AiVaultSessionDeleteRejectedResult = {

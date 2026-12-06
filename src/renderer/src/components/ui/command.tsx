@@ -14,30 +14,40 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useTranslate } from '@/i18n/use-translate'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
+import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
+import {
+  COMMAND_ITEM_BASE_CLASS,
+  commandGroupVariants,
+  commandInputVariants,
+  commandItemVariants,
+  commandSeparatorVariants
+} from './command-list-variants'
 
-const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md', {
+// Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
+const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
   variants: {
     surface: {
       default: 'bg-popover text-popover-foreground',
-      inline: 'bg-transparent text-foreground'
+      inline: 'bg-transparent text-foreground',
+      menu: 'rounded-none bg-transparent text-foreground'
     },
     density: {
       default: '',
       // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
       menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's flat pane: a 36px search row over full-width 36px model rows.
+      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
       model: [
-        '[&_[data-cmdk-input-wrapper]]:h-9 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:px-2.5 [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:size-3.5',
-        '[&_[cmdk-input]]:h-9 [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:text-[13px] [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
+        '[&_[cmdk-group]]:p-1',
+        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
       ],
       // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
       card: [
         'rounded-[12px] border border-border',
         // Field height, list padding, list height (5 rows + padding) and field inset (list padding + row px, so icons align) move as one set.
         '[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]',
-        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:mr-0 [&_[data-cmdk-input-wrapper]_svg]:opacity-80',
+        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80',
         '[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0',
         '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-[7px] [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0'
       ]
@@ -106,9 +116,10 @@ function CommandDialog({
             ref={focusScopeRef}
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
-              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-black/14 bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:border-white/14 dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-              surface === 'palette' &&
-                'rounded-xl border-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)]',
+              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+              surface === 'palette'
+                ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=open]:duration-100'
+                : 'data-[state=open]:zoom-in-95',
               contentClassName
             )}
             onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
@@ -142,48 +153,93 @@ function CommandDialog({
   )
 }
 
-const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
-  variants: {
-    variant: {
-      default: 'border-b border-border',
-      framed: 'rounded-md border border-input'
-    }
-  },
-  defaultVariants: { variant: 'default' }
-})
+function withoutTrailingEllipsis(value: string | undefined): string | undefined {
+  return value
+    ?.trim()
+    .replace(/(?:\.{3}|…)$/, '')
+    .trimEnd()
+}
 
 function CommandInput({
   className,
   variant,
   wrapperClassName,
   iconClassName,
+  leading,
   trailing,
+  truncatePlaceholder = false,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> &
   VariantProps<typeof commandInputVariants> & {
     wrapperClassName?: string
     iconClassName?: string
+    /** Rendered between the search icon and the field (e.g. a scope chip). */
+    leading?: React.ReactNode
     /** Rendered after the field, inside the input frame (e.g. a filter control). */
     trailing?: React.ReactNode
+    /** Ellipsize a controlled input's placeholder, including while focused. */
+    truncatePlaceholder?: boolean
   }) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
+  const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
+  const repeatsName =
+    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(props['aria-label'])
+  const input = (
+    <CommandPrimitive.Input
+      ref={ref}
+      data-slot="command-input"
+      className={cn(
+        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'menu' && 'h-8 py-0 text-[13px]',
+        variant === 'pill' && 'h-7 py-0 text-[12.5px]',
+        variant === 'picker' && 'h-full py-0 text-[13px]',
+        className
+      )}
+      {...props}
+      {...imeProps}
+      onKeyDown={(event) => {
+        // Why: cmdk's root handler would preventDefault these and jump the list instead.
+        if (isCommandInputCaretKey(event)) {
+          event.stopPropagation()
+        }
+        imeProps.onKeyDown?.(event)
+      }}
+      placeholder={truncatePlaceholder ? undefined : props.placeholder}
+      aria-placeholder={repeatsName ? undefined : placeholderHint}
+    />
+  )
   return (
     <div
       className={cn(commandInputVariants({ variant }), wrapperClassName)}
       data-cmdk-input-wrapper=""
     >
-      <SearchIcon className={cn('mr-2 h-4 w-4 shrink-0 opacity-50', iconClassName)} />
-      <CommandPrimitive.Input
-        ref={ref}
-        data-slot="command-input"
+      <SearchIcon
         className={cn(
-          'flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
-          className
+          'mr-2 h-4 w-4 shrink-0 opacity-50',
+          variant === 'menu' && 'hidden',
+          variant === 'pill' && 'mr-1.5 size-3.5 text-muted-foreground opacity-70',
+          variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
+          variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
+          iconClassName
         )}
-        {...props}
-        {...imeProps}
       />
+      {leading}
+      {truncatePlaceholder ? (
+        <div className="relative flex min-w-0 flex-1">
+          {input}
+          {props.value === '' ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center"
+            >
+              <span className="truncate text-sm text-muted-foreground">{props.placeholder}</span>
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        input
+      )}
       {trailing}
     </div>
   )
@@ -192,11 +248,13 @@ function CommandInput({
 function CommandList({
   className,
   animateHeight = false,
+  variant = 'default',
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
   /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
   animateHeight?: boolean
+  variant?: 'default' | 'palette'
 }) {
   const internalRef = React.useRef<HTMLDivElement>(null)
 
@@ -217,6 +275,12 @@ function CommandList({
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
+  // Mount-scoped (variant is static per instance) so cmdk's per-render composeRefs never rebuilds the observer.
+  React.useLayoutEffect(() => {
+    const el = variant === 'palette' ? internalRef.current : null
+    return el ? (observeCommandPaletteScrollbarGutter(el) ?? undefined) : undefined
+  }, [variant])
+
   const mergedRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       internalRef.current = node
@@ -235,6 +299,8 @@ function CommandList({
       data-slot="command-list"
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+        variant === 'palette' &&
+          'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className
@@ -259,37 +325,18 @@ function CommandEmpty({
 
 function CommandGroup({
   className,
+  variant,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+}: React.ComponentProps<typeof CommandPrimitive.Group> &
+  VariantProps<typeof commandGroupVariants>) {
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
-      className={cn(
-        'overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground',
-        className
-      )}
+      className={cn(commandGroupVariants({ variant }), className)}
       {...props}
     />
   )
 }
-
-const COMMAND_ITEM_BASE_CLASS =
-  'relative flex cursor-default gap-2 select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4'
-
-const commandItemVariants = cva('', {
-  variants: {
-    selection: { default: '', palette: 'jump-palette-item' },
-    density: { default: '', workspace: 'px-3 py-2 text-xs', flush: 'p-0' },
-    // Cmd+J's workspace row box: titles share one column across row kinds.
-    shape: {
-      default: '',
-      'palette-row':
-        'group mx-0.5 flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] data-[selected=true]:border-border data-[selected=true]:bg-accent data-[selected=true]:text-foreground'
-    },
-    emphasis: { default: '', pinned: 'bg-muted/35' }
-  },
-  defaultVariants: { selection: 'default' }
-})
 
 function CommandItem({
   className,
@@ -362,12 +409,14 @@ function CommandOption({
 
 function CommandSeparator({
   className,
+  variant,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+}: React.ComponentProps<typeof CommandPrimitive.Separator> &
+  VariantProps<typeof commandSeparatorVariants>) {
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
-      className={cn('-mx-1 h-px bg-border', className)}
+      className={cn(commandSeparatorVariants({ variant }), className)}
       {...props}
     />
   )

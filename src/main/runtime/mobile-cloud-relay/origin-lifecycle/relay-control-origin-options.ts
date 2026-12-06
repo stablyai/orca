@@ -15,7 +15,7 @@ export type RelayControlOriginOptions = {
   appVersion: string
   mobileSocketWiring: MobileSocketWiring
   createControlSocket?: (url: string, relayJwt: string) => WebSocket
-  createDataSocket?: (url: string) => WebSocket
+  createDataSocket?: (url: string, headers?: Record<string, string>) => WebSocket
   onConnectionOwned: (connectionId: string, origin: RelayControlOrigin) => void
   onConnectionReleased: (connectionId: string, origin: RelayControlOrigin) => void
   onDrain: (origin: RelayControlOrigin, message: RelayDrainMessage) => void
@@ -23,4 +23,6 @@ export type RelayControlOriginOptions = {
   onDataPathUnhealthy: (origin: RelayControlOrigin) => void
   onClose: (origin: RelayControlOrigin, code: number) => void
   onPendingChanged?: (origin: RelayControlOrigin) => void
+  // Test seam: deterministic failover start jitter.
+  random?: () => number
 }

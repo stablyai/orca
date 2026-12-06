@@ -4,10 +4,12 @@ import type { JournalTimelineView } from './writing/journal-timeline-view'
 import { isUnsettledJournalTimelineItem } from './writing/journal-timeline-view'
 import {
   journalDomainLatestStop,
+  journalDomainStopDecidesFailure,
   journalDomainStopDecidesTurn
 } from './journal-domain-item-normalization'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
 import { assertJournalDomainItemAuthority } from './journal-domain-item'
+import { readJournalStoredItem } from './journal-stored-output-rows'
 
 /** Typed named selections used only during the owning synchronous writer command. */
 export function journalDomainTimelineReads(
@@ -18,7 +20,7 @@ export function journalDomainTimelineReads(
 ): JournalTimelineView {
   const prefix = [target.sessionId, target.epoch] as const
   const decode = (row: Record<string, unknown> | undefined): AgentJournalRenderItem | null =>
-    row ? JSON.parse(String(row.payload_json)) : null
+    row ? readJournalStoredItem(db, prefix, row.payload_json) : null
   const item = (key: string) =>
     decode(
       db
@@ -86,14 +88,26 @@ export function journalDomainTimelineReads(
           .get(...prefix, key)
       )
     },
-    newestTurn: () =>
-      decode(
+    newestTurn: () => {
+      const hasTurn = db
+        .prepare(
+          `SELECT 1 FROM journal_items INDEXED BY journal_items_kind
+          WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn' LIMIT 1`
+        )
+        .get(...prefix)
+      if (!hasTurn) {
+        return null
+      }
+      return decode(
         db
           .prepare(
-            `SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn' ORDER BY sequence DESC,ordinal DESC LIMIT 1`
+            `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
+            WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1 AND kind='turn'
+            ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
           )
           .get(...prefix)
-      ),
+      )
+    },
     withKeyPrefix,
     newestWithKeyPrefix: (keyPrefix) => {
       return decode(
@@ -114,6 +128,16 @@ export function journalDomainTimelineReads(
       ),
     unsettled,
     stopDecidesTurn: (turnId, endedAt) =>
-      journalDomainStopDecidesTurn(journalDomainLatestStop(db, target, stopSettle), turnId, endedAt)
+      journalDomainStopDecidesTurn(
+        journalDomainLatestStop(db, target, stopSettle),
+        turnId,
+        endedAt
+      ),
+    stopDecidesFailure: (turnId, endedAt) =>
+      journalDomainStopDecidesFailure(
+        journalDomainLatestStop(db, target, stopSettle),
+        turnId,
+        endedAt
+      )
   }
 }

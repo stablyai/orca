@@ -1,4 +1,5 @@
 import { buildMobileDiffLines } from '../diff-state/mobile-diff-lines'
+import { mobileDiffImageDataUri } from '../../../files/session-documents/mobile-diff-image-preview'
 import {
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
@@ -179,7 +180,8 @@ export async function loadMobileDiffReviewDiff(
     if (pending.reply.error?.code === 'diff_too_large') {
       return { kind: 'too-large', itemKey: input.itemKey }
     }
-    if (input.deleted) {
+    // A fixed comparison returns its deleted side, so a refusal there is a failed read.
+    if (input.deleted && input.scope !== 'commit' && input.scope !== 'branch') {
       return { kind: 'deleted', itemKey: input.itemKey }
     }
   }
@@ -195,7 +197,14 @@ export async function loadMobileDiffReviewDiff(
     )
   }
   if (result.kind === 'binary') {
-    return { kind: 'binary', itemKey: input.itemKey }
+    // Branch and commit diffs don't flag deletion; their fixed status proves it. Worktree diffs flag it.
+    const provenDeleted = input.deleted && (input.scope === 'branch' || input.scope === 'commit')
+    const dataUri = mobileDiffImageDataUri(
+      provenDeleted ? { ...result, modifiedDeleted: true } : result
+    )
+    return dataUri
+      ? { kind: 'image', itemKey: input.itemKey, dataUri }
+      : { kind: 'binary', itemKey: input.itemKey }
   }
   if (result.kind === 'too-large') {
     return { kind: 'too-large', itemKey: input.itemKey, byteLength: result.byteLength }

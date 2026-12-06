@@ -1,88 +1,68 @@
 import { useMemo, useState } from 'react'
-import {
-  getExecutionHostLabel,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { useShallow } from 'zustand/react/shallow'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isProjectsHiddenHost } from '../../../../../../shared/project/catalog/hidden-projects'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { buildExecutionHostRegistry } from '../../../../../../shared/execution-host/execution-host-registry'
+import { getSshConnectionHealth } from '../../../../../../shared/execution-host/execution-host-health'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { useAppStore } from '../../../../store/index'
-import { getProjectHostSetupProjectionFromState } from '../../../../store/projects/project-host-setup-selector'
-import { cn } from '../../../../lib/class-names'
-import { Button } from '../../../ui/button'
-import { Label } from '../../../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsBadge } from '../../form-controls/SettingsFormControls'
-import { matchesSettingsSearch, type SettingsSearchEntry } from '../../search/settings-search'
-
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStore } from '@/store'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
+import { getExecutionHostHealthLabel } from '@/runtime/hosts/display/runtime-host-copy'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '../../../ui/button'
+import { SettingsGroup, SETTINGS_GROUP_ROW_BLEED_CLASS } from '../../section-layout/SettingsGroup'
+import { matchesSettingsSearch } from '../../search/settings-search'
+import { getSettingsSetupCheckoutKey } from '../../navigation/settings-project-list'
+import {
+  getSettingsCheckoutFolderName,
+  getSettingsCheckoutHostGroupKey,
+  getSettingsCheckoutHostId,
+  getSettingsCheckoutsSearchEntry,
+  groupSettingsCheckoutsByHost
+} from '../../navigation/settings-checkout-list'
+import { RepositoryRemoveProjectSection } from '../RepositoryRemoveProjectSection'
 import { buildSetupHostOptions, getSetupStateLabel } from './repository-host-setup-options'
 import { RepositoryHostSetupActions } from './RepositoryHostSetupActions'
-import {
-  selectRuntimeAwareSshStatus,
-  selectRuntimeAwareSshTargetLabel
-} from '@/store/slices/ssh/runtime-environment-ssh-selectors'
+import { selectRuntimeAwareSshStatus } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import {
+  selectSettingsCheckoutHostLabel,
+  SettingsCheckoutHostIcon
+} from '../../navigation/SettingsProjectNavRow'
 
-type RepositoryHostSetupsSectionProps = {
-  repo: Repo
-  selectedProjectSetupId?: string
-  settingsSelectionKey?: string
-  settingsEntryRepoIds?: ReadonlySet<string>
-  forceVisible: boolean
-  searchQuery: string
-  searchEntries: SettingsSearchEntry[]
-}
-
-function setupsByOwnedExecutionHost(
-  setups: readonly ProjectHostSetup[],
-  selectedSetupId: string
-): ProjectHostSetup[] {
-  const byHost = new Map<string, ProjectHostSetup>()
-  for (const setup of setups) {
-    const key = JSON.stringify([
-      setup.hostId,
-      setup.executionHostId ?? setup.hostId,
-      setup.runtimeOwnerEnvironmentId ?? null
-    ])
-    if (!byHost.has(key) || setup.id === selectedSetupId) {
-      byHost.set(key, setup)
-    }
-  }
-  return [...byHost.values()]
-}
-
-export function RepositoryHostSetupsSection({
+export function RepositoryCheckoutsSection({
   repo,
-  selectedProjectSetupId,
-  settingsSelectionKey,
-  settingsEntryRepoIds,
-  forceVisible,
-  searchQuery,
-  searchEntries
-}: RepositoryHostSetupsSectionProps): React.JSX.Element | null {
+  setups,
+  selectedSetup,
+  selectionKey,
+  removeCheckout,
+  searchQuery
+}: {
+  repo: Repo
+  setups: readonly ProjectHostSetup[]
+  selectedSetup: ProjectHostSetup
+  selectionKey: string
+  removeCheckout: (setup: ProjectHostSetup) => Promise<void>
+  searchQuery: string
+}): React.JSX.Element | null {
   const t = useTranslate()
   const setSettingsProjectHostSelection = useAppStore(
     (state) => state.setSettingsProjectHostSelection
   )
-  const setupProjectExistingFolder = useAppStore((state) => state.setupProjectExistingFolder)
-  const setupProjectClone = useAppStore((state) => state.setupProjectClone)
-  const createProjectHostSetup = useAppStore((state) => state.createProjectHostSetup)
   const deleteProjectHostSetup = useAppStore((state) => state.deleteProjectHostSetup)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
   const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
   const settings = useAppStore((state) => state.settings)
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const sshStateByEnvironment = useAppStore((state) => state.sshStateByEnvironment)
-  const removedSshTargetLabels = useAppStore((state) => state.removedSshTargetLabels)
-  const sshTargetsHydrated = useAppStore((state) => state.sshTargetsHydrated)
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   const hostOptions = useMemo(
     () =>
@@ -109,281 +89,202 @@ export function RepositoryHostSetupsSection({
   const projectHostSetupProjection = useAppStore((state) =>
     getProjectHostSetupProjectionFromState(state)
   )
-  const repoProjectHostSetup = projectHostSetupProjection.setups.find(
-    (setup) => setup.repoId === repo.id
-  )
-  const selectedProjectHostSetup =
-    projectHostSetupProjection.setups.find(
-      (setup) =>
-        setup.id === selectedProjectSetupId &&
-        setup.repoId === repo.id &&
-        setup.projectId === repoProjectHostSetup?.projectId
-    ) ?? repoProjectHostSetup
-  const allProjectHostSetups = selectedProjectHostSetup
-    ? projectHostSetupProjection.setups.filter(
-        (setup) => setup.projectId === selectedProjectHostSetup.projectId
+  const { projectId } = selectedSetup
+  // A shared agent's host's setups are its owner's, never listed among this user's.
+  const projectHostSetups = useMemo(
+    () => [
+      ...setups,
+      ...projectHostSetupProjection.setups.filter(
+        (setup) =>
+          !isProjectsHiddenHost(setup.hostId) &&
+          setup.projectId === projectId &&
+          !setup.repoId.trim() &&
+          !isFolderRepo(setup)
       )
-    : []
-  // Exclude sibling checkout setups, but retain project-level not-set-up placeholders for each entry.
-  const projectHostSetups = setupsByOwnedExecutionHost(
-    allProjectHostSetups.filter(
-      (setup) =>
-        !settingsEntryRepoIds || !setup.repoId.trim() || settingsEntryRepoIds.has(setup.repoId)
-    ),
-    selectedProjectHostSetup?.id ?? ''
+    ],
+    [setups, projectHostSetupProjection, projectId]
   )
-  const openableProjectHostSetups = projectHostSetups.filter((setup) => setup.repoId.trim())
-  const switchableProjectHostSetups = setupsByOwnedExecutionHost(
-    openableProjectHostSetups,
-    selectedProjectHostSetup?.id ?? ''
+  const groups = useMemo(() => groupSettingsCheckoutsByHost(projectHostSetups), [projectHostSetups])
+  const hostLabels = useAppStore(
+    useShallow((state) => groups.map(([setup]) => selectSettingsCheckoutHostLabel(state, setup, t)))
   )
-  const setupHostOptions = buildSetupHostOptions(
-    {
-      projectHostSetups: allProjectHostSetups,
-      hostOptions
-    },
-    t
-  )
+  const setupHostOptions = buildSetupHostOptions({ projectHostSetups, hostOptions }, t)
   const hostOptionById = new Map(hostOptions.map((option) => [option.id, option]))
-  const [deletingSetupId, setDeletingSetupId] = useState<string | null>(null)
-  // Split clones share project IDs but need independent selections.
-  const selectionKey = settingsSelectionKey ?? selectedProjectHostSetup?.projectId
-  // Switch hosts within the project pane through ephemeral per-entry selection.
-  const selectHost = (hostId: ExecutionHostId) => {
-    if (selectionKey) {
-      setSettingsProjectHostSelection(selectionKey, hostId)
-    }
+  const [removeKey, setRemoveKey] = useState<string | null>(null)
+  const checkoutToRemove =
+    setups.length > 1
+      ? setups.find((setup) => getSettingsSetupCheckoutKey(setup) === removeKey)
+      : undefined
+  if (removeKey !== null && !checkoutToRemove) {
+    setRemoveKey(null)
   }
-  const selectSetup = (setup: ProjectHostSetup) => {
-    if (selectionKey) {
-      setSettingsProjectHostSelection(selectionKey, setup.hostId, setup.id)
-    }
-  }
-  if (
-    (projectHostSetups.length <= 1 && setupHostOptions.length === 0) ||
-    (!forceVisible && !matchesSettingsSearch(searchQuery, searchEntries))
-  ) {
+  const [isRemovingCheckout, setIsRemovingCheckout] = useState(false)
+  const searchEntry = getSettingsCheckoutsSearchEntry(projectHostSetups, t, hostLabels)
+  if (!matchesSettingsSearch(searchQuery, [searchEntry, { title: repo.displayName }])) {
     return null
   }
-
+  const selectedCheckoutKey = getSettingsSetupCheckoutKey(selectedSetup)
   return (
-    <SearchableSetting
-      title={t('auto.components.settings.RepositoryPane.82733ff808', 'Available hosts')}
-      description={t(
-        'auto.components.settings.RepositoryPane.availableHostsDescription',
-        'Hosts where this project is set up.'
-      )}
-      keywords={[repo.displayName, 'host', 'ssh', 'remote', 'vm', 'path']}
-      className="space-y-3 py-3"
-      forceVisible={forceVisible}
-    >
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <Label className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryPane.82733ff808', 'Available hosts')}
-          </Label>
-          {switchableProjectHostSetups.length > 1 ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">
-                {t('auto.components.settings.RepositoryPane.viewingHost', 'Viewing host')}
-              </span>
-              <Select
-                value={selectedProjectHostSetup?.id}
-                onValueChange={(setupId) => {
-                  if (setupId === selectedProjectHostSetup?.id) {
-                    return
-                  }
-                  const setup = switchableProjectHostSetups.find(
-                    (candidate) => candidate.id === setupId
-                  )
-                  if (setup) {
-                    selectSetup(setup)
-                  }
-                }}
-              >
-                <SelectTrigger className="h-8 w-44 min-w-0 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {switchableProjectHostSetups.map((setup) => (
-                    <SelectItem key={setup.id} value={setup.id}>
-                      <span className="block min-w-0 truncate">
-                        {hostOptionById.get(setup.executionHostId ?? setup.hostId)?.label ??
-                          getExecutionHostLabel(setup.executionHostId ?? setup.hostId)}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.RepositoryPane.availableHostsHelp',
-            'Project paths and worktree settings are host-specific; creating a workspace can target any ready setup.'
-          )}
-        </p>
-      </div>
-      <div className="divide-y divide-border rounded-md border border-border">
-        {projectHostSetups.map((setup) => {
-          const executionHost = parseExecutionHostId(setup.executionHostId ?? setup.hostId)
-          const transportHost = parseExecutionHostId(setup.hostId)
-          const runtimeOwnerEnvironmentId =
-            setup.runtimeOwnerEnvironmentId?.trim() ||
-            (transportHost?.kind === 'runtime' ? transportHost.environmentId : null)
-          // Share status-bar health derivation so degraded owners cannot appear Ready here.
-          const runtimeOwnerStatusEntry = runtimeOwnerEnvironmentId
-            ? runtimeStatusByEnvironmentId.get(runtimeOwnerEnvironmentId)
+    <SettingsGroup title={searchEntry.title}>
+      {groups.map(([first, ...rest], index) => {
+        const host = parseExecutionHostId(getSettingsCheckoutHostId(first))
+        const owner = parseExecutionHostId(first.hostId)
+        const environmentId =
+          first.runtimeOwnerEnvironmentId ??
+          (owner?.kind === 'runtime' ? owner.environmentId : null)
+        const ownerState = environmentId
+          ? runtimeHostConnectionStateForEntry(runtimeStatusByEnvironmentId.get(environmentId))
+          : null
+        const hostOption = hostOptionById.get(first.hostId)
+        const sshStatus =
+          environmentId && host?.kind === 'ssh'
+            ? selectRuntimeAwareSshStatus(
+                { sshConnectionStates, sshStateByEnvironment },
+                runtimeStatusByEnvironmentId,
+                environmentId,
+                host.targetId
+              )
             : undefined
-          const runtimeOwnerState = runtimeOwnerEnvironmentId
-            ? runtimeHostConnectionStateForEntry(runtimeOwnerStatusEntry)
-            : null
-          const runtimeOwnerReachable =
-            runtimeOwnerState === null || isConnectedRuntimeHostState(runtimeOwnerState)
-          const runtimeOwnerWorkspaceWindowClosed = runtimeOwnerState === 'workspace-window-closed'
-          const runtimeOwnerRuntimeUnavailable = runtimeOwnerState === 'runtime-unavailable'
-          const runtimeOwnerHostId = runtimeOwnerEnvironmentId
-            ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId)
-            : null
-          const runtimeOwnerHostLabel = runtimeOwnerHostId
-            ? (hostOptionById.get(runtimeOwnerHostId)?.label ??
-              getExecutionHostLabel(runtimeOwnerHostId))
-            : ''
-          const nestedSshStatus =
-            runtimeOwnerEnvironmentId && executionHost?.kind === 'ssh'
-              ? selectRuntimeAwareSshStatus(
-                  { sshConnectionStates, sshStateByEnvironment, runtimeStatusByEnvironmentId },
-                  runtimeOwnerEnvironmentId,
-                  executionHost.targetId
-                )
-              : undefined
-          const setupReady =
-            setup.setupState === 'ready' &&
-            runtimeOwnerReachable &&
-            !runtimeOwnerWorkspaceWindowClosed &&
-            !runtimeOwnerRuntimeUnavailable &&
-            (nestedSshStatus === undefined || nestedSshStatus === 'connected')
-          const setupStateLabel = !runtimeOwnerReachable
-            ? t('auto.components.settings.RepositoryPane.hostStateDisconnected', 'Disconnected')
-            : runtimeOwnerWorkspaceWindowClosed
-              ? t(
-                  'auto.components.settings.RepositoryPane.hostStateWorkspaceWindowClosed',
-                  'Workspace window closed'
-                )
-              : runtimeOwnerRuntimeUnavailable
-                ? t('auto.components.settings.RepositoryPane.hostStateUnknown', 'Unknown')
-                : nestedSshStatus === null
+        const health = sshStatus ? getSshConnectionHealth(sshStatus) : hostOption?.health
+        const problem =
+          ownerState === 'workspace-window-closed'
+            ? t(
+                'auto.components.settings.RepositoryPane.hostStateWorkspaceWindowClosed',
+                'Workspace window closed'
+              )
+            : ownerState === 'checking' || ownerState === 'reconnecting'
+              ? t('runtime.health.connecting', 'Connecting')
+              : ownerState === 'disconnected'
+                ? t('auto.components.settings.RepositoryPane.hostStateDisconnected', 'Disconnected')
+                : ownerState === 'runtime-unavailable' ||
+                    sshStatus === null ||
+                    (!health && owner?.kind !== 'local')
                   ? t('auto.components.settings.RepositoryPane.hostStateUnknown', 'Unknown')
-                  : nestedSshStatus !== undefined && nestedSshStatus !== 'connected'
-                    ? t(
-                        'auto.components.settings.RepositoryPane.hostStateDisconnected',
-                        'Disconnected'
+                  : health && health !== 'available' && health !== 'local'
+                    ? getExecutionHostHealthLabel(
+                        health,
+                        hostOption?.blockedReason,
+                        t,
+                        hostOption?.vmState
                       )
-                    : getSetupStateLabel(setup.setupState, t)
-          const setupHostLabel =
-            runtimeOwnerEnvironmentId && executionHost?.kind === 'ssh'
-              ? t(
-                  'auto.components.settings.RepositoryPane.nestedHostLabel',
-                  '{{value0}} via {{value1}}',
-                  {
-                    value0: selectRuntimeAwareSshTargetLabel(
-                      {
-                        sshConnectionStates,
-                        sshTargetLabels,
-                        removedSshTargetLabels,
-                        sshTargetsHydrated,
-                        sshStateByEnvironment,
-                        runtimeStatusByEnvironmentId
-                      },
-                      runtimeOwnerEnvironmentId,
-                      executionHost.targetId
-                    ),
-                    value1:
-                      hostOptionById.get(setup.hostId)?.label ?? getExecutionHostLabel(setup.hostId)
-                  }
-                )
-              : (hostOptionById.get(setup.hostId)?.label ?? getExecutionHostLabel(setup.hostId))
-          const isCurrentSetup = setup.id === selectedProjectHostSetup?.id
-          const canOpenSetup = setup.repoId.trim().length > 0
-          const canRemoveSetup = !canOpenSetup && deletingSetupId !== setup.id
-          return (
+                    : null
+        return (
+          <div
+            key={getSettingsCheckoutHostGroupKey(first)}
+            role="group"
+            aria-label={hostLabels[index]}
+          >
             <div
-              key={setup.id}
-              data-current={isCurrentSetup ? 'true' : undefined}
+              data-settings-row=""
               className={cn(
-                'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors',
-                isCurrentSetup ? 'bg-accent' : ''
+                SETTINGS_GROUP_ROW_BLEED_CLASS,
+                'flex items-center gap-2 bg-muted py-2 text-xs font-medium text-muted-foreground'
               )}
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm font-medium">{setupHostLabel}</span>
-                  <SettingsBadge tone={setupReady ? 'accent' : 'muted'}>
-                    {setupStateLabel}
-                  </SettingsBadge>
-                </div>
-                <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                  {setup.path ||
-                    t('auto.components.settings.RepositoryPane.setupPathPending', 'Path pending')}
-                </p>
-                {runtimeOwnerWorkspaceWindowClosed ? (
-                  // RPC cannot open a remote desktop window; direct users to the owning host.
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {t(
-                      'auto.components.settings.RepositoryPane.hostWorkspaceWindowClosedHelp',
-                      'The server is reachable but its Orca window is closed. Open Orca on {{value0}} to use this setup.',
-                      { value0: runtimeOwnerHostLabel }
-                    )}
-                  </p>
-                ) : null}
-              </div>
-              {isCurrentSetup ? (
-                <SettingsBadge>
-                  {t('auto.components.settings.RepositoryPane.currentSetup', 'Current')}
-                </SettingsBadge>
-              ) : null}
-              {!isCurrentSetup && canOpenSetup ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    selectSetup(setup)
-                  }}
-                >
-                  {t('auto.components.settings.RepositoryPane.openSetup', 'Open')}
-                </Button>
-              ) : null}
-              {canRemoveSetup ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={async () => {
-                    setDeletingSetupId(setup.id)
-                    await deleteProjectHostSetup({ setupId: setup.id, hostId: setup.hostId })
-                    setDeletingSetupId(null)
-                  }}
-                >
-                  {t('auto.components.settings.RepositoryPane.removeSetup', 'Remove')}
-                </Button>
+              <SettingsCheckoutHostIcon setup={first} />
+              <span className="min-w-0 flex-1 truncate" title={hostLabels[index]}>
+                {hostLabels[index]}
+              </span>
+              {problem ? (
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span aria-hidden className="size-1.5 rounded-full bg-status-warning" />
+                  {problem}
+                </span>
               ) : null}
             </div>
-          )
-        })}
-      </div>
-      {selectedProjectHostSetup ? (
-        <RepositoryHostSetupActions
-          repoDisplayName={repo.displayName}
-          selectedProjectHostSetup={selectedProjectHostSetup}
-          setupHostOptions={setupHostOptions}
-          setupProjectExistingFolder={setupProjectExistingFolder}
-          setupProjectClone={setupProjectClone}
-          createProjectHostSetup={createProjectHostSetup}
-          onSetupReady={selectHost}
+            {[first, ...rest].map((setup) => {
+              const checkoutKey = getSettingsSetupCheckoutKey(setup)
+              const current = checkoutKey === selectedCheckoutKey
+              const pending = !setup.repoId.trim()
+              const folder = getSettingsCheckoutFolderName(setup)
+              return (
+                <div
+                  key={checkoutKey}
+                  data-settings-row=""
+                  data-current={current ? 'true' : undefined}
+                  className={cn(
+                    SETTINGS_GROUP_ROW_BLEED_CLASS,
+                    'flex min-w-0 items-center gap-2',
+                    current && 'bg-accent text-accent-foreground'
+                  )}
+                >
+                  {pending ? (
+                    <div className="min-w-0 flex-1 truncate py-2.5 text-sm text-muted-foreground">
+                      {getSetupStateLabel(setup.setupState, t)}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-pressed={current}
+                      className="min-w-0 flex-1 rounded-md py-2.5 text-start outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      title={setup.path}
+                      onClick={() =>
+                        setSettingsProjectHostSelection(selectionKey, setup.hostId, setup.id)
+                      }
+                    >
+                      <span className="block truncate text-sm font-medium">{folder}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground">
+                        {setup.path}
+                      </span>
+                    </button>
+                  )}
+                  {pending || setups.length > 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      disabled={isRemovingCheckout}
+                      aria-label={
+                        pending
+                          ? t('settings.projects.cancelHostSetup', 'Cancel host setup')
+                          : t('settings.projects.removeCheckout', 'Remove checkout {{path}}', {
+                              path: setup.path
+                            })
+                      }
+                      onClick={async () => {
+                        if (!pending) {
+                          setRemoveKey(checkoutKey)
+                          return
+                        }
+                        setIsRemovingCheckout(true)
+                        await deleteProjectHostSetup({
+                          setupId: setup.id,
+                          hostId: setup.hostId
+                        }).finally(() => setIsRemovingCheckout(false))
+                      }}
+                    >
+                      {pending
+                        ? t('settings.projects.cancelHostSetup', 'Cancel host setup')
+                        : t('auto.components.settings.RepositoryPane.removeSetup', 'Remove')}
+                    </Button>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+      <RepositoryHostSetupActions
+        key={selectedCheckoutKey}
+        repoDisplayName={repo.displayName}
+        selectedProjectHostSetup={selectedSetup}
+        setupHostOptions={setupHostOptions}
+        selectionKey={selectionKey}
+      />
+      {checkoutToRemove ? (
+        <RepositoryRemoveProjectSection
+          repo={repo}
+          setups={[checkoutToRemove]}
+          removalScope="checkout"
+          forceVisible
+          onClose={() => setRemoveKey(null)}
+          removeProject={async () => {
+            setIsRemovingCheckout(true)
+            await removeCheckout(checkoutToRemove).finally(() => setIsRemovingCheckout(false))
+          }}
         />
       ) : null}
-    </SearchableSetting>
+    </SettingsGroup>
   )
 }

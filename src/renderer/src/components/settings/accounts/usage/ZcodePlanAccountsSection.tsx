@@ -10,7 +10,7 @@ import {
 } from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
-import { useNow } from '../../../../hooks/use-now'
+import { useNow } from '../../../../lib/window-activity/use-now'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -61,7 +61,7 @@ export function ZcodePlanAccountsSection({
   usageSettings: UsageHostSettingsModel
 }): React.JSX.Element {
   const t = useTranslate()
-  const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
+  const refreshZcodeRateLimits = useAppStore((s) => s.refreshZcodeRateLimits)
   const storeZcodeUsage = useAppStore((s) => s.rateLimits.zcode)
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
@@ -95,7 +95,7 @@ export function ZcodePlanAccountsSection({
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {
-      await refreshRateLimits()
+      await refreshZcodeRateLimits()
     } finally {
       setRefreshing(false)
     }

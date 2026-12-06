@@ -4,7 +4,7 @@
 // slot, reused across connects), so a flooding phone cannot reset this one and a connect never
 // creates a new object. The control socket uses the Hibernation API; durable state lives in object
 // storage; credentials and assignments are the relay's Postgres tables, through Hyperdrive.
-// The class is layered (host-relay-base → -handshake → -control → -phones → this file) only to keep
+// The class is layered (host-relay-base → -handshake → -control → -phones → -director → this file) only to keep
 // files small; it is one object with one state.
 import { parseRelayHostCapabilities } from '../../../packages/relay-contract/src/control-messages'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
@@ -17,21 +17,35 @@ import { verifiesHere, verifyCredential } from './verify'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS, SWEEP_AT_KEY, type Session } from './host-relay-base'
-import { HostRelayPhones } from './host-relay-phones'
+import { KEEPALIVE_PROBE_MS } from './host-relay-base'
+import { HostRelayDirector } from './host-relay-director'
+import { directorConfig } from './director-config'
 
+export type DirectorOwned = { outcome: 'director_owned' }
 export type { AuthorizeResult, ConfirmResult } from './host-relay-base'
 
-export class HostRelay extends HostRelayPhones {
+export class HostRelay extends HostRelayDirector {
   // ---------------- director admin (phase 2; the Worker verified the signed request) ----------------
+
+  // DIRECTOR_TAKE_BACK on: this object is the host's only director, so the legacy director's
+  // placement writes (an assign, an export before a move away) and its drains are refused before
+  // they touch anything. Its evacuation and fence workers can then never overwrite or undo a
+  // take-back, nor keep sending the host's desktop back to a director that would only re-place it here.
+  private directorOwned(op: 'assign' | 'export' | 'drain'): boolean {
+    if (!directorConfig(this.env)?.takeBack) { return false }
+    metric(this.env, 'director', 1, `legacy_${op}:refused`)
+    return true
+  }
 
   // Every op records its token's jti before it runs (admin-jti.ts), so a copy of the token is
   // refused 409 even while the first call is still in flight. `replay` is null for tokens
   // without a jti (transitional) and undefined from a Worker deployed before this field.
-  async adminAssign(body: AssignBody, replay?: AdminReplayGuard | null): Promise<AssignResult | ReplayRefusal> {
+  async adminAssign(body: AssignBody, replay?: AdminReplayGuard | null): Promise<AssignResult | ReplayRefusal | DirectorOwned> {
+    if (this.directorOwned('assign')) { return { outcome: 'director_owned' } }
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     const result = await this.store.applyAssignment(body)
+    this.pushedCache = null
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
       for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
@@ -45,8 +59,9 @@ export class HostRelay extends HostRelayPhones {
   // The director's move away: refused while the desktop is connected (it alone can change
   // devices); otherwise the host is frozen (hello and phones get WRONG_CELL) and snapshotted.
   async adminExport(replay?: AdminReplayGuard | null): Promise<
-    ReplayRefusal | { outcome: 'busy' } | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
+    ReplayRefusal | DirectorOwned | { outcome: 'busy' } | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
   > {
+    if (this.directorOwned('export')) { return { outcome: 'director_owned' } }
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     await this.closeSilentControls()
@@ -70,15 +85,15 @@ export class HostRelay extends HostRelayPhones {
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
-    this.storeCache = null
-    this.backendCache = null
+    this.resetMemoryCaches()
     return { outcome: 'erased' }
   }
 
   // The director takes the host off the edge: every control gets the lease-expiry drain (the
   // desktop re-asks the director), and goes through the same path as that expiry. The assignment,
   // devices and splices are left as they are.
-  async adminDrain(replay?: AdminReplayGuard | null): Promise<ReplayRefusal | { outcome: 'idle' } | { outcome: 'drained'; controls: number }> {
+  async adminDrain(replay?: AdminReplayGuard | null): Promise<ReplayRefusal | DirectorOwned | { outcome: 'idle' } | { outcome: 'drained'; controls: number }> {
+    if (this.directorOwned('drain')) { return { outcome: 'director_owned' } }
     await this.closeSilentControls()
     const controls = this.liveControls()
     // An idle drain of a host nobody pushed changes nothing and must not give the object storage,
@@ -112,8 +127,8 @@ export class HostRelay extends HostRelayPhones {
     return await verifyCredential(this.store, this.config.cellId, body)
   }
 
-  // Health probe (GET /__health/object, health.ts), only ever called on the canary object: one
-  // read of the object's SQLite. No writes, no alarm, no storage created.
+  // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
+  // region probe objects): one read of the object's SQLite. No writes, no alarm, no storage created.
   healthCheck(): { ok: true } {
     this.ctx.storage.sql.exec('SELECT 1').one()
     return { ok: true }
@@ -134,7 +149,7 @@ export class HostRelay extends HostRelayPhones {
       this.ctx.abort('spike reset')
     }
     if (kind === 'info' && this.env.SPIKE_DEBUG === '1') {
-      const session = await this.ctx.storage.get<Session>('session')
+      const session = await this.readSession()
       return Response.json({
         version: this.env.EDGE_VERSION ?? 'dev',
         generation: session?.generation ?? null,
@@ -236,15 +251,16 @@ export class HostRelay extends HostRelayPhones {
         await this.onSocketGone(ws, 1006, '')
       }
     }
-    const session = await this.ctx.storage.get<Session>('session')
+    const session = await this.readSession()
     if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.ctx.storage.put<Session>('session', { ...session, orphanedAt: null })
+      await this.saveSession({ ...session, orphanedAt: null })
     }
     if (this.config.backend === 'object') {
-      const sweepAt = await this.ctx.storage.get<number>(SWEEP_AT_KEY)
+      const sweepAt = await this.readSweepAt()
       if (sweepAt !== undefined && sweepAt <= now && (await this.sweep(now)) === 'wiped') { return }
     }
+    await this.flushUserIndex(now)
     await this.reschedule()
   }
 
@@ -258,13 +274,12 @@ export class HostRelay extends HostRelayPhones {
     if (left && this.ctx.getWebSockets().length === 0) {
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
-      this.storeCache = null
-      this.backendCache = null
+      this.resetMemoryCaches()
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }
     await new RelayCredentialStore(this.store.database, () => now).cleanup()
-    await this.ctx.storage.put(SWEEP_AT_KEY, now + this.config.sweepIntervalMs)
+    await this.saveSweepAt(now + this.config.sweepIntervalMs)
     metric(this.env, 'sweep', 1, 'swept')
     return 'swept'
   }

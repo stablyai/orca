@@ -17,6 +17,12 @@ import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usa
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
+import {
+  withHostTurnEnd,
+  type StructuredAgentSessionTurnEndPolicy
+} from './structured-agent-session-turn-end-policy'
+
+export { withHostTurnEnd, type StructuredAgentSessionTurnEndPolicy }
 export type StructuredAgentSessionStatusState = JournalObserverResult['state']
 
 export type StructuredAgentSessionJournalProjection = {
@@ -130,8 +136,13 @@ export class StructuredAgentSessionJournalProjections {
   }
 
   /** Narrow work and full status occupy the same validated per-journal entry. */
-  async readWorkSql(journal: SqlAgentSessionJournal, capture: () => CapturedWork | null) {
+  async readWorkSql(
+    journal: SqlAgentSessionJournal,
+    capture: () => CapturedWork | null,
+    signal?: AbortSignal
+  ) {
     for (;;) {
+      signal?.throwIfAborted()
       const captured = capture()
       if (!captured) {
         this.byJournal.delete(journal)
@@ -142,7 +153,11 @@ export class StructuredAgentSessionJournalProjections {
         return answer
       }
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
-      const result = await journal.reads.work({ authority, operation: { kind: 'state' } })
+      const result = await journal.reads.work(
+        { authority, operation: { kind: 'state' } },
+        signal ? { signal } : undefined
+      )
+      signal?.throwIfAborted()
       const recaptured = capture()
       if (!recaptured) {
         this.byJournal.delete(journal)
@@ -207,7 +222,8 @@ export class StructuredAgentSessionJournalProjections {
     journal: SqlAgentSessionJournal,
     capture: () => CapturedWork | null,
     invalidated: () => void,
-    observed?: (projection: StructuredAgentSessionJournalProjection) => void
+    observed?: (projection: StructuredAgentSessionJournalProjection) => void,
+    turnEnd?: StructuredAgentSessionTurnEndPolicy
   ): Promise<StructuredAgentSessionJournalProjection | null> {
     const captured = capture()
     if (!captured) {
@@ -233,7 +249,8 @@ export class StructuredAgentSessionJournalProjections {
       authority,
       start: sameContext?.submissionCount ?? 0,
       floor: sameContext ? 0 : undefined,
-      firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null
+      firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null,
+      ...(turnEnd?.botSession ? { botSession: true as const } : {})
     }
     const key = JSON.stringify({
       cursor,
@@ -279,7 +296,7 @@ export class StructuredAgentSessionJournalProjections {
       workRevision: authority.operationalRevision,
       stopRevision: authority.stopRevision,
       usageLimitCut: result.usageLimitCut,
-      state: result.state,
+      state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
       ...result.indicators,
       authority,
       work: result.work

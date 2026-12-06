@@ -58,12 +58,14 @@ export class DesktopRelayService {
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
+      botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
       revokeOutbox: this.revokeOutbox,
       relayHostId: deriveRelayHostId(keypair.publicKey)
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
-      readContext: () => readRelayAuthContext(options.authConfig, options.userDataPath),
+      readContext: (authOrigin) =>
+        readRelayAuthContext(options.authConfig, options.userDataPath, authOrigin),
       hasDemand: ({ identity }) => this.demandLedger.hasDemand(relayIdentityKey(identity)),
       openBroker: async ({ context, isCurrent, refreshAccessToken }) => {
         const broker = await RelaySessionBroker.connect({
@@ -161,10 +163,11 @@ export class DesktopRelayService {
         return { v: 1, relay: null }
       }
       this.assertRelayHost(context, broker)
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       const result: PairingGetEndpointsResult = { v: 1, relay: broker.endpoint }
       if (params.installReqId) {
         result.installStatus = await broker.credentialInstallStatus(
-          context.deviceId,
+          relayDeviceId,
           params.installReqId
         )
       }
@@ -206,18 +209,26 @@ export class DesktopRelayService {
         // Resume confirmation proves renewal, never either initial-install authorization mode.
         throw new Error('relay_provision_authorization_unavailable')
       }
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
-        !this.runtimeRpc.setMobileRelayBinding(context.deviceId, {
+        !(await this.runtimeRpc.setRelayDeviceBinding(relayDeviceId, {
           relayHostId: broker.hostId,
-          relayDeviceId: context.deviceId,
+          relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
-        })
+        }))
       ) {
         throw new Error('mobile_device_not_found')
       }
       this.refreshDemand()
-      return await broker.installCredential(context.deviceId, params, authorization)
+      return await broker.installCredential(relayDeviceId, params, authorization)
     })
+  }
+
+  // Migrated mobile device-key rows inherit their parent token row's existing Relay credential family.
+  private resolveRelayBindingDeviceId(deviceId: string): string {
+    const registry = this.runtimeRpc.getDeviceRegistry()
+    const parent = registry?.getDevice(deviceId)?.forkedFrom
+    return parent && registry?.getDevice(parent)?.relayBinding ? parent : deviceId
   }
 
   demandStateChanged(): void {
@@ -244,7 +255,7 @@ export class DesktopRelayService {
   }
 
   private requireMobileDevice(deviceId: string): void {
-    if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
+    if (!this.runtimeRpc.isRelayClientDevice(deviceId)) {
       throw new Error('mobile_device_not_found')
     }
   }

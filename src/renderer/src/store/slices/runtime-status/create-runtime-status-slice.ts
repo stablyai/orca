@@ -1,10 +1,13 @@
+import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
 import type {
   RuntimeStatusSlice,
   RuntimeStatusStoreSetState,
   RuntimeStatusStoreState
 } from './runtime-status-types'
-import { replaceMapEntries } from '@/store/keyed-record-transitions'
+import { stageHostStatuses } from './host-status-transaction-draft'
 
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeEnvironmentStatusesEqual } from './runtime-environment-status-equality'
@@ -38,6 +41,7 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -48,6 +52,7 @@ export const createRuntimeStatusSlice: (
   runtimeEnvironmentCatalogHydrated: false,
   runtimeEnvironmentCatalogSettled: false,
   runtimeStatusByEnvironmentId: new Map(),
+  pairedDeviceIdByEnvironmentId: NO_PAIRED_DEVICE_IDS,
   removedRuntimeEnvironmentIds: new Set(),
 
   readRuntimeHostStatusSnapshots: async () => {
@@ -77,8 +82,9 @@ export const createRuntimeStatusSlice: (
     set((s) => {
       const keep = new Set(environments.map((environment) => environment.id))
       const removedStatusIds = new Set<string>()
-      for (const id of s.runtimeStatusByEnvironmentId.keys()) {
-        if (!keep.has(id)) {
+      for (const [id, entry] of s.runtimeStatusByEnvironmentId) {
+        // A shared host's status follows its share, not this catalog.
+        if (!keep.has(id) && !entry.snapshot?.sharedHost) {
           removedStatusIds.add(id)
           runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
         }
@@ -120,21 +126,24 @@ export const createRuntimeStatusSlice: (
       ) {
         return s
       }
-      return {
+      const patch = {
         runtimeEnvironments: catalogUnchanged ? s.runtimeEnvironments : reconciled,
         runtimeEnvironmentCatalogHydrated: true,
         runtimeEnvironmentCatalogSettled: true,
-        ...(statusesChanged
-          ? {
-              runtimeStatusByEnvironmentId: replaceMapEntries(
-                s.runtimeStatusByEnvironmentId,
-                [...removedStatusIds].map((id) => [id, null] as const)
-              )
-            }
-          : {}),
         ...(removedChanged ? { removedRuntimeEnvironmentIds: nextRemoved } : {})
       }
+      return statusesChanged
+        ? stageHostStatuses(
+            s,
+            [...removedStatusIds].map((id) => [id, null] as const),
+            patch
+          )
+        : patch
     })
+    // A removed or replaced host's worker lineage must not nest a later host's rows.
+    for (const id of new Set([...removedIds, ...replacedEnvironmentIds])) {
+      get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
+    }
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
@@ -150,23 +159,23 @@ export const createRuntimeStatusSlice: (
     if (retiredEnvironmentIds.length > 0) {
       evictInstalledAgentSkillDiscoveryForRuntimeEnvironments(retiredEnvironmentIds)
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
+      get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
       get().clearHostWorkspaceStatuses?.(retiredEnvironmentIds)
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
-      listed: nextIds,
+      listed: knownRuntimeHostIds(nextIds),
       ...peerReplacement
     })
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
+    if (snapshot.sharedHost && isTeammateViewOwner(snapshot.environmentId)) {
+      return
+    }
     const apply = (): void =>
       applyRuntimeHostStatusSnapshot(snapshot, get(), (entry) => {
-        set((s) => ({
-          runtimeStatusByEnvironmentId: replaceMapEntries(s.runtimeStatusByEnvironmentId, [
-            [snapshot.environmentId, entry]
-          ])
-        }))
+        set((s) => stageHostStatuses(s, [[snapshot.environmentId, entry]], {}))
       })
     if (snapshotOutrunsCatalog(snapshot, get())) {
       // Applied once after the re-read; a catalog that is still behind drops it as before.
@@ -243,12 +252,8 @@ export const createRuntimeStatusSlice: (
       if (statusUnchanged && !environmentsChanged) {
         return s
       }
-      return {
-        runtimeStatusByEnvironmentId: statusUnchanged
-          ? s.runtimeStatusByEnvironmentId
-          : replaceMapEntries(s.runtimeStatusByEnvironmentId, [[environmentId, nextEntry]]),
-        ...(environmentsChanged ? { runtimeEnvironments } : {})
-      }
+      const patch = environmentsChanged ? { runtimeEnvironments } : {}
+      return statusUnchanged ? patch : stageHostStatuses(s, [[environmentId, nextEntry]], patch)
     })
     if (runtimeRestarted || contactRegained) {
       void ensureBrowserClientHostOnRuntimeContact(get(), environmentId)
@@ -264,10 +269,11 @@ export const createRuntimeStatusSlice: (
 
   ...createRuntimeEnvironmentStatusRetention(set, get),
 
-  refreshRuntimeEnvironmentStatus: (environmentId, timeoutMs = 10_000) =>
+  refreshRuntimeEnvironmentStatus: (environmentId, timeoutMs = 10_000, options) =>
     refreshRuntimeEnvironmentStatus(
       environmentId,
       timeoutMs,
+      options?.force === true,
       (entry) => {
         get().setRuntimeEnvironmentStatus(environmentId, entry)
         if (entry.status) {

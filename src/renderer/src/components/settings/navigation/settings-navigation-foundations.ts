@@ -9,6 +9,7 @@ import type {
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
+import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
@@ -48,7 +49,9 @@ export const SETTINGS_NAV_GROUPS = [
     id: 'experimental',
     titleKey: 'auto.components.settings.Settings.8b017f2506',
     titleDefault: 'Experimental'
-  }
+  },
+  // Last, so it sits directly above Projects, as bots sit above the projects in the sidebar.
+  { id: 'bots', titleKey: 'settings.bots.title', titleDefault: 'Bots' }
 ] as const
 
 export type SettingsNavGroupDefinition = (typeof SETTINGS_NAV_GROUPS)[number]
@@ -64,8 +67,12 @@ export const SETTINGS_TARGET_HIGHLIGHT_MS = 3_000
 export function getSettingsSectionId(
   pane: SettingsNavTarget,
   repoId: string | null,
-  repoIdToRepresentative: Map<string, string>
+  repoIdToRepresentative: Map<string, string>,
+  sectionId?: string
 ): string {
+  if (pane === 'bots' && sectionId) {
+    return botSettingsSectionId(sectionId)
+  }
   if (pane === 'repo' && repoId) {
     // Each project has one pane; map every host’s repo ID to its representative.
     return `repo-${repoIdToRepresentative.get(repoId) ?? repoId}`
@@ -185,6 +192,19 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
+}
+
+export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
+  const active = container?.querySelector<HTMLElement>('[data-current="true"]')
+  if (!container || !active) {
+    return
+  }
+  const containerRect = container.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+    return
+  }
+  active.scrollIntoView({ block: 'center' })
 }
 
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {

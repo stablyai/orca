@@ -1,4 +1,5 @@
-import { defineMethod } from '../../core'
+import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
+import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
@@ -6,13 +7,13 @@ import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from '../workspaces/folder-workspace'
 import {
-  includesQualifiedSearchRefs,
-  projectRepoSearchRefsForClient
+  projectRepoSearchRefsForClient,
+  repoSearchRefSelectorForm
 } from './repo-search-ref-projection'
 import {
   RepoIssueCommandRead,
   RepoSelector,
-  RepoShow
+  RepoWithHost
 } from '../../../../../shared/rpc-contract/github/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import { repoHooksCheckIsBackground } from '../../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
@@ -32,22 +33,35 @@ import {
   RepoSearchRefs,
   RepoSetBaseRef,
   RepoSetHidden,
+  RepoSparsePresetRemove,
   RepoSparsePresetSave,
   RepoUpdate
 } from '../../../../../shared/rpc-contract/projects/repo-params'
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
+import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 
 export const REPO_METHODS = [
   defineMethod({
     name: 'repo.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoList,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
+      // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
+      const listed = (await teammateWorkspaceLists(context))?.set.repoIds
       const reply = {
         repos: context.runtime
           .listVisibleRepos()
-          .map((repo) => projectRepoVisibilityForClient(repo, context))
+          .filter((repo) => !listed || listed.has(repo.id))
+          .map((repo) => projectRepoVisibilityForClient(repo, context)),
+        // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
+        repoIconIds: listed
+          ? Object.fromEntries(
+              Object.entries(context.runtime.repoIconDataUrls.idsByRepo()).filter(([repoId]) =>
+                listed.has(repoId)
+              )
+            )
+          : context.runtime.repoIconDataUrls.idsByRepo()
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }
@@ -57,7 +71,7 @@ export const REPO_METHODS = [
   ...FOLDER_WORKSPACE_METHODS,
   defineMethod({
     name: 'repo.sparsePresets',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSelector,
     handler: async (params, { runtime }) => ({
       presets: await runtime.listSparsePresets(params.repo)
@@ -65,7 +79,7 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.saveSparsePreset',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSparsePresetSave,
     handler: async (params, { runtime }) => ({
       preset: await runtime.saveSparsePreset(params.repo, {
@@ -76,8 +90,17 @@ export const REPO_METHODS = [
     })
   }),
   defineMethod({
+    name: 'repo.removeSparsePreset',
+    ...notShared('workspace'),
+    params: RepoSparsePresetRemove,
+    handler: async (params, { runtime }) => {
+      await runtime.removeSparsePreset(params.repo, params.presetId)
+      return { removed: true }
+    }
+  }),
+  defineMethod({
     name: 'repo.add',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoPath,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
@@ -89,7 +112,7 @@ export const REPO_METHODS = [
   // Use a new ssh.target-management.v1 method: old repo.add would strip the target and register the path locally.
   defineMethod({
     name: 'repo.addRemote',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoAddRemote,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(await context.runtime.addSshRepo(params), context)
@@ -97,7 +120,7 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.create',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoCreate,
     handler: async (params, context) =>
       projectRepoResultVisibilityForClient(
@@ -105,15 +128,22 @@ export const REPO_METHODS = [
         context
       )
   }),
+  // Older hosts answer method_not_found; clients then fall back to <host home>/orca/projects.
+  defineMethod({
+    name: 'repo.defaultCreateParent',
+    ...notShared('workspace'),
+    params: null,
+    handler: (_params, { runtime }) => ({ parentPath: runtime.getDefaultCreateProjectParent() })
+  }),
   defineMethod({
     name: 'repo.gitAvailable',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: null,
     handler: async (_params, { runtime }) => ({ available: await runtime.isGitAvailable() })
   }),
   defineMethod({
     name: 'repo.clone',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoClone,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
@@ -127,16 +157,17 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_CLONE_CANCEL_METHODS,
   defineMethod({
     name: 'repo.checkCloneTarget',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoClone,
     handler: async (params, { runtime }) => ({ target: await runtime.checkCloneTarget(params) })
   }),
   defineMethod({
     name: 'repo.show',
-    permission: 'workspace',
-    params: RepoShow,
+    ...notShared('workspace'),
+    params: RepoWithHost,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.showRepo(hostQualifiedRepoSelector(params.repo, params.repoHostId)),
@@ -146,7 +177,7 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.update',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoUpdate,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
@@ -160,7 +191,7 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.setHidden',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSetHidden,
     handler: async (params, context) => {
       const repo = await context.runtime.setRepoHidden(
@@ -176,19 +207,19 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.rm',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.removeProject(params.repo)
   }),
   defineMethod({
     name: 'repo.reorder',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoReorder,
     handler: async (params, { runtime }) => runtime.reorderRepos(params.orderedIds)
   }),
   defineMethod({
     name: 'repo.setBaseRef',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSetBaseRef,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
@@ -199,40 +230,37 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.baseRefDefault',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
   }),
   defineMethod({
     name: 'repo.searchRefs',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSearchRefs,
-    handler: async (params, { runtime, clientCapabilities }) => {
-      const searchArgs: Parameters<typeof runtime.searchRepoRefs> = [
-        params.repo,
-        params.query,
-        params.limit,
-        includesQualifiedSearchRefs(clientCapabilities)
-      ]
-      if (params.namespace !== undefined) {
-        searchArgs.push(params.namespace)
-      }
-      return projectRepoSearchRefsForClient(
-        await runtime.searchRepoRefs(...searchArgs),
+    handler: async (params, { runtime, clientCapabilities, signal }) =>
+      projectRepoSearchRefsForClient(
+        await runtime.searchRepoRefs(
+          params.repo,
+          params.query,
+          params.limit,
+          repoSearchRefSelectorForm(clientCapabilities),
+          params.namespace,
+          signal
+        ),
         clientCapabilities
       )
-    }
   }),
   defineMethod({
     name: 'repo.hooks',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoHooksRead,
     handler: async (params, { runtime }) =>
       runtime.getRepoHooks(params.repo, { createSource: params.createSource })
   }),
   defineMethod({
     name: 'repo.hooksCheck',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoHooksCheck,
     handler: async (params, { runtime }) =>
       runtime.checkRepoHooks(params.repo, {
@@ -242,20 +270,20 @@ export const REPO_METHODS = [
   }),
   defineMethod({
     name: 'repo.setupScriptImports',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.inspectRepoSetupScriptImports(params.repo)
   }),
   defineMethod({
     name: 'repo.issueCommandRead',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoIssueCommandRead,
     handler: async (params, { runtime }) =>
       runtime.readRepoIssueCommand(params.repo, { wakeWslDistro: params.wakeWslDistro })
   }),
   defineMethod({
     name: 'repo.issueCommandWrite',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: RepoIssueCommandWrite,
     handler: async (params, { runtime }) =>
       runtime.writeRepoIssueCommand(params.repo, params.content, {

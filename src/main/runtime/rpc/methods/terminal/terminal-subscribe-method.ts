@@ -1,3 +1,4 @@
+import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
 import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
 import { isTerminalReadPayloadIncomplete } from './terminal-stream-replay'
@@ -14,6 +15,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
     name: 'terminal.subscribe',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalSubscribe,
     handler: async (
       params,
@@ -26,7 +28,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         signal,
         clientKind,
         pairedDeviceId,
-        clientId: viewerDeviceId
+        clientId: viewerDeviceId,
+        clientCapabilities
       },
       emit
     ) => {
@@ -100,7 +103,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           emit,
           ptyId,
           clientId,
-          viewerDeviceId,
+          viewer: remoteTerminalViewer(viewerDeviceId, clientCapabilities),
           pairedDeviceId,
           isMobile,
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,

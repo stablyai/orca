@@ -1,3 +1,9 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  readRuntimeStatuses,
+  runtimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -31,6 +37,21 @@ import {
 import { selectWebRuntimeSessionBrowserWorktree } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
 
+export type WebRuntimeBrowserCreationFailureInfo = {
+  stage: 'prepare' | 'create' | 'materialize'
+  code: string | null
+}
+
+export function finishMaterialized(
+  args: CreateWebRuntimeSessionBrowserTabArgs,
+  pageId?: string
+): true {
+  if (pageId) {
+    args.onMaterialized?.(pageId)
+  }
+  return true
+}
+
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
@@ -46,10 +67,13 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   focusOnCreate?: boolean
   /** Wait until a renderer-backed host can publish the new page in its session snapshot. */
   waitForRegistration?: boolean
+  initialNavigationSignal?: AbortSignal
   selectWorktree?: boolean
   stagedTitle?: string
   stagedFocusAddressBar?: boolean
   failureLogMode?: 'details' | 'operation-only'
+  /** Receives a failure's stage and known machine code (from its first error, not cleanup's). */
+  onFailure?: (failure: WebRuntimeBrowserCreationFailureInfo) => void
   placementPreference?: BrowserClientHostPlacementPreference
 }
 
@@ -63,11 +87,15 @@ export type WebRuntimeBrowserCreationContext = {
   provisionalPageId: string
   hostSupportsKnownPageId: boolean
   expectsClientHosting: boolean
+  /** The server's frames draw this workspace: its main writes the tab before the page starts. */
+  frameDrawn: boolean
   unsubscribeFocusGuard: () => void
   guardedPageId: string
   createdPageId: string | null
   createAttempted: boolean
   staged: StagedWebRuntimeBrowserTab | null
+  /** Ends the placeholder's drawn hold; runs once the create settled, whatever its outcome. */
+  releaseDrawn?: () => void
   expectedCurrentLocalTabId?: string | null
 }
 
@@ -79,9 +107,8 @@ export function createWebRuntimeBrowserCreationContext(
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
   const shouldFocusOnCreate = args.focusOnCreate !== false
   const provisionalPageId = createBrowserUuid()
-  const advertisedCapabilities =
-    useAppStore.getState().runtimeStatusByEnvironmentId?.get(environmentId)?.status?.capabilities ??
-    []
+  const hostStatus = runtimeHostStatusEntry(readRuntimeStatuses(), environmentId)?.status
+  const advertisedCapabilities = hostStatus?.capabilities ?? []
   const hostSupportsKnownPageId = advertisedCapabilities.includes(
     BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
   )
@@ -89,8 +116,7 @@ export function createWebRuntimeBrowserCreationContext(
   const expectsClientHosting = expectsBrowserClientHosting({
     enabled: useAppStore.getState().settings?.browserClientHostedRemoteEnabled !== false,
     preference: args.placementPreference,
-    deviceScope: useAppStore.getState().runtimeStatusByEnvironmentId?.get(environmentId)?.status
-      ?.deviceScope,
+    deviceScope: hostStatus?.deviceScope,
     capabilities: advertisedCapabilities
   })
   return {
@@ -103,6 +129,9 @@ export function createWebRuntimeBrowserCreationContext(
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
+    // Switch point: only a layout-owner build draws server workspaces from frames.
+    frameDrawn:
+      ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,
@@ -151,8 +180,10 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
     ...(args.stagedFocusAddressBar !== undefined
       ? { focusAddressBar: args.stagedFocusAddressBar }
       : {}),
-    clientHosted: context.expectsClientHosting
+    clientHosted: context.expectsClientHosting,
+    frameDrawn: context.frameDrawn
   })
+  context.releaseDrawn = context.staged?.releaseDrawn
   // Arm focus guard against staged state before awaiting; sampling later mistakes intervening navigation for the baseline and steals focus.
   const initialFocusState = shouldFocusOnCreate ? useAppStore.getState() : null
   const expectedActiveWorktreeId = initialFocusState?.activeWorktreeId
@@ -219,7 +250,8 @@ export function restageWebRuntimeBrowserCreation(
       environmentId: context.environmentId,
       worktreeId: context.args.worktreeId,
       remotePageId: context.provisionalPageId,
-      clientHosted
+      clientHosted,
+      url: context.args.url
     })
   }
 }

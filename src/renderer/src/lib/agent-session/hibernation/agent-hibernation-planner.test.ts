@@ -1,4 +1,4 @@
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -422,5 +422,19 @@ describe('PTY binding and boundary floors', () => {
         })
       )
     ).toEqual([])
+  })
+
+  it('never puts a viewed teammate workspace to sleep', () => {
+    const viewed = 'person:home-1:bot-1:acct-p'
+    const viewedEntry = entry({ worktreeId: viewed })
+    const plan = (worktreeId: string, agent: AgentStatusEntry) =>
+      planAgentHibernationCandidates(
+        snapshot({
+          tabsByWorktree: { [worktreeId]: [tab('tab-1', worktreeId)] },
+          agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({ [agent.paneKey]: agent }))
+        })
+      )
+    expect(plan('wt-bg', entry())).toHaveLength(1)
+    expect(plan(viewed, viewedEntry)).toEqual([])
   })
 })

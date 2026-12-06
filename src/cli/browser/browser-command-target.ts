@@ -3,8 +3,11 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
 import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   getBrowserWorktreeSelector,
   normalizeWorktreeSelectorForCaller,
@@ -20,9 +23,15 @@ type BrowserCliTarget = {
 export async function getBrowserCommandTarget(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  options: { requiredExpectUrlCapability?: string; runtimeCapabilities?: readonly string[] } = {}
 ): Promise<BrowserCliTarget> {
-  const expectUrl = await getEnforceableExpectUrl(flags, client)
+  const expectUrl = await getEnforceableExpectUrl(
+    flags,
+    client,
+    options.requiredExpectUrlCapability,
+    options.runtimeCapabilities
+  )
   const target = await getBrowserPageTarget(flags, cwd, client)
   return expectUrl === undefined ? target : { ...target, expectUrl }
 }
@@ -30,15 +39,18 @@ export async function getBrowserCommandTarget(
 // Older runtimes drop unknown params and would act unguarded, so refuse before sending.
 async function getEnforceableExpectUrl(
   flags: Map<string, string | boolean>,
-  client: RuntimeClient
+  client: RuntimeClient,
+  requiredCapability: string = BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  runtimeCapabilities?: readonly string[]
 ): Promise<string | undefined> {
   // An empty value, like an unset shell variable, must fail rather than run unguarded.
   const expectUrl = getPresentStringFlag(flags, 'expect-url')
   if (expectUrl === undefined) {
     return undefined
   }
-  const status = await client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)) {
+  const capabilities =
+    runtimeCapabilities ?? (await client.call<RuntimeStatus>('status.get')).result.capabilities
+  if (!capabilities?.includes(requiredCapability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca runtime cannot check --expect-url yet. Update Orca on it or drop the flag.'
@@ -47,14 +59,29 @@ async function getEnforceableExpectUrl(
   return expectUrl
 }
 
-/** A paired server's fallback is the tab a person is looking at, so a remote command must name its target. */
+/** Unscoped commands fall back to the tab a person is looking at, so remote callers and chat agents must name their target. */
 export async function getScopedBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
   const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
-  if (worktree === undefined && client.isRemote) {
+  if (worktree !== undefined) {
+    return worktree
+  }
+  // Why: chat agents have no terminal workspace (#41282), so outside a workspace folder they would drive the user's tab.
+  if (!client.isRemote && (hasStructuredSessionMarker() || readInjectedAgentSessionId())) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'This browser command names no workspace or page, so it would act on the tab the user is looking at. Nothing was sent.',
+      {
+        nextSteps: [
+          'Run it from your workspace folder or pass --worktree <selector>; page commands also take --page <browserPageId> from `orca tab list --json`.'
+        ]
+      }
+    )
+  }
+  if (client.isRemote) {
     const environment = client.environmentSelector
     const remote = environment
       ? ` --environment ${quoteCliCommandArgument(environment)}`
@@ -77,10 +104,11 @@ async function getBrowserPageTarget(
   cwd: string,
   client: RuntimeClient
 ): Promise<BrowserCliTarget> {
-  const page = getOptionalStringFlag(flags, 'page')
-  if (!page) {
+  const pageFlag = getOptionalStringFlag(flags, 'page')
+  if (!pageFlag) {
     return { worktree: await getScopedBrowserWorktreeSelector(flags, cwd, client) }
   }
+  const page = normalizeBrowserPageReference(pageFlag)
 
   const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
   if (!explicitWorktree || explicitWorktree === 'all') {

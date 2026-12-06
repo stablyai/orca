@@ -23,6 +23,7 @@ import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
+import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'
 import { UI_STORAGE_KEY, readJson } from '../web-storage'
 
@@ -73,13 +74,18 @@ export function mergeHostWebUIState(
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
+    uiZoomLevel: local.uiZoomLevel,
     activityBarPosition: local.activityBarPosition,
-    showAgentModels: local.showAgentModels !== false,
+    activityBarOrder: local.activityBarOrder,
+    activityBarBotOrder: local.activityBarBotOrder,
+    activityBarHidden: local.activityBarHidden,
+    showAgentModels: local.showAgentModels === true,
     agentsVisibleHostIds: local.agentsVisibleHostIds,
     agentsFilterRepoIds: local.agentsFilterRepoIds,
     agentsHideWorkspacesFromOtherDevices: local.agentsHideWorkspacesFromOtherDevices === true,
     agentsHideAutomationGeneratedWorkspaces: local.agentsHideAutomationGeneratedWorkspaces === true,
     agentsHideCliCreatedWorkspaces: local.agentsHideCliCreatedWorkspaces === true,
+    ...pinnedBotUiState(local),
     agentsShowChildAgents: local.agentsShowChildAgents,
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
@@ -87,6 +93,7 @@ export function mergeHostWebUIState(
     agentsGroupBy: local.agentsGroupBy,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
+    teammateActivityMarks: local.teammateActivityMarks,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
@@ -137,7 +144,7 @@ export function mergeContextualTourSeenIds(
 
 export function mergeOsc52ClipboardNoticePending(
   current: PersistedUIState,
-  incoming: PersistedUIState
+  incoming: PairedUiState
 ): boolean {
   return (
     current.osc52ClipboardDefaultOnNoticePending === true ||
@@ -145,24 +152,29 @@ export function mergeOsc52ClipboardNoticePending(
   )
 }
 
-export function readLocalWebUIState(): PersistedUIState {
+type ProjectLocalWebUIState = (stored: Partial<PersistedUIState>) => PersistedUIState
+
+export function readLocalWebUIState(): PersistedUIState
+export function readLocalWebUIState<T>(read: (project: ProjectLocalWebUIState) => T): T
+export function readLocalWebUIState<T>(
+  read?: (project: ProjectLocalWebUIState) => T
+): PersistedUIState | T {
   const defaults = getDefaultUIState()
-  // Settings migration arms OSC 52’s UI notice; reading UI first would later overwrite that arm after its one-shot stamp.
+  // Settings migration can arm OSC 52’s UI notice before the UI read.
   const storedSettings = getStoredSettings()
-  const stored = readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {})
   const base = {
     ...defaults,
-    // Why: mirror the main-process missing-property seed from legacy card layout mode when runtime ui.get is unavailable.
     worktreeCardProperties: getWorktreeCardModeProperties(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  if (typeof stored.rightSidebarOpen === 'boolean') {
-    return mergeWebUIState(base, stored)
-  }
-  return mergeWebUIState(base, {
-    ...stored,
-    // Why: web fallback lacks main-process normalization; migrate the retired setting only when local UI preference is absent.
-    rightSidebarOpen: storedSettings.rightSidebarOpenByDefault
-  })
+  const project: ProjectLocalWebUIState = (stored) =>
+    mergeWebUIState(base, {
+      ...stored,
+      rightSidebarOpen:
+        typeof stored.rightSidebarOpen === 'boolean'
+          ? stored.rightSidebarOpen
+          : storedSettings.rightSidebarOpenByDefault
+    })
+  return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

@@ -5,11 +5,21 @@ import type {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { redactOrchestrationCompatibilitySecrets } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 
+export type OrchestrationContractProbe = {
+  capabilities: readonly string[]
+  runtimeId: string | undefined
+}
+
 export type RuntimeCallOptions = {
   timeoutMs?: number
+  signal?: AbortSignal
   legacyTerminalPrompt?: true
   terminalPromptPreflight?: { runtimeId: string | null }
+  /** The local runtime whose capabilities shaped this request; a restart must not redirect it to another. */
+  preflightRuntimeId?: string | null | undefined
   requestSelection?: RuntimeRequestSelection
+  /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
+  orchestrationReplayOnly?: true
 } & RuntimeOrchestrationEnvelope
 
 export class RuntimeClientError extends Error {

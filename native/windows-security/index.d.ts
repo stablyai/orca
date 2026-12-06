@@ -48,6 +48,17 @@ export declare function readFileWithDacl(
 /** Missing returns null; native read failures carry syscall='CredReadW' and numeric win32Code. */
 export declare function readGenericCredential(target: string): Uint8Array | null
 export declare function writeGenericCredential(target: string, user: string, data: Uint8Array): void
+/**
+ * Reads and compares the stored blob against `expected` (null requires absence) immediately before
+ * `CredWriteW` in one synchronous native call; returns whether it wrote. Win32 Credential Manager
+ * has no cross-process atomic CAS, so this narrows the window rather than eliminating it entirely.
+ */
+export declare function compareAndWriteGenericCredential(
+  target: string,
+  user: string,
+  data: Uint8Array,
+  expected: Uint8Array | null
+): boolean
 
 /**
  * Adds an allow rule for `sid` to the existing DACL, keeping its protection state; Windows orders
@@ -97,6 +108,20 @@ export declare function spawnDetachedIsolated(
   environmentBlock: string,
   onExit: (code: number) => void
 ): IsolatedSpawnResult
+
+/** `error` names the failed Win32 call when the owning process or its token can't be read. */
+export type TcpClientOwner = { pid: number; sid: string } | { pid: number; error: string }
+
+/**
+ * Owner of the live IPv4 connection from `client` to `server`, read from the connecting side's
+ * row, or null when none is listed. Rejects when the connection table can't be read.
+ */
+export declare function tcpClientOwnerAsync(
+  clientHost: string,
+  clientPort: number,
+  serverHost: string,
+  serverPort: number
+): Promise<TcpClientOwner | null>
 
 /** Whether the resolved binary exports `name`; loads it, but calls nothing else. */
 export declare function hasNativeExport(name: string): boolean

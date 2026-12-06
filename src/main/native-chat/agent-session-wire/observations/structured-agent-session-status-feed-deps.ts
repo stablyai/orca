@@ -5,11 +5,13 @@ import type {
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
-  StructuredAgentSessionProviderChild
+  StructuredAgentSessionProviderChild,
+  QuietTurnEnd
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
@@ -41,10 +43,16 @@ export type StructuredAgentSessionStatusFeedDeps = {
   rowRetired?: (sessionId: string) => boolean
   /** Absent means no replaced runtime. */
   replacedRuntime?: (sessionId: string) => { fence: number } | undefined
+  /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
+  quietTurnEnd?: QuietTurnEnd
+  /** See `StructuredAgentSessionHostDeps.isBotHome`. */
+  isBotHome?: (workspaceId: string) => boolean
   readUsageLimitContinue?: (
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** Absent: the running child applies the mode it launched with. */
+  runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
   /** Observer/sink failure must not block subscriber events. */
   logger: StructuredAgentSessionLogger
@@ -62,6 +70,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   drainChildWork?: (sessionId?: string) => Promise<void>
+  /** After a subject's children were forgotten (synchronously, cascade included). */
+  onSubjectForgotten?: (sessionId: string) => void
   namingActiveSessionIds?: () => string[]
   namingFailure?: (sessionId: string) => StructuredChatNamingFailure | undefined
   onAgentStarted?: (sessionId: string) => void
@@ -70,11 +80,18 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
+  readsAgent?: (agent: string) => boolean
 }
+
+/** A deleted chat's session and the agent it ran, for readers shown only some agents. */
+export type RemovedStatusSession = { sessionId: string; agent: string }
 
 export type StatusPublication = {
   summary: AgentSessionStatusSummary
   firstInputSubmissionKey: string | null
+  /** The current work the published summary was read with; absent until a live read. */
+  work?: JournalObserverResult['work']
 }
 
 /** Naming activity does not depend on any readable journal or retained summary. */
@@ -88,6 +105,7 @@ export function structuredAgentSessionNamingSnapshot(
   const conversationNames = records.map((entry) => ({
     sessionId: entry.sessionId,
     conversationName: entry.conversationName ?? null,
+    agent: entry.provider,
     ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
   }))
   return {

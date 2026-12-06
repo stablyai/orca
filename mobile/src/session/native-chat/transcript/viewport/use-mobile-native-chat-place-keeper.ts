@@ -50,7 +50,11 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   onPlaceRestored: (scope: string) => void
-}): { notePlace: (scroller: S) => void; keepPlace: (scroller: S) => void } {
+}): {
+  notePlace: (scroller: S) => void
+  keepPlace: (scroller: S) => void
+  forgetPlace: () => void
+} {
   const { latest, roots, isFollowing, resting, write, setDrawn } = args
   const { onEndDistance, onPlaceRestored } = args
   const place = useRef<MobileNativeChatReadingUnit[] | null>(null)
@@ -73,11 +77,22 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         const from = Math.max(first, indexOf.get(head ?? '') ?? first)
         const saved = { firstKey: keys[from] ?? null, count: n - from, place: place.current }
         setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
+        const drawnFrom = keys[first]
+        if (drawnFrom !== undefined) {
+          // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
+          setDrawn((was) => {
+            const anchored =
+              was.scope === rowKeys.scope &&
+              was.firstKey !== null &&
+              (indexOf.has(was.firstKey) || indexOf.has(rowKeys.current(was.firstKey) ?? ''))
+            return anchored ? was : { scope: rowKeys.scope, firstKey: drawnFrom, count: n - first }
+          })
+        }
       } else {
         savedPlaces.delete(rowKeys.scope)
       }
     },
-    [isFollowing, latest]
+    [isFollowing, latest, setDrawn]
   )
 
   // With nothing saved, or its rows gone, the chat opens following.
@@ -133,5 +148,13 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
     [isFollowing, latest, notePlace, resting, restorePlace, roots, write]
   )
 
-  return { notePlace, keepPlace }
+  const forgetPlace = useCallback(() => {
+    const { scope } = latest.current.rowKeys
+    place.current = null
+    placedScope.current = scope
+    placedLayout.current = latest.current.layoutKey
+    savedPlaces.delete(scope)
+  }, [latest])
+
+  return { notePlace, keepPlace, forgetPlace }
 }

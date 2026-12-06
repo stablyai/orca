@@ -4,6 +4,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { readPromptSuggestionText } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-prompt-suggestion-text'
 import {
   claudeCurrentTurnIdentity,
   claudeTurnLifecycleItem,
@@ -23,7 +24,8 @@ import {
 } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import type { ClaudeUsageLimitEvidence } from '../journal/claude-usage-limits'
-import type { ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
+import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 /** The ending a person's Stop at the write position would record instead. */
 export type ClaudeStoppedTurnEnd = { check: ClaudeStopCheck; end: ClaudeTurnEnd }
@@ -52,15 +54,21 @@ export type ClaudeOpenTurnDeps = {
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
   onOpen?: () => void
+  /** Fold any throttled mid-turn context reading into this turn's terminal revision. */
+  takePendingContextUsage?: (
+    identity: AgentJournalItemIdentity
+  ) => AgentSessionContextUsage | undefined
+  onContextUsagePersisted?: () => void
 }
 
 export class ClaudeOpenTurn {
   private current: ClaudeCurrentTurn | null = null
   usageLimitEvidence: ClaudeUsageLimitEvidence | null = null
-  /** Block late output from reopening ended or failed turns until an accepted send arrives. */
+  /** Block late output from reopening ended or failed turns until a send or a new provider cycle. */
   private reopenSuppressed = false
   /** Track root work since cycle init; background output may open a turn before that init. */
   private cycleWorkObserved = false
+  private cycleTurn: ClaudeCurrentTurn | null = null
   /** Input choices follow actual work; correlation also includes API errors. */
   inputChoiceWorkObserved = false
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
@@ -123,6 +131,14 @@ export class ClaudeOpenTurn {
     return this.current !== null && this.cycleWorkObserved
   }
 
+  get ownsLiveProviderCycle(): boolean {
+    return this.current !== null && this.current === this.cycleTurn && this.cycleWorkObserved
+  }
+
+  confirmProviderCycle(): void {
+    this.cycleTurn = this.current
+  }
+
   /** Reset per frame so send ownership cannot leak into later frames. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
@@ -135,8 +151,8 @@ export class ClaudeOpenTurn {
 
   observeProviderCycleStart(): void {
     this.steerHandoffEnd = null
-    this.cycleWorkObserved = false
-    this.inputChoiceWorkObserved = false
+    this.cycleTurn = null
+    this.cycleWorkObserved = this.inputChoiceWorkObserved = this.reopenSuppressed = false
   }
 
   observeProviderCycleWork(): void {
@@ -145,6 +161,31 @@ export class ClaudeOpenTurn {
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
   open(turn: ClaudeCurrentTurn, observedAt: number): void {
+    this.startTurn(turn, observedAt)
+    this.publish(turn)
+    this.deps.sink.setActivity?.(null)
+    // Every open clears, since a relaunch can leave the host holding the last process's guess.
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  /** The turn a kept agent was running when the last app quit: its row exists, so only its end is
+   *  published, the replay continues it instead of opening another, and a follow-up steers it. */
+  adoptKept(turn: ClaudeCurrentTurn): void {
+    if (!this.current) {
+      this.current = turn
+      this.cycleTurn = turn
+      this.cycleWorkObserved = this.inputChoiceWorkObserved = true
+    }
+  }
+
+  /** The host already wrote the command row; only publish its eventual end. */
+  beginCommand(turn: ClaudeCurrentTurn): void {
+    this.startTurn(turn, turn.startedAt)
+    this.deps.sink.setActivity?.(null)
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  private startTurn(turn: ClaudeCurrentTurn, observedAt: number): void {
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
     this.deps.onOpen?.()
@@ -158,26 +199,7 @@ export class ClaudeOpenTurn {
       })
     }
     this.current = turn
-    this.publish(turn)
-    this.deps.sink.setActivity?.(null)
-  }
-
-  /** The host already wrote the command row; only publish its eventual end. */
-  beginCommand(turn: ClaudeCurrentTurn): void {
-    this.steerHandoffEnd = null
-    this.usageLimitEvidence = null
-    this.deps.onOpen?.()
-    if (this.current) {
-      this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, turn.startedAt)
-      this.publish(this.current, {
-        state: 'interrupted',
-        completedAt: turn.startedAt,
-        outcome: 'superseded'
-      })
-    }
-    this.current = turn
-    this.deps.sink.setActivity?.(null)
+    this.cycleTurn = turn
   }
 
   commandInterruptRequested(turnId: string): void {
@@ -192,6 +214,7 @@ export class ClaudeOpenTurn {
       this.usageLimitEvidence = null
       this.inputChoiceWorkObserved = false
       this.current = null
+      this.cycleTurn = null
     }
   }
 
@@ -227,6 +250,7 @@ export class ClaudeOpenTurn {
     }
     this.suppressReopenOnFailure(readings.ran || readings.stopped)
     this.cycleWorkObserved = false
+    this.cycleTurn = null
     this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
     // End suppressed work even when no turn is open, at the real settle time.
@@ -243,6 +267,7 @@ export class ClaudeOpenTurn {
         }
       )
       this.current = null
+      this.cycleTurn = null
     }
     this.deps.sink.setActivity?.(null)
   }
@@ -255,7 +280,7 @@ export class ClaudeOpenTurn {
     this.reopenSuppressed = true
   }
 
-  /** Keep failure suppression latched until a new accepted send. */
+  /** Keep failure suppression latched until a send or a new provider cycle. */
   suppressReopenOnFailure(failed: boolean): void {
     this.reopenSuppressed ||= failed
   }
@@ -268,10 +293,17 @@ export class ClaudeOpenTurn {
     stopped?: ClaudeStoppedTurnEnd & { quotaEnd: boolean }
   ): void {
     const item = claudeTurnLifecycleItem(turn, end)
-    const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
+    const pending = end ? this.deps.takePendingContextUsage?.(item.identity) : undefined
+    const usage = pending || contextUsage ? { ...pending, ...contextUsage } : undefined
+    const write = { lifecycle: item.body, ...(usage ? { contextUsage: usage } : {}) }
+    const finishWrite = () => {
+      if (end) {
+        this.deps.onContextUsagePersisted?.()
+      }
+    }
     if (end && stopped) {
-      const ran = claudeTurnEndResolution(turn, end, contextUsage, quotaEnd)
-      const other = claudeTurnEndResolution(turn, stopped.end, contextUsage, stopped.quotaEnd)
+      const ran = claudeTurnEndResolution(turn, end, usage, quotaEnd)
+      const other = claudeTurnEndResolution(turn, stopped.end, usage, stopped.quotaEnd)
       const readings = {
         ran: ran.resolution,
         stopped: other.resolution,
@@ -284,10 +316,12 @@ export class ClaudeOpenTurn {
         })
       ) {
         this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+        finishWrite()
         return
       }
     }
     if (quotaEnd && refineClaudeQuotaTurnEnd(this.deps.sink, item.identity, write)) {
+      finishWrite()
       return
     }
     writeAgentJournalTurnRow(this.deps.sink, { identity: item.identity }, write, {
@@ -296,5 +330,26 @@ export class ClaudeOpenTurn {
     })
     // Separate keys preserve a queued start publication when the end arrives.
     this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+    finishWrite()
+  }
+}
+
+/** Takes the CLI's guess at the next prompt off the journal path, so no turn, context or activity
+ *  logic sees it. It arrives after `result`; a turn or a send started since then makes it stale. */
+export function withClaudePromptSuggestions(
+  turn: Pick<ClaudeOpenTurn, 'isOpen'>,
+  sink: Pick<StructuredAgentSessionEventSink, 'setPromptSuggestion'>,
+  handle: (event: ClaudeStructuredSessionEvent) => void
+): (event: ClaudeStructuredSessionEvent) => void {
+  return (event) => {
+    if (event.type !== 'message' || event.message.type !== 'prompt_suggestion') {
+      handle(event)
+      return
+    }
+    const { suggestion, uuid } = event.message
+    const text = readPromptSuggestionText(suggestion)
+    if (!turn.isOpen && !event.startedSend && typeof uuid === 'string' && text) {
+      sink.setPromptSuggestion?.({ id: uuid, text })
+    }
   }
 }

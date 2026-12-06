@@ -11,6 +11,7 @@ import {
   projectContentFieldLabel,
   projectContentFieldSortValue
 } from './project-content-field'
+import { localTodayAsUtcMidnightMs } from './project-roadmap-timeline'
 
 export type ProjectGroup = {
   key: string
@@ -307,6 +308,6 @@ export function isIterationCurrent(iteration: { startDate: string; duration: num
     return false
   }
   const end = start + iteration.duration * 86_400_000
-  const now = Date.now()
-  return now >= start && now < end
+  const today = localTodayAsUtcMidnightMs()
+  return today >= start && today < end
 }

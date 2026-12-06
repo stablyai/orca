@@ -1,35 +1,56 @@
 import React from 'react'
-import { SortableContext } from '@dnd-kit/sortable'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
-import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
 import { TabStripTooltipProvider } from './TabStripTooltipProvider'
-import { getTabStripScrollMaskClassName } from './tab-strip-scroll-metrics'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
-import type { TabBarCreateMenuController } from '../create-menu/tab-bar-create-menu-contract'
+import type { TabBarCreateMenuShell } from '../create-menu/use-tab-bar-create-menu-shell'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
-import { TabBarStaticCreateMenu } from '../create-menu/tab-bar-static-create-menu'
+import { WindowedTabStrip } from './WindowedTabStrip'
+import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
-import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
+import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import {
+  newTabButtonHideClassName,
+  type RenderedTabStrip,
+  stripSizeClassName
+} from './rendered-tab-strip'
 
-const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
+const LazyTabBarNewTabMenuContent = lazyWithRetry(
+  () =>
+    import('../create-menu/TabBarNewTabMenuContent').then((module) => ({
+      default: module.TabBarNewTabMenuContent
+    })),
+  { reloadKey: 'tab-bar-new-tab-menu-content' }
+)
+
+function TabBarNewTabMenuContentHost(
+  menuProps: TabBarNewTabMenuContentProps
+): React.JSX.Element | null {
+  const hasOpened = useLatchedOpen(menuProps.createMenu.newTabMenuOpen)
+  if (!hasOpened) {
+    return null
+  }
+  return (
+    <React.Suspense fallback={null}>
+      <LazyTabBarNewTabMenuContent {...menuProps} />
+    </React.Suspense>
+  )
+}
 
 export function renderTabBarSurface(
   {
@@ -37,90 +58,80 @@ export function renderTabBarSurface(
     runtime,
     createMenu,
     itemProjection,
+    strip,
     tabStripNavigation,
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
     itemActions,
-    surfaceRef
+    surfaceRef,
+    bot,
+    sharedBot,
+    botGroup
   }: {
     props: TabBarProps
     runtime: TabBarRuntimeModel
-    createMenu: TabBarCreateMenuController
+    createMenu: TabBarCreateMenuShell
     itemProjection: TabBarItemProjection
+    /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
+    strip: RenderedTabStrip
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
     itemActions: TabBarItemActions
     surfaceRef: (node: HTMLDivElement | null) => void
+    /** Set in a bot's home, where the menu leads with a new chat with the bot. */
+    bot: Bot | null
+    /** Set for an agent shared with this account, whose home here holds only its chats: the agents
+     *  its owner offers, null until read. */
+    sharedBot: TabBarNewTabMenuContentProps['sharedBot']
+    /** Set in a group's home, where the menu leads with a new thread. */
+    botGroup: BotGroup | null
   },
   t: Translate = translate
 ): React.JSX.Element {
+  const { worktreeId } = props
+  const { resolvedGroupId } = runtime
+  const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
+  const { activeVisibleTabId } = itemProjection
   const {
-    worktreeId,
-    terminalOnly = false,
-    showAgentLaunchItems = true,
-    onNewTerminalTab,
-    onOpenEntry,
-    tabStripChrome = 'default'
-  } = props
-  const {
-    resolvedGroupId,
-    mobileEmulatorEnabled,
-    managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled,
-    workspaceHasSimulatorTab,
-    showMobileEmulatorIntroCallout,
-    windowsTerminalCapabilities,
-    defaultWindowsPowerShellImplementation
-  } = runtime
-  const {
-    agentMenu,
-    agentPickerInventory,
-    selectPickerAgent,
-    launchAgentRow,
-    newTabMenuOpen,
-    setNewTabMenuOpen,
-    setCreateMenuQuery,
-    createMenuOptions,
-    windowsShellEntries,
-    handleSelectCreateMenuOption,
-    launchAgentFromNewTabEntry,
-    runPendingNewTabMenuFocusAfterClose,
-    queueNewActiveTerminalFocusAfterNewTabMenuClose,
-    queueFocusAfterNewTabMenuClose,
-    showStaticCreateMenuItems
-  } = createMenu
-  const { orderedItems, sortableIds, dropIndicatorByVisibleId } = itemProjection
-  const clientHostedBrowserRows = props.clientHostedBrowserRows ?? EMPTY_CLIENT_HOSTED_ROWS
-  const {
-    tabStripRef,
-    tabStripOverflowState,
-    activeTabDockSide,
-    scrollTabStrip,
-    subscribeToStripResize
-  } = tabStripNavigation
-  const singleTab = orderedItems.length + clientHostedBrowserRows.length === 1
-  const includeTopTabBorder = tabStripChrome !== 'floating-panel'
-  const renderedItems = renderTabBarItems({
-    items: orderedItems,
-    props,
-    runtime,
-    actions: itemActions,
+    orderedItems,
+    sortableIds,
     dropIndicatorByVisibleId,
-    includeTopTabBorder,
-    activeClientHostedBrowserRowId
-  })
+    clientHostedBrowserRows,
+    pinnedCount
+  } = strip
+  const { tabStripRef, tabStripOverflowState, scrollTabStrip, subscribeToStripResize } =
+    tabStripNavigation
+  const renderItems = (
+    segments: readonly TabStripSegment[],
+    itemOffset = pinnedCount
+  ): React.ReactNode[] =>
+    renderTabBarItems({
+      items: orderedItems,
+      props,
+      runtime,
+      actions: itemActions,
+      dropIndicatorByVisibleId,
+      disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
+      activeClientHostedBrowserRowId,
+      segments,
+      itemOffset
+    })
 
-  const hasTabs = orderedItems.length + clientHostedBrowserRows.length > 0
   return (
     <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+      {pinnedCount > 0 ? (
+        <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
+          {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}
+        </PinnedHomeTabSlot>
+      ) : null}
       {tabStripOverflowState.hasOverflow ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon-xs"
-              className="mx-0.5 my-auto h-6 w-5 @max-[260px]/tab-strip:hidden"
+              className="mx-0.5 my-auto h-pill w-5 @max-[260px]/tab-strip:hidden"
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               aria-label={t('auto.components.tab.bar.TabBar.7a9b4af2af', 'Scroll tabs left')}
               aria-disabled={!tabStripOverflowState.canScrollStart}
@@ -140,58 +151,55 @@ export function renderTabBarSurface(
         </Tooltip>
       ) : null}
       {/* Keep drag siblings anchored; only the insertion bar moves. */}
-      <SortableContext items={sortableIds}>
-        {/* Why: no-drag lets tab interactions work inside the titlebar's drag region (outer container stays window-draggable). */}
-        <div
-          data-single-tab={singleTab ? '' : undefined}
-          // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
-          className={`group/tab-strip relative flex min-h-0 w-max max-w-full shrink ${
-            hasTabs ? 'min-w-10' : 'min-w-0'
-          }`}
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
+      <WindowedTabStrip
+        stripRef={tabStripRef}
+        subscribeToStripResize={subscribeToStripResize}
+        sortableIds={sortableIds}
+        activeVisibleTabId={activeVisibleTabId}
+        renderStrip={(segments) => (
+          // Why pills own no-drag instead of this full-height wrapper: the gaps above and below the pills stay window-draggable.
           <div
-            ref={tabStripRef}
-            // Tab drags clip drop targets to this box (tab-drag-collision.ts).
-            data-tab-strip-scroller=""
-            data-active-tab-docked={activeTabDockSide ?? undefined}
-            // Why: only `border-r` here — a strip-level `border-l` would render a heavier L-corner than the first tab's own `border-l`.
-            className={[
-              'terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden',
-              'border-r border-border/70',
-              getTabStripScrollMaskClassName(tabStripOverflowState, activeTabDockSide)
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
+            className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
           >
-            <TabStripTooltipProvider>
-              {renderedItems}
-              {clientHostedBrowserRows.length > 0 ? (
-                <ClientHostedBrowserTabRows
-                  rows={clientHostedBrowserRows}
-                  worktreeId={worktreeId}
-                  groupId={resolvedGroupId}
-                  groupActiveTabId={props.groupActiveTabId ?? null}
-                  includeTopTabBorder={includeTopTabBorder}
-                />
-              ) : null}
-            </TabStripTooltipProvider>
+            <div
+              ref={tabStripRef}
+              // Tab drags clip drop targets to this box (tab-drag-collision.ts).
+              data-tab-strip-scroller=""
+              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
+                strip.stripHasTabs ? 'px-tab-strip-inset' : ''
+              }`}
+            >
+              <TabStripTooltipProvider>
+                {renderItems(segments)}
+                {clientHostedBrowserRows.length > 0 ? (
+                  <ClientHostedBrowserTabRows
+                    rows={clientHostedBrowserRows}
+                    worktreeId={worktreeId}
+                    groupId={resolvedGroupId}
+                    groupActiveTabId={props.groupActiveTabId ?? null}
+                  />
+                ) : null}
+              </TabStripTooltipProvider>
+            </div>
+            <TabStripScrollIndicator
+              hasOverflow={tabStripOverflowState.hasOverflow}
+              scrollContainerRef={tabStripRef}
+              subscribeToStripResize={subscribeToStripResize}
+              disabled={tabStripDragScroll.isTabDragActive}
+              // Why: the thumb signals overflow when the chevrons are hidden.
+              idleClassName="@max-[260px]/tab-strip:opacity-100"
+            />
           </div>
-          <TabStripScrollIndicator
-            hasOverflow={tabStripOverflowState.hasOverflow}
-            scrollContainerRef={tabStripRef}
-            subscribeToStripResize={subscribeToStripResize}
-            disabled={tabStripDragScroll.isTabDragActive}
-          />
-        </div>
-      </SortableContext>
+        )}
+      />
       {tabStripOverflowState.hasOverflow ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon-xs"
-              className="mx-0.5 my-auto h-6 w-5 @max-[260px]/tab-strip:hidden"
+              className="mx-0.5 my-auto h-pill w-5 @max-[260px]/tab-strip:hidden"
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               aria-label={t('auto.components.tab.bar.TabBar.232e075b07', 'Scroll tabs right')}
               aria-disabled={!tabStripOverflowState.canScrollEnd}
@@ -215,11 +223,15 @@ export function renderTabBarSurface(
         modal={false}
       >
         <DropdownMenuTrigger asChild>
-          {/* Why: below 86px (40 tab floor + 36 "+" + 8 action padding + 2 sub-pixel slack) "+" would only clip; hide it whole so Tab never lands on it. Empty groups keep it. */}
+          {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
           <button
-            className={`ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground ${
-              hasTabs ? '@max-[86px]/tab-strip:hidden' : ''
-            }`}
+            className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! ${
+              !strip.stripHasTabs
+                ? 'ml-tab-strip-inset'
+                : tabStripOverflowState.hasOverflow
+                  ? 'ml-0.5'
+                  : ''
+            } ${newTabButtonHideClassName(strip)}`}
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
@@ -228,77 +240,16 @@ export function renderTabBarSurface(
             <Plus className="w-3.5 h-3.5" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          sideOffset={6}
-          className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
-          onCloseAutoFocus={(event) => {
-            // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-            event.preventDefault()
-            runPendingNewTabMenuFocusAfterClose()
-            advanceAgentSessionsTourPastNewTab()
-          }}
-        >
-          {!terminalOnly && onOpenEntry ? (
-            <>
-              <TabBarAgentPickerEntry
-                inventory={agentPickerInventory}
-                terminalPending={agentMenu.state === 'settled' && agentMenu.terminalPending}
-                worktreeId={worktreeId}
-                groupId={resolvedGroupId}
-                excludedTabId={
-                  activeClientHostedBrowserRowId === null
-                    ? (orderedItems.find((item) => item.id === itemProjection.activeVisibleTabId)
-                        ?.unifiedTabId ?? null)
-                    : null
-                }
-                menuOpen={newTabMenuOpen}
-                menuOptions={createMenuOptions}
-                onLaunchAgentOption={launchAgentFromNewTabEntry}
-                onOpenDefaultTerminal={() => {
-                  queueNewActiveTerminalFocusAfterNewTabMenuClose()
-                  onNewTerminalTab()
-                }}
-                onOpenEntry={onOpenEntry}
-                onQueryChange={setCreateMenuQuery}
-                onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
-                onSelectMenuOption={handleSelectCreateMenuOption}
-                onDidOpenEntry={() => setNewTabMenuOpen(false)}
-              />
-              {showStaticCreateMenuItems ? <DropdownMenuSeparator className="my-0 mb-1.5" /> : null}
-            </>
-          ) : null}
-          {showStaticCreateMenuItems ? (
-            <TabBarStaticCreateMenu
-              props={props}
-              groupId={resolvedGroupId}
-              terminalOnly={terminalOnly}
-              mobileEmulatorEnabled={mobileEmulatorEnabled}
-              managedBrowserCreationEnabled={managedBrowserCreationEnabled}
-              mobileEmulatorCreationEnabled={mobileEmulatorCreationEnabled}
-              workspaceHasSimulatorTab={workspaceHasSimulatorTab}
-              showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
-              windowsShellEntries={windowsShellEntries}
-              defaultWindowsPowerShellImplementation={defaultWindowsPowerShellImplementation}
-              pwshAvailable={windowsTerminalCapabilities.pwshAvailable}
-              queueNewActiveTerminalFocusAfterNewTabMenuClose={
-                queueNewActiveTerminalFocusAfterNewTabMenuClose
-              }
-            />
-          ) : null}
-          {showStaticCreateMenuItems && showAgentLaunchItems ? (
-            <>
-              <DropdownMenuSeparator />
-              <ProjectedAgentMenuItems
-                model={agentMenu}
-                pickerInventory={agentPickerInventory}
-                onSelectPickerAgent={selectPickerAgent}
-                hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
-                runLaunch={launchAgentRow}
-              />
-            </>
-          ) : null}
-        </DropdownMenuContent>
+        <TabBarNewTabMenuContentHost
+          props={props}
+          runtime={runtime}
+          createMenu={createMenu}
+          activeUnifiedTabId={itemProjection.activeUnifiedTabId}
+          activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
+          bot={bot}
+          sharedBot={sharedBot}
+          botGroup={botGroup}
+        />
       </DropdownMenu>
     </div>
   )

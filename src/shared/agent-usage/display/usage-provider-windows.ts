@@ -1,4 +1,10 @@
-import type { ProviderRateLimits, RateLimitWindow } from '../rate-limits/rate-limit-types'
+import type {
+  PrepaidAccountBalance,
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../rate-limits/rate-limit-types'
+
+export const WEEKLY_WINDOW_MINUTES = 10_080
 
 // Structural so mobile's decoded snapshot, whose provider id is any string, fits too.
 type ProviderUsageWindows = {
@@ -8,6 +14,7 @@ type ProviderUsageWindows = {
   fableWeekly?: RateLimitWindow | null
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string })[]
+  prepaidBalance?: PrepaidAccountBalance | null
 }
 
 export type UsageWindowSection =
@@ -24,12 +31,14 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   gemini: 'Gemini',
   'opencode-go': 'OpenCode Go',
   kimi: 'Kimi',
-  antigravity: 'Antigravity',
   minimax: 'MiniMax',
   grok: 'Grok',
+  antigravity: 'Antigravity',
   zcode: 'ZCode',
   cursor: 'Cursor',
-  muse: 'Muse'
+  copilot: 'Copilot',
+  muse: 'Muse',
+  deepseek: 'DeepSeek'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -45,13 +54,24 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.weekly ||
     provider.fableWeekly ||
     provider.monthly ||
-    (provider.buckets && provider.buckets.length > 0)
+    (provider.buckets && provider.buckets.length > 0) ||
+    provider.prepaidBalance
   )
 }
 
 /** The usage windows a provider shows, in order; session and weekly stay as null placeholders. */
 export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSection[] {
   if (p.buckets?.length) {
+    // Drop the rollup only when it repeats a listed weekly pool.
+    const { weekly } = p
+    const weeklyDuplicatesBucket =
+      weekly !== null &&
+      p.buckets.some(
+        (bucket) =>
+          bucket.windowMinutes === WEEKLY_WINDOW_MINUTES &&
+          bucket.usedPercent === weekly.usedPercent &&
+          bucket.resetsAt === weekly.resetsAt
+      )
     return [
       ...p.buckets.map((bucket) => ({
         kind: 'bucket' as const,
@@ -67,7 +87,9 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
             }
           ]
         : []),
-      { kind: 'weekly', window: p.weekly }
+      ...(weeklyDuplicatesBucket || p.provider === 'copilot'
+        ? []
+        : [{ kind: 'weekly' as const, window: p.weekly }])
     ]
   }
   const sections: UsageWindowSection[] = [

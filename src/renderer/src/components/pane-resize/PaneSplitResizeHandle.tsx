@@ -1,33 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
-import { DIVIDER_HIT_PX } from '@/lib/divider-hit-area'
 import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
 
-type WideHandleStyle = React.CSSProperties & Record<`--${string}`, string>
-// Why: the line reaches the center of a perpendicular parent gap so split T-junctions connect.
-const LINE_EXTENSION = `${DIVIDER_HIT_PX / 2}px`
-const WIDE_VERTICAL_STYLE: WideHandleStyle = {
-  width: DIVIDER_HIT_PX,
-  '--divider-extension': LINE_EXTENSION
-}
-const WIDE_HORIZONTAL_STYLE: WideHandleStyle = {
-  height: DIVIDER_HIT_PX,
-  '--divider-extension': LINE_EXTENSION
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for split gutters and panel dividers. */
+export function PanelDragHandleBand(): React.JSX.Element {
+  return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
 export function ResizeHandle({
   direction,
-  wide = false,
-  tabBand = false,
+  gutter = false,
   onResizeStart,
   onResizeEnd,
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
-  /** Use the shared in-flow grab size instead of the compact 6px gutter (DevTools docks keep 6px). */
-  wide?: boolean
-  /** The gap's top edge sits beside attached tab strips, so it continues their band. */
-  tabBand?: boolean
+  /** Fills a card gutter: transparent at rest, the whole gutter is the grab area. */
+  gutter?: boolean
   onResizeStart: () => void
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
@@ -194,9 +183,15 @@ export function ResizeHandle({
     <div
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${wide ? ' is-wide' : ''}${tabBand ? ' has-tab-band' : ''}${dragging ? ' is-dragging' : ''}`}
-      style={wide ? (isHorizontal ? WIDE_VERTICAL_STYLE : WIDE_HORIZONTAL_STYLE) : undefined}
+      }${gutter ? ' is-gutter panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
-    />
+    >
+      {gutter ? (
+        <>
+          <div className="tab-group-split-grab" />
+          <PanelDragHandleBand />
+        </>
+      ) : null}
+    </div>
   )
 }

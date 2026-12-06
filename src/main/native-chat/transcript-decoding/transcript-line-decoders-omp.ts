@@ -7,12 +7,15 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
+import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 
 export function decodeOmpTranscriptLine(
   line: string,
@@ -33,7 +36,7 @@ export function decodeOmpTranscriptLine(
     return {
       id,
       role: 'system',
-      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }],
+      blocks: [structuredAgentSessionStatusBlock(agentSessionCompactionRow(record.tokensBefore))],
       timestamp,
       source: 'transcript'
     }
@@ -41,7 +44,7 @@ export function decodeOmpTranscriptLine(
 
   if (record.type === 'custom_message') {
     // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompContentBlocks(record.content) : []
+    const customBlocks = record.display === true ? ompCustomMessageBlocks(record) : []
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -195,6 +198,27 @@ function ompFileMentionPaths(files: unknown): string[] {
     }
   }
   return paths
+}
+
+function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  if (record.customType !== 'advisor') {
+    return ompContentBlocks(record.content)
+  }
+  // OMP shows advisor cards from their notes; the content is the model-facing <advisory> markup.
+  const notes = asRecord(record.details)?.notes
+  const lines = (Array.isArray(notes) ? notes : []).flatMap((value) => {
+    const entry = asRecord(value)
+    const note = extractString(entry?.note)
+    if (!note) {
+      return []
+    }
+    const source = extractString(entry?.advisor) ?? 'Advisor'
+    const severity = extractString(entry?.severity)
+    return [`${source}${severity ? ` (${severity})` : ''}: ${note}`]
+  })
+  return lines.length === 0
+    ? []
+    : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {

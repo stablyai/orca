@@ -1,14 +1,32 @@
+import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
 type FrontmatterValue = string | string[]
 
+const BLOCK_SCALAR_HEADER = /^[|>][+-]?(?:\s+#.*)?$/
+const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
+const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
+const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
+
+const unescapeDoubleQuoted = (inner: string): string => inner.replace(/\\(["\\])/g, '$1')
+const unescapeSingleQuoted = (inner: string): string => inner.replace(/''/g, "'")
+
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1)
+  const doubleQuoted = DOUBLE_QUOTED_SCALAR.exec(trimmed)
+  if (doubleQuoted) {
+    return unescapeDoubleQuoted(doubleQuoted[1])
+  }
+  const singleQuoted = SINGLE_QUOTED_SCALAR.exec(trimmed)
+  if (singleQuoted) {
+    return unescapeSingleQuoted(singleQuoted[1])
+  }
+  // Malformed quoting (e.g. 'Don't do this') keeps the lenient outer-quote strip.
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return unescapeDoubleQuoted(trimmed.slice(1, -1))
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return unescapeSingleQuoted(trimmed.slice(1, -1))
   }
   return trimmed
 }
@@ -26,8 +44,8 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
     }
 
     const key = match[1]
-    const value = match[2].trim()
-    if (value === '|' || value === '|-' || value === '>' || value === '>-') {
+    let value = match[2].trim()
+    if (BLOCK_SCALAR_HEADER.test(value)) {
       const block: string[] = []
       index += 1
       while (index < lines.length && /^(?:\s{2,}|\s*$)/.test(lines[index])) {
@@ -41,9 +59,13 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
       continue
     }
 
-    if (value === '') {
+    if (value === '' || value.startsWith('#')) {
       const items: string[] = []
       index += 1
+      // YAML allows blank and comment lines between a key and its next-line value.
+      while (index < lines.length && /^\s*(?:#.*)?$/.test(lines[index])) {
+        index += 1
+      }
       while (index < lines.length) {
         const itemMatch = /^\s*-\s*(.+)$/.exec(lines[index])
         if (!itemMatch) {
@@ -56,12 +78,32 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
         data[key] = items
         continue
       }
-      data[key] = ''
-      continue
+      if (
+        index >= lines.length ||
+        !/^\s/.test(lines[index]) ||
+        NESTED_MAPPING_KEY.test(lines[index].trim())
+      ) {
+        data[key] = ''
+        continue
+      }
+      value = lines[index].trim()
     }
 
-    data[key] = stripQuotePair(value)
-    index += 1
+    const isPlainScalar = !/^["']/.test(value)
+    const folded: string[] = []
+    let segment: string | null = value
+    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
+    // a plain scalar ends at an inline ' #' comment.
+    while (segment !== null) {
+      const commentStart = isPlainScalar ? segment.search(/\s#/) : -1
+      folded.push(commentStart === -1 ? segment : segment.slice(0, commentStart))
+      index += 1
+      segment =
+        commentStart === -1 && index < lines.length && /^\s+[^\s#]/.test(lines[index])
+          ? lines[index].trim()
+          : null
+    }
+    data[key] = stripQuotePair(folded.join(' '))
   }
   return data
 }
@@ -103,8 +145,27 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
     typeof descriptionValue === 'string' && descriptionValue.trim()
       ? descriptionValue.trim()
       : firstParagraph(body)
+  // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
-    name: name || null,
-    description: description || null
+    name: name ? ownRetainedString(name) : null,
+    description: description ? ownRetainedString(description) : null
   }
+}
+
+/** The name and description a SKILL.md declares in frontmatter; null when either is missing, so
+ *  arbitrary text never stands in for them. */
+export function declaredSkillMetadata(
+  markdown: string
+): { name: string; description: string } | null {
+  const match = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/.exec(markdown.replace(/^\uFEFF/, ''))
+  if (!match) {
+    return null
+  }
+  const { name, description } = parseYamlFrontmatter(match[1])
+  return typeof name === 'string' &&
+    name.trim() &&
+    typeof description === 'string' &&
+    description.trim()
+    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
+    : null
 }

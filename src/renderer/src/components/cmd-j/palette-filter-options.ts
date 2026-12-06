@@ -16,7 +16,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { getProjectHeaderRevealTarget } from '../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { ProjectGroupingModel } from '../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
-import { translateHostDisplayLabel } from '../sidebar/execution-host-label'
+import { translateHostDisplayLabel } from '../../runtime/hosts/display/execution-host-label'
 import {
   expandEquivalentExecutionHostIds,
   pickerExecutionHosts
@@ -70,6 +70,11 @@ export type PaletteFilterModel = {
   defaultHostId: ExecutionHostId
   /** Both ids of a merged SSH host, keyed by either; absent ids stand only for themselves. */
   equivalentHostIdsById?: ReadonlyMap<string, readonly ExecutionHostId[]>
+}
+
+/** Single-choice axes are hidden, so the Filter menu only exists with two or more of either. */
+export function hasPaletteFilterChoices(model: PaletteFilterModel): boolean {
+  return model.hosts.length > 1 || model.repositories.length > 1
 }
 
 function buildRepoHostIndex(

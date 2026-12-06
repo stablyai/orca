@@ -11,8 +11,15 @@ import {
   validateOrcadManagedStopRequest
 } from './orcad-managed-stop-request'
 import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
-import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
+import { cancelOrcadManagedStop } from './orcad-managed-stop-cancellation'
+import {
+  holdOrcadTerminalAdmissionUntilExit,
+  ownsOrcadStopAdmissionFence
+} from './orcad-stop-terminal-admission'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
+import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
+import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
+import { runBoundedOrcadStopPrepare } from './orcad-bounded-stop-prepare'
 
 export type OrcadStopRequestListener = { close(): void }
 
@@ -50,9 +57,15 @@ function listenForRequest<T>(
     stop()
     onRequest(request)
   }
+  const isDirectoryDeleted = watchedDirectoryDeletionCheck(dirname(requestPath))
   let watcher: FSWatcher | null = null
   try {
-    watcher = watch(dirname(requestPath), (_event, changed) => {
+    watcher = watch(dirname(requestPath), (event, changed) => {
+      if (isDirectoryDeleted(event, changed)) {
+        // Closing ends libuv's re-arm loop; polling still delivers requests.
+        watcher?.close()
+        return
+      }
       if (!changed || basename(String(changed)) === basename(requestPath)) {
         check()
       }
@@ -79,16 +92,21 @@ function listenForRequest<T>(
 }
 
 export function installOrcadStopRequestListeners(
-  onRequest: () => void,
+  onRequest: (managedStop?: OrcadManagedStopRequest) => void,
   options: {
     installRoot: string
     managedStop?: OrcadManagedStopContext
-    /** Best-effort preparation runs before shutdown and cannot prevent it. */
-    beforeManagedStop?: (request: OrcadManagedStopRequest) => Promise<void>
+    /** Optional bounded preparation before onRequest; callers may instead prepare inside shutdown. */
+    beforeManagedStop?: (request: OrcadManagedStopRequest, signal: AbortSignal) => Promise<void>
+    prepareDeadlineMs?: number
     pollIntervalMs?: number
   }
 ): OrcadStopRequestListener {
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
+  const prepareDeadlineMs = Math.max(
+    0,
+    options.prepareDeadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+  )
   // Initial checks can close listeners synchronously before setup returns.
   const listeners: OrcadStopRequestListener[] = []
   const close = (): void => {
@@ -109,26 +127,38 @@ export function installOrcadStopRequestListeners(
   )
   const managedStop = options.managedStop
   if (managedStop) {
-    const prepare = options.beforeManagedStop ?? (async () => {})
+    const prepare = options.beforeManagedStop
     listeners.push(
       listenForRequest(
         orcadManagedStopRequestPath(managedStop.instance),
         (path) => {
           const request = validateOrcadManagedStopRequest(managedStop, path)
-          if (claimOrcadManagedStopDecision(request, 'dispatched') === 'canceled') {
-            // Withdraw canceled requests so later transactions can publish their own.
-            withdrawOrcadManagedStopRequest(request)
-            throw new Error('orcad_managed_stop_canceled')
+          const decision = claimOrcadManagedStopDecision(request, 'dispatched', () =>
+            ownsOrcadStopAdmissionFence(request)
+          )
+          if (decision !== 'dispatched') {
+            cancelOrcadManagedStop(request, decision)
+            if (decision === 'canceled') {
+              throw new Error('orcad_managed_stop_canceled')
+            }
+            return null
+          }
+          if (request.admissionDeadline !== undefined) {
+            holdOrcadTerminalAdmissionUntilExit()
           }
           return request
         },
         (request) => {
           close()
-          void prepare(request)
-            .catch((error: unknown) =>
-              console.error('[orcad] managed stop preparation failed:', error)
-            )
-            .finally(onRequest)
+          if (!prepare) {
+            onRequest(request)
+            return
+          }
+          void runBoundedOrcadStopPrepare(
+            (signal) => prepare(request, signal),
+            prepareDeadlineMs,
+            `[orcad] managed stop preparation exceeded ${prepareDeadlineMs}ms — continuing shutdown`
+          ).finally(() => onRequest(request))
         },
         pollIntervalMs
       )

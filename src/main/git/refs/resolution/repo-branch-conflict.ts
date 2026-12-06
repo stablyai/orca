@@ -1,3 +1,4 @@
+import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -14,6 +15,8 @@ import {
 export type BranchConflictKind = 'local' | 'remote'
 /** Exact-name creates must refuse when a probe could not decide. */
 export type StrictBranchConflictKind = BranchConflictKind | 'unknown'
+
+class BranchNamespaceConflictError extends WorktreeCreateCollisionError {}
 
 function runGit(
   exec: ExactRefProbeExec,
@@ -60,34 +63,49 @@ async function readRemoteNames(
   }
 }
 
-async function listRemoteNamesViaExec(
+async function getNamespaceConflictKind(
   exec: ExactRefProbeExec,
+  branchName: string,
+  remoteNames: readonly string[],
+  remoteConflictRefs: readonly string[],
   options: ExactRefProbeExecOptions
-): Promise<string[]> {
-  return (await readRemoteNames(exec, options)) ?? []
-}
-
-async function hasCaseFoldedLocalConflict(
-  exec: ExactRefProbeExec,
-  ref: string,
-  options: ExactRefProbeExecOptions
-): Promise<boolean> {
+): Promise<BranchConflictKind | null> {
+  const ref = `refs/heads/${branchName}`
   // Git's case-insensitive patterns miss Unicode aliases accepted by ref filesystems.
+  // A remote `foo/bar` rejects a pushed `foo`, so remote descendants are listed too.
   const { stdout } = await runGit(
     exec,
-    ['for-each-ref', '--format=%(refname)', 'refs/heads/'],
+    [
+      'for-each-ref',
+      '--format=%(refname)',
+      'refs/heads/',
+      ...remoteConflictRefs.map((remoteRef) => `${remoteRef}/`)
+    ],
     options
   )
   const foldedRef = foldGitRefNameCase(ref)
+  let hasRemoteDescendant = false
   for (const existingRef of stdout.split(/\r?\n/).filter(Boolean)) {
+    if (existingRef.startsWith('refs/remotes/')) {
+      // Overlapping remote names can list another remote's branch; resolve before matching.
+      const remoteBranch = resolveConfiguredRemoteBranchName(existingRef, remoteNames)
+      hasRemoteDescendant ||= remoteBranch?.startsWith(`${branchName}/`) === true
+      continue
+    }
     if (!existingRef.startsWith('refs/heads/') || !isSafeGitRefName(existingRef)) {
       throw new Error('Cannot verify branch-name case conflicts.')
     }
-    if (foldGitRefNameCase(existingRef) === foldedRef) {
-      return true
+    const foldedExistingRef = foldGitRefNameCase(existingRef)
+    if (foldedRef.startsWith(`${foldedExistingRef}/`)) {
+      throw new BranchNamespaceConflictError(
+        `Branch "${ref.slice('refs/heads/'.length)}" is blocked by existing branch "${existingRef.slice('refs/heads/'.length)}". Pick a different branch name.`
+      )
+    }
+    if (foldedExistingRef === foldedRef || foldedExistingRef.startsWith(`${foldedRef}/`)) {
+      return 'local'
     }
   }
-  return false
+  return hasRemoteDescendant ? 'remote' : null
 }
 
 export function foldGitRefNameCase(name: string): string {
@@ -165,17 +183,20 @@ export async function getBranchConflictKindViaExec(
   if (presence === 'present') {
     return 'local'
   }
-  if (await hasCaseFoldedLocalConflict(exec, localRef, probeOptions)) {
-    return 'local'
+  const remoteNames = (await readRemoteNames(exec, probeOptions)) ?? []
+  const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
+  const namespaceConflict = await getNamespaceConflictKind(
+    exec,
+    branchName,
+    remoteNames,
+    candidateRefs,
+    probeOptions
+  )
+  if (namespaceConflict || candidateRefs.length === 0) {
+    return namespaceConflict
   }
 
   try {
-    const remoteNames = await listRemoteNamesViaExec(exec, probeOptions)
-    const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
-    if (candidateRefs.length === 0) {
-      return null
-    }
-
     const { found: hasRemoteConflict } = await probeAnyRemoteConflictRef(
       exec,
       batchedExec,
@@ -208,18 +229,33 @@ export async function getBranchConflictKindStrictViaExec(
       return 'local'
     }
     let unknown = presence === 'unknown'
+    const remoteNames = await readRemoteNames(exec, options)
+    const knownRemoteNames = remoteNames ?? []
+    const candidateRefs = buildRemoteBranchConflictRefs(
+      knownRemoteNames,
+      branchName,
+      allowedBaseRef
+    )
     try {
-      if (await hasCaseFoldedLocalConflict(exec, localRef, options)) {
-        return 'local'
+      const namespaceConflict = await getNamespaceConflictKind(
+        exec,
+        branchName,
+        knownRemoteNames,
+        candidateRefs,
+        options
+      )
+      if (namespaceConflict) {
+        return namespaceConflict
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof BranchNamespaceConflictError) {
+        throw error
+      }
       unknown = true
     }
-    const remoteNames = await readRemoteNames(exec, options)
     if (remoteNames === null) {
       return 'unknown'
     }
-    const candidateRefs = buildRemoteBranchConflictRefs(remoteNames, branchName, allowedBaseRef)
     if (candidateRefs.length > 0) {
       const remote = await probeAnyRemoteConflictRef(exec, batchedExec, candidateRefs, options)
       if (remote.found) {
@@ -228,7 +264,10 @@ export async function getBranchConflictKindStrictViaExec(
       unknown ||= remote.unknown
     }
     return unknown ? 'unknown' : null
-  } catch {
+  } catch (error) {
+    if (error instanceof BranchNamespaceConflictError) {
+      throw error
+    }
     return 'unknown'
   }
 }

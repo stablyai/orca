@@ -1,23 +1,36 @@
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useMemo, useState } from 'react'
+import { useAppStore } from '../../../store/index'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  disambiguatePlainShellTabTitles,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TabBarProps } from '../tab-bar-props'
 import {
   buildOrderedTabItems,
   buildTabDropIndicators,
-  buildTabStripLayoutKey,
   findActiveVisibleTabId,
   type TabBarItem
 } from './tab-bar-item-model'
+import { buildTabStripLayoutKey } from './tab-bar-item-label'
 import type { DropIndicator } from '../strip/drop-indicator'
+import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+
+const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
   sortableIds: string[]
   dropIndicatorByVisibleId: Map<string, DropIndicator>
+  disambiguatedTerminalTitles: Map<string, PlainShellDisambiguatedLabel>
+  hoveredInsertion: HoveredTabInsertion | null
   activeVisibleTabId: string | null
+  /** The active item's unified tab id; resolved here so strip re-renders don't search every tab. */
+  activeUnifiedTabId: string | null
   tabStripLayoutKey: string
 }
 
@@ -76,6 +89,13 @@ export function useTabBarItemProjection({
         .map((tab) => tab.id),
     [unifiedTabs, resolvedGroupId]
   )
+  const roomTabIds = useMemo(
+    () =>
+      unifiedTabs
+        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'room')
+        .map((tab) => tab.id),
+    [unifiedTabs, resolvedGroupId]
+  )
   const agentSessionTabIds = useMemo(
     () => agentSessionTabs?.map((tab) => tab.id) ?? [],
     [agentSessionTabs]
@@ -88,6 +108,7 @@ export function useTabBarItemProjection({
         editorFileIds,
         browserTabIds,
         simulatorTabIds,
+        roomTabIds,
         agentSessionTabIds,
         terminalMap,
         editorMap,
@@ -101,6 +122,7 @@ export function useTabBarItemProjection({
       editorFileIds,
       browserTabIds,
       simulatorTabIds,
+      roomTabIds,
       agentSessionTabIds,
       terminalMap,
       editorMap,
@@ -112,8 +134,13 @@ export function useTabBarItemProjection({
   const orderedIds = useMemo(() => orderedItems.map((item) => item.id), [orderedItems])
   // Why: dnd-kit re-renders every tab when this array's identity changes, and the items rebuild on any tab write.
   const [sortableIds, setSortableIds] = useState(orderedIds)
-  if (!sameStringArray(sortableIds, orderedIds)) {
-    setSortableIds(orderedIds)
+  // Compare once per rebuilt id list: a windowed strip re-renders on scroll without any tab change.
+  const [comparedIds, setComparedIds] = useState(orderedIds)
+  if (comparedIds !== orderedIds) {
+    setComparedIds(orderedIds)
+    if (!sameStringArray(sortableIds, orderedIds)) {
+      setSortableIds(orderedIds)
+    }
   }
   const activeIndicator =
     hoveredTabInsertion?.groupId === resolvedGroupId ? hoveredTabInsertion : null
@@ -139,6 +166,24 @@ export function useTabBarItemProjection({
       orderedItems
     ]
   )
+  const activeUnifiedTabId = useMemo(
+    () => orderedItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
+    [activeVisibleTabId, orderedItems]
+  )
+  // Collide across the whole worktree (matching getNextTerminalOrdinal and mobile projections) so labels stay stable across groups.
+  const worktreeTerminalTabs = useAppStore(
+    (s) => s.tabsByWorktree[props.worktreeId] ?? EMPTY_TERMINAL_TABS
+  )
+  const disambiguatedTerminalTitles = useMemo(
+    () =>
+      disambiguatePlainShellTabTitles(
+        worktreeTerminalTabs.length > 0
+          ? worktreeTerminalTabs
+          : orderedItems.flatMap((item) => (item.type === 'terminal' ? [item.data] : [])),
+        generatedTabTitlesEnabled
+      ),
+    [worktreeTerminalTabs, orderedItems, generatedTabTitlesEnabled]
+  )
   const chatNames = useStructuredChatTabNames()
   const tabStripLayoutKey = useMemo(
     () =>
@@ -147,16 +192,28 @@ export function useTabBarItemProjection({
         generatedTabTitlesEnabled,
         expandedPaneByTabId,
         statusByRelativePath,
-        chatNames
+        chatNames,
+        undefined,
+        disambiguatedTerminalTitles
       ),
-    [expandedPaneByTabId, generatedTabTitlesEnabled, orderedItems, statusByRelativePath, chatNames]
+    [
+      expandedPaneByTabId,
+      generatedTabTitlesEnabled,
+      orderedItems,
+      statusByRelativePath,
+      chatNames,
+      disambiguatedTerminalTitles
+    ]
   )
 
   return {
     orderedItems,
     sortableIds,
     dropIndicatorByVisibleId,
+    disambiguatedTerminalTitles,
+    hoveredInsertion: activeIndicator,
     activeVisibleTabId,
+    activeUnifiedTabId,
     tabStripLayoutKey
   }
 }

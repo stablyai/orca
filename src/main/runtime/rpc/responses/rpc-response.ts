@@ -1,5 +1,9 @@
+import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
+import { BotItemError } from '../../../bots/bot-item-error'
+import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
+import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
 import { SparsePresetValidationError } from '../../../../shared/worktree/creation/sparse-preset-failure'
 import {
   RECIPE_VM_REFUSAL_CODES,
@@ -15,17 +19,22 @@ import {
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
-import { CONNECTOR_REPLY_ERROR_CODES } from '../../../../shared/rpc-contract/connectors/connector-params'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
+import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
+import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
+import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
 import { ORCHESTRATION_FEDERATION_ERROR_CODES } from '../../../../shared/orchestration/orchestration-federation-error-codes'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { COMPUTER_ERROR_CODES } from '../../../../shared/computer/computer-use-runtime-types'
 import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
 import { WslHostWindowsDriveRefusalError } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { wslDistroHoldRpcFailure } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { LINEAR_ERROR_CODES } from '../../../../shared/linear/agent-access'
-import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { ARTIFACT_SHARING_DISABLED_CODE } from '../../../../shared/artifacts/artifact-sharing-gate'
+import { ARTIFACT_RATE_LIMITED_CODE } from '../../../../shared/artifacts/artifacts'
 import { AGENT_SKILL_SHARING_DISABLED_CODE } from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
 import { SHARING_UNAVAILABLE_ON_HOST_CODE } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import {
@@ -50,10 +59,6 @@ import {
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE
 } from '../../../../shared/new-workspace/worktree-create-collision'
-import { AGENT_LAUNCH_PANE_ALREADY_LIVE_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-already-live'
-import { AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
-import { AGENT_LAUNCH_TAB_CLOSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
-import { AGENT_LAUNCH_TARGET_FORBIDDEN_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-target-forbidden'
 import {
   parseTerminalSpawnDeferral,
   TERMINAL_SPAWN_DEFERRED_CODE
@@ -78,46 +83,10 @@ export function errorResponse(
   }
 }
 
-// Runtime plain Error messages are stable codes; changing this allowlist also requires updating the CLI.
-const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
-  WORKTREE_CREATE_COLLISION_CODE,
-  AGENT_LAUNCH_PANE_ALREADY_LIVE_CODE,
-  AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE,
-  AGENT_LAUNCH_TAB_CLOSED_CODE,
-  AGENT_LAUNCH_TARGET_FORBIDDEN_CODE,
-  'agent_launch_replay_unsupported',
-  'runtime_unavailable',
-  'chat_fork_source_unavailable',
-  'chat_fork_runtime_incompatible',
-  'chat_fork_anchor_changed',
-  'selector_not_found',
-  'selector_ambiguous',
-  'terminal_handle_stale',
-  'terminal_not_writable',
-  'terminal_exited',
-  'terminal_gone',
-  'terminal_tab_close_timeout',
-  'terminal_tab_not_found',
-  'terminal_tab_pinned',
-  'agent_prompt_blocked',
-  'agent_prompt_stalled',
-  'no_active_terminal',
-  'repo_not_found',
-  'timeout',
-  'invalid_limit',
-  'request_aborted',
-  'remote_update_manual_required',
-  'remote_update_not_available',
-  'remote_update_not_downloaded',
-  'connectors_disabled',
-  'external_conversation_not_found',
-  ...CONNECTOR_REPLY_ERROR_CODES,
-  ...AGENT_SESSION_RPC_ERROR_CODES
-])
-
 const COMPUTER_PASSTHROUGH_CODES: ReadonlySet<string> = new Set(Object.values(COMPUTER_ERROR_CODES))
 const LINEAR_PASSTHROUGH_CODES: ReadonlySet<string> = new Set(LINEAR_ERROR_CODES)
 const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
+  ...CONNECTOR_ACT_ERROR_CODES,
   ...RECIPE_VM_REFUSAL_CODES,
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE,
@@ -125,6 +94,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worktree_id_requires_full_path',
   // A workspace selector's choices ride in data; a plain Error('selector_ambiguous') keeps the bare code.
   'selector_ambiguous',
+  // A refused worker-start names its flag in data; a plain Error('selector_not_found') keeps the bare code.
+  'selector_not_found',
   'run_not_found',
   'run_home_unreachable',
   'run_required',
@@ -142,6 +113,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'recipient_ambiguous',
   'recipient_run_mismatch',
   'dispatch_inactive',
+  // Names the send that reaches the sender instead.
+  'bot_reply_not_yours',
   // Its start failed before an agent ran, so there is no output to read.
   'worker_never_started',
   'worker_identity_changed',
@@ -165,6 +138,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worker_cannot_take_over_run',
   'request_mismatch',
   'mutation_ledger_full',
+  // A replay-only retry that could not replay was refused; the CLI reports the original timeout.
+  RETRY_NOT_REPLAYABLE_CODE,
   'legacy_read_only',
   'orchestration_migration_required',
   'operation_unknown',
@@ -180,6 +155,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'approval_refused',
   'stale_delivery',
   'invalid_argument',
+  'incompatible_runtime',
   // Preserve archive-hook failure so callers can retry, waive or skip it (#19334).
   ARCHIVE_HOOK_FAILED_REMOVAL_CODE,
   // Paired-only method refusal must match the mobile transport allowlist's forbidden code.
@@ -188,7 +164,10 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   PROJECT_RUNTIME_REPAIR_REQUIRED_CODE,
   GIT_DIFF_TOO_LARGE_CODE,
   ARTIFACT_SHARING_DISABLED_CODE,
+  // The reset time and limit ride in data; the message already names them for people.
+  ARTIFACT_RATE_LIMITED_CODE,
   AGENT_SKILL_SHARING_DISABLED_CODE,
+  BOTS_DISABLED_CODE,
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   AGENT_SKILL_NOT_SHAREABLE_CODE,
   AGENT_SKILL_SELECTOR_AMBIGUOUS_CODE,
@@ -208,7 +187,14 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }
+  if (error instanceof BotItemError) {
+    return errorResponse(id, meta, error.code, message, error.data)
+  }
   if (error instanceof AgentConversationRefusal) {
+    // Each is refused before anything is sent, so a retry would not change the outcome.
+    return errorResponse(id, meta, error.code, message, { effectsApplied: false })
+  }
+  if (error instanceof McpServersError) {
     return errorResponse(id, meta, error.code, message)
   }
   // A recipe workspace removal keeps its environment's own code (archive hook, PTY stop, selector).
@@ -222,7 +208,10 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof BranchSwitchCollisionError ||
     error instanceof TerminalSplitOutcomeError ||
     error instanceof SparsePresetValidationError ||
-    error instanceof WslHostWindowsDriveRefusalError
+    error instanceof WslHostWindowsDriveRefusalError ||
+    error instanceof StructuredSessionTeardownRefusedError ||
+    error instanceof BotSessionRefusedError ||
+    error instanceof BotFailureError
   ) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
@@ -234,7 +223,9 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     COMPUTER_PASSTHROUGH_CODES.has((error as { code: string }).code)
   ) {
     const code = (error as { code: string }).code
-    return errorResponse(id, meta, code, message, computerUseErrorRecoveryData(code, message))
+    const recovery = computerUseErrorRecoveryData(code, message)
+    const own = orchestrationErrorData(error)
+    return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
     error instanceof Error &&
@@ -291,7 +282,23 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (message === 'invalid_terminal_send') {
     return errorResponse(id, meta, 'invalid_argument', 'Missing terminal send payload')
   }
-  return errorResponse(id, meta, 'runtime_error', formatTerminalStartFailure(error) ?? message)
+  return errorResponse(
+    id,
+    meta,
+    'runtime_error',
+    formatTerminalStartFailure(error) ?? message,
+    orchestrationErrorData(error)
+  )
+}
+
+/** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
+function orchestrationErrorData(error: unknown): object | undefined {
+  return error instanceof OrchestrationError &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    !Array.isArray(error.data)
+    ? error.data
+    : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

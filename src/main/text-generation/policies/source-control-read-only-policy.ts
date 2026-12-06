@@ -1,14 +1,20 @@
+import {
+  generationOptionTokens,
+  type GenerationArgument
+} from '../../../shared/source-control/ai/generation/generation-argument'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import {
+  HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG,
+  HAS_ANTIGRAVITY_MODE_FLAG,
+  HAS_ANTIGRAVITY_SETTINGS_FLAG,
+  prepareAntigravityTextTaskPolicy
+} from './source-control-antigravity-policy'
 import { prepareKimiTextTaskPolicy } from './source-control-kimi-policy'
-import { parse as parseJson, type ParseError } from 'jsonc-parser'
 import { z } from 'zod'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
-import {
-  compactRecipeOptions,
-  KIMI_VALUE_OPTIONS
-} from '../../../shared/source-control/ai/generation/commit-message-generation-options'
+import { KIMI_VALUE_OPTIONS } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { isNamingOnlyTextAgent } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
@@ -24,18 +30,7 @@ import type {
   TextGenerationOperation
 } from '../source-control-text-generation-types'
 
-const object = z.record(z.string(), z.unknown())
-const strings = z.array(z.string())
-const settingsOptions = [
-  '--settings',
-  '--model',
-  '--effort',
-  '--agent',
-  '--input-format',
-  '--output-format'
-]
 const codexExclusions = [...CODEX_DISABLE_PLUGINS_ARGS, '-c', 'features.apps=false']
-const AG_DENIES = ['write_file(*)', 'command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)']
 
 async function recipeFile(
   file: string,
@@ -75,91 +70,9 @@ async function recipeFile(
   return content
 }
 
-function jsonObject(text: string): Record<string, unknown> {
-  const errors: ParseError[] = []
-  const value: unknown = parseJson(text.replace(/^\uFEFF/, ''), errors, {
-    allowTrailingComma: true
-  })
-  if (errors.length) {
-    throw new Error('Invalid text task settings')
-  }
-  return object.parse(value)
-}
-
-async function antigravityPolicy(
-  plan: CommitMessagePlan,
-  target: LocalGenerationTarget,
-  signal: AbortSignal
-) {
-  let settings: Record<string, unknown> = {}
-  let cursor = 0
-  for (;;) {
-    const option = findOptionOccurrence(
-      plan.args,
-      ['--settings'],
-      true,
-      settingsOptions,
-      cursor,
-      'required'
-    )
-    if (!option) {
-      break
-    }
-    if (!option.value) {
-      throw new Error('Missing text task settings')
-    }
-    const next = jsonObject(
-      option.value.trimStart().startsWith('{')
-        ? option.value
-        : await recipeFile(option.value, target, signal, plan.env)
-    )
-    const previousPermissions = object.parse(settings.permissions ?? {})
-    const nextPermissions = object.parse(next.permissions ?? {})
-    settings = {
-      ...settings,
-      ...next,
-      permissions: {
-        ...previousPermissions,
-        ...nextPermissions,
-        ...Object.fromEntries(
-          ['allow', 'ask', 'deny'].map((key) => [
-            key,
-            [
-              ...new Set([
-                ...strings.parse(previousPermissions[key] ?? []),
-                ...strings.parse(nextPermissions[key] ?? [])
-              ])
-            ]
-          ])
-        )
-      }
-    }
-    cursor = option.index + option.consumed
-  }
-  const permissions = object.parse(settings.permissions ?? {})
-  const allow = strings.parse(permissions.allow ?? [])
-  const deny = strings.parse(permissions.deny ?? [])
-  const composed = {
-    ...settings,
-    toolPermission: 'request-review',
-    allowNonWorkspaceAccess: true,
-    permissions: {
-      ...permissions,
-      allow: [...new Set([...allow, 'read_file(*)'])],
-      deny: [...new Set([...deny, ...AG_DENIES])]
-    }
-  }
-  return {
-    ...plan,
-    args: [
-      ...compactRecipeOptions(plan.args, ['--settings'], settingsOptions),
-      '--settings',
-      JSON.stringify(composed)
-    ]
-  }
-}
-
-function dshPolicy(plan: CommitMessagePlan): CommitMessagePlan {
+function dshPolicy(
+  plan: CommitMessagePlan<GenerationArgument>
+): CommitMessagePlan<GenerationArgument> {
   const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
   const patch = JSON.stringify([
     { id: 'tools', config: { mode: 'native' } },
@@ -189,12 +102,12 @@ function dshPolicy(plan: CommitMessagePlan): CommitMessagePlan {
 
 export function prepareSourceControlReadOnlyPlan(input: {
   agentId: string
-  plan: CommitMessagePlan
+  plan: CommitMessagePlan<GenerationArgument>
   target: LocalGenerationTarget
   signal: AbortSignal
   spawnAgent: SpawnSourceControlAgent
   operation?: TextGenerationOperation
-}): LocalProcessExecution<CommitMessagePlan> {
+}): LocalProcessExecution<CommitMessagePlan<GenerationArgument>> {
   let probeClosed = Promise.resolve()
   const probe = async (args: string[]) => {
     const execution = runSourceControlPolicyProbe({ ...input, args })
@@ -213,9 +126,10 @@ export function prepareSourceControlReadOnlyPlan(input: {
     )
   }
 
-  async function prepare(): Promise<CommitMessagePlan> {
+  async function prepare(): Promise<CommitMessagePlan<GenerationArgument>> {
     const { plan, target, signal } = input
     const naming = input.operation === 'conversation-name'
+    const toolFree = plan.toolFree === true || input.operation === 'dictation-cleanup'
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan
@@ -224,17 +138,28 @@ export function prepareSourceControlReadOnlyPlan(input: {
     }
     if (input.agentId === 'antigravity') {
       const help = await probe([...(plan.policyProbeArgs ?? []), '--help'])
-      if (![help.stdout, help.stderr].some((text) => /^\s*--settings(?:[= \t]|$)/m.test(text))) {
-        if (naming) {
+      const helpTexts = [help.stdout, help.stderr]
+      if (!helpTexts.some((text) => HAS_ANTIGRAVITY_SETTINGS_FLAG.test(text))) {
+        if (naming && !toolFree) {
           return plan
         }
         throw new Error('The agent cannot apply session-only text task settings')
       }
-      return antigravityPolicy(plan, target, signal)
+      return prepareAntigravityTextTaskPolicy(
+        plan,
+        (file) => recipeFile(file, target, signal, plan.env),
+        {
+          toolFree,
+          supportsMode: helpTexts.some((text) => HAS_ANTIGRAVITY_MODE_FLAG.test(text)),
+          supportsDisableSlashCommands: helpTexts.some((text) =>
+            HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG.test(text)
+          )
+        }
+      )
     }
     if (input.agentId === 'kimi') {
       const selected = findOptionOccurrence(
-        plan.args,
+        generationOptionTokens(plan.args),
         ['--agent', '--session', '-S', '--resume', '-r', '--continue', '-c', '-C'],
         true,
         [...KIMI_VALUE_OPTIONS, '--session', '-S', '--resume', '-r'],

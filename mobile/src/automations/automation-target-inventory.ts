@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import { AutomationDraftValidationError } from './automation-error'
+import {
+  AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE,
+  AutomationDraftValidationError
+} from './automation-error'
 import { getRepoMainWorktreeId } from '../../../src/shared/worktree/id'
 import {
   getRepoExecutionHostId,
@@ -23,9 +26,9 @@ import {
   preflightRefreshAgentsRead
 } from '../session/agent-launch/mobile-agent-detection-operations'
 import { buildMobileNewTabAgentOptions } from '../session/agent-launch/mobile-new-tab-agent-options'
+import { agentLaunchPolicyRead } from '../session/agent-launch/mobile-new-tab-settings-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
-  automationAgentSettingsRead,
   automationWorkspacesRead,
   automationProjectsRead,
   automationSetupsRead,
@@ -179,18 +182,16 @@ export async function loadAutomationAgents(
       !params &&
       (!status.accepted || !status.value.hostPlatform || status.value.hostPlatform === 'win32')
     ) {
-      throw new Error(
-        'This host cannot verify agents for this project. Update the host and try again.'
-      )
+      throw new Error(AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE)
     }
     const [settingsReply, detectedReply] = await Promise.all([
-      automationAgentSettingsRead.request(client),
+      agentLaunchPolicyRead.request(client),
       refresh
         ? preflightRefreshAgentsRead.request(client, params)
         : preflightDetectAgentsRead.request(client, params)
     ])
     requireCurrent()
-    const settings = automationAgentSettingsRead.interpret(settingsReply).settings
+    const settings = agentLaunchPolicyRead.interpret(settingsReply).settings
     const detected = refresh
       ? preflightRefreshAgentsRead.interpret(detectedReply)
       : preflightDetectAgentsRead.interpret(detectedReply)

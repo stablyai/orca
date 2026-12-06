@@ -8,11 +8,14 @@
  */
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { nextAutomationOccurrenceAfter } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 export type WslHostAutomationSchedule = {
   rrule: string
   dtstart: number
   missedRunGraceMinutes: number
+  /** Absent in schedules saved before it was learned; those read the desktop's clock. */
+  timezone?: string
 }
 
 export type WslHostAutomationDue = {
@@ -42,8 +45,8 @@ export type WslHostAutomationWakeDeps = {
 
 // Re-arm at least this often, so a clock change or sleep can't strand a far-off timer.
 const MAX_TIMER_MS = 60 * 60 * 1000
-// orcad's own tick jitter allowance on top of each automation's grace.
-const GRACE_SLACK_MS = 2 * 60 * 1000
+// orcad's own tick jitter allowance and a run's spread on top of each automation's grace.
+const GRACE_SLACK_MS = 2 * 60 * 1000 + MAX_SCHEDULE_SPREAD_MS
 
 /** The soonest enabled run and the schedules behind it, or null when nothing is scheduled. */
 export function earliestWslHostAutomationDue(
@@ -57,18 +60,25 @@ export function earliestWslHostAutomationDue(
     (best, automation) => (!best || automation.nextRunAt < best.nextRunAt ? automation : best),
     null
   )
-  return soonest
-    ? {
-        nextRunAt: soonest.nextRunAt,
-        wakeUntil: graceEnd(soonest.nextRunAt, soonest.missedRunGraceMinutes),
-        schedules: enabled.map(({ rrule, dtstart, missedRunGraceMinutes }) => ({
-          rrule,
-          dtstart,
-          missedRunGraceMinutes
-        })),
-        lastSeenReadyAt
-      }
-    : null
+  if (!soonest) {
+    return null
+  }
+  const schedules = enabled.map(({ rrule, dtstart, missedRunGraceMinutes, timezone }) => ({
+    rrule,
+    dtstart,
+    missedRunGraceMinutes,
+    timezone
+  }))
+  // The host was ready at its time, so it runs there (maybe still in its spread); wait for the next.
+  if (soonest.nextRunAt <= lastSeenReadyAt) {
+    return nextWslHostAutomationDue(schedules, lastSeenReadyAt, lastSeenReadyAt)
+  }
+  return {
+    nextRunAt: soonest.nextRunAt,
+    wakeUntil: graceEnd(soonest.nextRunAt, soonest.missedRunGraceMinutes),
+    schedules,
+    lastSeenReadyAt
+  }
 }
 
 /** The next due run strictly after `after`, from the learned schedules. */
@@ -81,7 +91,12 @@ export function nextWslHostAutomationDue(
   for (const schedule of schedules) {
     let nextRunAt: number
     try {
-      nextRunAt = nextAutomationOccurrenceAfter(schedule.rrule, schedule.dtstart, after)
+      nextRunAt = nextAutomationOccurrenceAfter(
+        schedule.rrule,
+        schedule.dtstart,
+        after,
+        schedule.timezone
+      )
     } catch {
       continue
     }

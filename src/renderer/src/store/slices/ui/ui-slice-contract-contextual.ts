@@ -12,7 +12,7 @@ import type { SettingsNavigationTarget } from '../../../components/settings/navi
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
 
-export type WorktreeCardsIntroChoice = 'new' | 'classic'
+export type WorktreeCardsIntroChoice = 'classic' | 'v1' | 'v2'
 
 export type UISliceContextual = {
   openSettingsPage: () => void
@@ -53,6 +53,7 @@ export type UISliceContextual = {
     | 'worktree-visibility'
     | 'setup-guide'
     | 'feature-wall'
+    | 'bot-templates'
     | 'feature-tips'
     | 'new-workspace-composer'
     | 'confirm-orca-yaml-hooks'
@@ -60,6 +61,7 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'
+    | 'agent-cli-update-failed'
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void
@@ -69,6 +71,8 @@ export type UISliceContextual = {
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   setChatUiLaunchTipVariant: (variant: ChatUiLaunchTipVariant) => void
   featureInteractions: FeatureInteractionState
+  /** Whether the profile had opened the workspace board before this launch; null until persisted UI loads. */
+  workspaceBoardUsedBeforeLaunch: boolean | null
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<void>
   contextualToursSeenIds: ContextualTourId[]
   contextualToursAutoEligible: boolean | null
@@ -131,19 +135,22 @@ export type UISliceContextual = {
   dismissStatusBarCompactChangeNotice: () => void
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
-  pluginsAlphaNoticeDismissed: boolean
-  dismissPluginsAlphaNotice: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
-  worktreeCardsUpdateNoticeSeen: boolean
-  markWorktreeCardsUpdateNoticeSeen: () => void
   worktreeCardsIntroNoticeSeen: boolean
   markWorktreeCardsIntroNoticeSeen: () => void
-  /** Open intro note's switch position; 'new' previews the new cards without saving. Not persisted. */
+  worktreeCardsV2IntroNoticeSeen: boolean
+  markWorktreeCardsV2IntroNoticeSeen: () => void
+  worktreeCardsMinimalDisplayIntroSeen: boolean
+  markWorktreeCardsMinimalDisplayIntroSeen: () => void
+  /** Open intro note's switch position; previews the chosen card style without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
+  /** Whether the new-user Minimal card display intro note is open. Not persisted. */
+  worktreeCardsMinimalDisplayIntroOpen: boolean
+  setWorktreeCardsMinimalDisplayIntroOpen: (open: boolean) => void
   /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
   worktreeCardsIntroKeptHintOpen: boolean
   setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void

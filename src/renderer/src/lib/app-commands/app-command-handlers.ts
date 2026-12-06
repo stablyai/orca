@@ -3,9 +3,13 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
+import { toast } from 'sonner'
+import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
+import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
+import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import { shouldShowWorktreeHistoryControls } from '../../app-shell/chrome/titlebar-worktree-history-controls'
+import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '../../components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import {
   getRenderedLineageChipKeys,
@@ -13,9 +17,12 @@ import {
 } from '../../components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
+import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
@@ -52,7 +59,8 @@ export type AppShortcutState = {
   activeWorktreeId: AppStoreState['activeWorktreeId']
   actions: AppShortcutActions
   creationLayoutActive: boolean
-  floatingTerminalEnabled: boolean
+  /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
+  floatingWorkspaceShortcutsActive: boolean
   floatingTerminalOpen: boolean
   floatingVisibleTabCount: number
   keybindings: AppStoreState['keybindings']
@@ -81,7 +89,7 @@ export function createAppCommandHandlers(
     activeWorktreeId,
     actions,
     creationLayoutActive,
-    floatingTerminalEnabled,
+    floatingWorkspaceShortcutsActive,
     floatingTerminalOpen,
     keybindings,
     openFloatingWorkspaceMaximized,
@@ -126,7 +134,8 @@ export function createAppCommandHandlers(
     [
       'worktree.history.back',
       () => {
-        if (creationLayoutActive || !shouldShowWorktreeHistoryControls(activeView)) {
+        const { activeModal } = useAppStore.getState()
+        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
           return false
         }
         return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
@@ -135,20 +144,29 @@ export function createAppCommandHandlers(
     [
       'worktree.history.forward',
       () => {
-        if (creationLayoutActive || !shouldShowWorktreeHistoryControls(activeView)) {
+        const { activeModal } = useAppStore.getState()
+        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
           return false
         }
         return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
       }
     ],
-    ['sidebar.left.toggle', () => claim('sidebar.left.toggle', () => actions.toggleSidebar())],
+    [
+      'sidebar.left.toggle',
+      () =>
+        claim('sidebar.left.toggle', () => {
+          if (!showWorkspaceListThen(useAppStore)) {
+            actions.toggleSidebar()
+          }
+        })
+    ],
     [
       'sidebar.sleepingWorkspaces.toggle',
       () =>
         claim('sidebar.sleepingWorkspaces.toggle', () => {
           const store = useAppStore.getState()
           const nextShowSleeping = !store.showSleepingWorkspaces
-          store.setShowSleepingWorkspaces(nextShowSleeping)
+          setShowSleepingWorkspacesKeepingActiveRow(nextShowSleeping)
           if (nextShowSleeping) {
             store.setSidebarOpen(true)
           }
@@ -168,7 +186,7 @@ export function createAppCommandHandlers(
         }
         const groupKey = resolveChildWorkspacesToggleGroupKey(
           store,
-          getRenderedLineageChipKeys(store)
+          getRenderedLineageChipKeys(store, readRuntimeStatuses())
         )
         if (!groupKey) {
           return false
@@ -187,7 +205,7 @@ export function createAppCommandHandlers(
     [
       'floatingWorkspace.maximize',
       () => {
-        if (floatingTerminalOpen || !floatingTerminalEnabled) {
+        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
           return false
         }
         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
@@ -214,6 +232,13 @@ export function createAppCommandHandlers(
           return false
         }
         return claim('workspace.rename', () => {
+          // A bot's or group's page is its home, not a worktree: say so rather than rename
+          // something else or queue a Projects reveal that can never land.
+          const unsupported = workspaceRenameUnsupportedReason(readSidebarRevealTarget())
+          if (unsupported) {
+            toast.info(unsupported)
+            return
+          }
           useAppStore.getState().setSidebarOpen(true)
           requestScrollToCurrentWorkspaceRevealAndRename()
         })
@@ -222,12 +247,22 @@ export function createAppCommandHandlers(
     [
       'workspace.openBoard',
       () => {
-        if (activeView === 'settings') {
+        // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
+        if (
+          activeView === 'settings' ||
+          !isWorkspaceBoardAvailable(useAppStore.getState().settings)
+        ) {
           return false
         }
         return claim('workspace.openBoard', () => {
+          const toggleBoard = (): void => {
+            window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          }
+          if (showWorkspaceListThen(useAppStore, toggleBoard)) {
+            return
+          }
           useAppStore.getState().setSidebarOpen(true)
-          window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          toggleBoard()
         })
       }
     ],
@@ -244,7 +279,7 @@ export function createAppCommandHandlers(
     [
       'view.plugins',
       createPluginsSettingsShortcutHandler(input?.target, () =>
-        claim('view.plugins', openPluginsSettings)
+        claim('view.plugins', openPluginsFromShortcut)
       )
     ],
     [
