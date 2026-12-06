@@ -45,20 +45,6 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
 
     const key = match[1]
     let value = match[2].trim()
-    if (BLOCK_SCALAR_HEADER.test(value)) {
-      const block: string[] = []
-      index += 1
-      while (index < lines.length && /^(?:\s{2,}|\s*$)/.test(lines[index])) {
-        block.push(lines[index].replace(/^\s{2}/, ''))
-        index += 1
-      }
-      data[key] = block
-        .join(value.startsWith('>') ? ' ' : '\n')
-        .replace(/\s+/g, ' ')
-        .trim()
-      continue
-    }
-
     if (value === '' || value.startsWith('#')) {
       const items: string[] = []
       index += 1
@@ -87,6 +73,20 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
         continue
       }
       value = lines[index].trim()
+    }
+
+    if (BLOCK_SCALAR_HEADER.test(value)) {
+      const block: string[] = []
+      index += 1
+      while (index < lines.length && /^(?:\s{2,}|\s*$)/.test(lines[index])) {
+        block.push(lines[index].replace(/^\s{2}/, ''))
+        index += 1
+      }
+      data[key] = block
+        .join(value.startsWith('>') ? ' ' : '\n')
+        .replace(/\s+/g, ' ')
+        .trim()
+      continue
     }
 
     const isPlainScalar = !/^["']/.test(value)
