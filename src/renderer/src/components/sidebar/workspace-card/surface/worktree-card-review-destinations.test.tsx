@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -14,6 +14,7 @@ import WorktreeCard from './WorktreeCard'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -31,6 +32,7 @@ const REPO: Repo = {
 }
 const OLD_URL = 'https://github.com/example/sample/pull/801'
 const LIVE_URL = 'https://github.com/example/sample/pull/802'
+const NOW = Date.UTC(2026, 11, 1)
 
 function review(number: number, url: string, state: HostedReviewInfo['state']): HostedReviewInfo {
   return {
@@ -55,7 +57,9 @@ it('keeps the live review in the title and the other stored review in the hover'
     linkedItems: [stored]
   })
   const settings = getDefaultSettings('/home/test')
-  const now = Date.now()
+  // Only the clock is fixed, so the seeded reads stay fresh while hover timers still run.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(worktree, REPO, settings)
   useAppStore.setState({
     settings,
@@ -65,11 +69,11 @@ it('keeps the live review in the title and the other stored review in the hover'
     worktreesByRepo: { [REPO.id]: [worktree] },
     hostedReviewCache: {
       [getWorkspaceReferenceRequest(stored, worktree, REPO).key]: {
-        fetchedAt: now,
+        fetchedAt: NOW,
         data: review(801, OLD_URL, 'merged')
       },
       [hostedReviewCacheKey]: {
-        fetchedAt: now,
+        fetchedAt: NOW,
         branchLookupGitHubPRNumber: 802,
         data: review(802, LIVE_URL, 'open')
       }
