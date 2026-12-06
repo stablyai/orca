@@ -175,10 +175,11 @@ fn serve(
                         Err(RecvTimeoutError::Timeout) => {
                             if !shrunk && state.fork.is_none() && state.conversions.is_empty() {
                                 bytes = Vec::new();
-                                let _ = state.conn.execute_batch("PRAGMA shrink_memory;");
-                                if let Some(ref orig) = state.original {
-                                    let _ = orig.conn.execute_batch("PRAGMA shrink_memory;");
+                                shrink_idle_connection(&state.conn);
+                                if let Some(orig) = &state.original {
+                                    shrink_idle_connection(&orig.conn);
                                 }
+                                release_idle_allocator_pages();
                                 shrunk = true;
                             }
                         }
@@ -212,6 +213,22 @@ fn serve(
         Ok(())
     })?;
     Ok(())
+}
+
+fn shrink_idle_connection(conn: &Connection) {
+    conn.flush_prepared_statement_cache();
+    let _ = conn.execute_batch("PRAGMA shrink_memory;");
+}
+
+fn release_idle_allocator_pages() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: usize) -> usize;
+        }
+        // SAFETY: A null zone requests pressure relief from all zones. A zero goal releases all reclaimable pages.
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    }
 }
 
 fn send_reply(
