@@ -170,10 +170,13 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     ({ drawn: entry }) => entry.activity,
     { pinnedFirst: !searching }
   ).map(({ drawn: entry }) => entry)
-  // Matching paused bots the options hide are counted, as the desktop's search does.
+  // Matching paused bots the options hide are counted, as the desktop's search does; a pinned one shows.
   const pausedMatches =
     searching && view.hidePausedBots
-      ? drawn.filter(({ entry }) => entry.kind === 'bot' && entry.bot.paused).length
+      ? drawn.filter(
+          ({ entry }) =>
+            entry.kind === 'bot' && entry.bot.paused && entry.bot.pinnedAt === undefined
+        ).length
       : 0
   // Nothing shown matches: the section goes, so the list's no-match view shows (with Show paused
   // when paused bots matched) unless a workspace matches.

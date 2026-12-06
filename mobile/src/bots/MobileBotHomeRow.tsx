@@ -107,7 +107,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
-      titleMark={bot.pinned ? <MobileBotPinnedMark /> : null}
+      pinned={bot.pinned === true}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -209,7 +209,7 @@ export function MobileBotGroupRow({
         </>
       }
       title={item.displayName}
-      titleMark={facts.group.pinnedAt !== undefined ? <MobileBotPinnedMark /> : null}
+      pinned={facts.group.pinnedAt !== undefined}
       unread={item.unread}
       preview={down ? '' : line.text}
       accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
@@ -240,15 +240,6 @@ export function MobileBotGroupRow({
   )
 }
 
-/** By a pinned row's name, as the desktop's pin mark. */
-function MobileBotPinnedMark() {
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  return (
-    <Pin size={12} color={colors.textMuted} accessibilityLabel={t('bots.row.pinned', 'Pinned')} />
-  )
-}
-
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
@@ -267,7 +258,8 @@ export function MobileBotRowView({
   onPress,
   onLongPress,
   titleTrailing = null,
-  titleMark = null
+  titleMark: givenTitleMark = null,
+  pinned = false
 }: {
   avatar: React.ReactNode
   title: string
@@ -293,11 +285,15 @@ export function MobileBotRowView({
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
+  /** Pinned atop the Bots list: a pin by the title, as the desktop's mark, and said in its label. */
+  pinned?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const pinnedLabel = pinned ? t('bots.row.pinned', 'Pinned') : ''
+  const titleMark = pinned ? <Pin size={12} color={colors.textMuted} /> : givenTitleMark
   return (
     <Pressable
       onPress={onPress}
@@ -307,6 +303,7 @@ export function MobileBotRowView({
       accessibilityRole="button"
       accessibilityLabel={[
         title,
+        pinnedLabel,
         accessibilityContext,
         preview,
         unread ? t('bots.chats.unread', 'Unread') : ''

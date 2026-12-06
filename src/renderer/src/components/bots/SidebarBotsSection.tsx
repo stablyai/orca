@@ -330,13 +330,12 @@ export function SidebarBotsSection({
                           }
                         />
                       )
-                    return divider ? (
+                    // One shape with or without the divider, so a pin elsewhere never remounts the row.
+                    return (
                       <>
                         {divider}
                         {row}
                       </>
-                    ) : (
-                      row
                     )
                   }}
                 />

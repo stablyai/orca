@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot } from '@/lib/bot-catalog'
@@ -64,8 +64,19 @@ export function useBotSidebarDrag(
       ]),
     [entries, pinnedCount]
   )
+  // Which rows were pinned when the drag began: a pin or unpin landing mid-drag (another device) moves
+  // rows between the parts, so that drop writes nothing rather than a part's order into the other.
+  const pinnedIds = entries
+    .slice(0, pinnedCount)
+    .map(({ id }) => id)
+    .toSorted()
+    .join('\n')
+  const pinnedAtDragStart = useRef<string | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
+      if (pinnedAtDragStart.current !== pinnedIds) {
+        return
+      }
       const entry = entries.find((candidate) => candidate.id === id)
       // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
@@ -83,7 +94,7 @@ export function useBotSidebarDrag(
           : updateBot(entry.bot, { sidebarOrder })
       saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
     },
-    [entries]
+    [entries, pinnedIds]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
@@ -99,7 +110,10 @@ export function useBotSidebarDrag(
       dragging: drag.state.draggingGroupId === entry.id,
       settling: drag.state.draggingGroupId !== null,
       offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-      onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+      onPointerDown: (event) => {
+        pinnedAtDragStart.current = pinnedIds
+        drag.onHandlePointerDown(event, entry.id)
+      }
     }
   }
   return { pinnedCount, state: drag.state, entryDrag }

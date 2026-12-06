@@ -161,6 +161,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           t,
           pin:
             currentActions &&
+            !controller.isReadOnly &&
             scopedClient(currentActions.hostId) &&
             hostBotsTakePin(controller.bots, currentActions.hostId)
               ? {

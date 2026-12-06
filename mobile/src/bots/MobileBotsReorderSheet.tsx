@@ -72,6 +72,15 @@ export function botsReorderEntries(listing: ListedHostBots): Entry[] {
   return pinnedFirst(saved)
 }
 
+/** Which rows are pinned, whatever their order. */
+function pinnedKeys(entries: readonly Entry[]): string {
+  return entries
+    .filter((entry) => entry.pinned)
+    .map((entry) => entry.key)
+    .toSorted()
+    .join('\n')
+}
+
 function pinnedFirst(entries: readonly Entry[]): Entry[] {
   return [...entries.filter((entry) => entry.pinned), ...entries.filter((entry) => !entry.pinned)]
 }
@@ -132,21 +141,23 @@ function Content({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // The order a drop made, over the live listing until the host's catches up: rows made or deleted
-  // meanwhile join or leave it.
-  const [dropped, setDropped] = useState<readonly string[] | null>(null)
+  // meanwhile join or leave it. `pinned` is which rows were pinned when it dropped.
+  const [dropped, setDropped] = useState<{ keys: readonly string[]; pinned: string } | null>(null)
   const live = botsReorderEntries(listing)
-  // Once the host's order is the dropped one, the host's order shows again (and others' changes with it).
+  const livePinned = pinnedKeys(live)
+  // Once the host's order is the dropped one, the host's order shows again (and others' changes with
+  // it); a pin or unpin since the drop also shows the host's, since the drop's parts no longer hold.
   const liveKeys = live.map((entry) => entry.key).join('\n')
   if (
     dropped &&
-    orderByKeys(live, dropped)
-      .map((entry) => entry.key)
-      .join('\n') === liveKeys
+    (dropped.pinned !== livePinned ||
+      orderByKeys(live, dropped.keys)
+        .map((entry) => entry.key)
+        .join('\n') === liveKeys)
   ) {
     setDropped(null)
   }
-  // A row pinned since the drop keeps to its part.
-  const entries = pinnedFirst(dropped ? orderByKeys(live, dropped) : live)
+  const entries = pinnedFirst(dropped ? orderByKeys(live, dropped.keys) : live)
   const parts = [entries.filter((entry) => entry.pinned), entries.filter((entry) => !entry.pinned)]
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const scrollOffsetY = useSharedValue(0)
@@ -167,7 +178,7 @@ function Content({
     // the first saved, and a full write leaves no two rows in one place.
     const moved = next.map((entry, index) => ({ entry, order: slots[index]! }))
     const others = entries.filter((entry) => entry.pinned !== pinned).map((entry) => entry.key)
-    setDropped(pinned ? [...keys, ...others] : [...others, ...keys])
+    setDropped({ keys: pinned ? [...keys, ...others] : [...others, ...keys], pinned: livePinned })
     if (!client) {
       return
     }

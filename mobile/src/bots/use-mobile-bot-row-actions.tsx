@@ -32,7 +32,8 @@ export function useMobileBotRowActions(controller: HostScreenController): {
   const t = useMobileTranslation()
   const { client, hostId, hostCapabilities } = controller
   const [target, setTarget] = useState<Target | null>(null)
-  const current = target?.pairedHostId === hostId ? target : null
+  // A list that turned read-only (its sign-in failed) while the sheet was open offers nothing.
+  const current = target?.pairedHostId === hostId && !controller.isReadOnly ? target : null
   const togglePin = (bot: Target) => {
     const scoped = client ? rpcClientForExecutionHost(client, hostCapabilities, bot.hostId) : null
     if (!scoped) {
