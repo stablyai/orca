@@ -38,7 +38,11 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { HostCatalogNotice } from './host-catalog-notice'
+import {
+  HostCatalogAnnouncement,
+  HostCatalogNotice,
+  useHostCatalogNotice
+} from './host-catalog-notice'
 import { useHostListCatalogDisplay } from './use-host-list-catalog-display'
 
 export function HostWorkspaceList({
@@ -62,7 +66,6 @@ export function HostWorkspaceList({
     catalog,
     connState,
     contentMaxWidth,
-    displayWorktrees,
     embedded,
     forceReconnectHost,
     hostId,
@@ -136,15 +139,16 @@ export function HostWorkspaceList({
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
     [worktreeCardProperties, compactWorktreeCards, newCardStyle]
   )
-  const {
+  const { display, dependencies, sectionCounts, listStateInput, loadingAboveRows } =
+    useHostListCatalogDisplay(controller)
+  const catalogNotice = useHostCatalogNotice({
+    owner: catalog.hosted && !refused && !controller.feed ? hostId : undefined,
     display,
+    failure: state.catalogError,
     dependencies,
-    sectionCounts,
-    admitted,
-    loadingAboveRows,
-    allowEmpty,
-    visibleWorkspaceRows
-  } = useHostListCatalogDisplay(controller)
+    hostLabelById: state.hostLabelById,
+    hostName: state.hostName
+  })
   const { collapsedGroups } = controller
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
@@ -280,14 +284,7 @@ export function HostWorkspaceList({
   const listState =
     controller.feed?.kind === 'reopen' ? null : (
       <HostWorkspaceListStates
-        connState={connState}
-        connectionVerdict={controller.connectionVerdict}
-        worktreesLoaded={admitted}
-        displayCount={catalog.hosted ? visibleWorkspaceRows : displayWorktrees.length}
-        sectionCount={catalog.hosted ? visibleWorkspaceRows : sections.length}
-        catalogError={state.catalogError?.code ?? null}
-        fetching={catalog.hosted ? catalog.phase === 'loading' : undefined}
-        allowEmpty={catalog.hosted ? allowEmpty : undefined}
+        {...listStateInput}
         inlineCatalogFeedback={catalog.hosted}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
@@ -314,12 +311,12 @@ export function HostWorkspaceList({
     <>
       {pageTitle?.element}
       {desktopLinkBanner}
-      {catalog.hosted && !refused && (
+      {catalogNotice.shown && (
         <HostCatalogNotice
-          display={display}
-          failure={state.catalogError}
-          dependencies={dependencies}
-          retry={catalog.onRetry}
+          notice={catalogNotice.shown}
+          expanded={catalogNotice.expanded}
+          setExpanded={catalogNotice.setExpanded}
+          retry={() => void catalog.onRetry(dependencies.mismatched.size > 0)}
         />
       )}
       {loadingAboveRows ? listState : null}
@@ -328,6 +325,9 @@ export function HostWorkspaceList({
 
   return (
     <>
+      {catalogNotice.shown && (
+        <HostCatalogAnnouncement key={hostId} title={catalogNotice.shown.title} />
+      )}
       {hasRows ? null : listHeader}
 
       {controller.feed?.kind === 'reopen' ? (

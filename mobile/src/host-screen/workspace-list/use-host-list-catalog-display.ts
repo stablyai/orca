@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
 import { isBotsListRow } from '../../bots/use-mobile-bots-list-parts'
+import {
+  selectHostWorkspaceListState,
+  type HostWorkspaceListStateInput
+} from '../../worktree/execution-hosts/host-workspace-list-state'
 import type { HostScreenController } from '../use-host-screen-controller'
 import {
   worktreeDisplayAdmitted,
@@ -14,10 +18,11 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
   const { rawSections, sections } = sectionsResult
   const display = state.worktreeDisplay
   const repos = state.desktopRepos
+  const answeredRepos = state.answeredDesktopRepos
   const groups = state.servedProjectSections?.projectGroups ?? state.hostProjectGroups
   const dependencies = useMemo(
-    () => hostCatalogDependencies(display, repos),
-    [display.listing, repos]
+    () => hostCatalogDependencies(display, answeredRepos),
+    [display.listing, answeredRepos]
   )
   const sectionCounts = useMemo(
     () =>
@@ -47,13 +52,23 @@ export function useHostListCatalogDisplay(controller: HostScreenController) {
   const complete = !feed && worktreeDisplayComplete(display) && dependencies.mismatched.size === 0
   const noFilterMatches =
     (state.search !== '' || controller.activeFilterCount > 0) && display.rows.length > 0
+  const listStateInput: HostWorkspaceListStateInput = {
+    connState: controller.connState,
+    connectionVerdict: controller.connectionVerdict,
+    worktreesLoaded: worktreeDisplayAdmitted(display),
+    displayCount: catalog.hosted ? visibleWorkspaceRows : controller.displayWorktrees.length,
+    sectionCount: catalog.hosted ? visibleWorkspaceRows : sections.length,
+    catalogError: state.catalogError?.code ?? null,
+    fetching: catalog.hosted ? catalog.phase === 'loading' : undefined,
+    allowEmpty: catalog.hosted
+      ? complete && (worktreeDisplayEmpty(display) || noFilterMatches)
+      : undefined
+  }
   return {
     display,
     dependencies,
     sectionCounts,
-    admitted: worktreeDisplayAdmitted(display),
-    loadingAboveRows: catalog.hosted && catalog.phase === 'loading' && visibleWorkspaceRows === 0,
-    allowEmpty: complete && (worktreeDisplayEmpty(display) || noFilterMatches),
-    visibleWorkspaceRows
+    listStateInput,
+    loadingAboveRows: catalog.hosted && selectHostWorkspaceListState(listStateInput) === 'loading'
   }
 }
