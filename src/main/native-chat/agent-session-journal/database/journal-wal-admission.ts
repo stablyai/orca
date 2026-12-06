@@ -5,30 +5,40 @@ export const JOURNAL_WAL_URGENT_FRAMES = 2 * JOURNAL_WAL_BACKPRESSURE_FRAMES
 export type JournalWalState = {
   stopped: boolean
   unknown: boolean
-  blocked: boolean
-  truncating: boolean
   log: number
 }
 
-/** Bulk writes wait on WAL pressure; urgent ones wait only for a truncate, an unknown WAL or the ceiling. */
+/** Bulk writes wait on WAL pressure; urgent ones wait only for an unknown WAL or the ceiling. */
 export function journalWalGated(state: JournalWalState, urgent: boolean): boolean {
   if (state.stopped) {
     return false
   }
-  if (state.unknown || state.truncating) {
+  if (state.unknown) {
     return true
   }
-  return urgent
-    ? state.log >= JOURNAL_WAL_URGENT_FRAMES
-    : state.blocked || state.log >= JOURNAL_WAL_BACKPRESSURE_FRAMES
+  return state.log >= (urgent ? JOURNAL_WAL_URGENT_FRAMES : JOURNAL_WAL_BACKPRESSURE_FRAMES)
 }
 
-/** Writers parked on WAL admission, each resumed once its own class is admitted. */
+/** Writers parked on WAL admission, each resumed once its own class is admitted or released. */
 export class JournalWalWaiters {
-  private readonly parked = new Set<{ urgent: boolean; resume: () => void }>()
+  private readonly parked = new Set<{ urgent: boolean; resume: (released?: boolean) => void }>()
 
-  park(urgent: boolean, resume: () => void): void {
+  get size(): number {
+    return this.parked.size
+  }
+
+  park(urgent: boolean, resume: (released?: boolean) => void): void {
     this.parked.add({ urgent, resume })
+  }
+
+  /** Ends a class's wait with no admission: its writer no longer has work in that class. */
+  release(urgent: boolean): void {
+    for (const waiter of this.parked) {
+      if (waiter.urgent === urgent) {
+        this.parked.delete(waiter)
+        waiter.resume(true)
+      }
+    }
   }
 
   wake(gated: (urgent: boolean) => boolean): void {

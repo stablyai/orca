@@ -4,6 +4,8 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // other unhanded sends are rejected (journal-unsent-send-hold.ts / queued-message-pause.ts).
 // Settlement needs no lease and starts no provider child.
 
+import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
+import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
@@ -25,6 +27,8 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
+import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
@@ -37,6 +41,15 @@ export type StructuredAgentSessionConversationOpenDeps = {
   >
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
+  agents?: Pick<StructuredAgentRegistry, 'registration'>
+}
+
+/** A chat whose last run ended while no agent of this app held it. */
+export type StructuredAgentSessionGoneRun = {
+  record: AgentSessionConversationView
+  journal: AgentSessionJournal
+  logger: StructuredAgentSessionHostDeps['logger']
+  assertCurrent?: () => void
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */
@@ -97,10 +110,17 @@ export async function openStructuredAgentSessionConversationJournal(
   })
   const identity = journalIdentityFor(record, params)
   const { store } = deps
+  // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
+  // reattaches, so nothing of the last run is recovered or settled here.
+  const kept = !options.acquisition && (await structuredAgentSessionKeptAtOpen(record))
+  // A reattach's own open comes after the launch listing it reattaches from, so no wait here.
+  const keptWriter =
+    kept || (options.acquisition && keptRunningProviderRelayPid(sessionId) !== null)
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
-    recover: { fence },
+    ...(kept ? {} : { recover: { fence } }),
+    ...(keptWriter ? { keptWriter: true as const } : {}),
     onRecoveryFailure: ({ step, failure }) => {
       const messages = {
         'pending-unknown': 'marking pending sends unknown on open failed',
@@ -123,8 +143,8 @@ export async function openStructuredAgentSessionConversationJournal(
       : {})
   })
   // No local child writes unopened journals; settle the gone generation before readers/new children.
-  if (!options.acquisition) {
-    await settleGoneGeneration(deps, record, journal)
+  if (!options.acquisition && !kept) {
+    await settleGoneGeneration(deps, record, journal, { readHistory: true })
   }
   try {
     // CI lines that landed while the chat was closed go in before any new turn can start.
@@ -156,12 +176,29 @@ export async function resettleOpenStructuredAgentSessionConversation(
   }
 }
 
+/** A kept agent ended before it could be reattached; its turn settles as any gone one does. */
+export async function settleGoneStructuredAgentSessionGeneration(
+  deps: StructuredAgentSessionConversationOpenDeps,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession
+): Promise<void> {
+  const record = deps.store.getConversation(sessionId)
+  if (record) {
+    await settleGoneGeneration(deps, record, session.journal, { readHistory: !session.child })
+  }
+}
+
 async function settleGoneGeneration(
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger'> &
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'> &
     Partial<Pick<StructuredAgentSessionConversationOpenDeps, 'store'>>,
   record: AgentSessionConversationView,
-  journal: AgentSessionJournal
+  journal: AgentSessionJournal,
+  /** Only where no agent of this app writes the chat. */
+  options: { readHistory: boolean } = { readHistory: false }
 ): Promise<void> {
+  if (options.readHistory) {
+    await catchUpGoneRun(deps, record, journal)
+  }
   try {
     await settleStaleStructuredAgentSessionState({
       journal,
@@ -176,6 +213,31 @@ async function settleGoneGeneration(
     // Best effort; next open/acquisition retries.
     deps.logger.warn("settling a gone agent's work on open failed", {
       scope: 'open-dead-generation',
+      sessionId: record.sessionId,
+      error
+    })
+  }
+}
+
+/** A turn the gone run left running may have finished in the agent's own history; read that first. */
+async function catchUpGoneRun(
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
+  record: AgentSessionConversationView,
+  journal: AgentSessionJournal
+): Promise<void> {
+  const adapter = deps.agents?.registration(record.provider)?.adapter
+  if (!adapter?.catchUpGoneRun) {
+    return
+  }
+  try {
+    const running = await journal.reads.runningTurn()
+    if (running && isRootAgentJournalItem(running.item)) {
+      await adapter.catchUpGoneRun({ record, journal, logger: deps.logger })
+    }
+  } catch (error) {
+    // Settlement goes on as it would without the history.
+    deps.logger.warn("reading a gone agent's history on open failed", {
+      scope: 'open-gone-run-history',
       sessionId: record.sessionId,
       error
     })

@@ -13,6 +13,7 @@ import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-co
 import {
   claudeAuthDiagnostic,
   claudeInitializationAuthError,
+  claudeNoLoginStartFailure,
   readClaudeCapabilities,
   readClaudeReportedPermissionMode,
   readClaudeModels,
@@ -78,7 +79,7 @@ export async function readClaudeStartupFacts(input: {
   const control = input.connection.initializationResult().then((result) => {
     const authError = claudeInitializationAuthError(result, input.account)
     if (authError) {
-      throw authError
+      throw claudeNoLoginStartFailure(authError)
     }
     return result
   })
@@ -152,9 +153,11 @@ function applyClaudeInitializeFacts(session: ClaudeSession, facts: ClaudeInitial
     session.fastModeState = fastModeFacts.state
   }
   session.capabilities = readClaudeCapabilities(session.capabilities, initialization, init?.message)
-  // Streamed catalog updates take precedence over initialize.
+  // Streamed catalog updates take precedence; a late initialize only respells and describes them.
   if (session.commands.commands === undefined) {
     session.commands = new ClaudeSlashCommandCatalog(init?.message, initialization)
+  } else {
+    session.commands.adoptInitialization(initialization)
   }
   session.events?.publish()
 }
@@ -226,6 +229,12 @@ export async function openClaudeSession(input: {
       session.connection.startupFailure?.() ??
       new Error('claude session closed before startup completed')
     )
+  }
+  // Facts can settle long before the host opens; a refusal in that gap had no listener yet.
+  const refused = initialized.initProof.refusal()
+  if (refused) {
+    input.onLateRefusal(refused)
+    throw refused
   }
   initialized.initProof.onRefusal = (error) => {
     if (input.isCurrent()) {

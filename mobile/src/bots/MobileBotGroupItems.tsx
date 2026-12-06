@@ -1,13 +1,11 @@
-// A group's Items: every member's items in one list, scoped to the group's rooms, each row naming its
-// bot, as the desktop's group Home panel shows them. A row opens that bot's item in place; the filter
-// (a page here, as the drawer takes no sheet over it) picks bots, a room or all their work.
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { itemChatTarget } from './items/item-chat-target'
+import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { findBotGroupRoomOfSession } from '../../../src/shared/bots/bot-group'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
@@ -22,50 +20,32 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { useOpenMobileSession } from '../session/use-open-mobile-session'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { useOpenBotHome } from './use-open-bot-home'
+import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
-import { openBotItemWorker } from './items/bot-item-worker-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
+import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
+import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
+import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
+import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
-import {
-  memberItemReads,
-  useMobileBotGroupItems,
-  type BotGroupItemsScope
-} from './use-mobile-bot-group-items'
+import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
+import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 
-type Translate = ReturnType<typeof useMobileTranslation>
 type Page = 'filter' | `item:${string}`
-
-/** "Ana", "Ana or Bo", "Ana, Bo or Cy". */
-function botNames(bots: readonly PhoneBot[], t: Translate): string {
-  const names = bots.map((bot) => bot.name)
-  const last = names.pop()
-  return names.length === 0
-    ? (last ?? '')
-    : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
-}
-
-function outsideLine(kind: BotGroupItemsScope['kind'], count: number, t: Translate): string {
-  return kind === 'room'
-    ? t('bots.groups.items.outsideRoom', '{{count}} more outside this room', { count })
-    : kind === 'thread'
-      ? t('bots.groups.items.outsideThread', '{{count}} more outside this thread', { count })
-      : t('bots.groups.items.outside', '{{count}} more outside this group', { count })
-}
 
 export function MobileBotGroupItems({
   visible,
@@ -73,8 +53,8 @@ export function MobileBotGroupItems({
   client,
   groupId,
   hostId,
+  executionHost,
   bots,
-  needsYou,
   reads,
   memberIds,
   online,
@@ -86,10 +66,9 @@ export function MobileBotGroupItems({
   client: RpcClient | null
   groupId: string
   hostId: string
+  executionHost?: ExecutionHostId
   /** The computer's bots, as the room read them. */
   bots: readonly PhoneBot[]
-  /** Each bot's Needs you items that aren't stale, from the bot list. */
-  needsYou: Readonly<Record<string, number>>
   reads: BotGroupItemReads
   memberIds: RefObject<readonly string[]>
   online: boolean
@@ -97,11 +76,10 @@ export function MobileBotGroupItems({
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
-  const openMobileSession = useOpenMobileSession()
-  const openBotHome = useOpenBotHome()
   const pager = useOptionPager<Page>()
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
@@ -110,39 +88,45 @@ export function MobileBotGroupItems({
       forget()
     }
   }, [visible, forget])
-  // A worker lookup that answers after the drawer closed, or its item page was left, opens nothing.
-  const showing = useRef<{ visible: boolean; page: Page | null }>({ visible, page: null })
-  useEffect(() => {
-    showing.current = { visible, page: pager.page }
-  }, [visible, pager.page])
-  const { message, showToast } = useTransientToast()
+  // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
+  const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
+  const { message, action, showToast } = useTransientToast()
+  useNeedsYouAnswersOwner(visible, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
   const moves = useBotItemMoves({ client, hostName, showToast })
+  // Through the rows as shown: a member's Closed pages aren't read past what the list has.
+  const walk = usePhoneBotItemWalk({
+    items: { loadMoreClosed: null, closedEnded: true },
+    pager,
+    showToast,
+    opened: visible
+  })
 
   const read = useMobileBotGroupItems({
     visible,
+    online,
     client,
+    hostKey: hostBotsKey(hostId, executionHost),
+    executionHost,
     groupId,
     bots,
-    needsYou,
     reads,
     memberIds,
-    now,
-    t
+    now
   })
   const {
     group,
     members,
-    scope,
     needsYouOnly,
     groups,
     ownerOf,
+    asks,
     isUnseen,
     allRead,
     failed,
-    outside,
+    fresh,
     filterOn,
     clearFilter,
     closedTotal,
@@ -150,18 +134,36 @@ export function MobileBotGroupItems({
     retry
   } = read
   const working = groups.working.length
-  const needsYouShown = groups.needs_you.length
+  // Only while the drawer shows: a closed one stays mounted under the room.
+  const faces = useMemo(
+    () =>
+      visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
+    [visible, members]
+  )
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
+  const needsYouShown = visibleGroups.needs_you.length + asks.length
 
-  const openChat = (item: BotItem) => {
-    const bot = ownerOf.get(item.uid)
-    onClose()
-    const room = group ? findBotGroupRoomOfSession([group], item.chat.id) : null
-    if (room) {
-      onOpenRoom(room.threadId)
-    } else if (bot) {
-      openBotHome({ pairedHostId: hostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot)
-    }
+  const open = useMobileBotGroupItemOpeners({
+    client,
+    hostId,
+    executionHost,
+    group,
+    onClose,
+    onOpenRoom,
+    showToast
+  })
+  const openChat = (item: BotItem, chatId?: string) => {
+    const target = itemChatTarget(item, chatId)
+    open.chat(ownerOf.get(item.uid), target.chatId, target.home)
   }
+  const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
 
   let body: ReactNode
   if (!online) {
@@ -176,8 +178,12 @@ export function MobileBotGroupItems({
     ) : (
       <MobileStateView loading title={t('bots.items.loading', 'Loading items…')} />
     )
-  } else if (BOT_ITEM_GROUP_IDS.every((id) => groups[id].length === 0) && closedTotal === 0) {
-    body = filterOn ? (
+  } else if (
+    asks.length === 0 &&
+    BOT_ITEM_GROUP_IDS.every((id) => visibleGroups[id].length === 0) &&
+    closedTotal === 0
+  ) {
+    body = !fresh ? null : filterOn ? (
       <MobileNoMatchState
         message={
           needsYouOnly
@@ -191,15 +197,10 @@ export function MobileBotGroupItems({
       <MobileStateView
         icon={Inbox}
         title={t('bots.groups.items.emptyTitle', 'No items from this group yet')}
-        message={t(
-          'bots.groups.items.emptyBody',
-          'When {{names}} take something on in this group, it shows up here.',
-          { names: botNames(members, t) }
-        )}
       />
     )
   } else {
-    const row = (item: BotItem, id: BotItemGroupId) => {
+    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
       const owner = ownerOf.get(item.uid)
       return (
         <MobileBotItemRow
@@ -211,30 +212,56 @@ export function MobileBotGroupItems({
           checked={null}
           now={now}
           disabled={failed}
-          owner={
-            owner
-              ? { name: owner.name, avatar: mobileBotAvatarSource(owner, undefined) }
-              : undefined
+          owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
+          onPress={() =>
+            walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
           }
-          onPress={() => pager.open(`item:${item.uid}`)}
-          onLongPress={() => setSheet({ kind: 'row', item })}
+          onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
+          answers={answers}
         />
       )
     }
+    // Offline is shown elsewhere.
+    const allClear =
+      fresh &&
+      !filterOn &&
+      asks.length === 0 &&
+      BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
+      visibleGroups.needs_you.length + working === 0
     body = (
       <>
+        {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
         {BOT_ITEM_GROUP_IDS.map((id) =>
           id === 'needs_you' ? (
             <MobileBotNeedsYouGroup
               key={id}
               botName={group?.name ?? ''}
-              asks={[]}
-              items={groups.needs_you}
+              asks={asks.map(({ ask }) => ask)}
+              ownerOf={(ask) => {
+                const bot = askBots.get(ask.key)
+                return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
+              }}
+              items={visibleGroups.needs_you}
+              now={now}
               disabled={failed}
-              renderItem={(item) => row(item, id)}
-              onOpenAsk={() => {}}
+              renderItem={(item, answers) => row(item, id, answers)}
+              onOpenAsk={(ask) => {
+                const bot = askBots.get(ask.key)
+                openPhoneAsk(ask, {
+                  chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
+                  // Opening an item or closing the drawer meanwhile drops a late lookup.
+                  worker: (worker) =>
+                    open.worker(
+                      worker,
+                      () => showing.current.visible && showing.current.item === null
+                    ),
+                  // The group lists no access requests.
+                  access: () => {}
+                })
+              }}
               client={client}
-              onSkipFailed={showToast}
+              hostName={hostName}
+              showToast={showToast}
             />
           ) : (
             <ItemGroup
@@ -276,6 +303,11 @@ export function MobileBotGroupItems({
     <View style={styles.root}>
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
+        titleLeading={
+          faces.length > 0 ? (
+            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+          ) : undefined
+        }
         {...(summary ? { subtitle: summary } : {})}
         trailingButtons={
           <NavBarButton
@@ -293,58 +325,45 @@ export function MobileBotGroupItems({
       >
         {allRead && failed && online ? <ReadFailed onRetry={retry} /> : null}
         {body}
-        {/* Under an empty scoped list too: that is where outside work matters most. */}
-        {allRead && outside > 0 && scope ? (
-          <Text style={styles.outside}>{outsideLine(scope.kind, outside, t)}</Text>
-        ) : null}
       </ScrollView>
     </View>
   )
 
   const page = pager.page
-  const itemUid = page?.startsWith('item:') ? page.slice('item:'.length) : null
+  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
+  const itemUid = shownItem?.uid ?? null
   const itemBot = itemUid ? ownerOf.get(itemUid) : undefined
+  useEffect(() => {
+    showing.current = { visible, item: itemUid }
+  }, [visible, itemUid])
   const pageNode =
     page === 'filter' ? (
       <MobileBotGroupItemsFilter read={read} onDone={pager.close} />
-    ) : itemUid && itemBot ? (
+    ) : shownItem && itemBot ? (
       <MobileBotItemPage
+        key={shownItem.uid}
+        {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId)}
+        hostKey={hostBotsKey(hostId, executionHost)}
+        hostId={hostId}
         bot={itemBot}
-        uid={itemUid}
-        stepper={null}
         showToast={showToast}
-        reads={memberItemReads(reads, itemBot.id)}
+        reads={memberItemReads(read.reads, itemBot.id)}
         online={online}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openChat}
         onOpenWorker={(worker) => {
-          const from = pager.page
-          openBotItemWorker(worker, {
-            client,
-            loaded: [],
-            open: (target) => {
-              if (target.worktreeId) {
-                onClose()
-                openMobileSession({
-                  hostId,
-                  worktreeId: target.worktreeId,
-                  ...(target.paneKey ? { paneKey: target.paneKey } : {})
-                })
-              }
-            },
-            current: () => showing.current.visible && showing.current.page === from,
-            showToast
-          })
+          const from = itemUid
+          open.worker(worker, () => showing.current.visible && showing.current.item === from)
         }}
         onOpenFile={(path) =>
           openBotItemFile({
             path,
             router,
             hostId,
+            executionHost,
             worktreeId: botHomeWorktreeId(itemBot),
             t,
             toast: showToast,
@@ -359,6 +378,7 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
+      {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={visible}
@@ -369,7 +389,11 @@ export function MobileBotGroupItems({
         >
           <View style={styles.root}>
             <OptionPager pager={pager} main={main} page={pageNode} fill />
-            <TransientToast message={message} bottomInset={itemUid ? boxHeight : -spacing.lg} />
+            <TransientToast
+              message={message}
+              action={action}
+              bottomInset={itemUid ? boxHeight : -spacing.lg}
+            />
           </View>
         </BottomDrawer>
         <MobileBotItemSheets
@@ -386,13 +410,10 @@ export function MobileBotGroupItems({
     </>
   )
 }
-const styles = themedStyleSheet(() => ({
+// The room's NavBar faces.
+const TITLE_FACES = 24
+
+const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg },
-  outside: {
-    textAlign: 'center',
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    paddingVertical: spacing.md
-  }
+  scrollContent: { paddingBottom: spacing.lg }
 }))

@@ -1,19 +1,19 @@
 import { useMemo } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { groupedBy } from '../../../../../shared/collections/grouped-by'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 
 type TabGroupAppState = ReturnType<typeof useAppStore.getState>
 
 export type TabGroupWorktreeSnapshot = {
   groups: readonly TabGroup[]
-  unifiedTabs: readonly Tab[]
+  groupTabs: Tab[]
   terminalTabs: readonly TerminalTab[]
-  openFiles: TabGroupAppState['openFiles']
   browserTabs: readonly BrowserWorkspace[]
   expandedPaneByTabId: TabGroupAppState['expandedPaneByTabId']
   terminalLayoutsByTabId: NonNullable<TabGroupAppState['terminalLayoutsByTabId']>
@@ -26,6 +26,83 @@ export type GroupBrowserItem = BrowserWorkspace & { tabId: string }
 export type GroupAgentSessionItem = Tab & { contentType: 'agent-session' }
 
 type TerminalTabItem = TerminalTab & { unifiedTabId: string }
+
+const EMPTY_GROUP_TABS: Tab[] = []
+const EMPTY_EDITOR_ITEMS: GroupEditorItem[] = []
+const tabsByGroup = new WeakMap<readonly Tab[], Map<string, Tab[]>>()
+
+function tabsForGroup(tabs: readonly Tab[], groupId: string): Tab[] {
+  let index = tabsByGroup.get(tabs)
+  if (!index) {
+    index = groupedBy(tabs, (tab) => tab.groupId)
+    tabsByGroup.set(tabs, index)
+  }
+  return index.get(groupId) ?? EMPTY_GROUP_TABS
+}
+
+function createTabIndex<T extends { id: string }>() {
+  const indexes = new WeakMap<readonly T[], Map<string, T>>()
+  return (tabs: readonly T[]) => {
+    let index = indexes.get(tabs)
+    if (!index) {
+      index = new Map(tabs.map((tab) => [tab.id, tab]))
+      indexes.set(tabs, index)
+    }
+    return index
+  }
+}
+
+// Shell identity lives on the terminal record so icons survive default-shell changes.
+const indexTerminalTabs = createTabIndex<TerminalTab>()
+const indexBrowserTabs = createTabIndex<BrowserWorkspace>()
+
+export function createTabGroupItemSelectors(worktreeId: string, groupId: string) {
+  let lastBucket: readonly Tab[] | undefined
+  let groupTabs = EMPTY_GROUP_TABS
+  let lastEditorGroupTabs = EMPTY_GROUP_TABS
+  let editorTabs = EMPTY_GROUP_TABS
+  let lastOpenFiles: TabGroupAppState['openFiles'] | undefined
+  let editorItems = EMPTY_EDITOR_ITEMS
+
+  const selectGroupTabs = (state: Pick<TabGroupAppState, 'unifiedTabsByWorktree'>) => {
+    const bucket = state.unifiedTabsByWorktree[worktreeId]
+    if (bucket !== lastBucket) {
+      lastBucket = bucket
+      const tabs = bucket ? tabsForGroup(bucket, groupId) : EMPTY_GROUP_TABS
+      if (tabs.length !== groupTabs.length || tabs.some((tab, index) => tab !== groupTabs[index])) {
+        groupTabs = tabs
+      }
+    }
+    return groupTabs
+  }
+
+  const selectEditorItems = (
+    state: Pick<TabGroupAppState, 'unifiedTabsByWorktree' | 'openFiles'>
+  ) => {
+    const tabs = selectGroupTabs(state)
+    if (tabs !== lastEditorGroupTabs) {
+      lastEditorGroupTabs = tabs
+      editorTabs = tabs.filter((tab) => isEditorTabContentType(tab.contentType))
+      lastOpenFiles = undefined
+    }
+    if (editorTabs.length === 0) {
+      editorItems = EMPTY_EDITOR_ITEMS
+      return editorItems
+    }
+    const files = state.openFiles
+    if (files !== lastOpenFiles) {
+      lastOpenFiles = files
+      const byId = openFileIndex(files)
+      editorItems = editorTabs.flatMap((tab) => {
+        const file = byId.get(tab.entityId)
+        return file ? [{ ...file, isPreview: tab.isPreview, tabId: tab.id }] : []
+      })
+    }
+    return editorItems
+  }
+
+  return { selectGroupTabs, selectEditorItems }
+}
 
 export function useTabGroupItemProjections({
   groupId,
@@ -40,26 +117,11 @@ export function useTabGroupItemProjections({
     () => worktreeState.groups.find((item) => item.id === groupId) ?? null,
     [groupId, worktreeState.groups]
   )
-  const groupTabs = useMemo(
-    () => worktreeState.unifiedTabs.filter((item) => item.groupId === groupId),
-    [groupId, worktreeState.unifiedTabs]
-  )
+  const { groupTabs } = worktreeState
   const activeItemId = group?.activeTabId ?? null
   const activeTab = groupTabs.find((item) => item.id === activeItemId) ?? null
-  // Why: shell identity lives on the terminal tab (not the unified tab) so icons survive default-shell changes.
-  const terminalTabById = useMemo(
-    () => new Map(worktreeState.terminalTabs.map((item) => [item.id, item])),
-    [worktreeState.terminalTabs]
-  )
-  // Index global openFiles once; scanning it per group tab made unified-tab updates quadratic.
-  const openFileById = useMemo(
-    () => new Map(worktreeState.openFiles.map((item) => [item.id, item])),
-    [worktreeState.openFiles]
-  )
-  const browserTabById = useMemo(
-    () => new Map(worktreeState.browserTabs.map((item) => [item.id, item])),
-    [worktreeState.browserTabs]
-  )
+  const terminalTabById = indexTerminalTabs(worktreeState.terminalTabs)
+  const browserTabById = indexBrowserTabs(worktreeState.browserTabs)
   const groupTabById = useMemo(() => new Map(groupTabs.map((item) => [item.id, item])), [groupTabs])
 
   const terminalTabs = useMemo<TerminalTabItem[]>(
@@ -73,15 +135,8 @@ export function useTabGroupItemProjections({
             unifiedTabId: item.id,
             ptyId: terminalTab?.ptyId ?? null,
             worktreeId,
-            title: resolveUnifiedTabLabel(
-              {
-                ...item,
-                quickCommandLabel: item.quickCommandLabel ?? terminalTab?.quickCommandLabel,
-                generatedLabel: item.generatedLabel ?? terminalTab?.generatedTitle
-              },
-              worktreeState.generatedTabTitlesEnabled,
-              item.label
-            ),
+            // Keep the raw live title; the strip resolves display names while agent identity reads the raw title.
+            title: item.label || terminalTab?.title || '',
             defaultTitle: terminalTab?.defaultTitle,
             quickCommandLabel: terminalTab?.quickCommandLabel ?? item.quickCommandLabel ?? null,
             generatedTitle: terminalTab?.generatedTitle ?? item.generatedLabel ?? null,
@@ -99,19 +154,7 @@ export function useTabGroupItemProjections({
             pendingActivationSpawn: terminalTab?.pendingActivationSpawn
           }
         }),
-    [groupTabs, terminalTabById, worktreeId, worktreeState.generatedTabTitlesEnabled]
-  )
-
-  const editorItems = useMemo<GroupEditorItem[]>(
-    () =>
-      groupTabs
-        .filter((item) => isEditorTabContentType(item.contentType))
-        .map((item): GroupEditorItem | null => {
-          const file = openFileById.get(item.entityId)
-          return file ? { ...file, isPreview: item.isPreview, tabId: item.id } : null
-        })
-        .filter((item): item is GroupEditorItem => item !== null),
-    [groupTabs, openFileById]
+    [groupTabs, terminalTabById, worktreeId]
   )
 
   const browserItems = useMemo<GroupBrowserItem[]>(
@@ -153,7 +196,6 @@ export function useTabGroupItemProjections({
     groupTabs,
     activeTab,
     terminalTabs,
-    editorItems,
     browserItems,
     agentSessionItems,
     tabBarOrder

@@ -2,6 +2,7 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import { backfillLegacyAutomationContexts } from '../../scheduling-automations/automation-context-migration'
 import { migrateAutomationOwners } from '../../../automations/ownership/automation-owner-migration'
 import { reseedLoadedAutomationZones } from '../../scheduling-automations/automation-zone-reseed'
+import { consumeLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 /**
@@ -11,12 +12,16 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 export function migrateLoadedAutomations<T extends PersistedState>(
   loaded: T,
   projects: Pick<PersistedState, 'repos' | 'projectHostSetups'>,
-  runtime: Pick<StoreRuntimeState, 'loadNeedsSave' | 'storageAuthority'>
+  runtime: Pick<StoreRuntimeState, 'automationRunsChanges' | 'loadNeedsSave' | 'storageAuthority'>
 ): T {
   const contexts = backfillLegacyAutomationContexts({ ...loaded, ...projects })
   if (contexts.changed) {
     runtime.loadNeedsSave = true
   }
+  runtime.automationRunsChanges.initializeFromLoad(
+    consumeLoadedAutomationRunsUnchanged(contexts.state.automationRuns),
+    contexts.state.automationRuns
+  )
   const owners = migrateAutomationOwners({
     automations: contexts.state.automations,
     sshTargets: loaded.sshTargets,

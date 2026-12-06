@@ -199,6 +199,15 @@ export class StructuredAgentSessionDeliveryLoop {
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
+    if (await this.deps.commitPendingProviderSwitch?.(sessionId)) {
+      return this.stop(sessionId)
+    }
+    if (
+      this.deps.record(sessionId)?.pendingProviderSwitch &&
+      this.deps.sessions.get(sessionId)?.child
+    ) {
+      return this.stop(sessionId)
+    }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
@@ -245,7 +254,13 @@ export class StructuredAgentSessionDeliveryLoop {
       )
     }
     // Stop may take the lane during readiness; recheck before steering into work it is ending.
-    if ((await this.deps.stopping(sessionId)) || awaitedChild.phase !== 'ready') {
+    // A kept agent that ended before this acquisition takes no send: its exit wakes a fresh start.
+    if (
+      (await this.deps.stopping(sessionId)) ||
+      awaitedChild.phase !== 'ready' ||
+      (awaitedChild.generation !== null &&
+        this.deps.adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
+    ) {
       return this.stop(sessionId)
     }
     // Opening turns must exist before follow-ups join them.
@@ -259,10 +274,10 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
-      // Verify awaited-child identity before rechecking launch permissions.
+    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
+      // Verify awaited-child identity before rechecking launch permissions or account selection.
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (session.child !== awaitedChild) {
+      if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
       }
     }
@@ -277,7 +292,7 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       return this.stop(sessionId)
     }
-    if (session.child !== awaitedChild) {
+    if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
     const pending = await beginStructuredAgentSessionInputHandover(

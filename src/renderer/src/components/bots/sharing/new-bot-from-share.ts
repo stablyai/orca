@@ -3,6 +3,7 @@
 import { createBot } from '@/lib/bot-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -35,7 +36,7 @@ export function freeBotName(name: string, bots: readonly Pick<Bot, 'name'>[]): s
     return name
   }
   for (let n = 2; ; n += 1) {
-    const candidate = `${name.slice(0, BOT_NAME_MAX_LENGTH - ` ${n}`.length)} ${n}`
+    const candidate = `${sliceAtCodeUnitLimit(name, BOT_NAME_MAX_LENGTH - ` ${n}`.length)} ${n}`
     if (!taken.has(candidate.toLowerCase())) {
       return candidate
     }
@@ -47,9 +48,19 @@ export function sharedPicturePng(review: BotShareReview): string | undefined {
   return review.avatarDataUrl?.slice(review.avatarDataUrl.indexOf(',') + 1)
 }
 
+function sharedMascotAvatar(review: BotShareReview) {
+  return review.bot.avatar && 'mascot' in review.bot.avatar ? review.bot.avatar : undefined
+}
+
 /** The shared mascot, when the link names one. */
 export function sharedMascot(review: BotShareReview): string | undefined {
-  return review.bot.avatar && 'mascot' in review.bot.avatar ? review.bot.avatar.mascot : undefined
+  return sharedMascotAvatar(review)?.mascot
+}
+
+/** The shared mascot's tile color and outfit. */
+export function sharedLook(review: BotShareReview): { color?: string; outfit?: string } {
+  const avatar = sharedMascotAvatar(review)
+  return { color: avatar?.color, outfit: avatar?.outfit }
 }
 
 /** What Create writes for the agent: the owner's permission, kept even on an agent that can't offer
@@ -82,7 +93,8 @@ export async function createBotFromShare(
     }
     return await createBot(hostId, {
       ...params,
-      fromShare: { reviewId, toolIds }
+      // This client sends the look it shows, so the host never fills in the shared one.
+      fromShare: { reviewId, toolIds, lookSent: true }
     })
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : ''
@@ -109,7 +121,13 @@ export async function createNewBotFromShare(
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
-    ...(keepsShared ? {} : { avatar: picture.avatar, avatarColor: picture.avatarColor })
+    ...(keepsShared
+      ? {}
+      : {
+          avatar: picture.avatar,
+          avatarColor: picture.avatarColor,
+          avatarOutfit: picture.avatarOutfit
+        })
   })
   return !bot || keepsShared ? bot : picture.saveUpload(bot)
 }

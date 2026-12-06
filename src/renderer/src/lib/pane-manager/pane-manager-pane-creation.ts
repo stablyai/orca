@@ -6,19 +6,15 @@ import type {
   PaneActivationOptions
 } from './pane-manager-types'
 import type { PaneManagerHost } from './pane-manager-host'
-import {
-  applyPaneOpacity,
-  applyDividerStyles,
-  applyRootBackground
-} from './pane-layout/pane-divider'
+import { applyActivePaneStyles, applyRootBackground } from './pane-layout/pane-divider'
 import { openTerminal } from './pane-lifecycle'
+import { applyPaneRootFillStyle } from './pane-layout/pane-tree-ops'
 import { createPaneDOM } from '@/lib/pane-manager/pane-dom-creation'
 import { shouldFollowMouseFocus } from './pane-focus/focus-follows-mouse'
 import { toPublicPane } from './pane-public-view'
 
 export function applyManagedPaneStyles(host: PaneManagerHost): void {
-  applyPaneOpacity(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
-  applyDividerStyles(host.root, host.getStyleOptions())
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
   applyRootBackground(host.root, host.getStyleOptions())
 }
 
@@ -29,14 +25,28 @@ export function activateManagedPane(
 ): void {
   const changed = host.getActivePaneId() !== pane.id
   host.setActivePaneId(pane.id)
-  applyPaneOpacity(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
 
   if (opts?.focus !== false) {
-    focusPanePreservingOverlays(pane)
+    if (opts?.interaction === 'hover' && host.options.withHoverFocus) {
+      host.options.withHoverFocus(() => focusPanePreservingOverlays(pane))
+    } else {
+      focusPanePreservingOverlays(pane)
+    }
   }
 
   if (changed) {
-    host.options.onActivePaneChange?.(toPublicPane(pane))
+    host.options.onActivePaneChange?.(toPublicPane(pane), opts?.interaction)
+  }
+  if (
+    host.options.onPaneActivation &&
+    (changed ||
+      opts?.interaction === 'user' ||
+      (opts?.interaction === 'hover' &&
+        pane.container.contains(pane.container.ownerDocument.activeElement))) &&
+    host.getActivePaneId() === pane.id
+  ) {
+    host.options.onPaneActivation(pane.leafId, opts?.interaction, changed)
   }
 }
 
@@ -45,19 +55,14 @@ export function createInitialManagedPane(
   opts?: { focus?: boolean; leafId?: string }
 ): ManagedPane {
   const pane = host.createPaneInternal(opts?.leafId)
-  Object.assign(pane.container.style, {
-    width: '100%',
-    height: '100%',
-    position: 'relative',
-    overflow: 'hidden'
-  })
+  applyPaneRootFillStyle(pane.container)
   host.root.appendChild(pane.container)
   openTerminal(pane, {
     ligatures: host.options.terminalLigaturesEnabled?.(),
     inlineImages: host.options.terminalInlineImagesEnabled?.()
   })
   host.setActivePaneId(pane.id)
-  applyPaneOpacity(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
 
   if (opts?.focus !== false) {
     focusPanePreservingOverlays(pane)
@@ -83,7 +88,8 @@ export function createManagedPaneInternal(
     (paneId, options) => {
       if (!host.isDestroyed()) {
         host.setActivePane(paneId, {
-          focus: options?.focusTerminal !== false
+          focus: options?.focusTerminal !== false,
+          interaction: 'user'
         })
       }
     },
@@ -129,6 +135,6 @@ function handleManagedPaneMouseEnter(
       managerDestroyed: host.isDestroyed()
     })
   ) {
-    host.setActivePane(paneId, { focus: true })
+    host.setActivePane(paneId, { focus: true, interaction: 'hover' })
   }
 }

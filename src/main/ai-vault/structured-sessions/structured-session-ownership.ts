@@ -13,6 +13,9 @@ import { resolveOrcaManagedCodexHomePath } from '../../codex/configuration/homes
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { ownedRowLastTurnPreview } from './owned-history-row-content'
+import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import {
@@ -21,7 +24,16 @@ import {
 } from '../../../shared/ai-vault/search/ai-vault-search-transport'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { historyRowOwners, historyRowOwnershipLookup } from './history-row-ownership-lookup'
+import {
+  historyRowOfDeletedChat,
+  historyRowOwners,
+  historyRowOwnershipLookup,
+  oneRowPerChat,
+  ownershipMatchesResumePath,
+  parseResumeInvocations,
+  resumesOwnedSession,
+  type HistoryRowWithOwner
+} from './history-row-ownership-lookup'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
   listStructuredProviderSessionOwnership,
@@ -29,14 +41,6 @@ import {
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import {
-  sessionHistoryBinaryNames,
-  type StructuredAgentResumeInvocation,
-  type StructuredAgentSessionHistory
-} from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
 
 /** Hide chat-owned rows from clients unable to open that agent’s chat. */
 export type StructuredChatOpener = (agent: StructuredAgentId) => boolean
@@ -45,26 +49,66 @@ export const OPENS_EVERY_STRUCTURED_CHAT: StructuredChatOpener = () => true
 
 export function projectStructuredAiVaultSessions(
   result: AiVaultListResult,
-  opensChat: StructuredChatOpener
+  opensChat: StructuredChatOpener,
+  // Older clients size Show more by row count alone, so they keep a row per conversation.
+  listsChatOnce = true
 ): AiVaultListResult {
   const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
   if (!owner) {
     return result
   }
-  const sessions = result.sessions.flatMap((session) => {
-    const ownership = session.executionHostId === LOCAL_EXECUTION_HOST_ID ? owner(session) : null
-    if (!ownership) {
-      return [session]
+  const rows = result.sessions.flatMap(
+    (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
+      const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
+      if (local && deleted?.(session)) {
+        return []
+      }
+      const ownership = local ? owner(session) : null
+      if (!ownership) {
+        // A chat forgotten since the scan: its journal or ACP row no longer opens anywhere.
+        return local &&
+          (isCursorAcpSessionRow(session) || isOrcaJournalSessionPath(session.filePath))
+          ? []
+          : [{ row: session, ownership, filePath: session.filePath }]
+      }
+      if (!opensChat(ownership.provider)) {
+        return []
+      }
+      const row = {
+        ...session,
+        ...ownedRow(session.agent, ownership),
+        ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
+          ? ownedRowLastTurnPreview(session, ownership.sessionId)
+          : null)
+      }
+      return [{ row, ownership, filePath: session.filePath }]
     }
-    if (!opensChat(ownership.provider)) {
-      return []
-    }
-    return [{ ...session, ...ownedRow(session.agent, ownership) }]
-  })
-  return sessions.length === result.sessions.length &&
-    sessions.every((row, index) => row === result.sessions[index])
-    ? result
-    : { ...result, sessions }
+  )
+  const sessions = listsChatOnce ? oneRowPerChat(rows) : rows.map(({ row }) => row)
+  const hidden = result.sessions.length - sessions.length
+  if (hidden === 0 && sessions.every((row, index) => row === result.sessions[index])) {
+    return result
+  }
+  return hidden === 0
+    ? { ...result, sessions }
+    : { ...result, sessions, hiddenRowCount: (result.hiddenRowCount ?? 0) + hidden }
+}
+
+/** Drop unverified Orca journal hits and apply transport redaction when ownership projection cannot run. */
+export function finalizeUnprojectedSearchResponse(
+  response: AiVaultSearchResponse,
+  transport: SessionSearchTransport = 'ipc'
+): AiVaultSearchResponse {
+  if (response.kind !== 'results') {
+    return response
+  }
+  return {
+    ...response,
+    hits: response.hits
+      .filter((hit) => !(hit.source.filePath && isOrcaJournalSessionPath(hit.source.filePath)))
+      .map((hit) => redactForTransport(hit, transport))
+  }
 }
 
 /** Owned search hits open their chat and omit terminal resume commands, matching history rows. */
@@ -73,23 +117,36 @@ export function projectStructuredAiVaultSearchResponse(
   opensChat: StructuredChatOpener,
   transport: SessionSearchTransport = 'ipc'
 ): AiVaultSearchResponse {
-  const owner = response.kind === 'results' ? historyRowOwnershipLookup() : null
-  if (!owner || response.kind !== 'results') {
+  if (response.kind !== 'results') {
     return response
+  }
+  const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
+  if (!owner) {
+    return finalizeUnprojectedSearchResponse(response, transport)
   }
   return {
     ...response,
-    hits: response.hits.flatMap((hit) => {
-      const ownership = owner(hit)
-      if (!ownership) {
-        return [hit]
-      }
-      if (!opensChat(ownership.provider)) {
-        return []
-      }
-      const { resumeCommand: _resumeCommand, ...owned } = hit
-      return [redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)]
-    })
+    hits: oneRowPerChat(
+      response.hits.flatMap((hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
+        if (deleted?.(hit)) {
+          return []
+        }
+        const filePath = hit.source.filePath
+        const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
+        if (!ownership) {
+          return filePath && isOrcaJournalSessionPath(filePath)
+            ? []
+            : [{ row: redactForTransport(hit, transport), ownership, filePath }]
+        }
+        if (!opensChat(ownership.provider)) {
+          return []
+        }
+        const { resumeCommand: _resumeCommand, ...owned } = hit
+        const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
+        return [{ row, ownership, filePath }]
+      })
+    )
   }
 }
 
@@ -115,7 +172,7 @@ export async function searchWithStructuredOwners(
   const response = await search
   return (await hostReady)
     ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
-    : response
+    : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
@@ -218,69 +275,15 @@ function resumeOwnerships(
     return []
   }
   const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
-  const fileName = args.filePath.split(/[\\/]/).at(-1) ?? ''
   return [
-    ...(args.sessionId
-      ? owned.filter((ownership) => ownership.providerSessionId === args.sessionId)
-      : []),
-    ...owned.filter((ownership) => fileName.includes(ownership.providerSessionId))
+    ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
+    ...owned.filter((o) => ownershipMatchesResumePath(o, args.filePath))
   ]
 }
 
 function listOwnership(): StructuredProviderSessionOwnership[] {
   const host = getStructuredAgentSessionHost()
   return host ? listStructuredProviderSessionOwnership(host.deps.store.listConversations()) : []
-}
-
-function resumesOwnedSession(
-  invocation: ResumeInvocation,
-  ownership: StructuredProviderSessionOwnership
-): boolean {
-  if (invocation.provider !== ownership.provider) {
-    return false
-  }
-  // A targetless resume could open any owned session, so require a provably different target.
-  if (invocation.target === null) {
-    return true
-  }
-  const matches = invocation.history.resumeTargetMatches ?? sameIdInAnyCase
-  return matches(invocation.target, ownership.providerSessionId)
-}
-
-function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
-  return target.toLowerCase() === rowSessionId.toLowerCase()
-}
-
-type ResumeInvocation = StructuredAgentResumeInvocation & {
-  provider: StructuredAgentId
-  history: StructuredAgentSessionHistory
-}
-
-function parseResumeInvocations(command: string): ResumeInvocation[] {
-  // One binary can run the chats of several agents; a resume of it is checked against each.
-  const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
-  for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
-    for (const name of sessionHistoryBinaryNames(registration.sessionHistory)) {
-      binaries.set(name, [...(binaries.get(name) ?? []), registration])
-    }
-  }
-  // Match programs only; agent names in arguments and prompts cannot resume sessions.
-  const invocations: ResumeInvocation[] = []
-  for (const words of shellCommands(command)) {
-    const program = commandProgramIndex(words)
-    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
-      const history = registration.sessionHistory
-      const invocation = history.parseResumeArgs(words.slice(program + 1))
-      if (invocation) {
-        invocations.push({
-          ...invocation,
-          provider: registration.definition.agent,
-          history
-        })
-      }
-    }
-  }
-  return invocations
 }
 
 function refuseLegacyWriter(ownership: StructuredProviderSessionOwnership): never {

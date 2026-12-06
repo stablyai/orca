@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -105,9 +106,10 @@ function spawnWindowsAgent(
   input: SourceControlAgentSpawnInput,
   spawnEnv: NodeJS.ProcessEnv
 ): SpawnedSourceControlAgentProcess {
-  const resolvedBinary = resolveCliCommand(input.binary, {
-    pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null
-  })
+  // An absolute path is already resolved, so skip the sync PATH walk on the main thread.
+  const resolvedBinary = isAbsolute(input.binary)
+    ? input.binary
+    : resolveCliCommand(input.binary, { pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null })
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   return spawnProcess({
     program: resolvedBinary,

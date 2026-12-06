@@ -13,6 +13,13 @@ import type {
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
+/** The delivery that opens a conversation's chat: whose it is, as the cloud stamped them. */
+export type ConversationOpener = {
+  key: ConversationKey
+  asker?: ConnectorAsker
+  memorySource?: string
+}
+
 export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
@@ -85,13 +92,17 @@ export const CONNECTOR_REFUSALS = [
   'bot_not_found',
   'bot_paused',
   // A send whose linked chat was deleted (CHAT_GONE_REFUSAL), to a cloud that then starts anew.
-  'chat_gone'
+  'chat_gone',
+  // A resume whose chat's newest turn no longer failed (NOT_FAILED_REFUSAL).
+  'not_failed',
+  // A Slack thread's mute or unmute that could not be saved to disk.
+  'thread_mute_not_saved'
 ] as const
 export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
-  | { outcome: 'accepted' }
+  | { outcome: 'accepted'; inTurn?: true; muted?: true }
   | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'
@@ -112,6 +123,8 @@ export type ConnectorMessage = {
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
   reply?: { account: string; carried?: string[] }
+  /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
+  resume?: true
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */

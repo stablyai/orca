@@ -1,6 +1,6 @@
-// Markdown cut at a height with Show more: the item's description and its long comments.
-import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+// Markdown cut at a height with Show more: the item's description and plain comments.
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotItemMarkdown } from './BotItemMarkdown'
@@ -8,21 +8,16 @@ import { BotItemMarkdown } from './BotItemMarkdown'
 export function BotItemClampedText({
   text,
   clampClassName,
-  fade = false,
-  quietToggle = false,
-  className,
-  render
+  onToggle,
+  variant = 'default'
 }: {
   text: string
   /** The cut's max height. */
   clampClassName: string
-  /** Show more as a muted link with a chevron, for a body with more of the comment under it. */
-  quietToggle?: boolean
-  /** Fade the last lines out once cut. */
-  fade?: boolean
-  className?: string
-  /** Draws the text in place of the item's Markdown (a question's heading). */
-  render?: (text: string) => React.ReactNode
+  /** Before Show more or Show less changes the height. */
+  onToggle?: () => void
+  /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
+  variant?: 'default' | 'underlined'
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -31,7 +26,7 @@ export function BotItemClampedText({
   const id = useId()
   // Remeasured when the pane narrows or the text's own height changes (an image loads), not only
   // when the text does, so a cut never hides text without Show more.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = body.current
     if (!node || open) {
       return
@@ -45,51 +40,66 @@ export function BotItemClampedText({
     }
     return () => observer.disconnect()
   }, [text, open])
+  const label = open
+    ? t('bots.items.view.showLess', 'Show less')
+    : t('bots.items.view.showMore', 'Show more')
+  const toggle = (): void => {
+    onToggle?.()
+    setOpen(!open)
+  }
   return (
-    <div className={className}>
+    <div>
       <div
         ref={body}
         id={id}
-        className={
-          open
-            ? undefined
-            : cn(
-                'overflow-hidden',
-                clampClassName,
-                fade &&
-                  clamped &&
-                  '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]',
-                // List markers hang left of the text: room for them inside the clip and mask.
-                quietToggle && '-ml-4 pl-4'
-              )
+        onFocus={
+          variant === 'underlined' && clamped && !open
+            ? (event) => {
+                const node = body.current
+                if (
+                  node &&
+                  event.target instanceof Element &&
+                  event.target.matches(':focus-visible') &&
+                  (event.target.getBoundingClientRect().top >=
+                    node.getBoundingClientRect().bottom - 1 ||
+                    node.scrollTop > 0)
+                ) {
+                  onToggle?.()
+                  setOpen(true)
+                }
+              }
+            : undefined
         }
+        className={open ? undefined : cn('overflow-hidden', clampClassName)}
       >
-        {render ? render(text) : <BotItemMarkdown text={text} />}
+        <BotItemMarkdown text={text} />
       </div>
       {clamped || open ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          className={
-            quietToggle
-              ? 'mt-1 flex items-center gap-0.5 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'
-              : 'text-xs font-medium text-foreground hover:underline'
-          }
-          onClick={() => setOpen(!open)}
-        >
-          {open
-            ? t('bots.items.view.showLess', 'Show less')
-            : t('bots.items.view.showMore', 'Show more')}
-          {quietToggle ? (
-            <ChevronDown
-              className={cn(
-                'size-3 transition-transform motion-reduce:transition-none',
-                open && 'rotate-180'
-              )}
+        variant === 'underlined' ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            className="mt-1 inline-flex cursor-pointer items-center gap-[3px] rounded-[3px] border-0 bg-transparent p-0 text-xs font-semibold leading-4 text-foreground underline underline-offset-2 outline-none transition-colors hover:text-black focus-visible:text-black focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-white dark:focus-visible:text-white"
+            onClick={toggle}
+          >
+            <span>{label}</span>
+            <ChevronRight
+              aria-hidden
+              className={cn('size-3 shrink-0 transition-transform', open && 'rotate-90')}
             />
-          ) : null}
-        </button>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            className="text-xs font-medium text-foreground hover:underline"
+            onClick={toggle}
+          >
+            {label}
+          </button>
+        )
       ) : null}
     </div>
   )

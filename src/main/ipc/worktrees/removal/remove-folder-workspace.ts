@@ -4,7 +4,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { notifyWorktreesChanged } from '../worktree-remote'
@@ -22,6 +22,10 @@ import {
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import {
+  assertCompanionMembersCleanForRemoval,
+  cleanupCompanionMembersForWorktree
+} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 
 export async function removeFolderWorkspace(
   context: WorktreeIpcContext,
@@ -34,15 +38,21 @@ export async function removeFolderWorkspace(
   if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
+  const existingMeta =
+    readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+    await assertCompanionMembersCleanForRemoval({
+      members: existingMeta.taskFolderMembers,
+      anchorCheckoutPath: '',
+      force: args.force
+    })
+  }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     repo,
     worktreeId: args.worktreeId,
-    displayName:
-      (
-        readWorktreeMetaForRepo(store, args.worktreeId, repo) ??
-        store.getWorktreeMeta(args.worktreeId)
-      )?.displayName ?? repo.displayName,
+    displayName: existingMeta?.displayName ?? repo.displayName,
+    ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: !args.skipArchive,
     allowFailure: args.allowFailedArchiveHook === true,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
@@ -73,6 +83,15 @@ export async function removeFolderWorkspace(
         console.warn(`[worktree-teardown] failed for ${args.worktreeId}:`, err)
       })
     })
+    if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: existingMeta.taskFolderRoot,
+        members: existingMeta.taskFolderMembers,
+        anchorCheckoutPath: '',
+        force: args.force,
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+      })
+    }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
       removeWorktreeMetadataAndTransientState(
         { store, runtime, entryPoint: 'folder-removal' },

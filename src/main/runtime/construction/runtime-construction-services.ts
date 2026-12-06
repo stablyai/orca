@@ -1,3 +1,4 @@
+import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
@@ -9,6 +10,7 @@ import type {
   RuntimeVisibleTerminalState,
   RuntimeLeafRecord
 } from '../terminal/records/runtime-terminal-state-records'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -24,6 +26,7 @@ import type { TitleDisplayClear } from '../workspaces/process-listing/runtime-wo
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import type { ScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
 import type {
   RuntimeTerminalShow,
   RuntimeTerminalSummary
@@ -36,10 +39,10 @@ import type { ProjectExecutionRuntimeResolution } from '../../../shared/executio
 import type { RuntimeWorktreeScanResult } from '../workspaces/catalog/repo-worktree-resolution-scan'
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status/transport/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../terminal/query/runtime-terminal-agent-presence'
-import type { resolveTerminalOrchestrationCliCommand } from '../orchestration/workers/launch/orchestration-cli-command'
+import type { OrchestrationCliTarget } from '../orchestration/workers/launch/orchestration-cli-command'
 import type { OrchestrationMailboxTerminal } from '../orchestration/mailbox/routing/mailbox-owner'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-submit'
-import type { WriteSettlement } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { OrchestrationPointerPty } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery-contract'
 import type { StructuredPointerTarget } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
@@ -82,6 +85,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): Calls.SyncOrchestrationFederatedDispatchResult
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
   abstract forgetStructuredSessionMail(sessionId: string): void
+  abstract sleptAgentHandleForPane(paneKey: string | null | undefined): string | null
   abstract getLocalProvider(): IPtyProvider | null
   abstract removeWorktreeMetadataAndHistory(
     ...args: Calls.RemoveWorktreeMetadataAndHistoryArgs
@@ -89,17 +93,16 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
     ...args: Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs
   ): Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult
+  protected abstract collectRecentExpiredSshLeaseTabIdsByWorktree(): Calls.CollectRecentExpiredSshLeaseTabIdsByWorktreeResult
   abstract resolveTerminalWorkspaceLaunchScope(
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
 
   protected abstract handleGraphReloadTimeout(windowId: number): void
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
-  abstract touchMobileSessionTabsForWorktree(
-    worktreeId: string,
-    options?: {
-      immediate?: boolean
-    }
+  abstract touchSessionTabList(
+    list: TabListRef,
+    options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void
@@ -113,7 +116,9 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     agent: TuiAgent
   ): TuiIdleHookTurn | null
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
@@ -134,6 +139,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): TerminalHandlePty | null
   protected abstract getLiveLeafForHandle(handle: string): TerminalHandleLeaf
   protected abstract getTerminalPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
+  abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getExitWaitPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
   protected abstract getRetainedHandlePty(handle: string): RuntimePtyWorktreeRecord | undefined
   protected abstract getOrchestrationMailboxTerminal(
@@ -181,7 +187,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     terminalHandle: string
   ): OrchestrationCompatibilityTerminalAuthority | null
   abstract getOrchestrationFleetAgentStatusSnapshot(
-    context?: IdentityRead
+    context?: IdentityRead,
+    rows?: AgentStatusIpcPayload[]
   ): ReturnType<typeof readOrchestrationFleetAgentStatusSnapshot>
   protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
   protected abstract getValidatedExplicitWorktreeIdSelector(
@@ -256,22 +263,19 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalProcessIncarnation(handle: string, context?: IdentityRead): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
-  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
+  protected abstract checkDeliverySettledAndArmRecheck(
+    ptyId: string,
+    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>,
+    deliveryTakesOver?: boolean
+  ): boolean | 'stopping'
+  protected abstract retireTerminalTurnStop(ptyId: string): void
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
-  abstract getTerminalOrchestrationCliCommand(
-    handle: string
-  ): ReturnType<typeof resolveTerminalOrchestrationCliCommand>
+  abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null
-  abstract deliverPendingMessagesForHandle(
-    handle: string,
-    reservedTypes?: ReadonlySet<string>
-  ): void
-  protected abstract writeOrchestrationPointerPty(
-    ptyId: string,
-    data: string
-  ): WriteSettlement | Promise<WriteSettlement>
+  abstract deliverPendingMessagesForHandle(handle: string, reserved?: ReadonlySet<string>): void
+  protected abstract orchestrationPointerPty(): OrchestrationPointerPty
   protected abstract resolveStructuredMailboxTarget(
     mailboxHandle: string
   ): StructuredPointerTarget | null
@@ -279,15 +283,15 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract isWorkerAgentInTurn(
     resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
   ): boolean
-  protected abstract getWorkspaceSessionForWorktree(
-    worktreeId: string
-  ): WorkspaceSessionState | null
+  abstract isSetupTerminalRunning(handle: string): boolean
+  protected abstract getWorkspaceSessionForWorktree(id: string): WorkspaceSessionState | null
   protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
-  abstract notifyMessageArrived(handle: string, messageType?: string): void
+  abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveGitWorktreeSelector(
     selector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree>
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
   protected abstract resolveWorkspaceCandidate(...args: Calls.SelectorArgs): Calls.CandidateResult

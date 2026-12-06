@@ -4,19 +4,27 @@ import type { WebSocket } from 'ws'
 import type { DeviceEntry } from '../server/pairing/device-entry'
 import type { DeviceRegistry } from '../server/pairing/device-registry'
 import { EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS } from '../server/pairing/ephemeral-device-rows'
-import { devicePrincipalOf } from '../server/pairing/device-principal'
+import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
+import { socketStillAuthenticated, type SocketDeviceStores } from './mobile-socket-device-key'
 import type { E2EEKeypair } from '../server/pairing/e2ee-keypair'
 import { E2EEChannel } from './e2ee/e2ee-channel'
+import type { DesktopMobileE2EEV2Session } from './e2ee/mobile-e2ee-v2-desktop-session'
+import {
+  prepareEarlyRelayE2EESession,
+  type PreparedEarlyRelayE2EE
+} from './mobile-e2ee-early-session'
+import { createMobileDeviceAuthResolvers } from './mobile-device-auth-resolvers'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import { createMobileE2EEOutboundMemoryBudget } from './e2ee/mobile-e2ee-outbound-memory-budget'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import { countIdleBlockingConnections } from './mobile-socket-idle-passive'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
-import type { NetworkSourceClass } from '../transports/websocket/source-admission/network-source-class'
+import type { DirectSocketSource } from '../transports/websocket/ws-transport'
 
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
 export type MobileSocketTransportMetadata =
-  | { transport: 'direct'; sourceClass?: NetworkSourceClass }
+  | DirectSocketSource
   | {
       transport: 'relay'
       relayHostId: string
@@ -24,6 +32,8 @@ export type MobileSocketTransportMetadata =
       basisConnId: string
       credentialKind: 'invite' | 'resume'
     }
+
+export type { PreparedEarlyRelayE2EE }
 
 export type MobileSocketTransport = {
   onMessage(
@@ -53,6 +63,8 @@ export type AuthenticatedMobileSocket = {
 
 type MobileSocketWiringOptions = {
   deviceRegistry: DeviceRegistry
+  // Teammates' one-bot devices; absent, none sign in.
+  botShareDevices?: BotShareDeviceStore
   e2eeKeypair: E2EEKeypair
   onText: (
     socket: AuthenticatedMobileSocket,
@@ -62,26 +74,15 @@ type MobileSocketWiringOptions = {
   ) => void
   onBinary: (socket: AuthenticatedMobileSocket, bytes: Uint8Array<ArrayBufferLike>) => void
   onClose: (socket: AuthenticatedMobileSocket | null, hasOtherConnections: boolean) => void
-  onReady?: (socket: AuthenticatedMobileSocket) => void
+  onReady?: (socket: AuthenticatedMobileSocket, firstPairedDevice?: DeviceEntry) => void
   // Why: stale keys and missing registry entries both fail before RPC can explain the re-pair action.
   onUnpairedDeviceAuthFailure?: (metadata: MobileSocketTransportMetadata) => void
 }
 
-function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
-  return {
-    ...devicePrincipalOf(device),
-    ...(device.token !== undefined ? { deviceToken: device.token } : {})
-  }
-}
-
 export class MobileSocketWiring {
-  private readonly deviceRegistry: DeviceRegistry
-  private readonly e2eeKeypair: E2EEKeypair
-  private readonly onText: MobileSocketWiringOptions['onText']
-  private readonly onBinary: MobileSocketWiringOptions['onBinary']
+  private closedWith: { code: number; reason: string } | null = null
+  private readonly deviceStores: SocketDeviceStores
   private readonly onClose: MobileSocketWiringOptions['onClose']
-  private readonly onReady: MobileSocketWiringOptions['onReady']
-  private readonly onUnpairedDeviceAuthFailure: MobileSocketWiringOptions['onUnpairedDeviceAuthFailure']
   private readonly ephemeralSweep: ReturnType<typeof setInterval>
   private readonly channels = new Map<WebSocket, E2EEChannel>()
   private readonly connectionIds = new Map<WebSocket, string>()
@@ -89,14 +90,9 @@ export class MobileSocketWiring {
   private readonly transports = new Set<MobileSocketTransport>()
   private readonly outboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
 
-  constructor(options: MobileSocketWiringOptions) {
-    this.deviceRegistry = options.deviceRegistry
-    this.e2eeKeypair = options.e2eeKeypair
-    this.onText = options.onText
-    this.onBinary = options.onBinary
+  constructor(private readonly options: MobileSocketWiringOptions) {
+    this.deviceStores = { registry: options.deviceRegistry, shares: options.botShareDevices }
     this.onClose = options.onClose
-    this.onReady = options.onReady
-    this.onUnpairedDeviceAuthFailure = options.onUnpairedDeviceAuthFailure
     this.ephemeralSweep = setInterval(
       () => this.sweepIdleEphemeralDevices(Date.now()),
       EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS
@@ -105,15 +101,22 @@ export class MobileSocketWiring {
     this.ephemeralSweep.unref?.()
   }
 
-  dispose(): void {
-    clearInterval(this.ephemeralSweep)
+  dispose = (): void => clearInterval(this.ephemeralSweep)
+
+  /** Closes each signed-in socket `ended` names, at once, as a revoke closes its device's. */
+  closeSockets(ended: (socket: AuthenticatedMobileSocket) => boolean): void {
+    for (const socket of Array.from(this.authenticatedSockets.values())) {
+      if (ended(socket)) {
+        socket.ws.terminate()
+      }
+    }
   }
 
   /** Removes idle session-only browser rows and cuts any socket still bound to them. */
   sweepIdleEphemeralDevices(now: number): string[] {
     let removed: string[] = []
     try {
-      removed = this.deviceRegistry.pruneIdleEphemeralDevices(now, (deviceId) =>
+      removed = this.options.deviceRegistry.pruneIdleEphemeralDevices(now, (deviceId) =>
         this.hasAuthenticatedSocket(deviceId)
       )
     } catch (error) {
@@ -164,6 +167,26 @@ export class MobileSocketWiring {
     return this.connectionIds.size
   }
 
+  /** Connections that keep a managed server from idling out; passive watchers don't, but a
+   *  socket still in its handshake does, since it can't have declared itself yet. */
+  get idleBlockingConnectionCount(): number {
+    return countIdleBlockingConnections(this.connectionIds.keys(), (ws) =>
+      this.authenticatedSockets.get(ws)
+    )
+  }
+
+  /** Closes every socket, direct and relayed, with one code, and every later one the same way. */
+  closeAllConnections(code: number, reason: string): void {
+    this.closedWith = { code, reason }
+    for (const ws of Array.from(this.connectionIds.keys())) {
+      try {
+        ws.close(code, reason)
+      } catch {
+        // A socket already torn down needs no close frame.
+      }
+    }
+  }
+
   terminateDeviceConnections(deviceId: string): number {
     let terminated = 0
     for (const transport of this.transports) {
@@ -172,118 +195,120 @@ export class MobileSocketWiring {
     return terminated
   }
 
+  prepareEarlyRelayE2EE(
+    transport: MobileSocketTransport,
+    metadata: Extract<MobileSocketTransportMetadata, { transport: 'relay' }>,
+    e2eeHelloJson: string
+  ): PreparedEarlyRelayE2EE | null {
+    return prepareEarlyRelayE2EESession({
+      e2eeHelloJson,
+      serverSecretKey: this.options.e2eeKeypair.secretKey,
+      relayHostId: metadata.relayHostId,
+      getClosedWith: () => this.closedWith,
+      hasChannel: (ws) => this.channels.has(ws),
+      attachSession: (ws, session) => this.createChannel(transport, ws, metadata, session)
+    })
+  }
+
+  private createChannel(
+    transport: MobileSocketTransport,
+    ws: WebSocket,
+    metadata: MobileSocketTransportMetadata,
+    initialV2Session?: DesktopMobileE2EEV2Session
+  ): E2EEChannel {
+    const connectionId = randomBytes(8).toString('hex')
+    this.connectionIds.set(ws, connectionId)
+    const channel = new E2EEChannel(ws, {
+      serverSecretKey: this.options.e2eeKeypair.secretKey,
+      transportContext:
+        metadata.transport === 'relay'
+          ? { transport: 'relay', relayHostId: metadata.relayHostId }
+          : { transport: 'direct' },
+      requireV2: metadata.transport === 'relay',
+      outboundMemoryBudget: this.outboundMemoryBudget,
+      initialV2Session,
+      ...createMobileDeviceAuthResolvers(this.deviceStores, metadata),
+      onReady: (readyChannel, device) => {
+        const socket = {
+          ws,
+          connectionId,
+          device,
+          transcriptHashB64: readyChannel.transcriptHashB64,
+          // Read/write capabilities through the connection-owned channel; getter-only updates throw and strand capable phones.
+          capabilitySource: readyChannel.capabilitySource,
+          get clientCapabilities() {
+            return readyChannel.capabilitySource.current
+          },
+          set clientCapabilities(next: readonly RuntimeCapability[]) {
+            readyChannel.capabilitySource.replace(next)
+          },
+          transport: metadata
+        }
+        this.authenticatedSockets.set(ws, socket)
+        transport.setClientId(ws, device.deviceId)
+        // Share devices keep no registry row to update.
+        let firstPairedDevice: ReturnType<DeviceRegistry['updateLastSeenDeferred']> = null
+        if (!device.botShare) {
+          // Do not delay e2ee_authenticated for the secure-file rewrite.
+          firstPairedDevice = this.options.deviceRegistry.updateLastSeenDeferred(
+            device.deviceId,
+            metadata.transport === 'direct' ? metadata.sourceClass : undefined,
+            readyChannel.transcriptHashB64 ? 'v2' : 'legacy'
+          )
+          if (device.deviceToken === undefined) {
+            this.options.deviceRegistry.retireForkedTicket(device.deviceId)
+          }
+        }
+        this.options.onReady?.(socket, firstPairedDevice ?? undefined)
+      },
+      onError: (code, reason) => {
+        const reportUnpairedDevice = code === 4001 && reason === 'Unauthorized'
+        this.channels.get(ws)?.destroy()
+        this.channels.delete(ws)
+        ws.close(code, reason)
+        if (reportUnpairedDevice) {
+          try {
+            this.options.onUnpairedDeviceAuthFailure?.(metadata)
+          } catch (error) {
+            // Renderer delivery can throw during teardown; auth cleanup must still win.
+            console.error('[mobile] Failed to report unpaired-device auth failure:', error)
+          }
+        }
+      }
+    })
+    channel.onMessage((plaintext, reply, sendBinary) => {
+      const socket = this.authenticatedSockets.get(ws)
+      if (socket) {
+        this.options.onText(socket, plaintext, reply, sendBinary)
+      }
+    })
+    channel.onBinaryMessage((bytes) => {
+      const socket = this.authenticatedSockets.get(ws)
+      if (socket) {
+        this.options.onBinary(socket, bytes)
+      }
+    })
+    this.channels.set(ws, channel)
+    return channel
+  }
+
   private handleRawMessage(
     transport: MobileSocketTransport,
     ws: WebSocket,
     message: MobileSocketPayload,
     metadata: MobileSocketTransportMetadata
   ): void {
+    if (this.closedWith) {
+      ws.close(this.closedWith.code, this.closedWith.reason)
+      return
+    }
     const socket = this.authenticatedSockets.get(ws)
-    if (socket && !this.deviceRegistry.resolveAuthenticatedPrincipal(socket.device)) {
+    if (socket && !socketStillAuthenticated(this.deviceStores, socket.device)) {
       ws.close(4001, 'Unauthorized')
       this.handleClose(ws)
       return
     }
-    let channel = this.channels.get(ws)
-    if (!channel) {
-      const connectionId = randomBytes(8).toString('hex')
-      this.connectionIds.set(ws, connectionId)
-      channel = new E2EEChannel(ws, {
-        serverSecretKey: this.e2eeKeypair.secretKey,
-        transportContext:
-          metadata.transport === 'relay'
-            ? { transport: 'relay', relayHostId: metadata.relayHostId }
-            : { transport: 'direct' },
-        requireV2: metadata.transport === 'relay',
-        outboundMemoryBudget: this.outboundMemoryBudget,
-        resolveAuthenticatedDevice: (token) => {
-          const device = this.deviceRegistry.validateToken(token)
-          if (!device) {
-            return null
-          }
-          // Outer relay authorization cannot choose Orca identity; E2EE resolves the device before readiness.
-          if (metadata.transport === 'relay' && metadata.relayDeviceId !== device.deviceId) {
-            return null
-          }
-          return toAuthenticatedDevice(device)
-        },
-        resolveAuthenticatedDeviceKey: (deviceId) => {
-          const lookup = this.deviceRegistry.lookupDeviceKey(deviceId)
-          if (lookup.kind !== 'found') {
-            return lookup
-          }
-          // Enforce token auth's Relay binding; forks inherit it. Never answer unknown for an existing device or the client deletes its key.
-          if (
-            metadata.transport === 'relay' &&
-            metadata.relayDeviceId !== lookup.device.deviceId &&
-            metadata.relayDeviceId !== lookup.device.forkedFrom
-          ) {
-            return { kind: 'refused' }
-          }
-          return {
-            kind: 'found',
-            device: toAuthenticatedDevice(lookup.device),
-            devicePublicKeyB64: lookup.device.devicePublicKeyB64
-          }
-        },
-        onReady: (channel, device) => {
-          const socket = {
-            ws,
-            connectionId,
-            device,
-            transcriptHashB64: channel.transcriptHashB64,
-            // Read/write capabilities through the connection-owned channel; getter-only updates throw and strand capable phones.
-            capabilitySource: channel.capabilitySource,
-            get clientCapabilities() {
-              return channel.capabilitySource.current
-            },
-            set clientCapabilities(next: readonly RuntimeCapability[]) {
-              channel.capabilitySource.replace(next)
-            },
-            transport: metadata
-          }
-          this.authenticatedSockets.set(ws, socket)
-          transport.setClientId(ws, device.deviceId)
-          // Do not delay e2ee_authenticated for the secure-file rewrite.
-          this.deviceRegistry.updateLastSeenDeferred(
-            device.deviceId,
-            metadata.transport === 'direct' ? metadata.sourceClass : undefined,
-            channel.transcriptHashB64 ? 'v2' : 'legacy'
-          )
-          if (device.deviceToken === undefined) {
-            this.deviceRegistry.retireForkedTicket(device.deviceId)
-          }
-          this.onReady?.(socket)
-        },
-        onError: (code, reason) => {
-          const reportUnpairedDevice = code === 4001 && reason === 'Unauthorized'
-          this.channels.get(ws)?.destroy()
-          this.channels.delete(ws)
-          ws.close(code, reason)
-          if (reportUnpairedDevice) {
-            try {
-              this.onUnpairedDeviceAuthFailure?.(metadata)
-            } catch (error) {
-              // Renderer delivery can throw during teardown; auth cleanup must still win.
-              console.error('[mobile] Failed to report unpaired-device auth failure:', error)
-            }
-          }
-        }
-      })
-      channel.onMessage((plaintext, reply, sendBinary) => {
-        const socket = this.authenticatedSockets.get(ws)
-        if (socket) {
-          this.onText(socket, plaintext, reply, sendBinary)
-        }
-      })
-      channel.onBinaryMessage((bytes) => {
-        const socket = this.authenticatedSockets.get(ws)
-        if (socket) {
-          this.onBinary(socket, bytes)
-        }
-      })
-      this.channels.set(ws, channel)
-    }
+    const channel = this.channels.get(ws) ?? this.createChannel(transport, ws, metadata)
     channel.handleRawMessage(message)
   }
 
@@ -299,8 +324,13 @@ export class MobileSocketWiring {
         (candidate) => candidate.device.deviceId === socket.device.deviceId
       )
     // Session-only idle time starts at disconnect, not connection.
-    if (socket && !hasOtherConnections && socket.device.deviceToken === undefined) {
-      this.deviceRegistry.updateLastSeenDeferred(socket.device.deviceId)
+    if (
+      socket &&
+      !hasOtherConnections &&
+      socket.device.deviceToken === undefined &&
+      !socket.device.botShare
+    ) {
+      this.options.deviceRegistry.updateLastSeenDeferred(socket.device.deviceId)
     }
     this.onClose(socket, hasOtherConnections)
   }

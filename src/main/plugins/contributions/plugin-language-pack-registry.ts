@@ -1,17 +1,6 @@
-import {
-  parsePluginLanguagePackArtifact,
-  pluginLanguageResourceId,
-  type PluginLanguagePackRegistration
-} from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import {
-  englishBaselinePartition,
-  pluginLanguagePackCoverage,
-  type TranslatableCatalogPaths
-} from '../../../shared/plugins/languages/plugin-language-pack-coverage'
-import {
-  withEnglishPluralFallback,
-  type EnglishSourceLookup
-} from '../../../shared/plugins/languages/plugin-translation-string-policy'
+import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { TranslatableCatalogPaths } from '../../../shared/plugins/languages/plugin-language-pack-coverage'
+import type { EnglishSourceLookup } from '../../../shared/plugins/languages/plugin-translation-string-policy'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PLUGIN_LANGUAGE_PACK_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
@@ -24,24 +13,45 @@ type EnglishSource = { translatablePaths: TranslatableCatalogPaths; lookup: Engl
 
 let englishSource: Promise<EnglishSource> | null = null
 
-// The build precomputes the flat baseline. Read it only when a language pack loads.
+// Read the build-time baseline only when a language pack loads.
 function loadEnglishSource(): Promise<EnglishSource> {
-  englishSource ??= import('./plugin-english-language-pack-baseline').then(
-    async ({ default: loadBaseline }) => {
-      const { partitions, translatableCount } = await loadBaseline()
-      const readExact = (path: string) => {
-        const entries = partitions[englishBaselinePartition(path)]
-        return Object.hasOwn(entries, path) ? entries[path] : undefined
-      }
-      return {
-        translatablePaths: { size: translatableCount, has: (path) => (readExact(path) ?? -1) >= 0 },
-        lookup: withEnglishPluralFallback((path) => {
-          const facts = readExact(path)
-          return facts === undefined || facts >= 0 ? facts : -facts - 1
-        })
-      }
-    }
-  )
+  if (!englishSource) {
+    const pending = Promise.all([
+      import('./plugin-english-language-pack-baseline'),
+      import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
+      import('../../../shared/plugins/languages/plugin-translation-string-policy')
+    ])
+      .then(
+        async ([
+          { default: loadBaseline },
+          { englishBaselinePartition },
+          { withEnglishPluralFallback }
+        ]) => {
+          const { partitions, translatableCount } = await loadBaseline()
+          const readExact = (path: string) => {
+            const entries = partitions[englishBaselinePartition(path)]
+            return Object.hasOwn(entries, path) ? entries[path] : undefined
+          }
+          return {
+            translatablePaths: {
+              size: translatableCount,
+              has: (path: string) => (readExact(path) ?? -1) >= 0
+            },
+            lookup: withEnglishPluralFallback((path) => {
+              const facts = readExact(path)
+              return facts === undefined || facts >= 0 ? facts : -facts - 1
+            })
+          }
+        }
+      )
+      .catch((error: unknown) => {
+        if (englishSource === pending) {
+          englishSource = null
+        }
+        throw error
+      })
+    englishSource = pending
+  }
   return englishSource
 }
 
@@ -59,7 +69,15 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
           contribution.path,
           PLUGIN_LANGUAGE_PACK_MAX_BYTES
         )
-        const english = await loadEnglishSource()
+        const [
+          english,
+          { parsePluginLanguagePackArtifact, pluginLanguageResourceId },
+          { pluginLanguagePackCoverage }
+        ] = await Promise.all([
+          loadEnglishSource(),
+          import('../../../shared/plugins/artifacts/plugin-language-pack-artifact'),
+          import('../../../shared/plugins/languages/plugin-language-pack-coverage')
+        ])
         const parsed = parsePluginLanguagePackArtifact(text, 'tolerant', english.lookup)
         if (!parsed.ok) {
           throw new Error(`language pack "${contribution.locale}" ${parsed.error}`)

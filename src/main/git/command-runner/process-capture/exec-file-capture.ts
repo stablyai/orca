@@ -26,7 +26,7 @@ import {
 export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
   timeout?: number
   stdin?: string
-  terminationBarrier?: boolean
+  terminationBarrier?: boolean | 'wait-for-posix-group'
   /** Normal close or proven termination; mutation fences wait for this. */
   onChildTerminated?: () => void
   /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
@@ -204,7 +204,7 @@ export function execFileCapture(
           finish(error, stdout, stderr)
         }
         if (!useWorker && process.platform === 'darwin') {
-          const program = resolveSelectedLocalCommand(command, {
+          const program = await resolveSelectedLocalCommand(command, {
             env: options.env,
             cwd: typeof options.cwd === 'string' ? options.cwd : undefined
           })

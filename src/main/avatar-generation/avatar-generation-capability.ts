@@ -1,4 +1,4 @@
-// Which installed agent can make an avatar right now: Codex first, then Grok.
+// Which installed agent can make an avatar right now: Codex, Grok, then Antigravity.
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {

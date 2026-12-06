@@ -5,11 +5,16 @@ import {
 } from '@orca/process-host/native-executable-resolution'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { spawnProcess } from '@orca/process-host'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../windows/windows-process-table'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
@@ -43,6 +48,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       stopping: boolean
       closed: boolean
       groupTerminated: boolean
+      stopUnverified: boolean
       discarding?: { stdout?: boolean; stderr?: boolean }
     }
   >()
@@ -60,14 +66,25 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     }
     // A failed creation has no pid and reports through 'error'; Node's own 'spawn' event would come a turn later.
     if (child.pid !== undefined) {
-      port.postMessage({ type: 'spawn', id, pid: child.pid })
+      // Read Windows creation time synchronously before the event loop can reap the child handle and release its PID.
+      const creationTimeMs =
+        process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
+          ? readWindowsProcessCreationTime(child.pid)
+          : undefined
+      port.postMessage({
+        type: 'spawn',
+        id,
+        pid: child.pid,
+        ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
+      })
     }
     const state: NonNullable<ReturnType<typeof children.get>> = {
       child,
       pendingOutputBytes: 0,
       stopping: false,
       closed: false,
-      groupTerminated: false
+      groupTerminated: false,
+      stopUnverified: false
     }
     if (spec.terminationBarrier && process.platform !== 'win32') {
       state.group = createPosixGroupTermination(child, () => {
@@ -110,14 +127,14 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     child.on('exit', (code, signal) => port.postMessage({ type: 'exit', id, code, signal }))
     child.on('close', (code, signal) => {
       state.closed = true
-      const retained = Boolean(state.group) && !state.groupTerminated
+      if (state.stopping) {
+        state.group?.close()
+      }
+      const retained = Boolean(state.group) && !state.groupTerminated && !state.stopUnverified
       if (!retained) {
         children.delete(id)
       }
       port.postMessage({ type: 'close', id, code, signal, ...(retained ? { retained: true } : {}) })
-      if (state.stopping) {
-        state.group?.close()
-      }
     })
   }
 
@@ -156,6 +173,10 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   }
 
   const handle = (request: WorkerThreadChildRequest): void => {
+    if (request.type === 'spawn-provider-owner') {
+      void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
+      return
+    }
     if (request.type === 'spawn') {
       const entry: QueuedLaunch = { request, early: [] }
       queued.set(request.id, entry)
@@ -210,7 +231,15 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       if (request.type === 'stop-owned-group') {
         if (state.group) {
           state.stopping = true
-          void state.group.stop()
+          void state.group.stop().then((verified) => {
+            if (!verified) {
+              state.stopUnverified = true
+              if (state.closed) {
+                children.delete(request.id)
+              }
+              port.postMessage({ type: 'group-stop-unverified', id: request.id })
+            }
+          })
           if (state.closed) {
             state.group.close()
           }

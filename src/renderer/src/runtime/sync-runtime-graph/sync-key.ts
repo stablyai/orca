@@ -12,7 +12,10 @@ import {
   getBrowserPagesByWorkspace,
   getBrowserTabsByWorktree
 } from './sync-projections'
-import { buildRuntimeMobileTabsProjection } from './mobile-tabs-projection'
+import {
+  buildRuntimeMobileTabsProjection,
+  buildRuntimeMobileUnifiedTabsProjection
+} from './mobile-tabs-projection'
 import { resolveMobileTerminalTheme } from '../../../../shared/terminal-themes/mobile-terminal-theme'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
@@ -52,12 +55,13 @@ export function canSkipRuntimeMobileSessionSyncKeyBuild(
     getBrowserPagesByWorkspace(state) === getBrowserPagesByWorkspace(previousState) &&
     (state.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE) ===
       (previousState.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE) &&
+    state.browserAudiblePageIds === previousState.browserAudiblePageIds &&
+    state.browserAudioMutedTabIds === previousState.browserAudioMutedTabIds &&
     state.openFiles === previousState.openFiles &&
     state.editorDrafts === previousState.editorDrafts &&
     state.settings === previousState.settings &&
     state.activeTabId === previousState.activeTabId &&
     state.terminalLayoutsByTabId === previousState.terminalLayoutsByTabId &&
-    state.runtimePaneTitlesByTabId === previousState.runtimePaneTitlesByTabId &&
     state.nativeChatLaunchDraftByTabId === previousState.nativeChatLaunchDraftByTabId &&
     selectFolderWorkspaces(state) === selectFolderWorkspaces(previousState)
   )
@@ -81,13 +85,15 @@ export function getRuntimeMobileSessionSyncKey(
     : EMPTY_BROWSER_PAGES_BY_WORKSPACE
   return {
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-    runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     nativeChatLaunchDraftByTabId: state.nativeChatLaunchDraftByTabId,
     folderWorkspaces: selectFolderWorkspaces(state),
     groupsByWorktree: state.groupsByWorktree,
     activeGroupIdByWorktree: state.activeGroupIdByWorktree,
     layoutByWorktree: state.layoutByWorktree ?? EMPTY_LAYOUT_BY_WORKTREE,
-    unifiedTabsByWorktree: state.unifiedTabsByWorktree,
+    unifiedTabsProjection:
+      canReusePrevious && state.unifiedTabsByWorktree === previousState.unifiedTabsByWorktree
+        ? previousKey.unifiedTabsProjection
+        : buildRuntimeMobileUnifiedTabsProjection(state.unifiedTabsByWorktree),
     tabBarOrderByWorktree: state.tabBarOrderByWorktree,
     activeFileId: state.activeFileId,
     activeFileIdByWorktree: state.activeFileIdByWorktree,
@@ -96,6 +102,8 @@ export function getRuntimeMobileSessionSyncKey(
     activeTabId: state.activeTabId,
     activeBrowserTabIdByWorktree:
       state.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE,
+    browserAudiblePageIds: state.browserAudiblePageIds,
+    browserAudioMutedTabIds: state.browserAudioMutedTabIds,
     generatedTabTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
     systemPrefersDark: themeSystemPrefersDark,
     terminalThemeProjection:
@@ -151,13 +159,12 @@ export function runtimeMobileSessionSyncKeysEqual(
 ): boolean {
   return (
     a.terminalLayoutsByTabId === b.terminalLayoutsByTabId &&
-    a.runtimePaneTitlesByTabId === b.runtimePaneTitlesByTabId &&
     a.nativeChatLaunchDraftByTabId === b.nativeChatLaunchDraftByTabId &&
     a.folderWorkspaces === b.folderWorkspaces &&
     a.groupsByWorktree === b.groupsByWorktree &&
     a.activeGroupIdByWorktree === b.activeGroupIdByWorktree &&
     a.layoutByWorktree === b.layoutByWorktree &&
-    a.unifiedTabsByWorktree === b.unifiedTabsByWorktree &&
+    a.unifiedTabsProjection === b.unifiedTabsProjection &&
     a.tabBarOrderByWorktree === b.tabBarOrderByWorktree &&
     a.activeFileId === b.activeFileId &&
     a.activeFileIdByWorktree === b.activeFileIdByWorktree &&
@@ -165,6 +172,8 @@ export function runtimeMobileSessionSyncKeysEqual(
     a.activeTabTypeByWorktree === b.activeTabTypeByWorktree &&
     a.activeTabId === b.activeTabId &&
     a.activeBrowserTabIdByWorktree === b.activeBrowserTabIdByWorktree &&
+    a.browserAudiblePageIds === b.browserAudiblePageIds &&
+    a.browserAudioMutedTabIds === b.browserAudioMutedTabIds &&
     a.generatedTabTitlesEnabled === b.generatedTabTitlesEnabled &&
     a.systemPrefersDark === b.systemPrefersDark &&
     a.terminalThemeProjection === b.terminalThemeProjection &&

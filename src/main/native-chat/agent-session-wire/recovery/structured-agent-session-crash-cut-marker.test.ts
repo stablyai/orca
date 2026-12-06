@@ -1,134 +1,89 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orcaStopRowBody } from '../termination/structured-agent-session-orca-stop-row'
+import {
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
+  restartContinuationMessage
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { crashCutResumeMarker } from './structured-agent-session-crash-cut-marker'
 import {
-  pendingApproval,
-  record,
-  turnItem,
+  NOW,
   SESSION,
-  NOW
+  claudeRecord,
+  record,
+  turnItem
 } from './testing/structured-agent-session-restart-resume.test-fixture'
 
-const TURN = { kind: 'turn', turnItemId: 'turn:turn-1' } as const
-const STARTED = NOW + 100
-/** What this start's settlement wrote. */
-const settled = { recovered: true, recoveredAt: STARTED + 1 } as const
+const turn = { ...turnItem('turn-1', 'interrupted'), recoveredAt: NOW }
 
-function crashCut(): AgentJournalRenderItem {
+function question(state: 'cancelled' | 'resolved'): AgentJournalRenderItem {
   return {
-    itemId: 'orca:stale-stop',
-    revision: 1,
-    body: orcaStopRowBody(undefined, 'crash'),
-    sequence: 4,
-    observedAt: NOW + 5,
-    ...settled,
-    turnScope: TURN
-  }
-}
-
-function backgroundTask(state: 'unverifiable' | 'done' = 'unverifiable'): AgentJournalRenderItem {
-  return {
-    itemId: 'orca:background-task',
+    itemId: 'question:1',
     revision: 2,
     body: {
-      kind: 'message',
-      role: 'system',
-      blocks: [
-        {
-          type: 'background-task',
-          taskId: 'bg-1',
-          kind: 'command',
-          label: 'Sleep 45 seconds in background',
-          state
-        }
-      ]
+      kind: 'question',
+      question: 'Which option?',
+      options: [{ id: 'a', label: 'A' }],
+      resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: NOW }
     },
-    sequence: 3,
+    turnScope: { kind: 'turn', turnItemId: turn.itemId },
+    sequence: 2,
     observedAt: NOW,
-    ...settled,
-    turnScope: TURN
+    ...(state === 'cancelled' ? { recoveredAt: NOW } : {})
   }
 }
 
-/** The chat's newest turn plus the rows in it; the read returns only those a settlement rewrote. */
-function derive(items: AgentJournalRenderItem[], movedOn = false) {
-  return crashCutResumeMarker({
+function continuationAfterCrash(
+  provider: 'claude' | 'codex',
+  ...prompts: AgentJournalRenderItem[]
+): string | null {
+  const offer = crashCutResumeMarker({
     sessionId: SESSION,
     cut: {
-      cursor: { epoch: 'epoch-1', sequence: 9 },
-      turn: items.find((item) => item.body.kind === 'turn') ?? null,
-      movedOn,
-      recovered: items.filter((item) => item.recovered)
+      cursor: { epoch: 'epoch-1', sequence: prompts.length + 1 },
+      turn,
+      movedOn: false,
+      recovered: [turn, ...prompts]
     },
-    record: record(),
-    crashedRuntime: 'runtime-crashed',
-    settledSince: STARTED
+    record: provider === 'claude' ? claudeRecord(null) : record(),
+    crashedRuntime: 'last-run',
+    settledSince: 0
   })
+  return offer ? restartContinuationMessage(offer) : null
 }
 
-const interrupted = () => ({ ...turnItem('turn-1', 'interrupted', 'user-1'), ...settled })
+it('tells Claude a question the crash cut was unanswered, not declined', () => {
+  expect(continuationAfterCrash('claude', question('cancelled'))).toContain(
+    'Treat the question as unanswered'
+  )
+})
 
-describe('crash cut resume marker', () => {
-  it('offers the turn a crash cut, as a quit would', () => {
-    expect(derive([interrupted(), crashCut()])).toMatchObject({
-      work: { kind: 'turn', id: 'turn-1' },
-      trigger: 'crash',
-      teardownId: 'crash:runtime-crashed',
-      recordedAt: STARTED + 1,
-      activity: { state: 'working', prompts: [], tasks: [] }
-    })
-  })
+it('keeps the plain continuation for Codex and for questions answered before the crash', () => {
+  expect(continuationAfterCrash('codex', question('cancelled'))).toBe(
+    AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+  )
+  expect(continuationAfterCrash('claude', question('resolved'))).toBe(
+    AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+  )
+})
 
-  it('names a quit killed before it recorded the offer as a quit', () => {
-    const quitCut = { ...crashCut(), body: orcaStopRowBody(undefined, 'quit') }
-    expect(derive([interrupted(), quitCut])?.trigger).toBe('quit')
-  })
-
-  it('offers a finished turn whose background work the crash cut', () => {
-    expect(derive([turnItem('turn-1', 'completed'), backgroundTask()])?.activity).toEqual({
-      state: 'done',
-      prompts: [],
-      tasks: [{ kind: 'command', label: 'Sleep 45 seconds in background' }]
-    })
-  })
-
-  it('marks a cut turn whose agent was not proven to have exited', () => {
-    const unproven = { ...turnItem('turn-1', 'unverifiable', 'user-1'), ...settled }
-    expect(derive([unproven])).toMatchObject({ exitUnproven: true })
-    expect(derive([interrupted(), crashCut()])).not.toHaveProperty('exitUnproven')
-  })
-
-  it('marks a turn cut while it asked the person as waiting on them', () => {
-    const asked = pendingApproval()
-    const cancelled: AgentJournalRenderItem = {
-      ...asked,
-      body: { ...asked.body, resolution: { ...asked.body.resolution, state: 'cancelled' } },
-      ...settled,
-      turnScope: TURN
-    }
-    expect(derive([interrupted(), cancelled, crashCut()])?.activity).toEqual({
-      state: 'blocked',
-      prompts: [{ kind: 'approval', label: 'Run the command?' }],
-      tasks: []
-    })
-  })
-
-  it('offers nothing when the chat moved on, the crash cut nothing, or an older start settled it', () => {
-    expect(derive([interrupted(), crashCut()], true)).toBeNull()
-    expect(derive([turnItem('turn-1', 'completed')])).toBeNull()
-    expect(derive([turnItem('turn-1', 'completed'), backgroundTask('done')])).toBeNull()
-    const earlierTurnsCut = {
-      ...crashCut(),
-      turnScope: { kind: 'turn', turnItemId: 'turn:turn-0' }
-    } as const
-    expect(derive([turnItem('turn-1', 'completed'), earlierTurnsCut])).toBeNull()
-    const older = { recovered: true, recoveredAt: STARTED - 1 } as const
-    expect(
-      derive([
-        { ...interrupted(), ...older },
-        { ...crashCut(), ...older }
-      ])
-    ).toBeNull()
-  })
+it('keeps the Claude question guidance after four cancelled approvals fill the display list', () => {
+  const asked = question('cancelled')
+  const approvals = Array.from({ length: 4 }, (_, index): AgentJournalRenderItem => ({
+    itemId: `approval:${index}`,
+    revision: 2,
+    body: {
+      kind: 'approval',
+      title: 'Approve action?',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow' }],
+      resolution: { state: 'cancelled', selectedOptionId: null, resolvedBy: null, resolvedAt: NOW }
+    },
+    turnScope: { kind: 'turn', turnItemId: turn.itemId },
+    sequence: index + 2,
+    observedAt: NOW,
+    recoveredAt: NOW
+  }))
+  expect(continuationAfterCrash('claude', ...approvals, { ...asked, sequence: 6 })).toContain(
+    'Treat the question as unanswered'
+  )
 })

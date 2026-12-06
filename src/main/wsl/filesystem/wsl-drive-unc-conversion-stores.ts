@@ -141,7 +141,7 @@ async function rewriteChatJournal(
   if (ids.size === 0) {
     return
   }
-  const owner = new JournalSqlOwner(databasePath, dirname(databasePath))
+  const owner = await JournalSqlOwner.start(databasePath, dirname(databasePath))
   try {
     if (await owner.opened()) {
       throw new Error('chat workspace conversion requires a writable journal')

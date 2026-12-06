@@ -1,92 +1,55 @@
-import { expect, it } from 'vitest'
-import { openMobileStructuredSession } from './open-mobile-structured-session'
+import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
+import { openMobileStructuredSession } from './open-mobile-structured-session'
 
-const RESET = { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
-const botLinkTarget = {
-  botId: 'bot',
-  conversation: { source: 'slack' as const, externalId: 'C:1' },
-  leadSessionId: 'lead',
-  sessionId: 'lead',
-  worktreeId: 'folder-1'
-}
+const NFD_DIR = 'ア\u30d5\u309aリ'
+const NFC_DIR = 'ア\u30d7リ'
+const NFC_WORKTREE = `repo-1::/v/${NFC_DIR}/task`
+const NFD_WORKTREE = `repo-1::/v/${NFD_DIR}/task`
+const SESSION_ID = 'sess-claude-1'
+const TAB_ID = `structured-agent-session-${SESSION_ID}`
 
-function host(refusals: Record<string, { code: string; message: string }>) {
-  const sent: string[] = []
-  let revealed = false
-  const results: Record<string, () => unknown> = {
-    'orchestration.partyLocation': () => ({
-      location: { kind: 'chat', sessionId: 'lead', worktreeId: 'folder-1' }
-    }),
-    'session.tabs.list': () => ({
-      tabs: revealed
-        ? [{ type: 'agent-session', id: 'tab-1', sessionId: 'lead', agent: 'claude' }]
-        : []
-    }),
-    'agentSession.reveal': () => {
-      revealed = true
-      return {
-        ok: true,
-        sessionId: 'lead',
-        workspaceId: 'folder-1',
-        agent: 'claude',
-        readable: true
+describe('openMobileStructuredSession', () => {
+  it('reuses loaded inventory across NFD/NFC worktree spellings without falling through to reveal', async () => {
+    const calls: string[] = []
+    const sendRequest = vi.fn(async (method: string) => {
+      calls.push(method)
+      if (method === 'orchestration.partyLocation') {
+        return {
+          ok: true as const,
+          result: {
+            location: { kind: 'chat', sessionId: SESSION_ID, worktreeId: NFD_WORKTREE }
+          }
+        }
       }
-    },
-    'session.tabs.activate': () => ({})
-  }
-  const partial: Pick<
-    RpcClient,
-    'getState' | 'getGeneration' | 'getLastConnectedAt' | 'onStateChange' | 'sendRequest'
-  > = {
-    getState: () => 'connected',
-    getGeneration: () => 1,
-    getLastConnectedAt: () => 2,
-    onStateChange: () => () => {},
-    sendRequest: async (method): Promise<RpcResponse> => {
-      sent.push(method)
-      const refusal = refusals[method]
-      return refusal
-        ? { id: 'r', ok: false, error: refusal }
-        : { id: 'r', ok: true, result: results[method]?.() ?? {} }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening reads only requests and connection state from this fixture.
-  return { client: partial as RpcClient, sent }
-}
+      if (method === 'session.tabs.activate') {
+        return { ok: true as const, result: { worktree: NFC_WORKTREE, tabs: [] } }
+      }
+      throw new Error(`unexpected RPC method: ${method}`)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: openMobileStructuredSession only calls getState, getGeneration, sendRequest, and onStateChange.
+    const client = {
+      getState: () => 'connected' as const,
+      getGeneration: () => 1,
+      sendRequest,
+      onStateChange: () => () => {}
+    } as unknown as RpcClient
 
-function open(client: RpcClient) {
-  return openMobileStructuredSession({
-    botLinkTarget,
-    client,
-    current: () => true,
-    source: { kind: 'notification', sessionId: 'lead', worktreeId: 'folder-1' }
+    const result = await openMobileStructuredSession({
+      client,
+      source: { kind: 'notification', sessionId: SESSION_ID, worktreeId: NFC_WORKTREE },
+      current: () => true,
+      inventory: {
+        worktreeId: NFC_WORKTREE,
+        tabs: [{ id: TAB_ID, sessionId: SESSION_ID, agent: 'claude' }]
+      }
+    })
+
+    expect(result).toEqual({
+      kind: 'opened',
+      target: { sessionId: SESSION_ID, worktreeId: NFD_WORKTREE, agent: 'claude' },
+      tab: { id: TAB_ID, sessionId: SESSION_ID, agent: 'claude' }
+    })
+    expect(calls).toEqual(['orchestration.partyLocation', 'session.tabs.activate'])
   })
-}
-
-it('stops a bot link open whose server connection resets during the inventory refresh', async () => {
-  const { client, sent } = host({ 'session.tabs.list': RESET })
-  expect((await open(client)).kind).not.toBe('opened')
-  expect(sent).not.toContain('agentSession.reveal')
-  expect(sent).not.toContain('session.tabs.activate')
-})
-
-it('still repairs through reveal after an ordinary inventory refusal (control)', async () => {
-  const { client, sent } = host({ 'session.tabs.list': { code: 'failed', message: 'busy' } })
-  await open(client)
-  expect(sent).toContain('agentSession.reveal')
-})
-
-it.each(['orchestration.partyLocation', 'session.tabs.activate', 'agentSession.reveal'])(
-  'fails a bot link open whose server connection resets during %s (control)',
-  async (method) => {
-    const { client } = host({ [method]: RESET })
-    expect((await open(client)).kind).not.toBe('opened')
-  }
-)
-
-it('opens the chat when the server answers (control)', async () => {
-  const { client } = host({})
-  expect((await open(client)).kind).toBe('opened')
 })

@@ -112,7 +112,10 @@ function boundPromptQuestion(question: AgentJournalQuestion): AgentJournalQuesti
     ...(question.freeTextQuestionId
       ? { freeTextQuestionId: boundPromptIdentifier(question.freeTextQuestionId) }
       : {}),
-    ...(question.freeTextInput ? { freeTextInput: boundFreeTextInput(question.freeTextInput) } : {})
+    ...(question.freeTextInput
+      ? { freeTextInput: boundFreeTextInput(question.freeTextInput) }
+      : {}),
+    ...(question.skippable ? { skippable: true as const } : {})
   }
 }
 
@@ -123,7 +126,8 @@ function boundFreeTextInput(input: AgentJournalFreeTextInput): AgentJournalFreeT
     ...(input.initialValue === undefined
       ? {}
       : { initialValue: boundPromptText(input.initialValue) }),
-    ...(input.placeholder === undefined ? {} : { placeholder: boundPromptText(input.placeholder) })
+    ...(input.placeholder === undefined ? {} : { placeholder: boundPromptText(input.placeholder) }),
+    ...(input.typedValue ? { typedValue: true as const } : {})
   }
 }
 

@@ -1,6 +1,7 @@
 // Gmail writes for `orca gmail draft|send|archive|label|mark-read`. Mail is drafted first and sent
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   GmailDraftView,
   GmailModifyView,
@@ -16,7 +17,8 @@ import {
   type GmailDraftArgs
 } from './google-gmail-draft-compose'
 import { header, MessageSchema } from './google-gmail-message'
-import { GMAIL, GMAIL_CALLS_AT_ONCE, inBatches, parseGmailRef } from './google-gmail-read'
+import { GMAIL, GMAIL_CALLS_AT_ONCE, inBatches } from './google-gmail-read'
+import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { buildMimeMessage } from './gmail-mime-message'
@@ -25,10 +27,12 @@ export type { GmailDraftArgs }
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
-const DraftSchema = z.object({ id: z.string(), message: MessageSchema })
-const SentSchema = z.object({ id: z.string(), threadId: z.string() })
-const LabelSchema = z.object({ id: z.string(), name: z.string(), type: z.string().optional() })
-const LabelsSchema = z.object({ labels: z.array(LabelSchema).default([]) })
+const DraftSchema = lazyZodSchema(() => z.object({ id: z.string(), message: MessageSchema }))
+const SentSchema = lazyZodSchema(() => z.object({ id: z.string(), threadId: z.string() }))
+const LabelSchema = lazyZodSchema(() =>
+  z.object({ id: z.string(), name: z.string(), type: z.string().optional() })
+)
+const LabelsSchema = lazyZodSchema(() => z.object({ labels: z.array(LabelSchema).default([]) }))
 
 /** `gmail:draft:<id>` as draft prints it, or a bare draft id. */
 export function parseDraftRef(ref: string): string {
@@ -179,12 +183,12 @@ export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<Gmail
 }
 
 // Gmail's own labels, by the names people use for them.
-const SYSTEM_LABELS: Record<string, string> = {
-  inbox: 'INBOX',
-  unread: 'UNREAD',
-  starred: 'STARRED',
-  important: 'IMPORTANT'
-}
+const SYSTEM_LABELS = new Map([
+  ['inbox', 'INBOX'],
+  ['unread', 'UNREAD'],
+  ['starred', 'STARRED'],
+  ['important', 'IMPORTANT']
+])
 
 async function labelIds(
   api: GoogleApi,
@@ -194,7 +198,7 @@ async function labelIds(
   if (names.some((name) => ['trash', 'spam'].includes(name.trim().toLowerCase()))) {
     throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
   }
-  const needUser = names.some((name) => !SYSTEM_LABELS[name.trim().toLowerCase()])
+  const needUser = names.some((name) => !SYSTEM_LABELS.has(name.trim().toLowerCase()))
   const existing = needUser
     ? (await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))).labels
     : []
@@ -203,7 +207,7 @@ async function labelIds(
   for (const raw of names) {
     const name = raw.trim()
     const key = name.toLowerCase()
-    const system = SYSTEM_LABELS[key]
+    const system = SYSTEM_LABELS.get(key)
     const found =
       system ??
       existing.find((label) => label.name.toLowerCase() === key && label.type !== 'system')?.id
@@ -225,6 +229,7 @@ async function labelIds(
     )
     ids.push(made.id)
     created.push(made.name)
+    existing.push(made)
   }
   return { ids, created }
 }

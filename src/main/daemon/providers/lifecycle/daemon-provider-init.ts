@@ -8,14 +8,16 @@ import {
 import { checkDaemonHealth } from '../../health/daemon-health'
 import {
   collectPinnedDaemonVersions,
-  pruneOldDaemonHosts
-} from '../../executable-host/windows/daemon-host-relocation'
+  recheckPinnedDaemonVersions
+} from '../../executable-host/windows/daemon-host-pinned-versions'
+import { pruneOldDaemonHosts } from '../../executable-host/windows/daemon-host-prune'
 import {
   cleanupFailedDaemonAdoption,
   releaseDaemonAdoptionLease,
   takeDaemonAdoptionLeaseRelease
 } from '../../launch/daemon-endpoint-adoption'
 import { createLegacyDaemonAdapters } from '../routing/daemon-legacy-adapters'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   discoverNewerProtocolHolds,
   isHoldingForNewerProtocolDaemon
@@ -73,15 +75,15 @@ export async function initDaemonPtyProvider(
   const newSpawner = new DaemonSpawner({
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, options),
-    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion(
-      options.recycleStaleDaemonOnEveryPlatform === true
-    )
+    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
   })
 
   // Publish the spawner and adapter together after initialization succeeds.
   const info = await newSpawner.ensureRunning()
   // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
-  pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir))
+  void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
+    recheckPinnedDaemonVersions(runtimeDir)
+  )
   const launchMode = newSpawner.getHandle()?.mode
   const quarantine = newSpawner.getHandle()?.quarantine
   logDaemonMilestone('daemon-current-ready')
@@ -130,10 +132,16 @@ export async function initDaemonPtyProvider(
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
+    // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
+    newAdapter.watchStaleBundleDaemon()
 
-    // Adopt older daemons; newer protocols only hold their tabs.
+    // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
     const [discoveredLegacyAdapters] = await Promise.all([
-      createLegacyDaemonAdapters(runtimeDir),
+      createLegacyDaemonAdapters(runtimeDir, undefined, {
+        socketPath: info.socketPath,
+        tokenPath: info.tokenPath,
+        protocolVersion: PROTOCOL_VERSION
+      }),
       discoverNewerProtocolHolds(runtimeDir)
     ])
     legacyAdapters = discoveredLegacyAdapters

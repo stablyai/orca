@@ -85,6 +85,9 @@ function Backdrops(): React.JSX.Element {
         <div data-structured-agent-session-overlay-tab-id="fixture" className="h-32 w-40">
           <ChatCanvas sample="structured" />
         </div>
+        <div data-room-overlay-tab-id="fixture" className="h-32 w-40">
+          <ChatCanvas sample="room" />
+        </div>
       </div>
     </>
   )
