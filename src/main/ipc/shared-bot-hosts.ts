@@ -68,13 +68,17 @@ export function registerSharedBotHostsHandlers(args: {
   stopPairedHostKeysWatch?.()
   let pairedHostKeys: ReadonlySet<string> = new Set()
   let keysRetry: ReturnType<typeof setTimeout> | null = null
+  const retryKeys = (): void => {
+    clearTimeout(keysRetry ?? undefined)
+    keysRetry = setTimeout(() => void syncPairedHostKeys(), 2_000)
+    keysRetry.unref?.()
+  }
   // Apart from the later reads, so `hosts.ready()` never waits on work that waits on `ready()`.
   const firstKeys = readPairedHostKeys(args.userDataPath).then((keys) => {
     if (keys) {
       pairedHostKeys = keys
     } else {
-      keysRetry = setTimeout(() => void syncPairedHostKeys(), 2_000)
-      keysRetry.unref?.()
+      retryKeys()
     }
   })
   let keysRead = firstKeys
@@ -82,11 +86,13 @@ export function registerSharedBotHostsHandlers(args: {
   const syncPairedHostKeys = (): Promise<void> =>
     (keysRead = keysRead.then(async () => {
       const next = await readPairedHostKeys(args.userDataPath)
-      if (next) {
-        const previous = pairedHostKeys
-        pairedHostKeys = next
-        await hosts.pairedHostKeysChanged(previous)
+      if (!next) {
+        // The last set stands until a read succeeds: a failure is never "nothing paired".
+        return retryKeys()
       }
+      const previous = pairedHostKeys
+      pairedHostKeys = next
+      await hosts.pairedHostKeysChanged(previous)
     }))
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {

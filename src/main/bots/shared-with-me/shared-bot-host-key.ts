@@ -49,14 +49,10 @@ export function sharedHostOfEntry(
 
 /** A view of another teammate's workspace on an agent shared with this computer
  *  (`teammateViewOwner`): that agent's host, its connection naming whom it views. */
-function sharedHostViewOf(
-  store: SharedBotHostStore,
-  listed: readonly SharedBotHostEntry[],
-  environmentId: string
-): SharedHost | null {
+function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): SharedHost | null {
   const key = teammateViewKeyOf(environmentId)
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  const entry = ref ? listed.find((kept) => kept.botId === ref.botId) : undefined
+  const entry = ref ? store.list().find((kept) => kept.botId === ref.botId) : undefined
   const host = entry && sharedHostOfEntry(store, entry)
   return host && ref
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
@@ -89,9 +85,7 @@ export function keptSharedHostRegistry(
         return null
       }
       const entry = store.list().find((kept) => kept.environmentId === environmentId)
-      return entry
-        ? sharedHostOfEntry(store, entry)
-        : sharedHostViewOf(store, listed(), environmentId)
+      return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
