@@ -1,21 +1,21 @@
 import { useContext } from 'react'
-import { Text, View } from 'react-native'
 import { MessageSquareMore } from 'lucide-react-native'
 import type { NativeChatAskRowSubject } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatAskRowCopy } from './native-chat-ask-row-copy'
 import { MobileNativeChatPromptCardStateContext } from './mobile-native-chat-prompt-card-state'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { paperText, zoomedText } from './mobile-native-chat-message-styles'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 
 /** The chat's ask mark, shared by its asked and answered lines. */
 export function MobileNativeChatAskMark(): React.JSX.Element {
-  const colors = useMobileColors()
-  return <MessageSquareMore size={14} color={colors.textMuted} strokeWidth={2} />
+  const colors = useUiColors()
+  return <Icon icon={MessageSquareMore} size={16} color={colors.mutedForeground} />
 }
 
 type AwaitingInputRowProps = {
@@ -42,7 +42,6 @@ export function MobileNativeChatAwaitingInputRow(
 // The card says it all while it shows; folded, the line is what tells you it still waits.
 function PendingAskRow(props: AwaitingInputRowProps): React.JSX.Element | null {
   const cardState = useContext(MobileNativeChatPromptCardStateContext)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (cardState === 'shown') {
     return null
@@ -56,7 +55,7 @@ function PendingAskRow(props: AwaitingInputRowProps): React.JSX.Element | null {
           label={waiting}
           fontScale={props.fontScale}
         >
-          <Text style={styles.waiting}>{waiting}</Text>
+          <Span className="text-warning-text">{waiting}</Span>
         </MobileNativeChatEventRow>
       </View>
     )
@@ -125,21 +124,21 @@ export function AskQuestions({
   questions: readonly string[]
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const type = scaledType(typography.metaSize, fontScale)
   return (
     <>
       {keyedQuestions(questions).map(({ key, entry }, index) => (
-        <View key={key} style={styles.entry}>
+        <View key={key} className="flex-row gap-1">
           {/* Numbers stay outside the agent's text so its own markdown cannot restyle them. */}
           {questions.length > 1 ? (
-            <Text style={[styles.number, type]}>{`${index + 1}.`}</Text>
+            <Text variant="caption" tone="muted" style={zoomedText('caption', fontScale)}>
+              {`${index + 1}.`}
+            </Text>
           ) : null}
           <MobileNativeChatQuestionText
             content={entry}
-            fontSize={type.fontSize}
+            fontSize={paperText('caption', fontScale).fontSize}
             rangeSelectable
-            style={styles.entryText}
+            style={ENTRY_TEXT}
           />
         </View>
       ))}
@@ -157,9 +156,4 @@ function keyedQuestions(questions: readonly string[]): { key: string; entry: str
   })
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  entry: { flexDirection: 'row', gap: spacing.xs },
-  number: { color: colors.textMuted },
-  entryText: { flex: 1 },
-  waiting: { color: colors.agentQuestionText }
-}))
+const ENTRY_TEXT = { flex: 1 } as const

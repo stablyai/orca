@@ -16,6 +16,31 @@ import {
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
 
+// react-native-css can't load under Node; the className primitives draw as plain host elements.
+vi.mock('../../../../ui/primitives', async () => {
+  const { createElement } = await import('react')
+  const host =
+    (name: string) =>
+    ({ children, ...props }: { children?: unknown }) =>
+      createElement(
+        name,
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      )
+  return {
+    View: host('View'),
+    Text: host('Text'),
+    Pressable: host('Pressable'),
+    ScrollView: host('ScrollView'),
+    Image: host('Image'),
+    TextInput: host('TextInput'),
+    ActivityIndicator: host('ActivityIndicator'),
+    MotionSurface: host('View'),
+    styled: (component: unknown) => component,
+    cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
+  }
+})
+
 vi.mock('react-native', () => ({ View: 'View', StyleSheet: { create: (x: unknown) => x } }))
 vi.mock('../tool-results/MobileNativeChatTurnDiffRollup', () => ({
   MobileNativeChatTurnDiffRollup: () => null

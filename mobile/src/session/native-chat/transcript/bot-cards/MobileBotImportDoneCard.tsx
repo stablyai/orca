@@ -1,19 +1,22 @@
 // What an import brought over (`orca bot import done`), as the desktop's card: each thing made, with Open
 // where the phone has its page, what stayed in the old app, and when to turn the paused automations on.
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { Check, ChevronRight, CirclePause } from 'lucide-react-native'
 import type { BotImportDone } from '../../../../../../src/shared/bots/bot-import-cards'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import { MobileGoogleSetupOnComputer } from './MobileGoogleSetupCardParts'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 type Created = BotImportDone['created'][number]
+
+// A created thing's row: tall enough to be its own 44 pt target.
+const ENTRY_ROW = 'min-h-11 flex-row items-center gap-1'
 
 export function MobileBotImportDoneCard({
   done,
@@ -22,8 +25,7 @@ export function MobileBotImportDoneCard({
   done: BotImportDone
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   // As the desktop: soul and memory open in the bot's Settings, where an older host has no panel to open.
@@ -37,10 +39,10 @@ export function MobileBotImportDoneCard({
       ? () => panel.open({ settings: kind })
       : null
   }
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = zoomedText('caption', fontScale)
   return (
     <MobileBotCardFrame
-      avatar={<Check size={14} color={colors.textMuted} />}
+      avatar={<Check size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={t('chat.botCards.importDone.heading', 'Import finished')}
       title={t('chat.botCards.importDone.title', '{{name}} came over from {{app}}', {
         name: done.name,
@@ -51,11 +53,15 @@ export function MobileBotImportDoneCard({
       {done.created.map((entry) => {
         const open = opener(entry)
         const text = (
-          <View style={styles.text}>
-            <Text style={[styles.what, scaledType(typography.bodySize, fontScale, 4)]}>
+          <View className="min-w-0 flex-1">
+            <Text variant="subhead" weight="semibold" style={zoomedText('subhead', fontScale)}>
               {entry.what}
             </Text>
-            {entry.detail ? <Text style={[styles.detail, meta]}>{entry.detail}</Text> : null}
+            {entry.detail ? (
+              <Text variant="caption" tone="muted" style={meta}>
+                {entry.detail}
+              </Text>
+            ) : null}
           </View>
         )
         return open ? (
@@ -63,14 +69,17 @@ export function MobileBotImportDoneCard({
             key={`${entry.kind}:${entry.what}`}
             accessibilityRole="button"
             onPress={open}
-            style={({ pressed }) => [styles.row, pressed && pressedStyle]}
+            className={ENTRY_ROW}
+            style={({ pressed }) => pressed && transcriptPressed}
           >
             {text}
-            <Text style={[styles.open, meta]}>{t('chat.botCards.importDone.open', 'Open')}</Text>
-            <ChevronRight size={13} color={colors.textMuted} />
+            <Text variant="caption" weight="semibold" style={meta}>
+              {t('chat.botCards.importDone.open', 'Open')}
+            </Text>
+            <ChevronRight size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
           </Pressable>
         ) : (
-          <View key={`${entry.kind}:${entry.what}`} style={styles.row}>
+          <View key={`${entry.kind}:${entry.what}`} className={ENTRY_ROW}>
             {text}
           </View>
         )
@@ -87,9 +96,9 @@ export function MobileBotImportDoneCard({
             })}
       </MobileBotCardMeta>
       {done.paused ? (
-        <View style={styles.paused}>
-          <CirclePause size={14} color={colors.statusAmber} />
-          <Text style={[styles.pausedText, meta]}>
+        <View className="flex-row items-start gap-2">
+          <CirclePause size={16} color={colors.warningText} strokeWidth={ICON_STROKE} />
+          <Text variant="caption" tone="muted" className="flex-1" style={meta}>
             {t(
               'chat.botCards.importDone.paused',
               'Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in {{app}}.',
@@ -110,13 +119,3 @@ export function MobileBotImportDoneCard({
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 36 },
-  text: { flex: 1, minWidth: 0, gap: 1 },
-  what: { color: colors.textPrimary, fontWeight: '600' },
-  detail: { color: colors.textMuted },
-  open: { color: colors.textPrimary, fontWeight: '600' },
-  paused: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  pausedText: { flex: 1, color: colors.textSecondary }
-}))

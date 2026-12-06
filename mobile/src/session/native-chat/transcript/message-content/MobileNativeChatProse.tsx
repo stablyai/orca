@@ -2,7 +2,7 @@ import { useNativeChatProseText } from '../../preferences/native-chat-text-setti
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
 import { useCallback, useContext, useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
@@ -26,13 +26,15 @@ import {
   readHostChatImage,
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
-import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
+import { Image, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+const IMAGE_THUMB = 'h-[150px] w-[200px] rounded-lg border-separator bg-fill'
+const HAIRLINE_BORDER = { borderWidth: StyleSheet.hairlineWidth } as const
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy. */
@@ -73,8 +75,6 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
@@ -117,11 +117,9 @@ export function Prose({
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[
-            styles.hostNotice,
-            scaledType(TEXT_SIZE, fontScale),
-            block.tone === 'warning' && { color: colors.statusAmber }
-          ]}
+          variant="body"
+          tone={block.tone === 'warning' ? 'warning' : 'muted'}
+          style={zoomedText('body', fontScale)}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
         </Text>
@@ -209,7 +207,6 @@ function ImageAttachmentContent({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const direct = block.url ?? block.path
@@ -237,26 +234,31 @@ function ImageAttachmentContent({
   const uri = renderable ?? read?.uri
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
   if (hostPath && !read) {
-    return <View style={styles.imageThumb} accessibilityLabel={label} />
+    return <View className={IMAGE_THUMB} style={HAIRLINE_BORDER} accessibilityLabel={label} />
   }
   if (!uri) {
     // Never the host's path (another person's folders on a shared agent): the desktop's label.
     return (
-      <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
+      <Text variant="body" tone="muted" style={zoomedText('body', fontScale)}>
         🖼 {mobileNativeChatImageLabel(block, t)}
       </Text>
     )
   }
   return (
     <Pressable
-      style={({ pressed }) => pressed && pressedStyle}
+      style={({ pressed }) => pressed && transcriptPressed}
       onPress={() => openImage?.({ uri, label })}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image
+        source={{ uri }}
+        className={IMAGE_THUMB}
+        style={HAIRLINE_BORDER}
+        resizeMode="contain"
+      />
     </Pressable>
   )
 }

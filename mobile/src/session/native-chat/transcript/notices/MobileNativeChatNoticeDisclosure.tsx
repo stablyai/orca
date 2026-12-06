@@ -1,11 +1,12 @@
-import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
 
 /** A notice's one-line summary that opens its details. */
 export function MobileNativeChatNoticeDisclosure({
@@ -21,9 +22,7 @@ export function MobileNativeChatNoticeDisclosure({
   onPress: () => void
   onLongPress?: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const toolStyles = useThemedStyles(toolStylesSheet)
+  const colors = useUiColors()
   return (
     <Pressable
       accessibilityRole="button"
@@ -31,33 +30,26 @@ export function MobileNativeChatNoticeDisclosure({
       aria-expanded={expanded}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => [styles.disclosure, pressed && pressedStyle]}
+      className="flex-row items-center gap-2 py-2"
+      style={({ pressed }) => pressed && transcriptPressed}
     >
       <Text
         selectable={INLINE_TEXT_SELECTION}
         numberOfLines={1}
-        style={[styles.faint, scaledType(typography.bodySize, fontScale), styles.summary]}
+        variant="body"
+        tone="muted"
+        className="flex-1"
+        style={zoomedText('body', fontScale)}
       >
         {summary}
       </Text>
-      <View style={expanded ? toolStyles.caretOpen : undefined}>
-        <ChevronRight size={16 * fontScale} color={colors.textMuted} />
+      <View style={expanded ? CARET_OPEN : undefined}>
+        <ChevronRight
+          size={20 * fontScale}
+          color={colors.mutedForeground}
+          strokeWidth={ICON_STROKE}
+        />
       </View>
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  disclosure: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm
-  },
-  faint: {
-    color: colors.textMuted
-  },
-  summary: {
-    flex: 1
-  }
-}))

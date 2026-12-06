@@ -1,14 +1,12 @@
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { stylesSheet } from '../agent-messages/mobile-agent-message-card-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 
 export const BOT_CARD_AVATAR_SIZE = 24
 
-/** Every phone bot card: the compact chat card, a 24 pt avatar, a heading over a 14 pt title, and its
- *  body. `onToggle` makes the head fold the card open. */
+/** Every phone bot card: a card with a hairline edge, a 24 pt avatar tile, a caption heading over a
+ *  subhead title, and its body. `onToggle` makes the head fold the card open. */
 export function MobileBotCardFrame({
   avatar,
   heading,
@@ -34,18 +32,21 @@ export function MobileBotCardFrame({
   testID?: string
   children?: ReactNode
 }): React.JSX.Element {
-  const card = useThemedStyles(stylesSheet)
-  const styles = useThemedStyles(stylesThemedSheet)
   const head = (
-    <View style={styles.head}>
-      <View style={styles.avatar}>{avatar}</View>
-      <View style={styles.text}>
+    <View className="min-h-11 flex-row items-start gap-2 px-3 py-2">
+      <View className="mt-0.5 size-6 items-center justify-center overflow-hidden rounded-sm bg-fill">
+        {avatar}
+      </View>
+      <View className="min-w-0 flex-1">
         {heading || trailing ? (
-          <View style={styles.headingLine}>
+          <View className="flex-row items-center gap-1">
             {heading ? (
               <Text
+                variant="caption"
+                tone="muted"
+                className="shrink"
+                style={zoomedText('caption', fontScale)}
                 numberOfLines={1}
-                style={[styles.heading, scaledType(typography.metaSize, fontScale, 4)]}
               >
                 {heading}
               </Text>
@@ -55,8 +56,10 @@ export function MobileBotCardFrame({
         ) : null}
         {title ? (
           <Text
+            variant="subhead"
+            weight="semibold"
+            style={zoomedText('subhead', fontScale)}
             numberOfLines={titleLines}
-            style={[styles.title, scaledType(typography.bodySize, fontScale, 4)]}
           >
             {title}
           </Text>
@@ -66,25 +69,25 @@ export function MobileBotCardFrame({
     </View>
   )
   return (
-    <View style={card.compactCard} testID={testID}>
+    <View className="rounded-lg border border-separator bg-card" testID={testID}>
       {onToggle ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: expanded === true }}
           onPress={onToggle}
-          style={styles.toggle}
+          className="rounded-lg"
         >
           {head}
         </Pressable>
       ) : (
         head
       )}
-      {children ? <View style={styles.body}>{children}</View> : null}
+      {children ? <View className="gap-2 px-3 pb-2">{children}</View> : null}
     </View>
   )
 }
 
-/** A card's meta line under its title, 12 pt. */
+/** A card's meta line under its title, caption. */
 export function MobileBotCardMeta({
   children,
   fontScale,
@@ -94,11 +97,12 @@ export function MobileBotCardMeta({
   fontScale: number
   lines?: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
   return (
     <Text
+      variant="caption"
+      tone="muted"
+      style={zoomedText('caption', fontScale)}
       numberOfLines={lines}
-      style={[styles.meta, scaledType(typography.metaSize, fontScale, 4)]}
     >
       {children}
     </Text>
@@ -107,35 +111,5 @@ export function MobileBotCardMeta({
 
 /** The card's left-aligned row of pills. */
 export function MobileBotCardActions({ children }: { children: ReactNode }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
-  return <View style={styles.actions}>{children}</View>
+  return <View className="flex-row flex-wrap items-center gap-2">{children}</View>
 }
-
-const stylesThemedSheet = themedStyleSheet((colors) => ({
-  toggle: { borderRadius: radii.surface },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 44
-  },
-  avatar: {
-    width: BOT_CARD_AVATAR_SIZE,
-    height: BOT_CARD_AVATAR_SIZE,
-    borderRadius: BOT_CARD_AVATAR_SIZE / 4,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginTop: 2
-  },
-  text: { flex: 1, minWidth: 0, gap: 1 },
-  headingLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  heading: { flexShrink: 1, color: colors.textMuted },
-  title: { color: colors.textPrimary, fontWeight: '600' },
-  meta: { color: colors.textMuted },
-  body: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }
-}))

@@ -1,5 +1,4 @@
 import { Fragment, useContext } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import {
   agentMessageSendersShown,
@@ -12,17 +11,54 @@ import {
   resolveBotItemOwnerName
 } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { stylesSheet } from './mobile-agent-message-card-styles'
+import { cn, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed } from '../messages/mobile-native-chat-message-styles'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageName
 } from './mobile-agent-message-context'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Queued names sit in a caption line, too short for a 44pt target.
 const QUEUED_HIT_SLOP = { top: 8, bottom: 8 }
+const SENDERS = 'flex-row flex-wrap gap-1'
+const QUEUED_SENDERS = 'max-w-full flex-row flex-nowrap items-center gap-1'
+
+/** A sender's name: the card's subhead semibold, or the queued line's caption. */
+function Name({
+  queued,
+  emphasis = false,
+  children
+}: {
+  queued: boolean
+  emphasis?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return queued ? (
+    <Text
+      variant="caption"
+      tone={emphasis ? 'foreground' : 'muted'}
+      className="shrink"
+      numberOfLines={1}
+    >
+      {children}
+    </Text>
+  ) : (
+    <Text variant="subhead" weight="semibold" className="shrink">
+      {children}
+    </Text>
+  )
+}
+
+function Meta({ fixed = false, children }: { fixed?: boolean; children: React.ReactNode }) {
+  return (
+    <Text variant="caption" tone="muted" className={fixed ? 'shrink-0' : 'shrink'}>
+      {children}
+    </Text>
+  )
+}
 
 export function MobileAgentMessageSenders({
   from,
@@ -34,32 +70,19 @@ export function MobileAgentMessageSenders({
   /** Names only, without the queued line's "From": the row draws its own lead. */
   bare?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const open = useContext(MobileAgentMessageOpenContext)
   const t = useMobileTranslation()
   if (isBotItemMailSource(from)) {
     const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
     return (
-      <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
+      <View pointerEvents="box-none" className={queued ? QUEUED_SENDERS : SENDERS}>
         {itemOwnerName ? (
           <>
-            <Text style={[styles.meta, queued && styles.queuedLead]}>
-              {t('bots.items.chat.forBotLead', 'For')}
-            </Text>
-            <Text
-              numberOfLines={queued ? 1 : undefined}
-              style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
-            >
-              {itemOwnerName}
-            </Text>
+            <Meta fixed={queued}>{t('bots.items.chat.forBotLead', 'For')}</Meta>
+            <Name queued={queued}>{itemOwnerName}</Name>
           </>
         ) : (
-          <Text
-            numberOfLines={queued ? 1 : undefined}
-            style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
-          >
-            {t('bots.items.chat.itemUpdate', 'Item update')}
-          </Text>
+          <Name queued={queued}>{t('bots.items.chat.itemUpdate', 'Item update')}</Name>
         )}
       </View>
     )
@@ -68,20 +91,11 @@ export function MobileAgentMessageSenders({
   const occurrences = new Map<string, number>()
   const unnamed = t('session.agentMessageAttribution.unnamedSender', 'an agent')
   return (
-    <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
+    <View pointerEvents="box-none" className={queued ? QUEUED_SENDERS : SENDERS}>
       {queued && !bare ? (
-        <Text style={[styles.meta, styles.queuedLead]}>
-          {t('session.agentMessageAttribution.fromSender', 'From')}
-        </Text>
+        <Meta fixed>{t('session.agentMessageAttribution.fromSender', 'From')}</Meta>
       ) : null}
-      {shown.length === 0 ? (
-        <Text
-          numberOfLines={queued ? 1 : undefined}
-          style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
-        >
-          {unnamed}
-        </Text>
-      ) : null}
+      {shown.length === 0 ? <Name queued={queued}>{unnamed}</Name> : null}
       {shown.map((sender, index) => {
         const identity = JSON.stringify(sender.party)
         const occurrence = occurrences.get(identity) ?? 0
@@ -91,12 +105,14 @@ export function MobileAgentMessageSenders({
             <SenderName sender={sender} from={from} open={open} queued={queued} unnamed={unnamed} />
             {/* Outside the name, so truncating a long name keeps "A…, B". */}
             {queued && index < shown.length - 1 ? (
-              <Text style={[styles.meta, styles.queuedMeta, styles.queuedComma]}>,</Text>
+              <Text variant="caption" tone="muted" className="-ml-1 shrink-0">
+                ,
+              </Text>
             ) : null}
           </Fragment>
         )
       })}
-      {more > 0 ? <Text style={[styles.meta, queued && styles.queuedMeta]}>+{more}</Text> : null}
+      {more > 0 ? <Meta>+{more}</Meta> : null}
     </View>
   )
 }
@@ -114,8 +130,7 @@ function SenderName({
   from: AgentMessageSource
   open: React.ContextType<typeof MobileAgentMessageOpenContext>
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const name = useMobileAgentMessageName(sender) ?? unnamed
   const canOpen = open !== undefined && agentMessageSenderCanOpen(sender)
   return (
@@ -125,23 +140,15 @@ function SenderName({
       onPress={() => open?.(from, sender)}
       pointerEvents={canOpen ? 'auto' : 'none'}
       hitSlop={queued ? QUEUED_HIT_SLOP : undefined}
-      style={({ pressed }) => [
-        styles.sender,
-        queued && styles.queuedSender,
-        pressed && pressedStyle
-      ]}
+      className={cn('flex-row items-center gap-1', queued && 'min-w-0 shrink')}
+      style={({ pressed }) => pressed && transcriptPressed}
     >
-      <Text
-        numberOfLines={queued ? 1 : undefined}
-        style={
-          queued
-            ? [styles.meta, styles.queuedMeta, canOpen && styles.queuedOpenableName]
-            : styles.name
-        }
-      >
+      <Name queued={queued} emphasis={canOpen}>
         {name}
-      </Text>
-      {canOpen && !queued ? <ArrowUpRight size={14} color={colors.textPrimary} /> : null}
+      </Name>
+      {canOpen && !queued ? (
+        <ArrowUpRight size={16} color={colors.foreground} strokeWidth={ICON_STROKE} />
+      ) : null}
     </Pressable>
   )
 }

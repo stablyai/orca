@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import type {
   GoogleSetupAction,
   GoogleSetupBlocker
@@ -9,9 +10,7 @@ import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions } from './MobileBotCardFrame'
 import { googleStatusRead } from './mobile-bot-card-operations'
@@ -38,7 +37,6 @@ export function MobileGoogleSetupBlockerPanel({
   scope: MobileGoogleSetupScope
   blocker: GoogleSetupBlocker
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const clipboard = useClipboardWriter()
@@ -74,8 +72,8 @@ export function MobileGoogleSetupBlockerPanel({
   const shown = pressed.filter((entry) => entry.press !== null)
   const elsewhere = pressed.find((entry) => entry.press === null)?.action
   return (
-    <View style={styles.panel}>
-      <Text style={[styles.panelText, scaledType(typography.bodySize, fontScale)]}>
+    <View className="gap-2">
+      <Text variant="subhead" style={zoomedText('subhead', fontScale)}>
         {googleSetupBlockerText(t, locale, blocker)}
       </Text>
       <MobileGoogleSetupError text={error} fontScale={fontScale} />
@@ -113,8 +111,3 @@ export function MobileGoogleSetupBlockerPanel({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  panel: { gap: spacing.sm },
-  panelText: { color: colors.textPrimary }
-}))

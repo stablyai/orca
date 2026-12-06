@@ -6,7 +6,6 @@ import {
 } from './mobile-markdown-image-placement'
 import type { Code, List, Nodes, RootContent, Table } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
-import { Square, SquareCheck } from 'lucide-react-native'
 import {
   Pressable,
   ScrollView,
@@ -45,14 +44,15 @@ import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { pressedStyle, type MobilePalette } from '../../../theme/mobile-theme'
+import type { UiColors } from '../../../ui/theme/tokens'
+import { MobileMarkdownTaskBox } from './MobileMarkdownTaskBox'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
 
 /** A field added here is compared in mobile-markdown-drawn-blocks' `sameContext` too. */
 export type MarkdownBlockContext = MarkdownInlineContext & {
-  colors: MobilePalette
+  colors: UiColors
   t: Translate
   /** The text is still arriving: a diagram stays code until it stops. */
   growing: boolean
@@ -107,7 +107,6 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
   const { styles, colors } = ctx
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
-  const markerSize = styles.markerIcon.width * ctx.textScale
   // Numbers end on one edge, in a column as wide as the longest, so every item's text starts together.
   const lastNumber = (node.start ?? 1) + node.children.length - 1
   const numbers = node.ordered
@@ -140,11 +139,11 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
                 { height: styles.listText.lineHeight * ctx.textScale * ctx.lineSpacing }
               ]}
             >
-              {item.checked ? (
-                <SquareCheck size={markerSize} color={colors.accentBlue} strokeWidth={2} />
-              ) : (
-                <Square size={markerSize} color={colors.textSecondary} strokeWidth={2} />
-              )}
+              <MobileMarkdownTaskBox
+                checked={Boolean(item.checked)}
+                size={styles.markerIcon.width * ctx.textScale}
+                colors={colors}
+              />
             </View>
           )}
           <View style={styles.listItemBody}>
@@ -259,7 +258,7 @@ function renderBlock(
         return (
           <Pressable
             key={key}
-            style={({ pressed }) => [styles.imageFrame, pressed && pressedStyle]}
+            style={({ pressed }) => [styles.imageFrame, pressed && styles.pressed]}
             onPress={() => openMarkdownHref(only.url, ctx)}
             onLongPress={ctx.rowLongPress}
           >
