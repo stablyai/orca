@@ -7,6 +7,8 @@ import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** A file to attach, as found where the bot's agent named it; its bytes are read only to send them. */
@@ -25,9 +27,9 @@ export type DownloadedFile = {
 
 type Fetch = typeof fetch
 
-// A forwarded shell's files are on another machine, out of this process's reach.
+// A forwarded shell's files are on another machine, out of this process's reach; a WSL shell's are here.
 export function refuseForwardedShell(): void {
-  if (process.env.ORCA_CLI_CWD) {
+  if (process.env.ORCA_CLI_CWD && !getWslCallerDistro()) {
     throw new RuntimeClientError(
       'invalid_environment',
       "This shell forwards orca to another machine, whose files this command can't reach. Run it from a shell on the machine that has them."
@@ -38,7 +40,7 @@ export function refuseForwardedShell(): void {
 /** The file to attach, found here, where the bot's agent named it. */
 export async function localFile(cwd: string, path: string): Promise<LocalFile> {
   refuseForwardedShell()
-  const file = resolve(cwd, path)
+  const file = resolveCallerFilePath(path, cwd)
   // A pipe or device has no size to cut an upload slot for, and opening a pipe waits for a writer.
   const found = await stat(file).catch((error: unknown) => {
     throw error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -105,7 +107,7 @@ async function openDownload(
   file: DownloadedFile
 ): Promise<{ path: string; handle: FileHandle }> {
   if (out !== undefined) {
-    const path = resolve(cwd, out)
+    const path = resolveCallerFilePath(out, cwd)
     return { path, handle: await open(path, 'wx').catch(refuseExisting(path)) }
   }
   // The last segment of either separator, with no control characters or any Windows refuses in a
