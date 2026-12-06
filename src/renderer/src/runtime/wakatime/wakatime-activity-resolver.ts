@@ -1,21 +1,22 @@
 import type { AppState } from '@/store/types'
 import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
-import {
   getDefaultWakaTimeSettings,
   normalizeWakaTimeSettings,
   type WakaTimeActivityEvent,
-  type WakaTimeCategory,
-  type WakaTimeOpenProject
+  type WakaTimeCategory
 } from '../../../../shared/wakatime/wakatime-types'
+import {
+  resolveOpenProjects,
+  resolveWorkspaceContext,
+  stripWorkspaceRoutingFields,
+  type ResolvedWorkspaceContext
+} from './wakatime-workspace-context'
 
-export type ResolvedWorkspaceContext = {
-  project?: string
-  projectFolder?: string
-  branch?: string
-  isRemote: boolean
+export { resolveOpenProjects, resolveWorkspaceContext, type ResolvedWorkspaceContext }
+
+export type ResolvedRoutedActivity = {
+  event: WakaTimeActivityEvent
+  environmentId?: string
 }
 
 const DOC_FILE_EXTENSIONS = new Set(['.md', '.mdx', '.txt', '.rst', '.adoc'])
@@ -52,79 +53,6 @@ export function inferFileCategory(
   return isReading ? 'researching' : 'coding'
 }
 
-export function resolveWorkspaceContext(
-  state: AppState,
-  worktreeId: string | null | undefined
-): ResolvedWorkspaceContext {
-  const targetId = worktreeId ?? state.activeWorktreeId
-  if (!targetId) {
-    return { isRemote: false }
-  }
-
-  for (const worktrees of Object.values(selectWorktreesByRepo(state))) {
-    const worktree = worktrees.find((item) => item.id === targetId)
-    if (worktree) {
-      const repo = state.repos.find((item) => item.id === worktree.repoId)
-      const isRemote =
-        (worktree.hostId !== undefined && worktree.hostId !== 'local') ||
-        (repo?.executionHostId !== undefined && repo.executionHostId !== 'local')
-      return {
-        project: repo?.displayName || worktree.displayName,
-        projectFolder: worktree.path,
-        branch: worktree.branch || undefined,
-        isRemote
-      }
-    }
-  }
-
-  const folderWorkspace = selectFolderWorkspaces(state).find((item) => item.id === targetId)
-  if (folderWorkspace) {
-    const isRemote =
-      folderWorkspace.executionHostId !== undefined && folderWorkspace.executionHostId !== 'local'
-    return {
-      project: folderWorkspace.name,
-      projectFolder: folderWorkspace.folderPath,
-      isRemote
-    }
-  }
-
-  return { isRemote: false }
-}
-
-export function resolveOpenProjects(state: AppState): WakaTimeOpenProject[] {
-  const worktreeIds = new Set<string>()
-  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
-    if (tabs.length > 0) {
-      worktreeIds.add(worktreeId)
-    }
-  }
-  for (const file of state.openFiles) {
-    if (file.worktreeId) {
-      worktreeIds.add(file.worktreeId)
-    }
-  }
-  if (state.activeWorktreeId) {
-    worktreeIds.add(state.activeWorktreeId)
-  }
-
-  const byFolder = new Map<string, WakaTimeOpenProject>()
-  for (const worktreeId of worktreeIds) {
-    const ctx = resolveWorkspaceContext(state, worktreeId)
-    if (!ctx.projectFolder || !ctx.project) {
-      continue
-    }
-    if (!byFolder.has(ctx.projectFolder)) {
-      byFolder.set(ctx.projectFolder, {
-        project: ctx.project,
-        projectFolder: ctx.projectFolder,
-        branch: ctx.branch,
-        isRemote: ctx.isRemote
-      })
-    }
-  }
-  return [...byFolder.values()]
-}
-
 function resolveBrowserEntity(
   rawUrl: string,
   mode: 'domain' | 'url'
@@ -159,17 +87,35 @@ function buildEditorFileEvent(
     source: file.mode === 'diff' || file.mode === 'conflict-review' ? 'git-review' : 'editor',
     language: file.language,
     isUnsavedEntity: file.isDirty || undefined,
-    ...ctx
+    ...stripWorkspaceRoutingFields(ctx)
   }
+}
+
+export function resolveRoutedCurrentActivityEvent(
+  state: AppState,
+  options?: { isRapidTabSwitching?: boolean }
+): ResolvedRoutedActivity | null {
+  const ctx = resolveWorkspaceContext(state, state.activeWorktreeId)
+  const event = resolveCurrentActivityEventWithContext(state, ctx, options)
+  return event ? { event, environmentId: ctx.environmentId } : null
 }
 
 export function resolveCurrentActivityEvent(
   state: AppState,
   options?: { isRapidTabSwitching?: boolean }
 ): WakaTimeActivityEvent | null {
+  const ctx = resolveWorkspaceContext(state, state.activeWorktreeId)
+  return resolveCurrentActivityEventWithContext(state, ctx, options)
+}
+
+function resolveCurrentActivityEventWithContext(
+  state: AppState,
+  ctx: ResolvedWorkspaceContext,
+  options?: { isRapidTabSwitching?: boolean }
+): WakaTimeActivityEvent | null {
   const settings = normalizeWakaTimeSettings(state.settings?.wakatime, getDefaultWakaTimeSettings())
   const worktreeId = state.activeWorktreeId
-  const ctx = resolveWorkspaceContext(state, worktreeId)
+  const eventCtx = stripWorkspaceRoutingFields(ctx)
 
   if (state.activeView === 'tasks') {
     return {
@@ -177,7 +123,7 @@ export function resolveCurrentActivityEvent(
       entityType: 'app',
       category: 'browsing',
       source: 'workspace',
-      ...ctx
+      ...eventCtx
     }
   }
   if (
@@ -190,7 +136,7 @@ export function resolveCurrentActivityEvent(
       entityType: 'app',
       category: 'coding',
       source: 'workspace',
-      ...ctx
+      ...eventCtx
     }
   }
   if (state.activeView === 'settings') {
@@ -217,7 +163,7 @@ export function resolveCurrentActivityEvent(
         entityType: target.entityType,
         category: 'browsing',
         source: 'browser',
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -231,7 +177,7 @@ export function resolveCurrentActivityEvent(
         category: 'communicating',
         source: 'agent',
         isAiActivity: true,
-        ...ctx
+        ...eventCtx
       }
     }
     if (activeTab.contentType === 'terminal') {
@@ -242,7 +188,7 @@ export function resolveCurrentActivityEvent(
         entityType: 'app',
         category: 'coding',
         source: 'terminal',
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -256,7 +202,7 @@ export function resolveCurrentActivityEvent(
         category: 'code reviewing',
         source: 'git-review',
         language: file?.language,
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -266,7 +212,7 @@ export function resolveCurrentActivityEvent(
         entityType: 'app',
         category: 'debugging',
         source: 'git-review',
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -276,7 +222,7 @@ export function resolveCurrentActivityEvent(
         entityType: 'app',
         category: 'browsing',
         source: 'git-review',
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -288,7 +234,7 @@ export function resolveCurrentActivityEvent(
         entityType: 'app',
         category: 'manual testing',
         source: 'workspace',
-        ...ctx
+        ...eventCtx
       }
     }
 
@@ -313,7 +259,7 @@ export function resolveCurrentActivityEvent(
       entityType: 'app',
       category: 'coding',
       source: 'workspace',
-      ...ctx
+      ...eventCtx
     }
   }
 

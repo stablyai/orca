@@ -3,7 +3,13 @@ import { Pause, Play, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { setWakaTimeStatusSnapshot } from '@/runtime/wakatime/wakatime-status-store'
+import {
+  flushWakaTimeForHost,
+  refreshWakaTimeTodayForHost,
+  toggleWakaTimePauseForHost
+} from '@/runtime/wakatime/wakatime-host-client'
+import { setWakaTimeHostStatusSnapshot } from '@/runtime/wakatime/wakatime-status-store'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WakaTimeSettings,
   WakaTimeStatusSnapshot
@@ -12,12 +18,14 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 type WakaTimeDiagnosticsGroupProps = {
+  target: RuntimeClientTarget
   waka: WakaTimeSettings
   snapshot: WakaTimeStatusSnapshot | null
   patchWakaTime: (patch: Partial<WakaTimeSettings>) => void
 }
 
 export function WakaTimeDiagnosticsGroup({
+  target,
   waka,
   snapshot,
   patchWakaTime
@@ -29,10 +37,10 @@ export function WakaTimeDiagnosticsGroup({
     setSyncing(true)
     await runWithFinally(
       async () => {
-        await window.api.wakatime?.flush()
-        const next = await window.api.wakatime?.refreshToday()
+        await flushWakaTimeForHost(target)
+        const next = await refreshWakaTimeTodayForHost(target)
         if (next) {
-          setWakaTimeStatusSnapshot(next)
+          setWakaTimeHostStatusSnapshot(target, next)
         }
       },
       () => setSyncing(false)
@@ -40,9 +48,9 @@ export function WakaTimeDiagnosticsGroup({
   }
 
   const handleTogglePause = async (): Promise<void> => {
-    const next = await window.api.wakatime?.togglePause()
+    const next = await toggleWakaTimePauseForHost(target)
     if (next) {
-      setWakaTimeStatusSnapshot(next)
+      setWakaTimeHostStatusSnapshot(target, next)
     }
   }
 

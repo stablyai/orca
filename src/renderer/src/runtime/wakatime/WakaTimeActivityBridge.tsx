@@ -4,13 +4,24 @@ import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
 } from '@/components/editor/autosave/editor-autosave'
+import type { WakaTimeActivityEvent } from '../../../../shared/wakatime/wakatime-types'
 import {
   inferFileCategory,
-  resolveCurrentActivityEvent,
   resolveOpenProjects,
+  resolveRoutedCurrentActivityEvent,
   resolveWorkspaceContext
 } from './wakatime-activity-resolver'
 import { subscribeWakaTimeEditorSignal } from './wakatime-editor-signal'
+import {
+  recordWakaTimeActivityForHost,
+  syncWakaTimeOpenProjectsForHost
+} from './wakatime-host-client'
+import {
+  partitionWakaTimeOpenProjects,
+  resolveWakaTimeActivityRoute
+} from './wakatime-host-routing'
+import { startWakaTimeRemoteHostSync } from './wakatime-remote-host-sync'
+import { doesRemoteHostOwnWakaTime, subscribeWakaTimeHostOwnership } from './wakatime-status-store'
 
 const RAPID_SWITCH_WINDOW_MS = 10_000
 const RAPID_SWITCH_THRESHOLD = 3
@@ -19,40 +30,75 @@ const EDITOR_SIGNAL_DEBOUNCE_MS = 150
 
 export function WakaTimeActivityBridge(): null {
   useEffect(() => {
-    const api = window.api.wakatime
-    if (!api) {
-      return
-    }
+    const stopRemoteHostSync = startWakaTimeRemoteHostSync()
 
     let windowFocused = typeof document !== 'undefined' ? document.hasFocus() : true
     let lastInteractionEmitAt = 0
     let lastObservedKey = ''
     let lastOpenProjectsKey = ''
+    const syncedRemoteProjectHosts = new Set<string>()
     let editorDebounceTimer: ReturnType<typeof setTimeout> | null = null
     const recentSwitchTimestamps: number[] = []
 
-    const syncOpenProjectsIfChanged = (): void => {
+    const emitRoutedActivity = (
+      event: WakaTimeActivityEvent,
+      environmentId: string | undefined
+    ): void => {
+      const routed = resolveWakaTimeActivityRoute(event, environmentId, doesRemoteHostOwnWakaTime)
+      recordWakaTimeActivityForHost(routed.target, routed.event)
+    }
+
+    const syncOpenProjectsIfChanged = (force = false): void => {
       const openProjects = resolveOpenProjects(useAppStore.getState())
-      const nextKey = openProjects
-        .map((item) => `${item.projectFolder}|${item.branch ?? ''}`)
-        .sort()
+      const partitioned = partitionWakaTimeOpenProjects(openProjects, doesRemoteHostOwnWakaTime)
+      const remoteKey = [...partitioned.remoteProjectsByEnvironmentId.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(
+          ([envId, list]) =>
+            `${envId}:${list
+              .map((item) => `${item.projectFolder}|${item.branch ?? ''}`)
+              .sort()
+              .join(',')}`
+        )
         .join('\n')
-      if (nextKey === lastOpenProjectsKey) {
+      const localKey = partitioned.localProjects
+        .map((item) => `${item.projectFolder}|${item.branch ?? ''}|${item.isRemote ? '1' : '0'}`)
+        .sort()
+        .join(',')
+      const nextKey = `${localKey}\n---\n${remoteKey}`
+      if (!force && nextKey === lastOpenProjectsKey) {
         return
       }
       lastOpenProjectsKey = nextKey
-      api.syncOpenProjects(openProjects)
+      syncWakaTimeOpenProjectsForHost({ kind: 'local' }, partitioned.localProjects)
+
+      for (const [environmentId, list] of partitioned.remoteProjectsByEnvironmentId.entries()) {
+        syncedRemoteProjectHosts.add(environmentId)
+        syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId }, list)
+      }
+      for (const previousEnvId of syncedRemoteProjectHosts) {
+        if (!partitioned.remoteProjectsByEnvironmentId.has(previousEnvId)) {
+          syncedRemoteProjectHosts.delete(previousEnvId)
+          syncWakaTimeOpenProjectsForHost({ kind: 'environment', environmentId: previousEnvId }, [])
+        }
+      }
     }
 
     const emitCurrentContext = (isRapidTabSwitching = false): void => {
       if (!windowFocused || document.visibilityState === 'hidden') {
         return
       }
-      const event = resolveCurrentActivityEvent(useAppStore.getState(), { isRapidTabSwitching })
-      if (event) {
-        api.recordActivity(event)
+      const resolved = resolveRoutedCurrentActivityEvent(useAppStore.getState(), {
+        isRapidTabSwitching
+      })
+      if (resolved) {
+        emitRoutedActivity(resolved.event, resolved.environmentId)
       }
     }
+
+    const unsubscribeOwnership = subscribeWakaTimeHostOwnership(() => {
+      syncOpenProjectsIfChanged(true)
+    })
 
     const unsubscribeEditorSignal = subscribeWakaTimeEditorSignal((signal) => {
       if (!windowFocused || document.visibilityState === 'hidden') {
@@ -64,21 +110,24 @@ export function WakaTimeActivityBridge(): null {
       editorDebounceTimer = setTimeout(() => {
         editorDebounceTimer = null
         const state = useAppStore.getState()
-        const ctx = resolveWorkspaceContext(state, signal.worktreeId)
+        const { environmentId, ...ctx } = resolveWorkspaceContext(state, signal.worktreeId)
         const openFile = state.openFiles.find((f) => f.filePath === signal.filePath)
         const isReading = signal.kind === 'read'
-        api.recordActivity({
-          entity: signal.filePath,
-          entityType: 'file',
-          category: inferFileCategory(signal.filePath, openFile?.mode, isReading),
-          source: isReading ? 'editor-read' : 'editor',
-          lineNumber: signal.lineNumber,
-          cursorPos: signal.cursorPos,
-          linesInFile: signal.linesInFile,
-          language: signal.language ?? openFile?.language,
-          isUnsavedEntity: openFile?.isDirty || undefined,
-          ...ctx
-        })
+        emitRoutedActivity(
+          {
+            entity: signal.filePath,
+            entityType: 'file',
+            category: inferFileCategory(signal.filePath, openFile?.mode, isReading),
+            source: isReading ? 'editor-read' : 'editor',
+            lineNumber: signal.lineNumber,
+            cursorPos: signal.cursorPos,
+            linesInFile: signal.linesInFile,
+            language: signal.language ?? openFile?.language,
+            isUnsavedEntity: openFile?.isDirty || undefined,
+            ...ctx
+          },
+          environmentId
+        )
       }, EDITOR_SIGNAL_DEBOUNCE_MS)
     })
 
@@ -96,18 +145,21 @@ export function WakaTimeActivityBridge(): null {
       if (!file) {
         return
       }
-      const ctx = resolveWorkspaceContext(state, file.worktreeId)
+      const { environmentId, ...ctx } = resolveWorkspaceContext(state, file.worktreeId)
       const linesInFile = detail.content ? detail.content.split(/\r?\n/).length : undefined
-      api.recordActivity({
-        entity: file.filePath,
-        entityType: 'file',
-        category: inferFileCategory(file.filePath, file.mode),
-        source: 'editor-save',
-        isWrite: true,
-        linesInFile,
-        language: file.language,
-        ...ctx
-      })
+      emitRoutedActivity(
+        {
+          entity: file.filePath,
+          entityType: 'file',
+          category: inferFileCategory(file.filePath, file.mode),
+          source: 'editor-save',
+          isWrite: true,
+          linesInFile,
+          language: file.language,
+          ...ctx
+        },
+        environmentId
+      )
     }
 
     const unsubscribeStore = useAppStore.subscribe((state) => {
@@ -180,6 +232,8 @@ export function WakaTimeActivityBridge(): null {
       if (editorDebounceTimer) {
         clearTimeout(editorDebounceTimer)
       }
+      stopRemoteHostSync()
+      unsubscribeOwnership()
       unsubscribeEditorSignal()
       unsubscribeStore()
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onFileSaved)

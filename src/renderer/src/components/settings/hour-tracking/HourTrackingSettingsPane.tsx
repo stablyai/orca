@@ -2,12 +2,18 @@ import { useState } from 'react'
 import { Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWakaTimeStatus } from '@/runtime/wakatime/wakatime-status-store'
+import { useWakaTimeHostStatusEntry } from '@/runtime/wakatime/wakatime-status-store'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   getDefaultWakaTimeSettings,
   normalizeWakaTimeSettings
 } from '../../../../../shared/wakatime/wakatime-types'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WakaTimeSettingsPane } from '../wakatime/WakaTimeSettingsPane'
 
@@ -28,32 +34,62 @@ const HOUR_TRACKING_PROVIDERS: readonly HourTrackingProviderMeta[] = [
 ]
 
 type HourTrackingSettingsPaneProps = {
+  hostScope: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }
 
 export function HourTrackingSettingsPane({
+  hostScope,
   settings,
   updateSettings
 }: HourTrackingSettingsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [selectedProvider, setSelectedProvider] = useState<HourTrackingProviderId>('wakatime')
-  const wakatimeSnapshot = useWakaTimeStatus()
-  const wakaSettings = normalizeWakaTimeSettings(settings.wakatime, getDefaultWakaTimeSettings())
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const hostStatusEntry = useWakaTimeHostStatusEntry(hostScope.target)
+  const wakatimeSnapshot = hostStatusEntry.snapshot
+  const hostWakaSetting = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'wakatime',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const wakaSettings = normalizeWakaTimeSettings(
+    hostWakaSetting.setting.state === 'ready' ? hostWakaSetting.setting.value : undefined,
+    getDefaultWakaTimeSettings()
+  )
 
-  const wakaStatusLabel = !wakaSettings.enabled
-    ? t('hourTracking.providerStatus.disabled', 'Disabled')
-    : wakatimeSnapshot?.paused
-      ? t('hourTracking.providerStatus.paused', 'Paused')
-      : !wakatimeSnapshot?.hasApiKey
-        ? t('hourTracking.providerStatus.notConfigured', 'Not configured')
-        : wakatimeSnapshot.connectionState === 'invalid-key'
-          ? t('hourTracking.providerStatus.invalidKey', 'Invalid key')
-          : wakatimeSnapshot.connectionState === 'offline'
-            ? t('hourTracking.providerStatus.offline', 'Offline')
-            : wakatimeSnapshot.today?.text
-              ? wakatimeSnapshot.today.text
-              : t('hourTracking.providerStatus.ready', 'Ready')
+  const isUnsupported =
+    hostStatusEntry.status === 'unsupported' || hostWakaSetting.setting.state === 'unsupported'
+  const isUnavailable =
+    hostScope.target.kind === 'environment' &&
+    (hostStatusEntry.status === 'unavailable' || hostWakaSetting.setting.state === 'error')
+  const isLoading =
+    hostScope.target.kind === 'environment' &&
+    (hostStatusEntry.status === 'loading' || hostWakaSetting.setting.state === 'loading')
+
+  const wakaStatusLabel = isUnsupported
+    ? t('hourTracking.providerStatus.updateRequired', 'Update required')
+    : isUnavailable
+      ? t('hourTracking.providerStatus.offline', 'Offline')
+      : isLoading
+        ? t('wakatime.keySource.loading', 'Checking…')
+        : !wakaSettings.enabled
+          ? t('hourTracking.providerStatus.disabled', 'Disabled')
+          : wakatimeSnapshot?.paused
+            ? t('hourTracking.providerStatus.paused', 'Paused')
+            : !wakatimeSnapshot?.hasApiKey
+              ? t('hourTracking.providerStatus.notConfigured', 'Not configured')
+              : wakatimeSnapshot.connectionState === 'invalid-key'
+                ? t('hourTracking.providerStatus.invalidKey', 'Invalid key')
+                : wakatimeSnapshot.connectionState === 'offline'
+                  ? t('hourTracking.providerStatus.offline', 'Offline')
+                  : wakatimeSnapshot.today?.text
+                    ? wakatimeSnapshot.today.text
+                    : t('hourTracking.providerStatus.ready', 'Ready')
 
   return (
     <div className="space-y-6">
@@ -95,7 +131,14 @@ export function HourTrackingSettingsPane({
       </SettingsGroup>
 
       {selectedProvider === 'wakatime' ? (
-        <WakaTimeSettingsPane settings={settings} updateSettings={updateSettings} />
+        <WakaTimeSettingsPane
+          hostScope={hostScope}
+          hostLabel={hostLabel}
+          waka={wakaSettings}
+          updateWakaTime={hostWakaSetting.update}
+          hostStatusEntry={hostStatusEntry}
+          settingState={hostWakaSetting.setting.state}
+        />
       ) : null}
     </div>
   )

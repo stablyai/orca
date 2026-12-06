@@ -13,49 +13,111 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
-  setWakaTimeStatusSnapshot,
-  useWakaTimeStatus
+  clearWakaTimeApiKeyForHost,
+  installWakaTimeCliForHost,
+  runWakaTimeHealthCheckForHost,
+  setWakaTimeApiKeyForHost
+} from '@/runtime/wakatime/wakatime-host-client'
+import {
+  setWakaTimeHostStatusSnapshot,
+  type WakaTimeHostStatusEntry
 } from '@/runtime/wakatime/wakatime-status-store'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   DEFAULT_WAKATIME_API_URL,
-  getDefaultWakaTimeSettings,
   normalizeWakaTimeSettings,
   type WakaTimeHealthCheckResult,
   type WakaTimeSettings
 } from '../../../../../shared/wakatime/wakatime-types'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { HostSetting } from '../host-scope/use-host-setting'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WakaTimeDiagnosticsGroup } from './WakaTimeDiagnosticsGroup'
 import { WakaTimeOAuthTokenRow } from './WakaTimeOAuthTokenRow'
+import { WakaTimeTimingGroup } from './WakaTimeTimingGroup'
 import { WakaTimeTrackingGroup } from './WakaTimeTrackingGroup'
 
 type WakaTimeSettingsPaneProps = {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  hostScope: SettingsHostScope
+  hostLabel: string
+  waka: WakaTimeSettings
+  updateWakaTime: (next: WakaTimeSettings) => Promise<void>
+  hostStatusEntry: WakaTimeHostStatusEntry
+  settingState: HostSetting<WakaTimeSettings>['state']
 }
 
 export function WakaTimeSettingsPane({
-  settings,
-  updateSettings
+  hostScope,
+  hostLabel,
+  waka,
+  updateWakaTime,
+  hostStatusEntry,
+  settingState
 }: WakaTimeSettingsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const waka = normalizeWakaTimeSettings(settings.wakatime, getDefaultWakaTimeSettings())
-  const snapshot = useWakaTimeStatus()
+  const target = hostScope.target
+  const isRemoteHost = target.kind === 'environment'
+  const snapshot = hostStatusEntry.snapshot
 
   const [apiKeyDraft, setApiKeyDraft] = useState('')
-  const [apiUrlDraft, setApiUrlDraft] = useState(waka.apiUrl)
-  const [excludeDraft, setExcludeDraft] = useState(waka.excludePatterns.join(', '))
+  const [apiUrlDraft, setApiUrlDraft] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState(false)
   const [keyError, setKeyError] = useState<string | null>(null)
   const [installingCli, setInstallingCli] = useState(false)
   const [checkingHealth, setCheckingHealth] = useState(false)
   const [healthResult, setHealthResult] = useState<WakaTimeHealthCheckResult | null>(null)
 
+  const apiUrlValue = apiUrlDraft ?? waka.apiUrl
+
+  if (
+    isRemoteHost &&
+    (hostStatusEntry.status === 'unsupported' || settingState === 'unsupported')
+  ) {
+    return (
+      <SettingsGroup title={t('wakatime.settings.connectionGroup', 'Connection & CLI')}>
+        <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
+          {t(
+            'wakatime.settings.remoteUnsupported',
+            'Update Orca on {{host}} to configure WakaTime directly on that server. Until then, local WakaTime automatically tracks workspaces on {{host}}.',
+            { host: hostLabel }
+          )}
+        </p>
+      </SettingsGroup>
+    )
+  }
+
+  if (isRemoteHost && (hostStatusEntry.status === 'unavailable' || settingState === 'error')) {
+    return (
+      <SettingsGroup title={t('wakatime.settings.connectionGroup', 'Connection & CLI')}>
+        <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
+          {t(
+            'wakatime.settings.remoteOffline',
+            'Connect to {{host}} to view or change its WakaTime settings.',
+            { host: hostLabel }
+          )}
+        </p>
+      </SettingsGroup>
+    )
+  }
+
+  if (isRemoteHost && (hostStatusEntry.status === 'loading' || settingState === 'loading')) {
+    return (
+      <SettingsGroup title={t('wakatime.settings.connectionGroup', 'Connection & CLI')}>
+        <div
+          data-settings-row=""
+          className="flex items-center gap-2 py-3 text-xs text-muted-foreground"
+        >
+          <Loader2 className="size-3.5 animate-spin" />
+          {t('wakatime.settings.remoteLoading', 'Loading WakaTime status from {{host}}…', {
+            host: hostLabel
+          })}
+        </div>
+      </SettingsGroup>
+    )
+  }
+
   const patchWakaTime = (patch: Partial<WakaTimeSettings>): void => {
-    void updateSettings({
-      wakatime: normalizeWakaTimeSettings({ ...waka, ...patch }, waka)
-    })
+    void updateWakaTime(normalizeWakaTimeSettings({ ...waka, ...patch }, waka))
   }
 
   const handleSaveApiKey = async (): Promise<void> => {
@@ -68,9 +130,9 @@ export function WakaTimeSettingsPane({
     await runWithFinally(
       async () => {
         try {
-          const next = await window.api.wakatime?.setApiKey(trimmed)
+          const next = await setWakaTimeApiKeyForHost(target, trimmed)
           if (next) {
-            setWakaTimeStatusSnapshot(next)
+            setWakaTimeHostStatusSnapshot(target, next)
           }
           setApiKeyDraft('')
         } catch (error) {
@@ -86,9 +148,9 @@ export function WakaTimeSettingsPane({
     setKeyError(null)
     await runWithFinally(
       async () => {
-        const next = await window.api.wakatime?.clearApiKey()
+        const next = await clearWakaTimeApiKeyForHost(target)
         if (next) {
-          setWakaTimeStatusSnapshot(next)
+          setWakaTimeHostStatusSnapshot(target, next)
         }
       },
       () => setSavingKey(false)
@@ -99,9 +161,9 @@ export function WakaTimeSettingsPane({
     setInstallingCli(true)
     await runWithFinally(
       async () => {
-        const next = await window.api.wakatime?.installCli()
+        const next = await installWakaTimeCliForHost(target)
         if (next) {
-          setWakaTimeStatusSnapshot(next)
+          setWakaTimeHostStatusSnapshot(target, next)
         }
       },
       () => setInstallingCli(false)
@@ -112,7 +174,7 @@ export function WakaTimeSettingsPane({
     setCheckingHealth(true)
     await runWithFinally(
       async () => {
-        const result = await window.api.wakatime?.healthCheck()
+        const result = await runWakaTimeHealthCheckForHost(target)
         if (result) {
           setHealthResult(result)
         }
@@ -130,17 +192,31 @@ export function WakaTimeSettingsPane({
           ? t('wakatime.keySource.cfg', 'Using ~/.wakatime.cfg')
           : snapshot.apiKeySource === 'vault'
             ? t('wakatime.keySource.vault', 'Using vault command from ~/.wakatime.cfg')
-            : t('wakatime.keySource.none', 'Not configured')
+            : isRemoteHost
+              ? t(
+                  'wakatime.keySource.noneRemote',
+                  'Not configured on {{host}} (local WakaTime tracks its workspaces as fallback)',
+                  { host: hostLabel }
+                )
+              : t('wakatime.keySource.none', 'Not configured')
     : t('wakatime.keySource.loading', 'Checking…')
+
+  const connectionDescription = isRemoteHost
+    ? t(
+        'wakatime.settings.connectionGroupDescriptionRemote',
+        'Runs wakatime-cli directly on {{host}} using its own ~/.wakatime.cfg and offline queue. When configured here, workspaces on {{host}} track remotely without duplicating with this computer.',
+        { host: hostLabel }
+      )
+    : t(
+        'wakatime.settings.connectionGroupDescription',
+        'Uses wakatime-cli directly so heartbeats share your local offline queue and ~/.wakatime.cfg. Remote workspaces without remote WakaTime configured also track here automatically.'
+      )
 
   return (
     <div className="space-y-6">
       <SettingsGroup
         title={t('wakatime.settings.connectionGroup', 'Connection & CLI')}
-        description={t(
-          'wakatime.settings.connectionGroupDescription',
-          'Uses wakatime-cli directly so heartbeats share your local offline queue and ~/.wakatime.cfg.'
-        )}
+        description={connectionDescription}
       >
         <SettingsSwitchRow
           label={t('wakatime.settings.enableTitle', 'Enable WakaTime tracking')}
@@ -203,7 +279,7 @@ export function WakaTimeSettingsPane({
           }
         />
 
-        <WakaTimeOAuthTokenRow snapshot={snapshot} />
+        <WakaTimeOAuthTokenRow target={target} snapshot={snapshot} />
 
         <SettingsRow
           label={t('wakatime.settings.apiUrlTitle', 'API URL')}
@@ -216,11 +292,16 @@ export function WakaTimeSettingsPane({
             <Input
               type="url"
               variant="code"
-              value={apiUrlDraft}
+              value={apiUrlValue}
               onChange={(event) => setApiUrlDraft(event.target.value)}
               onBlur={() => {
-                if (apiUrlDraft.trim() !== waka.apiUrl) {
-                  patchWakaTime({ apiUrl: apiUrlDraft.trim() })
+                if (apiUrlDraft === null) {
+                  return
+                }
+                const trimmed = apiUrlDraft.trim()
+                setApiUrlDraft(null)
+                if (trimmed !== waka.apiUrl) {
+                  patchWakaTime({ apiUrl: trimmed })
                 }
               }}
               placeholder={DEFAULT_WAKATIME_API_URL}
@@ -302,94 +383,14 @@ export function WakaTimeSettingsPane({
 
       <WakaTimeTrackingGroup waka={waka} patchWakaTime={patchWakaTime} />
 
-      <SettingsGroup title={t('wakatime.settings.statusBarAndTiming', 'Status Bar & Timing')}>
-        <SettingsSwitchRow
-          label={t('wakatime.settings.statusBarEnabled', 'Show in status bar')}
-          checked={waka.statusBarEnabled}
-          onChange={() => patchWakaTime({ statusBarEnabled: !waka.statusBarEnabled })}
-        />
-        <SettingsSwitchRow
-          label={t('wakatime.settings.statusBarShowToday', "Show today's total")}
-          checked={waka.statusBarShowToday}
-          onChange={() => patchWakaTime({ statusBarShowToday: !waka.statusBarShowToday })}
-        />
-        <SettingsSwitchRow
-          label={t('wakatime.settings.statusBarShowActivity', 'Show active file in status bar')}
-          checked={waka.statusBarShowActivity}
-          onChange={() => patchWakaTime({ statusBarShowActivity: !waka.statusBarShowActivity })}
-        />
-        <SettingsRow
-          label={t('wakatime.settings.heartbeatInterval', 'Heartbeat interval (seconds)')}
-          description={t(
-            'wakatime.settings.heartbeatIntervalDesc',
-            'Minimum interval between repeated heartbeats for the same entity (30 to 600s).'
-          )}
-          control={
-            <Input
-              type="number"
-              variant="code"
-              min={30}
-              max={600}
-              value={waka.heartbeatIntervalSeconds}
-              onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10)
-                if (Number.isFinite(parsed)) {
-                  patchWakaTime({ heartbeatIntervalSeconds: parsed })
-                }
-              }}
-              className="h-8 w-24"
-            />
-          }
-        />
-        <SettingsRow
-          label={t('wakatime.settings.flushInterval', 'Batch flush interval (seconds)')}
-          description={t(
-            'wakatime.settings.flushIntervalDesc',
-            'How often queued heartbeats are batched and sent to wakatime-cli (10 to 120s). File saves flush immediately.'
-          )}
-          control={
-            <Input
-              type="number"
-              variant="code"
-              min={10}
-              max={120}
-              value={waka.flushIntervalSeconds}
-              onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10)
-                if (Number.isFinite(parsed)) {
-                  patchWakaTime({ flushIntervalSeconds: parsed })
-                }
-              }}
-              className="h-8 w-24"
-            />
-          }
-        />
-        <SettingsRow
-          label={t('wakatime.settings.excludePatterns', 'Excluded path segments')}
-          description={t(
-            'wakatime.settings.excludePatternsDesc',
-            'Comma-separated folder or file names skipped from file heartbeats.'
-          )}
-          control={
-            <Input
-              type="text"
-              variant="code"
-              value={excludeDraft}
-              onChange={(event) => setExcludeDraft(event.target.value)}
-              onBlur={() => {
-                const parsed = excludeDraft
-                  .split(',')
-                  .map((item) => item.trim())
-                  .filter((item) => item.length > 0)
-                patchWakaTime({ excludePatterns: parsed })
-              }}
-              className="h-8 w-64"
-            />
-          }
-        />
-      </SettingsGroup>
+      <WakaTimeTimingGroup isRemoteHost={isRemoteHost} waka={waka} patchWakaTime={patchWakaTime} />
 
-      <WakaTimeDiagnosticsGroup waka={waka} snapshot={snapshot} patchWakaTime={patchWakaTime} />
+      <WakaTimeDiagnosticsGroup
+        target={target}
+        waka={waka}
+        snapshot={snapshot}
+        patchWakaTime={patchWakaTime}
+      />
     </div>
   )
 }

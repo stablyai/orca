@@ -5,13 +5,20 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { setWakaTimeStatusSnapshot } from '@/runtime/wakatime/wakatime-status-store'
+import {
+  clearWakaTimeOAuthTokenForHost,
+  setWakaTimeOAuthTokenForHost
+} from '@/runtime/wakatime/wakatime-host-client'
+import { setWakaTimeHostStatusSnapshot } from '@/runtime/wakatime/wakatime-status-store'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WakaTimeStatusSnapshot } from '../../../../../shared/wakatime/wakatime-types'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 export function WakaTimeOAuthTokenRow({
+  target,
   snapshot
 }: {
+  target: RuntimeClientTarget
   snapshot: WakaTimeStatusSnapshot | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -29,9 +36,9 @@ export function WakaTimeOAuthTokenRow({
     await runWithFinally(
       async () => {
         try {
-          const next = await window.api.wakatime?.setOAuthToken(trimmed)
+          const next = await setWakaTimeOAuthTokenForHost(target, trimmed)
           if (next) {
-            setWakaTimeStatusSnapshot(next)
+            setWakaTimeHostStatusSnapshot(target, next)
           }
           setTokenDraft('')
         } catch (err) {
@@ -47,9 +54,9 @@ export function WakaTimeOAuthTokenRow({
     setError(null)
     await runWithFinally(
       async () => {
-        const next = await window.api.wakatime?.clearOAuthToken()
+        const next = await clearWakaTimeOAuthTokenForHost(target)
         if (next) {
-          setWakaTimeStatusSnapshot(next)
+          setWakaTimeHostStatusSnapshot(target, next)
         }
       },
       () => setSaving(false)

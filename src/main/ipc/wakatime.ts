@@ -1,10 +1,12 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type {
   WakaTimeActivityEvent,
   WakaTimeOpenProject
 } from '../../shared/wakatime/wakatime-types'
 import { wakatimeService } from '../wakatime/wakatime-service'
+
+let unsubscribeStatusBroadcast: (() => void) | null = null
 
 function isWakaTimeActivityEvent(value: unknown): value is WakaTimeActivityEvent {
   if (!value || typeof value !== 'object') {
@@ -34,6 +36,14 @@ function isWakaTimeOpenProject(value: unknown): value is WakaTimeOpenProject {
 
 export function registerWakaTimeHandlers(store: Store): void {
   wakatimeService.initialize(store)
+  unsubscribeStatusBroadcast?.()
+  unsubscribeStatusBroadcast = wakatimeService.subscribeStatus((snapshot) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('wakatime:status-changed', snapshot)
+      }
+    }
+  })
 
   ipcMain.handle('wakatime:get-status', () => {
     return wakatimeService.getStatus()

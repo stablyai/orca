@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Server,
   Settings2,
   WifiOff
 } from 'lucide-react'
@@ -24,41 +25,29 @@ import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
-  useWakaTimeStatus,
-  setWakaTimeStatusSnapshot
+  flushWakaTimeForHost,
+  getWakaTimeHostKey,
+  refreshWakaTimeTodayForHost,
+  toggleWakaTimePauseForHost
+} from '@/runtime/wakatime/wakatime-host-client'
+import { resolveActiveWakaTimeTarget } from '@/runtime/wakatime/wakatime-host-routing'
+import {
+  setWakaTimeHostStatusSnapshot,
+  useAllWakaTimeHostStatuses
 } from '@/runtime/wakatime/wakatime-status-store'
+import { isConnectedRuntimeHostState } from '../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getDefaultWakaTimeSettings,
   normalizeWakaTimeSettings,
   type WakaTimeStatusSnapshot
 } from '../../../../shared/wakatime/wakatime-types'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
-
-function formatCompactToday(snapshot: WakaTimeStatusSnapshot): string {
-  if (!snapshot.enabled) {
-    return 'Off'
-  }
-  if (snapshot.paused) {
-    return 'Paused'
-  }
-  if (!snapshot.hasApiKey) {
-    return 'WakaTime'
-  }
-  if (snapshot.cliState === 'downloading') {
-    return 'Installing…'
-  }
-  if (snapshot.connectionState === 'invalid-key') {
-    return 'Invalid key'
-  }
-  if (snapshot.connectionState === 'offline') {
-    return snapshot.today?.text ? `${snapshot.today.text} (offline)` : 'Offline'
-  }
-  if (snapshot.today?.text) {
-    return snapshot.today.text
-  }
-  return 'WakaTime'
-}
+import { formatCompactWakaTimeToday, WakaTimeStatusHostMenu } from './WakaTimeStatusHostMenu'
 
 function StatusIcon({ snapshot }: { snapshot: WakaTimeStatusSnapshot }): React.JSX.Element {
   if (snapshot.cliState === 'downloading' || snapshot.connectionState === 'sending') {
@@ -84,9 +73,14 @@ function StatusIcon({ snapshot }: { snapshot: WakaTimeStatusSnapshot }): React.J
 export function WakaTimeStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const rawSettings = useAppStore((s) => s.settings?.wakatime)
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const snapshot = useWakaTimeStatus()
+  const activeEnvironmentId = useWorkspaceRuntimeEnvironmentId(activeWorktreeId)
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
+  const allHostStatuses = useAllWakaTimeHostStatuses()
+  const [inspectedHostKey, setInspectedHostKey] = useState<string | null>(null)
   const [isSyncing, setIsSyncing] = useState(false)
 
   if (isPairedWebClientWindow() || !window.api.wakatime) {
@@ -94,17 +88,67 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
   }
 
   const settings = normalizeWakaTimeSettings(rawSettings, getDefaultWakaTimeSettings())
-  if (!settings.statusBarEnabled || !snapshot) {
+  const doesRemoteOwn = (envId: string): boolean => {
+    const entry = allHostStatuses.get(envId)
+    return entry?.status === 'ready' && entry.snapshot?.hasApiKey === true
+  }
+
+  const activeTarget = resolveActiveWakaTimeTarget(activeEnvironmentId, doesRemoteOwn)
+  const activeHostKey = getWakaTimeHostKey(activeTarget)
+  const activeSnapshot =
+    allHostStatuses.get(activeHostKey)?.snapshot ?? allHostStatuses.get('local')?.snapshot ?? null
+
+  if (!settings.statusBarEnabled || !activeSnapshot) {
     return null
   }
 
-  const label = settings.statusBarShowToday ? formatCompactToday(snapshot) : 'WakaTime'
-  const activity = snapshot.currentActivity
+  const connectedRemoteHosts = runtimeEnvironments.filter((env) =>
+    isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(runtimeStatuses[env.id]))
+  )
+
+  const displayedTarget: RuntimeClientTarget =
+    inspectedHostKey &&
+    inspectedHostKey !== 'local' &&
+    connectedRemoteHosts.some((env) => env.id === inspectedHostKey)
+      ? { kind: 'environment', environmentId: inspectedHostKey }
+      : inspectedHostKey === 'local'
+        ? { kind: 'local' }
+        : activeTarget
+  const displayedHostKey = getWakaTimeHostKey(displayedTarget)
+  const displayedEntry = allHostStatuses.get(displayedHostKey)
+  const displayedSnapshot = displayedEntry?.snapshot ?? activeSnapshot
+
+  const getHostName = (target: RuntimeClientTarget): string => {
+    if (target.kind === 'local') {
+      return t('wakatime.statusBar.localHost', 'Local')
+    }
+    return (
+      runtimeEnvironments.find((env) => env.id === target.environmentId)?.name ??
+      target.environmentId
+    )
+  }
+
+  const activeHostName = getHostName(activeTarget)
+  const displayedHostName = getHostName(displayedTarget)
+  const activeRemoteFallbackName =
+    activeEnvironmentId && activeTarget.kind === 'local'
+      ? (runtimeEnvironments.find((env) => env.id === activeEnvironmentId)?.name ??
+        activeEnvironmentId)
+      : null
+
+  const label = settings.statusBarShowToday
+    ? formatCompactWakaTimeToday(activeSnapshot)
+    : 'WakaTime'
+  const activeActivity = activeSnapshot.currentActivity
+  const displayedActivity = displayedSnapshot.currentActivity
+  const canControlDisplayed =
+    displayedTarget.kind === 'local' ||
+    (displayedEntry?.status === 'ready' && Boolean(displayedEntry.snapshot))
 
   const handleTogglePause = async (): Promise<void> => {
-    const next = await window.api.wakatime?.togglePause()
+    const next = await toggleWakaTimePauseForHost(displayedTarget)
     if (next) {
-      setWakaTimeStatusSnapshot(next)
+      setWakaTimeHostStatusSnapshot(displayedTarget, next)
     }
   }
 
@@ -115,10 +159,10 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
     setIsSyncing(true)
     await runWithFinally(
       async () => {
-        await window.api.wakatime?.flush()
-        const refreshed = await window.api.wakatime?.refreshToday()
+        await flushWakaTimeForHost(displayedTarget)
+        const refreshed = await refreshWakaTimeTodayForHost(displayedTarget)
         if (refreshed) {
-          setWakaTimeStatusSnapshot(refreshed)
+          setWakaTimeHostStatusSnapshot(displayedTarget, refreshed)
         }
       },
       () => setIsSyncing(false)
@@ -135,25 +179,35 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
   }
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu
+      modal={false}
+      onOpenChange={(open) => {
+        if (!open) {
+          setInspectedHostKey(null)
+        }
+      }}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-              className="inline-flex h-5 max-w-[200px] items-center gap-1.5 rounded px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="inline-flex h-5 max-w-[240px] items-center gap-1.5 rounded px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               aria-label={t('wakatime.statusBar.ariaLabel', 'WakaTime: {{label}}', { label })}
             >
-              <StatusIcon snapshot={snapshot} />
+              <StatusIcon snapshot={activeSnapshot} />
+              {activeTarget.kind === 'environment' ? (
+                <Server className="size-2.5 shrink-0 text-muted-foreground/80" />
+              ) : null}
               <span className="truncate">{label}</span>
               {settings.statusBarShowActivity &&
-              activity &&
-              snapshot.enabled &&
-              !snapshot.paused &&
-              snapshot.hasApiKey ? (
+              activeActivity &&
+              activeSnapshot.enabled &&
+              !activeSnapshot.paused &&
+              activeSnapshot.hasApiKey ? (
                 <span className="hidden truncate text-muted-foreground/70 xl:inline">
-                  · {activity.entityLabel}
+                  · {activeActivity.entityLabel}
                 </span>
               ) : null}
             </button>
@@ -163,43 +217,53 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
           <div className="space-y-1 text-xs">
             <div className="font-medium">
               {t('wakatime.statusBar.tooltipTitle', 'WakaTime')}
-              {snapshot.today?.text ? ` · ${snapshot.today.text}` : ''}
+              {activeTarget.kind === 'environment' ? ` (${activeHostName})` : ''}
+              {activeSnapshot.today?.text ? ` · ${activeSnapshot.today.text}` : ''}
             </div>
-            {!snapshot.hasApiKey ? (
+            {activeRemoteFallbackName ? (
+              <div className="text-muted-foreground">
+                {t(
+                  'wakatime.statusBar.remoteFallbackHint',
+                  'Tracking {{host}} via local WakaTime',
+                  { host: activeRemoteFallbackName }
+                )}
+              </div>
+            ) : null}
+            {!activeSnapshot.hasApiKey ? (
               <div className="text-muted-foreground">
                 {t('wakatime.statusBar.noKey', 'Click to configure your WakaTime API key.')}
               </div>
-            ) : activity ? (
+            ) : activeActivity ? (
               <div className="text-muted-foreground">
-                {activity.category}: {activity.entityLabel}
-                {activity.project ? ` (${activity.project})` : ''}
+                {activeActivity.category}: {activeActivity.entityLabel}
+                {activeActivity.project ? ` (${activeActivity.project})` : ''}
               </div>
             ) : null}
-            {snapshot.activeAgentCount > 0 ? (
+            {activeSnapshot.activeAgentCount > 0 ? (
               <div className="text-muted-foreground">
                 {t('wakatime.statusBar.activeAgents', '{{count}} AI agent(s) actively tracked', {
-                  count: snapshot.activeAgentCount
+                  count: activeSnapshot.activeAgentCount
                 })}
               </div>
             ) : null}
-            {snapshot.relayActive ? (
+            {activeSnapshot.relayActive ? (
               <div className="text-muted-foreground">
                 {t('wakatime.statusBar.relayActive', 'Relay active · {{count}} open project(s)', {
-                  count: snapshot.openProjectCount
+                  count: activeSnapshot.openProjectCount
                 })}
               </div>
             ) : null}
-            {snapshot.lastError ? (
-              <div className="text-destructive">{snapshot.lastError}</div>
+            {activeSnapshot.lastError ? (
+              <div className="text-destructive">{activeSnapshot.lastError}</div>
             ) : (
               <div className="text-muted-foreground">
-                {snapshot.queuedCount > 0
+                {activeSnapshot.queuedCount > 0
                   ? t('wakatime.statusBar.queuedAndSent', '{{queued}} queued · {{sent}} sent', {
-                      queued: snapshot.queuedCount,
-                      sent: snapshot.sentCountSession
+                      queued: activeSnapshot.queuedCount,
+                      sent: activeSnapshot.sentCountSession
                     })
                   : t('wakatime.statusBar.sentSession', '{{sent}} heartbeats sent this session', {
-                      sent: snapshot.sentCountSession
+                      sent: activeSnapshot.sentCountSession
                     })}
               </div>
             )}
@@ -207,38 +271,41 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
         </TooltipContent>
       </Tooltip>
 
-      <DropdownMenuContent side="top" align="end" sideOffset={6} className="w-64">
+      <DropdownMenuContent side="top" align="end" sideOffset={6} className="w-72">
         <DropdownMenuLabel>
           <div className="flex items-center justify-between gap-2">
-            <span>{t('wakatime.title', 'WakaTime')}</span>
-            <span className="font-mono text-2xs font-normal text-muted-foreground">
-              {snapshot.today?.text ??
-                (snapshot.hasApiKey
+            <span className="truncate">
+              {t('wakatime.title', 'WakaTime')}
+              {connectedRemoteHosts.length > 0 ? ` · ${displayedHostName}` : ''}
+            </span>
+            <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground">
+              {displayedSnapshot.today?.text ??
+                (displayedSnapshot.hasApiKey
                   ? t('wakatime.statusBar.zeroMins', '0 mins')
                   : t('hourTracking.providerStatus.notConfigured', 'Not configured'))}
             </span>
           </div>
         </DropdownMenuLabel>
 
-        {activity ? (
+        {displayedActivity ? (
           <div className="px-2 pb-1.5 text-2xs text-muted-foreground">
-            <div className="truncate text-foreground">{activity.entityLabel}</div>
+            <div className="truncate text-foreground">{displayedActivity.entityLabel}</div>
             <div className="truncate">
-              {activity.category}
-              {activity.project ? ` · ${activity.project}` : ''}
-              {activity.branch ? ` (${activity.branch})` : ''}
+              {displayedActivity.category}
+              {displayedActivity.project ? ` · ${displayedActivity.project}` : ''}
+              {displayedActivity.branch ? ` (${displayedActivity.branch})` : ''}
             </div>
           </div>
         ) : null}
 
-        {snapshot.today && snapshot.today.projects.length > 0 ? (
+        {displayedSnapshot.today && displayedSnapshot.today.projects.length > 0 ? (
           <>
             <DropdownMenuSeparator />
             <div className="space-y-1 px-2 py-1.5">
               <div className="text-3xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t('wakatime.statusBar.todayProjects', 'Today by project')}
               </div>
-              {snapshot.today.projects.slice(0, 4).map((project) => (
+              {displayedSnapshot.today.projects.slice(0, 4).map((project) => (
                 <div
                   key={project.name}
                   className="flex items-center justify-between gap-2 text-2xs"
@@ -251,16 +318,30 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
           </>
         ) : null}
 
+        <WakaTimeStatusHostMenu
+          connectedRemoteHosts={connectedRemoteHosts}
+          allHostStatuses={allHostStatuses}
+          displayedHostKey={displayedHostKey}
+          onSelectHostKey={setInspectedHostKey}
+        />
+
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem onSelect={() => void handleTogglePause()}>
-          {snapshot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-          {snapshot.paused
+        <DropdownMenuItem disabled={!canControlDisplayed} onSelect={() => void handleTogglePause()}>
+          {displayedSnapshot.paused ? (
+            <Play className="size-3.5" />
+          ) : (
+            <Pause className="size-3.5" />
+          )}
+          {displayedSnapshot.paused
             ? t('wakatime.actions.resume', 'Resume tracking')
             : t('wakatime.actions.pause', 'Pause tracking')}
         </DropdownMenuItem>
 
-        <DropdownMenuItem disabled={isSyncing} onSelect={() => void handleSyncNow()}>
+        <DropdownMenuItem
+          disabled={isSyncing || !canControlDisplayed}
+          onSelect={() => void handleSyncNow()}
+        >
           <RefreshCw className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           {t('wakatime.actions.syncNow', 'Sync now')}
         </DropdownMenuItem>

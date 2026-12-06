@@ -32641,7 +32641,8 @@
   "hourTracking": {
     "settings": {
       "title": "Hour Tracking",
-      "description": "Track coding, terminal, agent, review, and browsing hours across your workspaces."
+      "description": "Track coding, terminal, agent, review, and browsing hours across your workspaces.",
+      "serverDescription": "Configure time tracking directly on {{host}}. Workspaces on {{host}} route there automatically without duplicating with this computer."
     },
     "search": {
       "keywordHourTracking": "hour tracking",
@@ -32663,7 +32664,8 @@
       "notConfigured": "Not configured",
       "invalidKey": "Invalid key",
       "offline": "Offline",
-      "ready": "Ready"
+      "ready": "Ready",
+      "updateRequired": "Update required"
     },
     "providers": {
       "title": "Providers",
@@ -32685,7 +32687,11 @@
       "cliCallLine": "{{kind}} · exit {{code}} · {{duration}}ms",
       "cliCallHeartbeats": "{{count}} hb",
       "connectionGroup": "Connection & CLI",
-      "connectionGroupDescription": "Uses wakatime-cli directly so heartbeats share your local offline queue and ~/.wakatime.cfg.",
+      "connectionGroupDescription": "Uses wakatime-cli directly so heartbeats share your local offline queue and ~/.wakatime.cfg. Remote workspaces without remote WakaTime configured also track here automatically.",
+      "connectionGroupDescriptionRemote": "Runs wakatime-cli directly on {{host}} using its own ~/.wakatime.cfg and offline queue. When configured here, workspaces on {{host}} track remotely without duplicating with this computer.",
+      "remoteUnsupported": "Update Orca on {{host}} to configure WakaTime directly on that server. Until then, local WakaTime automatically tracks workspaces on {{host}}.",
+      "remoteOffline": "Connect to {{host}} to view or change its WakaTime settings.",
+      "remoteLoading": "Loading WakaTime status from {{host}}…",
       "apiKeyReplacePlaceholder": "Enter new API key…",
       "apiKeyPlaceholder": "waka_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
       "apiUrlTitle": "API URL",
@@ -32749,7 +32755,10 @@
       "sentSession": "{{sent}} heartbeats sent this session",
       "zeroMins": "0 mins",
       "activeAgents": "{{count}} AI agent(s) actively tracked",
-      "relayActive": "Relay active · {{count}} open project(s)"
+      "relayActive": "Relay active · {{count}} open project(s)",
+      "localHost": "Local",
+      "hostsSection": "Hosts",
+      "remoteFallbackHint": "Tracking {{host}} via local WakaTime"
     },
     "keySource": {
       "orca": "Stored encrypted in Orca",
@@ -32757,6 +32766,7 @@
       "cfg": "Using ~/.wakatime.cfg",
       "vault": "Using vault command from ~/.wakatime.cfg",
       "none": "Not configured",
+      "noneRemote": "Not configured on {{host}} (local WakaTime tracks its workspaces as fallback)",
       "loading": "Checking…"
     },
     "title": "WakaTime",

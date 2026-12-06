@@ -15,6 +15,8 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
+import { getDefaultWakaTimeSettings } from '../wakatime/wakatime-types'
+import { WakaTimeSettingsSchema } from '../rpc-contract/wakatime/wakatime-params'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
@@ -104,7 +106,8 @@ const HostOwnedSettingsSchema = z.object({
   artifactSharingEnabled: z.boolean(),
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
-  orchestrationWorkerAutoReleaseEnabled: z.boolean()
+  orchestrationWorkerAutoReleaseEnabled: z.boolean(),
+  wakatime: WakaTimeSettingsSchema
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -138,7 +141,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
-  orchestrationWorkerAutoReleaseEnabled: true
+  orchestrationWorkerAutoReleaseEnabled: true,
+  wakatime: getDefaultWakaTimeSettings()
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options

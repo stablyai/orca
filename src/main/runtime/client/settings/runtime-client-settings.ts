@@ -192,6 +192,10 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
+    if (updates.wakatime !== undefined) {
+      const { wakatimeService } = await import('../../../wakatime/wakatime-service')
+      wakatimeService.reconcileSettings(updates.wakatime)
+    }
     if (
       // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
       updates.agentStatusHooksEnabled === true ||

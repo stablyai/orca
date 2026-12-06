@@ -139,6 +139,9 @@ export async function activateBackendRuntime(
     // A candidate that is rejected is restored from a snapshot, so it must accept no agent's work until it commits.
     holdIngress: orcadCandidateUncommitted()
   })
+  const { wakatimeService } = await import('../wakatime/wakatime-service')
+  wakatimeService.initialize(profileStore)
+  registerCleanup(() => wakatimeService.dispose())
 
   // Reconcile, daemon and runtime all consume this environment.
   await timed('login-env-wait', () => loginEnvironment)

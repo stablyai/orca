@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import {
   getDefaultWakaTimeSettings,
@@ -22,14 +22,18 @@ import { WakaTimeRelayScheduler } from './wakatime-relay-scheduler'
 
 const STATUS_BROADCAST_DEBOUNCE_MS = 150
 
+export type WakaTimeServiceStore = Pick<Store, 'getSettings' | 'getRepos' | 'getFolderWorkspaces'>
+type WakaTimeStatusListener = (snapshot: WakaTimeStatusSnapshot) => void
+
 class WakaTimeService {
   private engine: WakaTimeHeartbeatEngine | null = null
   private agentTracker: WakaTimeAgentWorkTracker | null = null
   private relayScheduler: WakaTimeRelayScheduler | null = null
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null
   private currentSettings: WakaTimeSettings = getDefaultWakaTimeSettings()
+  private readonly statusListeners = new Set<WakaTimeStatusListener>()
 
-  public initialize(store: Store): void {
+  public initialize(store: WakaTimeServiceStore): void {
     if (this.engine) {
       this.reconcileSettings(store.getSettings().wakatime)
       return
@@ -40,7 +44,7 @@ class WakaTimeService {
     )
     this.currentSettings = settings
     this.engine = new WakaTimeHeartbeatEngine({
-      appVersion: app.getVersion(),
+      appVersion: getAppEnvironment().getVersion(),
       settings,
       onStatusChanged: () => this.scheduleBroadcast()
     })
@@ -86,7 +90,7 @@ class WakaTimeService {
       return null
     }
     await this.engine.flush()
-    return this.engine.getSnapshot()
+    return this.getStatus()
   }
 
   public togglePause(): WakaTimeStatusSnapshot | null {
@@ -109,7 +113,7 @@ class WakaTimeService {
         void this.engine?.refreshToday(true)
       }
     })
-    return this.engine.getSnapshot()
+    return this.getStatus()
   }
 
   public async clearApiKey(): Promise<WakaTimeStatusSnapshot | null> {
@@ -145,7 +149,7 @@ class WakaTimeService {
       return null
     }
     await this.engine.ensureCliReady(true)
-    return this.engine.getSnapshot()
+    return this.getStatus()
   }
 
   public async refreshToday(force = true): Promise<WakaTimeTodaySummary | null> {
@@ -186,11 +190,19 @@ class WakaTimeService {
     }
   }
 
+  public subscribeStatus(listener: WakaTimeStatusListener): () => void {
+    this.statusListeners.add(listener)
+    return () => {
+      this.statusListeners.delete(listener)
+    }
+  }
+
   public async dispose(): Promise<void> {
     if (this.broadcastTimer) {
       clearTimeout(this.broadcastTimer)
       this.broadcastTimer = null
     }
+    this.statusListeners.clear()
     this.relayScheduler?.dispose()
     this.relayScheduler = null
     this.agentTracker?.dispose()
@@ -218,9 +230,11 @@ class WakaTimeService {
       if (!snapshot) {
         return
       }
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) {
-          win.webContents.send('wakatime:status-changed', snapshot)
+      for (const listener of this.statusListeners) {
+        try {
+          listener(snapshot)
+        } catch (error) {
+          console.warn('[wakatime] status listener error:', error)
         }
       }
     }, STATUS_BROADCAST_DEBOUNCE_MS)

@@ -6,6 +6,8 @@ import {
 } from '../stats/agent-session-transition-recorder'
 import type { WakaTimeActivityEvent } from '../../shared/wakatime/wakatime-types'
 
+export type WakaTimeAgentWorkStore = Pick<Store, 'getRepos' | 'getFolderWorkspaces'>
+
 const MAX_AGENT_KEEPALIVE_MS = 90_000
 const MIN_AGENT_KEEPALIVE_MS = 30_000
 
@@ -17,7 +19,7 @@ type ActiveAgentSession = {
 }
 
 function resolveAgentWorktreeContext(
-  store: Store,
+  store: WakaTimeAgentWorkStore,
   worktreeId: string | undefined
 ): Omit<ActiveAgentSession, 'paneKey'> {
   if (!worktreeId) {
@@ -57,7 +59,7 @@ export class WakaTimeAgentWorkTracker {
 
   constructor(
     private readonly options: {
-      store: Store
+      store: WakaTimeAgentWorkStore
       getKeepaliveIntervalMs: () => number
       onEmitActivity: (event: WakaTimeActivityEvent) => void
       onAiTurnCompleted: (project?: string, projectFolder?: string) => void
