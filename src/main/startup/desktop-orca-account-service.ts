@@ -20,7 +20,6 @@ export function createDesktopOrcaAccountService(
         if (!state.core.runtime) {
           throw new Error('Cannot switch accounts before local agents finish starting.')
         }
-        state.core.runtime.getWebhooks()?.backfillOwner(leaving)
         await backfillControllerBotLinkOwners(state.core.runtime.bots, leaving)
       },
       onAuthMutation: () => {

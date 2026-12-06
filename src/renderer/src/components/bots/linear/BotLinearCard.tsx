@@ -5,7 +5,7 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
-import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { useHostOrcaAccount } from '@/lib/signed-in-orca-account'
 import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import {
   botLinearWorkspaces,
@@ -32,17 +32,24 @@ export { linearCardFace }
 export function useLinearCard(
   bot: Bot,
   linear: BotLinearLink
-): { view: BotLinearView; face: LinearCardFace; people: BotWhoCanAskService; otherOwner: boolean } {
+): {
+  view: BotLinearView
+  face: LinearCardFace
+  people: BotWhoCanAskService
+  otherOwner: boolean
+  ownerPending: boolean
+} {
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
-  const accountId = useHostOrcaAccountUserId(bot.hostId)
-  const other = otherAccountOwner(linear, accountId)
+  const account = useHostOrcaAccount(bot.hostId)
+  const other = otherAccountOwner(linear, account.userId)
+  const ownerPending = !account.settled
   const face: LinearCardFace = other
     ? { ...otherAccountConnectorFace(other), linked: false }
     : linearCardFace(linear, view, hostName)
   const basePeople = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
-  const people = other ? otherAccountWhoCanAsk(basePeople) : basePeople
-  return { view, face, people, otherOwner: other !== null }
+  const people = other || ownerPending ? otherAccountWhoCanAsk(basePeople) : basePeople
+  return { view, face, people, otherOwner: other !== null, ownerPending }
 }
 
 /** Settings › Bots › Connectors › Linear: the bot's Linear workspace, how to ask it, and its Linear people with access. */
@@ -60,7 +67,8 @@ export function BotLinearCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { view, face, people, otherOwner } = useLinearCard(bot, linear)
+  const { view, face, people, otherOwner, ownerPending } = useLinearCard(bot, linear)
+  const locked = otherOwner || ownerPending
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -98,9 +106,9 @@ export function BotLinearCard({
       name={title ?? 'Linear'}
       description={face.description}
       status={face.status}
-      checking={!otherOwner && view.status === 'loading'}
+      checking={!otherOwner && (ownerPending || view.status === 'loading')}
       fix={
-        !otherOwner && face.status?.tone === 'attention'
+        !locked && face.status?.tone === 'attention'
           ? {
               label: t('bots.linear.connection.finishSetup', 'Finish setup'),
               onClick: () => setSetupOpen(true)
@@ -112,7 +120,7 @@ export function BotLinearCard({
       people={people}
       defaultOpen={defaultOpen}
       add={
-        otherOwner
+        locked
           ? null
           : { label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }
       }
@@ -121,7 +129,7 @@ export function BotLinearCard({
           place: linear.workspaceName
         }),
         onSelect: () => void remove(),
-        disabled: otherOwner
+        disabled: locked
       }}
     >
       <BotLinearSetupDialog

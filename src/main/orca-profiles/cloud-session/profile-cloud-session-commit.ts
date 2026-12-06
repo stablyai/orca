@@ -121,11 +121,13 @@ async function installExchangedSession(args: CommitArgs): Promise<CloudSessionCo
   if (refusal) {
     return { status: 'refused', error: refusal }
   }
+  const epochBeforeCommit = cloudConnectLinkEpoch()
   await guards.beforeCommit?.({
     ...transition,
     ...(previousCloud?.email ? { currentEmail: previousCloud.email } : {})
   })
-  if (isCancelled()) {
+  // Reject if another sign-in or sign-out committed while `beforeCommit` awaited.
+  if (isCancelled() || cloudConnectLinkEpoch() !== epochBeforeCommit) {
     return { status: 'cancelled' }
   }
   const replaced = readCloudSession(profileId, userDataPath)

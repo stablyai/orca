@@ -7,8 +7,6 @@ import {
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { linksBelongToOtherAccount } from '../../../../shared/bot-link-owners'
-import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
@@ -49,16 +47,9 @@ export const BOT_GITHUB_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotGitHubUnlink,
-    handler: async ({ userId }, context) => {
-      const account = context.runtime.getConnectorCloud()?.signedInAccount() ?? null
-      const matching = context.runtime.bots
-        .list()
-        .flatMap((bot) => (bot.github ? [bot.github] : []))
-      if (linksBelongToOtherAccount(matching, account)) {
-        return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
-      }
-      return withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
-    }
+    // Unlinks only the signed-in Orca account's GitHub login in cloud; local bot.github links are guarded in BotController.update.
+    handler: async ({ userId }, context) =>
+      withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
   }),
   defineMethod({
     name: 'bots.github.setDefaultBot',

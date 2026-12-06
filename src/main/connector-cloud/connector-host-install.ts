@@ -53,9 +53,7 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const accountOwner = () => connectorAccountOwner(userDataPath)
-  const account = () => accountOwner()?.userId ?? null
-  const accountEmail = () => accountOwner()?.email
+  const account = () => connectorAccountOwner(userDataPath)?.userId ?? null
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.botCloudAuth = authConfig.configured
@@ -81,7 +79,6 @@ export function installConnectorHost({
   const webhooks = new WebhookHostService({
     userDataPath,
     account,
-    accountEmail,
     cloud: () => runtime.getConnectorCloud(),
     automations: {
       list: () => store.listAutomations(),

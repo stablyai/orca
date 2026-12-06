@@ -5,7 +5,7 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
-import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { useHostOrcaAccount } from '@/lib/signed-in-orca-account'
 import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../bot-presentation'
@@ -40,10 +40,12 @@ export function useGitHubCard(
   people: BotWhoCanAskService
   ghHost: string | null
   otherOwner: boolean
+  ownerPending: boolean
 } {
   const view = useBotGitHub(bot.hostId)
-  const accountId = useHostOrcaAccountUserId(bot.hostId)
-  const other = otherAccountOwner(bot.github, accountId)
+  const account = useHostOrcaAccount(bot.hostId)
+  const other = otherAccountOwner(bot.github, account.userId)
+  const ownerPending = !account.settled
   const login =
     !other && view.status === 'ready' && installation
       ? gitHubLoginFor(view.github, installation.installationId)
@@ -55,9 +57,16 @@ export function useGitHubCard(
       ? gitHubInstallationFace(installation, login)
       : gitHubCardFace(view, hostName)
   const basePeople = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
-  const people = other ? otherAccountWhoCanAsk(basePeople) : basePeople
+  const people = other || ownerPending ? otherAccountWhoCanAsk(basePeople) : basePeople
   const ghHost = useGhSignedOutHost(bot.hostId, view)
-  return { view, face, people, ghHost: other ? null : ghHost, otherOwner: other !== null }
+  return {
+    view,
+    face,
+    people,
+    ghHost: other ? null : ghHost,
+    otherOwner: other !== null,
+    ownerPending
+  }
 }
 
 /**
@@ -78,7 +87,8 @@ export function BotGitHubCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { view, face, people, ghHost, otherOwner } = useGitHubCard(bot, installation)
+  const { view, face, people, ghHost, otherOwner, ownerPending } = useGitHubCard(bot, installation)
+  const locked = otherOwner || ownerPending
 
   const remove = async (): Promise<void> => {
     const confirmed = await confirm({
@@ -124,10 +134,10 @@ export function BotGitHubCard({
   const installUrl = view.status === 'ready' ? view.github.installUrl : null
   // GitHub's install page, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
-  const notReady = !otherOwner && view.status === 'ready' && !face.ready
+  const notReady = !locked && view.status === 'ready' && !face.ready
   // A cloud that links several logins lists them; a paired web client can't start a sign-in.
   const signsIn =
-    !otherOwner &&
+    !locked &&
     face.ready &&
     view.status === 'ready' &&
     !!view.github.accounts &&
@@ -142,7 +152,7 @@ export function BotGitHubCard({
         (ghHost ? { label: ghSignedOutStatus(ghHost), tone: 'warning', listOnly: true } : null)
       }
       lead={ghHost ? <GhSignedOutLine host={ghHost} /> : null}
-      checking={!otherOwner && view.status === 'loading'}
+      checking={!otherOwner && (ownerPending || view.status === 'loading')}
       fix={
         notReady
           ? {
@@ -156,7 +166,7 @@ export function BotGitHubCard({
       people={people}
       defaultOpen={defaultOpen}
       add={
-        !otherOwner && face.ready && installUrl
+        !locked && face.ready && installUrl
           ? { label: connectorAddAccessLabel('github'), onClick: () => addAccess.start('github') }
           : null
       }
@@ -181,7 +191,7 @@ export function BotGitHubCard({
           place: face.place
         }),
         onSelect: () => void remove(),
-        disabled: otherOwner
+        disabled: locked
       }}
     />
   )

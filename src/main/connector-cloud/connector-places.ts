@@ -11,7 +11,6 @@ import {
 import { linkOwnedByAccount } from '../../shared/bot-link-owners'
 import {
   botLinearWorkspaces,
-  botMembersFrom,
   botSlackApps,
   gitHubMembersOf,
   linearMembersOf,
@@ -210,9 +209,13 @@ export function connectorBots(
       name: displayText(bot.name),
       agent: bot.agent,
       // The cloud reads these as Slack user ids; another source's people go in their workspace below.
-      members: botSlackApps(bot).some(owned)
-        ? memberIds(botMembersFrom(bot.members, 'slack'), maxBotMemberIdLength, maxBotMembers)
-        : [],
+      members: memberIds(
+        botSlackApps(bot)
+          .filter(owned)
+          .flatMap((app) => slackMembersOf(bot, app.teamId)),
+        maxBotMemberIdLength,
+        maxBotMembers
+      ),
       // Bots off reads as every bot paused: the cloud keeps the bot, so a running turn's Stop still arrives.
       paused: bot.paused || !botsEnabled,
       ...(plain(bot.folder, maxBotHandleLength) ? { handle: bot.folder } : {}),

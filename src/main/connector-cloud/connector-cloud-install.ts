@@ -57,7 +57,7 @@ export type ConnectorCloudHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   webhooks: Pick<
     WebhookHostService,
-    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed' | 'ownsHook'
+    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
   >
   google: ConnectorBotGoogle
 }
@@ -180,14 +180,14 @@ export function createConnectorCloud({
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId), {
           bots: store.getBots?.() ?? [],
-          accountUserId: currentAccount(),
-          ownsWebhook: (hookId) => webhooks.ownsHook(hookId)
+          accountUserId: currentAccount()
         }),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
             automations: store.listAutomations(),
             bots: store.getBots?.() ?? [],
+            accountUserId: currentAccount(),
             webhook: (call, event) => webhooks.receive(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
@@ -195,6 +195,7 @@ export function createConnectorCloud({
         ),
       turnAutomations: (entries) =>
         turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
+          accountUserId: currentAccount(),
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
           run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
@@ -252,8 +253,7 @@ export function createConnectorCloud({
           bots,
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId), {
             bots,
-            accountUserId,
-            ownsWebhook: (hookId) => webhooks.ownsHook(hookId)
+            accountUserId
           }),
           accountUserId
         )

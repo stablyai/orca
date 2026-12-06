@@ -354,6 +354,11 @@ export class BotController {
     })
   }
 
+  /** Flushes pending bot store writes to disk; throws on write failure. */
+  flush(): Promise<void> {
+    return this.serialize(() => persistBotStore(requireBotStore(this.deps.getStore())))
+  }
+
   private serialize<T>(work: () => Promise<T>): Promise<T> {
     const run = this.tail.then(work, work)
     this.tail = run.catch(() => undefined)

@@ -7,7 +7,7 @@ import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-st
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
-import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { useHostOrcaAccount } from '@/lib/signed-in-orca-account'
 import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -53,15 +53,17 @@ export function BotSlackCard({
   const addAccess = useConnectorSetup(bot)
   const [removing, setRemoving] = useState(false)
   const hostName = useBotHostLabel(bot.hostId)
-  const accountId = useHostOrcaAccountUserId(bot.hostId)
+  const account = useHostOrcaAccount(bot.hostId)
   const link =
     botSlackApps(bot).find((app) => teamId === undefined || app.teamId === teamId) ?? null
-  const otherOwner = otherAccountOwner(link, accountId)
+  const otherOwner = otherAccountOwner(link, account.userId)
+  const ownerPending = !account.settled
+  const locked = Boolean(otherOwner) || ownerPending
   const face: SlackCardFace = otherOwner
     ? { workspace: null, ...otherAccountConnectorFace(otherOwner), next: null }
     : slackCardFace(view, teamId, hostName)
   const basePeople = useSlackWhoCanAsk(bot, teamId)
-  const people = otherOwner ? otherAccountWhoCanAsk(basePeople) : basePeople
+  const people = locked ? otherAccountWhoCanAsk(basePeople) : basePeople
   const team = !otherOwner && view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
   const legacyTeam = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
@@ -124,15 +126,15 @@ export function BotSlackCard({
       name={title ?? 'Slack'}
       description={face.description}
       status={face.status}
-      checking={!otherOwner && view.status === 'loading'}
-      fix={face.next ? fixes[face.next] : null}
+      checking={!otherOwner && (ownerPending || view.status === 'loading')}
+      fix={!locked && face.next ? fixes[face.next] : null}
       bot={bot}
       howToAsk={slackHowToAsk(bot)}
       people={people}
       body={installed ? <BotSlackSection bot={bot} slack={installed} /> : undefined}
       defaultOpen={defaultOpen}
       add={
-        installed
+        installed && !ownerPending
           ? { label: connectorAddAccessLabel('slack'), onClick: () => addAccess.start('slack') }
           : null
       }
@@ -149,7 +151,7 @@ export function BotSlackCard({
           : null
       }
       update={
-        installed?.updateAvailable && !installed.updateNeeded
+        installed?.updateAvailable && !installed.updateNeeded && !ownerPending
           ? {
               label: t('bots.slack.connection.updatePermissions', 'Update Slack permissions…'),
               onClick: openSetup
@@ -163,7 +165,7 @@ export function BotSlackCard({
                 place: face.workspace ?? 'Slack'
               }),
               onSelect: () => void remove(),
-              disabled: Boolean(otherOwner) || removing
+              disabled: locked || removing
             }
           : null
       }

@@ -159,18 +159,24 @@ export function applyBotLinkOwners(
   return stampBotLinkOwners(previous, next, () => owner)
 }
 
-/** Backfills missing owner ids/emails across a bot controller's bots; throws on write failure so a switch never leaves unowned links. */
+/** Backfills missing owner ids/emails across a bot controller's bots and flushes the store; throws on write or flush failure so a switch never leaves unowned links. */
 export async function backfillControllerBotLinkOwners(
   bots: {
     list: () => Bot[]
     update: (id: string, patch: (bot: Bot) => Partial<Bot> | null) => Promise<unknown>
+    flush: () => Promise<void>
   },
   owner: BotLinkOwner
 ): Promise<void> {
+  let changed = false
   for (const bot of bots.list()) {
     if (backfillBotLinkOwners(bot, owner)) {
       await bots.update(bot.id, (saved) => backfillBotLinkOwners(saved, owner))
+      changed = true
     }
+  }
+  if (changed) {
+    await bots.flush()
   }
 }
 
