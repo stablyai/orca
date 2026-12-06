@@ -17,7 +17,7 @@ export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybac
     }
     document.addEventListener('securitypolicyviolation', blockedMedia)
     const media = mediaRef.current
-    if (media) {
+    if (media && media.getAttribute('src') !== uri) {
       media.src = uri
     }
     return () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Image, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -17,6 +17,7 @@ import { formatPreviewByteLength } from '../preview/mobile-file-preview-response
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
+import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
 import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
 import {
@@ -194,12 +195,16 @@ function MobileChatAttachmentFilePreview({
   } else if (state.status === 'ready') {
     body =
       kind === 'image' ? (
-        <View style={styles.state}>
-          <Image
-            source={{ uri: state.uri }}
-            style={{ width: '100%', height: '100%' }}
-            resizeMode="contain"
-            accessibilityLabel={name}
+        <View style={styles.imageContainer}>
+          <MobilePanZoomImage
+            uri={state.uri}
+            onError={() =>
+              setState({
+                status: 'error',
+                error: new Error(t('files.filePreviewScreen.loadFailed', 'Unable to load preview'))
+              })
+            }
+            label={name}
           />
         </View>
       ) : (
