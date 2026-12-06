@@ -25,7 +25,7 @@ describe('teammate access from the share list', () => {
     expect(JSON.stringify(listed)).not.toMatch(/example\.com|share-alice|share-bob/)
   })
 
-  it('names a teammate only those who joined, by name and never an email, the owner by name too', () => {
+  it('names a teammate only those who joined, by name else email, the owner by name else email too', () => {
     const unnamed: BotShare = {
       kind: 'account',
       shareId: 'share-carol',
@@ -55,26 +55,38 @@ describe('teammate access from the share list', () => {
       ownerHomeSessionId: 'owner-home',
       teammates: [
         { accountId: 'acct-alice', name: 'Alice', joined: true, homeSessionId: 'alice-home' },
-        { accountId: 'acct-carol', name: '', joined: true }
+        { accountId: 'acct-carol', name: 'carol@example.com', joined: true }
       ]
     })
-    expect(JSON.stringify(listed)).not.toMatch(/example\.com|acct-dan/)
+    expect(JSON.stringify(listed)).not.toMatch(/alice@example\.com|dan@example\.com|acct-dan/)
   })
 
-  it('names the owner to a teammate by name only, never by email', () => {
-    const signedIn = (displayName: string | null) =>
+  it('names the owner to a teammate by display name, else email, else null when neither is set', () => {
+    const setStatus = (status: Record<string, unknown>) =>
       installOrcaServerSignIn(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner's name reads only status().
         {
-          status: () => ({ state: 'signed-in', displayName, email: 'sam@example.com' }),
+          status: () => status,
           dispose: () => {}
         } as never
       )
-    signedIn(null)
-    expect(hostOwnerName()).toBeNull()
-    signedIn('Sam')
-    expect(hostOwnerName()).toBe('Sam')
-    installOrcaServerSignIn(null)
+    try {
+      setStatus({ state: 'signed-in', displayName: 'Sam', email: 'host@example.com' })
+      expect(hostOwnerName()).toBe('Sam')
+      setStatus({ state: 'signed-in', displayName: null, email: 'host@example.com' })
+      expect(hostOwnerName()).toBe('host@example.com')
+      setStatus({ state: 'signed-in', displayName: '   ', email: 'host@example.com' })
+      expect(hostOwnerName()).toBe('host@example.com')
+      setStatus({ state: 'signed-in', displayName: null, email: null })
+      expect(hostOwnerName()).toBeNull()
+      // Old status record without an email field.
+      setStatus({ state: 'signed-in' })
+      expect(hostOwnerName()).toBeNull()
+      setStatus({ state: 'signed-out', email: 'host@example.com' })
+      expect(hostOwnerName()).toBeNull()
+    } finally {
+      installOrcaServerSignIn(null)
+    }
   })
 
   it('lists a teammate the bot’s row, avatar, people and connectors, never the links’ account; the owner’s Home by its id alone', () => {

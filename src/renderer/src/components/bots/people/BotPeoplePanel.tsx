@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -115,8 +116,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
   )
   const list = useBotTeamShareList(bot)
   const account = useBotHostOrcaAccount(bot.hostId)
-  const ownName =
-    (account?.state === 'signed-in' ? (account.displayName ?? account.email) : null) ?? ''
+  const ownName = account?.state === 'signed-in' ? (botAccountDisplayName(account) ?? '') : ''
   return (
     <PeopleList
       bot={bot}
@@ -158,8 +158,8 @@ function TeammatesPeople({
           ? [
               teammateOf(
                 bot,
-                // A row its host gave no name: never an email, so a plain label.
-                { ...person, name: person.name || t('bots.teamShare.teammate', 'Teammate') },
+                // A row its host gave neither display name nor email falls back to a plain label.
+                { ...person, name: person.name.trim() || t('bots.teamShare.teammate', 'Teammate') },
                 '',
                 lastActive
               )
@@ -169,7 +169,8 @@ function TeammatesPeople({
     [bot, viewer, lastActive, t]
   )
   const ownName =
-    viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name || undefined
+    viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name.trim() ||
+    undefined
   return (
     <PeopleList
       bot={bot}
@@ -180,7 +181,7 @@ function TeammatesPeople({
         description: t('bots.chats.filter.you', 'You')
       }}
       owner={{
-        name: viewer.ownerName ?? t('bots.teamShare.owner', 'Owner'),
+        name: viewer.ownerName?.trim() || t('bots.teamShare.owner', 'Owner'),
         lastActiveAt: lastActive.get(OWNER_VIEW_ACCOUNT) ?? 0
       }}
       manage={null}
@@ -291,7 +292,7 @@ function PeopleList({
             <PersonRow
               rowKey="you"
               name={you.name}
-              description={you.description}
+              description={you.name === you.description ? null : you.description}
               selected={viewed === undefined}
               onOpen={showOwn}
               actions={[]}
@@ -301,7 +302,7 @@ function PeopleList({
             <PersonRow
               rowKey="owner"
               name={owner.name}
-              description={ownerLabel}
+              description={owner.name === ownerLabel ? null : ownerLabel}
               selected={viewed === ownerKey}
               fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
               changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || owner.lastActiveAt}

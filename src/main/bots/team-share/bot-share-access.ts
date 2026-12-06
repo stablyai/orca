@@ -2,7 +2,7 @@
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botAccountDisplayName, botHome } from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -59,9 +59,10 @@ export function botSharedWithAccount(
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
- *  and chats show, their own Home Chat in the Home slot, and its people by name, as the Items filter
- *  and People tab show them (`shareViewer`); no one's email or invite. Its connectors, settings and the owner's chats stay on this host; the fields a Bot
- *  requires read empty, as for a shared agent whose host hasn't answered yet. */
+ *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
+ *  as the Items filter and People tab show them (`shareViewer`); no invites. Its connectors, settings
+ *  and the owner's chats stay on this host; the fields a Bot requires read empty, as for a shared
+ *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
@@ -154,15 +155,15 @@ function botShareConnectorFields(
 
 type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][number]
 
-/** The teammates a teammate sees: those who joined, by the name their row gives (never an email;
- *  empty when it gives none), with their Home once opened. A pending invite never reaches them. */
+/** The teammates a teammate sees: those who joined, by display name (else email; empty when neither
+ *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
     share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
       ? [
           {
             accountId: share.accountId,
-            name: share.name ?? '',
+            name: botAccountDisplayName(share) ?? '',
             joined: true as const,
             ...(share.homeSessionId ? { homeSessionId: share.homeSessionId } : {})
           }

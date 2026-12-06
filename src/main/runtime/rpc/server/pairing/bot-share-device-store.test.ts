@@ -67,9 +67,9 @@ describe('the share device file', () => {
       scope: 'runtime',
       devicePublicKeyB64: key()
     })
-    // An older build requires a string name on every row.
+    // An older build requires a string name on every row; falls back to email until a name arrives.
     const written = () => JSON.parse(readFileSync(path, 'utf-8')).devices[0].name
-    expect(written()).toBe('Teammate')
+    expect(written()).toBe('pat@example.com')
     shares =
       withBotShareResolved(shares, {
         shareId: 's1',

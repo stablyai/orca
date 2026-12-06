@@ -77,7 +77,7 @@ export function useFollowReassignedItem(
 }
 export function botItemOwnerAssigneeLabel(bot: Pick<Bot, 'shareViewer'>, t: Translate): string {
   return bot.shareViewer
-    ? (bot.shareViewer.ownerName ?? t('bots.items.filter.owner', 'Owner'))
+    ? bot.shareViewer.ownerName?.trim() || t('bots.items.filter.owner', 'Owner')
     : t('bots.items.assignee.you', 'You')
 }
 

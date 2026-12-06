@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema } from '../bot-types'
+import { OWNER_VIEW_ACCOUNT } from '../workspace/identity/person-workspace-key'
 import {
   BOT_MAX_SHARES,
   BOT_SHARES_FULL,
@@ -151,7 +152,7 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 })
 
 describe('a teammate share stored before names', () => {
-  it('reads as a teammate, never by its email, until a repeat resolve names it; a repeat never clears or rewrites', () => {
+  it('falls back to its email until a repeat resolve names it; falls back to Teammate when email is also absent', () => {
     // A row an older build wrote: an account share with no name.
     const stored = BotSharesSchema.parse([
       {
@@ -162,8 +163,31 @@ describe('a teammate share stored before names', () => {
         addedAt: 1
       }
     ])
-    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('Teammate')
-    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe('Teammate’s Home')
+    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('alice@example.com')
+    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe(
+      'alice@example.com’s Home'
+    )
+    // An old record without the email field still falls back to the plain label.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating a stored share record lacking email.
+    const noEmail = {
+      kind: 'account',
+      shareId: 'old',
+      accountId: 'acct-old',
+      addedAt: 1
+    } as unknown as (typeof stored)[number]
+    expect(botSharePersonName({ shares: [noEmail] }, 'acct-old')).toBe('Teammate')
+    expect(
+      botSharePersonName(
+        { shareViewer: { accountId: 'acct-alice', ownerName: 'host@example.com', teammates: [] } },
+        OWNER_VIEW_ACCOUNT
+      )
+    ).toBe('host@example.com')
+    expect(
+      botSharePersonName(
+        { shareViewer: { accountId: 'acct-alice', ownerName: null, teammates: [] } },
+        OWNER_VIEW_ACCOUNT
+      )
+    ).toBe('Owner')
 
     const again = { shareId: 'a', email: 'alice@example.com', accountId: 'acct-alice' }
     expect(withBotShareResolved(stored, again)).toBe(stored)
