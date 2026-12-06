@@ -1,14 +1,5 @@
 { lib, ... }:
 let
-  # Not in upstream nixpkgs' maintainer list yet; spelled out rather than taken
-  # from lib.maintainers so this test evaluates against an unmodified nixpkgs.
-  maintainer = {
-    email = "gerrydoro97@gmail.com";
-    github = "gerrydoro";
-    githubId = 10131418;
-    name = "Gerardo Doro";
-  };
-
   # The module under test imports itself here: the test is then self-contained,
   # runnable through `nix build -L .#orcaVmTest` without the caller merging
   # the module into every node by hand.
@@ -16,7 +7,7 @@ let
 in
 {
   name = "orca";
-  meta.maintainers = [ maintainer ];
+  meta.maintainers = builtins.attrValues (import ../maintainers.nix);
 
   # QEMU falls back to TCG emulation when the host has no KVM, so the test is
   # not restricted to machines with virtualization.

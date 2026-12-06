@@ -2,8 +2,8 @@
 
 This fork carries a flake that packages Orca and runs its headless runtime
 server as a NixOS service. Everything Nix lives in `flake.nix`,
-`packages/orca/`, `modules/` and `nixos/tests/`; the upstream tree is
-otherwise untouched.
+`packages/orca/`, `modules/`, `nixos/` and `nixos/tests/`; the upstream tree
+is otherwise untouched.
 
 ```
 flake.nix                  → packages, nixosModules, overlays, checks,
@@ -14,6 +14,8 @@ packages/orca/package.nix  → the package, built from the released .deb
 packages/orca/hashes.json  → version and per-arch hashes (the only thing an
                              update touches)
 modules/orca.nix           → the NixOS module
+nixos/maintainers.nix      → the maintainer set the flake, module and test
+                              share
 nixos/tests/orca.nix       → the VM test (runs on demand)
 ```
 
@@ -73,9 +75,12 @@ the system user and group `orca-server-<name>` unless you set `user`.
 
 Forced directives — the ones that carry a secret or would detach the unit from
 the options describing it — are `Type`, `User`, `Group`, `ExecStart`,
-`WorkingDirectory`, `StateDirectory` and `Environment`; setting one of them is
-ignored. `Restart` and `PrivateTmp` are defaults, so `serviceConfig` can
-override them.
+`ExecStartPre`, `WorkingDirectory`, `StateDirectory` and `Environment`;
+setting one of them is ignored. `Restart` and `PrivateTmp` are defaults, so
+`serviceConfig` can override them.
+
+`serviceConfig` is deliberately freeform — ADR 0001, at the end of this file,
+records why.
 
 `services.orca-server.desktop.enable` installs the GUI into the system environment
 and, with `atSpi2` (default on), enables `services.gnome.at-spi2-core` —
@@ -174,6 +179,23 @@ The test imports the module itself, and the flake hands the VM hosts this
 flake's overlaid package set, so the test is self-contained: one command, no
 recipe. `requiredFeatures.kvm = false` lets it run under QEMU's TCG emulation
 on hosts without KVM; on a KVM host it uses KVM.
+
+## ADR 0001: `serviceConfig` stays a freeform attrset
+
+Accepted 2026-12-06.
+
+An architecture review proposed typing the escape hatch's values
+(`attrsOf (str | bool | list)`) on the theory that a typo'd systemd directive
+would then fail at evaluation instead of activation. The theory does not hold:
+value typing validates values, not keys, so `Restartt = "no"` still passes
+evaluation. Catching directive-name typos would need an enum of systemd's
+directive surface, which has no stable type in nixpkgs, and a partial enum
+breaks the escape hatch for the long tail. The module also deliberately
+follows opencode-nix's option tree, whose `serviceConfig` is freeform.
+
+Decision: keep `types.attrs`. Consequence: the forced-directive list above is
+the contract that keeps the escape hatch safe — keep it accurate when
+directives change, and revisit this only if a stable directive type lands.
 
 ## Known limitations
 

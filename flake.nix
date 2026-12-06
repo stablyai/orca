@@ -124,14 +124,7 @@
       });
 
       lib = {
-        maintainers = {
-          gerrydoro = {
-            email = "gerrydoro97@gmail.com";
-            github = "gerrydoro";
-            githubId = 10131418;
-            name = "Gerardo Doro";
-          };
-        };
+        maintainers = import ./nixos/maintainers.nix;
       };
     };
 }
