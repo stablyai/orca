@@ -335,6 +335,67 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     resetStructuredAgentSessionReadOwnersForTests()
   })
 
+  it('uses the indexed running turn when its lifecycle row is above the loaded page', () => {
+    const operationId = 'op-running'
+    const turnItemId = 'turn-running'
+    const latestTurn = {
+      itemId: turnItemId,
+      observedAt: 10,
+      turn: {
+        turnId: 'provider-turn',
+        state: 'running' as const,
+        userItemId: agentJournalSubmissionKey(operationId),
+        startedAt: 5
+      }
+    }
+    const tail: AgentJournalRenderItem = {
+      itemId: 'tail',
+      revision: 1,
+      sequence: 75,
+      observedAt: 75,
+      turnScope: { kind: 'turn', turnItemId },
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Still working' }]
+      }
+    }
+    const journal = createBotGroupJournalIndexer()(
+      { items: [tail], submissions: [] },
+      [operationId],
+      new Map(),
+      latestTurn
+    )
+
+    expect(journal(operationId)).toEqual([tail])
+    expect(journal.offPageRunningTurn(operationId)).toEqual(latestTurn.turn)
+    expect(
+      missingOps.classifyMissingBotGroupOperations([operationId], journal, () => false, 75)
+        .missingKey
+    ).toBe(operationId)
+
+    const header: AgentJournalRenderItem = {
+      itemId: turnItemId,
+      revision: 1,
+      sequence: 1,
+      observedAt: 5,
+      body: {
+        kind: 'turn',
+        turnId: latestTurn.turn.turnId,
+        state: 'running',
+        userItemId: latestTurn.turn.userItemId,
+        startedAt: latestTurn.turn.startedAt
+      }
+    }
+    const loadedJournal = createBotGroupJournalIndexer()(
+      { items: [header, tail], submissions: [] },
+      [operationId],
+      new Map(),
+      latestTurn
+    )
+    expect(loadedJournal.offPageRunningTurn(operationId)).toBeNull()
+  })
+
   it('does zero classification when hidden or complete, and calls structuredAgentTurnAnchors once per update', async () => {
     const classifySpy = vi.spyOn(missingOps, 'classifyMissingBotGroupOperations')
     const anchorsSpy = vi.spyOn(turnMembership, 'structuredAgentTurnAnchors')
