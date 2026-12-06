@@ -87,7 +87,9 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
     )
     const grips = () => screen.queryAllByRole('button', { name: /^Reorder / })
     const pauseButtons = () =>
-      screen.queryAllByRole('button', { name: /^(Pause account from|Resume account for) auto switching$/ })
+      screen.queryAllByRole('button', {
+        name: /^(Pause account from|Resume account for) auto switching$/
+      })
     const { rerender } = render(pane(settings))
     await screen.findByText('second@example.test')
     expect(grips()).toHaveLength(0)
@@ -240,7 +242,9 @@ it.each([
     expect(screen.queryAllByRole('button', { name: /^Reorder / })).toHaveLength(expectedGrips)
     // Older hosts omit pausedAccounts from hostSettingWrites so the pause control stays hidden.
     expect(
-      screen.queryAllByRole('button', { name: /^(Pause account from|Resume account for) auto switching$/ })
+      screen.queryAllByRole('button', {
+        name: /^(Pause account from|Resume account for) auto switching$/
+      })
     ).toHaveLength(0)
   }
 )
@@ -309,15 +313,11 @@ it('allows manually selecting a paused account without resuming it', async () =>
     </TooltipProvider>
   )
   const cardButton = (await screen.findByText('first@example.test')).closest('button')!
-  expect(
-    screen.getByRole('button', { name: 'Resume account for auto switching' })
-  ).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Resume account for auto switching' })).toBeTruthy()
   fireEvent.click(cardButton)
   await screen.findByText('Active')
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
-  expect(
-    screen.getByRole('button', { name: 'Resume account for auto switching' })
-  ).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Resume account for auto switching' })).toBeTruthy()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
 })
 
