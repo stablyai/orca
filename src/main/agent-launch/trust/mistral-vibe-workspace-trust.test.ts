@@ -1,13 +1,45 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as atomicFilePublication from '../../filesystem/atomic-file-publication'
 import { markMistralVibeWorkspaceTrusted } from './agent-trust-presets'
 import {
   applyWorkspaceTrustOnThisHost,
   type WorkspaceTrustHost
 } from './execution-host-workspace-trust'
+
+// Stands in for Vibe saving a decision between Orca's read and its guarded write.
+let lostRace: { store: string; save: () => void } | null = null
+let guardedWrites = 0
+
+vi.mock('../../filesystem/atomic-file-publication', async (importOriginal) => {
+  const real = await importOriginal<typeof atomicFilePublication>()
+  return {
+    ...real,
+    writeFileAtomicallyIfUnchanged: (
+      ...args: Parameters<typeof real.writeFileAtomicallyIfUnchanged>
+    ) => {
+      guardedWrites += 1
+      if (lostRace?.store === args[0]) {
+        const pending = lostRace
+        lostRace = null
+        pending.save()
+      }
+      return real.writeFileAtomicallyIfUnchanged(...args)
+    }
+  }
+})
 
 let home: string
 let workspace: string
@@ -15,6 +47,8 @@ let workspace: string
 beforeEach(() => {
   home = realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-home-')))
   workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-ws-')))
+  lostRace = null
+  guardedWrites = 0
 })
 
 function trustFile(): string {
@@ -33,6 +67,10 @@ function writeLists(trusted: string[], untrusted: string[]): void {
     `trusted = [${trusted.map((p) => JSON.stringify(p)).join(', ')}]\n` +
       `untrusted = [${untrusted.map((p) => JSON.stringify(p)).join(', ')}]\n`
   )
+}
+
+function armLostRaceOnce(store: string, save: () => void): void {
+  lostRace = { store, save }
 }
 
 describe('markMistralVibeWorkspaceTrusted', () => {
@@ -65,6 +103,43 @@ describe('markMistralVibeWorkspaceTrusted', () => {
       readFileSync(join(workspace, 'alt-store', 'trusted_folders.toml'), 'utf-8')
     )
     expect(parsed).toEqual({ trusted: [workspace], untrusted: [] })
+  })
+
+  it('follows a link when resolving `..` in VIBE_HOME, the way Vibe does', () => {
+    const target = realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-target-')))
+    mkdirSync(join(target, 'child'))
+    symlinkSync(join(target, 'child'), join(workspace, 'alias'))
+
+    markMistralVibeWorkspaceTrusted(workspace, { VIBE_HOME: 'alias/../store' }, home)
+
+    const parsed = parseToml(readFileSync(join(target, 'store', 'trusted_folders.toml'), 'utf-8'))
+    expect(parsed).toEqual({ trusted: [workspace], untrusted: [] })
+  })
+
+  it('writes through a linked store instead of replacing the link', () => {
+    const backing = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'vibe-dot-'))), 'vibe.toml')
+    writeFileSync(backing, 'trusted = []\n')
+    mkdirSync(join(home, '.vibe'), { recursive: true })
+    symlinkSync(backing, trustFile())
+
+    markMistralVibeWorkspaceTrusted(workspace, {}, home)
+
+    expect(lstatSync(trustFile()).isSymbolicLink()).toBe(true)
+    expect(parseToml(readFileSync(backing, 'utf-8'))).toEqual({
+      trusted: [workspace],
+      untrusted: []
+    })
+  })
+
+  it('keeps a decision Vibe recorded between the read and the write', () => {
+    writeLists([], [])
+    const liveStore = trustFile()
+    armLostRaceOnce(liveStore, () => writeLists(['/other/folder'], []))
+
+    markMistralVibeWorkspaceTrusted(workspace, {}, home)
+
+    expect(readLists()).toEqual({ trusted: ['/other/folder', workspace], untrusted: [] })
+    expect(guardedWrites).toBe(2)
   })
 
   it('moves the workspace out of untrusted, which Vibe checks first', () => {

@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, parse as parsePath, resolve } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import {
+  writeFileAtomically,
+  writeFileAtomicallyIfUnchanged
+} from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
@@ -179,7 +182,9 @@ export function markMistralVibeWorkspaceTrusted(
   home: string
 ): void {
   // Why: a relative VIBE_HOME is resolved from where Vibe starts, which is the workspace.
-  const trustFile = join(vibeHome(env, home, workspacePath), 'trusted_folders.toml')
+  const trustFile = storeBehindLink(
+    join(vibeHome(env, home, workspacePath), 'trusted_folders.toml')
+  )
   if (vibeTrustStatus(trustFile, workspacePath) === 'trusted') {
     return
   }
@@ -188,17 +193,47 @@ export function markMistralVibeWorkspaceTrusted(
     // Preserve a file Orca cannot parse; the agent can repair it after manual trust approval.
     return
   }
-  const entry = vibeTrustKey(workspacePath)
-  const trusted = lists.trusted.filter((path) => path !== entry)
-  const untrusted = lists.untrusted.filter((path) => path !== entry)
-  trusted.push(entry)
   mkdirSync(dirname(trustFile), { recursive: true, mode: 0o700 })
-  writeFileAtomically(trustFile, stringifyToml({ trusted, untrusted }), { mode: 0o600 })
+  publishVibeTrustLists(trustFile, lists, vibeTrustKey(workspacePath))
+}
+
+/** Vibe's own writer keeps a dotfiles-managed store a link, so follow it instead of replacing it. */
+function storeBehindLink(trustFile: string): string {
+  try {
+    return realpathSync(trustFile)
+  } catch {
+    return trustFile
+  }
+}
+
+/**
+ * A decision Vibe records between the read and the replace would otherwise be dropped, so the write
+ * only lands while the store still holds what was read; a lost race re-reads and reapplies once.
+ */
+function publishVibeTrustLists(trustFile: string, initial: VibeTrustLists, entry: string): void {
+  let lists = initial
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const trusted = [...lists.trusted.filter((path) => path !== entry), entry]
+    const untrusted = lists.untrusted.filter((path) => path !== entry)
+    if (
+      writeFileAtomicallyIfUnchanged(trustFile, lists.text, stringifyToml({ trusted, untrusted }), {
+        mode: 0o600
+      })
+    ) {
+      return
+    }
+    const reread = readVibeTrustLists(trustFile)
+    if (!reread) {
+      return
+    }
+    lists = reread
+  }
 }
 
 /**
  * `VIBE_HOME` moves the store; Vibe resolves it with `Path(...).expanduser().resolve()`, so a `~`
- * prefix means the agent's home and a relative path means the folder the agent was started in.
+ * prefix means the agent's home, and a relative path is resolved physically like `resolve()` does:
+ * a `..` past a link lands where the link points, not where the alias is spelled.
  */
 function vibeHome(
   env: Record<string, string | undefined>,
@@ -211,14 +246,42 @@ function vibeHome(
   }
   const expanded =
     raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\') ? join(home, raw.slice(1)) : raw
-  return resolve(startFolder, expanded)
+  if (!isAbsolute(expanded)) {
+    return resolvePhysically(startFolder, expanded)
+  }
+  const root = parsePath(expanded).root
+  return resolvePhysically(root, expanded.slice(root.length))
+}
+
+/** Walk `relative` one segment at a time, taking each existing folder's real path, so `..` after a
+ * link lands where the link points even when the last folder does not exist yet. */
+function resolvePhysically(base: string, relative: string): string {
+  let current = realpathOrSelf(base)
+  for (const segment of relative.split(/[\\/]+/)) {
+    if (!segment || segment === '.') {
+      continue
+    }
+    current = segment === '..' ? dirname(current) : realpathOrSelf(join(current, segment))
+  }
+  return current
+}
+
+function realpathOrSelf(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return path
+  }
 }
 
 /**
  * Vibe keys on `Path(workspace).expanduser().resolve()` (Python), which is the physical path, unlike
  * `fs.realpath` it does not fold Windows case. Reads both lists because a stale `untrusted` entry wins.
  */
-function vibeTrustStatus(trustFile: string, workspacePath: string): 'trusted' | 'untrusted' | 'none' {
+function vibeTrustStatus(
+  trustFile: string,
+  workspacePath: string
+): 'trusted' | 'untrusted' | 'none' {
   const lists = readVibeTrustLists(trustFile)
   if (!lists) {
     return 'none'
@@ -240,14 +303,17 @@ function vibeTrustKey(workspacePath: string): string {
 }
 
 /** Vibe also writes `untrusted`; a missing file holds neither list, and a broken one is left alone. */
-function readVibeTrustLists(
-  trustFile: string
-): { trusted: string[]; untrusted: string[] } | null {
+type VibeTrustLists = { trusted: string[]; untrusted: string[]; text: string | null }
+
+function readVibeTrustLists(trustFile: string): VibeTrustLists | null {
   let text: string
   try {
     text = readFileSync(trustFile, 'utf-8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { trusted: [], untrusted: [] } : null
+    if (!isDefinitiveAbsence(error)) {
+      return null
+    }
+    return { trusted: [], untrusted: [], text: null }
   }
   let parsed: unknown
   try {
@@ -267,7 +333,7 @@ function readVibeTrustLists(
     }
     lists.push(value)
   }
-  return { trusted: lists[0], untrusted: lists[1] }
+  return { trusted: lists[0], untrusted: lists[1], text }
 }
 
 /** Lock configs in hook-installer order: managed runtime home before system home. */
