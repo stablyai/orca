@@ -68,9 +68,8 @@ export async function saveNativeChatClipboardImage(
     ) => void
     /** The image has somewhere to go, now that any server it goes to has said it takes one. */
     ready?: () => void
-    /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
-    /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
+    discardPreview?: () => void
     png?: Uint8Array
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
@@ -85,28 +84,33 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    const web = isWebClientLocation()
     const eventImage = report.eventImage
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first (notes images send their own PNG bytes).
-    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      report.png
-        ? { ...target.args, png: report.png }
-        : web && eventImage
-          ? { ...target.args, eventImage }
-          : target.args
-    )
-    if (!tempPath && !report.png && !web && eventImage) {
-      // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
+    if (eventImage) {
       assertClipboardImageByteLengthWithinLimit(eventImage.size)
-      tempPath = await window.api.ui.saveClipboardImageAsTempFile({
-        ...target.args,
-        eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
-      })
+    }
+    const save = window.api.ui.saveClipboardImageAsTempFile
+    let tempPath: string | null
+    if (report.png) {
+      tempPath = await save({ ...target.args, png: report.png })
+    } else if (eventImage && isWebClientLocation()) {
+      tempPath = await save({ ...target.args, eventImage })
+    } else {
+      if (eventImage?.type === 'image/png') {
+        const eventImageBytes = new Uint8Array(await eventImage.arrayBuffer())
+        const captured = await save({ ...target.args, eventImageBytes })
+        if (captured !== null) {
+          return { status: 'saved', tempPath: captured }
+        }
+      }
+      // A native rendition need not match the event preview (e.g. an EXIF-oriented JPEG).
+      if (eventImage) {
+        report.discardPreview?.()
+      }
+      tempPath = await save(target.args)
     }
     if (tempPath) {
       return { status: 'saved', tempPath }
     }
-    // Its chip is dropped, so say why instead of losing the picture silently.
     report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
     return { status: 'failed' }
   } catch (error) {
@@ -133,12 +137,14 @@ export function saveNativeChatPastedClipboardImage(
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
+    discardPreview?: () => void
     png?: Uint8Array
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    discardPreview: paste.discardPreview,
     ...(paste.png ? { png: paste.png } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {

@@ -65,6 +65,7 @@ type ClipboardImagePasteOptions = Pick<
   | 'disabled'
   | 'resolveAttachmentOwner'
   | 'resolvePendingImageAttachment'
+  | 'revealPendingImageAttachment'
   | 'setNotice'
 > & {
   canComplete: () => boolean
@@ -77,6 +78,7 @@ export function useNativeChatClipboardImagePaste({
   disabled,
   resolveAttachmentOwner,
   resolvePendingImageAttachment,
+  revealPendingImageAttachment,
   setNotice,
   canComplete,
   canPaste,
@@ -126,6 +128,11 @@ export function useNativeChatClipboardImagePaste({
         besideText,
         ready,
         eventImage,
+        discardPreview: () => {
+          if (pendingId) {
+            revealPendingImageAttachment?.(pendingId)
+          }
+        },
         // A notes image's failure is reported by its viewer alone.
         canNotify: () =>
           !png &&
@@ -207,6 +214,7 @@ export function useNativeChatClipboardImagePaste({
       canPaste,
       dropImagePaste,
       resolvePendingImageAttachment,
+      revealPendingImageAttachment,
       setNotice
     ]
   )

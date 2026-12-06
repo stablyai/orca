@@ -26,7 +26,7 @@ export type SaveClipboardImageAsTempFileArgs = {
   forStructuredChat?: boolean
   /** A marked image Orca drew for chat notes, saved where a paste would be instead of reading the clipboard. */
   png?: Uint8Array
-  /** Desktop: the paste event's picture, sent only after a native clipboard read found none. */
+  /** Desktop: PNG bytes captured by the paste event. */
   eventImageBytes?: Uint8Array
 }
 

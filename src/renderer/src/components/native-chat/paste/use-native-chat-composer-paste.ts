@@ -15,6 +15,7 @@ import {
   type ClipboardEventLike
 } from './native-chat-clipboard-payload'
 import { clipboardEventImageFile } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { isKnownRasterImageMimeType } from '../../../../../shared/file-preview/raster-image-preview-limits'
 import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice
@@ -68,6 +69,7 @@ export function useNativeChatComposerPaste({
     disabled,
     resolveAttachmentOwner,
     resolvePendingImageAttachment,
+    revealPendingImageAttachment,
     setNotice,
     canComplete,
     canPaste,
@@ -94,13 +96,12 @@ export function useNativeChatComposerPaste({
         return
       }
       setNotice(null)
+      const macImage = copiesFiles && isMacPlatform() ? clipboardEventImageFile(event) : null
       const macOwner =
-        copiesFiles && isMacPlatform() && clipboardEventImageFile(event)
-          ? resolveAttachmentOwner()
-          : null
+        macImage && isKnownRasterImageMimeType(macImage.type) ? resolveAttachmentOwner() : null
       // Finder events may hide file names; reserve chips before native clipboard reads so all outcomes settle the same operations across removals/unmounts.
-      if (macOwner && ownerAcceptsClipboardImage(macOwner)) {
-        const chips = startClipboardCandidateChips(macOwner, copiedFilePaths)
+      if (macImage && macOwner && ownerAcceptsClipboardImage(macOwner)) {
+        const chips = startClipboardCandidateChips(macOwner, copiedFilePaths, macImage)
         const [primary, ...extras] = chips.reserved
         if (!primary) {
           return
@@ -119,7 +120,7 @@ export function useNativeChatComposerPaste({
               insertTypedText(read.text)
             }
             chips.reveal()
-            void saveClipboardImage(macOwner, primary.chipId, read.text !== '')
+            void saveClipboardImage(macOwner, primary.chipId, read.text !== '', undefined, macImage)
           },
           (error) => {
             chips.reserved.forEach(({ chipId }) => dropImagePaste(chipId))
