@@ -62,214 +62,112 @@ export function seedForkReads(db) {
     ) VALUES (?, ?, ?, 40, ?, 0, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
 
-  // Clear before active context
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    'orca:f-clear',
-    1,
-    1,
-    1,
-    'status',
-    null,
-    0,
-    null,
-    null,
-    null,
-    null,
-    'thread',
-    1,
-    null,
-    JSON.stringify({
-      itemId: 'orca:f-clear',
-      sequence: 1,
-      sequenceIndex: 0,
-      revision: 1,
-      observedAt: 1000,
-      turnScope: { kind: 'thread' },
-      body: { kind: 'status', text: 'Cleared', contextClear: true }
-    }),
-    null,
-    null,
-    null
-  )
-  db.prepare(
-    "UPDATE journal_items SET context_clear=1 WHERE session_id='sess-fork-1' AND item_id='orca:f-clear'"
-  ).run()
-
-  // Turn 1 user + turn + assistant + notice + running question (omitted)
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    'orca:f-u1',
-    2,
-    2,
-    1,
-    'message',
-    'user',
-    1,
-    null,
-    null,
-    null,
-    null,
-    'thread',
-    0,
-    null,
-    JSON.stringify({
-      itemId: 'orca:f-u1',
-      sequence: 2,
-      sequenceIndex: 0,
-      revision: 1,
-      observedAt: 2000,
-      turnScope: { kind: 'thread' },
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'First question' }] }
-    }),
-    JSON.stringify({ itemId: 'orca:f-u1', observedAt: 2000, turnScope: { kind: 'thread' } }),
-    1,
-    null
-  )
   const turnKey = 'legacy:claude:claude-sess-fork-1:turn-lifecycle%3Ap%3Aclaude-sdk%3Atf-1'
-  const qKey = 'legacy:claude:claude-sess-fork-1:request%3Ag%3A1%3Arq-1'
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    turnKey,
-    3,
-    3,
-    1,
-    'turn',
-    null,
-    0,
-    'p:claude-sdk:tf-1',
-    'p:claude-sdk:tf-1',
-    'orca:f-u1',
-    null,
-    'thread',
-    1,
-    'completed',
-    JSON.stringify({
+  const turnId = 'p:claude-sdk:tf-1'
+  const user = (text) => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  })
+  const rows = [
+    {
+      itemId: 'orca:f-clear',
+      observedAt: 1000,
+      body: { kind: 'status', text: 'Cleared', contextClear: true },
+      turnMarker: 1,
+      wireVersion: null,
+      keepPlacement: false
+    },
+    { itemId: 'orca:f-u1', observedAt: 2000, body: user('First question') },
+    {
       itemId: turnKey,
-      sequence: 3,
-      sequenceIndex: 0,
-      revision: 1,
       observedAt: 2100,
-      turnScope: { kind: 'thread' },
       body: {
         kind: 'turn',
-        turnId: 'p:claude-sdk:tf-1',
-        providerTurnId: 'p:claude-sdk:tf-1',
+        turnId,
+        providerTurnId: turnId,
         state: 'completed',
         outcome: 'completed',
         userItemId: 'orca:f-u1',
         startedAt: 2100,
         completedAt: 2500
-      }
-    }),
-    JSON.stringify({ itemId: turnKey, observedAt: 2100, turnScope: { kind: 'thread' } }),
-    1,
-    null
-  )
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    'claude:claude-sess-fork-1:u-a1',
-    4,
-    4,
-    1,
-    'message',
-    'assistant',
-    0,
-    null,
-    null,
-    null,
-    turnKey,
-    'turn',
-    0,
-    null,
-    JSON.stringify({
-      itemId: 'claude:claude-sess-fork-1:u-a1',
-      sequence: 4,
-      sequenceIndex: 0,
-      revision: 1,
-      observedAt: 2400,
-      turnScope: { kind: 'turn', turnItemId: turnKey },
-      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'First answer' }] }
-    }),
-    JSON.stringify({
+      },
+      turnMarker: 1,
+      lifecycle: 'completed'
+    },
+    {
       itemId: 'claude:claude-sess-fork-1:u-a1',
       observedAt: 2400,
-      turnScope: { kind: 'turn', turnItemId: turnKey }
-    }),
-    1,
-    null
-  )
-  // Pending question inside turn -> must be omitted on fork
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    qKey,
-    5,
-    5,
-    1,
-    'question',
-    null,
-    0,
-    null,
-    null,
-    null,
-    turnKey,
-    'turn',
-    0,
-    'pending',
-    JSON.stringify({
-      itemId: qKey,
-      sequence: 5,
-      sequenceIndex: 0,
-      revision: 1,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'First answer' }]
+      },
+      turnItemId: turnKey
+    },
+    {
+      itemId: 'legacy:claude:claude-sess-fork-1:request%3Ag%3A1%3Arq-1',
       observedAt: 2450,
-      turnScope: { kind: 'turn', turnItemId: turnKey },
       body: {
         kind: 'question',
         requestId: 'rq-1',
         questions: [],
         resolution: { state: 'pending' }
-      }
-    }),
-    null,
-    1,
-    null
-  )
-  // Next user prompt after selected assistant message (starts boundary)
-  insertItem.run(
-    'sess-fork-1',
-    'epoch-fork-1',
-    'orca:f-u2',
-    6,
-    6,
-    1,
-    'message',
-    'user',
-    1,
-    null,
-    null,
-    null,
-    null,
-    'thread',
-    0,
-    null,
-    JSON.stringify({
-      itemId: 'orca:f-u2',
-      sequence: 6,
-      sequenceIndex: 0,
-      revision: 1,
-      observedAt: 3000,
-      turnScope: { kind: 'thread' },
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Second question' }] }
-    }),
-    JSON.stringify({ itemId: 'orca:f-u2', observedAt: 3000, turnScope: { kind: 'thread' } }),
-    1,
-    null
-  )
+      },
+      turnItemId: turnKey,
+      lifecycle: 'pending',
+      keepPlacement: false
+    },
+    { itemId: 'orca:f-u2', observedAt: 3000, body: user('Second question') }
+  ]
+  for (const [index, row] of rows.entries()) {
+    const {
+      itemId,
+      observedAt,
+      body,
+      turnItemId = null,
+      turnMarker = 0,
+      lifecycle = null,
+      wireVersion = 1,
+      keepPlacement = true
+    } = row
+    const sequence = index + 1
+    const turnScope = turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' }
+    const placement = { itemId, observedAt, turnScope }
+    insertItem.run(
+      'sess-fork-1',
+      'epoch-fork-1',
+      itemId,
+      sequence,
+      sequence,
+      1,
+      body.kind,
+      body.role ?? null,
+      Number(body.role === 'user'),
+      body.turnId ?? null,
+      body.providerTurnId ?? null,
+      body.userItemId ?? null,
+      turnItemId,
+      turnScope.kind,
+      turnMarker,
+      lifecycle,
+      JSON.stringify({
+        itemId,
+        sequence,
+        sequenceIndex: 0,
+        revision: 1,
+        observedAt,
+        turnScope,
+        body
+      }),
+      keepPlacement ? JSON.stringify(placement) : null,
+      wireVersion,
+      null
+    )
+  }
+  db.prepare(
+    "UPDATE journal_items SET context_clear=1 WHERE session_id='sess-fork-1' AND item_id='orca:f-clear'"
+  ).run()
 
   db.prepare(
     `INSERT INTO journal_submission_attempts (
