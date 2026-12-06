@@ -107,6 +107,7 @@ it('clears every reaction batch past the first page', async () => {
     await expect(
       clearFeishuAckReactions(
         { removeReaction },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
         inbox as unknown as Pick<
           FeishuStore,
           'reactionCandidates' | 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'
@@ -176,6 +177,7 @@ it('expires a reaction that cannot be removed so inbox cleanup can proceed', asy
             throw new Error('permanent failure')
           })
         },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
         inbox as unknown as Pick<
           FeishuStore,
           'reactionCandidates' | 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'
@@ -238,6 +240,7 @@ it('retains reaction records when the transport is unavailable', async () => {
     await expect(
       clearConnectionReactions(
         Promise.reject(new Error('transport unavailable')),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
         inbox as unknown as FeishuStore,
         added.account
       )

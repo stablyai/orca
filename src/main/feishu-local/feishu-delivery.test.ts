@@ -65,6 +65,7 @@ it('uses one topic for every top-level message in the same ordinary group', asyn
     expect(inbox.pair('scope', added, pairing)).toBe(true)
     const [binding] = inbox.bindings('scope')
     const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acknowledgement only needs reply.
     const api = { reply: vi.fn(async () => {}) } as unknown as FeishuTransport
     const topics = new Set<string>()
 
@@ -88,6 +89,7 @@ it('uses one topic for every top-level message in the same ordinary group', asyn
         deliverFeishuInboxRow(
           runtimeFor(() => null, start),
           api,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
           inbox as unknown as FeishuStore,
           binding,
           row!,
