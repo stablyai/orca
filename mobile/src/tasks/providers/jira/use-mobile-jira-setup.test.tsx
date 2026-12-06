@@ -299,6 +299,42 @@ describe('Jira setup transport ownership', () => {
     expect(host.sent.filter((call) => call.method === 'jira.connect')).toHaveLength(1)
   })
 
+  it('accepts no-dispatch evidence only from the pinned first hop or the bound native bridge', async () => {
+    const host = fakeHost('a', 'runtime:fake-server')
+    const refusal = {
+      id: 'fake',
+      ok: false as const,
+      error: {
+        code: 'jira_setup_destination_changed',
+        message: '',
+        data: { jiraSetup: 'not-dispatched' }
+      }
+    }
+    host.setCommit({ ...refusal, _meta: { runtimeId: 'fake-runtime-a' } })
+    await show('paired-a', host.client)
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(model.view).toMatchObject({ kind: 'refused', outcome: { kind: 'not-dispatched' } })
+    expect(model.unresolved).toBeUndefined()
+
+    host.setCommit({ ...refusal, _meta: { runtimeId: host.source.runtimeId } })
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(model.unresolved?.outcome).toBe('unknown')
+
+    const bridged = fakeHost('b')
+    bridged.useBridge('fixture-stamp')
+    bridged.setCommit(refusal)
+    await show('paired-b', bridged.client)
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(model.view).toMatchObject({ kind: 'refused', outcome: { kind: 'nothing-sent' } })
+    expect(model.unresolved).toBeUndefined()
+  })
+
   it('keeps an in-flight attempt unresolved when the paired id is reused by another installation', async () => {
     const first = fakeHost('a')
     const replacement = fakeHost('b')

@@ -17,6 +17,10 @@ it('refuses before the verdict hold, then issues fresh authority after replaceme
     await first.flush()
     const stamp = first.client.getShellSession()?.jiraSetupStamp
     expect(stamp).toEqual(expect.any(String))
+    const changes: (string | null | undefined)[] = []
+    const stop = first.client.onJiraSetupStampChange(() => {
+      changes.push(first.client.getJiraSetupStamp?.())
+    })
     verdict = false
     const refused = first.client.sendRequest(
       'jira.connect',
@@ -30,9 +34,15 @@ it('refuses before the verdict hold, then issues fresh authority after replaceme
       ok: false,
       error: { data: { jiraSetup: 'not-dispatched' } }
     })
+    first.host.publishHostStatus()
+    await first.flush()
+    expect(changes).toEqual([null])
     verdict = true
     first.host.publishHostStatus()
     await first.flush()
+    expect(changes).toEqual([null, expect.any(String)])
+    expect(changes[1]).not.toBe(stamp)
+    stop()
     expect(first.rpc.requests).toHaveLength(0)
 
     current = false

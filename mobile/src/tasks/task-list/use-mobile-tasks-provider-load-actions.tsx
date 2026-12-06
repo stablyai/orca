@@ -49,8 +49,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'connState'
   | 'defaultLinearTeamSelectionRef'
   | 'githubKind'
-  | 'hostCapabilities'
-  | 'hostId'
   | 'keepSettings'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
@@ -73,8 +71,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     connState,
     defaultLinearTeamSelectionRef,
     githubKind,
-    hostCapabilities,
-    hostId,
     keepSettings,
     setJiraConnection,
     jiraStatusRequestIdRef,

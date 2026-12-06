@@ -6,9 +6,9 @@ import { createNativeVerbServer } from '../native-capabilities/bridge-host-nativ
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { BridgeJiraSetupAuthority } from './bridge-jira-setup-authority'
-import { BRIDGE_JIRA_SETUP_GRANT } from '../bridge/protocol/bridge-frame-fields'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
 import {
+  BRIDGE_JIRA_SETUP_GRANT,
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_SHELL_GRANTS
 } from '../bridge/protocol/bridge-frame-fields'
