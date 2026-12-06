@@ -483,6 +483,21 @@
   color: var(--orca-pane-title-active-fg);
 }
 
+/* The active split pane: a 2px line along its header's top edge, so the pane taking keys reads at a glance even
+   when inactive-pane dimming is light. Softer in an unfocused group, where it marks only the group's last pane. */
+.pane-title-bar[data-split][data-active-pane]::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: color-mix(in srgb, var(--orca-pane-title-active-fg) 70%, transparent);
+  pointer-events: none;
+}
+
+[data-unfocused-split-group] .pane-title-bar[data-split][data-active-pane]::after {
+  background: color-mix(in srgb, var(--orca-pane-title-active-fg) 25%, transparent);
+}
+
 .pane-title-lead {
   display: inline-flex;
   flex-shrink: 0;

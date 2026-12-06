@@ -14,11 +14,12 @@ export function EditorFileTabCloseButton({
   return (
     <button
       className={`flex items-center justify-center w-4 h-4 rounded-sm ${
-        fileIsDirty
-          ? 'hidden group-hover:flex group-focus-within:flex text-muted-foreground hover:text-foreground hover:bg-muted'
-          : showsSelectionChrome
-            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
+        // Only the active tab shows a close button (a dirty one on hover, over its dot).
+        !showsSelectionChrome
+          ? 'invisible'
+          : fileIsDirty
+            ? 'hidden group-hover:flex group-focus-within:flex text-muted-foreground hover:text-foreground hover:bg-muted'
+            : 'text-muted-foreground hover:text-foreground hover:bg-muted'
       }`}
       type="button"
       // Share the real close affordance with simulator tabs so E2E exercises their actual button.
@@ -50,10 +51,10 @@ export function EditorFileTabStatusSlot({
   return (
     <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
       {isDirty && (
-        // Gives way to the close button on hover/focus; pinned tabs have none, so their dot stays.
+        // Gives way to the active tab's close button on hover/focus; pinned and inactive tabs keep their dot.
         <span
           className={`absolute size-1.5 rounded-full bg-foreground/60${
-            isPinned ? '' : ' group-hover:hidden group-focus-within:hidden'
+            isPinned || !showsSelectionChrome ? '' : ' group-hover:hidden group-focus-within:hidden'
           }`}
         />
       )}

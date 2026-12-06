@@ -454,7 +454,7 @@
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* Active tab pills mix `--foreground` into `--tab-bar`, else the frame the strip sits on (not --card); app themes lower the mix when needed (tab-contrast-mix.ts). */
-  --tab-contrast-mix: 10%;
+  --tab-contrast-mix: 14%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
@@ -625,7 +625,7 @@
   --split-divider-hover: #a1a1aa;
   --split-divider-hover-line-mix: 100%;
   --split-divider-hover-band-mix: 14%;
-  --tab-contrast-mix: 15%;
+  --tab-contrast-mix: 20%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),

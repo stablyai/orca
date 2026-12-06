@@ -104,7 +104,7 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
 // or fall back differently per surface.
 const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
   '--tab-active':
-    'light: `--foreground` mixed into `--tab-bar` (else the shell frame, `--worktree-sidebar`), up to 12%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar` (else `--worktree-sidebar`), up to 18%, as deep as keeps active tab text as readable as at 6% (never under 6%)',
+    'light: `--foreground` mixed into `--tab-bar` (else the shell frame, `--worktree-sidebar`), up to 14%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar` (else `--worktree-sidebar`), up to 20%, as deep as keeps active tab text as readable as at 6% (never under 6%)',
   '--tab-active-indicator': 'ignored',
   '--tab-inactive': 'transparent over `--tab-bar`',
   '--worktree-sidebar-active-border': 'a mix of `--worktree-sidebar-border`',

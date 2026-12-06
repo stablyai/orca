@@ -67,7 +67,8 @@ export default function ClientHostedBrowserTab({
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${
               isActive
                 ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                : 'text-transparent group-hover:text-muted-foreground hover:!bg-muted hover:!text-foreground'
+                : // Only the active tab shows a close button; invisible keeps its width.
+                  'invisible'
             }`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
