@@ -1,3 +1,7 @@
+import {
+  DEFAULT_NATIVE_CHAT_FONT_WEIGHT,
+  normalizeNativeChatFontWeight
+} from './native-chat-font-weight'
 import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
@@ -5,6 +9,8 @@ export type NativeChatAppearanceSettings = {
   fontFamily?: string
   /** Chat text size in px, 12–28; absent = 13. Explicit 14 was stored as absent before 13. */
   fontSize?: number
+  /** Message body weight: 300, 400 or 500; absent = 400. */
+  fontWeight?: number
   /** Code text size in px, 10–24; absent = 12. */
   codeFontSize?: number
   /** Body prose line-height multiplier, 1.2–2.2; absent = 1.5 (20px at 13px). */
@@ -93,6 +99,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'fontFamily',
   'fontSize',
   'codeFontSize',
+  'fontWeight',
   'lineHeight',
   'width',
   'contrast',
@@ -127,6 +134,9 @@ export function normalizeNativeChatAppearanceSettings(
     MAX_NATIVE_CHAT_FONT_SIZE,
     DEFAULT_NATIVE_CHAT_FONT_SIZE
   )
+  const fontWeight = normalizeNativeChatFontWeight(
+    'fontWeight' in value ? value.fontWeight : undefined
+  )
   const codeFontSize = normalizeSize(
     'codeFontSize' in value ? value.codeFontSize : undefined,
     MIN_NATIVE_CHAT_CODE_FONT_SIZE,
@@ -145,6 +155,7 @@ export function normalizeNativeChatAppearanceSettings(
     ),
     ...(fontFamily ? { fontFamily } : {}),
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
+    ...(fontWeight !== DEFAULT_NATIVE_CHAT_FONT_WEIGHT ? { fontWeight } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
@@ -161,6 +172,7 @@ export function resolveNativeChatAppearanceSettings(
   return {
     fontFamily: normalized?.fontFamily ?? '',
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
+    fontWeight: normalized?.fontWeight ?? DEFAULT_NATIVE_CHAT_FONT_WEIGHT,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',

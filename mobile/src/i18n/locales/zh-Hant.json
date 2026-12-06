@@ -4304,7 +4304,11 @@
       "reset": "重設文字設定",
       "previewQuestion": "為什麼恢復測試不穩定？",
       "previewTools": "讀取了 3 個檔案 · 執行了 pnpm test",
-      "previewAnswer": "串流還在將緩衝資料寫出時，測試就開始等待 `setTimeout(0)`，因此只有資料先寫完，測試才會通過。"
+      "previewAnswer": "串流還在將緩衝資料寫出時，測試就開始等待 `setTimeout(0)`，因此只有資料先寫完，測試才會通過。",
+      "weight": "字重",
+      "weightLight": "細體",
+      "weightRegular": "一般",
+      "weightMedium": "中等"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",

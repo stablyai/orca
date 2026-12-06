@@ -107,7 +107,13 @@ function renderInlineCode(
 ): ReactNode {
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
-  const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
+  const style = [
+    outer,
+    ctx.styles.inlineCode,
+    { fontWeight: '400' as const },
+    size,
+    ctx.tone.inlineCode
+  ]
   return onPress ? (
     <MarkdownText
       key={key}

@@ -4442,7 +4442,11 @@
       "reset": "Réinitialiser les paramètres du texte",
       "previewQuestion": "Pourquoi le test de reprise est-il instable ?",
       "previewTools": "3 fichiers lus · pnpm test exécuté",
-      "previewAnswer": "Le test attend `setTimeout(0)` alors que le flux est encore en cours de vidage, il ne passe donc que si le vidage gagne la course."
+      "previewAnswer": "Le test attend `setTimeout(0)` alors que le flux est encore en cours de vidage, il ne passe donc que si le vidage gagne la course.",
+      "weight": "Graisse du texte",
+      "weightLight": "Léger",
+      "weightRegular": "Normal",
+      "weightMedium": "Moyen"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Impossible de charger les paramètres de réception. Rouvrez cet écran pour réessayer.",

@@ -11,6 +11,8 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
+import { useNativeChatTextSettings } from '../../preferences/native-chat-text-settings'
+
 export function MobileNativeChatComposerField({
   value,
   skillToken,
@@ -27,6 +29,7 @@ export function MobileNativeChatComposerField({
   // As on the web, a cap only lowers the field's own.
   const cap =
     maxHeight === undefined ? null : { maxHeight: Math.min(maxHeight, MESSAGE_MAX_HEIGHT) }
+  const { fontWeight } = useNativeChatTextSettings()
   const [fieldHeight, setFieldHeight] = useState(0)
   // Keep one tree so a skill or dictation coming and going cannot remount the field and drop focus.
   return (
@@ -37,7 +40,7 @@ export function MobileNativeChatComposerField({
       {skillToken && !dictationPreview ? (
         <TextInput
           ref={ref}
-          style={[composerInputStyles.messageText, cap]}
+          style={[composerInputStyles.messageText, { fontWeight }, cap]}
           placeholder={placeholder}
           {...props}
         >
@@ -49,7 +52,12 @@ export function MobileNativeChatComposerField({
         <TextInput
           ref={ref}
           value={value}
-          style={[composerInputStyles.messageText, cap, dictationPreview && frameStyles.hiddenText]}
+          style={[
+            composerInputStyles.messageText,
+            { fontWeight },
+            cap,
+            dictationPreview && frameStyles.hiddenText
+          ]}
           placeholder={dictationPreview ? undefined : placeholder}
           {...props}
         />
