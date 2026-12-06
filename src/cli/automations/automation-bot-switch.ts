@@ -1,6 +1,4 @@
 import {
-  isConnectorTrigger,
-  isWebhookTrigger,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
@@ -8,6 +6,7 @@ import type {
   Automation,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
+import { botSwitchCarryRefusals } from '../../shared/automations/automation-bot-switch-carry'
 import type { AutomationOnce } from '../../shared/automation-once'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import { getOptionalStringFlag } from '../arguments/flags'
@@ -32,11 +31,9 @@ function assertBotSwitch(
       "--bot applies only to a bot's automation; a project automation can't move to a bot."
     )
   }
-  if (automation.once || once) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `A wait answers in the chat that made it, so it stays with its bot; make a new wait with --bot ${to.name}.`
-    )
+  const carry = botSwitchCarryRefusals(automation, to, { on, once })
+  if (carry.wait) {
+    throw new RuntimeClientError('invalid_argument', carry.wait)
   }
   if (automation.bot.home) {
     throw new RuntimeClientError(
@@ -45,25 +42,8 @@ function assertBotSwitch(
     )
   }
   const rules = on ?? automation.on ?? []
-  // Saved places and people were looked up for the old bot; the host keeps them as they are.
-  if (
-    !on &&
-    rules.some(
-      (rule) =>
-        isConnectorTrigger(rule) &&
-        Boolean(
-          rule.in?.length ||
-          rule.project?.length ||
-          rule.subject ||
-          rule.from?.length ||
-          rule.exceptFrom?.length
-        )
-    )
-  ) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Its events name places or people looked up for the bot it runs as now; give its events again with --on for ${to.name}.`
-    )
+  if (carry.places) {
+    throw new RuntimeClientError('invalid_argument', carry.places)
   }
   if (edits.resultsTo === undefined && typeof automation.bot.resultsTo === 'object') {
     throw new RuntimeClientError(
@@ -71,11 +51,8 @@ function assertBotSwitch(
       `Its results post to a place looked up for the bot it runs as now; give it again with --results-to for ${to.name}.`
     )
   }
-  if (rules.some(isWebhookTrigger)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Its webhook belongs to the bot it runs as now; make a new automation with --bot ${to.name} for a webhook.`
-    )
+  if (carry.webhook) {
+    throw new RuntimeClientError('invalid_argument', carry.webhook)
   }
   // A saved chat:<id> is one of the old bot's chats; moving it silently would send results elsewhere.
   const saved = automation.bot.chat

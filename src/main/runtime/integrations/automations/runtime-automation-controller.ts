@@ -208,15 +208,13 @@ export class RuntimeAutomationController {
     const current = this.show(id)
     const [
       { copyRuntimeAutomationPatchValues, hasRuntimeAutomationUpdateValue },
-      { assertAutomationBotAtWrite, assertThreadReplies, resolveRuntimeAutomationTarget },
+      { assertThreadReplies, resolveRuntimeAutomationTarget },
       { assertAutomationRunContextMatchesTarget },
-      { assertBotPlacesUnchanged },
-      { patchBotAutomationUpdate }
+      { assertBotUpdateWrite, patchBotAutomationUpdate }
     ] = await Promise.all([
       import('./runtime-automation-update-value'),
       import('./runtime-automation-target'),
       import('./runtime-automation-run-context'),
-      import('../../../automations/bot-automation-place-refs'),
       import('./runtime-automation-bot-update')
     ])
     const patch: AutomationUpdateInput = {}
@@ -267,10 +265,10 @@ export class RuntimeAutomationController {
     }
     const owner = current.bot ? { botId: current.bot.botId, current } : null
     return await this.webhooks.save(owner, patch.on, async (on) => {
+      const written = on ? { ...patch, on } : patch
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
-      assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
-      assertAutomationBotAtWrite(store, updates.bot)
-      const automation = updateAutomation(id, on ? { ...patch, on } : patch, {
+      assertBotUpdateWrite(this.show(id), written, store, this.webhooks, options?.unchangedSince)
+      const automation = updateAutomation(id, written, {
         ...options,
         resolvedRepo
       })

@@ -5,9 +5,14 @@ import type {
   AutomationBotTarget,
   AutomationUpdateInput
 } from '../../../../shared/automations/automation-definition'
+import { botSwitchCarryRefusals } from '../../../../shared/automations/automation-bot-switch-carry'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
-import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
+import { botEventTriggerRefusal, type BotConnectors } from '../../../../shared/bot-event-sources'
+import {
+  assertBotPlacesUnchanged,
+  withPatchPlaceRefs
+} from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -19,6 +24,7 @@ import type {
 } from './runtime-automation-run-context'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  assertAutomationBotAtWrite,
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
   botAutomationAgent,
@@ -40,6 +46,43 @@ type BotAutomationLookups = Pick<
   RuntimeAutomationController,
   'webhooks' | 'triggerPeople' | 'cloudTriggers' | 'placeRefs' | 'botChat'
 >
+
+/** A bot switch must not keep a wait, a webhook, or rules the new bot cannot hear. */
+export function assertBotSwitchCarried(
+  stored: Pick<Automation, 'bot' | 'on' | 'once'>,
+  patch: Pick<AutomationUpdateInput, 'bot' | 'on' | 'once'>,
+  bot: BotConnectors
+): void {
+  const nextBotId = patch.bot?.botId
+  if (!stored.bot || !nextBotId || nextBotId === stored.bot.botId) {
+    return
+  }
+  const carry = botSwitchCarryRefusals(stored, bot, { on: patch.on, once: patch.once })
+  const refusal =
+    carry.wait ??
+    carry.places ??
+    carry.webhook ??
+    botEventTriggerRefusal(bot, patch.on ?? stored.on ?? [])
+  if (refusal) {
+    throw new Error(refusal)
+  }
+}
+
+/** The checks that have to see the record the write merges, after the lookups have awaited. */
+export function assertBotUpdateWrite(
+  live: Pick<Automation, 'bot' | 'on' | 'once'>,
+  written: Pick<AutomationUpdateInput, 'bot' | 'on' | 'once'>,
+  store: RuntimeStore | null,
+  webhooks: BotAutomationLookups['webhooks'],
+  unchangedSince: Pick<Automation, 'on' | 'bot'> | undefined
+): void {
+  assertBotPlacesUnchanged(live, unchangedSince)
+  assertAutomationBotAtWrite(store, written.bot)
+  const nextBot = written.bot
+  if (live.bot && nextBot && nextBot.botId !== live.bot.botId) {
+    assertBotSwitchCarried(live, written, webhooks.hearing(requireAutomationBot(store, nextBot)))
+  }
+}
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
 export async function botAutomationCreateRules(
@@ -80,6 +123,14 @@ export async function patchBotAutomationUpdate(
   const bot = updates.bot
     ? requireAutomationBot(store, updates.bot)
     : store.getBots?.().find((entry) => entry.id === current.bot.botId)
+  // The request's own wait or rules, before lookups. The stored record is checked again at the write.
+  if (bot) {
+    assertBotSwitchCarried(
+      { bot: current.bot, on: patch.on, once: patch.once },
+      patch,
+      lookups.webhooks.hearing(bot)
+    )
+  }
   // A new target decides the agent and is refused with a setup in a chat; any other edit, such as
   // pausing it, keeps the saved one as it is.
   const agent = !bot
