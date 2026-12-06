@@ -257,11 +257,6 @@ export function useSharedBotRequests(): readonly SharedBotRequestView[] {
   return useSyncExternalStore(subscribeSharedBotHosts, () => requests)
 }
 
-/** Whether any share waits for an answer; changes to the shares themselves don't re-render. */
-export function useHasSharedBotRequest(): boolean {
-  return useSyncExternalStore(subscribeSharedBotHosts, () => requests.length > 0)
-}
-
 export function useSharedBotHosts(): readonly SharedBotHostView[] {
   return useSyncExternalStore(subscribeSharedBotHosts, readSharedBotHosts)
 }

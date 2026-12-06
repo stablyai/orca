@@ -33,6 +33,26 @@ function isCodexUnmaterializedThreadTurnsError(error: unknown): boolean {
   )
 }
 
+/** Ephemeral threads have no persisted history, so Codex rejects `thread/turns/list` with -32600. */
+function isCodexEphemeralThreadTurnsError(error: unknown): boolean {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.code === -32600 &&
+    /ephemeral threads do not support thread\/turns\/list/i.test(error.message)
+  )
+}
+
+/** Live thread status for an ephemeral thread: true only when Codex positively reports no active turn. */
+async function isCodexEphemeralThreadIdle(
+  reads: Reads,
+  threadId: string,
+  timeoutMs: number
+): Promise<boolean> {
+  const raw = await reads.request('thread/read', { threadId, includeTurns: false }, { timeoutMs })
+  const status = readRecord(readRecord(readRecord(raw).thread).status)
+  return status.type === 'idle' || status.type === 'notLoaded' || status.type === 'systemError'
+}
+
 /** Turns that started before this app attached (or via a subagent mailbox after an interrupt) may
  *  have no live notification yet: each thread with none known is read, and a running one noted.
  *  False when a read failed (its state is unknown). */
@@ -56,6 +76,12 @@ export async function seedRunningCodexTurns(
         )
       } catch (error) {
         if (isCodexUnmaterializedThreadTurnsError(error)) {
+          return
+        }
+        if (
+          isCodexEphemeralThreadTurnsError(error) &&
+          (await isCodexEphemeralThreadIdle(reads, threadId, timeoutMs))
+        ) {
           return
         }
         throw error
