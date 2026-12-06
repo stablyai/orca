@@ -12,6 +12,7 @@ import {
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
+  readWorktreeMetaForRepo,
   type HostQualifiedWorktreeMetaStore
 } from '../../persistence/host-qualified-worktree-meta'
 import {
@@ -204,9 +205,14 @@ function adoptListedSpellings(
     }
   }
   const allMeta = readAllWorktreeMetaForRepo(store, repo)
-  // Rows as they are now: an earlier move in this pass may have written a listed id's row.
-  let rows = allMeta
-  let rowsChanged = false
+  // Listed ids whose row an earlier move in this pass wrote; only those are read again.
+  const written = new Set<string>()
+  const rowNow = (id: string): WorktreeMeta | undefined =>
+    !written.has(id)
+      ? allMeta[id]
+      : store.getWorktreeMetaForHost
+        ? readWorktreeMetaForRepo(store, id, repo)
+        : readAllWorktreeMetaForRepo(store, repo)[id]
   const candidates: [string, WorktreeMeta | undefined][] = [
     ...Object.entries(allMeta),
     ...sessionOnlyIds
@@ -223,11 +229,7 @@ function adoptListedSpellings(
       continue
     }
     const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
-    if (rowsChanged) {
-      rows = readAllWorktreeMetaForRepo(store, repo)
-      rowsChanged = false
-    }
-    const kept = rows[listedId]
+    const kept = rowNow(listedId)
     // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work.
     const keptWins =
       !!kept &&
@@ -252,7 +254,7 @@ function adoptListedSpellings(
       const mergeOptions = { replaceDestinationMeta: true, mergeDestination: true, onRefused }
       if (store.adoptWorktreeIdentity(staleTarget, listedId, mergeOptions)) {
         adopted = true
-        rowsChanged = true
+        written.add(listedId)
         moved.set(staleId, listedId)
       }
       continue
@@ -263,7 +265,7 @@ function adoptListedSpellings(
       if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
         store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fill)
         adopted = true
-        rowsChanged = true
+        written.add(listedId)
       }
       continue
     }
@@ -290,7 +292,7 @@ function adoptListedSpellings(
       })
     ) {
       adopted = true
-      rowsChanged = true
+      written.add(listedId)
       moved?.set(staleId, listedId)
       continue
     }
@@ -299,7 +301,7 @@ function adoptListedSpellings(
     if (store.setWorktreeMeta && Object.keys(newer).length > 0) {
       store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), newer)
       adopted = true
-      rowsChanged = true
+      written.add(listedId)
     }
   }
   return adopted
