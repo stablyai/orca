@@ -44,6 +44,17 @@ describe('bot-group-mentions file reference and prose masking', () => {
     ])
   })
 
+  it('preserves @Name mentions after unquoted file paths containing quote or backtick characters', () => {
+    const withQuote = '@/tmp/a"b.ts please ask @Alice to check "status"'
+    expect(botGroupAudience(withQuote, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupReplyMentions(withQuote, group, bots, 'bot-bob')).toEqual([
+      { id: 'bot-alice', start: withQuote.indexOf('@Alice') }
+    ])
+
+    const withBacktick = '@/tmp/a`b.ts please ask @Alice to run `ls`'
+    expect(botGroupAudience(withBacktick, group, bots)).toEqual(['bot-alice'])
+  })
+
   it('still masks quoted @"..." file references without leaving a bare @ or swallowing later mentions', () => {
     const text = 'Read @"my folder/file.txt" and ask @Alice to check "status"'
     expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])

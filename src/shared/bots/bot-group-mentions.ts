@@ -30,11 +30,19 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 const UNADDRESSED_PROSE =
   /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too: quoted (`@"..."` / `@'...'`)
-// before prose masking so its quotes don't leave a bare `@`, and unquoted `@/path` after prose
-// masking so `\S*` cannot swallow a closing quote or backtick and merge later `@Name` mentions.
-const QUOTED_FILE_REFERENCE = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE.source, 'giu')
-const UNQUOTED_FILE_REFERENCE = /@(?:[\\/~]|[a-z]:[\\/])\S*/giu
+// Single-pass left-to-right masking so whichever starts first wins:
+// - quoted `@"..."` / `@'...'` file refs don't leave a bare `@`;
+// - wrapped `` `@/path` `` / `"@/path"` start at their delimiter and mask cleanly as code/quotes;
+// - unquoted `@/tmp/a"b.ts` starts at `@` and masks the whole path before any embedded quote.
+const UNQUOTED_FILE_REFERENCE_SOURCE = '@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*'
+const UNADDRESSED_WITH_FILES = new RegExp(
+  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|${UNADDRESSED_PROSE.source}|${UNQUOTED_FILE_REFERENCE_SOURCE}`,
+  'gimu'
+)
+const QUOTED_STRINGS_WITH_FILES = new RegExp(
+  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|${QUOTED_STRINGS.source}|${UNQUOTED_FILE_REFERENCE_SOURCE}`,
+  'giu'
+)
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -120,13 +128,10 @@ function roomMentions(
   group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_PROSE
+  unaddressed = UNADDRESSED_WITH_FILES
 ): BotGroupMention[] {
   return botGroupMentions(
-    text
-      .replace(QUOTED_FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length))
-      .replace(UNQUOTED_FILE_REFERENCE, (file) => ' '.repeat(file.length)),
+    text.replace(unaddressed, (masked) => ' '.repeat(masked.length)),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -148,7 +153,13 @@ export function botGroupReplyMentions(
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, QUOTED_STRINGS)) {
+  for (const mention of roomMentions(
+    unquoted,
+    group,
+    bots,
+    REPLY_MENTION_END,
+    QUOTED_STRINGS_WITH_FILES
+  )) {
     const [id] = mention.ids
     if (
       mention.match === 'member' &&
