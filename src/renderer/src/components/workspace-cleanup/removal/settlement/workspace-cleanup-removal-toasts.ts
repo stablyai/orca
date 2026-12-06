@@ -145,7 +145,7 @@ function formatFailureRow(
   const rawDetail = cleanedRaw && cleanedRaw !== shortReason ? cleanedRaw : undefined
 
   return {
-    id: `${getWorkspaceCleanupFailureIdentity(failure)}:${index}`,
+    id: `${failure.executionHostId ?? ''}:${failure.worktreeId}:${index}`,
     name,
     shortReason,
     ...(rawDetail ? { rawDetail } : {})

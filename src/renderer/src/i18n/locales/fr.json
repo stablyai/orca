@@ -5065,7 +5065,6 @@
             "74f6c16279": "Retour"
           },
           "backgroundRemoval": {
-            "failed": "Espaces de travail non supprimés : {{value0}}",
             "error": "Échec du nettoyage des espaces de travail",
             "skippedAncestor": "Ignoré car un espace de travail imbriqué n'a pas pu être supprimé.",
             "timedOut": "La suppression de {{value0}} prend plus de temps que prévu. Elle continuera en arrière-plan.",

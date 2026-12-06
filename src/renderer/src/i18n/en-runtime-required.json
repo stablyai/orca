@@ -4366,6 +4366,16 @@
       "showLinked_other": "Show {{count}} linked reviews and tasks"
     }
   },
+  "workspaceCleanup": {
+    "removal": {
+      "toast": {
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts"
+      }
+    }
+  },
   "workspaceSpace": {
     "compact": {
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",

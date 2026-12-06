@@ -5365,7 +5365,6 @@
             "74f6c16279": "Zurück"
           },
           "backgroundRemoval": {
-            "failed": "Nicht entfernte Arbeitsbereiche: {{value0}}",
             "error": "Bereinigung der Arbeitsbereiche fehlgeschlagen",
             "skippedAncestor": "Übersprungen, weil ein verschachtelter Arbeitsbereich nicht entfernt werden konnte.",
             "timedOut": "Das Entfernen von {{value0}} dauert länger als erwartet. Der Vorgang wird im Hintergrund fortgesetzt.",

@@ -19645,7 +19645,6 @@
             "74f6c16279": "Voltar"
           },
           "backgroundRemoval": {
-            "failed": "Espaços de trabalho não removidos: {{value0}}",
             "error": "Falha na limpeza de espaços de trabalho",
             "skippedAncestor": "Ignorado porque um espaço de trabalho aninhado não pôde ser removido.",
             "timedOut": "Remover {{value0}} está demorando mais do que o esperado. Vai continuar em execução em segundo plano.",

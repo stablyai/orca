@@ -5943,7 +5943,6 @@
             "74f6c16279": "Back"
           },
           "backgroundRemoval": {
-            "failed": "Workspaces not removed: {{value0}}",
             "error": "Workspace cleanup failed",
             "skippedAncestor": "Skipped because a nested workspace could not be removed.",
             "timedOut": "Removing {{value0}} is taking longer than expected. It will keep running in the background.",
@@ -33049,7 +33048,6 @@
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
-      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept",
       "toast": {
         "failedSingle": "Couldn't remove \"{{name}}\"",
         "failedCount_one": "Couldn't remove {{count}} workspace",

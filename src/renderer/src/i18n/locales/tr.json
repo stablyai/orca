@@ -5374,7 +5374,6 @@
             "74f6c16279": "Geri"
           },
           "backgroundRemoval": {
-            "failed": "Kaldırılamayan çalışma alanları: {{value0}}",
             "error": "Çalışma alanı temizliği başarısız oldu",
             "skippedAncestor": "İç içe bir çalışma alanı kaldırılamadığı için atlandı.",
             "timedOut": "{{value0}} kaldırma işlemi beklenenden uzun sürüyor. Arka planda çalışmaya devam edecek.",

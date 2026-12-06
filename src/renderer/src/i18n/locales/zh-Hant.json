@@ -5296,7 +5296,6 @@
             "74f6c16279": "返回"
           },
           "backgroundRemoval": {
-            "failed": "未刪除工作區：{{value0}}",
             "error": "工作區清理失敗",
             "skippedAncestor": "由於無法刪除巢狀工作區，已跳過。",
             "timedOut": "刪除 {{value0}} 的時間比預期長。它將在背景繼續執行。",
