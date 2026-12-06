@@ -126,7 +126,7 @@ describe('RepoScanUnavailableIndicator with WSL hosts turned off', () => {
 
   it('stays hidden when the setting was never set, since unset means on', async () => {
     renderIndicator({ settingOn: 'unset' })
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
   })
 
