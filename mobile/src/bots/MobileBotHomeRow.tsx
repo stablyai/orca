@@ -35,6 +35,8 @@ import {
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
+const FOLD_HIT_SLOP = { top: 0, bottom: 0, left: 12, right: 12 } as const
+
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
   item,
@@ -137,10 +139,11 @@ export function MobileBotHomeRow({
             <MobileBotNeedsYouCount count={needsYou} />
           ) : null}
           {bot.upNext ? <MobileBotUpNextCount count={bot.upNext} /> : null}
-          {/* Its live chats list under it unfolded, so only a folded bot, or one whose chats this host
-              can't list, keeps a chevron; a down host's bot is its row alone. */}
-          {!down && (view.lineageCollapsed || (!bot.listsChats && count > 0)) && onToggle ? (
+          {/* Every online bot keeps a fold chevron to collapse or expand its chats and workspaces. */}
+          {!down && onToggle ? (
             <Pressable
+              disabled={isReadOnly}
+              hitSlop={FOLD_HIT_SLOP}
               onPress={(event) => {
                 event.stopPropagation()
                 onToggle()
@@ -148,16 +151,18 @@ export function MobileBotHomeRow({
               accessibilityRole="button"
               accessibilityLabel={
                 view.lineageCollapsed
-                  ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
-                  : t('bots.workspaces.hide', 'Hide {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
+                  ? t('bots.chats.unfold', 'Unfold {{name}}', { name: item.displayName })
+                  : t('bots.chats.fold', 'Fold {{name}}', { name: item.displayName })
               }
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
-              style={styles.fold}
+              style={({ pressed }) => [
+                styles.fold,
+                pressFeedbackStyle('button', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion: false
+                })
+              ]}
             >
               {view.lineageCollapsed ? (
                 // The status of its most urgent live workspace, then how many it has in all.
@@ -383,7 +388,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
   fold: {
-    minWidth: 44,
+    minWidth: 24,
     minHeight: 44,
     marginVertical: -12,
     flexDirection: 'row',
