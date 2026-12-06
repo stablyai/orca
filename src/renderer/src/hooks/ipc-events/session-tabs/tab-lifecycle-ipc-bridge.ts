@@ -6,10 +6,24 @@ import {
   dispatchFloatingWorkspaceGuestClose,
   dispatchFloatingWorkspaceGuestSelectIndex
 } from '@/components/floating-terminal/workspace/floating-workspace-guest-bridge'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 import { useAppStore } from '../../../store/index'
 
-const tabSwipeSurfaceSelector = '[data-workspace-tab-bar], [data-native-chat-scroll]'
+const chatTranscriptSelector = '[data-native-chat-scroll]'
+const tabSwipeSurfaceSelector = `[data-workspace-tab-bar], ${chatTranscriptSelector}`
+
+function isInHorizontalScroller(target: Element, transcript: Element): boolean {
+  for (let node: Element | null = target; node && node !== transcript; node = node.parentElement) {
+    if (node.scrollWidth > node.clientWidth) {
+      const { overflowX } = window.getComputedStyle(node)
+      if (overflowX === 'auto' || overflowX === 'scroll') {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -71,44 +85,56 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
 
   unsubs.push(
     window.api.ui.onTabStripSwipe((direction, x, y) => {
-      const surface =
-        document.querySelector(`:is(${tabSwipeSurfaceSelector}):hover`) ??
-        document.elementFromPoint(x, y)?.closest(tabSwipeSurfaceSelector)
-      if (!surface) {
+      const hoveredSurface = document.querySelector(`:is(${tabSwipeSurfaceSelector}):hover`)
+      // Keep the leaf target even when hover is used to handle draggable tab strips.
+      const target = hoveredSurface
+        ? (Array.from(hoveredSurface.querySelectorAll(':hover')).at(-1) ?? hoveredSurface)
+        : document.elementFromPoint(x, y)
+      const surface = target?.closest(tabSwipeSurfaceSelector)
+      if (!target || !surface) {
         return
       }
-      if (surface.closest('[data-floating-terminal-panel]')) {
+      const isTranscript = surface.matches(chatTranscriptSelector)
+      if (isTranscript && isInHorizontalScroller(target, surface)) {
+        return
+      }
+
+      const floatingPanelOwned = surface.closest('[data-floating-terminal-panel]') !== null
+      const group = surface.closest<HTMLElement>(
+        '[data-tab-group-strip-id], [data-tab-group-body-id]'
+      )
+      // Room, terminal-backed and structured chats share the retained pane host.
+      const pane = surface.closest<HTMLElement>('[data-retained-pane-host]')
+      const store = useAppStore.getState()
+      const worktreeId = floatingPanelOwned ? FLOATING_TERMINAL_WORKTREE_ID : store.activeWorktreeId
+      const ownerWorktreeId = group?.dataset.worktreeId ?? pane?.dataset.retainedPaneWorktreeId
+      if (!worktreeId || (ownerWorktreeId !== undefined && ownerWorktreeId !== worktreeId)) {
+        return
+      }
+      const groupId =
+        group?.dataset.tabGroupStripId ??
+        group?.dataset.tabGroupBodyId ??
+        pane?.dataset.retainedPaneGroupId
+      // Only the floating panel's shared title bar can switch without an owner group.
+      if (!groupId && (!floatingPanelOwned || isTranscript)) {
+        return
+      }
+      if (groupId && store.activeGroupIdByWorktree[worktreeId] !== groupId) {
+        if (!store.groupsByWorktree[worktreeId]?.some((candidate) => candidate.id === groupId)) {
+          return
+        }
+        store.focusGroup(worktreeId, groupId)
+      }
+      if (floatingPanelOwned) {
         dispatchWorkspaceTabCommand({
           type: 'switch',
           direction,
           scope: 'all-types',
           floatingPanelOwned: true
         })
-        return
+      } else {
+        handleSwitchTabAcrossAllTypes(direction)
       }
-      const group = surface.closest<HTMLElement>(
-        '[data-tab-group-strip-id], [data-tab-group-body-id]'
-      )
-      const store = useAppStore.getState()
-      const worktreeId = group?.dataset.worktreeId ?? store.activeWorktreeId
-      if (!worktreeId || store.activeWorktreeId !== worktreeId) {
-        return
-      }
-      // Structured chat overlays render outside the tab group's DOM subtree.
-      const chatTabId = surface.closest<HTMLElement>(
-        '[data-structured-agent-session-overlay-tab-id]'
-      )?.dataset.structuredAgentSessionOverlayTabId
-      const groupId =
-        group?.dataset.tabGroupStripId ??
-        group?.dataset.tabGroupBodyId ??
-        store.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === chatTabId)?.groupId
-      if (!groupId) {
-        return
-      }
-      if (store.activeGroupIdByWorktree[worktreeId] !== groupId) {
-        store.focusGroup(worktreeId, groupId)
-      }
-      handleSwitchTabAcrossAllTypes(direction)
     })
   )
 }
