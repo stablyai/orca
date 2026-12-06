@@ -27040,7 +27040,6 @@
       "reviews": "Reviews",
       "tasks": "Issues & tasks",
       "openItem": "Open {{label}}",
-      "open": "Open link",
       "unlinkItem": "Unlink {{label}}",
       "unlink": "Unlink from workspace",
       "details": "Workspace details",
