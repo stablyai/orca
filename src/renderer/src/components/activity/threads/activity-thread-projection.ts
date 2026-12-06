@@ -267,7 +267,8 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
           : build.events,
       liveAgentByPaneKey: build.liveAgentByPaneKey,
       paneEntryByPaneKey: build.paneEntryByPaneKey,
-      generatedTitlesEnabled
+      generatedTitlesEnabled,
+      paneTitles: inputs.storeData
     },
     projection.cache
   )
