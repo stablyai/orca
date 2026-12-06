@@ -4,7 +4,7 @@ import { parseGitHubRepoNames } from '../../shared/bots/bot-github-repos'
 import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
@@ -17,7 +17,8 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     }
     const offer = getOptionalStringFlag(flags, 'offer')
     const workspace = getOptionalStringFlag(flags, 'workspace')
-    const reposFlag = getOptionalStringFlag(flags, 'repos')
+    // An empty --repos is a mistake to refuse, not an absent flag.
+    const reposFlag = getOptionalStringFlagAllowingEmpty(flags, 'repos')
     if (offer === undefined) {
       if (workspace || reposFlag !== undefined) {
         throw new RuntimeClientError(
@@ -46,9 +47,6 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
         'invalid_argument',
         error instanceof Error ? error.message : String(error)
       )
-    }
-    if (repos?.length === 0) {
-      throw new RuntimeClientError('invalid_argument', '--repos takes owner/name,owner/name.')
     }
     const result = await callBots<{ offered: boolean; message: string }>(
       client,

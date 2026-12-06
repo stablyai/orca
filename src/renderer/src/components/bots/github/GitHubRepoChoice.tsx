@@ -22,6 +22,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   BOT_MAX_GITHUB_REPOS,
+  GitHubReposTooManyError,
   botGitHubRepos,
   parseGitHubRepoNames
 } from '../../../../../shared/bots/bot-github-repos'
@@ -120,6 +121,11 @@ export function GitHubReposPicker({
         ? [...was.filter((entry) => key(entry) !== key(name)), name]
         : was.filter((entry) => key(entry) !== key(name))
     )
+  const tooManyText = t(
+    'bots.github.repos.tooMany',
+    'A bot can listen to at most {{max}} repositories. Untick some, or choose All repositories.',
+    { max: BOT_MAX_GITHUB_REPOS }
+  )
   const addTyped = () => {
     try {
       const names = parseGitHubRepoNames([typed])
@@ -129,9 +135,14 @@ export function GitHubReposPicker({
       ])
       setTyped('')
       setTypedError(null)
-    } catch {
+    } catch (error) {
       setTypedError(
-        t('bots.github.repos.badName', 'Name each repository as owner/name, separated by commas.')
+        error instanceof GitHubReposTooManyError
+          ? tooManyText
+          : t(
+              'bots.github.repos.badName',
+              'Name each repository as owner/name, separated by commas.'
+            )
       )
     }
   }
@@ -145,8 +156,9 @@ export function GitHubReposPicker({
   }
   const tooMany = picked.length > BOT_MAX_GITHUB_REPOS
   return (
-    <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent scrollable className="sm:max-w-md">
+    // Kept open while saving, so a second save can't start before this one lands.
+    <Dialog open onOpenChange={(next) => (next || saving ? undefined : onClose())}>
+      <DialogContent scrollable busy={saving} className="sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>
             {t('bots.github.repos.title', 'Repositories {{bot}} listens to', { bot: bot.name })}
@@ -216,15 +228,15 @@ export function GitHubReposPicker({
                 {t('bots.github.repos.add', 'Add')}
               </Button>
             </div>
-            {typedError ? (
+            {typedError || tooMany ? (
               <p role="alert" className="text-xs text-destructive">
-                {typedError}
+                {typedError ?? tooManyText}
               </p>
             ) : null}
           </div>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button

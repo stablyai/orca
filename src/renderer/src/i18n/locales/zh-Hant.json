@@ -27939,7 +27939,8 @@
         "addPlaceholder": "owner/name",
         "add": "新增",
         "save": "儲存",
-        "badName": "請以 owner/name 的形式填寫每個儲存庫，以逗號分隔。"
+        "badName": "請以 owner/name 的形式填寫每個儲存庫，以逗號分隔。",
+        "tooMany": "一個機器人最多可接收 {{max}} 個儲存庫。請取消勾選一些，或選擇「所有儲存庫」。"
       }
     },
     "upcoming": {

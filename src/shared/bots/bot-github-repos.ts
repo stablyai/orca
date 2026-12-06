@@ -1,7 +1,9 @@
 // Which GitHub repositories reach a bot: absent, every one its orgs give the Orca app; a list, only those.
 // Every path that brings the bot GitHub work (a mention, an automation's event, a new automation) asks here.
-// Events name a repository by owner/name (an opened pull request's also by id), so a choice matches by
-// name: a renamed or moved repository stops reaching the bot until it is chosen again by its new name.
+// A choice and an event match by GitHub's id when both carry one (an opened pull request, a github: ref),
+// so the chosen repository keeps reaching the bot after a rename there. Most events name a repository
+// only by owner/name: a renamed or moved repository then stops reaching the bot until it is chosen
+// again by its new name. Neither lets in a repository the owner didn't choose.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { GITHUB_ID_PATTERN } from '../connector-bot-github-contract'
@@ -124,12 +126,16 @@ export function withGitHubRepos(
 ): BotGitHubRepo[] {
   const next = [...chosen]
   for (const repo of added) {
-    if (!next.some((entry) => sameChoice(entry, repo))) {
+    const at = next.findIndex((entry) => sameChoice(entry, repo))
+    // One chosen again (maybe by a new name after a rename) takes that name, keeping a saved id.
+    if (at === -1) {
       next.push(repo)
+    } else {
+      next[at] = { ...next[at], ...repo }
     }
   }
   if (next.length > BOT_MAX_GITHUB_REPOS) {
-    throw new Error(`A bot can be limited to at most ${BOT_MAX_GITHUB_REPOS} repositories.`)
+    throw new GitHubReposTooManyError()
   }
   return next
 }
@@ -139,7 +145,15 @@ export function botGitHubReposInclude(bot: Pick<Bot, 'github'>, names: readonly 
   return names.every((name) => botTakesGitHubRepo(bot, { fullName: name }))
 }
 
-/** The repository names a person typed, one per name, in the order typed; throws on one GitHub can't spell. */
+/** Thrown past BOT_MAX_GITHUB_REPOS, so a picker can say so apart from a name it can't read. */
+export class GitHubReposTooManyError extends Error {
+  constructor() {
+    super(`A bot can be limited to at most ${BOT_MAX_GITHUB_REPOS} repositories.`)
+  }
+}
+
+/** The repository names a person typed, one per name, in the order typed; throws on one GitHub can't
+ *  spell, on none at all, and past the cap. */
 export function parseGitHubRepoNames(input: readonly string[]): string[] {
   const names = new Map<string, string>()
   for (const raw of input.flatMap((entry) => entry.split(','))) {
@@ -153,8 +167,11 @@ export function parseGitHubRepoNames(input: readonly string[]): string[] {
     }
     names.set(fullName.toLowerCase(), names.get(fullName.toLowerCase()) ?? fullName)
   }
+  if (names.size === 0) {
+    throw new Error('Name at least one GitHub repository, as owner/name.')
+  }
   if (names.size > BOT_MAX_GITHUB_REPOS) {
-    throw new Error(`A bot can be limited to at most ${BOT_MAX_GITHUB_REPOS} repositories.`)
+    throw new GitHubReposTooManyError()
   }
   return [...names.values()]
 }

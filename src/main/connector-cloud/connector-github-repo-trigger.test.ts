@@ -48,5 +48,12 @@ describe('GitHub work for a bot limited to some repositories', () => {
     expect(bots.refusal('bot-1', at('acme/web#5'))).toBeNull()
     expect(bots.refusal('bot-1', at('acme/api#5'))).toBe('github_repo_not_chosen')
     expect(bots.refusal('bot-1', { key: { source: 'slack', externalId: 'T1:C1:1.0' } })).toBeNull()
+    // A new request it can't place is refused; an answer in a thread it already took is not,
+    // unless that thread is known to be in a repository taken off it.
+    expect(bots.refusal('bot-1', at('opaque-id'))).toBe('github_repo_not_chosen')
+    expect(bots.refusal('bot-1', { ...at('opaque-id'), admitted: true })).toBeNull()
+    expect(bots.refusal('bot-1', { ...at('acme/api#5'), admitted: true })).toBe(
+      'github_repo_not_chosen'
+    )
   })
 })

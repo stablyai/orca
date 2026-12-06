@@ -29603,7 +29603,8 @@
         "addPlaceholder": "owner/name",
         "add": "Add",
         "save": "Save",
-        "badName": "Name each repository as owner/name, separated by commas."
+        "badName": "Name each repository as owner/name, separated by commas.",
+        "tooMany": "A bot can listen to at most {{max}} repositories. Untick some, or choose All repositories."
       }
     },
     "automations": {

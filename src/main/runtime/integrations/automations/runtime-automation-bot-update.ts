@@ -112,7 +112,9 @@ export async function patchBotAutomationUpdate(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
   )
-  if (bot && patch.on) {
-    assertBotUsesGitHubRepos(bot, patch.on)
+  // New rules, or the saved ones moving to another bot, must be in that bot's repositories.
+  const retargeted = Boolean(updates.bot && updates.bot.botId !== current.bot.botId)
+  if (bot && (patch.on || retargeted)) {
+    assertBotUsesGitHubRepos(bot, patch.on ?? current.on)
   }
 }

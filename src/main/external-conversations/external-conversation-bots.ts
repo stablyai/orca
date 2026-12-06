@@ -19,9 +19,13 @@ import {
 /** Why a bot takes no conversation now; `github_repo_not_chosen`: it isn't in that GitHub repository. */
 export type ConversationBotRefusal = 'bot_not_found' | 'bot_paused' | 'github_repo_not_chosen'
 
+/** Where a delivery is. `admitted`: it answers a turn the bot already took there, so only a repository
+ *  known to be outside its choice refuses it, never one its id doesn't name. */
+export type ConversationWhere = ConversationOpener & { admitted?: true }
+
 export type ConversationBots = {
   /** Why the bot takes no conversation now, or none in `where`; null when it does. */
-  refusal(botId: string, where?: ConversationOpener): ConversationBotRefusal | null
+  refusal(botId: string, where?: ConversationWhere): ConversationBotRefusal | null
   /** A new chat for a thread, made for whom the delivery that opens it is from; or the bot's
    *  current Chat. */
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>

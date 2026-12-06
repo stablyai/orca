@@ -9,7 +9,8 @@ import { callBotRpc, type BotRef } from './bot-hosts'
 export async function setBotGitHubRepos(
   target: BotRef,
   repos: readonly string[] | null,
-  options: { add?: true } = {}
+  /** `ifCurrently`: what the asking view showed; the host refuses once the saved choice is otherwise. */
+  options: { add?: true; ifCurrently?: 'all' | 'limited' } = {}
 ): Promise<Bot> {
   const endUpdate = beginBotHostUpdate(target.hostId)
   try {

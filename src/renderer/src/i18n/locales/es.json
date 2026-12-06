@@ -28894,7 +28894,8 @@
         "addPlaceholder": "owner/name",
         "add": "Añadir",
         "save": "Guardar",
-        "badName": "Indica cada repositorio como owner/name, separados por comas."
+        "badName": "Indica cada repositorio como owner/name, separados por comas.",
+        "tooMany": "Un bot puede escuchar como máximo {{max}} repositorios. Desmarca algunos o elige Todos los repositorios."
       }
     },
     "upcoming": {

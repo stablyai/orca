@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema } from './bot-record-schemas'
-import { botTakesGitHubRepo, gitHubThreadRepo, mergedGitHubRepo } from './bot-github-repos'
+import {
+  botTakesGitHubRepo,
+  gitHubThreadRepo,
+  mergedGitHubRepo,
+  withGitHubRepos
+} from './bot-github-repos'
 import { gitHubReposOfferReply } from './bot-connector-offer'
 import { applyBotUpdates } from '../rpc-contract/bots-params'
 import { makeTestBot } from './bot.test-fixture'
@@ -60,5 +65,18 @@ describe('a bot limited to some GitHub repositories', () => {
       'add these repositories to the ones you listen to'
     )
     expect(gitHubReposOfferReply(limited, ['ACME/web']).offered).toBe(false)
+    // A bot that hears every repository can still ask to be limited.
+    expect(gitHubReposOfferReply(makeTestBot({ github: {} }), ['acme/web']).message).toContain(
+      'limit your GitHub to these repositories'
+    )
+  })
+
+  it('takes a repository chosen again under a new name, keeping its saved id', () => {
+    expect(
+      withGitHubRepos(
+        [{ fullName: 'acme/web', repoId: '777' }],
+        [{ fullName: 'acme/site', repoId: '777' }, { fullName: 'acme/api' }]
+      )
+    ).toEqual([{ fullName: 'acme/site', repoId: '777' }, { fullName: 'acme/api' }])
   })
 })

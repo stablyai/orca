@@ -30354,7 +30354,8 @@
         "addPlaceholder": "owner/name",
         "add": "添加",
         "save": "保存",
-        "badName": "请以 owner/name 的形式填写每个仓库，用逗号分隔。"
+        "badName": "请以 owner/name 的形式填写每个仓库，用逗号分隔。",
+        "tooMany": "一个机器人最多可接收 {{max}} 个仓库。请取消勾选一些，或选择“所有仓库”。"
       }
     },
     "access": {

@@ -28710,7 +28710,8 @@
         "addPlaceholder": "owner/name",
         "add": "Adicionar",
         "save": "Salvar",
-        "badName": "Informe cada repositório como owner/name, separados por vírgulas."
+        "badName": "Informe cada repositório como owner/name, separados por vírgulas.",
+        "tooMany": "Um bot pode escutar no máximo {{max}} repositórios. Desmarque alguns ou escolha Todos os repositórios."
       }
     },
     "upcoming": {

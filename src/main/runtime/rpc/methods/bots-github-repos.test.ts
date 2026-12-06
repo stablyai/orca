@@ -71,5 +71,13 @@ describe("a bot's chosen GitHub repositories", () => {
     await setRepos.handler({ botId: 'bot-1', repos: null }, owner.context)
     await setRepos.handler({ botId: 'bot-1', repos: ['acme/docs'], add: true }, owner.context)
     expect(owner.repos()).toBeNull()
+    // A card drawn while the bot was limited never writes over a choice that changed since.
+    await expect(
+      setRepos.handler(
+        { botId: 'bot-1', repos: ['acme/docs'], add: true, ifCurrently: 'limited' },
+        owner.context
+      )
+    ).rejects.toThrow()
+    expect(owner.repos()).toBeNull()
   })
 })

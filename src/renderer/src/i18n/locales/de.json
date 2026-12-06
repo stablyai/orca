@@ -28281,7 +28281,8 @@
         "addPlaceholder": "owner/name",
         "add": "Hinzufügen",
         "save": "Speichern",
-        "badName": "Gib jedes Repository als owner/name an, durch Kommas getrennt."
+        "badName": "Gib jedes Repository als owner/name an, durch Kommas getrennt.",
+        "tooMany": "Ein Bot kann auf höchstens {{max}} Repositorys hören. Wähle einige ab oder wähle „Alle Repositorys“."
       }
     },
     "upcoming": {

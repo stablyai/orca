@@ -41,7 +41,12 @@ export function NativeChatGitHubReposOffer({
   const [saving, setSaving] = useState(false)
   const choose = (add: boolean) => {
     setSaving(true)
-    return setBotGitHubRepos(bot, repos, add ? { add: true } : {})
+    // The host refuses, writing nothing, once the choice is no longer what this card showed.
+    return setBotGitHubRepos(
+      bot,
+      repos,
+      add ? { add: true, ifCurrently: 'limited' } : { ifCurrently: 'all' }
+    )
       .then(
         () => undefined,
         (error: unknown) => {

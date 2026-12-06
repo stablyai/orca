@@ -15,6 +15,9 @@ import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
 import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'
 import { withHostCloudClient } from './bots-slack'
 
+export const GITHUB_REPOS_CHANGED =
+  "This bot's GitHub repositories changed since this was shown; nothing was saved. Look at them again."
+
 export const BOT_GITHUB_METHODS = [
   defineMethod({
     name: 'bots.github.state',
@@ -68,7 +71,7 @@ export const BOT_GITHUB_METHODS = [
     share: 'not-shared',
     params: BotGitHubSetRepos,
     // Widening it gives the bot more of GitHub, so only its owner's own Orca or phone sets it.
-    handler: async ({ botId, repos, add }, context) => {
+    handler: async ({ botId, repos, add, ifCurrently }, context) => {
       ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
       const { runtime } = context
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -91,6 +94,10 @@ export const BOT_GITHUB_METHODS = [
       // Added to the choice as saved when the write runs, so a concurrent change is kept.
       const updated = await runtime.bots.update(botId, (saved) => {
         const was = saved.github ? botGitHubRepos(saved) : null
+        // A card drawn before the choice changed never replaces what its owner didn't see.
+        if (ifCurrently && ifCurrently !== (was === null ? 'all' : 'limited')) {
+          throw new InvalidArgumentError(GITHUB_REPOS_CHANGED)
+        }
         if (!add || chosen === null) {
           return { githubRepos: chosen }
         }

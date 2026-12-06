@@ -30805,7 +30805,8 @@
         "addPlaceholder": "owner/name",
         "add": "Ekle",
         "save": "Kaydet",
-        "badName": "Her depoyu owner/name biçiminde, virgülle ayırarak yazın."
+        "badName": "Her depoyu owner/name biçiminde, virgülle ayırarak yazın.",
+        "tooMany": "Bir bot en fazla {{max}} depoyu dinleyebilir. Bazılarının işaretini kaldırın veya Tüm depolar’ı seçin."
       }
     },
     "accessRequest": {

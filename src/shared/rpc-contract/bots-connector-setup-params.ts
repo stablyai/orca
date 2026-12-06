@@ -67,7 +67,9 @@ export const BotGitHubSetRepos = lazyZodSchema(() =>
     .object({
       botId: Id,
       repos: z.array(z.string().trim().min(1).max(300)).min(1).max(BOT_MAX_GITHUB_REPOS).nullable(),
-      add: z.literal(true).optional()
+      add: z.literal(true).optional(),
+      /** What the asking view showed: refused, nothing written, once the saved choice is otherwise. */
+      ifCurrently: z.enum(['all', 'limited']).optional()
     })
     .refine((params) => !params.add || params.repos !== null, {
       message: 'Name repositories to add.'

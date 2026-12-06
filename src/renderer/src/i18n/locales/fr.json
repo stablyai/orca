@@ -31061,7 +31061,8 @@
         "addPlaceholder": "owner/name",
         "add": "Ajouter",
         "save": "Enregistrer",
-        "badName": "Indiquez chaque dépôt sous la forme owner/name, séparés par des virgules."
+        "badName": "Indiquez chaque dépôt sous la forme owner/name, séparés par des virgules.",
+        "tooMany": "Un bot peut écouter au plus {{max}} dépôts. Décochez-en quelques-uns ou choisissez Tous les dépôts."
       }
     },
     "slack": {

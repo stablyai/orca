@@ -216,13 +216,11 @@ export function gitHubReposOfferReply(
 ): { offered: boolean; message: string } {
   const list = repos.join(', ')
   const chosen = bot.github ? botGitHubRepos(bot) : null
-  if (bot.github && botGitHubReposInclude(bot, repos)) {
+  // A bot that hears every repository asks to be limited to these; only a limited one can have them all.
+  if (chosen !== null && botGitHubReposInclude(bot, repos)) {
     return {
       offered: false,
-      message:
-        chosen === null
-          ? `GitHub already reaches you in every repository, these included (${list}); no card was shown. To be limited to them, ask your owner to choose them under Repositories.`
-          : `GitHub already reaches you in these repositories: ${list}; no card was shown.`
+      message: `GitHub already reaches you in these repositories: ${list}; no card was shown.`
     }
   }
   const card = !bot.github

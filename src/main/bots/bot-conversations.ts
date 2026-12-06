@@ -33,8 +33,11 @@ export function botConversations(deps: {
       if (bot.paused) {
         return 'bot_paused'
       }
-      return where?.key.source === 'github' &&
-        !botTakesGitHubRepo(bot, gitHubThreadRepo(where.key.externalId, where.asker))
+      if (where?.key.source !== 'github') {
+        return null
+      }
+      const repo = gitHubThreadRepo(where.key.externalId, where.asker)
+      return (repo !== null || !where.admitted) && !botTakesGitHubRepo(bot, repo)
         ? 'github_repo_not_chosen'
         : null
     },
