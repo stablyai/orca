@@ -31,6 +31,11 @@ function getMigrationMarkerPath(): string {
   return join(getLinearCredentialRootDir(), MIGRATION_MARKER_FILENAME)
 }
 
+type LegacyReadResult =
+  | { status: 'ok'; raw: Buffer }
+  | { status: 'skip' }
+  | { status: 'transient-error' }
+
 /**
  * Copy decryptable Linear credentials from the legacy shared ~/.orca directory into this
  * instance's isolated credential directory. Files sealed by another instance are skipped
@@ -43,34 +48,47 @@ export function ensureLegacySharedLinearMigrated(): Promise<void> {
   if (existing) {
     return existing
   }
-  const run = migrateFromLegacySharedDir().catch((error) => {
-    migrationByRoot.delete(rootDir)
-    throw error
-  })
+  const run = migrateFromLegacySharedDir()
+    .then((complete) => {
+      if (!complete) {
+        migrationByRoot.delete(rootDir)
+      }
+    })
+    .catch((error) => {
+      migrationByRoot.delete(rootDir)
+      console.warn('[linear] legacy shared credential migration failed; will retry:', error)
+    })
   migrationByRoot.set(rootDir, run)
   return run
 }
 
-async function readDecryptableFile(path: string): Promise<Buffer | null> {
+async function readDecryptableFile(path: string): Promise<LegacyReadResult> {
   if (!(await credentialFileExists(path))) {
-    return null
+    return { status: 'skip' }
   }
-  const raw = await readFile(path)
+  let raw: Buffer
+  try {
+    raw = await readFile(path)
+  } catch (error) {
+    console.warn('[linear] unable to read legacy credential file during migration:', error)
+    return { status: 'transient-error' }
+  }
   try {
     const token = readStoredCredentialToken('Linear', raw)
-    return token ? raw : null
+    return token ? { status: 'ok', raw } : { status: 'skip' }
   } catch (error) {
     if (error instanceof CredentialDecryptionError) {
-      return null
+      return { status: 'skip' }
     }
-    throw error
+    console.warn('[linear] unexpected error reading legacy credential during migration:', error)
+    return { status: 'transient-error' }
   }
 }
 
-async function migrateFromLegacySharedDir(): Promise<void> {
+async function migrateFromLegacySharedDir(): Promise<boolean> {
   const markerPath = getMigrationMarkerPath()
   if (await credentialFileExists(markerPath)) {
-    return
+    return true
   }
 
   const targetWorkspaceFilePath = getWorkspaceFilePath()
@@ -85,37 +103,60 @@ async function migrateFromLegacySharedDir(): Promise<void> {
     (await credentialFileExists(legacyWorkspacesPath)) ||
     (await credentialFileExists(legacySingleTokenPath))
   if (!hasLegacySource) {
-    return
+    return true
   }
 
+  let complete = true
   if (!(await credentialFileExists(targetWorkspaceFilePath))) {
-    await migrateWorkspacesRegistry(legacyWorkspacesPath, legacyTokensDir, targetWorkspaceFilePath)
+    const workspacesComplete = await migrateWorkspacesRegistry(
+      legacyWorkspacesPath,
+      legacyTokensDir,
+      targetWorkspaceFilePath
+    )
+    complete = complete && workspacesComplete
   }
   if (!(await credentialFileExists(targetLegacyTokenPath))) {
-    await migrateLegacySingleToken(legacySingleTokenPath, legacyViewerPath, targetLegacyTokenPath)
+    const singleTokenComplete = await migrateLegacySingleToken(
+      legacySingleTokenPath,
+      legacyViewerPath,
+      targetLegacyTokenPath
+    )
+    complete = complete && singleTokenComplete
+  }
+
+  if (!complete) {
+    return false
   }
 
   await ensureOrcaDir()
   await writeCredentialFileAtomic(markerPath, Buffer.from('1\n', 'utf-8'))
+  return true
 }
 
 async function migrateWorkspacesRegistry(
   legacyWorkspacesPath: string,
   legacyTokensDir: string,
   targetWorkspaceFilePath: string
-): Promise<void> {
+): Promise<boolean> {
   if (!(await credentialFileExists(legacyWorkspacesPath))) {
-    return
+    return true
+  }
+  let rawText: string
+  try {
+    rawText = await readFile(legacyWorkspacesPath, 'utf-8')
+  } catch (error) {
+    console.warn('[linear] unable to read legacy workspaces file during migration:', error)
+    return false
   }
   let parsed: Record<string, unknown>
   try {
-    const rawJson: unknown = JSON.parse(await readFile(legacyWorkspacesPath, 'utf-8'))
+    const rawJson: unknown = JSON.parse(rawText)
     if (!rawJson || typeof rawJson !== 'object' || Array.isArray(rawJson)) {
-      return
+      return true
     }
     parsed = Object.fromEntries(Object.entries(rawJson))
   } catch {
-    return
+    return true
   }
   const candidates = Array.isArray(parsed.workspaces)
     ? parsed.workspaces
@@ -123,14 +164,20 @@ async function migrateWorkspacesRegistry(
         .filter((workspace): workspace is LinearWorkspace => workspace !== null)
     : []
   if (candidates.length === 0) {
-    return
+    return true
   }
 
+  let hadTransientError = false
   const migratedWorkspaces: LinearWorkspace[] = []
   for (const workspace of candidates) {
     const encodedId = Buffer.from(workspace.id).toString('base64url')
-    const tokenRaw = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.enc`))
-    const loginRaw = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.login.enc`))
+    const tokenResult = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.enc`))
+    const loginResult = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.login.enc`))
+    if (tokenResult.status === 'transient-error' || loginResult.status === 'transient-error') {
+      hadTransientError = true
+    }
+    const tokenRaw = tokenResult.status === 'ok' ? tokenResult.raw : null
+    const loginRaw = loginResult.status === 'ok' ? loginResult.raw : null
     if (!tokenRaw && !loginRaw) {
       continue
     }
@@ -148,7 +195,7 @@ async function migrateWorkspacesRegistry(
   }
 
   if (migratedWorkspaces.length === 0) {
-    return
+    return !hadTransientError
   }
 
   const activeWorkspaceId =
@@ -173,19 +220,23 @@ async function migrateWorkspacesRegistry(
     targetWorkspaceFilePath,
     Buffer.from(JSON.stringify(next, null, 2), 'utf-8')
   )
+  return !hadTransientError
 }
 
 async function migrateLegacySingleToken(
   legacySingleTokenPath: string,
   legacyViewerPath: string,
   targetLegacyTokenPath: string
-): Promise<void> {
-  const tokenRaw = await readDecryptableFile(legacySingleTokenPath)
-  if (!tokenRaw) {
-    return
+): Promise<boolean> {
+  const tokenResult = await readDecryptableFile(legacySingleTokenPath)
+  if (tokenResult.status === 'transient-error') {
+    return false
+  }
+  if (tokenResult.status !== 'ok') {
+    return true
   }
   await ensureOrcaDir()
-  await writeCredentialFileAtomic(targetLegacyTokenPath, tokenRaw)
+  await writeCredentialFileAtomic(targetLegacyTokenPath, tokenResult.raw)
   if (await credentialFileExists(legacyViewerPath)) {
     try {
       const viewerRaw = await readFile(legacyViewerPath, 'utf-8')
@@ -194,4 +245,5 @@ async function migrateLegacySingleToken(
       // Best-effort viewer metadata copy; token still works without it.
     }
   }
+  return true
 }

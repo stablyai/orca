@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { Calendar, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -25,11 +25,18 @@ export function LinearItemDrawerDueDateProperty({
 }): React.JSX.Element {
   const [dueDateOpen, setDueDateOpen] = useState(false)
   const [dueDateDraft, setDueDateDraft] = useState<string | null>(null)
+  const [draftDirty, setDraftDirty] = useState(false)
+  const canceledRef = useRef(false)
   const dueDateInputId = useId()
+
+  const resetDraft = (): void => {
+    setDueDateDraft(null)
+    setDraftDirty(false)
+  }
 
   const commitDraft = (draft: string | null): void => {
     const nextValue = draft?.trim() || null
-    setDueDateDraft(null)
+    resetDraft()
     if (nextValue !== (localDueDate ?? null)) {
       handleDueDateChange(nextValue)
     }
@@ -41,9 +48,16 @@ export function LinearItemDrawerDueDateProperty({
         open={dueDateOpen}
         onOpenChange={(nextOpen) => {
           if (nextOpen) {
+            canceledRef.current = false
             setDueDateDraft(localDueDate ?? '')
-          } else if (dueDateDraft !== null) {
+            setDraftDirty(false)
+          } else if (canceledRef.current) {
+            canceledRef.current = false
+            resetDraft()
+          } else if (draftDirty && dueDateDraft !== null) {
             commitDraft(dueDateDraft)
+          } else {
+            resetDraft()
           }
           setDueDateOpen(nextOpen)
         }}
@@ -83,12 +97,24 @@ export function LinearItemDrawerDueDateProperty({
               value={dueDateDraft ?? localDueDate ?? ''}
               onChange={(event) => {
                 setDueDateDraft(event.target.value)
+                setDraftDirty(true)
               }}
               onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  canceledRef.current = true
+                  resetDraft()
+                  setDueDateOpen(false)
+                  return
+                }
                 if (event.key === 'Enter') {
                   event.preventDefault()
                   setDueDateOpen(false)
-                  commitDraft(dueDateDraft ?? localDueDate ?? '')
+                  if (draftDirty) {
+                    commitDraft(dueDateDraft ?? localDueDate ?? '')
+                  } else {
+                    resetDraft()
+                  }
                 }
               }}
             />
@@ -99,7 +125,8 @@ export function LinearItemDrawerDueDateProperty({
                 size="xs"
                 className="w-full justify-start"
                 onClick={() => {
-                  setDueDateDraft(null)
+                  canceledRef.current = true
+                  resetDraft()
                   setDueDateOpen(false)
                   handleDueDateChange(null)
                 }}
