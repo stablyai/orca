@@ -181,7 +181,7 @@ export function EndpointProfileAddForm({
         <EndpointProfileAgentChecks value={agents} disabled={busy} onChange={setAgents} />
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onCancel}>
           {t('accounts.endpointProfiles.cancel', 'Cancel')}
         </Button>
         <Button type="submit" size="xs" disabled={!canSave}>

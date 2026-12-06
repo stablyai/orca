@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import {
@@ -46,14 +47,16 @@ export async function readEndpointProfiles(): Promise<EndpointProfile[]> {
   return raw === null ? [] : sealedProfilesSchema.parse(JSON.parse(raw)).profiles
 }
 
-/** Serializes read-modify-write so two calls cannot overwrite each other's change. */
+/** Serializes read-modify-write in this process and, by file lock, across Orca processes sharing ~/.orca. */
 export function changeEndpointProfiles(
   change: (profiles: EndpointProfile[]) => EndpointProfile[]
 ): Promise<EndpointProfile[]> {
   const run = pendingWrite.then(async () => {
-    const next = change(await readEndpointProfiles())
-    await (next.length === 0 ? store.clear() : store.save(JSON.stringify({ profiles: next })))
-    return next
+    return withFileTransactionLock(store.envelopeFile().path, async () => {
+      const next = change(await readEndpointProfiles())
+      await (next.length === 0 ? store.clear() : store.save(JSON.stringify({ profiles: next })))
+      return next
+    })
   })
   pendingWrite = run.catch(() => undefined)
   return run

@@ -29,7 +29,10 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
   )
   const [busyId, setBusyId] = useState<string | null>(null)
   const [testResults, setTestResults] = useState<Record<string, EndpointProfileTestResult>>({})
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const mutationPending = useRef(false)
+  const pendingRename = useRef<Promise<boolean> | null>(null)
   const ownerEnvironmentId = owner.kind === 'environment' ? owner.environmentId : null
 
   const ownerTarget = useCallback(
@@ -42,29 +45,42 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
     let current = true
     void callEndpointProfiles(ownerTarget(), { action: 'getState' }).then(
       (next) => {
-        if (current && !mutationPending.current) {
+        if (current) {
           setState(next)
           setAccess('ready')
         }
       },
       (error: unknown) => {
         if (current) {
+          const nextAccess = ownerEnvironmentId ? usageCredentialAccessAfterError(error) : 'ready'
           setState(null)
-          setAccess(ownerEnvironmentId ? usageCredentialAccessAfterError(error) : 'ready')
+          setAccess(nextAccess)
+          setLoadFailed(nextAccess === 'ready')
         }
       }
     )
     return () => {
       current = false
     }
-  }, [ownerTarget, ownerEnvironmentId])
+  }, [ownerTarget, ownerEnvironmentId, loadAttempt])
 
-  const run = async (id: string, work: () => Promise<void>): Promise<boolean> => {
+  const retryLoad = (): void => {
+    setLoadFailed(false)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  const run = async (id: string, work: () => Promise<void>, isRename = false): Promise<boolean> => {
+    // A label commits on blur, so the click that caused the blur waits for the rename instead of being dropped.
+    if (pendingRename.current) {
+      await pendingRename.current
+    }
     if (mutationPending.current) {
       return false
     }
     mutationPending.current = true
-    setBusyId(id)
+    if (!isRename) {
+      setBusyId(id)
+    }
     return runWithFinally(
       async () => {
         try {
@@ -88,9 +104,28 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
     )
   }
 
+  const rename = (input: EndpointProfileUpdateInput): Promise<boolean> => {
+    const renamed = run(
+      input.id,
+      async () => {
+        setState(await callEndpointProfiles(ownerTarget(), { action: 'update', input }))
+      },
+      true
+    )
+    pendingRename.current = renamed
+    void renamed.then(() => {
+      if (pendingRename.current === renamed) {
+        pendingRename.current = null
+      }
+    })
+    return renamed
+  }
+
   return {
     state,
     access,
+    loadFailed,
+    retryLoad,
     busyId,
     testResults,
     add: (input: EndpointProfileAddInput) =>
@@ -99,9 +134,11 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
         toast.success(t('accounts.endpointProfiles.added', 'Endpoint profile saved.'))
       }),
     update: (input: EndpointProfileUpdateInput) =>
-      run(input.id, async () => {
-        setState(await callEndpointProfiles(ownerTarget(), { action: 'update', input }))
-      }),
+      input.label !== undefined
+        ? rename(input)
+        : run(input.id, async () => {
+            setState(await callEndpointProfiles(ownerTarget(), { action: 'update', input }))
+          }),
     remove: (id: string) =>
       run(id, async () => {
         setState(await callEndpointProfiles(ownerTarget(), { action: 'remove', input: { id } }))

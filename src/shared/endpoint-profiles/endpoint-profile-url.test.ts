@@ -12,6 +12,12 @@ describe('normalizeEndpointBaseUrl', () => {
     )
   })
 
+  it('rejects a path that grows past the limit once percent-encoded', () => {
+    expect(() => normalizeEndpointBaseUrl(`https://api.example.com/${'é'.repeat(400)}`)).toThrow(
+      /full base URL/
+    )
+  })
+
   it('allows http only for loopback hosts', () => {
     expect(normalizeEndpointBaseUrl('http://localhost:4000/v1')).toBe('http://localhost:4000/v1')
     expect(normalizeEndpointBaseUrl('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080')

@@ -1,6 +1,7 @@
 import type { EndpointProfileProtocol } from './endpoint-profile-types'
 
 const BASE_URL_MAX_LENGTH = 2_048
+const BASE_URL_INVALID_MESSAGE = 'Enter a full base URL, such as https://api.example.com/v1'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 const MODEL_ID_MAX_COUNT = 500
 const MODEL_ID_MAX_LENGTH = 200
@@ -15,7 +16,7 @@ export function normalizeEndpointBaseUrl(raw: string): string {
     }
     url = new URL(trimmed)
   } catch {
-    throw new Error('Enter a full base URL, such as https://api.example.com/v1')
+    throw new Error(BASE_URL_INVALID_MESSAGE)
   }
   if (
     url.protocol !== 'https:' &&
@@ -35,7 +36,12 @@ export function normalizeEndpointBaseUrl(raw: string): string {
   while (end > 0 && url.pathname[end - 1] === '/') {
     end--
   }
-  return `${url.protocol}//${url.host}${url.pathname.slice(0, end)}`
+  const normalized = `${url.protocol}//${url.host}${url.pathname.slice(0, end)}`
+  // Percent-encoding can grow the path; a stored URL must pass this check again.
+  if (normalized.length > BASE_URL_MAX_LENGTH) {
+    throw new Error(BASE_URL_INVALID_MESSAGE)
+  }
+  return normalized
 }
 
 /** Anthropic-compatible bases omit /v1, which the models route carries. */

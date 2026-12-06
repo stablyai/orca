@@ -25,7 +25,8 @@ export function EndpointProfilesSection({
   const [adding, setAdding] = useState(false)
   const webClient = isWebClientLocation()
   const { state, access } = profiles
-  const editable = !webClient && access === 'ready' && state?.unreadable !== 'sealed-elsewhere'
+  const editable =
+    !webClient && access === 'ready' && state !== null && state.unreadable !== 'sealed-elsewhere'
   const accessNotice = usageCredentialAccessNotice(host, access, t)
   const unavailable = webClient || state?.detailsUnavailable === true
 
@@ -35,7 +36,7 @@ export function EndpointProfilesSection({
         title={t('accounts.endpointProfiles.title', 'Endpoint profiles')}
         description={t(
           'accounts.endpointProfiles.description',
-          'Save an API endpoint and key for Claude Code or Qwen Code to use instead of a sign-in. Keys stay on the computer running Orca.'
+          'Save an OpenAI-compatible or Anthropic-compatible endpoint and API key, and test that it responds. Keys stay on the computer running Orca.'
         )}
         action={
           <Button
@@ -49,6 +50,18 @@ export function EndpointProfilesSection({
           </Button>
         }
       >
+        {profiles.loadFailed ? (
+          <SearchableSetting forceVisible title="" className="py-3">
+            <div className="flex items-center gap-2">
+              <p role="alert" className="text-xs text-destructive">
+                {t('accounts.endpointProfiles.loadFailed', 'Could not load endpoint profiles.')}
+              </p>
+              <Button variant="outline" size="xs" onClick={profiles.retryLoad}>
+                {t('accounts.endpointProfiles.retry', 'Retry')}
+              </Button>
+            </div>
+          </SearchableSetting>
+        ) : null}
         {accessNotice || unavailable || state?.unreadable ? (
           <SearchableSetting forceVisible title="" className="py-3">
             <p className="text-xs text-muted-foreground">
@@ -83,9 +96,9 @@ export function EndpointProfilesSection({
             key={profile.id}
             profile={profile}
             busy={profiles.busyId === profile.id}
-            editable={editable && profiles.busyId === null}
+            editable={editable && (profiles.busyId === null || profiles.busyId === profile.id)}
             testResult={profiles.testResults[profile.id]}
-            onUpdate={(input) => void profiles.update(input)}
+            onUpdate={profiles.update}
             onTest={() => void profiles.test(profile.id)}
             onRemove={() => void profiles.remove(profile.id)}
           />
@@ -95,7 +108,7 @@ export function EndpointProfilesSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'accounts.endpointProfiles.empty',
-                'No endpoint profiles yet. Add one to connect an agent to another provider.'
+                'No endpoint profiles yet. Add one to save its endpoint and key.'
               )}
             </p>
           </SearchableSetting>
@@ -104,7 +117,7 @@ export function EndpointProfilesSection({
           <SearchableSetting forceVisible title="">
             <EndpointProfileAddForm
               hostLabel={host.label}
-              busy={profiles.busyId === 'add'}
+              busy={profiles.busyId !== null}
               onAdd={profiles.add}
               onCancel={() => setAdding(false)}
             />

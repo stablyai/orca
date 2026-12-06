@@ -32,8 +32,14 @@ export async function getEndpointProfilesState(): Promise<EndpointProfilesState>
   if (unreadable !== undefined) {
     return { profiles: [], protection: null, unreadable }
   }
+  let profiles: EndpointProfile[]
+  try {
+    profiles = await readEndpointProfiles()
+  } catch {
+    return { profiles: [], protection: null, unreadable: 'unreadable' }
+  }
   return {
-    profiles: (await readEndpointProfiles()).map(summarizeEndpointProfile),
+    profiles: profiles.map(summarizeEndpointProfile),
     protection: await endpointProfilesProtection()
   }
 }

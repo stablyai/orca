@@ -44,11 +44,16 @@ function addInputFromFlags(ctx: HandlerContext): Omit<EndpointProfileAddInput, '
   const baseUrlFlag = stringFlag(ctx, 'base-url')
   const labelFlag = stringFlag(ctx, 'label')
   const agentFlag = stringFlag(ctx, 'agent')
-  const agents = agentFlag
-    ? agentFlag
-        .split(REPEATED_FLAG_SEPARATOR)
-        .map((agent) => oneOf('agent', agent, ENDPOINT_PROFILE_AGENTS))
-    : undefined
+  const agents =
+    agentFlag !== undefined
+      ? [
+          ...new Set(
+            agentFlag
+              .split(REPEATED_FLAG_SEPARATOR)
+              .map((agent) => oneOf('agent', agent, ENDPOINT_PROFILE_AGENTS))
+          )
+        ]
+      : undefined
 
   if (presetFlag !== undefined) {
     if (protocolFlag !== undefined || baseUrlFlag !== undefined) {
@@ -115,6 +120,9 @@ function agentsText(agents: readonly EndpointProfileAgent[]): string {
 }
 
 function formatProfiles(state: EndpointProfilesState): string {
+  if (state.unreadable) {
+    return 'Orca cannot read the saved endpoint profiles on this host.'
+  }
   if (state.profiles.length === 0) {
     return 'No endpoint profiles on this host.'
   }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -63,6 +63,24 @@ describe('endpoint profiles', () => {
     const file = readFileSync(join(homeState.dir, '.orca', 'endpoint-profiles.enc'), 'utf8')
     expect(file).not.toContain(KEY)
     expect(file).not.toContain('qwencloudapi')
+  })
+
+  it('stores a repeated agent once', async () => {
+    const state = await addEndpointProfile(addInput({ agents: ['qwen-code', 'qwen-code'] }))
+    expect(state.profiles[0].agents).toEqual(['qwen-code'])
+  })
+
+  it('reports an invalid saved payload as unreadable and refuses to overwrite it', async () => {
+    mkdirSync(join(homeState.dir, '.orca'), { recursive: true })
+    const file = join(homeState.dir, '.orca', 'endpoint-profiles.enc')
+    const envelope = `orca-endpoint-profiles:v1:plaintext:${Buffer.from('{').toString('base64')}`
+    writeFileSync(file, envelope)
+    expect(await getEndpointProfilesState()).toMatchObject({
+      profiles: [],
+      unreadable: 'unreadable'
+    })
+    await expect(addEndpointProfile(addInput())).rejects.toThrow()
+    expect(readFileSync(file, 'utf8')).toBe(envelope)
   })
 
   it('refuses an insecure base URL and a key with line breaks', async () => {

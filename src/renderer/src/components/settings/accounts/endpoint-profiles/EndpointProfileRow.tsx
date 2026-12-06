@@ -28,7 +28,7 @@ export function EndpointProfileRow({
   busy: boolean
   editable: boolean
   testResult: EndpointProfileTestResult | undefined
-  onUpdate: (input: EndpointProfileUpdateInput) => void
+  onUpdate: (input: EndpointProfileUpdateInput) => Promise<boolean>
   onTest: () => void
   onRemove: () => void
 }): React.JSX.Element {
@@ -37,12 +37,12 @@ export function EndpointProfileRow({
   const [labelDraft, setLabelDraft] = useState(profile.label)
   const models = testResult?.ok ? testResult.models : (profile.models ?? [])
 
-  const commitLabel = (): void => {
+  const commitLabel = async (): Promise<void> => {
     const next = labelDraft.trim()
     if (next === '') {
       setLabelDraft(profile.label)
-    } else if (next !== profile.label) {
-      onUpdate({ id: profile.id, label: next })
+    } else if (next !== profile.label && !(await onUpdate({ id: profile.id, label: next }))) {
+      setLabelDraft(profile.label)
     }
   }
 
@@ -62,7 +62,7 @@ export function EndpointProfileRow({
               maxLength={80}
               disabled={busy || !editable}
               onChange={(event) => setLabelDraft(event.target.value)}
-              onBlur={commitLabel}
+              onBlur={() => void commitLabel()}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.currentTarget.blur()
@@ -102,7 +102,7 @@ export function EndpointProfileRow({
       <EndpointProfileAgentChecks
         value={profile.agents}
         disabled={busy || !editable}
-        onChange={(agents) => onUpdate({ id: profile.id, agents })}
+        onChange={(agents) => void onUpdate({ id: profile.id, agents })}
       />
       {testResult ? (
         testResult.ok ? (
