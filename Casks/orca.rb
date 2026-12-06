@@ -34,6 +34,10 @@ cask "orca" do
     ]
   end
 
+  # Quit a running Orca before brew swaps Orca.app; brew reopens it after the upgrade.
+  # Replacing app.asar under a live renderer breaks its lazy chunks (#13171).
+  uninstall quit: "com.stablyai.orca"
+
   # Zap app-created ~/.orca and Electron userData for a clean uninstall.
   zap trash: [
     "~/.orca",
