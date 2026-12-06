@@ -14,12 +14,14 @@ type ToastProbe = {
   controller: AbortController
   totalBytes: Promise<number | null> | null
   updates: number[]
+  closed: boolean
 }
 
 const toast = vi.hoisted((): ToastProbe => ({
   controller: new AbortController(),
   totalBytes: null,
-  updates: []
+  updates: [],
+  closed: false
 }))
 
 vi.mock('@/lib/files/download/download-progress-toast', () => ({
@@ -28,7 +30,9 @@ vi.mock('@/lib/files/download/download-progress-toast', () => ({
     return {
       signal: toast.controller.signal,
       update: (bytes: number) => toast.updates.push(bytes),
-      close: () => {}
+      close: () => {
+        toast.closed = true
+      }
     }
   }
 }))
@@ -83,6 +87,7 @@ beforeEach(() => {
   toast.controller = new AbortController()
   toast.totalBytes = null
   toast.updates = []
+  toast.closed = false
   fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 't1' })
   fsAppendDownloadedFileChunk.mockResolvedValue(undefined)
   fsFinishDownloadedFile.mockResolvedValue({ canceled: false, destinationPath: '/local/big.bin' })
@@ -137,5 +142,18 @@ describe('remote file download progress and cancel', () => {
     expect(result).toEqual({ canceled: true })
     expect(fsFinishDownloadedFile).not.toHaveBeenCalled()
     expect(fsCancelDownloadedFile).toHaveBeenCalledWith({ transferId: 't1' })
+  })
+
+  it('removes Cancel before committing the file', async () => {
+    serveFile()
+    let closedAtFinish = false
+    fsFinishDownloadedFile.mockImplementationOnce(async () => {
+      closedAtFinish = toast.closed
+      return { canceled: false, destinationPath: '/local/big.bin' }
+    })
+
+    await downloadRuntimeFile(context, '/remote/repo/big.bin', 'big.bin')
+
+    expect(closedAtFinish).toBe(true)
   })
 })

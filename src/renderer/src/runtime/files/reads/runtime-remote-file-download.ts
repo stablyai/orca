@@ -163,6 +163,8 @@ export async function streamDownloadedFile(
     }
     // Why: a cancel during the last append would otherwise still commit the file.
     progress.signal.throwIfAborted()
+    // Why: once the file commits, Cancel can no longer discard it, so stop offering it.
+    progress.close()
     const result = await window.api.fs.finishDownloadedFile({ transferId: download.transferId })
     finished = true
     return result

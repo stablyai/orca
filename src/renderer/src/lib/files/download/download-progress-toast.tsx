@@ -24,8 +24,11 @@ export function showDownloadProgressToast(
   let received = 0
   let renderedAt = 0
   let closed = false
+  let trailingRender: ReturnType<typeof setTimeout> | undefined
 
   const render = (): void => {
+    clearTimeout(trailingRender)
+    trailingRender = undefined
     // Why: a late size or chunk must not reopen a toast that Cancel or completion closed.
     if (closed || controller.signal.aborted) {
       return
@@ -38,7 +41,11 @@ export function showDownloadProgressToast(
         description: <DownloadProgressDetail received={received} total={total} />,
         action: {
           label: translate('files.download.progress.cancel', 'Cancel'),
-          onClick: () => controller.abort()
+          onClick: () => {
+            if (!closed) {
+              controller.abort()
+            }
+          }
         }
       }
     )
@@ -54,12 +61,17 @@ export function showDownloadProgressToast(
     signal: controller.signal,
     update: (receivedBytes) => {
       received = receivedBytes
-      if (Date.now() - renderedAt >= PROGRESS_RENDER_INTERVAL_MS) {
+      const wait = PROGRESS_RENDER_INTERVAL_MS - (Date.now() - renderedAt)
+      if (wait <= 0) {
         render()
+      } else if (trailingRender === undefined) {
+        // Why: a slow next chunk would otherwise leave the last throttled byte count unshown.
+        trailingRender = setTimeout(render, wait)
       }
     },
     close: () => {
       closed = true
+      clearTimeout(trailingRender)
       toast.dismiss(id)
     }
   }
