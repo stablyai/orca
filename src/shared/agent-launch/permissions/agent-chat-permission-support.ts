@@ -108,7 +108,10 @@ export function chatAsksNoApprovals(agent: string): boolean {
 
 /** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
 export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
-  return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
+  if (isNativeChatAgent(agent)) {
+    return AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent]
+  }
+  return agent.startsWith('custom-acp-') ? ACP_CHAT_PERMISSION_MODES : null
 }
 
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */

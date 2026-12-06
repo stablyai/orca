@@ -1,6 +1,7 @@
 import '@/components/status-bar/accounts/provider-icons'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { CustomBotAgentId } from '../../../../shared/bot-types'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import '../../components/agent/icons/agent-icon-glyphs'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -26,6 +27,6 @@ export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
 // Why: tests and a few legacy call sites still import a catalog snapshot.
 export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()
 
-export function getAgentLabel(agent: TerminalAgent): string {
+export function getAgentLabel(agent: TerminalAgent | CustomBotAgentId): string {
   return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? formatAgentTypeLabel(agent)
 }

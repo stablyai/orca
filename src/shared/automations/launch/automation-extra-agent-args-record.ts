@@ -1,6 +1,7 @@
 import { automationCanonicalLaunchSetup } from './automation-canonical-launch-setup'
 import { automationLaunchInputs } from './automation-launch-choices'
-import type { Automation } from '../automation-definition'
+import { requireTuiAutomationAgent, type Automation } from '../automation-definition'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
   EXTRA_AGENT_ARGS_REQUIRE_FRESH_SESSION,
   hasExtraAgentArgs,
@@ -32,6 +33,16 @@ export function assertAutomationExtraAgentArgs(
   >
 ): void {
   const setup = automationCanonicalLaunchSetup(automation)
+  if (!isTuiAgent(automation.agentId)) {
+    if (
+      hasExtraAgentArgs(setup.extraAgentArgs) ||
+      setup.launchPreferences !== undefined ||
+      setup.agentArgs !== undefined
+    ) {
+      requireTuiAutomationAgent(automation.agentId)
+    }
+    return
+  }
   const views = automationLaunchInputs(automation.agentId, setup)
   const consumed =
     setup.surface === 'chat'

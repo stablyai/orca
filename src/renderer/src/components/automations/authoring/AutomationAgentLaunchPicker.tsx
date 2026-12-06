@@ -11,6 +11,7 @@ import {
   type ProspectiveWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
@@ -38,7 +39,9 @@ function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
     extraAgentArgs:
       draft.launchArgumentsInput?.kind === 'legacy'
         ? draft.launchArgumentsInput.value
-        : (automationLegacyArguments(draft.agentId, draft) ?? '')
+        : isTuiAgent(draft.agentId)
+          ? (automationLegacyArguments(draft.agentId, draft) ?? '')
+          : draft.extraAgentArgs
   }
 }
 
@@ -65,7 +68,9 @@ export function AutomationAgentLaunchPicker({
   const state = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
   const [menuOpen, setMenuOpen] = useState(false)
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
-  const route = buildAgentLaunchRouteInput(state, { agent: draft.agentId, workspace })
+  const tuiAgent = isTuiAgent(draft.agentId) ? draft.agentId : undefined
+  const routeAgent = tuiAgent ?? visibleAgents[0]?.id ?? 'codex'
+  const route = buildAgentLaunchRouteInput(state, { agent: routeAgent, workspace })
   const host = parseExecutionHostId(route.executionHostId)
   const detectionTarget: AgentDetectionTarget | undefined =
     host?.kind === 'runtime'
@@ -135,7 +140,7 @@ export function AutomationAgentLaunchPicker({
     workspace.worktreeId,
     model,
     modern,
-    catalogAgent ?? draft.agentId
+    catalogAgent ?? tuiAgent
   )
   const { entries, draftForEntry } = useAutomationAgentPickerEntries(
     observed,
@@ -158,7 +163,7 @@ export function AutomationAgentLaunchPicker({
       <AgentLaunchPicker
         model={model}
         entries={entries}
-        agent={draft.agentId}
+        agent={tuiAgent ?? null}
         draftScope={scope}
         triggerLabel={
           visibleAgents.find((agent) => agent.id === draft.agentId)?.label ?? draft.agentId

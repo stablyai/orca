@@ -103,7 +103,19 @@ export function remoteRoster(
             botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId }) === key
         )
     return kept
-      ? [(({ computer: _computer, joinedAfter: _joinedAfter, ...rest }) => rest)(kept)]
+      ? [
+          (({
+            computer: _computer,
+            joinedAfter: _joinedAfter,
+            avatarColor,
+            avatarOutfit,
+            ...rest
+          }) => ({
+            ...rest,
+            ...(avatarColor ? { avatarColor } : {}),
+            ...(avatarOutfit ? { avatarOutfit } : {})
+          }))(kept)
+        ]
       : []
   })
 }

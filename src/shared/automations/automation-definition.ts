@@ -1,4 +1,15 @@
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
+import type { CustomBotAgentId } from '../bots/bot-record-schemas'
+
+export type AutomationAgentId = TuiAgent | CustomBotAgentId
+
+export function requireTuiAutomationAgent(agent: AutomationAgentId): TuiAgent {
+  if (!isTuiAgent(agent)) {
+    throw new Error(`Agent "${agent}" is a custom ACP agent and is only supported on bots.`)
+  }
+  return agent
+}
 import type { SetupDecision } from '../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../work-items/task-source-context'
 import type {
@@ -49,7 +60,7 @@ export type Automation = {
   name: string
   prompt: string
   precheck: AutomationPrecheck | null
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   surface?: 'chat' | 'terminal'
   launchSetup?: AutomationLaunchSetup
   launchPreferences?: AutomationLaunchPreferences
@@ -110,7 +121,7 @@ export type AutomationCreateInput = {
   name: string
   prompt: string
   precheck?: AutomationPrecheck | null
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Empty or whitespace means no extras. */
   extraAgentArgs?: string

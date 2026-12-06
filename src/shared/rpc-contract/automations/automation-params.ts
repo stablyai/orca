@@ -17,6 +17,7 @@ import {
 } from '../rpc-param-primitives'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
 import {
+  AutomationAgentId,
   AutomationPrecheck,
   AutomationSchedule,
   AutomationWorkspaceMode,
@@ -25,7 +26,6 @@ import {
   OptionalNullablePlainString,
   SetupDecision,
   TaskSourceContext,
-  TuiAgent,
   WorkspaceRunContext
 } from './automation-selector-params'
 
@@ -109,7 +109,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       name: requiredString('Missing automation name'),
       prompt: requiredString('Missing automation prompt'),
       precheck: AutomationPrecheck,
-      agentId: TuiAgent,
+      agentId: AutomationAgentId,
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -147,7 +147,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       name: OptionalString,
       prompt: OptionalString,
       precheck: AutomationPrecheck,
-      agentId: TuiAgent.optional(),
+      agentId: AutomationAgentId.optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,

@@ -1,7 +1,10 @@
 import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
 import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import {
+  requireTuiAutomationAgent,
+  type Automation
+} from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { buildAutomationWorkspaceProvenance } from '../../../shared/automations/ownership/automation-workspace-provenance'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -36,6 +39,7 @@ export function buildAutomationWorktreeCreateArgs({
   createdAt?: number
 }): RuntimeCreateManagedWorktreeArgs {
   const setup = automationTerminalLaunchInputs(automation)
+  const agent = requireTuiAutomationAgent(automation.agentId)
   return {
     repoSelector: hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo)),
     name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
@@ -44,8 +48,8 @@ export function buildAutomationWorktreeCreateArgs({
     // Only the approved content runs; a branch that changed it skips setup.
     ...(automation.setupTrustHash ? { approvedSetupHash: automation.setupTrustHash } : {}),
     activate: false,
-    createdWithAgent: automation.agentId,
-    startupAgent: automation.agentId,
+    createdWithAgent: agent,
+    startupAgent: agent,
     startupPrompt: automation.prompt,
     startupSuppressUpdatePrompt: true,
     startupTitle: run.title,

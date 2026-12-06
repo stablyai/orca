@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getExtraAgentArgsPlaceholder,
   hasExtraAgentArgs,
@@ -26,7 +27,8 @@ export function AutomationExtraAgentArgsField({
   onDraftChange
 }: AutomationExtraAgentArgsFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const supported = supportsExtraAgentArgs(draft.agentId)
+  const tuiAgent = isTuiAgent(draft.agentId) ? draft.agentId : undefined
+  const supported = tuiAgent ? supportsExtraAgentArgs(tuiAgent) : false
   const error = getDraftExtraAgentArgsError(draft)
   const needsFreshSession = supported && draftExtraAgentArgsNeedFreshSession(draft)
   const inputId = useId()
@@ -48,7 +50,7 @@ export function AutomationExtraAgentArgsField({
           disabled={disabled || !supported}
           aria-invalid={Boolean(error) || needsFreshSession}
           aria-describedby={messageId}
-          placeholder={getExtraAgentArgsPlaceholder(draft.agentId)}
+          placeholder={tuiAgent ? getExtraAgentArgsPlaceholder(tuiAgent) : undefined}
           onChange={(event) => {
             const value = event.target.value
             onDraftChange((current) => ({ ...current, extraAgentArgs: value }))

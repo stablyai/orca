@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { BotAgentSchema } from '../../bots/bot-record-schemas'
 import {
   OptionalBoolean,
   OptionalPositiveInt,
@@ -20,6 +21,8 @@ export const TuiAgent = lazyZodSchema(() =>
     message: 'Unknown provider'
   })
 )
+
+export const AutomationAgentId = lazyZodSchema(() => z.union([TuiAgent, BotAgentSchema]))
 
 export const AutomationWorkspaceMode = lazyZodSchema(() =>
   z.enum(['existing', 'new_per_run']).optional()

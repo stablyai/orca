@@ -1,8 +1,10 @@
 import type React from 'react'
+import { Bot } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { isCustomBotAgentId, type CustomBotAgentId } from '../../../../../shared/bot-types'
 import {
   AgentLetterIcon,
   AiderIcon,
@@ -20,7 +22,7 @@ export function AgentIcon({
   className,
   monochrome = false
 }: {
-  agent: TerminalAgent | null | undefined
+  agent: TerminalAgent | CustomBotAgentId | null | undefined
   size?: number
   className?: string
   monochrome?: boolean
@@ -29,6 +31,9 @@ export function AgentIcon({
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
   if (!agent) {
     return <AgentLetterIcon letter="?" size={size} className={className} />
+  }
+  if (isCustomBotAgentId(agent)) {
+    return <Bot size={size} className={mutedClass} aria-hidden />
   }
   if (agent === 'claude' || agent === 'claude-agent-teams') {
     return <ClaudeIcon size={size} className={className} monochrome={monochrome} />
