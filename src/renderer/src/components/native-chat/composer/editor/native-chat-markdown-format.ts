@@ -4,7 +4,7 @@ import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { wrapEdit } from './native-chat-markdown-inline'
-import { insideLine } from './native-chat-markdown-places'
+import { insideLine, pairTakesHold } from './native-chat-markdown-places'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -184,6 +184,10 @@ function insertBlock(
 function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit {
   if (start === end) {
     const label = 'text'
+    // After a backslash, in a code span or a link's address, the brackets would be characters.
+    if (!pairTakesHold(text, start, ['[', `](${LINK_TARGET})`], 'link')) {
+      return edit(start, start, '', start, end)
+    }
     return edit(start, end, `[${label}](${LINK_TARGET})`, start + 1, start + 1 + label.length)
   }
   // On one line the link goes after the heading, list or quote markers.
@@ -233,7 +237,30 @@ function linkLabel(text: string): string {
   return /\\*$/.exec(text)![0].length % 2 === 1 ? `${label}\\` : label
 }
 
+/** Whether new fences on the selected lines would cut into a code block: a fence inside one closes
+ *  it, so fences go only around whole blocks. */
+function cutsCode(text: string, start: number, end: number): boolean {
+  const lineOf = (offset: number): number => text.slice(0, offset).split('\n').length - 1
+  const first = lineOf(start)
+  const last = lineOf(end > start && text[end - 1] === '\n' ? end - 1 : end)
+  return markdownNodes(text).some(({ type, position }) => {
+    if (type !== 'code') {
+      return false
+    }
+    const open = position!.start.line - 1
+    const close = position!.end.line - 1
+    const source = text.slice(position!.start.offset, position!.end.offset)
+    // An unclosed block holds its last line; a closed one ends at its closing fence.
+    const closed = close > open && /(?:`{3,}|~{3,})[ \t]*$/.test(source)
+    const inside = (line: number): boolean => open <= line && (line < close || !closed)
+    return (inside(first) || inside(last)) && !(first <= open && last >= close)
+  })
+}
+
 function codeBlockEdit(text: string, start: number, end: number): MarkdownFormatEdit {
+  if (cutsCode(text, start, end)) {
+    return edit(start, start, '', start, end)
+  }
   if (start === end) {
     return insertBlock(text, start, end, '```\n\n```\n', 4, 0)
   }

@@ -1,4 +1,5 @@
 import type { Nodes } from 'mdast'
+import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { linesOf } from './native-chat-markdown-line-prefix'
 
 export type Range = [from: number, to: number]
@@ -68,4 +69,28 @@ export function caretPlace(text: string, caret: number, nodes: readonly Nodes[])
   }
   const [from, to] = cellText(text, cell)
   return Math.min(Math.max(caret, from), Math.max(from, to))
+}
+
+/** Whether an empty pair added at a bare caret takes hold: a character typed there would show,
+ *  and typed inside the pair would be the `type` of node the pair makes, with the rest of the
+ *  message showing as before. In a link's address, a code span or past a heading's closing
+ *  hashes, nothing typed shows as itself. */
+export function pairTakesHold(
+  text: string,
+  at: number,
+  [open, close]: readonly [string, string],
+  type: Nodes['type']
+): boolean {
+  const typed = (inside: string): string => text.slice(0, at) + inside + text.slice(at)
+  const before = shownText(text)
+  const plain = shownText(typed('x'))
+  const shows = [...plain].some(
+    (char, index) => char === 'x' && plain.slice(0, index) + plain.slice(index + 1) === before
+  )
+  const paired = typed(`${open}x${close}`)
+  return (
+    shows &&
+    shownText(paired) === plain &&
+    markdownNodes(paired).some((node) => node.type === type && node.position!.start.offset === at)
+  )
 }

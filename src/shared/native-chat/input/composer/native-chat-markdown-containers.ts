@@ -30,24 +30,42 @@ export const QUOTE_MARKER = /^ {0,3}>[ \t]?/
  *  in it, and what starts the lines a break adds. */
 export type Container = { first: Line; lines: string[]; cut: number[]; prefix: string }
 
+/** A held line without what holds it. A tab left at its start reaches the next tab stop from the
+ *  column the cut ends at; where that column is off a stop, the tab would reach further from the
+ *  line's start, so the indent is written as the spaces it was. `grown` is what that adds. */
+function innerLine(held: string, cut: number): { text: string; space: number; grown: number } {
+  const rest = held.slice(cut)
+  const space = leadingSpace(rest).length
+  const column = columns(held.slice(0, cut))
+  if (column % 4 === 0 || !rest.slice(0, space).includes('\t')) {
+    return { text: rest, space, grown: 0 }
+  }
+  const width = columns(rest.slice(0, space), column)
+  return { text: ' '.repeat(width) + rest.slice(space), space, grown: width - space }
+}
+
 /** A one-change edit of a container's inner text, as an edit of the whole text. */
 export function outerEdit(
   { first, lines, cut, prefix }: Container,
   edit: ContainerEdit
 ): ContainerEdit {
+  const inner = lines.map((held, index) => innerLine(held, cut[index]))
   /** An offset in the inner text, as one in the whole text. A line that a break replaces from its
    *  start in a list item goes with its indent, so it leaves no trailing spaces. */
   const outer = (offset: number, lineStart = false): number => {
     let at = first.start
     let left = offset
     let index = 0
-    while (left > lines[index].length - cut[index]) {
-      left -= lines[index].length - cut[index] + 1
+    while (left > inner[index].text.length) {
+      left -= inner[index].text.length + 1
       at += lines[index].length + 1
       index++
     }
+    const { space, grown } = inner[index]
+    // Inside spaces written for a tab, the offset goes to the tab's start.
+    const held = left >= space + grown ? left - grown : Math.min(left, space)
     const indentOnly = lines[index].slice(0, cut[index]).trim() === ''
-    return lineStart && left === 0 && indentOnly ? at : at + cut[index] + left
+    return lineStart && left === 0 && indentOnly ? at : at + cut[index] + held
   }
   // New lines stay inside the container.
   const hold = (added: string): string => added.replaceAll('\n', `\n${prefix}`)
@@ -85,12 +103,13 @@ export function innerText(
   if (caret < line.start + cut[above]) {
     return null
   }
-  const innerLine = lines
-    .slice(0, above)
-    .reduce((sum, held, index) => sum + held.length - cut[index] + 1, 0)
+  const inner = lines.map((held, index) => innerLine(held, cut[index]))
+  const lineStart = inner.slice(0, above).reduce((sum, held) => sum + held.text.length + 1, 0)
+  const left = caret - line.start - cut[above]
+  const { space, grown } = inner[above]
   return {
-    text: lines.map((held, index) => held.slice(cut[index])).join('\n'),
-    caret: innerLine + caret - line.start - cut[above]
+    text: inner.map((held) => held.text).join('\n'),
+    caret: lineStart + (left >= space ? left + grown : left)
   }
 }
 

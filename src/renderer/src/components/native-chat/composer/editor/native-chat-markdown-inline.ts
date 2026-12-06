@@ -6,10 +6,23 @@ import {
   literalLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
-import { caretPlace, cellText, insideLine, type Range } from './native-chat-markdown-places'
+import {
+  caretPlace,
+  cellText,
+  insideLine,
+  pairTakesHold,
+  type Range
+} from './native-chat-markdown-places'
 import { unwrapStyled } from './native-chat-markdown-unwrap'
 
 export type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
+
+const STYLE_NODES: Record<WrapCommand, Nodes['type']> = {
+  bold: 'strong',
+  italic: 'emphasis',
+  strike: 'delete',
+  inlineCode: 'inlineCode'
+}
 
 const WRAP_MARKERS: Record<WrapCommand, string> = {
   bold: '**',
@@ -280,7 +293,14 @@ export function wrapEdit(
             position!.end.offset! > start
         ))
     const at = inCode ? null : caretPlace(text, start, nodes)
-    return at === null ? unchanged : wrapOne(text, [at, at], command, nodes, placeholder)
+    const pair = at === null ? unchanged : wrapOne(text, [at, at], command, nodes, placeholder)
+    // Taking the empty pair off again needs no check; adding one must be read as the style.
+    if (pair.from !== pair.to || pair.insert === '') {
+      return pair
+    }
+    const open = pair.insert.slice(0, pair.selectionStart - pair.from)
+    const close = pair.insert.slice(open.length)
+    return pairTakesHold(text, pair.from, [open, close], STYLE_NODES[command]) ? pair : unchanged
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {

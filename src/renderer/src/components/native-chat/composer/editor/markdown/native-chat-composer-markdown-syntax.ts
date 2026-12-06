@@ -114,10 +114,11 @@ export function readMarkdownSyntax(
       : chunk
   })
   const parsed = (source: string, definitions = ''): ParsedBlock => {
-    const key = definitions ? `${source}\n\n${definitions}` : source
-    // The length tells a block's own text from one with definitions after it.
+    // Before the block, as HTML left open at its end would swallow definitions after it.
+    const key = definitions ? `${definitions}\n\n${source}` : source
+    // The length tells a block's own text from one with definitions before it.
     const id = `${source.length}:${key}`
-    const block = blocks.get(id) ?? previous.get(id) ?? parseBlock(key, source.length)
+    const block = blocks.get(id) ?? previous.get(id) ?? parseBlock(key, key.length - source.length)
     blocks.set(id, block)
     return block
   }
@@ -174,8 +175,9 @@ export function readMarkdownSyntax(
   return { syntax, blocks, chunks, definitions }
 }
 
-/** The styling of `source` up to `limit`; what follows is context, such as definitions. */
-function parseBlock(source: string, limit: number): ParsedBlock {
+/** The styling of `source` from `skip` on, with offsets and lines counted from there; what comes
+ *  before is context, such as definitions. */
+function parseBlock(source: string, skip: number): ParsedBlock {
   const block: ParsedBlock = { marks: [], lines: [], bullets: [], tasks: [], definitions: [] }
   const lineStarts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) {
@@ -186,7 +188,7 @@ function parseBlock(source: string, limit: number): ParsedBlock {
   const visit = (node: Nodes): void => {
     const from = node.position?.start.offset
     const to = node.position?.end.offset
-    if (from === undefined || to === undefined || from >= limit) {
+    if (from === undefined || to === undefined) {
       return
     }
     const firstLine = node.position!.start.line - 1
@@ -273,14 +275,25 @@ function parseBlock(source: string, limit: number): ParsedBlock {
   }
   const tree: Root = parser.parse(source)
   visit(tree)
-  // Only what lies in the block's own text is drawn.
-  const inside = (range: Range): boolean => range.to <= limit
-  const lines = source.slice(0, limit).split('\n').length
+  // Only what lies in the block's own text is drawn, placed in that text.
+  const skipped = source.slice(0, skip).split('\n').length - 1
+  const own = (range: Range): boolean => range.from >= skip
+  const place = <T extends Range>(range: T): T => ({
+    ...range,
+    from: range.from - skip,
+    to: range.to - skip
+  })
   return {
-    marks: block.marks.filter(inside),
-    lines: block.lines.filter((line) => line.line < lines),
-    bullets: block.bullets.filter(inside),
-    tasks: block.tasks.filter(inside),
+    marks: block.marks.filter(own).map(place),
+    lines: block.lines
+      .filter((line) => line.line >= skipped)
+      .map(({ marker, ...line }) => ({
+        ...line,
+        line: line.line - skipped,
+        ...(marker ? { marker: place(marker) } : {})
+      })),
+    bullets: block.bullets.filter(own).map(place),
+    tasks: block.tasks.filter(own).map(place),
     definitions: block.definitions
   }
 }

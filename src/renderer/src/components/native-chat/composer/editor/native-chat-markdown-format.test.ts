@@ -288,6 +288,20 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('``code``', markdownFormatEdit('``code``', 2, 6, 'inlineCode'))).toBe('code')
   })
 
+  it('adds no empty pair where what is typed would not show as itself', () => {
+    const at = (marked: string, command: MarkdownFormatCommand) => {
+      const caret = marked.indexOf('^')
+      const text = marked.replace('^', '')
+      return applyEdit(text, markdownFormatEdit(text, caret, caret, command))
+    }
+    expect(at('[foo](http^s://example.com)', 'bold')).toBe('[foo](https://example.com)')
+    expect(at('`al^pha`', 'inlineCode')).toBe('`alpha`')
+    expect(at('# hi ###^', 'bold')).toBe('# hi ###')
+    expect(at('abc\\^', 'link')).toBe('abc\\')
+    expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
+    expect(at('ab^', 'bold')).toBe('ab****')
+  })
+
   it('keeps a bare caret bare, on its line, after a block command', () => {
     for (const command of ['bulletList', 'numberedList', 'quote', 'heading1'] as const) {
       const edit = markdownFormatEdit('hello', 5, 5, command)
@@ -327,9 +341,10 @@ describe('markdown formatting round trips', () => {
 
   it('removes an empty pair at a bare caret only when the last click added it', () => {
     const literal = 'a****b'
-    expect(applyEdit(literal, markdownFormatEdit(literal, 3, 3, 'bold'))).toBe('a********b')
+    // Typed in, `****` stays; a pair inside it would make no bold either, so none is added.
+    expect(applyEdit(literal, markdownFormatEdit(literal, 3, 3, 'bold'))).toBe(literal)
     expect(applyEdit(literal, markdownFormatEdit(literal, 3, 3, 'bold', [], true))).toBe('ab')
-    expect(applyEdit('a~~~~b', markdownFormatEdit('a~~~~b', 3, 3, 'strike'))).toBe('a~~~~~~~~b')
+    expect(applyEdit('a~~~~b', markdownFormatEdit('a~~~~b', 3, 3, 'strike'))).toBe('a~~~~b')
   })
 
   it('pads a short row before inserting a column at the header cell', () => {

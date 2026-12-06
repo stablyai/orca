@@ -45,6 +45,10 @@ describe('composer Markdown syntax', () => {
     expect(styled('| a | b |').lines).toEqual([])
   })
 
+  it('resolves a reference in a block that ends in open HTML', () => {
+    expect(styled('[r]: /url\n\n[r]\n<!--').marks).toEqual(['link:[r]'])
+  })
+
   it('styles a link label, hiding its brackets and address, and a bare address whole', () => {
     const text = 'see [**the** docs](https://x.dev/a) or <https://y.dev>'
     const { syntax } = readMarkdownSyntax(text)

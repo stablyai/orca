@@ -85,7 +85,7 @@ it('takes back an empty pair only in the composer that added it', () => {
   expect(first.value).toBe('a****b')
   act(() => second.setSelectionRange(3, 3))
   act(() => applyMarkdownCommand(second, 'bold'))
-  expect(second.value).toBe('a********b')
+  expect(second.value).toBe('a****b')
 })
 
 it('clears the formatting around a bot mention, which is a link in the text', () => {

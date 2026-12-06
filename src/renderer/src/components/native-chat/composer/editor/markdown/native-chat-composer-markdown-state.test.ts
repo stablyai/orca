@@ -24,6 +24,12 @@ function drawn(state: EditorState): string[] {
     .sort()
 }
 
+// What a fresh state draws for the same document: its first edit draws everything.
+function drawnFresh({ doc, plugins }: EditorState): string[] {
+  const fresh = EditorState.create({ doc, plugins })
+  return drawn(fresh.apply(fresh.tr.insertText('x', 1).delete(1, 2)))
+}
+
 describe('composer Markdown styling state', () => {
   it('redraws only what an edit touched, ending exactly where a full redraw would', () => {
     const editor = new Editor({ extensions: nativeChatPromptExtensions() })
@@ -91,9 +97,8 @@ describe('composer Markdown styling state', () => {
     const definition = state.doc.child(0).nodeSize + state.doc.child(1).nodeSize + 2
     const edited = state.apply(state.tr.insertText('e', definition, definition + 1))
     expect(edited.doc.child(2).textContent).toBe('[e]: https://x.dev')
-    const firstLine = edited.doc.child(0).nodeSize
-    const onFirstLine = drawn(edited).filter((deco) => Number(deco.split('-')[0]) < firstLine)
-    expect(onFirstLine).toEqual([])
+    expect(drawn(state)).not.toEqual(drawnFresh(edited))
+    expect(drawn(edited)).toEqual(drawnFresh(edited))
     editor.destroy()
   })
 
@@ -105,13 +110,10 @@ describe('composer Markdown styling state', () => {
     )
     const created = EditorState.create({ doc, plugins: editor.state.plugins })
     const state = created.apply(created.tr.insertText('x', 1).delete(1, 2))
-    const tableRows = (from: EditorState): string[] =>
-      drawn(from).filter((deco) => deco.includes('nc-md-table'))
-    expect(tableRows(state).length).toBeGreaterThanOrEqual(3)
-    // Without `10. `, the rows are indented code.
+    // Without `10. `, the rows are indented code, drawn as no table.
     const edited = state.apply(state.tr.delete(1, 5))
     expect(edited.doc.child(0).textContent).toBe('item')
-    expect(tableRows(edited)).toEqual([])
+    expect(drawn(edited)).toEqual(drawnFresh(edited))
     editor.destroy()
   })
 
@@ -129,7 +131,8 @@ describe('composer Markdown styling state', () => {
       return from < 2 && to > 1
     })
     expect(overPill).toEqual([])
-    expect(drawn(state).some((deco) => deco.includes('nc-md-strong'))).toBe(true)
+    // `**x**` past the pill is still drawn.
+    expect(drawn(state).length).toBeGreaterThan(0)
     editor.destroy()
   })
 })

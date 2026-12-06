@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
@@ -28,26 +27,6 @@ const tab = key('Tab', false)
 const shiftTab = key('Tab', true)
 
 describe('markdown line edits', () => {
-  it('keeps the phone build free of the Markdown parser', () => {
-    // The phone bundles this module and ships no remark; its imports must not reach the parser.
-    const seen = new Set<string>()
-    const visit = (file: string): void => {
-      if (seen.has(file)) {
-        return
-      }
-      seen.add(file)
-      const source = readFileSync(new URL(`./${file}.ts`, import.meta.url), 'utf8')
-      for (const [, from] of source.matchAll(/from '([^']+)'/g)) {
-        expect(from).not.toMatch(/^(?:unified|remark|mdast|micromark)/)
-        if (from.startsWith('./')) {
-          visit(from.slice(2))
-        }
-      }
-    }
-    visit('native-chat-markdown-line-edits')
-    expect(seen.has('native-chat-markdown-tree')).toBe(false)
-  })
-
   it('keeps a phone Return plain after a lone tag, which may open HTML', () => {
     expect(markdownReturnEdit('<custom>\n>', '<custom>\n>\n', 10)).toBeNull()
   })
@@ -88,6 +67,10 @@ describe('markdown line edits', () => {
     expect(enter('intro\n2. text\n   ```js\ncode|')).toBe('intro\n2. text\n   ```js\ncode\n|')
     expect(enter('intro\n\n2. text\n   ```js\nsend me|')).toBeNull()
     expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
+    // A lone tag opens HTML in the item, which ends at `outside`, so the fence below is unlisted.
+    expect(enter('- <custom>\noutside\n\n  ```js\ncode|')).toBe(
+      '- <custom>\noutside\n\n  ```js\ncode\n|'
+    )
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
   })

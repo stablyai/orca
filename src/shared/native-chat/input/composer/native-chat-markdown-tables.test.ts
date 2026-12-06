@@ -25,6 +25,8 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| a |\n| --- |^')).toBe('| a |\n| --- |\n| ^ |')
     expect(lineBreak('| a |\n| --- |\n| 1 |^\n| 2 |')).toBe('| a |\n| --- |\n| 1 |\n| ^ |\n| 2 |')
     expect(lineBreak('intro\n| a |\n| - |\n| 1 |^')).toBe('intro\n| a |\n| - |\n| 1 |\n| ^ |')
+    // One column's delimiter row needs no pipe when it has a colon.
+    expect(lineBreak('| a |\n:-:\n| x |^')).toBe('| a |\n:-:\n| x |\n| ^ |')
   })
 
   it('ends the table on an empty last row, past a blank line', () => {
@@ -41,6 +43,10 @@ describe('Shift+Enter on a markdown table', () => {
   it('continues a table quoted with a tab after each marker', () => {
     expect(lineBreak('>\t| a |\n>\t| --- |\n>\t| x |^')).toBe(
       '>\t| a |\n>\t| --- |\n>\t| x |\n>\t| ^ |'
+    )
+    // After `> `, a tab reaches only two columns, so the rows are no code.
+    expect(lineBreak('> \t| a |\n> \t| --- |\n> \t| x |^')).toBe(
+      '> \t| a |\n> \t| --- |\n> \t| x |\n>   | ^ |'
     )
   })
 

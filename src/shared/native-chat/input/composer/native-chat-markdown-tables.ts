@@ -40,8 +40,12 @@ export function renderTableRow(cells: readonly string[]): string {
   return `| ${cells.join(' | ')} |`
 }
 
+// A one-column delimiter row needs no pipe when it has a colon; `---` alone underlines a heading.
 function isDelimiterRow(line: string): boolean {
-  return line.includes('|') && splitTableCells(line).every((cell) => DELIMITER_CELL.test(cell))
+  return (
+    (line.includes('|') || line.includes(':')) &&
+    splitTableCells(line).every((cell) => DELIMITER_CELL.test(cell))
+  )
 }
 
 // GFM: a header starts a table only over a delimiter row with the same number of cells.

@@ -1,4 +1,7 @@
-import { htmlOpening } from './native-chat-markdown-html'
+import { htmlOpening, LONE_TAG } from './native-chat-markdown-html'
+
+// A lone tag's HTML runs to the next blank line.
+const LONE_HTML = [LONE_TAG, null] as const
 
 /** A replacement in the text as it was; an edit's changes never overlap. */
 export type MarkdownTextChange = { from: number; to: number; text: string }
@@ -181,6 +184,9 @@ export function* fencedLines(
   let paragraph = false
   // Whether the line above is paragraph text, an item's included, which a lazy line goes on with.
   let prose = false
+  // The HTML block the line above is in: what closes it (null: a blank line), and the list item
+  // holding it, with which it ends.
+  let html: { closes: RegExp | null; holder: (typeof items)[number] | undefined } | null = null
   for (let start = from, index = 0; start <= text.length; index++) {
     const line = lineAt(text, start)
     start = line.end + 1
@@ -221,21 +227,42 @@ export function* fencedLines(
     if (item) {
       items.push(item)
     }
+    if (
+      html &&
+      ((blank && html.closes === null) || (html.holder && !items.includes(html.holder)))
+    ) {
+      html = null
+    }
     const content = item ? line.text.slice(item.contentStart) : line.text
     // Indented code is no paragraph either, unless it is itself a lazy line.
     const code = !item && !lazy && indent >= (items.at(-1)?.contentColumn ?? 0) + 4
+    const inHtml = html !== null
+    if (html?.closes?.test(line.text)) {
+      html = null
+    }
+    // A lone tag opens HTML too, where it starts a block rather than going on with a paragraph.
+    const opening =
+      inHtml || blank || fence || code
+        ? undefined
+        : (htmlOpening(content) ?? (LONE_TAG.test(content) && !lazy ? LONE_HTML : undefined))
+    if (opening) {
+      html = opening[1]?.test(content) ? null : { closes: opening[1], holder: items.at(-1) }
+    }
     prose =
       !blank &&
       !fence &&
       !code &&
+      !inHtml &&
+      !opening &&
       content.trim() !== '' &&
-      !BLOCK_START.test(content) &&
-      !htmlOpening(content)
+      !BLOCK_START.test(content)
     block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
     paragraph =
       !blank &&
       !item &&
       !fence &&
+      !inHtml &&
+      !opening &&
       !THEMATIC_BREAK.test(line.text) &&
       !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
     yield { line, index, block, closes: false, item }
