@@ -1,13 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import {
+  FEISHU_APP_ALREADY_CONNECTED,
   FEISHU_APP_ID,
   isFeishuAuthorizationUrl,
   type FeishuDmAllowlist,
   type FeishuGroupPolicy,
   type FeishuQrBeginResult,
   type FeishuQrErrorCode,
+  type FeishuQrRules,
   type FeishuQrStatus
 } from '../../shared/bots/feishu-local'
+import {
+  APP_PRESET,
+  CLIENT_SECRET,
+  FEISHU_DOMAIN,
+  LARK_DOMAIN,
+  TENANT_EVENTS,
+  TENANT_SCOPES
+} from './feishu-qr-app-spec'
 import { feishuQrErrorCode, readField } from './feishu-qr-errors'
 import { registerFeishuApp } from './feishu-qr-register'
 import type {
@@ -39,23 +49,6 @@ export type FeishuQrAuthOptions = {
   qrTimeoutMs?: number
   createSessionId?: () => string
 }
-
-const FEISHU_DOMAIN = 'accounts.feishu.cn'
-const LARK_DOMAIN = 'accounts.larksuite.com'
-const APP_PRESET = {
-  name: 'Orca Feishu',
-  desc: 'Connect Feishu messages to an Orca bot'
-} as const
-const TENANT_SCOPES = [
-  'im:message',
-  'im:message.p2p_msg:readonly',
-  'im:message.group_at_msg:readonly',
-  'im:message:send_as_bot',
-  'im:resource'
-] as const
-const TENANT_EVENTS = ['im.message.receive_v1'] as const
-
-const CLIENT_SECRET = /^[\x21-\x7e]{1,256}$/
 
 type Session = {
   botId: string
@@ -99,10 +92,7 @@ export class FeishuQrAuth {
     this.createSessionId = options.createSessionId ?? randomUUID
   }
 
-  begin(
-    botId: string,
-    input: { dmAllowlist?: FeishuDmAllowlist; group?: FeishuGroupPolicy } = {}
-  ): Promise<FeishuQrBeginResult> {
+  begin(botId: string, input: FeishuQrRules = {}): Promise<FeishuQrBeginResult> {
     this.cancelAll()
     let resolveBegin: (result: FeishuQrBeginResult) => void = () => {}
     const started = new Promise<FeishuQrBeginResult>((resolve) => {
@@ -133,7 +123,8 @@ export class FeishuQrAuth {
         scopes: { tenant: [...TENANT_SCOPES] },
         events: { items: { tenant: [...TENANT_EVENTS] } }
       },
-      createOnly: true,
+      // Why: the official page decides between a new app and an existing one, so the phone can
+      // replace a bot in place; the dialog confirms that before the QR code is shown.
       signal: session.controller.signal,
       onQRCodeReady: (info) => this.handleQrReady(session, info),
       onStatusChange: (info) => {
@@ -215,7 +206,7 @@ export class FeishuQrAuth {
   private async handleSuccess(
     session: Session,
     botId: string,
-    input: { dmAllowlist?: FeishuDmAllowlist; group?: FeishuGroupPolicy },
+    input: FeishuQrRules,
     result: FeishuQrRegisterResult
   ): Promise<void> {
     if (session.settled) {
@@ -243,8 +234,14 @@ export class FeishuQrAuth {
         },
         session.controller.signal
       )
-    } catch {
-      this.fail(session, 'save-failed', appId)
+    } catch (error) {
+      this.fail(
+        session,
+        error instanceof Error && error.message === FEISHU_APP_ALREADY_CONNECTED
+          ? 'already-connected'
+          : 'save-failed',
+        appId
+      )
       return
     }
     if (session.settled) {

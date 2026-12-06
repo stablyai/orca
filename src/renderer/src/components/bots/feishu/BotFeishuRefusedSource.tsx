@@ -1,3 +1,4 @@
+// @protected-copy scope=file
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { FeishuRefusal } from '../../../../../shared/bots/feishu-local'

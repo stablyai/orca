@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isFeishuAuthorizationUrl,
   type FeishuDmAllowlist,
@@ -19,23 +19,25 @@ export function BotFeishuQrSetup({
   bot,
   dmAllowlist,
   group,
+  autoStart = false,
   disabled,
   onOpen,
-  onOpenApp,
-  onActiveChange
+  onOpenApp
 }: {
   bot: Bot
   dmAllowlist: FeishuDmAllowlist | null
   group: FeishuGroupPolicy | null
+  /** Starts a session as soon as the dialog opens; the QR is shown without an extra click. */
+  autoStart?: boolean
   disabled: boolean
   onOpen: (url: string) => void
   onOpenApp: (appId: string) => void
-  onActiveChange?: (active: boolean) => void
 }): React.JSX.Element {
   const [view, setView] = useState<FeishuQrView>({ kind: 'idle' })
   const [session, setSession] = useState<{ id: string; authUrl: string } | null>(null)
   const attempt = useRef(0)
   const closed = useRef(false)
+  const started = useRef(false)
 
   useEffect(() => {
     closed.current = false
@@ -44,13 +46,7 @@ export function BotFeishuQrSetup({
     }
   }, [])
 
-  const active = view.kind === 'starting' || view.kind === 'waiting'
-  useEffect(() => {
-    onActiveChange?.(active)
-  }, [active, onActiveChange])
-  useEffect(() => () => onActiveChange?.(false), [onActiveChange])
-
-  const start = async (): Promise<void> => {
+  const start = useCallback(async (): Promise<void> => {
     const current = ++attempt.current
     setView({ kind: 'starting' })
     try {
@@ -90,7 +86,15 @@ export function BotFeishuQrSetup({
         setView({ kind: 'error', error: UNKNOWN_ERROR })
       }
     }
-  }
+  }, [bot, dmAllowlist, group])
+
+  useEffect(() => {
+    if (!autoStart || disabled || started.current) {
+      return
+    }
+    started.current = true
+    void start()
+  }, [autoStart, disabled, start])
 
   useEffect(() => {
     if (!session) {

@@ -1,4 +1,4 @@
-import { access, open } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
@@ -9,14 +9,21 @@ import type {
   FeishuRules,
   FeishuSetup
 } from '../../shared/bots/feishu-local'
-import { dmKey, type Binding } from './feishu-binding'
+import type { Binding } from './feishu-binding'
 import { feishuStore, type FeishuStore } from './feishu-store-ops'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { listProfiles } from './feishu-cli'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { canStoreFeishuSecret, reserveFeishuSetup } from './feishu-connect-reservation'
+import { readFeishuLocalState } from './feishu-local-state'
+import {
+  stageFeishuFile,
+  wakeFeishuConnections,
+  watchFeishuConnections
+} from './feishu-local-connections'
 import { FeishuConnection } from './feishu-connection'
 import { FeishuQrAuth } from './feishu-qr-auth'
+import { removeFeishuLocal } from './feishu-local-remove'
+import { feishuReservationError } from './feishu-reservation-error'
+import { restoreFeishuBindings } from './feishu-local-restore'
 
 export class FeishuLocalHost {
   private readonly inbox: FeishuStore
@@ -43,7 +50,15 @@ export class FeishuLocalHost {
       connect: (bot, setup, signal) => this.connectBot(bot, setup, { awaitPairing: true, signal }),
       log: (message) => console.warn('[feishu-qr]', message)
     })
-    this.opening = this.restore().catch(() => {
+    this.opening = restoreFeishuBindings({
+      file: this.file,
+      scope: this.scope,
+      inbox: this.inbox,
+      runtime: this.runtime,
+      stopping: () => this.stopping,
+      launch: (binding, secret, pair, awaitingPair) =>
+        this.launch(binding, secret, pair, awaitingPair)
+    }).catch(() => {
       this.restoreFailed = true
     })
     this.unwatch = runtime.onBotsWritten(() => {
@@ -57,43 +72,6 @@ export class FeishuLocalHost {
         }
       }
     })
-  }
-  private async restore(): Promise<void> {
-    try {
-      await access(this.file)
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) === 'ENOENT') {
-        return
-      }
-      throw error
-    }
-    if (this.stopping) {
-      return
-    }
-    for (const b of await this.inbox.bindings(this.scope)) {
-      if (this.stopping) {
-        return
-      }
-      let secret: string | null = null
-      if (b.profile === null) {
-        const sealed = await this.inbox.credential(b.account)
-        try {
-          if (sealed) {
-            secret = getSecretStore().decryptString(Buffer.from(sealed, 'base64'))
-          }
-        } catch {
-          /* Leave an unreadable credential disconnected. */
-        }
-      }
-      if (this.stopping) {
-        return
-      }
-      if (this.runtime.bots.list().some((bot) => bot.id === b.bot)) {
-        this.launch(b, secret, false, b.awaitingPair)
-      } else {
-        await this.inbox.remove(this.scope, b.bot, b.account)
-      }
-    }
   }
   private launch(b: Binding, secret: string | null, pair: boolean, awaitingPair = false): void {
     const c = new FeishuConnection(this.runtime, this.inbox, this.scope, b)
@@ -116,15 +94,13 @@ export class FeishuLocalHost {
   qrCancel(bot: string, sessionId: string): { cancelled: boolean } {
     return { cancelled: this.qr.cancel(bot, sessionId) }
   }
-  async state(bot: string): Promise<FeishuLocalState> {
-    await this.opening
-    if (this.restoreFailed) {
-      throw new Error('Could not read Feishu bindings')
-    }
-    if (this.failedRemovals.has(bot)) {
-      return { status: 'disconnect-failed' }
-    }
-    return this.active.get(bot)?.state() ?? { status: 'off', qrAvailable: canStoreFeishuSecret() }
+  state(bot: string): Promise<FeishuLocalState> {
+    return readFeishuLocalState(
+      this.opening,
+      this.restoreFailed,
+      this.failedRemovals.has(bot),
+      this.active.get(bot)
+    )
   }
   async profiles(): Promise<string[]> {
     return (await listProfiles()).map((p) => p.name)
@@ -166,8 +142,8 @@ export class FeishuLocalHost {
     try {
       await (await open(this.file, 'a', 0o600)).close()
       binding = await this.inbox.add(this.scope, bot, reservation)
-    } catch {
-      throw new Error('Could not reserve this Feishu app for this bot')
+    } catch (error) {
+      throw new Error(feishuReservationError(error))
     }
     if (signal?.aborted) {
       await this.inbox
@@ -203,7 +179,7 @@ export class FeishuLocalHost {
       throw new Error('This Feishu connection cannot start pairing')
     }
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
-    return connection.state()
+    return this.state(bot)
   }
   async updateRules(bot: string, rules: FeishuRules): Promise<void> {
     await this.opening
@@ -222,69 +198,36 @@ export class FeishuLocalHost {
     connection.binding.group = group
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
   }
-  async remove(bot: string): Promise<void> {
-    await this.opening
-    const c = this.active.get(bot)
-    if (!c || this.stopping) {
-      return
-    }
-    const pending = this.retiring.get(bot)
-    if (pending) {
-      return pending
-    }
-    const removal = c
-      .stop()
-      .then(async () => {
-        await this.inbox.remove(this.scope, bot, c.binding.account)
-        this.failedRemovals.delete(bot)
-        if (this.active.get(bot) === c) {
-          this.active.delete(bot)
-        }
-        this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
-      })
-      .catch((error: unknown) => {
-        this.failedRemovals.add(bot)
-        this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
-        throw error
-      })
-      .finally(() => this.retiring.delete(bot))
-    this.retiring.set(bot, removal)
-    return removal
+  remove(bot: string): Promise<void> {
+    return removeFeishuLocal(
+      {
+        opening: this.opening,
+        stopping: () => this.stopping,
+        active: this.active,
+        retiring: this.retiring,
+        failedRemovals: this.failedRemovals,
+        inbox: this.inbox,
+        scope: this.scope,
+        notify: (target) =>
+          this.runtime.notifyBotsChanged({ botIds: [target], kinds: ['settings'] })
+      },
+      bot
+    )
   }
-  async stageFile(
+  stageFile(
     botId: string,
     externalId: string,
     mid: string,
     name: string,
     bytes: Buffer
   ): Promise<void> {
-    const c = this.active.get(botId)
-    if (
-      this.stopping ||
-      this.retiring.has(botId) ||
-      this.failedRemovals.has(botId) ||
-      !c ||
-      !c.binding.owner ||
-      dmKey(c.binding).externalId !== externalId ||
-      !this.runtime.bots.enabled() ||
-      !this.runtime.bots.list().some((b) => b.id === botId && !b.paused)
-    ) {
-      throw new Error('This Feishu conversation cannot receive files')
-    }
-    await this.inbox.stageFile(c.binding.account, mid, name, bytes)
+    return stageFeishuFile(this.active.get(botId), this.stopping, externalId, mid, name, bytes)
   }
   repliesFilled(): void {
-    for (const c of this.active.values()) {
-      c.wake()
-    }
+    wakeFeishuConnections(this.active.values(), this.stopping)
   }
   rewatch(): void {
-    if (this.stopping) {
-      return
-    }
-    for (const c of this.active.values()) {
-      c.watch()
-    }
+    watchFeishuConnections(this.active.values(), this.stopping)
   }
   async stop(): Promise<void> {
     if (this.stopping) {
