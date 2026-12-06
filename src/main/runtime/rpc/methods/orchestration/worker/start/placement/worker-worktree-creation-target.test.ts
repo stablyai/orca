@@ -6,10 +6,7 @@ function resolve(
   showRepo: () => Promise<{ id: string }>
 ) {
   return resolveWorkerWorktreeCreationTarget({
-    runtime: {
-      showManagedWorktree: vi.fn(),
-      showRepo: vi.fn(showRepo)
-    } as never,
+    runtime: { showManagedWorktree: vi.fn(), showRepo: vi.fn(showRepo) },
     requestedWorktree: 'new-top-level',
     callerWorktreeId: 'repo_a::/work/coordinator',
     params: { repo: 'name:billing', ...params }
