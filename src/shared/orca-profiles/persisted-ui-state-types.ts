@@ -133,6 +133,8 @@ export type PersistedUIState = {
   agentsShowSearch?: boolean
   /** Agents-view unread-only thread filter. Absent means 'all'. */
   agentsReadFilter?: ThreadReadFilter
+  /** Agents-view Needs you-only thread filter. Absent means off. */
+  agentsNeedsYouOnly?: boolean
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
   collapsedGroups: string[]

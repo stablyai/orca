@@ -116,6 +116,8 @@ export type UISlicePreferences = {
   setAgentsShowSearch: (v: boolean) => void
   agentsReadFilter: ThreadReadFilter
   setAgentsReadFilter: (v: ThreadReadFilter) => void
+  agentsNeedsYouOnly: boolean
+  setAgentsNeedsYouOnly: (v: boolean) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
   collapsedGroups: Set<string>
