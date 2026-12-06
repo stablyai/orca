@@ -130,4 +130,71 @@ describe('rich markdown round trip', () => {
     expect(getMarkdownRichModeUnsupportedReason(listFence)).toBeNull()
     expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
   })
+
+  it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {
+    const markdown = 'Intro\n```text\na\n```\n\nBetween\n\n```java\nList<T> items;\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
+      markdown
+    )
+  })
+
+  it('does not close a fence on a fence line that carries an info string', () => {
+    for (const markdown of [
+      '```text\na\n```java\nList<T> items;\n```\n',
+      'Plan:\n```markdown\nHere is code:\n```tsx\nconst x = <div/>\n```\n```\n'
+    ]) {
+      expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
+        markdown
+      )
+    }
+  })
+
+  it('does not open a fence on a backtick fence line whose info string holds a backtick', () => {
+    const encoded = encodeRawMarkdownHtmlForRichEditor(
+      '```js``` is inline\n<b>x</b>\n\n```\nList<T>\n```\n',
+      createRichMarkdownEditorCodec()
+    )
+    expect(encoded.endsWith('\n\n```\nList<T>\n```\n')).toBe(true)
+  })
+
+  it('ends inline code spans at the paragraph and keeps unmatched backticks literal', () => {
+    const listMarkdown =
+      '* item\n  ```ts\n  x\n  ```\n* stray `a\n* `List<T>`\n\n\nPress ``` then `List<T>`\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(listMarkdown, createRichMarkdownEditorCodec())).toBe(
+      listMarkdown
+    )
+
+    const htmlMarkdown =
+      'Intro:\n```\ncode\n```\nPress the ` key, then run `make`.\n\n<div>x</div>\n\nSee `foo`.\n'
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(htmlMarkdown, codec)
+    expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
+    expect(encoded.endsWith('\n\nSee `foo`.\n')).toBe(true)
+    expect(getMarkdownRichModeUnsupportedReason(htmlMarkdown)).toBeNull()
+  })
+
+  it('ends an inline code span search at a fence line', () => {
+    const markdown =
+      'Press ` to open the console:\n```js\nconst s = `hi ${x}`\n```\n\n<div>y</div>\n\nUse List<T> `a<b>`.\n'
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(markdown, codec)
+    expect(encoded).toContain('\n```js\nconst s = `hi ${x}`\n```\n\n')
+    expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
+    expect(
+      encoded.endsWith(`Use List${codec.transport.create('inline-html', '<T>')} \`a<b>\`.\n`)
+    ).toBe(true)
+  })
+
+  it('opens a fence on the same line as a list marker', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(
+      '- ```ts\n  List<T> a;\n  ```\n\nText <b>x</b>\n\n```\nMap<K>\n```\n',
+      codec
+    )
+    expect(encoded).toBe(
+      `- \`\`\`ts\n  List<T> a;\n  \`\`\`\n\nText ${codec.transport.create('inline-html', '<b>')}x${codec.transport.create('inline-html', '</b>')}\n\n\`\`\`\nMap<K>\n\`\`\`\n`
+    )
+    const fencedListFence = '```\n- ```\nList<T>\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
 })

@@ -1,12 +1,15 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  getDefaultWakaTimeSettings,
   WAKATIME_CATEGORIES,
   type WakaTimeActivityEvent,
   type WakaTimeOpenProject,
   type WakaTimeSettings,
   type WakaTimeStatusSnapshot
 } from '../../wakatime/wakatime-types'
+
+export { getDefaultWakaTimeSettings }
 
 export const WakaTimeSettingsSchema: z.ZodType<WakaTimeSettings> = lazyZodSchema(() =>
   z.object({

@@ -1,5 +1,4 @@
-import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeGateBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
 const hiddenClaims = new Map<string, { count: number; graphics: number; mounted: number }>()
 
@@ -21,9 +20,7 @@ function sendHiddenState(
   retainGraphics = false,
   retainTail = false
 ): void {
-  recordTerminalFreezeBreadcrumb(hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark', {
-    id: redactPtyIdForDiagnostics(ptyId)
-  })
+  recordTerminalFreezeGateBreadcrumb(hidden, ptyId)
   const pty = (globalThis as { window?: Window }).window?.api?.pty
   if (retainTail) {
     pty?.setHiddenRendererPty?.(ptyId, hidden, retainGraphics, true)

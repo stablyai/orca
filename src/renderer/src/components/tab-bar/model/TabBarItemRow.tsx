@@ -9,7 +9,8 @@ import EditorFileTab from '../editor-tabs/EditorFileTab'
 import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
-import { getTabDragLabel, resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
+import { getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -63,8 +64,11 @@ type TabBarItemRowProps = {
   isExpanded: boolean
   /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
   liveAgent?: string
+  /** Display-only disambiguated label for colliding plain-shell tabs in this worktree. */
+  displayTitleOverride?: string
+  /** Underlying folder title for `displayTitleOverride`, kept as a primitive for memo equality. */
+  displayTitleBase?: string
   dropIndicator: DropIndicator
-  includeTopTabBorder: boolean
   canToggleViewMode: boolean
   isChatView: boolean
   /** Unified tab whose view mode the terminal tab toggles; absent when it has none. */
@@ -87,8 +91,9 @@ function TabBarItemRow({
   isActive,
   isExpanded,
   liveAgent,
+  displayTitleOverride,
+  displayTitleBase,
   dropIndicator,
-  includeTopTabBorder,
   canToggleViewMode,
   isChatView,
   viewModeTabId,
@@ -167,6 +172,10 @@ function TabBarItemRow({
         })
       )
   )
+  const terminalDisambiguation =
+    displayTitleOverride !== undefined && displayTitleBase !== undefined
+      ? { label: displayTitleOverride, baseTitle: displayTitleBase }
+      : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
     worktreeId,
@@ -174,7 +183,13 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(effectiveItem, generatedTabTitlesEnabled, conversationName, t),
+    label: getTabDragLabel(
+      effectiveItem,
+      generatedTabTitlesEnabled,
+      conversationName,
+      t,
+      terminalDisambiguation
+    ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
@@ -188,8 +203,7 @@ function TabBarItemRow({
     onTogglePin: () => actions.togglePinned(item),
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
-    dropIndicator,
-    includeTopTabBorder
+    dropIndicator
   }
   const sortableTabProps = {
     ...shared,
@@ -206,7 +220,12 @@ function TabBarItemRow({
     return (
       <TerminalSortableTab
         {...sortableTabProps}
-        tab={resolveTerminalItemTab(effectiveItem.data, generatedTabTitlesEnabled)}
+        tab={resolveTerminalItemTab(
+          effectiveItem.data,
+          generatedTabTitlesEnabled,
+          terminalDisambiguation
+        )}
+        signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}
@@ -264,7 +283,6 @@ function TabBarItemRow({
         namingFailure={effectiveItem.data.customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
-        sizing={isBotChat ? 'content' : 'terminal'}
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}

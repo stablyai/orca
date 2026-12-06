@@ -14,6 +14,11 @@ import {
   isUnstoppedPtyRemovalError
 } from '../../../../shared/worktree/removal/removal'
 import {
+  readStructuredSessionTeardownRefusal,
+  StructuredSessionTeardownRefusedError
+} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import {
   getExplicitWorktreeIdSelector,
   getRuntimeWorktreeRemovalOptionsKey
 } from '../catalog/runtime-worktree-selection'
@@ -81,12 +86,25 @@ export function closeOutcome(result: RuntimeWorktreeTerminalCloseResult): Lifecy
 
 /** A delete whose PTY stop went unproven (not seen live) lost contact; any other error is definite. */
 export function deleteLostContact(error: unknown): boolean {
+  // The session gate answered; path text quoting a PTY marker is not lost contact.
+  if (isProvenSessionRefusal(error)) {
+    return false
+  }
   if (!(error instanceof Error)) {
     return false
   }
   return (
     error.message === LIVENESS_UNAVAILABLE ||
     (isUnstoppedPtyRemovalError(error.message) && !isProvenLivePtyRemovalError(error.message))
+  )
+}
+
+/** The gate's own error, or the recipe relay's copy of the environment's reply carrying the same proof. */
+function isProvenSessionRefusal(error: unknown): boolean {
+  return (
+    error instanceof StructuredSessionTeardownRefusedError ||
+    (error instanceof RecipeWorkspaceRemovalError &&
+      readStructuredSessionTeardownRefusal(error.data) !== null)
   )
 }
 

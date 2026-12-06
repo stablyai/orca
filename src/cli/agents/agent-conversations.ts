@@ -1,9 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -65,7 +62,7 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
       throw new RuntimeClientError(
         'invalid_argument',

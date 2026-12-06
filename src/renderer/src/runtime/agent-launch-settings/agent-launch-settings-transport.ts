@@ -70,7 +70,7 @@ export function hostAgentLaunchSettingsSource(
   const permission = snapshot.agentPermission
   const choices = snapshot.agentChoices
   return {
-    // An older host can still report a removed agent (Gemini CLI) as its default.
+    // Another build's host can report an agent this one doesn't know as its default.
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
