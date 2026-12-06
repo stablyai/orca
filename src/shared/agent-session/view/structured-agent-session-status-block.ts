@@ -68,6 +68,7 @@ export function structuredAgentSessionStatusBlock(
     ...(body.tone !== undefined ? { tone: body.tone } : modelFallback ? { tone: 'notice' } : {}),
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
+    ...(body.liveRetryShown === true ? { liveRetryShown: true as const } : {}),
     ...(automationResult ? { automationResult } : {}),
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
@@ -97,6 +98,15 @@ export function structuredAgentSessionStatusBlock(
             fromAgent: body.harnessSwitch.fromAgent,
             toAgent: body.harnessSwitch.toAgent,
             ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
+          }
+        }
+      : {}),
+    ...(body.compaction && presentation === 'compaction'
+      ? {
+          compaction: {
+            ...(body.compaction.tokensBefore ? { tokensBefore: body.compaction.tokensBefore } : {}),
+            ...(body.compaction.tokensAfter ? { tokensAfter: body.compaction.tokensAfter } : {}),
+            ...(body.compaction.idle ? { idle: true as const } : {})
           }
         }
       : {}),

@@ -168,6 +168,8 @@ export async function startWorkerFollowUp(args: {
   takesMailOf?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
+  /** `send --for <message id>`: the question this follow-up is started to answer. */
+  forQuestion?: string
 }): Promise<WorkerFollowUpOutcome> {
   const { ctx, db } = args
   const { latest, resource } = args.plan
@@ -189,7 +191,8 @@ export async function startWorkerFollowUp(args: {
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
-          : {})
+          : {}),
+        ...(args.forQuestion !== undefined ? { forQuestion: args.forQuestion } : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.
       { ...ctx, orchestrationMutation: undefined },

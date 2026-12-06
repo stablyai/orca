@@ -3,6 +3,7 @@ import { getRepositoryGitHooksSearchEntries } from '@/components/settings/reposi
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
+import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
 import {
   getPluginsPaneSearchEntries,
   getPluginsSectionPresentation
@@ -72,7 +73,7 @@ export function buildRemoteSettingsSections(
             'Work on another machine from here.'
           ),
       icon: Server,
-      searchEntries: [runtimeEnvironmentsSearchEntry],
+      searchEntries: [runtimeEnvironmentsSearchEntry, ...getWslHostsSearchEntries()],
       group: 'remote'
     },
     ...(showDesktopOnlySettings && isMac

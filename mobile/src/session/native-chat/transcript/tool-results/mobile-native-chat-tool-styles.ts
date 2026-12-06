@@ -273,6 +273,12 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   diffDelText: {
     color: colors.chatDiffRemoved
   },
+  diffAddWord: {
+    backgroundColor: colors.diffAddedGutter
+  },
+  diffDelWord: {
+    backgroundColor: colors.diffDeletedGutter
+  },
   diffText: {
     flex: 1,
     minWidth: 0,

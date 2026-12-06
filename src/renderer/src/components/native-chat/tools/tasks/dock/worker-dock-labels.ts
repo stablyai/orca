@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { sliceAtCodeUnitLimit } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function workerDockStateLabel(t: Translate, state: WorkerDockEntry['state']): string {
   switch (state) {
@@ -190,6 +191,6 @@ const SPOKEN_COMMAND_MAX = 60
  *  chip's "latest"): a command line is cut near 60 characters. */
 export function workerDockSpokenTitle(kind: string | undefined, title: string): string {
   return kind === 'command' && title.length > SPOKEN_COMMAND_MAX
-    ? `${title.slice(0, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
+    ? `${sliceAtCodeUnitLimit(title, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
     : title
 }

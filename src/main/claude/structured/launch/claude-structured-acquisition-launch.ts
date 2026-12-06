@@ -1,7 +1,15 @@
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
-import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  launchAccountFencedError,
+  launchPreparationFailure
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  agentSessionAccountHome,
+  agentSessionAccountHomesEqual
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { stopAgentSessionProviderRoot } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
@@ -108,6 +116,17 @@ export async function resolveClaudeAcquisitionLaunch(args: {
         throw launchPreparationFailure(error)
       })
     acquisitions.assertCurrent(sessionId, attempt)
+    // A replayed start launches only on the account its replay was allowed for: an account chosen
+    // since then gets no cold start on that allowance, and nothing spawns.
+    if (
+      input.accountFence &&
+      !agentSessionAccountHomesEqual(
+        agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, launch.claudeConfigDir),
+        input.accountFence
+      )
+    ) {
+      throw launchAccountFencedError()
+    }
     // Saved effort waits out the version probe: a guess fails an old CLI's launch or defers effort.
     const effortFlag =
       input.options?.effort === undefined

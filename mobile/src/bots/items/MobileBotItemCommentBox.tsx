@@ -57,6 +57,8 @@ import {
   shownBotItemCommentDrafts as shownDrafts
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt-hidden-characters'
 
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
@@ -153,9 +155,11 @@ export function MobileBotItemCommentBox({
     bot.agent
   )
   // The chat composer's `@` files and `/` skills; commands act on a chat, which a comment is not.
+  const hidden = useMobileNativeChatHiddenCharacters(key, text)
   const menu = useMobileNativeChatComposerMenu({
     value: text,
     onChangeText: setText,
+    stripFieldEdit: hidden.stripEdit,
     agent: bot.agent,
     structuredCatalog: undefined,
     skillsOnly: true,
@@ -241,7 +245,7 @@ export function MobileBotItemCommentBox({
         '{{host}} is offline. Your comment is kept; Comment works again when it’s back.',
         { host: hostName }
       )
-    : null
+    : hidden.removal && hiddenCharacterRemovalNotice(hidden.removal, t)
   // Only the bare line is a pill: anything above or below it makes the box a card.
   const pill = !open && !quote && !error && !notice
   return (
@@ -357,7 +361,7 @@ export function MobileBotItemCommentBox({
       ) : null}
       {error || notice ? (
         <View style={styles.notice}>
-          {notice && !error ? <WifiOff size={12} color={colors.textSecondary} /> : null}
+          {notice && !error && !online ? <WifiOff size={12} color={colors.textSecondary} /> : null}
           <Text style={[styles.noticeText, error ? styles.errorText : null]}>
             {error ?? notice}
           </Text>

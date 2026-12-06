@@ -229,6 +229,7 @@ export function createUpdateWorktreeMeta(
           repoId: reviewRepo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(reviewRepo),
           ...getWorkspaceReviewRefreshHints(targetEnriched, worktreeForUpdate),
+          currentHeadOid: worktreeForUpdate?.head ?? null,
           force: true
         })
       }

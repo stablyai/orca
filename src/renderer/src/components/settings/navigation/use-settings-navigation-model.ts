@@ -24,16 +24,9 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  buildSettingsProjectTree,
-  collectRepoLastActivityAt,
-  createSettingsProjectHeaderRepoLookup
-} from './settings-project-tree'
+import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
+import { useSettingsProjectTree } from './use-settings-project-tree'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
-
-const readAppStoreState = () => useAppStore.getState()
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -258,39 +251,11 @@ export function useSettingsNavigationModel(
       ]
     })
   }, [model.repos, model.settingsProjectList, navSections])
-  // Capture numeric activity timestamps by value once per Settings visit in Recent mode:
-  // worktreeActivityStamps.table is mutated in place, so holding the slot object would drift on later rebuilds.
-  const repoLastActivityAt = useMemo(() => {
-    if (model.projectOrderBy !== 'recent') {
-      return undefined
-    }
-    const state = readAppStoreState()
-    return collectRepoLastActivityAt(
-      state.repos,
-      selectWorktreesByRepo(state),
-      state.worktreeActivityStamps
-    )
-  }, [model.projectOrderBy])
-  // Memoize tree derivation on catalog/group inputs so typing in Settings search never rebuilds it.
-  const projectTree = useMemo(
-    () =>
-      buildSettingsProjectTree({
-        repoSections: projectNavSections,
-        repos: model.repos,
-        projectGroups: model.projectGroups,
-        hookSettingsGroups: model.hookSettingsGroups,
-        projectOrderBy: model.projectOrderBy,
-        repoLastActivityAt
-      }),
-    [
-      model.hookSettingsGroups,
-      model.projectGroups,
-      model.projectOrderBy,
-      model.repos,
-      projectNavSections,
-      repoLastActivityAt
-    ]
-  )
+  const projectTree = useSettingsProjectTree({
+    repoSections: projectNavSections,
+    repos: model.repos,
+    hookSettingsGroups: model.hookSettingsGroups
+  })
 
   return {
     applyTheme,

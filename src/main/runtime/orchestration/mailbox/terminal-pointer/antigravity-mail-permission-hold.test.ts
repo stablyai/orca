@@ -52,8 +52,24 @@ afterEach(() => {
 
 const RULE = '─'.repeat(60)
 
-function composer(title = 'agy'): string {
-  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts\x1b[22;2H`
+function composer(title = 'agy', text = ''): string {
+  const lines = text ? text.split('\n') : ['']
+  const first = lines[0] ? `> ${lines[0]}` : '>'
+  const rest = lines.slice(1).map((line) => `  ${line}`)
+  const body = [first, ...rest].join('\r\n')
+  const cursorRow = 22 + rest.length
+  const cursorCol = rest.length > 0 ? (rest.at(-1)?.length ?? 0) + 1 : first.length + 1
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H${RULE}\r\n${body}\r\n${RULE}\r\n? for shortcuts\x1b[${cursorRow};${cursorCol}H`
+}
+
+function claudeComposer(text = '', title = '✳ Claude Code'): string {
+  const first = text ? `❯ ${text}` : '❯ '
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H${RULE}\r\n${first}\r\n${RULE}\x1b[22;${first.length + 1}H`
+}
+
+function stagedPointerText(write: ReturnType<typeof vi.fn>): string {
+  const call = write.mock.calls.find(([, payload]) => isMailboxPointer(payload))
+  return String(call?.[1] ?? '').trim()
 }
 
 const STANDARD_PROMPT_ROWS = [
@@ -163,9 +179,18 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(enterCount(write)).toBe(0)
       expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
 
-      // Prompt clears back to a clean composer with NO title change (no observeAgentIdle edge):
-      // the armed delivery recheck must resume the deferred Enter without typing a duplicate wake.
-      runtime.onPtyData(PTY_ID, composer(), 3)
+      // Prompt clears back to the composer still holding the staged pointer with NO title change
+      // (no observeAgentIdle edge): the armed delivery recheck must resume the deferred Enter
+      // without typing a duplicate wake, and agy clears its composer when Enter lands.
+      const staged = stagedPointerText(write)
+      let seq = 3
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (data === '\r') {
+          runtime.onPtyData(PTY_ID, composer(), ++seq)
+        }
+        return true
+      })
+      runtime.onPtyData(PTY_ID, composer('agy', staged), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
@@ -303,7 +328,24 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(enterCount(write)).toBe(0)
       expect(db.getMessageById(first.id)?.delivered_at).toBeNull()
 
-      // Once provider supplies a clean non-blank frame again, deferred Enter resumes via recheck.
+      // Once provider supplies a non-blank frame still showing the staged pointer in the composer,
+      // deferred Enter resumes via recheck without typing a duplicate wake.
+      const staged = stagedPointerText(write)
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (data === '\r') {
+          providerSnapshot = {
+            data: '',
+            cols: 120,
+            rows: 40,
+            seq: outputSeq,
+            source: 'headless',
+            alternateScreen: false,
+            visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
+          }
+          runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+        }
+        return true
+      })
       providerSnapshot = {
         data: '',
         cols: 120,
@@ -311,7 +353,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         seq: outputSeq,
         source: 'headless',
         alternateScreen: false,
-        visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
+        visibleProjection: { lines: [RULE, `> ${staged}`, RULE, '? for shortcuts'] }
       }
       runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
@@ -507,8 +549,17 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
-      // Clear prompt and any prior recheck timer, then type before an idle title hits observeAgentIdle.
-      runtime.onPtyData(PTY_ID, composer('agy'), 3)
+      // Clear prompt back to the staged pointer and clear any prior recheck timer, then record a
+      // live keystroke (e.g. dismissing the prompt) right before an idle title hits observeAgentIdle.
+      const staged = stagedPointerText(write)
+      let seq = 4
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (data === '\r') {
+          runtime.onPtyData(PTY_ID, composer('agy'), ++seq)
+        }
+        return true
+      })
+      runtime.onPtyData(PTY_ID, composer('agy', staged), 3)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       runtime['clearDeliveryRecheck'](PTY_ID)
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'draft text')
@@ -520,7 +571,8 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
       expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
 
-      // Once active typing settles, the re-armed delivery recheck submits Enter without another title edge.
+      // Once active typing settles, the re-armed delivery recheck confirms the staged pointer still
+      // owns the composer and submits Enter without another title edge.
       await vi.advanceTimersByTimeAsync(3_000)
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(1)
@@ -541,7 +593,16 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     })
     try {
       await runtime.listTerminals()
-      runtime.onPtyData(PTY_ID, '\x1b[H\x1b[2J\x1b]0;✳ Claude Code\x07\x1b[21;1H❯ ', 1)
+      let seq = 1
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (isMailboxPointer(data)) {
+          runtime.onPtyData(PTY_ID, claudeComposer(data.trim()), ++seq)
+        } else if (data === '\r') {
+          runtime.onPtyData(PTY_ID, claudeComposer(''), ++seq)
+        }
+        return true
+      })
+      runtime.onPtyData(PTY_ID, claudeComposer(), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 

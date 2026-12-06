@@ -8,12 +8,13 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
+import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | 'unsettled' | null
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
@@ -42,11 +43,12 @@ function hasComposerDraft(
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
   awaitingUserInput?: boolean
-  screenHold?: 'prompt' | 'restoring' | 'unsettled' | null
+  screenHold?: AntigravityDeliveryScreenHold
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
+  providerHasDraft?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -58,7 +60,9 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const draft = !!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())
+  const draft =
+    (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
+    args.providerHasDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.

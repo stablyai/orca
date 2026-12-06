@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,
   RendererStatusAck
@@ -109,6 +110,8 @@ export type RuntimeApi = {
     // Absent in the web client, whose catalog lives in the browser rather than a CLI-editable file.
     onCatalogChanged?: (callback: () => void) => () => void
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
+    /** Paired machines' own WSL hosts this client reaches through them; absent where none are. */
+    listRelayedWslHosts?: () => Promise<RelayedWslHostMachine[]>
     addFromPairingCode: (args: {
       name: string
       pairingCode: string
