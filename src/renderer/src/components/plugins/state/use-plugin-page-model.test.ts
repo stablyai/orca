@@ -79,12 +79,12 @@ describe('usePluginPageModel Show newer', () => {
     cleanup()
   })
 
-  it('reloads the catalog and moves to the newer release when only the preview saw it', async () => {
+  it('rereads the catalog and moves to the newer release when only the preview saw it', async () => {
     const fetchPreview = vi.fn(fetchNewest())
     let rerenderWith: (entry: PluginListEntry) => void = () => undefined
     const reloadCatalog = vi.fn(async () => {
       rerenderWith(newerEntry)
-      return true
+      return [newer]
     })
     const view = renderHook(
       ({ entry }: Props) =>
@@ -94,82 +94,36 @@ describe('usePluginPageModel Show newer', () => {
     rerenderWith = (entry) => view.rerender({ entry })
     await act(async () => {})
     expect(view.result.current.stale).toBe(true)
-    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c1')
 
     await act(async () => view.result.current.showNewer())
 
     expect(reloadCatalog).toHaveBeenCalledTimes(1)
     expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c2')
     expect(view.result.current.stale).toBe(false)
-    expect(view.result.current.preview?.marketplaceCommit).toBe('c2')
+    expect(view.result.current.rereadFailed).toBe(false)
   })
 
-  it('moves to a newer listed release without reloading the catalog', async () => {
-    const fetchPreview = vi.fn(
-      async (listing: PluginMarketplaceHostListing): Promise<PluginPagePreview> => ({
-        ok: true,
-        preview: previewOf(listing)
-      })
-    )
-    const reloadCatalog = vi.fn(async () => true)
-    const view = renderHook(
-      ({ entry }: Props) =>
-        usePluginPageModel({ entry, fetchPreview, refreshing: false, reloadCatalog }),
-      { initialProps: { entry: olderEntry } }
-    )
-    await act(async () => {})
-    view.rerender({ entry: newerEntry })
-    await act(async () => {})
-    // Why: the page stays pinned to what it showed until asked.
-    expect(view.result.current.stale).toBe(true)
-    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c1')
-
-    await act(async () => view.result.current.showNewer())
-
-    expect(reloadCatalog).not.toHaveBeenCalled()
-    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c2')
-    expect(view.result.current.stale).toBe(false)
-  })
-
-  it('says the reload failed and keeps Show newer for another try', async () => {
+  it('is busy while rereading and says so when the reread brings nothing newer', async () => {
     const fetchPreview = vi.fn(fetchNewest())
-    const reloadCatalog = vi.fn(async () => false)
+    let finish: (listings: PluginMarketplaceHostListing[]) => void = () => undefined
+    const reloadCatalog = vi.fn(
+      () =>
+        new Promise<PluginMarketplaceHostListing[]>((resolve) => {
+          finish = resolve
+        })
+    )
     const view = renderHook(() =>
       usePluginPageModel({ entry: olderEntry, fetchPreview, refreshing: false, reloadCatalog })
     )
     await act(async () => {})
 
-    await act(async () => view.result.current.showNewer())
+    act(() => view.result.current.showNewer())
+    expect(view.result.current.rereading).toBe(true)
 
-    expect(view.result.current.reloadFailed).toBe(true)
-    expect(view.result.current.stale).toBe(true)
+    await act(async () => finish([older]))
+
+    expect(view.result.current.rereading).toBe(false)
+    expect(view.result.current.rereadFailed).toBe(true)
     expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c1')
-
-    reloadCatalog.mockImplementation(async () => true)
-    await act(async () => view.result.current.showNewer())
-
-    expect(reloadCatalog).toHaveBeenCalledTimes(2)
-    expect(view.result.current.reloadFailed).toBe(false)
-  })
-
-  it('clears an earlier reload failure when it moves to a newer listed release', async () => {
-    const fetchPreview = vi.fn(fetchNewest())
-    const reloadCatalog = vi.fn(async () => false)
-    const view = renderHook(
-      ({ entry }: Props) =>
-        usePluginPageModel({ entry, fetchPreview, refreshing: false, reloadCatalog }),
-      { initialProps: { entry: olderEntry } }
-    )
-    await act(async () => {})
-    await act(async () => view.result.current.showNewer())
-    expect(view.result.current.reloadFailed).toBe(true)
-
-    // A later catalog load brings the newer release in on its own.
-    view.rerender({ entry: newerEntry })
-    await act(async () => view.result.current.showNewer())
-
-    expect(reloadCatalog).toHaveBeenCalledTimes(1)
-    expect(view.result.current.reloadFailed).toBe(false)
-    expect(view.result.current.entry.listing?.marketplaceCommit).toBe('c2')
   })
 })
