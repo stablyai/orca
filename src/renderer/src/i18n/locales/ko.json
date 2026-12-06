@@ -25807,6 +25807,12 @@
       "cancel": "취소",
       "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
+    },
+    "order": {
+      "handle": "{{account}} 순서 바꾸기",
+      "moveDown": "아래로 이동",
+      "moveUp": "위로 이동",
+      "saveFailed": "계정 순서를 저장할 수 없습니다"
     }
   },
   "osDocumentOpen": {

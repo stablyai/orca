@@ -26037,6 +26037,12 @@
       "cancel": "İptal",
       "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
+    },
+    "order": {
+      "handle": "{{account}} hesabının sırasını değiştir",
+      "moveDown": "Aşağı taşı",
+      "moveUp": "Yukarı taşı",
+      "saveFailed": "Hesap sırası kaydedilemedi"
     }
   },
   "fileSearch": {

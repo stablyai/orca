@@ -26470,6 +26470,12 @@
       "cancel": "Cancelar",
       "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Mover para baixo",
+      "moveUp": "Mover para cima",
+      "saveFailed": "Não foi possível salvar a ordem das contas"
     }
   },
   "fileSearch": {

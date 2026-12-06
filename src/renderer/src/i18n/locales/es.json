@@ -25529,6 +25529,12 @@
       "cancel": "Cancelar",
       "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Bajar",
+      "moveUp": "Subir",
+      "saveFailed": "No se pudo guardar el orden de las cuentas"
     }
   },
   "osDocumentOpen": {
