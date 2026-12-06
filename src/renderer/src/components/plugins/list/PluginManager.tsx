@@ -375,7 +375,7 @@ export function PluginManager({
                 cardHandlers={cardHandlers}
               />
             ) : null}
-            {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
+            {/* Why the error and loading too: until installed plugins are read, Browse can't tell what you have. */}
             {filter === 'all' || pluginsError || pluginsLoading ? installedGroup : null}
             {filter === 'available' && (pluginsLoading || pluginsError) ? null : (
               <PluginCatalogGroups
