@@ -142,6 +142,8 @@ describe('markdown line edits', () => {
     expect(tab('1. a\n2. |\n3. c')).toBe('1. a\n   1. |\n2. c')
     expect(shiftTab('1. a\n   1. |\n2. c')).toBe('1. a\n2. |\n3. c')
     expect(tab('1. a\n2.|')).toBe('1. a\n   1.|')
+    // An empty item ends at a blank line: the text past it stays where it is.
+    expect(tab('- a\n- |\n\n  text')).toBe('- a\n  - |\n\n  text')
     // The fence above is open to the end of its item; nested, the item would be its code.
     expect(tab('- a\n  ```\n  code\n- b|')).toBeNull()
   })

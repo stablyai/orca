@@ -52,13 +52,21 @@ export function nestedItem(
   const empty = EMPTY_ITEM.test(own)
   // A marker needs a space before its text.
   const typed = empty ? (/[ \t]$/.test(own) ? 'x' : ' x') : ''
-  const probe = `${text.slice(0, line.end)}${typed}${text.slice(line.end)}`
+  // An empty item ends at a blank line, so the lines past one are not its own to move.
+  const ends = empty && /^\n[ \t]*(?:\n|$)/.test(text.slice(line.end))
+  const probe = `${text.slice(0, line.end)}${typed}${ends ? '' : text.slice(line.end)}`
   if (!structure.listItemLineStarts(probe).has(line.start)) {
     return null
   }
   const changes = movedItem(probe, caret, outdent, structure)
   if (!empty || !changes) {
     return changes
+  }
+  // Moved alone, it must still leave the code and HTML below as they were, its text typed.
+  const literal = structure.literalText
+  const whole = `${text.slice(0, line.end)}${typed}${text.slice(line.end)}`
+  if (ends && literal && literal(applyChanges(whole, changes)) !== literal(whole)) {
+    return null
   }
   if (changes.some(({ from, to }) => from <= line.end && to > line.end)) {
     return null
