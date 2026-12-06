@@ -257,14 +257,20 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   )
 
   const visibleKey = visibleTerminalHandles.join('\0')
-  const connStateSeenRef = useRef(connState)
+  const streamSeenRef = useRef({ connState, client })
   useEffect(() => {
     const visible = visibleTerminalHandlesRef.current
+    const prev = streamSeenRef.current
     // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
-    connStateSeenRef.current = connState
+    const lostConnection = prev.connState === 'connected' && connState !== 'connected'
+    const clientChanged = prev.client !== null && prev.client !== client
+    streamSeenRef.current = { connState, client }
     for (const handle of terminalUnsubsRef.current.keys()) {
-      if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
+      if (
+        clientChanged ||
+        !visible.includes(handle) ||
+        (lostConnection && terminalResume.canResume(handle))
+      ) {
         unsubscribeTerminal(handle)
       }
     }
@@ -273,7 +279,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         subscribeToTerminal(handle)
       }
     }
-  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  }, [client, visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.
   useEffect(() => {
@@ -281,21 +287,13 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   }, [terminalResume, terminalTextScale])
 
   useEffect(() => {
-    if (activeSessionTab?.type !== 'markdown') {
-      return
-    }
-    const doc = markdownDocs.get(activeSessionTab.id)
-    if (!doc) {
+    if (activeSessionTab?.type === 'markdown' && !markdownDocs.get(activeSessionTab.id)) {
       void readMarkdownTab(activeSessionTab)
     }
   }, [activeSessionTab, markdownDocs, readMarkdownTab])
 
   useEffect(() => {
-    if (activeSessionTab?.type !== 'file') {
-      return
-    }
-    const doc = fileDocs.get(activeSessionTab.id)
-    if (!doc) {
+    if (activeSessionTab?.type === 'file' && !fileDocs.get(activeSessionTab.id)) {
       void readFileTab(activeSessionTab)
     }
   }, [activeSessionTab, fileDocs, readFileTab])
