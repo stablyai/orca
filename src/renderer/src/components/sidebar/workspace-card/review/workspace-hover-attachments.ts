@@ -179,17 +179,14 @@ export function isStoredLinkForReview(
   review: WorktreeCardPrDisplay,
   details?: WorkspaceReferenceDetailsMap
 ): boolean {
-  // Why: a link saved without a URL matches any repository's PR of that number; the review it
-  // loaded names its repository, so compare that instead.
-  const loaded = storedItem.url ? undefined : details?.[getWorkspaceAttachmentKey(storedItem)]
+  // Loaded details may establish identity only when the saved link has no proof of its own.
+  const loaded =
+    storedItem.url || getProvenWorkspaceReferenceIdentity(storedItem) !== undefined
+      ? undefined
+      : details?.[getWorkspaceAttachmentKey(storedItem)]
   const loadedUrl = loaded?.review?.url || loaded?.url
   const item = loadedUrl ? { ...storedItem, url: loadedUrl } : storedItem
-  const live = liveReviewItem(review)
-  const identity = live ? getProvenWorkspaceReferenceIdentity(live) : undefined
-  const storedIdentity = getProvenWorkspaceReferenceIdentity(item)
-  return storedIdentity !== undefined
-    ? storedIdentity === identity
-    : matchWorkspaceReferenceReview(item, review)
+  return matchWorkspaceReferenceReview(item, review)
 }
 
 /** The card's live review as a hover row when no stored link names it, so both stay reachable. */
