@@ -271,9 +271,14 @@ describe('archive hook warning state machine', () => {
   })
 
   it('fails closed when the reviewed repo owner disappears while orca.yaml read is pending', async () => {
+    const { promise: checkStarted, resolve: markCheckStarted } = Promise.withResolvers<void>()
     const { promise: pendingCheck, resolve: resolveCheck } = Promise.withResolvers<unknown>()
+    const checkHooks = vi.fn(() => {
+      markCheckStarted()
+      return pendingCheck
+    })
     vi.stubGlobal('window', {
-      api: { hooks: { check: vi.fn(() => pendingCheck) } }
+      api: { hooks: { check: checkHooks } }
     })
     try {
       const store = createTestStore()
@@ -294,7 +299,8 @@ describe('archive hook warning state machine', () => {
         'local',
         'deleted-archive'
       )
-      // Remove host A before its hook read resolves so only host B remains with the same repo id.
+      await checkStarted
+      // Remove host A after its hook read has started so only host B remains when it resolves.
       seedStore(store, { repos: [hostBRepo] })
       resolveCheck({
         status: 'ok',
@@ -304,6 +310,7 @@ describe('archive hook warning state machine', () => {
       })
 
       expect(await approvalPromise).toEqual({ decision: 'skip', skipReason: 'inspection-failed' })
+      expect(checkHooks).toHaveBeenCalledTimes(1)
       expect(openModal).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
