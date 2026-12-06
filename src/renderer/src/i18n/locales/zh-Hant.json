@@ -26541,6 +26541,7 @@
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
       "botItemNext": "下一個項目",
+      "botSelectByIndex": "選擇機器人 1–9",
       "pageSearch": "搜尋此頁面"
     },
     "group": {

@@ -28274,6 +28274,7 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
+      "botSelectByIndex": "Select bot 1–9",
       "pageSearch": "Search this page"
     },
     "group": {
