@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   acpSharedServerSpec,
   withSharedServerTempDirectory
@@ -24,7 +24,7 @@ function tempDir(prefix: string): string {
   return dir
 }
 
-const flushMacrotasks = () => new Promise<void>((resolveFlush) => setTimeout(resolveFlush, 15))
+const flushMacrotasks = () => new Promise<void>((resolveFlush) => setImmediate(resolveFlush))
 
 describe('Antigravity shared-server workspace isolation boundaries', () => {
   it('distinguishes supported, unsupported, and unanswered probes via real ANTIGRAVITY_LAUNCH_SPEC wiring and never caches stale shims', async () => {
@@ -104,7 +104,8 @@ process.exit(cfg.code ?? 0)
     const unsupported = await specFor(botA)
     expect(unsupported.launch.args).toEqual([shimScript, 'acp'])
 
-    // 3. Relative --add-dir resolves against the session cwd and stops at --.
+    // 3. Relative --add-dir resolves against the shared server base cwd (not per-workspace cwd) so
+    //    distinct workspaces with the same global --add-dir still pool onto one server key, and stops at --.
     writeFileSync(
       targetFile,
       JSON.stringify({
@@ -112,21 +113,24 @@ process.exit(cfg.code ?? 0)
         stderr: 'Usage: agy acp [flags]\n  --process-per-session  Serve each session\n'
       })
     )
-    const withAddDir = await specFor(botA, [
+    const addDirArgs = [
       '--add-dir',
       './docs',
       '--add-dir=shared/ref',
       '--',
       '--add-dir',
       './literal'
-    ])
-    expect(withAddDir.launch.args).toEqual([
+    ]
+    const withAddDirA = await specFor(botA, addDirArgs)
+    const withAddDirB = await specFor(botB, addDirArgs)
+    expect(withAddDirA.key).toBe(withAddDirB.key)
+    expect(withAddDirA.launch.args).toEqual([
       shimScript,
       'acp',
       '--process-per-session',
       '--add-dir',
-      resolve(botA, './docs'),
-      `--add-dir=${resolve(botA, 'shared/ref')}`,
+      resolve(root, './docs'),
+      `--add-dir=${resolve(root, 'shared/ref')}`,
       '--',
       '--add-dir',
       './literal'
@@ -257,35 +261,52 @@ process.exit(cfg.code ?? 0)
       }
     }
     const siblingAbort = new AbortController()
-    const sibling1 = resolveAntigravitySharedServerArgs(
-      {
-        command: process.execPath,
-        prefixArgs: [scriptC],
-        args: [scriptC, 'acp'],
-        env: { PATH: process.env.PATH ?? '' },
-        cwd: fakeHome,
-        signal: siblingAbort.signal
-      },
-      siblingRunner
+    const sibling2Controller = new AbortController()
+    const sibling2Attached = Promise.withResolvers<void>()
+    const origAddListener = sibling2Controller.signal.addEventListener.bind(
+      sibling2Controller.signal
     )
-    const sibling2 = resolveAntigravitySharedServerArgs(
-      {
-        command: process.execPath,
-        prefixArgs: [scriptC],
-        args: [scriptC, 'acp'],
-        env: { PATH: process.env.PATH ?? '' },
-        cwd: fakeHome
-      },
-      siblingRunner
+    vi.spyOn(sibling2Controller.signal, 'addEventListener').mockImplementation(
+      (type, listener, options) => {
+        if (type === 'abort') {
+          sibling2Attached.resolve()
+        }
+        origAddListener(type, listener, options)
+      }
     )
-    await siblingStarted.promise
-    // Allow sibling2's stat/realpath target resolution to attach to the shared in-flight entry before aborting sibling1.
-    await flushMacrotasks()
-    siblingAbort.abort(new Error('first caller cancelled'))
-    await expect(sibling1).rejects.toThrow('first caller cancelled')
-    expect(siblingAborted).toBe(false)
-    siblingRelease.resolve()
-    expect(await sibling2).toEqual([scriptC, 'acp', '--process-per-session'])
+    try {
+      const sibling1 = resolveAntigravitySharedServerArgs(
+        {
+          command: process.execPath,
+          prefixArgs: [scriptC],
+          args: [scriptC, 'acp'],
+          env: { PATH: process.env.PATH ?? '' },
+          cwd: fakeHome,
+          signal: siblingAbort.signal
+        },
+        siblingRunner
+      )
+      await siblingStarted.promise
+      const sibling2 = resolveAntigravitySharedServerArgs(
+        {
+          command: process.execPath,
+          prefixArgs: [scriptC],
+          args: [scriptC, 'acp'],
+          env: { PATH: process.env.PATH ?? '' },
+          cwd: fakeHome,
+          signal: sibling2Controller.signal
+        },
+        siblingRunner
+      )
+      await sibling2Attached.promise
+      siblingAbort.abort(new Error('first caller cancelled'))
+      await expect(sibling1).rejects.toThrow('first caller cancelled')
+      expect(siblingAborted).toBe(false)
+      siblingRelease.resolve()
+      expect(await sibling2).toEqual([scriptC, 'acp', '--process-per-session'])
+    } finally {
+      siblingRelease.resolve()
+    }
 
     // 3. Pool closeAll() must NOT resolve until its aborted probe finishes terminating.
     const closeBarrier = makeBarrierRunner()

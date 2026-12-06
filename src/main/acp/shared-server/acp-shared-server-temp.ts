@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { acpRunFolder } from '../launch/acp-private-temp'
@@ -104,4 +104,52 @@ export class SharedServerSpecResolver {
     this.closeController.abort(new AcpConnectionClosedError('ACP shared server pool is closed'))
     await Promise.allSettled(this.active)
   }
+}
+
+const LOG_FILE_FLAG_RE = /^--?log-file$/
+const LOG_FILE_INLINE_RE = /^(--?log-file=)(.+)$/
+const ADD_DIR_FLAG_RE = /^--?add-dir$/
+const ADD_DIR_INLINE_RE = /^(--?add-dir=)(.+)$/
+
+/** Resolves relative `--log-file` against `logBase` and relative `--add-dir` against `addDirBase`, stopping at `--`. */
+export function resolveRelativeSharedServerArgs(
+  args: readonly string[],
+  logBase?: string,
+  addDirBase?: string
+): string[] {
+  if (!logBase && !addDirBase) {
+    return [...args]
+  }
+  const out: string[] = []
+  let afterSeparator = false
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!
+    if (afterSeparator || arg === '--') {
+      afterSeparator ||= arg === '--'
+      out.push(arg)
+      continue
+    }
+    if (LOG_FILE_FLAG_RE.test(arg) || ADD_DIR_FLAG_RE.test(arg)) {
+      out.push(arg)
+      const next = args[i + 1]
+      if (next !== undefined) {
+        const base = ADD_DIR_FLAG_RE.test(arg) ? addDirBase : logBase
+        out.push(isAbsolute(next) || !base ? next : resolve(base, next))
+        i += 1
+      }
+      continue
+    }
+    const logInline = LOG_FILE_INLINE_RE.exec(arg)
+    if (logInline && logBase && !isAbsolute(logInline[2]!)) {
+      out.push(`${logInline[1]!}${resolve(logBase, logInline[2]!)}`)
+      continue
+    }
+    const addDirInline = ADD_DIR_INLINE_RE.exec(arg)
+    if (addDirInline && addDirBase && !isAbsolute(addDirInline[2]!)) {
+      out.push(`${addDirInline[1]!}${resolve(addDirBase, addDirInline[2]!)}`)
+      continue
+    }
+    out.push(arg)
+  }
+  return out
 }
