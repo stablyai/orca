@@ -120,9 +120,6 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     if (row.type === 'header' && row.key === ALL_GROUP_KEY) {
       continue
     }
-    if (row.type === 'item' && row.worktree.isMainWorktree) {
-      continue
-    }
     if (
       row.type === 'item' &&
       scope.repoId !== null &&
@@ -230,8 +227,7 @@ export function scopeWorktreesForProjectWindow(args: {
     }
   }
   // Project and lineage-rooted workspace windows scope strictly from O1's ownership map; tab windows scope by workspace lineage.
-  // Never list the main checkout row in popped-out windows.
-  const matchesWindowScope =
+  const matchesScope =
     scope.kind === 'tab'
       ? (() => {
           const subtreeIds = collectTabSubtreeIds(
@@ -257,8 +253,6 @@ export function scopeWorktreesForProjectWindow(args: {
               childWindowKeys
             )
         })()
-  const matchesScope = (worktree: Worktree): boolean =>
-    !worktree.isMainWorktree && matchesWindowScope(worktree)
   const scopedWorktrees = allWorktrees.filter(matchesScope)
   const scopedAncestorByIdentity = new Map<string, Worktree>()
   if (ancestorByIdentity) {
