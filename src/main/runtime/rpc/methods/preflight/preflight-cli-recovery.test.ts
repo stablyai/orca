@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -151,20 +151,22 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'terminates timed-out native CLI probes before publishing unavailability',
+  'answers within the remote budget when gh auth and the glab version probe hang',
   async () => {
     const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-timeout-'))
-    const commands = ['gh', 'glab'] as const
+    const pids = async () =>
+      Promise.all(
+        (await readdir(binPath))
+          .filter((name) => name.endsWith('.pid'))
+          .map(async (name) => Number(await readFile(join(binPath, name), 'utf8')))
+      )
     onTestFinished(async () => {
-      for (const command of commands) {
-        const pid = await readFile(join(binPath, `${command}.pid`), 'utf8').then(Number, () => 0)
-        if (pid > 0) {
-          try {
-            process.kill(pid, 'SIGKILL')
-          } catch (error) {
-            if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
-              throw error
-            }
+      for (const pid of await pids()) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
+            throw error
           }
         }
       }
@@ -173,8 +175,9 @@ it.skipIf(process.platform === 'win32')(
     vi.stubEnv('PATH', binPath)
     await useFixtureShell(binPath)
     await writeCli(binPath, 'git', true)
+    // gh: both `auth status` and the local `auth token` fallback hang; glab: --version hangs.
     await Promise.all(
-      commands.map((command) =>
+      (['gh', 'glab'] as const).map((command) =>
         writeFile(
           join(binPath, command),
           [
@@ -182,21 +185,35 @@ it.skipIf(process.platform === 'win32')(
             `if [ "$1" != "${command === 'gh' ? 'auth' : '--version'}" ]; then exit 0; fi`,
             "trap '' TERM",
             'if [ "$1" = auth ]; then printf "Logged in\\n"; fi',
-            'printf "%s\\n" "$$" > "$0.pid"',
+            'printf "%s\\n" "$$" > "$0.$1$2.pid"',
             'exec /bin/sleep 60'
           ].join('\n'),
           { mode: 0o700 }
         )
       )
     )
-
-    await expect(runPreflightCheck()).resolves.toMatchObject({
-      gh: { installed: true, authenticated: false },
-      glab: { installed: false, authenticated: false }
+    const dispatcher = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(),
+      methods: PREFLIGHT_METHODS
     })
-    for (const command of commands) {
-      const pid = Number(await readFile(join(binPath, `${command}.pid`), 'utf8'))
+
+    const startedAt = Date.now()
+    await expect(
+      dispatcher.dispatch({ id: 'check', authToken: 'test', method: 'preflight.check' })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: {
+        gh: { installed: true, authenticated: false },
+        glab: { installed: false, authenticated: false }
+      }
+    })
+    // Renderer preflight.check calls to a remote runtime give up after 15s.
+    expect(Date.now() - startedAt).toBeLessThan(15_000)
+    const hung = await pids()
+    expect(hung).toHaveLength(3)
+    for (const pid of hung) {
       expect(() => process.kill(pid, 0)).toThrow('ESRCH')
     }
-  }
+  },
+  20_000
 )

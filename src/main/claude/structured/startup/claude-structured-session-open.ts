@@ -15,6 +15,7 @@ import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/cla
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
 import {
   keptClaudeBackgroundTasks,
+  keptClaudeSourceBlocks,
   keptClaudeSubagentLaunches,
   keptClaudeToolCalls,
   keptClaudeTurn
@@ -124,7 +125,8 @@ async function openStartingClaudeSession(
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
-      subagentLaunches
+      subagentLaunches,
+      sourceBlocks: keptClaudeSourceBlocks(items, keptTurn?.kind === 'turn' ? keptTurn.turn : null)
     })
     if (keptTurn?.kind === 'command') {
       events?.appendItem(keptTurn.identity, keptTurn.body, { turnScope: { kind: 'thread' } })
