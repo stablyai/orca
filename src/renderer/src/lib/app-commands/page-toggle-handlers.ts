@@ -21,7 +21,14 @@ export function createPageToggleHandlers(
       const store = getState()
       const open = view === 'automations' ? store.openAutomationsPage : store.openActivityPage
       const close = view === 'automations' ? store.closeAutomationsPage : store.closeActivityPage
-      return claim(actionId, activeView === view ? close : open)
+      const run = activeView === view ? close : open
+      return claim(actionId, () => {
+        // Why: a plugin replacement can fail after the user has opened Settings.
+        if (getState().activeView === 'settings') {
+          return
+        }
+        run()
+      })
     }
   ]
   return [toggle('view.automations', 'automations'), toggle('view.activity', 'activity')]

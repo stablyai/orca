@@ -205,12 +205,10 @@ export function createAppCommandHandlers(
     ],
     [
       'floatingWorkspace.maximize',
-      () => {
-        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
-          return false
-        }
-        return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
-      }
+      () =>
+        floatingTerminalOpen || !floatingWorkspaceShortcutsActive
+          ? false
+          : claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
     ],
     [
       'tab.rename',
