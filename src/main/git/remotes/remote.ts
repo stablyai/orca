@@ -18,6 +18,7 @@ import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
+import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
 import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
@@ -32,6 +33,10 @@ export async function gitPush(
   pushTarget?: GitPushTarget,
   options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
 ): Promise<void> {
+  // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    throw new Error('Finish or abort the git am in progress before pushing.')
+  }
   try {
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
@@ -60,6 +65,11 @@ async function gitPullWithArgs(
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
+  const operation = await readOperationInProgress(worktreePath, options)
+  if (operation) {
+    throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
+  }
   const runPull = async (effectiveArgs: string[]): Promise<void> => {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)

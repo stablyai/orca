@@ -26,6 +26,7 @@ import {
   externalChromiumSnapshotResult,
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
+import { maskExternalChromiumSnapshotPasswords } from './external-chromium-password-mask'
 
 const AgentBrowserSnapshot = lazyZodSchema(() =>
   z.object({
@@ -61,13 +62,20 @@ export async function captureExternalChromiumSnapshot(args: {
     describePageFromTabs
   )
 
+  // Verify password refs right after AX capture, before the optional CDP fallback probe.
+  const maskedSnapshot = await maskExternalChromiumSnapshotPasswords(
+    session,
+    captured.data.snapshot,
+    captured.agentTab
+  )
+
   let probe: unknown = null
   const urlUnchangedSinceSelect =
     captured.attempt > 0 || beforeUrl === undefined || beforeUrl === captured.agentTab.url
   const fallbackEligible =
     !skipDomFallback &&
     !options.delta &&
-    needsDomFallback(captured.data.snapshot, options) &&
+    needsDomFallback(maskedSnapshot, options) &&
     Boolean(captured.agentTab.targetId) &&
     urlUnchangedSinceSelect
 
@@ -91,11 +99,7 @@ export async function captureExternalChromiumSnapshot(args: {
     }
   }
 
-  const { snapshot, domFallback } = applyExternalSnapshotProbe(
-    captured.data.snapshot,
-    probe,
-    options
-  )
+  const { snapshot, domFallback } = applyExternalSnapshotProbe(maskedSnapshot, probe, options)
   return externalChromiumSnapshotResult(
     page,
     { ...captured.data, snapshot, domFallback },

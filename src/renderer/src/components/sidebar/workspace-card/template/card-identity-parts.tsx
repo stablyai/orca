@@ -237,6 +237,7 @@ export const CARD_IDENTITY_PARTS = {
   SshControl: part(['iconOnly'], (props, _children, card) => sshControl(props, card)),
   RuntimeHostMark: part([], (_props, _children, card) => (
     <WorktreeCardRuntimeHostMark
+      hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
     />

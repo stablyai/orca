@@ -1880,15 +1880,6 @@
   "auto.components.settings.RepositoryPane.addProjectHostHelp": {
     "ko": "이 프로젝트를 추가로 사용할 위치를 선택하세요."
   },
-  "auto.components.settings.RepositoryPane.addToAnotherHost": {
-    "ko": "다른 호스트에 추가"
-  },
-  "auto.components.settings.RepositoryPane.availableHostsDescription": {
-    "ko": "이 프로젝트가 설정된 호스트입니다."
-  },
-  "auto.components.settings.RepositoryPane.availableHostsHelp": {
-    "ko": "프로젝트 경로와 워크트리 설정은 호스트별로 다릅니다. 워크스페이스를 만들 때 준비된 설정 중 하나를 대상으로 지정할 수 있습니다."
-  },
   "auto.components.settings.RepositoryPane.browseFolder": {
     "ko": "폴더 찾아보기"
   },
@@ -1915,12 +1906,6 @@
   },
   "auto.components.settings.RepositoryPane.existingFolder": {
     "ko": "기존 폴더"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailability": {
-    "ko": "호스트 사용 가능 여부"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailabilityHelp": {
-    "ko": "같은 프로젝트를 연결된 다른 호스트에도 추가합니다."
   },
   "auto.components.settings.RepositoryPane.hostSetupBlockedVersion": {
     "ko": "Orca 서버 버전이 호환되지 않습니다."
@@ -1957,12 +1942,6 @@
   },
   "auto.components.settings.RepositoryPane.setupKindGit": {
     "ko": "Git 저장소"
-  },
-  "auto.components.settings.RepositoryPane.setupPathPending": {
-    "ko": "경로 대기 중"
-  },
-  "auto.components.settings.RepositoryPane.viewingHost": {
-    "ko": "보고 있는 호스트"
   },
   "auto.components.settings.RepositorySourceControlAiCustomCommand.f9941f0caf": {
     "ko": "예: ollama run llama3.1 {prompt}"
@@ -2507,17 +2486,8 @@
   "auto.components.settings.developer.permissions.search.f061f08b7b": {
     "ko": "sox"
   },
-  "auto.components.settings.experimental.search.268e99d957": {
-    "ko": "강조 표시"
-  },
   "auto.components.settings.experimental.search.65df471ab2": {
     "ko": "애니메이션"
-  },
-  "auto.components.settings.experimental.search.7695fd30e9": {
-    "ko": "알림"
-  },
-  "auto.components.settings.experimental.search.7b79081695": {
-    "ko": "읽지 않음"
   },
   "auto.components.settings.experimental.search.9af7a518db": {
     "ko": "캐릭터"
@@ -2527,12 +2497,6 @@
   },
   "auto.components.settings.experimental.search.b54cea709b": {
     "ko": "사이드킥"
-  },
-  "auto.components.settings.experimental.search.edc49480a1": {
-    "ko": "창"
-  },
-  "auto.components.settings.experimental.search.f10d307468": {
-    "ko": "완료"
   },
   "auto.components.settings.experimental.search.agentHibernation.hibernate": {
     "ko": "최대 절전"
@@ -4670,29 +4634,11 @@
   "auto.components.settings.ZcodeCliSetupSection.zai": {
     "ko": "Z.AI 브라우저 로그인"
   },
-  "auto.components.settings.ExperimentalPane.a20d5ea365": {
-    "ko": "해당 창과 상호 작용할 때까지 터미널 벨 또는 에이전트 완료 이벤트 후에 창 수준 강조 표시를 유지합니다. 신호를 조정하는 동안 실험적입니다."
-  },
-  "auto.components.settings.ExperimentalPane.ec897e8d89": {
-    "ko": "터미널 강조 표시"
-  },
-  "auto.components.settings.ExperimentalPane.88b7613afb": {
-    "ko": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다."
-  },
   "auto.components.settings.ExperimentalPane.agentHibernation.copy": {
     "ko": "설정된 유휴 시간이 지난 백그라운드 에이전트 터미널을 중지하고, 다시 열 때 지원되는 세션을 재개합니다. 에이전트 절전은 Orca에서 시작한 에이전트의 시작 옵션을 보존합니다. 수동으로 시작한 에이전트는 현재 Orca 기본값으로 재개될 수 있습니다. 안전 모델을 조정하는 동안 제공되는 실험적 기능입니다."
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.description": {
     "ko": "설정된 유휴 시간이 지난 백그라운드 에이전트 터미널을 중지하고, 다시 열 때 지원되는 세션을 재개합니다."
-  },
-  "auto.components.settings.experimental.search.5f067ba0f9": {
-    "ko": "에이전트"
-  },
-  "auto.components.settings.experimental.search.11877246fc": {
-    "ko": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다."
-  },
-  "auto.components.settings.experimental.search.9e4ddf776d": {
-    "ko": "터미널 강조 표시"
   },
   "auto.components.settings.experimental.search.agentHibernation.agent": {
     "ko": "에이전트"

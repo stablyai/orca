@@ -130,3 +130,14 @@ export function registerUIHandlers(
 export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
   return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
 }
+
+export function isTrustedUIRendererMainFrame(event: {
+  sender: MainRendererSender & { mainFrame: unknown }
+  senderFrame: unknown
+}): boolean {
+  return (
+    isTrustedUIRenderer(event.sender) &&
+    event.senderFrame != null &&
+    event.senderFrame === event.sender.mainFrame
+  )
+}

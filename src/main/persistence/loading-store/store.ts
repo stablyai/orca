@@ -18,6 +18,7 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
@@ -143,8 +144,8 @@ export class Store {
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
@@ -177,6 +178,7 @@ export class Store {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
     }
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */

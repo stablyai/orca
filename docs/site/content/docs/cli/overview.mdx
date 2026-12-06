@@ -10,11 +10,11 @@ keywords:
   - agent CLI
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 The Orca CLI is the `orca` command-line interface for scripting a running Orca editor from any shell. Use it to create and inspect worktrees, drive agent terminals, open files and diffs, automate the built-in browser, run scheduled automations, share HTML/Markdown artifacts, and control Orca-native tools from scripts or AI agents.
 
-It ships with the desktop app; register it under [Settings → General → Orca CLI](/docs/settings). On Linux the command is `orca-ide`, because GNOME Orca's screen reader already owns `/usr/bin/orca` — see [Install → Linux](/docs/install#linux).
+It ships with the desktop app; register it under [Settings → General → Orca CLI](/docs/settings). On Linux the command is `orca-ide`, because GNOME Orca's screen reader already owns `/usr/bin/orca` — see [Install → Linux](/docs/install#linux). Orca keeps its own `orca` command first on a terminal's `PATH` even when a shell startup file adds an older global install, so scripts and agents call the CLI that matches the running app.
 
 Agents can install the matching Orca CLI skill with:
 
@@ -25,6 +25,11 @@ orca skills install --skill orca-cli
 ```
 
 See [Skills registry & MCP](/docs/cli/skills) for every installable Orca skill, including `orca skills install` / `orca skills update`.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-cli-demo.mp4"
+  caption="Orca CLI — drive worktrees, terminals, and the built-in browser from any shell"
+/>
 
 ## Install & verify
 

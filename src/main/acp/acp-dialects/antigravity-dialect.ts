@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  ANTIGRAVITY_VERIFICATION_REQUIRED,
+  isAntigravityVerificationNotice
+} from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { AcpAgentError, AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
@@ -15,6 +19,7 @@ import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
+  antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityProviderFailureNotice,
@@ -22,6 +27,7 @@ import {
   isAntigravityUnknownPlaceholderModelError
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
+import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
@@ -109,7 +115,8 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     : undefined
 }
 
-// Normalize the server's command-field variants to command/cwd and stdout/exitCode.
+// Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its
+// capitalised argument keys to the spellings Orca's rows read.
 const optionalText = lazyZodSchema(() => z.string().optional())
 const commandFieldsSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -136,11 +143,13 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     input?.Cwd ?? input?.WorkingDirectory ?? input?.working_dir ?? input?.workingDir ?? input?.cwd
   const stdout = output?.combinedOutput ?? output?.combined_output
   const exitCode = output?.exitCode ?? output?.exit_code
+  const rawInput =
+    command === undefined
+      ? aliasAntigravityToolInputKeys(update.rawInput)
+      : { command, ...(cwd === undefined ? {} : { cwd }) }
   return {
     ...update,
-    ...(command === undefined
-      ? {}
-      : { rawInput: { command, ...(cwd === undefined ? {} : { cwd }) } }),
+    ...(rawInput === update.rawInput ? {} : { rawInput }),
     ...(stdout === undefined && exitCode === undefined
       ? {}
       : {
@@ -178,7 +187,11 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
   if (isPoisonedModelError(error)) {
     return ANTIGRAVITY_POISONED_MODEL_MESSAGE
   }
-  const text = acpErrorDataWords(error.data) ?? error.message
+  const dataWords = acpErrorDataWords(error.data)
+  if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
+    return ANTIGRAVITY_VERIFICATION_REQUIRED
+  }
+  const text = dataWords ?? error.message
   const prefix = /^Cloud Code Assist API error \(\d{3}\):\s*/.exec(text)
   if (!prefix) {
     return undefined
@@ -206,6 +219,7 @@ const FAILURE_NOTICE = {
   test: (text: string) => {
     const notice = text.trim()
     return (
+      isAntigravityVerificationNotice(notice) ||
       isAntigravityProviderFailureNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
       isAntigravityQuotaNotice(notice) ||
@@ -216,6 +230,9 @@ const FAILURE_NOTICE = {
 
 // Google's sentence for an API error; a quota notice is a usage limit, reset read as observed.
 function noticeFailure(notice: string, at: number) {
+  if (isAntigravityVerificationNotice(notice)) {
+    return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED }
+  }
   const words = antigravityExecutorErrorWords(notice)
   const quota = antigravityQuotaFailure(notice, at)
   return quota
@@ -277,8 +294,17 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
       noticeFailure(notice, at)
     ),
-  promptFailure: (error, at) =>
-    antigravityQuotaFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
+  promptFailure: (error, at) => {
+    const dataWords = acpErrorDataWords(error.data)
+    const quota = antigravityQuotaFailure([dataWords, error.message].join('\n'), at)
+    if (quota) {
+      return quota
+    }
+    const verificationFrame = antigravityVerificationPromptWords(dataWords, error.message)
+    return verificationFrame !== undefined
+      ? { stopReason: 'error', providerFailure: true, failureFrame: verificationFrame }
+      : undefined
+  },
   providerRetry: (update) => {
     const cause =
       update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'

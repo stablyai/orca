@@ -6,6 +6,7 @@ import { type BotItem, isBotItemSnoozed, isLiveBotItemWorker } from '../../share
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { cleanBotWorkText } from './bot-work-turn-note'
 
@@ -54,11 +55,11 @@ const IDLE_MEMO_MAX = 500
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; given: () => void }
 
-/** A chat's notes for the turn starting now. */
+/** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message: Pick<AgentJournalMessageItem, 'automationRun'>,
+  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun'>,
   clientMessageId?: string
 ) => Promise<BotTurnNote | null>
 
@@ -88,7 +89,7 @@ export function botIdleItemsNote(
     return null
   }
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec "..."\` so it counts.`
+  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
@@ -116,7 +117,7 @@ function nothingRuns(item: ItemRead): boolean {
 }
 
 const title = (text: string | null): string =>
-  JSON.stringify(cleanBotWorkText(text ?? '').slice(0, BOT_ACTIVE_WORK.titleChars))
+  JSON.stringify(sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
 
 function itemPrs(item: Pick<BotItem, 'links'>): string {
   const prs = item.links.flatMap((link) =>
@@ -252,7 +253,7 @@ export function botActiveWorkSection(
     } else if (shown.length === 0) {
       let line = row.line
       while (line.length > 0 && !fits(render([{ ...row, line }], hiddenAfter(1)))) {
-        line = line.slice(0, -1)
+        line = sliceAtCodeUnitLimit(line, line.length - 1)
       }
       shown.push({ ...row, line })
     } else {

@@ -1,9 +1,14 @@
+import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
+import { BotShareDeviceStore } from './pairing/bot-share-device-store'
+import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
 import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
 import { RuntimeRpcState } from './runtime-rpc-state'
+import { RuntimeBinaryChannels } from './runtime-binary-channels'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -12,6 +17,12 @@ import {
 } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
+  /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */
+  protected readonly binaryChannels = new RuntimeBinaryChannels((connectionId) => {
+    this.runtime.cleanupSubscriptionsForConnection(connectionId)
+    this.binaryMessageRouter.deleteConnection(connectionId)
+  })
+
   protected registerBinaryStreamHandler(
     connectionId: string | undefined,
     streamId: number,
@@ -33,7 +44,19 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       return
     }
     this.lastClientRequestAt = Date.now()
-    this.binaryMessageRouter.dispatch(this.mobileSocketWiring?.getConnectionId(ws), bytes)
+    const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
+    // A paired client's relayed channel goes to its own host link, never to a stream here.
+    if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {
+      return
+    }
+    const routed =
+      connectionId !== undefined &&
+      this.binaryChannels.route(connectionId, bytes, (channelConnectionId, payload) =>
+        this.binaryMessageRouter.dispatch(channelConnectionId, payload)
+      )
+    if (!routed) {
+      this.binaryMessageRouter.dispatch(connectionId, bytes)
+    }
   }
 
   protected registerWebSocketDispatchAbort(ws: WebSocket): {
@@ -91,6 +114,26 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     state.controllers.clear()
   }
 
+  /** Reads the pairing identity and serves it (or its failure) from here on. */
+  protected loadPairingIdentity(): PairingIdentityInitialization {
+    const identity = this.initializePairingIdentity()
+    this.deviceRegistry = identity.ok ? identity.deviceRegistry : null
+    this.botShareDevices = identity.ok ? identity.botShareDevices : null
+    this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
+    this.pairingInitializationFailure = identity.ok ? null : identity.failure
+    this.deviceRegistry?.setOnPairedDevicesChanged(() => {
+      this.runtime.republishClientHostedBrowserRows()
+      this.announcePairedDevicesChanged()
+    })
+    this.runtime.republishClientHostedBrowserRows()
+    return identity
+  }
+
+  /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
+  protected announcePairedDevicesChanged(): void {
+    this.onPairedDevicesChanged?.()
+  }
+
   protected initializePairingIdentity(): PairingIdentityInitialization {
     try {
       logHostIdentityOutcome(ensureHostInstanceIdentity(this.userDataPath))
@@ -125,7 +168,22 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
         failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
       }
     }
-    return { ok: true, deviceRegistry, e2eeKeypair }
+    // Read beside the registry, so an identity reset that wipes one wipes both.
+    return {
+      ok: true,
+      deviceRegistry,
+      botShareDevices: new BotShareDeviceStore(
+        this.userDataPath,
+        // Off, no teammate's device signs in or acts; its row stays stored.
+        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant),
+        (grant) =>
+          botSharePersonName(
+            this.runtime.bots.list().find((bot) => bot.id === grant.botId) ?? {},
+            grant.accountId
+          )
+      ),
+      e2eeKeypair
+    }
   }
 }
 

@@ -30,7 +30,7 @@ type CloseForceArgs = { to: 'done' | 'canceled'; note?: string; reason?: string;
 
 export function assertBotItemCloseForceArgs({ to, note, reason, force }: CloseForceArgs): void {
   if (to === 'canceled' && !reason?.trim()) {
-    throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
+    throw new BotItemError('invalid_argument', "Canceling needs a reason: --reason '...'")
   }
   if (to === 'done' && reason !== undefined && !force) {
     throw new BotItemError('invalid_argument', '--reason goes with --force; otherwise use --note.')
@@ -38,7 +38,7 @@ export function assertBotItemCloseForceArgs({ to, note, reason, force }: CloseFo
   if (to === 'done' && force && !reason?.trim() && !note?.trim()) {
     throw new BotItemError(
       'invalid_argument',
-      'Closing with --force needs a reason: --force --reason "..."'
+      "Closing with --force needs a reason: --force --reason '...'"
     )
   }
 }
@@ -98,6 +98,8 @@ export type BotItemAddInput = {
   uid?: string
   /** Made by another bot, or another chat of this one, through a bot request. */
   madeBy?: BotItemMadeBy
+  /** The teammates it is for, by Orca account (`botItemPeopleOfChat`); null or absent: the owner's. */
+  actsForAccounts?: readonly string[] | null
   title: string
   description?: string
   doneMeans?: string
