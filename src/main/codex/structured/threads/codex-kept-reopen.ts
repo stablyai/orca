@@ -1,0 +1,189 @@
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
+import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
+import { readBounded } from './codex-kept-loaded-threads'
+import { seedKeptTurn } from './codex-kept-turn-seeding'
+import { rebuildKeptCodexHelpers, type CodexHelperCatchUp } from './codex-kept-helper-rebuild'
+import {
+  keptCodexCommandOutputs,
+  settleKeptCodexHelperTurns,
+  seedCarriedKeptCodexCommands,
+  seedKeptCodexCommandOutput,
+  type KeptCodexSpawn,
+  type KeptCodexTurn
+} from './codex-kept-turn-ordinals'
+
+/** What the chat's own catch-up saw of its helpers, for their rebuild. */
+export type KeptCodexHelperLeads = {
+  spawned: Map<string, KeptCodexSpawn>
+  working: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent: loaded threads may hold one nothing else names. */
+  hadHelpers?: boolean
+  /** Subagents whose saved card already read settled: their ends aren't restated. */
+  settled?: ReadonlySet<string>
+  /** Every turn the chat's own history lists, and when each started (seconds). */
+  turnIds?: readonly string[]
+  turnStarts?: ReadonlyMap<string, number>
+}
+
+/**
+ * A kept run's state at reopen: the agent's own snapshot, then (a shared server's run) each helper
+ * rebuilt from Codex's history as the chat's thread was, its live frames claimed for the chat.
+ * The snapshot's spawns are replaced by the rebuild's, which name each helper's real parent.
+ */
+export async function reopenKeptCodexState(input: {
+  connection: Pick<CodexAppServerConnection, 'request' | 'relay'>
+  translator: CodexJournalTranslator
+  sessionId: string
+  threadId: string
+  journal: {
+    reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
+  } | null
+  timeoutMs: number
+  signal?: AbortSignal
+  /** Present for a run rebuilt from Codex: its helpers are rebuilt too. */
+  helpers?: {
+    leads: KeptCodexHelperLeads
+    executions?: CodexSubagentExecutions
+    catchUp: CodexHelperCatchUp
+  }
+  onError: (threadId: string, error: unknown) => void
+}): Promise<KeptCodexSnapshot> {
+  const { helpers } = input
+  const kept = await openKeptCodexState({
+    ...input,
+    chatKey: input.sessionId,
+    helpersLater: helpers !== undefined
+  })
+  if (!helpers || input.signal?.aborted) {
+    return kept
+  }
+  // Read before the import rewrites rows: live output continues what was saved, as on a replay.
+  const before = await keptCodexCommandOutputs(
+    input.journal,
+    kept.turns.filter(({ threadId }) => threadId !== input.threadId)
+  )
+  const {
+    helpers: rebuilt,
+    spawns,
+    unrebuilt
+  } = await rebuildKeptCodexHelpers({
+    connection: input.connection,
+    sessionId: input.sessionId,
+    primaryThreadId: input.threadId,
+    spawned: helpers.leads.spawned,
+    followed: kept.spawns,
+    working: helpers.leads.working,
+    hadHelpers: helpers.leads.hadHelpers === true,
+    ...(helpers.leads.turnIds ? { primaryTurnIds: helpers.leads.turnIds } : {}),
+    ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
+    ...(helpers.executions ? { executions: helpers.executions } : {}),
+    catchUp: helpers.catchUp,
+    timeoutMs: input.timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
+    onError: input.onError
+  })
+  const read = new Set(kept.turns.map(({ threadId }) => threadId))
+  const turns = await readKeptCodexHelperTurns({
+    connection: input.connection,
+    translator: input.translator,
+    threadIds: rebuilt.filter((threadId) => !read.has(threadId)),
+    timeoutMs: input.timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
+    onError: input.onError
+  })
+  // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.
+  const all = [...kept.turns, ...turns]
+  const helperTurns = all.filter(({ threadId }) => threadId !== input.threadId)
+  await seedKeptCodexCommandOutput(input.translator, input.journal, helperTurns, before)
+  const open = kept.open ? await stillRunning(input.journal, kept.open) : undefined
+  await seedCarriedKeptCodexCommands(
+    input.translator,
+    input.journal,
+    all,
+    open?.filter(([threadId]) => threadId !== input.threadId)
+  )
+  // A rebuilt helper's import wrote its items; an ended turn's end still closes a command it left
+  // running (an interrupt doesn't end its items), as the snapshot's own settle does.
+  const settle = all.flatMap((turn) =>
+    unrebuilt.has(turn.threadId)
+      ? [turn]
+      : turn.status !== 'inProgress' && turn.items.some((item) => item.status === 'inProgress')
+        ? [{ ...turn, items: [] }]
+        : []
+  )
+  const settled = helpers.leads.settled
+  return {
+    ...kept,
+    turns: all.map((turn) =>
+      settled?.has(turn.threadId) ? { ...turn, settledBefore: true } : turn
+    ),
+    spawns,
+    ...(open ? { open } : {}),
+    // Last, after restate: the tracker has seen each such helper working, so this end closes it.
+    settleUnrebuilt: () =>
+      settleKeptCodexHelperTurns(input.translator, input.sessionId, input.threadId, settle)
+  }
+}
+
+/** Saved running commands ([threadId, itemId, row]) whose rows the rebuild didn't settle. */
+async function stillRunning(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
+  open: readonly string[][]
+): Promise<string[][]> {
+  const kept: string[][] = []
+  for (const entry of open) {
+    const row = entry[2]
+    const body = row && journal ? await journal.reads.itemBody(row).catch(() => null) : null
+    if (body?.kind !== 'tool-call' || body.state === 'running') {
+      kept.push(entry)
+    }
+  }
+  return kept
+}
+
+const HELPER_TURN_CONCURRENCY = 4
+const HELPER_TURN_BUDGET_MS = 10_000
+
+/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
+async function readKeptCodexHelperTurns(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  translator: Pick<
+    CodexJournalTranslator,
+    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
+  >
+  threadIds: readonly string[]
+  timeoutMs: number
+  signal?: AbortSignal
+  onError: (threadId: string, error: unknown) => void
+}): Promise<KeptCodexTurn[]> {
+  if (input.signal?.aborted) {
+    return []
+  }
+  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
+  const reads = await readBounded(
+    input.threadIds,
+    HELPER_TURN_CONCURRENCY,
+    deadline,
+    (threadId, ms) =>
+      readKeptThread({
+        connection: input.connection,
+        translator: input.translator,
+        threadId,
+        primary: false,
+        source: null,
+        timeoutMs: Math.min(input.timeoutMs, ms),
+        onError: input.onError
+      }),
+    input.signal
+  )
+  return reads.flatMap((read) => {
+    if (!read?.turn) {
+      return []
+    }
+    seedKeptTurn(input.translator, read.turn)
+    return [read.turn]
+  })
+}

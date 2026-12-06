@@ -18,6 +18,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
+import { useBotConnectorPaged } from './bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px]'
 
@@ -34,8 +35,10 @@ export function BotWhoCanAskInsetList({
   const list = useBotWhoCanAsk(bot, service)
   const { listed, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
+  // On the connector's own page the list is one of its cards.
+  const paged = useBotConnectorPaged()
   return (
-    <>
+    <div className={paged ? 'mt-3.5' : undefined}>
       <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
@@ -44,12 +47,12 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <SettingsInsetGroup>
+      <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
           return (
-            <div key={request.requestId} className={cn(ROW, 'items-start')}>
+            <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
               <AttentionDot />
               <span className="mt-px size-5.5 shrink-0">
                 <BotMemberAvatar
@@ -73,7 +76,7 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <div className={ROW}>
+        <div data-inset-row="" className={ROW}>
           <span className="size-5.5 shrink-0">
             <BotOwnerAvatar />
           </span>
@@ -83,7 +86,11 @@ export function BotWhoCanAskInsetList({
           </span>
         </div>
         {listed.map((member) => (
-          <div key={`${botMemberSource(member)}:${member.id}`} className={cn(ROW, 'group/person')}>
+          <div
+            key={`${botMemberSource(member)}:${member.id}`}
+            data-inset-row=""
+            className={cn(ROW, 'group/person')}
+          >
             <span className="size-5.5 shrink-0">
               <BotMemberAvatar member={member} />
             </span>
@@ -107,6 +114,7 @@ export function BotWhoCanAskInsetList({
           <PopoverTrigger asChild>
             <button
               type="button"
+              data-inset-row=""
               disabled={addDisabled}
               title={
                 capped
@@ -138,6 +146,11 @@ export function BotWhoCanAskInsetList({
           </PopoverContent>
         </Popover>
       </SettingsInsetGroup>
+      <BotAccessControlLine
+        bot={bot}
+        others={listed.map(memberName)}
+        className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
+      />
       {save.kind === 'failed' ? (
         <div
           role="alert"
@@ -150,11 +163,6 @@ export function BotWhoCanAskInsetList({
           </Button>
         </div>
       ) : null}
-      <BotAccessControlLine
-        bot={bot}
-        others={listed.map(memberName)}
-        className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
-      />
-    </>
+    </div>
   )
 }

@@ -1,3 +1,6 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isTeammatePty } from '../records/pty-audience'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { OrcaRuntimeWithPtyControllerInventoryListing } from './pty-controller-inventory-listing'
 
 import type * as PtyControllerContract from './runtime-pty-controller-contract'
@@ -28,6 +31,7 @@ import { retireOrchestrationAuthorityAbsentFromInventory } from '../../orchestra
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
+import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
 export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithPtyControllerInventoryListing {
   protected async refreshPtyWorktreeRecordsWithControllerInventory(
@@ -84,8 +88,8 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
     }
     const { controllerIdentityByPtyId } = buildControllerTerminalIdentities(sessions)
     const findResolvedWorktree = createIncrementalResolvedWorktreeLookup(resolvedWorktrees)
-    const persistedIndexesByHostId = new Map<ExecutionHostId, PersistedPtyBindingIndexes>()
-    const getPersistedIndexes = (hostId: ExecutionHostId) => {
+    const persistedIndexesByHostId = new Map<string, PersistedPtyBindingIndexes>()
+    const getPersistedIndexes = (hostId: string) => {
       const existing = persistedIndexesByHostId.get(hostId)
       if (existing) {
         return existing
@@ -110,15 +114,18 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       const sessionConnectionId =
         parseAppSshPtyId(session.id)?.connectionId ??
         (typeof connectionId === 'string' ? connectionId : null)
+      const inferredWorktreeId = inferWorktreeIdFromPtyId(session.id)
+      // A teammate's terminal is saved in their own lists' partition, not the host's.
       const persistedIndexes = getPersistedIndexes(
-        getConnectionExecutionHostId(sessionConnectionId)
+        isTeammatePty(session.id)
+          ? TEAMMATE_HOMES_SESSION_PARTITION
+          : getConnectionExecutionHostId(sessionConnectionId)
       )
       const controllerIdentity = controllerIdentityByPtyId.get(session.id)
       const persistedWorktreeId = persistedIndexes.worktreeIdByPtyId.get(session.id)
       const providerWorktree = session.worktreeId
         ? findResolvedWorktree(session.worktreeId)
         : undefined
-      const inferredWorktreeId = inferWorktreeIdFromPtyId(session.id)
       const persistedWorktree = persistedWorktreeId
         ? findResolvedWorktree(persistedWorktreeId)
         : undefined
@@ -166,10 +173,14 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         controllerIdentity?.incarnationId ?? session.incarnationId,
         { exactRestoredSurface: Boolean(restoresExactSurface && controllerIdentity) }
       )
-      if (!targetWorktreeId || (worktreeId && worktreeIdsEqual(worktreeId, targetWorktreeId))) {
+      // A targeted refresh of a Home takes the terminals filed under its teammates' workspaces too.
+      const inTarget =
+        !targetWorktreeId ||
+        (!!worktreeId && worktreeIdsEqual(physicalWorkspaceOf(worktreeId), targetWorktreeId))
+      if (inTarget) {
         selectedLivePtyIds.add(session.id)
       }
-      if (targetWorktreeId && (!worktreeId || !worktreeIdsEqual(worktreeId, targetWorktreeId))) {
+      if (!inTarget) {
         const receipt = this.restoredOrchestrationAuthorityByPtyId.get(session.id)
         if (receipt && worktreeIdsEqual(receipt.worktreeId, targetWorktreeId)) {
           this.restoredOrchestrationAuthorityByPtyId.delete(session.id)
@@ -200,6 +211,14 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         } else {
           this.restoredOrchestrationAuthorityByPtyId.delete(session.id)
         }
+        if (pty.lastOutputAt === null) {
+          // Why at discovery: a wait can start before a surviving session's attach runs.
+          awaitReattachedTerminalPaint(pty, Date.now(), false)
+        }
+        // Why even after output: attach can arm the fence and see output before this inventory lands.
+        pty.adoptedRootProcess = session.rootProcessId
+          ? { incarnationId: pty.incarnationId, pid: session.rootProcessId }
+          : null
         pty.controllerTitle = session.title?.trim() || null
         this.mainDaemonAttachments.reconcile(session.id)
       }
@@ -246,7 +265,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
           allLivePtyIds.add(pty.ptyId)
           if (
             !targetWorktreeId ||
-            (pty.worktreeId && worktreeIdsEqual(pty.worktreeId, targetWorktreeId))
+            worktreeIdsEqual(physicalWorkspaceOf(pty.worktreeId), targetWorktreeId)
           ) {
             selectedLivePtyIds.add(pty.ptyId)
           }

@@ -1,4 +1,5 @@
 import { chmodSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import type { DaemonFileLog } from '../../observability/daemon-file-log'
 import {
   DaemonEndpointUnavailableError,
@@ -17,7 +18,7 @@ type DaemonEndpointLifecycleOptions = {
   pidPath: string | null
   launchNonce: string | null
   token: string
-  publishEndpointOwnership: () => void
+  publishEndpointOwnership: (targetPidPath?: string) => void
   log: DaemonFileLog
   isServing: () => boolean
   onOwnershipLost: () => void
@@ -32,6 +33,34 @@ export class DaemonEndpointLifecycle {
   private ownershipLost = false
 
   constructor(private readonly options: DaemonEndpointLifecycleOptions) {}
+
+  get tokenPath(): string {
+    return this.options.tokenPath
+  }
+
+  rebindTarget(params: { socketPath: string; tokenPath: string; pidPath?: string }): () => void {
+    const prev = {
+      tokenPath: this.options.tokenPath,
+      pidPath: this.options.pidPath
+    }
+    this.stopOwnershipWatch()
+    this.options.socketPath = params.socketPath
+    this.options.tokenPath = params.tokenPath
+    if (params.pidPath !== undefined) {
+      this.options.pidPath = params.pidPath || null
+    }
+    this.ownedSocketIdentity = null
+    this.ownershipLost = false
+    this.ownershipLossStreak = 0
+    return () => {
+      if (prev.tokenPath !== this.options.tokenPath) {
+        void rm(prev.tokenPath, { force: true }).catch(() => {})
+      }
+      if (prev.pidPath && prev.pidPath !== this.options.pidPath) {
+        void rm(prev.pidPath, { force: true }).catch(() => {})
+      }
+    }
+  }
 
   bindPath(): string {
     return process.platform === 'win32'
@@ -72,7 +101,7 @@ export class DaemonEndpointLifecycle {
     this.ownedSocketIdentity = outcome.identity
     let publishedOwnership = false
     try {
-      this.options.publishEndpointOwnership()
+      this.options.publishEndpointOwnership(this.options.pidPath ?? undefined)
       publishedOwnership = true
       writeFileSync(this.options.tokenPath, this.options.token, { mode: 0o600 })
     } catch (error) {

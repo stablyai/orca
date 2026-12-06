@@ -23,7 +23,13 @@ type Search =
 
 type Found = BotWhoCanAskFound['members'][number]
 
-function useMemberSearch(
+/** What a search looks for: the text without a leading @, as people type a Slack @name or GitHub login. */
+export function memberSearchText(query: string): string {
+  return query.trim().replace(/^@/, '')
+}
+
+/** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
+export function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
 ): { search: Search; retry: () => void } {
@@ -34,7 +40,7 @@ function useMemberSearch(
     let current = true
     setSearch({ status: 'loading' })
     const timer = setTimeout(() => {
-      void find(query.trim()).then((result) => {
+      void find(memberSearchText(query)).then((result) => {
         if (current) {
           setSearch(
             result.ok
@@ -55,11 +61,13 @@ function useMemberSearch(
 const matches = (name: string, needle: string): boolean =>
   needle === '' || name.toLowerCase().includes(needle)
 
-// Saved as the chips draw it: a found person's picture is kept, their handle isn't.
-const asMember = (found: Found, service: BotWhoCanAskService): BotMember => ({
+// Saved as the chips draw it: a found person's picture is kept, their handle isn't; an app is
+// marked so, so it draws as one.
+export const asMember = (found: Found, service: BotWhoCanAskService): BotMember => ({
   id: found.id,
   name: found.name,
   ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
+  ...(found.app ? { kind: 'app' as const } : {}),
   ...service.stamp
 })
 
@@ -101,7 +109,7 @@ export function BotWhoCanAskPicker({
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BotMember[]>([])
   const { search, retry } = useMemberSearch(service, query)
-  const needle = query.trim().toLowerCase()
+  const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
   const added = new Set(listed.map((member) => member.id))
   const full =
@@ -115,11 +123,13 @@ export function BotWhoCanAskPicker({
 
   const found = search.status === 'ready' ? search.found.members : []
   const handles = new Map(found.map((person) => [person.id, person.handle]))
-  const addable = found.filter((person) => !added.has(person.id) && person.id !== service.ownerId)
+  const isOwner = (id: string): boolean =>
+    id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false)
+  const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
   const withAccess = listed.filter(
     (member) => matches(member.name || member.id, needle) || found.some((p) => p.id === member.id)
   )
-  const ownerShown = needle === '' || found.some((person) => person.id === service.ownerId)
+  const ownerShown = needle === '' || found.some((person) => isOwner(person.id))
   const idle = needle === '' ? service.idleHint : undefined
 
   const pickRow = (member: BotMember, handle?: string): React.JSX.Element => {

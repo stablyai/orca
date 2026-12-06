@@ -1,9 +1,11 @@
 import {
+  pendingSelectionHandle,
   pendingSelectionTabId,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
 import { sessionTabClose } from './mobile-session-tab-write-operations'
+import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import {
   sessionTerminalClose,
   sessionTerminalRename
@@ -20,6 +22,8 @@ import {
 } from '../../query/host-mutation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
+import { callAgentSession } from '../native-chat/agent-session/mobile-structured-agent-session-rpc'
+import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 async function sendTerminalRename(
   client: RpcClient,
@@ -38,6 +42,33 @@ const terminalRename = defineHostMutation({
   confirm: sendTerminalRename
 })
 
+async function sendChatRename(
+  client: RpcClient,
+  vars: { sessionId: string; name: string }
+): Promise<void> {
+  await callAgentSession(client, 'agentSession.rename', vars)
+}
+
+const chatRename = defineHostMutation({
+  offline: 'draft',
+  send: sendChatRename,
+  confirm: sendChatRename
+})
+
+/** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
+export function mobileSessionCloseLanding(
+  tabs: readonly MobileSessionTab[],
+  closing: string,
+  closingTogether: readonly string[]
+): MobileSessionTab | undefined {
+  const index = tabs.findIndex((candidate) => candidate.id === closing)
+  if (index === -1) {
+    return undefined
+  }
+  const staying = (candidate: MobileSessionTab) => !closingTogether.includes(candidate.id)
+  return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
+}
+
 export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
   const {
     hostId,
@@ -51,6 +82,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     sessionTabsRef,
     forgetLastSessionTab,
     closedTabTombstonesRef,
+    closingTerminalTabsRef,
+    terminalRowHandlesRef,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
@@ -66,9 +99,13 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     unsubscribeTerminal,
     subscribeToTerminal,
     fetchTerminals,
-    showToast
+    fetchSessionTabs,
+    showToast,
+    switchSessionTab,
+    switchSessionTabRef
   } = scope
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
+  const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
   function showCloseFailed(code?: string) {
     showToast(
@@ -82,7 +119,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     )
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
-  async function handleRenameTerminal(
+  async function handleRename(
     value: string,
     onPhase?: (phase: HostMutationPhase) => void
   ): Promise<void> {
@@ -91,16 +128,28 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       return
     }
     const title = value.trim()
-    await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
-    setTerminals((prev) => {
-      const next = prev.map((terminal) =>
-        terminal.handle === target.handle ? { ...terminal, title: title || 'Terminal' } : terminal
-      )
-      terminalsRef.current = next
-      return next
-    })
-    scheduleDelayedAction(() => void fetchTerminals(), 300)
-    // A sheet reopened for another terminal while this one was in flight stays open.
+    if ('sessionId' in target) {
+      // The host drops what it would strip anyway; a name of only that would save nothing.
+      const name = normalizeAgentSessionConversationName(title)
+      if (name === null) {
+        throw new Error(
+          translate('session.useCloseActions.chatNameEmpty', "A chat name can't be empty")
+        )
+      }
+      await chatRenameWrite.mutate({ sessionId: target.sessionId, name }, { onPhase })
+      scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+    } else {
+      await terminalRenameWrite.mutate({ terminal: target.handle, title }, { onPhase })
+      setTerminals((prev) => {
+        const next = prev.map((terminal) =>
+          terminal.handle === target.handle ? { ...terminal, title: title || 'Terminal' } : terminal
+        )
+        terminalsRef.current = next
+        return next
+      })
+      scheduleDelayedAction(() => void fetchTerminals(), 300)
+    }
+    // A sheet reopened for another tab while this one was in flight stays open.
     setRenameTarget((current) => (current === target ? null : current))
   }
 
@@ -141,9 +190,38 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     }
   }
 
-  async function handleCloseSessionTab(tab: MobileSessionTab) {
+  /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
+   *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
+   *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
+  async function handleCloseSessionTab(
+    tab: MobileSessionTab,
+    closingTogether: readonly string[] = [tab.id],
+    options: { expectedTerminal?: string } = {}
+  ): Promise<boolean> {
     if (!client) {
-      return
+      return false
+    }
+    let closed = false
+    const closingTerminal =
+      tab.type === 'terminal' ? createClosingTerminalTab(tab, terminalRowHandlesRef.current) : null
+    if (closingTerminal) {
+      closingTerminalTabsRef.current.add(closingTerminal)
+    }
+    // Why: closing the open tab lands on its neighbour before the round trip, never on an empty pane.
+    const landing =
+      activeSessionTabIdRef.current === tab.id
+        ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
+        : undefined
+    if (landing) {
+      switchSessionTab(landing)
+    }
+    // A tab that stays open takes you back to it, unless you've moved on since.
+    const keepTab = (code?: string) => {
+      showCloseFailed(code)
+      // The latest switch: the one this close captured still thinks the closed tab is open.
+      if (landing && activeSessionTabIdRef.current === landing.id) {
+        switchSessionTabRef.current?.(tab)
+      }
     }
     try {
       const reply = await sessionTabClose.request(client, {
@@ -151,11 +229,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         tabId: tab.id,
         // Why: a tapped tab close is explicit user intent; older hosts strip
         // the unknown field and keep their legacy behavior.
-        reason: 'user'
+        reason: 'user',
+        ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
       })
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
-        showCloseFailed(reply.ok ? undefined : reply.error.code)
+        keepTab(reply.ok ? undefined : reply.error.code)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
         if (chatScope && response.value.retirementConfirmed) {
@@ -186,10 +265,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         if (tab.type === 'browser' && tab.browserPageId === pendingBrowserFocusPageIdRef.current) {
           pendingBrowserFocusPageIdRef.current = null
         }
-        if (tab.type === 'terminal' && typeof tab.terminal === 'string') {
-          const terminalHandle = tab.terminal
-          unsubscribeTerminal(terminalHandle)
-          terminalRefs.current.delete(terminalHandle)
+        for (const handle of closingTerminal?.handles ?? []) {
+          unsubscribeTerminal(handle)
+          terminalRefs.current.delete(handle)
+          if (pendingSelectionHandle(pendingSelectionRef.current) === handle) {
+            pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+          }
         }
         sessionTabsRef.current = remainingTabs
         setSessionTabs(remainingTabs)
@@ -205,21 +286,36 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           pendingSelectionRef.current = withoutPendingTabId(pendingSelectionRef.current)
         }
         // Read active identity live: bulk close can reactivate its anchor while an older close closure still names another tab.
-        if (activeSessionTabIdRef.current === tab.id) {
+        // An empty snapshot published before this reply can leave the ID null or set to the closed terminal's handle.
+        const activeTabId = activeSessionTabIdRef.current
+        const activeHandle = activeHandleRef.current
+        if (
+          activeTabId === tab.id ||
+          ((activeTabId === null || activeTabId === activeHandle) &&
+            activeHandle !== null &&
+            closingTerminal?.handles.has(activeHandle))
+        ) {
           activeSessionTabTypeRef.current = null
           activeSessionTabIdRef.current = null
           setActiveSessionTabId(null)
           activeHandleRef.current = null
           setActiveHandle(null)
         }
+        closed = true
       }
     } catch {
-      showCloseFailed()
+      keepTab()
+    } finally {
+      if (closingTerminal) {
+        closingTerminalTabsRef.current.delete(closingTerminal)
+      }
     }
+    return closed
   }
   return {
-    handleRenameTerminal,
+    handleRename,
     terminalRenameWrite,
+    chatRenameWrite,
     handleCloseTerminal,
     handleCloseSessionTab
   }

@@ -1,12 +1,14 @@
 // The bot's one live link as the Share dialog reads it: from the caller, or read from Orca Cloud.
 import { useCallback, useEffect, useState } from 'react'
+import { translate } from '@/i18n/i18n'
+import type { BotRef } from '@/lib/bot-hosts'
 import {
   botShareStatusOf,
   type BotOwnedShare,
   type BotShareStatus
 } from '../../../../../shared/bots/bot-share-status'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
-import { botShareErrorCode } from './bot-share-error-copy'
+import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
 import { listBotShares } from './bot-share-rpc'
 
 export type BotShareLink = {
@@ -33,8 +35,7 @@ export function botShareLinkOf(status: BotShareStatus): BotShareLink | null {
     : null
 }
 
-/** A row of Settings › Shared links as the link it is. */
-export function botShareLinkOfShare(share: BotOwnedShare): BotShareLink {
+function botShareLinkOfShare(share: BotOwnedShare): BotShareLink {
   return {
     shareId: share.id,
     url: share.url,
@@ -47,28 +48,59 @@ export function botShareLinkOfShare(share: BotOwnedShare): BotShareLink {
 export type LinkRead =
   | { kind: 'loading' }
   | { kind: 'read'; link: BotShareLink | null }
-  | { kind: 'offline' }
+  | { kind: 'offline'; error: string | null }
   | { kind: 'signIn' }
 
 /** The bot's live link, read from Orca Cloud when the caller doesn't know it. */
 export function useBotShareLink(
-  botId: string,
+  bot: BotRef,
   known: BotShareLink | null | undefined,
-  skip: boolean
-): { read: LinkRead; setLink: (link: BotShareLink | null) => void; reread: () => void } {
+  signedOut: boolean,
+  shareId?: string
+): {
+  read: LinkRead
+  setLink: (link: BotShareLink | null) => void
+  reread: () => void
+  /** The owner has live links for other bots too (as of the last read). */
+  otherLinks: boolean
+} {
+  const { hostId, id: botId } = bot
   const [read, setRead] = useState<LinkRead>(
-    known === undefined ? { kind: 'loading' } : { kind: 'read', link: known }
+    signedOut || known === undefined ? { kind: 'loading' } : { kind: 'read', link: known }
   )
-  const [version, setVersion] = useState(known === undefined ? 1 : 0)
+  const [otherLinks, setOtherLinks] = useState(false)
+  const [version, setVersion] = useState(signedOut || known === undefined ? 1 : 0)
+  const selectedShareId = shareId ?? known?.shareId
   useEffect(() => {
-    if (version === 0 || skip) {
+    if (version === 0 || signedOut) {
       return
     }
     let live = true
     setRead({ kind: 'loading' })
-    listBotShares(botId).then(
-      (shares) =>
-        live && setRead({ kind: 'read', link: botShareLinkOf(botShareStatusOf(shares, botId)) }),
+    listBotShares({ hostId, id: botId }).then(
+      (shares) => {
+        if (!live) {
+          return
+        }
+        if (!selectedShareId) {
+          const link = botShareLinkOf(botShareStatusOf(shares, botId))
+          setOtherLinks(shares.some((share) => share.id !== link?.shareId))
+          setRead({ kind: 'read', link })
+          return
+        }
+        const selected = shares.find((share) => share.id === selectedShareId)
+        setRead(
+          selected
+            ? { kind: 'read', link: botShareLinkOfShare(selected) }
+            : {
+                kind: 'offline',
+                error: translate(
+                  'bots.share.linkNoLongerAvailable',
+                  'This share link is no longer available.'
+                )
+              }
+        )
+      },
       (cause: unknown) => {
         if (!live) {
           return
@@ -77,17 +109,21 @@ export function useBotShareLink(
         setRead(
           code === BOT_SHARE_ERRORS.signIn || code === BOT_SHARE_ERRORS.reconnect
             ? { kind: 'signIn' }
-            : { kind: 'offline' }
+            : { kind: 'offline', error: code ? botShareErrorMessage(cause) : null }
         )
       }
     )
     return () => {
       live = false
     }
-  }, [botId, version, skip])
+  }, [hostId, botId, selectedShareId, version, signedOut])
   return {
-    read,
+    read: signedOut ? { kind: 'signIn' } : read,
+    otherLinks,
     setLink: useCallback((link) => setRead({ kind: 'read', link }), []),
-    reread: useCallback(() => setVersion((current) => current + 1), [])
+    reread: useCallback(() => {
+      setRead({ kind: 'loading' })
+      setVersion((current) => current + 1)
+    }, [])
   }
 }

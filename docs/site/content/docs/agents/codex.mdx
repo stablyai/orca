@@ -1,5 +1,6 @@
 ---
 title: Codex in Orca
+description: Run OpenAI Codex in Orca with isolated multi-account hot-swapping, per-tab servers, nested Task subagents, rate-limit tracking, and Windows WSL support.
 ---
 
 Codex is OpenAI's agentic CLI. Orca's Codex integration is one of the deepest in the app — usage, hot-swap, and restart all preserve account identity.
@@ -34,13 +35,27 @@ Orca installs its status hooks in the home each launch uses: `~/.codex` for **Sy
 
 - Make `~/.codex` point at your custom home (`ln -s ~/.codex-openai ~/.codex`, after moving any existing `~/.codex` aside), so System default and the wrapper read the same folder.
 
+## Codex 0.157 and later
+
+If an Orca-managed account home is too long for Codex's background daemon socket, Orca turns off that daemon for the home so Codex can start. This applies whether you launch Codex from the agent picker or type `codex` in an Orca terminal. Orca keeps the account data in place and does not change your system `~/.codex/config.toml`.
+
+In affected homes, `codex agents` and daemon-backed resume or continuation are unavailable. If Codex still reports `path must be shorter than SUN_LEN`, see [Troubleshooting](/docs/troubleshooting).
+
+## Each Codex terminal runs its own server
+
+On Codex 0.157 and later, each Codex tab in an Orca terminal runs its own background server by default. That keeps agent status accurate for each tab and prevents closing one Codex tab from dropping the others. It applies to new terminals; terminals already open when you update keep their previous behavior until you reopen them.
+
+- The trade-off: with per-tab servers, Codex's shared-server features (background runs, `codex agents`, and sessions opened from the Codex desktop app or an IDE) do not see sessions started in Orca.
+- To share Codex's server instead, turn off **Settings → Agents → Run each Codex terminal on its own server** before opening new terminals, or set `ORCA_CODEX_ISOLATE=0` (for example `export ORCA_CODEX_ISOLATE=0` in your shell startup file). Codex's agents overview is available again on the shared server.
+- When a Codex you started yourself joins the shared server, Orca shows a notice at the top of that tab. Its **Fix** turns sharing off, and on a tab opened before the update it offers to open a new terminal instead.
+
 ## Nested Task subagents
 
 When Codex spawns Task subagents, Orca can show them as child rows under the parent agent on the worktree agent list and [Agent Dashboard](/docs/model/agents-sessions#agent-dashboard). Expand the chevron to see each child; click a child to focus the parent terminal (subagents do not own a separate pane).
 
 ## Hand off to another agent
 
-From an agent terminal's header or context menu, choose **Hand Off to Another Agent**. Orca starts a fresh agent session (same or different CLI) and injects a bounded handoff prompt from the prior transcript or captured context. The original session is left alone — this is not `codex resume`.
+From an agent terminal's header or context menu, choose **Hand off to agent**. Orca starts a fresh agent session (same or different CLI) and injects a bounded handoff prompt from the prior transcript or captured context. The original session is left alone — this is not `codex resume`.
 
 ## Restart chip
 
@@ -51,5 +66,7 @@ When Codex exits, the restart chip relaunches the agent with the same account. I
 Orca fetches Codex usage for the active account with your existing Codex login and surfaces it in the status bar. See [Usage & rate-limit tracking](/docs/agents/usage-tracking).
 
 ## Codex on Windows (WSL)
+
+Windows Codex runs on the same real `~/.codex` home as macOS and Linux. The first time a Codex terminal appears after you update, Orca shows a one-time notice: Codex may ask again to trust folders or approve commands, and any MCP servers you added only inside Orca need to be added again. Codex terminals that were already open keep running on Orca's previous home until you reopen them.
 
 On Windows, Orca can run Codex either from your host install or from a WSL distro. Add a WSL-hosted Codex account from the account switcher — Orca creates an isolated account home inside the distro (under `~/.local/share/orca/codex-accounts/<id>/home`), maps it back to the host as a `\\wsl.localhost\<distro>\...` path for auth reads, and routes launches, hot-swap, and rate-limit fetches through the selected distro. If Codex isn't installed in the target distro, the **Add account** dialog fails with an actionable message telling you which distro is missing the binary.

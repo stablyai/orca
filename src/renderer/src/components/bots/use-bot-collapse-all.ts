@@ -6,7 +6,7 @@ import {
 } from '@/store/slices/ui/collapsed-group-toggle'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useBotSidebarChildren } from './bot-sidebar-child-presence'
+import { hasBotSidebarChildPresence, useBotSidebarChildren } from './bot-sidebar-child-presence'
 
 export type BotCollapseAll = {
   /** Every listed bot that can fold is folded, so the toggle unfolds them all. */
@@ -80,36 +80,35 @@ export function useBotCollapseAll(
 ): BotCollapseAll | null {
   const hasChildren = useBotSidebarChildren()
   const saved = useMemo(() => botFoldKeys(savedEntries), [savedEntries])
-  // Groups have nothing under their row to fold.
-  const withChildren = useMemo(
+  // Groups have nothing under their row to fold; offscreen bots haven't reported children yet.
+  const foldable = useMemo(
     () =>
       new Set(
         entries.flatMap((entry) =>
-          entry.kind === 'bot' && hasChildren(entry.id)
+          entry.kind === 'bot' && (hasChildren(entry.id) || !hasBotSidebarChildPresence(entry.id))
             ? [getLineageGroupKey(folderWorkspaceKey(entry.home.id))]
             : []
         )
       ),
     [entries, hasChildren]
   )
-  const foldState = useMemo(() => createFoldState(saved, withChildren), [saved, withChildren])
+  const foldState = useMemo(() => createFoldState(saved, foldable), [saved, foldable])
   const state = useAppStore((s) => foldState(s.collapsedGroups))
   const allCollapsed = state === ALL
   const toggle = useCallback(() => {
     const { collapsedGroups, setCollapsedGroups } = useAppStore.getState()
     const next = new Set(collapsedGroups)
+    const toFold = allCollapsed ? saved : foldable
     if (allCollapsed) {
       for (const key of saved) {
         next.delete(key)
       }
     } else {
-      for (const key of withChildren) {
+      for (const key of toFold) {
         next.add(key)
       }
     }
-    setCollapsedGroups(
-      recordCollapsedGroupChanges(collapsedGroups, next, allCollapsed ? saved : withChildren)
-    )
-  }, [allCollapsed, saved, withChildren])
+    setCollapsedGroups(recordCollapsedGroupChanges(collapsedGroups, next, toFold))
+  }, [allCollapsed, foldable, saved])
   return state === NONE ? null : { allCollapsed, toggle }
 }

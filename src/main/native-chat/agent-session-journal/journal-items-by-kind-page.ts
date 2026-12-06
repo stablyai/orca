@@ -2,13 +2,17 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { measureJournalStoredRow } from './journal-stored-output-rows'
+import { journalItemOutputPreview } from './journal-stored-output'
+import { hydrateJournalTextTail } from './journal-text-tail'
+import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 
 /**
  * A row-count page of tool output can reach hundreds of MB, which main decodes on its shared heap;
- * rows past this much JSON go to the next page, far below the reader reply limit. A lone larger
- * row still goes alone, so the visit always advances.
+ * rows past this much JSON go to the next page, staying below the 4 MiB truncated worker-send
+ * threshold. A lone larger row still goes alone, so the visit always advances; one past the reply
+ * limit goes shortened.
  */
-export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 8 * 2 ** 20
+export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 2 * 2 ** 20
 
 /** A row's decoded JSON length, and its item, decoded only once the row fits the page. */
 export type ItemsByKindRowRead = { bytes: number; item: () => AgentJournalRenderItem }
@@ -40,8 +44,50 @@ export function budgetItemsByKindPage(
   return { items, nextOrdinal }
 }
 
+const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
+  shortenColumn: 'payload_json'
+})
+
+/** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
+ *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
+ *  one subagent's rows (bound before the kind), found through the producer index. */
+export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+  if (byAgent) {
+    // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
+    // read-only open may lack it).
+    return `SELECT item_id,ordinal FROM journal_items
+      WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
+        AND producer_agent_id=? AND kind=? AND ordinal>?
+        ${running ? "AND lifecycle_state='running'" : ''}
+      ORDER BY ordinal LIMIT ?`
+  }
+  return running
+    ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
+      WHERE session_id=? AND epoch=? AND hidden=0
+        AND (lifecycle_state IN ('running','pending') OR live_work=1)
+        AND lifecycle_state='running' AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+    : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+}
+
+/** The headers query's bindings, in `itemsByKindHeadersSql`'s order. */
+function itemsByKindHeaderArgs(
+  prefix: readonly [sessionId: string, epoch: string],
+  kind: string,
+  page: { agentId?: string; afterOrdinal: number; limit: number }
+): (string | number)[] {
+  const agent = page.agentId !== undefined ? [page.agentId] : []
+  return [...prefix, ...agent, kind, page.afterOrdinal, page.limit + 1]
+}
+
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
-export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT payload_json,ordinal,output_blob FROM journal_items
+export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
+  WHERE session_id=? AND epoch=? AND item_id=?`
+
+// A preview page never reads a blob or optional owner metadata: compressed outputs stay as their previews.
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
@@ -57,18 +103,54 @@ export function* itemsByKindPayloads(
   }
 }
 
-/** One budgeted page of the chosen items, stored outputs restored and counted at full size. */
-export function readItemsByKindPage(
+/** One budgeted page of the chosen items, stored outputs restored and counted at full size, or as previews. */
+function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   chosen: readonly SqliteRow[],
-  nextOrdinal: number | null
+  nextOrdinal: number | null,
+  previews = false
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
-  const payload = db.prepare(ITEMS_BY_KIND_PAYLOAD_SQL)
+  const payload = db.prepare(previews ? ITEMS_BY_KIND_PREVIEW_SQL : ITEMS_BY_KIND_PAYLOAD_SQL)
   return budgetItemsByKindPage(
     itemsByKindPayloads(chosen, (itemId) => payload.get(...prefix, itemId)),
     nextOrdinal,
     undefined,
-    (row) => measureJournalStoredRow(db, prefix, row)
+    (row) => {
+      const json = String(boundedStoredJson(row, 'payload_json'))
+      return previews
+        ? {
+            bytes: json.length,
+            item: () =>
+              journalItemOutputPreview(hydrateJournalTextTail(db, prefix, JSON.parse(json)))
+          }
+        : measureJournalStoredRow(db, prefix, {
+            payload_json: json,
+            output_blob: row.output_blob,
+            item_owner_json: row.item_owner_json
+          })
+    }
   )
+}
+
+/** One page of rows of these kinds after an ordinal (all, running ones, or one agent's), in order. */
+export function readItemsByKind(
+  db: Database.Database,
+  prefix: readonly [sessionId: string, epoch: string],
+  page: {
+    kinds: readonly AgentJournalRenderItem['body']['kind'][]
+    running?: boolean
+    agentId?: string
+    afterOrdinal: number
+    limit: number
+    outputs?: 'preview'
+  }
+): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
+  const sql = itemsByKindHeadersSql(page.running === true, page.agentId !== undefined)
+  const headers = [...new Set(page.kinds)]
+    .flatMap((kind) => db.prepare(sql).all(...itemsByKindHeaderArgs(prefix, kind, page)))
+    .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
+  const chosen = headers.slice(0, page.limit)
+  const next = headers.length > page.limit ? Number(chosen.at(-1)!.ordinal) : null
+  return readItemsByKindPage(db, prefix, chosen, next, page.outputs === 'preview')
 }

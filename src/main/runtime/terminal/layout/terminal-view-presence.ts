@@ -1,5 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
+import {
+  recordEndpointLoss,
+  translateProviderSnapshotSequence as translateSnapshotSequence
+} from '../output/provider-sequence-reconciliation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
@@ -16,6 +20,10 @@ import { TerminalViewerDevices } from './terminal-viewer-devices'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
 const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
+
+/** The client viewing a terminal: its device, and whether it rebinds when the host replaces the
+ *  pane's terminal. */
+export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRespawn: boolean }
 
 export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends OrcaRuntimeWithRecordAgentPromptLifecycleState {
   protected abstract serializeTerminalBufferFromAvailableState(
@@ -79,10 +87,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     mobileClientId?: string,
     /** Only for views that pause output while their pane is hidden, so "unpaused" means on screen. */
     reportsHiddenPane = false,
-    viewerDeviceId?: string
+    viewer?: RemoteTerminalViewer
   ): () => void {
-    if (viewerDeviceId) {
-      this.terminalViewerDevices.record(viewerDeviceId, ptyId)
+    if (viewer?.deviceId) {
+      this.terminalViewerDevices.record(viewer.deviceId, ptyId)
     }
     const isSilent =
       mobileClientId === undefined
@@ -93,7 +101,8 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.terminalViewSubscribers.registerRemote(
       ptyId,
       isSilent,
-      reportsHiddenPane ? isOutputPaused : undefined
+      reportsHiddenPane ? isOutputPaused : undefined,
+      viewer?.followsHostRespawn === true
     )
   }
 
@@ -112,15 +121,64 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
+  protected translateProviderSnapshotSequence(
+    ptyId: string,
+    snapshot: { value: number; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
+  ): number {
+    return translateSnapshotSequence({
+      providerOffset: this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0,
+      providerSeq: snapshot.value,
+      currentSequence: this.getPtyOutputSequence(ptyId),
+      // Before its first reconcile main counts in its own domain, which no loss anchors.
+      losses: this.providerSequenceInitializedPtys.has(ptyId)
+        ? this.providerSequenceEndpointLossesByPtyId.get(ptyId)
+        : undefined,
+      answeringConnection: snapshot.connection,
+      runtimeSequenceAtSpawnStart
+    })
+  }
+
+  /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
+  resolveProviderSnapshotSequence(
+    ptyId: string,
+    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
+  ): number | undefined {
+    if (
+      providerSequence.generation !== 'continued' ||
+      !this.providerSequenceInitializedPtys.has(ptyId) ||
+      !Number.isFinite(providerSequence.value) ||
+      providerSequence.value < 0
+    ) {
+      return undefined
+    }
+    return this.translateProviderSnapshotSequence(
+      ptyId,
+      providerSequence,
+      runtimeSequenceAtSpawnStart
+    )
+  }
+
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
-  notePtyEndpointLoss(ptyId: string): void {
+  notePtyEndpointLoss(ptyId: string, lostConnection?: number): void {
+    // A live connection that refused input dropped no stream, so nothing was detached.
+    if (lostConnection !== undefined) {
+      this.providerSequenceEndpointLossesByPtyId.set(
+        ptyId,
+        recordEndpointLoss(this.providerSequenceEndpointLossesByPtyId.get(ptyId), {
+          sequence: this.getPtyOutputSequence(ptyId),
+          connection: lostConnection
+        })
+      )
+    }
     this.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }
 
   /** Input waits, bounded, for main's in-flight re-attach after an endpoint loss instead of being refused. */
   protected async waitForPtyEndpointReattach(
     ptyId: string | undefined,
-    signal?: AbortSignal
+    { signal, arrivedAt }: { signal?: AbortSignal; arrivedAt?: number }
   ): Promise<void> {
     const reattach =
       ptyId === undefined ? undefined : this.mainDaemonAttachments.pendingReattach(ptyId)
@@ -128,7 +186,12 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
       return
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    await this.settleEndpointReattach(ptyId, reattach, signal)
+    // From arrival or the re-attach's start, whichever is later: frames queued behind one stuck re-attach share its bound.
+    const waitFrom = Math.max(
+      arrivedAt ?? performance.now(),
+      this.mainDaemonAttachments.reattachPendingSince(ptyId) ?? 0
+    )
+    await this.settleEndpointReattach(ptyId, reattach, waitFrom, signal)
     if (signal?.aborted) {
       // A cancelled send must not be written once the terminal is back.
       throw new Error('request_aborted')
@@ -142,9 +205,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   private async settleEndpointReattach(
     ptyId: string,
     first: Promise<boolean>,
+    waitFrom: number,
     signal?: AbortSignal
   ): Promise<void> {
-    const deadline = performance.now() + ENDPOINT_REATTACH_INPUT_WAIT_MS
+    const deadline = waitFrom + ENDPOINT_REATTACH_INPUT_WAIT_MS
     // A further loss mid-attach starts another attempt; keep waiting within the same bound.
     let reattach: Promise<boolean> | undefined = first
     while (reattach) {

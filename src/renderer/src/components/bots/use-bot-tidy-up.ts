@@ -1,5 +1,5 @@
 // A bot's Tidy-up as its host has it: the setting, the last run's summary, Tidy now and Undo.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BOT_VIEW_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -7,8 +7,9 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BotTidyUpView } from '../../../../shared/bots/bot-tidy-up'
 
-/** While a run is going, how often its end is looked for. */
-const RUNNING_POLL_MS = 5_000
+/** A failed read tries again this many times, each wait doubling, since no poll follows it. */
+const READ_RETRIES = 3
+const READ_RETRY_MS = 2_000
 
 function tidyNowRefusalText(error: unknown): string {
   const code = error instanceof Error ? error.message : ''
@@ -38,37 +39,50 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
   const { hostId, id: botId } = bot
   const [view, setView] = useState<BotTidyUpView | null>(null)
   const reads = useRef(0)
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The bot this hook shows now, so an Undo answered after a switch never lands on another bot.
+  const shown = useRef({ hostId, botId })
+  // Before paint, so no Undo answer handled after a switch still sees the old bot.
+  useLayoutEffect(() => {
+    shown.current = { hostId, botId }
+  }, [hostId, botId])
 
   const load = useCallback(async (): Promise<void> => {
     // Only the latest read lands, so an older one finishing late cannot overwrite it.
     const read = ++reads.current
-    try {
-      const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
-        { hostId },
-        'bots.tidyUp.get',
-        { botId }
-      )
-      if (read === reads.current) {
-        setView(tidyUp)
+    clearTimeout(retry.current)
+    async function attempt(failures: number): Promise<void> {
+      try {
+        const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
+          { hostId },
+          'bots.tidyUp.get',
+          { botId }
+        )
+        if (read === reads.current) {
+          setView(tidyUp)
+        }
+      } catch (error) {
+        console.error('Failed to read Tidy-up:', error)
+        if (read === reads.current && failures < READ_RETRIES) {
+          const wait = READ_RETRY_MS * 2 ** failures
+          retry.current = setTimeout(() => void attempt(failures + 1), wait)
+        }
       }
-    } catch (error) {
-      console.error('Failed to read Tidy-up:', error)
     }
+    await attempt(0)
   }, [botId, hostId])
 
+  // The host notices a run's start, wait for a slot and end, so nothing polls while it runs.
   useEffect(() => {
     void load()
-    return onBotsChanged(() => void load(), hostId, { botId, kinds: BOT_VIEW_KINDS })
-  }, [load, hostId, botId])
-
-  const running = view?.running === true
-  useEffect(() => {
-    if (!running) {
-      return
+    const stop = onBotsChanged(() => void load(), hostId, { botId, kinds: BOT_VIEW_KINDS })
+    return () => {
+      stop()
+      clearTimeout(retry.current)
+      // A read still out lands nowhere and schedules no retry once the view is gone.
+      reads.current += 1
     }
-    const timer = setInterval(() => void load(), RUNNING_POLL_MS)
-    return () => clearInterval(timer)
-  }, [running, load])
+  }, [load, hostId, botId])
 
   const tidyNow = useCallback(async (): Promise<void> => {
     try {
@@ -81,12 +95,19 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
 
   const undo = useCallback(
     async (rowId: string): Promise<void> => {
+      const stillShown = (): boolean =>
+        shown.current.hostId === hostId && shown.current.botId === botId
       try {
         const { undone, tidyUp } = await callBotRpc<{ undone: boolean; tidyUp: BotTidyUpView }>(
           { hostId },
           'bots.tidyUp.undo',
           { botId, rowId }
         )
+        if (!stillShown()) {
+          return
+        }
+        // Newer than any read still out: none of them may replace it.
+        reads.current += 1
         setView(tidyUp)
         if (!undone) {
           toast.message(
@@ -97,6 +118,9 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
           )
         }
       } catch (error) {
+        if (!stillShown()) {
+          return
+        }
         if (error instanceof Error && error.message.includes('tidy_up_stale')) {
           toast.message(
             translate(

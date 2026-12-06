@@ -8,6 +8,11 @@ import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-d
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabsStreamEvent } from '../state'
 import { hasSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/tabs-reconciliation'
+import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
+import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -43,6 +48,10 @@ export function createInitialTerminalSeeder(
     if (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
+    // Looking at a teammate's workspace is never its first open.
+    if (isTeammateViewOwner(environmentId)) {
+      return false
+    }
     const state = useAppStore.getState()
     return shouldBootstrapInitialWebRuntimeTerminal({
       event,
@@ -59,8 +68,19 @@ export function createInitialTerminalSeeder(
   }
 
   const seed = async (): Promise<void> => {
-    // Rechecked after the mirror applied: a waiting split chooser is the surface the user left.
-    if (hasSplitLandingGroup(useAppStore.getState(), worktreeId)) {
+    const state = useAppStore.getState()
+    if (
+      state.tabsByWorktree[worktreeId]?.length ||
+      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+      hasSplitLandingGroup(state, worktreeId) ||
+      hasRecordIndependentRenderableTab(state, worktreeId) ||
+      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+      hasStructuredAgentLaunchInWorktree(worktreeId)
+    ) {
+      return
+    }
+    // A local surface can precede its publication in the host's empty snapshot.
+    if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
       return
     }
     if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {

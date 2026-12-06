@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
+import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
@@ -17,7 +18,11 @@ const starting = new Map<string, Promise<boolean>>()
  * One explicit connect: main hands it to the WSL host, which refuses a host whose Remove is pending
  * instead of keeping it (E11). Repeated clicks while it boots share one start.
  */
-export function startWslHostAndReloadProjects(environmentId: string): Promise<boolean> {
+export function startWslHostAndReloadProjects(
+  environmentId: string,
+  /** `quiet`: the caller decides whether a failure is told (New bot waits on main first). */
+  { quiet = false }: { quiet?: boolean } = {}
+): Promise<boolean> {
   const pending = starting.get(environmentId)
   if (pending) {
     return pending
@@ -34,9 +39,11 @@ export function startWslHostAndReloadProjects(environmentId: string): Promise<bo
       // Why lazy: terminal creation imports this module, and most never start a host.
       const { connectRuntimeHostAndReloadProjects } =
         await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
-      return await connectRuntimeHostAndReloadProjects(environmentId, failure)
+      return await connectRuntimeHostAndReloadProjects(environmentId, quiet ? null : failure)
     } catch {
-      toast.error(failure)
+      if (!quiet) {
+        toast.error(failure)
+      }
       return false
     }
   })().finally(() => starting.delete(environmentId))
@@ -44,11 +51,15 @@ export function startWslHostAndReloadProjects(environmentId: string): Promise<bo
   return start
 }
 
-/** A user act (New Terminal) on a stopped WSL host starts it first; false when it did not start. */
+/** A user act (New Terminal) on a stopped WSL host, or one waiting on the user's Connect while WSL
+ *  hosts are off, starts or connects it first; false when it did not. */
 export async function startStoppedWslHostForUserAct(
   environmentId: string | null | undefined
 ): Promise<boolean> {
-  return environmentId && selectStoppedWslDistro(useAppStore.getState(), environmentId)
+  const state = useAppStore.getState()
+  return environmentId &&
+    (selectStoppedWslDistro(state, environmentId) ||
+      selectWslHostAwaitingUserConnect(state, environmentId))
     ? startWslHostAndReloadProjects(environmentId)
     : true
 }

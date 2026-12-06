@@ -5,6 +5,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
 
@@ -30,12 +31,14 @@ export type StructuredAgentSessionTurnContext = {
   plan: (
     sessionId: string,
     message: AgentJournalMessageItem,
-    held?: HeldInstructions
+    held?: HeldInstructions,
+    clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** What a launch or a later link left the agent to learn, for a turn `plan` doesn't ride (a
    *  worker's report, an attachment); `plan` carries it on a person's words. Null adds nothing. */
   launchUpdate?: (
     sessionId: string,
+    message: AgentJournalMessageItem,
     held?: HeldInstructions
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
@@ -55,9 +58,16 @@ export type StructuredAgentSessionTurnContext = {
      *  turns' openers resolved; never the whole journal. */
     readItems: (since: number | null) => Promise<TurnEndedRows>,
     /** Writes a note into the conversation for its clients; the same id again revises it. */
-    writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>
+    writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
+    /** How the turn ended, as its completion says. */
+    ended?: TurnEndedVerdict
   ) => void
+  /** A turn's reply is final: told once when the turn ends, before work it started finishes.
+   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile. */
+  turnReplied?: (sessionId: string, turnId: string) => void
 }
+
+export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
 export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }

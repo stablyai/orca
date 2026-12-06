@@ -3,10 +3,9 @@ import type { ghRepoExecOptions } from '../../repositories/github-repository-ide
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { mergedPRHeadMembership } from '../../pull-requests/refresh/merged-pr-head-membership'
 import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
-import { shouldHideNonOpenReviewOnDefaultBranch } from '../../../source-control/repo-default-branch'
 import { resolveGitHubApiRepositoryCandidates } from '../../repositories/github-api-repository'
+import { hasNoResolvableLocalGitRemotes } from '../../repositories/local-git-remote-availability'
 import { exactRepositoryCandidates, linkedPRUrlRepository } from '../pull-request-lookup-candidates'
-import { mapPRState } from '../../api/github-read-response'
 import {
   ownerRepoFromPullRequestUrl,
   type HostedReviewLocalGitOptions
@@ -28,6 +27,7 @@ import { assemblePRRefreshFoundOutcome } from './pr-refresh-outcome-assembly'
 import { branchHeadKey, getConfiguredPushHead, getTrackedUpstreamHead } from './branch-review-heads'
 import {
   createImplicitDefaultBranchPRPolicy,
+  shouldHideSettledBranchPR,
   type ImplicitDefaultBranchPRContext
 } from './implicit-default-branch-pr'
 
@@ -72,12 +72,18 @@ export async function resolvePRForBranchOutcome(input: {
   )
   const reads = { checkPageLimit: options.checkPageLimit, userRefresh: options.userRefresh }
   // Without local cwd, unresolved connection-backed lookups could follow ambient GH_REPO/GH_HOST.
-  if (connectionId && candidates.length === 0) {
+  if (
+    candidates.length === 0 &&
+    (connectionId ||
+      (await hasNoResolvableLocalGitRemotes(repoPath, connectionId, localGitOptions)))
+  ) {
     return { kind: 'no-pr', fetchedAt: Date.now() }
   }
   let data: PullRequestLookupData | null = null
   let dataRepo: OwnerRepo | null = null
   let dataHeadRepo: OwnerRepo | null = headRepo
+  let trackedRepositoryUnresolved = false
+  let configuredPushPRBase: OwnerRepo | null = null
   let pendingBranchLookupError: unknown
   let hasPendingBranchLookupError = false
   let currentHeadOidForMergedImplicit: string | null | undefined
@@ -93,6 +99,8 @@ export async function resolvePRForBranchOutcome(input: {
     ghOptions
   }
   const implicitPRPolicy = createImplicitDefaultBranchPRPolicy(defaultBranchPRContext)
+  const lookupOptions = { candidates, ghOptions, executionScope, reads }
+  const implicitLookupOptions = { ...lookupOptions, policy: implicitPRPolicy }
 
   const explicitCurrentHeadOid =
     typeof options.currentHeadOid === 'string' && options.currentHeadOid.trim().length > 0
@@ -147,24 +155,18 @@ export async function resolvePRForBranchOutcome(input: {
   if (typeof linkedPRNumber === 'number') {
     usedExactNumberLookup = true
     const exactLookup = await lookupPRByNumber({
-      candidates,
+      ...lookupOptions,
       number: linkedPRNumber,
-      ghOptions,
-      executionScope,
-      reads
+      reads: { ...reads, batchSidebar: true }
     })
     data = exactLookup.data
     dataRepo = exactLookup.dataRepo
   } else if (branchName) {
     // During a rebase (detached HEAD) branch is empty; an empty --head filter makes gh return an arbitrary PR.
     const branchLookup = await lookupPRByBranchName({
-      candidates,
+      ...implicitLookupOptions,
       headRepo,
-      branchName,
-      ghOptions,
-      executionScope,
-      policy: implicitPRPolicy,
-      reads
+      branchName
     })
     data = branchLookup.data
     dataRepo = branchLookup.dataRepo
@@ -174,12 +176,18 @@ export async function resolvePRForBranchOutcome(input: {
     }
     // Tracked upstream, then the configured push head, disambiguate head branch and fork owner.
     const triedHeads = new Set(headRepo ? [branchHeadKey(headRepo, branchName)] : [])
+    // Manual refresh re-reads this worktree's branch Git config, not owner/repo identity.
+    const headArgs = [repoPath, branchName, connectionId, localGitOptions] as const
     const secondaryHeads = [
-      () => getTrackedUpstreamHead(repoPath, branchName, connectionId, localGitOptions, headRepo),
-      () => getConfiguredPushHead(repoPath, branchName, connectionId, localGitOptions)
+      () => getTrackedUpstreamHead(...headArgs, headRepo, options.userRefresh === true),
+      () => getConfiguredPushHead(...headArgs, options.userRefresh === true)
     ]
     for (const resolveHead of secondaryHeads) {
       const head = data ? null : await resolveHead()
+      if (head === 'unresolved-repository') {
+        trackedRepositoryUnresolved = true
+        continue
+      }
       const key = head ? branchHeadKey(head.headRepo, head.branch.branchName) : null
       if (!head || !key || triedHeads.has(key)) {
         continue
@@ -187,13 +195,9 @@ export async function resolvePRForBranchOutcome(input: {
       triedHeads.add(key)
       defaultBranchPRContext.secondaryHeads.push(head)
       const headLookup = await lookupPRByBranchName({
-        candidates,
+        ...implicitLookupOptions,
         headRepo: head.headRepo,
-        branchName: head.branch.branchName,
-        ghOptions,
-        executionScope,
-        policy: implicitPRPolicy,
-        reads
+        branchName: head.branch.branchName
       })
       data = headLookup.data
       dataRepo = headLookup.dataRepo
@@ -203,6 +207,9 @@ export async function resolvePRForBranchOutcome(input: {
       }
       if (data) {
         dataHeadRepo = head.headRepo
+        if (head.configuredPush) {
+          configuredPushPRBase = dataRepo
+        }
       }
     }
   }
@@ -213,18 +220,27 @@ export async function resolvePRForBranchOutcome(input: {
     dataRepo = null
     dataHeadRepo = headRepo
   }
-  if (!data && typeof linkedPRNumber !== 'number' && typeof fallbackPRNumber === 'number') {
+  // Only a configured-push match from this read can scope a remembered number to a proven base.
+  const mergedPushFallbackRepo =
+    trackedRepositoryUnresolved && mergedBranchLookupNumber === fallbackPRNumber
+      ? configuredPushPRBase
+      : null
+  if (
+    !data &&
+    typeof linkedPRNumber !== 'number' &&
+    typeof fallbackPRNumber === 'number' &&
+    (!trackedRepositoryUnresolved || mergedPushFallbackRepo)
+  ) {
     usedExactNumberLookup = true
     const fallbackLookup = await lookupPRByNumber({
-      candidates,
-      number: fallbackPRNumber,
-      ghOptions,
-      executionScope,
-      policy: implicitPRPolicy,
-      reads
+      ...implicitLookupOptions,
+      candidates: mergedPushFallbackRepo ? [mergedPushFallbackRepo] : candidates,
+      number: fallbackPRNumber
     })
-    data = fallbackLookup.data
-    dataRepo = fallbackLookup.dataRepo
+    if (!mergedPushFallbackRepo || fallbackLookup.data?.number === fallbackPRNumber) {
+      data = fallbackLookup.data
+      dataRepo = fallbackLookup.dataRepo
+    }
   }
   if (!data) {
     if (hasPendingBranchLookupError) {
@@ -252,40 +268,23 @@ export async function resolvePRForBranchOutcome(input: {
       return relationship === 'associated' ? 'unknown' : relationship
     }
   )
-  const fallbackConfirmedMergedBranch =
-    typeof fallbackPRNumber === 'number' &&
-    mergedBranchLookupNumber === fallbackPRNumber &&
-    data.number === fallbackPRNumber
-  const explicitHeadHidesMergedImplicitPR =
-    explicitCurrentHeadOid !== null &&
-    shouldHideMergedImplicitPR(data, linkedPRNumber, explicitCurrentHeadOid) &&
-    !['contained', 'associated'].includes(
-      await mergedPRHeadRelationship(data, dataRepo, explicitCurrentHeadOid)
-    )
-  // Fallback preservation already checked head identity; repeating lazy-HEAD checks could hide valid deleted heads.
-  const shouldPreserveMergedFallback =
-    !explicitHeadHidesMergedImplicitPR &&
-    (fallbackConfirmedMergedBranch || options.acceptMergedFallbackPR === true)
-  // Refresh caller-preserved fallbacks after external merges or head-branch deletion.
-  if ((await hideMergedImplicitPR(data, dataRepo)) && !shouldPreserveMergedFallback) {
-    return { kind: 'no-pr', fetchedAt: Date.now() }
-  }
-  // Default-branch non-open matches stay hidden even at merged HEAD; exact linked lookups remain exempt.
   if (
-    await shouldHideNonOpenReviewOnDefaultBranch({
-      state: mapPRState(data.state, data.isDraft),
-      reviewNumber: data.number,
-      linkedReviewNumber: linkedPRNumber,
-      branchName,
-      repoPath,
-      connectionId,
-      localGitOptions
+    await shouldHideSettledBranchPR({
+      context: defaultBranchPRContext,
+      data,
+      dataRepo,
+      explicitCurrentHeadOid,
+      fallbackPRNumber,
+      mergedBranchLookupNumber,
+      acceptMergedFallbackPR: options.acceptMergedFallbackPR,
+      mergedPRHeadRelationship,
+      hideMergedImplicitPR
     })
   ) {
     return { kind: 'no-pr', fetchedAt: Date.now() }
   }
 
-  const { mergeable, stack, stackMergeQueueRequired, conflictSummary } = await derivePRRefreshData({
+  const { mergeable, stack, stackMergeMetadata, conflictSummary } = await derivePRRefreshData({
     data,
     dataRepo,
     repoPath,
@@ -303,7 +302,7 @@ export async function resolvePRForBranchOutcome(input: {
     dataHeadRepo,
     stack,
     mergeable,
-    stackMergeQueueRequired,
+    stackMergeMetadata,
     confirmedContainedHeadOid,
     headDivergedFromMergedPRAtOid,
     conflictSummary

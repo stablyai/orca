@@ -1,11 +1,11 @@
-// A bot automation's places (each rule's in= and subject, and where its results post) as refs, where
+// A bot automation's places (each rule's in=, project= and subject, and where its results post) as refs, where
 // the host's Orca Cloud takes them; else as the ids and keys an older cloud matches by name.
 import {
   isConnectorTrigger,
-  withTriggerNames,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import type {
@@ -84,23 +84,47 @@ export async function withPlaceRefs(
   saved: BotPlaces = {}
 ): Promise<BotPlaces> {
   const savedRules = (saved.on ?? []).flatMap((rule) => (isConnectorTrigger(rule) ? [rule] : []))
+  const placeKey = (
+    source: AutomationConnectorEventTrigger['source'],
+    role: ConnectorRefRole,
+    value: string
+  ) => `${source}\0${role}\0${value}`
   const kept = new Set(
-    savedRules.flatMap((rule) => [...(rule.in ?? []), ...(rule.subject ? [rule.subject] : [])])
+    savedRules.flatMap((rule) => [
+      ...(rule.in ?? []).map((value) => placeKey(rule.source, 'place', value)),
+      ...(rule.project ?? []).map((value) => placeKey(rule.source, 'project', value)),
+      ...(rule.subject ? [placeKey(rule.source, 'subject', rule.subject)] : [])
+    ])
   )
-  const savedNames: Record<string, string> = Object.assign(
-    {},
-    ...savedRules.map((rule) => rule.names)
+  const savedNames = new Map<string, string>(
+    savedRules.flatMap((rule) => {
+      const names = rule.names
+      if (!names) {
+        return []
+      }
+      const entries: [ConnectorRefRole, string][] = [
+        ...(rule.in ?? []).map((value): [ConnectorRefRole, string] => ['place', value]),
+        ...(rule.project ?? []).map((value): [ConnectorRefRole, string] => ['project', value])
+      ]
+      if (rule.subject) {
+        entries.push(['subject', rule.subject])
+      }
+      return entries.flatMap(([role, value]) =>
+        names[value] ? [[placeKey(rule.source, role, value), names[value]] as const] : []
+      )
+    })
   )
   const ruleRef = async (
     rule: AutomationConnectorEventTrigger,
     role: ConnectorRefRole,
     value: string
   ): Promise<{ ref: string; label?: string }> => {
+    const key = placeKey(rule.source, role, value)
     if (needsWorkflows(rule)) {
       if (isRefOf(rule.source, value)) {
         assertWorkflowRepoRef(value)
       }
-      if (!kept.has(value) || !isRefOf(rule.source, value)) {
+      if (!kept.has(key) || !isRefOf(rule.source, value)) {
         const found = await asRef(
           resolve,
           { botId, source: rule.source, role, value },
@@ -111,12 +135,18 @@ export async function withPlaceRefs(
         return found
       }
     }
-    if (kept.has(value)) {
-      if (savedNames[value] || !resolve || !isRefOf(rule.source, value)) {
-        return { ref: value, label: savedNames[value] }
+    if (kept.has(key)) {
+      const savedName = savedNames.get(key)
+      if (savedName || !resolve || !isRefOf(rule.source, value)) {
+        return { ref: value, label: savedName }
       }
       const found = await resolve(botId, rule.source, role, value).catch(() => null)
       return { ref: value, label: found?.label }
+    }
+    if (role === 'project') {
+      // No older cloud matches a project, so only a ref is saved.
+      const refusal = `project= needs this computer's Orca Cloud to look up "${value}", and it can't now: try again once it's connected.`
+      return await asRef(resolve, { botId, source: rule.source, role, value }, null, refusal)
     }
     const [legacy, words] =
       role === 'place'
@@ -124,6 +154,18 @@ export async function withPlaceRefs(
         : [legacySubjectOf(rule.source, value), LEGACY_SUBJECT_WORDS[rule.source]]
     const refusal = `${role === 'place' ? 'in=' : 'subject='} takes ${words}, not "${value}": ${NO_LOOKUP}.`
     return await asRef(resolve, { botId, source: rule.source, role, value }, legacy, refusal)
+  }
+  // A pull request watch names one subject on every rule: look each one up once.
+  const looked = new Map<string, Promise<{ ref: string; label?: string }>>()
+  const lookUp = (rule: AutomationConnectorEventTrigger, role: ConnectorRefRole, value: string) => {
+    const key = JSON.stringify([rule.source, needsWorkflows(rule), role, value])
+    const known = looked.get(key)
+    if (known) {
+      return known
+    }
+    const found = ruleRef(rule, role, value)
+    looked.set(key, found)
+    return found
   }
   const on =
     next.on &&
@@ -133,15 +175,23 @@ export async function withPlaceRefs(
           return rule
         }
         const places =
-          rule.in && (await Promise.all(rule.in.map((place) => ruleRef(rule, 'place', place))))
-        const subject = rule.subject ? await ruleRef(rule, 'subject', rule.subject) : undefined
-        const found = [...(places ?? []), ...(subject ? [subject] : [])].flatMap((each) =>
-          shownName(rule.source, each) ? [[each.ref, each.label] as const] : []
-        )
+          rule.in && (await Promise.all(rule.in.map((place) => lookUp(rule, 'place', place))))
+        const projects =
+          rule.project &&
+          (await Promise.all(rule.project.map((project) => lookUp(rule, 'project', project))))
+        const subject = rule.subject ? await lookUp(rule, 'subject', rule.subject) : undefined
+        const found = [
+          ...(places ?? []),
+          ...(projects ?? []),
+          ...(subject ? [subject] : [])
+        ].flatMap((each) => (shownName(rule.source, each) ? [[each.ref, each.label] as const] : []))
         return withTriggerNames(
           {
             ...rule,
             ...(places ? { in: [...new Set(places.map((place) => place.ref))].sort() } : {}),
+            ...(projects
+              ? { project: [...new Set(projects.map((project) => project.ref))].sort() }
+              : {}),
             ...(subject ? { subject: subject.ref } : {})
           },
           { ...rule.names, ...Object.fromEntries(found) }

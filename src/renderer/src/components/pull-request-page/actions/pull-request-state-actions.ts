@@ -1,0 +1,159 @@
+import { useCallback, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useAppStore } from '@/store/index'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PullRequestPageProjectOrigin } from '../page-types'
+import { changePullRequestState, mergePullRequest, setPullRequestAutoMerge } from './merge-actions'
+import { markPullRequestReadyForReview } from './ready-for-review'
+import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
+
+export type PullRequestStateActions = {
+  /** Close/reopen is possible here (not merged, and a repo or project routes the write). */
+  canMutateState: boolean
+  /** Merge and ready-for-review need a registered repo or a runtime environment. */
+  canMergeWithRepoContext: boolean
+  statePending: boolean
+  mergePending: boolean
+  readyPending: boolean
+  mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
+  changeState: (nextState: 'open' | 'closed') => void
+  merge: (method: GitHubPRMergeMethod, mergeDisabled: boolean) => void
+  setAutoMerge: (mergePresentation: GitHubPRMergeStatePresentation) => void
+  markReady: () => void
+}
+
+/** One owner for the page's PR state writes, shared by the header menu and the status bar. */
+export function usePullRequestStateActions({
+  item,
+  headSha,
+  repoPath,
+  repoId,
+  sourceContext,
+  projectOrigin,
+  localState,
+  onStateChange,
+  onMutated
+}: {
+  item: GitHubWorkItem
+  headSha: string | undefined
+  repoPath: string | null
+  repoId: string | null
+  sourceContext?: TaskSourceContext | null
+  projectOrigin: PullRequestPageProjectOrigin | undefined
+  localState: GitHubWorkItem['state']
+  onStateChange: (state: GitHubWorkItem['state']) => void
+  onMutated: () => void
+}): PullRequestStateActions {
+  const [statePending, setStatePending] = useState(false)
+  const [mergePending, setMergePending] = useState(false)
+  const [readyPending, setReadyPending] = useState(false)
+  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const confirm = useConfirmationDialog()
+  const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
+  const mergeTarget = useAppStore(
+    useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
+  )
+  const prRepo = resolvePullRequestRepo(item, projectOrigin)
+  const canMutateWithRepoContext =
+    !!repoPath || !!projectOrigin || mergeTarget.kind === 'environment'
+  const canMutateState = localState !== 'merged' && canMutateWithRepoContext
+  const canMergeWithRepoContext = !!repoPath || mergeTarget.kind === 'environment'
+
+  const applyStatePatch = useCallback(
+    (state: GitHubWorkItem['state']) => {
+      onStateChange(state)
+      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      if (projectOrigin) {
+        patchProjectRowContent(projectOrigin.cacheKey, projectOrigin.projectItemId, { state })
+      }
+    },
+    [
+      item.id,
+      item.repoId,
+      onStateChange,
+      patchProjectRowContent,
+      patchWorkItem,
+      projectOrigin,
+      sourceContext
+    ]
+  )
+
+  return {
+    canMutateState,
+    canMergeWithRepoContext,
+    statePending,
+    mergePending,
+    readyPending,
+    mergeMethods,
+    changeState: (nextState) =>
+      void changePullRequestState({
+        canMutateState,
+        statePending,
+        nextState,
+        localState,
+        item,
+        repoPath,
+        repoId,
+        sourceContext,
+        projectOrigin,
+        prRepo,
+        confirm,
+        setStatePending,
+        applyStatePatch,
+        onMutated
+      }),
+    merge: (method, mergeDisabled) =>
+      void mergePullRequest({
+        mergeDisabled,
+        method,
+        item,
+        expectedHeadSha: headSha ?? item.headSha ?? null,
+        repoPath,
+        repoId,
+        sourceContext,
+        prRepo,
+        mergeTarget,
+        confirm,
+        setMergePending,
+        applyStatePatch,
+        onMutated
+      }),
+    setAutoMerge: (mergePresentation) =>
+      void setPullRequestAutoMerge({
+        canMergeWithRepoContext,
+        mergePresentation,
+        item,
+        repoPath,
+        repoId,
+        sourceContext,
+        prRepo,
+        mergeTarget,
+        mergeMethods,
+        setMergePending,
+        onMutated
+      }),
+    markReady: () => {
+      if (!canMergeWithRepoContext || readyPending) {
+        return
+      }
+      void markPullRequestReadyForReview({
+        item,
+        repoPath,
+        repoId,
+        sourceContext,
+        prRepo,
+        mergeTarget,
+        setReadyPending,
+        applyStatePatch,
+        onMutated
+      })
+    }
+  }
+}

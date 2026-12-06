@@ -146,6 +146,9 @@ export async function updateCalendarEvent(
   args: CalendarEventFields &
     Notify & { ref: string; calendar?: string; series?: boolean; without: string[]; now: number }
 ): Promise<CalendarWriteView> {
+  if (args.end && args.duration) {
+    throw new GoogleToolError('Pick one: --end or --duration.')
+  }
   const { calendar, event } = await targetEvent(api, args)
   const timeZone = validTimeZone(args.tz) ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
   const patch: Record<string, unknown> = {}

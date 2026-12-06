@@ -55,8 +55,8 @@ import { useStoredChatTranscript } from '../transcript/persistence/use-stored-ch
 
 const MAX_RETAINED_SESSION_STATES = 32
 
-/** The host already batches streamed text, so phones merge only within about a frame; desktop keeps the shared window. */
-const STREAMED_TEXT_COALESCE_MS = 16
+/** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
+const STREAMED_TEXT_COALESCE_MS = 48
 
 // Read alongside the hold, so the stream's first open knows whether to ask for appends: this
 // connection's probe, else the status the shell proved (direct hosts only), else the connection's status read.
@@ -206,7 +206,7 @@ export function useMobileStructuredAgentState(args: {
         callAgentSession(client, 'agentSession.currentRequests', request),
       sessionId,
       subscribe: subscribeTranscriptAfterHold(client, held, () => ended),
-      coalesceMs: STREAMED_TEXT_COALESCE_MS,
+      coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
       textAppend: hostTextAppends(client),
       subscribeRetryNow: subscribeConnectionRevival
     })

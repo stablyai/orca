@@ -73,7 +73,7 @@ function isNotARepository(stderr: string): boolean {
 async function defaultRunHostGit(cwd: string, args: string[]): Promise<HostGitResult> {
   const env = nonInteractiveGitEnv(process.env)
   const result = await runProcess({
-    program: resolveSelectedLocalCommand('git', { env, cwd }),
+    program: await resolveSelectedLocalCommand('git', { env, cwd }),
     args: ['-C', cwd, ...args],
     env,
     timeoutMs: HOST_PROBE_TIMEOUT_MS,
@@ -301,9 +301,4 @@ export function pendingWslWindowsCheckoutGitConfig(
     options.signal,
     deps
   )
-}
-
-export function resetWslWindowsCheckoutProbesForTests(): void {
-  pending.clear()
-  failures.clear()
 }

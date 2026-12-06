@@ -1,6 +1,6 @@
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrchestrationDb } from '../db/orchestration-db'
+import type { OrchestrationDb, OrchestrationDbConnection } from '../db/orchestration-db'
 import { FEDERATED_DISPATCH_COLUMN_LIST } from '../db/row-column-lists'
 
 export function getFederatedDispatch(
@@ -17,7 +17,7 @@ export function getFederatedDispatch(
 
 /** One statement for a whole worker-list page; the per-id lookup was an N+1 over the page. */
 export function listFederatedDispatchesByIds(
-  this: OrchestrationDb,
+  this: OrchestrationDbConnection,
   dispatchIds: readonly string[]
 ): FederatedDispatchRow[] {
   if (dispatchIds.length === 0) {
@@ -35,17 +35,41 @@ export function listActiveFederatedDispatches(
   this: OrchestrationDb,
   runId?: string
 ): FederatedDispatchRow[] {
-  return this.db
-    .prepare(
-      `SELECT fd.*
-       FROM federated_dispatches fd
-       INNER JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id
-       INNER JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id
-       WHERE wd.state IN ('starting', 'ready', 'stopping', 'start_unknown', 'stop_unknown')
-         AND (? IS NULL OR dc.run_id = ?)
+  // Each waiting coordinator re-arms every 15 s on main, so read the smaller of the federated rows and the
+  // live workers. Both are counted up to a growing cap, so finding the smaller costs a few times its size.
+  // The IN list must match the live workers' partial index text for either plan to use it.
+  const liveStates = `wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')`
+  const countFederated = this.db.prepare(
+    'SELECT COUNT(*) AS n FROM (SELECT 1 FROM federated_dispatches LIMIT ?)'
+  )
+  const countLive = this.db.prepare(
+    `SELECT COUNT(*) AS n FROM (SELECT 1 FROM worker_dispatches wd WHERE ${liveStates} LIMIT ?)`
+  )
+  let federated = 0
+  let live = 0
+  for (let cap = 64; ; cap *= 4) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one integer column.
+    federated = (countFederated.get(cap) as { n: number }).n
+    if (federated === 0) {
+      return []
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one integer column.
+    live = (countLive.get(cap) as { n: number }).n
+    if (federated < cap || live < cap) {
+      break
+    }
+  }
+  const drive =
+    live < federated
+      ? `worker_dispatches wd CROSS JOIN federated_dispatches fd ON fd.dispatch_id = wd.dispatch_id`
+      : `federated_dispatches fd CROSS JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id`
+  const sql = `SELECT fd.* FROM ${drive}
+       CROSS JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id
+       WHERE ${liveStates}${runId == null ? '' : ' AND dc.run_id = ?'}
        ORDER BY fd.rowid`
-    )
-    .all(runId ?? null, runId ?? null) as FederatedDispatchRow[]
+  const statement = this.db.prepare(sql)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT fd.* is exactly the federated_dispatches row shape.
+  return (runId == null ? statement.all() : statement.all(runId)) as FederatedDispatchRow[]
 }
 
 export function findNextTerminalFederatedDispatchPendingAcknowledgment(

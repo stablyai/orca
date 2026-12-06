@@ -1,10 +1,15 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -46,6 +51,8 @@ export function assertWorkspaceAcceptsNewPty(
   passiveWslRestore?: boolean,
   connectionId?: string | null
 ): Promise<void> | void {
+  // A teammate's own workspace runs in its Home's folder.
+  worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
@@ -135,9 +142,22 @@ export function resolvePtySpawnStartupCwd(
   missingDirFallback?: TerminalStartupCwdMissingDirFallback,
   connectionId?: string | null
 ): string | undefined {
+  let effectiveCwd = cwd
+  if (!connectionId && store && worktreeId) {
+    const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    if (meta?.taskFolderRoot) {
+      const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+      if (
+        !effectiveCwd ||
+        (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
+      ) {
+        effectiveCwd = meta.taskFolderRoot
+      }
+    }
+  }
   return resolveTerminalStartupCwdForWorkspace({
-    workspaceId: worktreeId,
-    requestedCwd: cwd,
+    workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
+    requestedCwd: effectiveCwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>
       store

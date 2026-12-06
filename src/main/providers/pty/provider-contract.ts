@@ -10,7 +10,7 @@ import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingre
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { PtyBackgroundStreamEvent, PtyDataEvent } from './events'
+import type { PtyBackgroundStreamEvent, PtyDataEvent, PtyWriteUnavailableEvent } from './events'
 import type { PtySpawnResult } from './spawn-result'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type {
@@ -21,9 +21,17 @@ import type { PtyProcessInfo } from './process-info'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { WriteSettlement } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+
+export type PtyProviderBufferSnapshotOptions = {
+  scrollbackRows?: number
+  visibleProjection?: true
+}
 
 export type PtyProviderBufferSnapshot = {
   data: string
+  /** Screen rows returned in place of ANSI for a visible projection request. */
+  visibleProjection?: RuntimeTerminalProjection
   /** Live state that can be restored without an alternate-screen frame. */
   frameRestoreAnsi?: string
   /** Authoritative normal buffer captured beside an alternate-screen frame. */
@@ -54,6 +62,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
+  startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
@@ -70,6 +80,8 @@ export type PtySpawnOptions = {
   isNewSession?: boolean
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
+  /** Host experimental toggle opting new PTY spawns into the Rust terminal host; old owners ignore it. */
+  useRustPtyHost?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
   agentWorkspaceTrust?: AgentWorkspaceTrustSpawnRequest
   /** Attach the named session atomically or fail without creating a process. */
@@ -131,7 +143,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
-  supportsFencedTermination?: (id: string) => boolean
+  supportsFencedTermination?: (id: string, requireIdle?: true) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
   supportsAgentSessionCreateOperations?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
@@ -153,12 +165,13 @@ export type IPtyProvider = {
   /** Thinning transports preserve byte order for scan-authority markers, gaps and notification facts from dropped bytes. */
   onBackgroundStreamEvent?: (callback: (payload: PtyBackgroundStreamEvent) => void) => () => void
   /** Endpoint-wide failure requires every affected PTY to remount/reattach; only respawnable providers emit it (STA-2373). */
-  onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+  onWriteUnavailable?: (callback: (payload: PtyWriteUnavailableEvent) => void) => () => void
   /** Authoritative provider model snapshot after monitoring-stream gaps; optional for other providers. */
   getBufferSnapshot?: (
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  supportsVisibleProjectionSnapshot?(id: string): boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean
   /** Applied size readback detects dropped/clamped remote resize requests.
@@ -188,6 +201,8 @@ export type IPtyProvider = {
   resetInputModes(id: string): Promise<void>
   /** Sends ESC [ O to a ?1004 program once no viewer is left to blur; hosts that own no viewers omit it. */
   reportFocusLost?(id: string): Promise<void>
+  /** Redraws the program without input; hosts that cannot leave it alone. */
+  requestRepaint?(id: string): Promise<void>
   /** Ends the startup Kitty-query window; OSC 10/11 authority stays with the owner for life. */
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
@@ -211,9 +226,12 @@ export type IPtyProvider = {
     worktreeId?: string
     /** Scope route validation to these PTYs; absence still requires a complete inventory. */
     ptyIds?: readonly string[]
-    /** Foreground proof only: read `ptyIds` from their established owner. Never exit proof or a census. */
+    /** Foreground proof and root-PID lookups only: read `ptyIds` from their established owner.
+     *  Never a census or an exit proof that reads a PTY's absence as its end. */
     targetOwnerOnly?: boolean
-    /** Diagnostic display only: include generations whose routing owner is unverifiable. */
+    /** Every listed generation, including those whose routing owner is unverifiable: for diagnostic
+     *  display, and for exit proof, where a live unrouted generation must not read as gone. Never for
+     *  routing input. Still requires a complete inventory. */
     includeUnrouted?: boolean
   }): Promise<PtyProcessInfo[]>
   getDefaultShell(): Promise<string>

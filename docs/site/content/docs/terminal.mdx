@@ -1,14 +1,28 @@
 ---
 title: Terminal
+description: "Configure Orca's xterm.js terminal: split panes, Ghostty and Warp theme import, inline images, OSC 52, kitty keyboard protocol, Quick Commands, and shells."
 ---
+
+import { ImagePlaceholder } from '@/components/docs/prose'
 
 Orca's terminal is the same xterm.js-based terminal VS Code uses, with a few additions tuned for AI-agent workflows.
 
+<ImagePlaceholder
+  src="/docs/videos/ghostty-style-terminal.mp4"
+  caption="Ghostty-style terminal — import your Ghostty theme, font, and cursor on first launch"
+/>
+
 ## Panes & tabs
 
-Terminals are just tabs — see [Tabs, panes & split layouts](/docs/model/tabs-panes-splits). Splitting a terminal pane gives you two shells side by side.
+Terminals are just tabs — see [Tabs, panes & split layouts](/docs/model/tabs-panes-splits). Splitting a terminal pane gives you two shells side by side. A terminal pane has a close button even when it is the only pane in its tab.
 
-Agent terminal tabs show the agent identity plus live state: working, waiting for input, completed, or completed-but-unread. For Claude and Codex, tab titles can also show the **AI Vault conversation name** (custom title / thread name) when Orca can map the pane to that session — manual renames still win.
+Agent terminal tabs show the agent identity plus live state: working, waiting for input, completed, or completed-but-unread. For Claude and Codex, tab titles can also show the **AI Vault conversation name** (custom title / thread name) when Orca can map the pane to that session — manual renames still win. A terminal you move to the background reattaches to its own tab when you return, rather than opening a duplicate. Closing a pane just before you quit no longer brings it back on relaunch, and dragging a pane out into its own tab no longer shows it in two tabs at once.
+
+Desktop Orca can keep inline images in up to two mounted hidden panes per window while their output stays continuous. A pane needs at least one placed image when you switch away to qualify. A Kitty image that is still decoding or has only been uploaded can be lost, and recovery after a delivery gap or a cold reopen can restore text without graphics.
+
+## Agent launch commands
+
+Long or multi-line agent launch commands on macOS and Linux reach the agent whole instead of being cut off or run line by line, and startup commands are submitted with a real Enter. These apply to terminals opened after the update; a terminal that was already open keeps its previous behavior until you reopen it.
 
 ## Resource Manager terminals
 
@@ -28,11 +42,13 @@ Toggle: [Settings → Terminal → Allow TUI Clipboard Writes (OSC 52)](/docs/se
 
 ## Search
 
-`Cmd-F` opens find-in-scrollback. Match highlighting, case, regex, and match navigation are all supported.
+`Cmd-F` opens find-in-scrollback. The find bar reports the current match and total count, with case, regex, and match navigation. Press `Cmd-F` / `Ctrl-F` again to focus and select the query; `Escape` closes the bar. Its focus and close behavior matches the editor search bar.
 
 ## Link actions
 
 A plain click on a terminal link (HTTP/OSC 8 URL, file path, workspace, terminal, or task handle) opens a compact action popover instead of navigating immediately. Local web links and links owned by a capability-verified paired runtime offer **Orca Browser** and **System Browser**; links from older runtimes stay system-only. SSH links whose host is routed follow [link routing](/docs/browser/overview#link-routing). When the host's SSH browsing is set to **This device**, they open in an Orca tab that browses from this device only while links open in Orca; otherwise they stay system-browser only. Web links also get **Copy link**, which copies the resolved URL (including hidden OSC 8 destinations) without closing the popover — file and workspace destinations stay unchanged. `Cmd`-click (macOS) / `Ctrl`-click (Windows / Linux) still opens directly, and `Shift+Cmd` / `Shift+Ctrl`-click still uses the [link-routing](/docs/browser/overview#link-routing) alternate.
+
+Under [Settings → Browser → Terminal URL clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
 
 Previewable HTML file links can open in Orca from local, SSH, and paired-runtime workspaces; remote file rows also offer **Download & open with default app**. If a linked file is already open in a sibling workspace tab, Orca activates that tab instead of opening a duplicate. See [HTML viewers](/docs/editing/viewers#html).
 
@@ -42,9 +58,31 @@ Turn the popover off under [Settings → Browser → Show terminal link actions]
 
 Right-click a terminal and choose **Copy Context** to copy a bounded transcript from that pane. Use it when you want to paste recent agent output into another tool without starting an Orca fork.
 
+Use the terminal tab context menu's **Copy Session ID** to copy the session identifier for scripts, support requests, or other tools.
+
+## Reset Terminal
+
+If a crashed program leaves keyboard or mouse modes stuck, right-click the terminal and choose **Reset Terminal**. It clears the leftover input modes on the host and in the pane without restarting the shell — useful when `Shift+Enter` or modifier keys stop reaching the app.
+
+Orca no longer switches those modes off just because it reasonably guessed a program had died, so a live program keeps its keyboard modes after a Ctrl+C. SSH terminals clean up after a crashed program the same way local ones do.
+
+## Dropping files and screenshots
+
+Drop a file onto a terminal to paste its path at the prompt. macOS screenshot thumbnails can be dropped into a local Claude Code terminal or the new-workspace composer; Orca gives the agent a readable copy of the temporary image so it can actually open it. If a dropped file is skipped, the notice tells you why.
+
+## Pasted and dropped images
+
+When you paste or drop a local image into a terminal, Orca shows it in the pane header. Hover over an image chip to see its thumbnail and path, or click to open the file in Orca. Each mounted pane keeps its four most recent images. Scroll the chip strip horizontally to reach older images in a narrow pane. Turn the chips off in **Settings → Terminal → Pasted and dropped image previews**.
+
 ## Themes
 
 Terminal color themes are configurable under [Settings → Terminal](/docs/settings). Orca ships a library of popular themes and lets you customize any of them.
+
+If you imported Ghostty colors, choosing a terminal theme in Orca applies that theme's colors. You do not need to remove your Ghostty config to switch themes.
+
+## Color contrast
+
+Under **Settings → Terminal → Rendering → Color Contrast**, choose **Automatic** to let Orca keep terminal text legible, **Off** to preserve your theme's dim and Powerline colors, or **Custom** to set a contrast target from 1 to 21.
 
 ## Ghostty import
 
@@ -55,6 +93,23 @@ If you use Ghostty, Orca can import its theme, font, and cursor config on first 
 If you've collected themes in Warp, click **Import themes from Warp** in the terminal-theme picker under [Settings → Terminal](/docs/settings) to bring them in as Orca terminal themes. Orca scans Warp's theme directory for the current OS (`~/.warp/themes` on macOS, `$XDG_DATA_HOME/warp-terminal/themes` on Linux, `%APPDATA%\warp\Warp\data\themes` on Windows) and lets you pick which YAML themes to import. The button next to it, **Import from YAML**, takes the same picker and points it at any folder of Warp-format `.yaml`/`.yml` files — useful when you store themes outside the default location.
 
 Imported themes appear alongside Orca's built-ins in the theme dropdown.
+
+## Terminal capabilities for tools
+
+Orca desktop terminals render 24-bit color, OSC 8 hyperlinks, and inline raster images. The terminal's image renderer supports Kitty graphics, Sixel, and iTerm2 inline pictures when **Settings → Terminal → Inline Images** is enabled.
+
+| Signal                      | Meaning                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TERM_PROGRAM=Orca`         | Identity of the direct Orca terminal. Preserve it when launching tools.                                                                       |
+| `COLORTERM=truecolor`       | Programs can emit 24-bit color.                                                                                                               |
+| `FORCE_HYPERLINK=1`         | Orca can open OSC 8 hyperlinks. Tools that honor this environment variable can emit them.                                                     |
+| `ORCA_IMAGE_PROTOCOL=kitty` | Startup hint for newly opened terminals with inline images enabled and a supporting viewer. Kitty is the preferred encoder for raster images. |
+
+Prefer a Kitty graphics query for live image detection. Send the direct `a=q` query before a primary-device-attributes query, and wait for the graphics reply within a bounded deadline. Orca advertises Sixel in its primary device attributes when the renderer is ready. Terminal settings and the viewer can change after launch.
+
+A local CLI launch on a headless Orca host starts without the image hint. Attaching a desktop later enables rendering in that viewer according to its settings, but the running shell keeps its startup environment.
+
+In tmux, use the multiplexer’s capability information. `TERM_PROGRAM` inside a pane describes tmux, and environment variables inherited from an Orca client can outlive that attachment. For OSC 8, use a version of tmux with hyperlink support and set the `hyperlinks` terminal feature for any matching outer terminal type that supports it. `tmux display-message -p '#{client_termname} #{client_termfeatures}'` shows the attached client’s terminal type and features. Kitty graphics support inside tmux depends on the multiplexer and its attached viewer.
 
 ## macOS and Linux shell
 
@@ -71,13 +126,15 @@ By default, local terminal panes on macOS and Linux open your system shell (`$SH
 
 When Orca uses its bash integration wrapper, it starts bash with `--rcfile` instead of `-l`. The wrapper sources the same login files without separately sourcing `~/.bashrc`; bash itself is not in login mode.
 
-To open a different shell, choose **Custom shell** under [Settings → Terminal → Terminal shell](/docs/settings). Under **Advanced → Custom args**, enter one argument per line to replace the default `-l` for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
+To open a different shell, choose **Custom shell** under [Settings → Terminal → Default shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
 
 ## Windows shell
 
-The default shell on Windows is configurable between PowerShell, Command Prompt, and WSL under [Settings → Terminal](/docs/settings). WSL is offered automatically when `wsl.exe --status` succeeds. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in any shell without changing your default.
+The default shell on Windows is configurable between PowerShell, Command Prompt, and WSL under [Settings → Terminal](/docs/settings). WSL is offered automatically when `wsl.exe --status` succeeds. The setting affects new local panes; existing panes and SSH shells keep their current behavior. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in any shell without changing your default.
 
 For repos on a WSL filesystem (`\\wsl.localhost\...`), Orca launches through `wsl.exe -d <distro>`. For Windows-path repos opened in WSL, Orca translates the cwd to `/mnt/<drive>/...` and drops you into a login bash.
+
+Orca provides the [Orca CLI](/docs/cli/overview) automatically in managed WSL terminals.
 
 ## Windows administrator mode
 
@@ -131,7 +188,12 @@ an administrator host even after the app exits. The Administrator status offers
 
 ## Native key bindings
 
-Orca advertises the kitty keyboard protocol, so terminal apps see real `Shift+Enter`, `Ctrl+Enter`, and other modifier-aware keystrokes — the bindings work the same in Orca as they do in Ghostty, WezTerm, or your native terminal.
+Orca advertises the kitty keyboard protocol, so terminal apps see real `Shift+Enter`, `Ctrl+Enter`, and other modifier-aware keystrokes — the bindings work the same in Orca as they do in Ghostty, WezTerm, or your native terminal. On macOS, `Option`/`Alt` shortcuts reach terminal apps on ABC keyboards in the default **Auto** mode.
+
+<ImagePlaceholder
+  src="/docs/videos/keyboard-native.mp4"
+  caption="Native key bindings via the kitty keyboard protocol — Shift+Enter and friends reach the agent CLI exactly like in your standalone terminal."
+/>
 
 For Japanese JIS keyboards on macOS, enable **Settings → Terminal → JIS Yen (¥) to Backslash (\\)** if you want the physical Yen key to send a backslash in terminal sessions.
 

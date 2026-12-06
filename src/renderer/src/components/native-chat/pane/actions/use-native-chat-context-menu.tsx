@@ -9,7 +9,8 @@ import {
 import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
-  nativeChatSelectionText
+  nativeChatSelectionText,
+  shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
@@ -322,7 +323,7 @@ export function useNativeChatContextMenu({
                   <SquareTerminal />
                   {t(
                     'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                    'Continue with Terminal Agent'
+                    'Continue in terminal'
                   )}
                   {shortcutLabel ? (
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
@@ -373,7 +374,13 @@ function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): 
 // Native menus act on what was pressed, so a selection the press missed is not offered.
 function menuPointMissesSelection(x: number, y: number): boolean {
   const selection = window.getSelection()
-  const caret = document.caretPositionFromPoint?.(x, y)
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  // Without the shadow root named, the caret resolves to the diff card's host, outside its rows.
+  const caret = document.caretPositionFromPoint?.(
+    x,
+    y,
+    shadow?.host.shadowRoot ? { shadowRoots: [shadow.host.shadowRoot] } : undefined
+  )
   const node = caret?.offsetNode
   // A text control's caret offset counts its value, not DOM children, so it maps to no DOM point.
   if (
@@ -384,7 +391,7 @@ function menuPointMissesSelection(x: number, y: number): boolean {
   ) {
     return false
   }
-  return !selection.getRangeAt(0).isPointInRange(caret.offsetNode, caret.offset)
+  return !(shadow?.range ?? selection.getRangeAt(0)).isPointInRange(caret.offsetNode, caret.offset)
 }
 
 // Why: only Chromium's own menu for a typing target carries the OS spellchecker's suggestions.
@@ -394,6 +401,10 @@ function opensNativeEditableMenu(target: EventTarget | null): boolean {
 
 function getNativeChatSelectedText(root: HTMLElement | null): string {
   const selection = window.getSelection()
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  if (root && shadow) {
+    return root.contains(shadow.host) ? selection!.toString() : ''
+  }
   if (!root || !selection || selection.isCollapsed) {
     return ''
   }

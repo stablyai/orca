@@ -1,6 +1,5 @@
-// The Items filter: an icon in the header opening one chat and Needs you only; while a filter is on, a
-// dot on the icon and a removable chip per filter under the header.
-import { Check, House, ListFilter, MessageSquare, X } from 'lucide-react'
+import { useState } from 'react'
+import { ListFilter, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,40 +12,110 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemChatChoice, BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
+import {
+  botPersonPick,
+  botPickedOther,
+  sameBotPersonPick,
+  type BotChatPersonPick
+} from '../../../../../shared/bots/bot-chat-people'
+import { BotAvatar } from '../BotAvatar'
+import {
+  BotPersonPickItems,
+  botPersonPickName,
+  type BotPersonPickLabelled
+} from '../BotPersonPickItems'
+import { isBotItemFilterOn, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 
-function chatName(chat: Pick<BotItemChatChoice, 'title' | 'kind'>, t: Translate): string {
+/** A chat's name as a group's rows say it: Home Chat, else its title. */
+export function botItemChatName(
+  chat: Pick<BotItem['chat'], 'title' | 'kind'>,
+  t: Translate
+): string {
   return chat.kind === 'home'
     ? t('bots.items.homeChat', 'Home Chat')
     : (chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
 
-function ChatIcon({ kind }: { kind: BotItemChatChoice['kind'] }): React.JSX.Element {
-  return kind === 'home' ? <House /> : <MessageSquare />
+/** What a group's menu adds: a Bot section, Clear filters, and a
+ *  tooltip naming the filter. */
+export type BotItemsFilterGroup = {
+  bots: readonly { bot: Bot; count: number }[]
+  /** The default Clear filters goes back to. */
+  cleared: BotItemFilter
+  /** What the filter shows ("Bo · Needs you only"); null at the default. */
+  named: string | null
+}
+
+/** A shared bot's person pick, leading the bot page's menu. */
+export type BotItemsPeople = {
+  /** The viewer first, then everyone else. */
+  entries: readonly BotPersonPickLabelled[]
+  pick: BotChatPersonPick
+  onPick: (pick: BotChatPersonPick) => void
 }
 
 export function BotItemsFilterButton({
   items,
-  chats,
   filter,
-  onFilter
+  onFilter,
+  group = null,
+  people = null
 }: {
+  /** The items "Needs you only" counts. */
   items: readonly BotItem[]
-  chats: readonly BotItemChatChoice[]
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
+  group?: BotItemsFilterGroup | null
+  people?: BotItemsPeople | null
 }): React.JSX.Element {
   const t = useTranslate()
   const needsYou = items.filter((item) => item.status === 'needs_you').length
   const label = t('bots.items.filter.label', 'Filter items')
-  const on = filter.chatId !== null || filter.needsYou
+  const person = people ? botPersonPickName(people.pick, people.entries) : null
+  const named = group?.named ?? person
+  const on = group
+    ? group.named !== null
+    : isBotItemFilterOn(filter) ||
+      (people !== null && !sameBotPersonPick(people.pick, botPersonPick(people.entries, null)))
+  // Checked bots lead, in the order they had as the menu opened, so rows don't jump under the pointer.
+  const [botOrder, setBotOrder] = useState<readonly string[]>([])
+  const orderBots = (): void =>
+    setBotOrder(
+      (group?.bots ?? [])
+        .map(({ bot }) => bot.id)
+        .toSorted(
+          (a, b) =>
+            Number(filter.botIds?.includes(b) ?? false) -
+            Number(filter.botIds?.includes(a) ?? false)
+        )
+    )
+  const bots = group
+    ? group.bots.toSorted((a, b) => botOrder.indexOf(a.bot.id) - botOrder.indexOf(b.bot.id))
+    : []
+  const toggleBot = (id: string, checked: boolean): void => {
+    const rest = (filter.botIds ?? []).filter((entry) => entry !== id)
+    const next = checked ? [...rest, id] : rest
+    onFilter({ ...filter, botIds: next.length > 0 ? next : null })
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && orderBots()}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={label} className="relative">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={
+                named
+                  ? t('bots.groups.items.filterNamed', 'Filter items, filtered by {{filter}}', {
+                      filter: named
+                    })
+                  : label
+              }
+              className="relative"
+            >
               <ListFilter />
               {on ? (
                 <span
@@ -58,29 +127,42 @@ export function BotItemsFilterButton({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
-          {label}
+          {named ? `${label} · ${named}` : label}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuLabel>{t('bots.items.filter.chat', 'Chat')}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => onFilter({ ...filter, chatId: null })}>
-          <span className="flex-1">{t('bots.items.filter.all', 'All chats')}</span>
-          {filter.chatId === null ? <Check className="size-3" /> : null}
-        </DropdownMenuItem>
-        {chats.map((chat) => (
-          <DropdownMenuItem
-            key={chat.chatId}
-            onSelect={() => onFilter({ ...filter, chatId: chat.chatId })}
-          >
-            <ChatIcon kind={chat.kind} />
-            <span className="min-w-0 flex-1 truncate">{chatName(chat, t)}</span>
-            {chat.count > 0 ? (
-              <span className="text-2xs tabular-nums text-muted-foreground">{chat.count}</span>
-            ) : null}
-            {filter.chatId === chat.chatId ? <Check className="size-3" /> : null}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
+        {group ? (
+          <>
+            <DropdownMenuLabel>{t('bots.groups.items.filterBot', 'Bot')}</DropdownMenuLabel>
+            <div className="scrollbar-sleek max-h-[12.5rem] overflow-y-auto">
+              {bots.map(({ bot, count }) => (
+                <DropdownMenuCheckboxItem
+                  key={bot.id}
+                  checked={filter.botIds?.includes(bot.id) ?? false}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(checked) => toggleBot(bot.id, checked === true)}
+                >
+                  <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full text-[9px]" />
+                  <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+                  {count > 0 ? (
+                    <span className="text-2xs tabular-nums text-muted-foreground">{count}</span>
+                  ) : null}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        {people ? (
+          <>
+            <BotPersonPickItems
+              entries={people.entries}
+              pick={people.pick}
+              onPick={people.onPick}
+            />
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuCheckboxItem
           checked={filter.needsYou}
           onCheckedChange={(checked) => onFilter({ ...filter, needsYou: checked === true })}
@@ -88,31 +170,31 @@ export function BotItemsFilterButton({
           <span className="flex-1">{t('bots.items.filter.needsYou', 'Needs you only')}</span>
           <span className="text-2xs tabular-nums text-muted-foreground">{needsYou}</span>
         </DropdownMenuCheckboxItem>
+        {group && on ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onFilter(group.cleared)}>
+              <X />
+              {t('bots.items.filter.clearAll', 'Clear filters')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-function Chip({
-  icon,
-  name,
-  onClear
-}: {
-  icon?: React.ReactNode
-  name: string
-  onClear: () => void
-}): React.JSX.Element {
+function FilterChip({ name, onRemove }: { name: string; onRemove: () => void }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-input pl-2 pr-0.5 text-xs [&_svg]:size-3">
-      {icon}
+    <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-input pl-2 pr-0.5 text-xs">
       <span className="min-w-0 truncate">{name}</span>
       <Button
         variant="ghost"
         size="icon-xs"
         className="size-5"
         aria-label={t('bots.items.filter.remove', 'Remove filter {{name}}', { name })}
-        onClick={onClear}
+        onClick={onRemove}
       >
         <X className="size-3" />
       </Button>
@@ -120,33 +202,33 @@ function Chip({
   )
 }
 
+/** The bot page's chips, each removing its filter: another person picked (back to the viewer's own, the
+ *  default) and Needs you only. */
 export function BotItemsFilterChips({
-  chats,
   filter,
-  onFilter
+  onFilter,
+  people = null
 }: {
-  chats: readonly BotItemChatChoice[]
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
+  people?: BotItemsPeople | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (filter.chatId === null && !filter.needsYou) {
+  // Another person than the viewer's own, the default: by name, removing back to the viewer's own.
+  const own = people?.entries[0]
+  const other = people ? (botPickedOther(people.pick, people.entries)?.label ?? null) : null
+  if (!filter.needsYou && !other) {
     return null
   }
-  const chat = chats.find((entry) => entry.chatId === filter.chatId)
   return (
     <div className="flex flex-wrap gap-1 px-2">
-      {filter.chatId !== null ? (
-        <Chip
-          icon={<ChatIcon kind={chat?.kind ?? 'chat'} />}
-          name={chat ? chatName(chat, t) : t('bots.items.chatFallback', 'Chat')}
-          onClear={() => onFilter({ ...filter, chatId: null })}
-        />
+      {other && people && own ? (
+        <FilterChip name={other} onRemove={() => people.onPick(own.pick)} />
       ) : null}
       {filter.needsYou ? (
-        <Chip
+        <FilterChip
           name={t('bots.items.status.needsYou', 'Needs you')}
-          onClear={() => onFilter({ ...filter, needsYou: false })}
+          onRemove={() => onFilter({ ...filter, needsYou: false })}
         />
       ) : null}
     </div>

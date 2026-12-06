@@ -1,5 +1,4 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
@@ -34,6 +33,8 @@ import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plug
 import { PluginEditorSourceFallbackNotice } from '../plugin-editors/PluginEditorNeedsDesktopNotice'
 import PluginCustomEditorFrame from '../plugin-editors/PluginCustomEditorFrame'
 import PluginBytesCustomEditorSurface from '../plugin-editors/PluginBytesCustomEditorSurface'
+import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
+import { isEditorWritableView } from '../save/queue/editor-save-writer-view'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -169,25 +170,35 @@ export function EditorEditFileSurface({
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
           playbackCacheKey={pdfViewStateKey}
-          canOpenLocally={
-            !activeFile.externalSshTargetId &&
-            !activeFile.runtimeEnvironmentId &&
-            getConnectionIdForFile(activeFile.worktreeId, activeFile.filePath) === null
-          }
+          source={fileContent.byteSource}
         />
       )
     }
     if (fileContent.isImage) {
       return (
-        <ImageViewer
-          content={fileContent.content}
-          src={fileContent.mediaUrl}
-          byteSize={fileContent.size}
-          filePath={activeFile.filePath}
-          mimeType={fileContent.mimeType}
-          preferenceKey={pdfPreferenceKey}
-          scrollCacheKey={pdfViewStateKey}
-        />
+        <div className="flex h-full min-h-0 flex-col">
+          {activeFile.externalMutation === 'changed' ? (
+            <ExternalFileChangeBanner
+              file={activeFile}
+              currentContent=""
+              reloadContent={reloadContent}
+              binary
+            />
+          ) : null}
+          <div className="min-h-0 flex-1">
+            <ImageViewer
+              content={fileContent.content}
+              src={fileContent.mediaUrl}
+              byteSize={fileContent.size}
+              filePath={activeFile.filePath}
+              mimeType={fileContent.mimeType}
+              preferenceKey={pdfPreferenceKey}
+              scrollCacheKey={pdfViewStateKey}
+              focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
+              editFileId={isEditorWritableView(activeFile) ? activeFile.id : null}
+            />
+          </div>
+        </div>
       )
     }
     return (
@@ -220,6 +231,7 @@ export function EditorEditFileSurface({
         activeFile={activeFile}
         dc={diffContent}
         modifiedContent={currentContent}
+        hasEditBuffer={editBuffer !== undefined}
         activeConflictEntry={activeConflictEntry}
         resolvedLanguage={monacoLanguage}
         sideBySide={sideBySide}
@@ -229,14 +241,14 @@ export function EditorEditFileSurface({
         onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
       />
     )
-    if (!externalChangeBanner) {
-      return changesView
-    }
-    return (
+    // ChangesModeView sizes itself with flex-1, which a block parent ignores.
+    return externalChangeBanner ? (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
-        <div className="min-h-0 flex-1">{changesView}</div>
+        <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
+    ) : (
+      changesView
     )
   }
 

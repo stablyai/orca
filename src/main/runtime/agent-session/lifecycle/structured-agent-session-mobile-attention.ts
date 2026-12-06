@@ -11,28 +11,33 @@ import {
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { isCoordinatorOnlyChatNews } from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+import {
+  botSpawnedChatNews,
+  isBotSpawnedNewsMuted,
+  type BotWorkspacePlace
+} from '../../../../shared/bots/bot-spawned-agent-mute'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-group-room-pane-key'
+import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-notification-pane-keys'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { buildNotificationOptions } from '../../../ipc/notifications/notification-options'
+import {
+  buildNotificationOptions,
+  notificationNeedsSlackReplyCheck
+} from '../../../ipc/notifications/notification-options'
 import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { Bot } from '../../../../shared/bot-types'
 import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -52,8 +57,12 @@ export type StructuredAttentionMobileDeliveryDeps = {
   ) => boolean
   /** The dispatch context the session's chat row carries, by that row's pane key. */
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
+  /** Where the session's workspace sits among bots; absent leaves bot-spawned muting off. */
+  readBotWorkspacePlace?: (scope: AgentSessionExecutionLocation) => BotWorkspacePlace
   /** The group room a member session talks in; null for any other session. */
   readBotGroupRoom?: (sessionId: string) => BotGroupRoomOfSession | null
+  /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
+  repliesInSlack?: (sessionId: string) => boolean
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
@@ -115,18 +124,22 @@ function readLabels(
 
 // A member runs in its bot's home but is answered in its room, so a tap opens the room.
 // Phones have no thread rooms yet: a thread member's tap keeps opening its own chat.
-function tapDestination(
+function readBotGroupRoomSafe(
   deps: StructuredAttentionMobileDeliveryDeps,
+  sessionId: string
+): BotGroupRoomOfSession | null {
+  try {
+    return deps.readBotGroupRoom?.(sessionId) ?? null
+  } catch {
+    return null
+  }
+}
+
+function tapDestination(
+  room: BotGroupRoomOfSession | null,
   scope: AgentSessionExecutionLocation,
-  sessionId: string,
   paneKey: string
 ): { worktreeId: string; paneKey: string } {
-  let room: BotGroupRoomOfSession | null = null
-  try {
-    room = deps.readBotGroupRoom?.(sessionId) ?? null
-  } catch {
-    // Navigation only: an unreadable room still alerts, opening the member's chat.
-  }
   return room && !room.threadId
     ? {
         worktreeId: folderWorkspaceKey(room.group.folderWorkspaceId),
@@ -146,13 +159,23 @@ export function createStructuredAttentionMobileDelivery(
       }
       const { scope, sessionId } = edge.type === 'prompt' ? edge.prompt : edge.completion
       // The host has no window tab id; the phone matches this session-derived key to the chat.
-      const paneKey = structuredAgentSessionPaneKey(
-        structuredAgentSessionTabId(sessionId),
-        sessionId
-      )
+      const paneKey = chatPaneKey(sessionId)
+      const readOrchestration = () => deps.readOrchestration(paneKey)
       if (
         deps.isMuted(scope, news) ||
-        isCoordinatorOnlyChatNews(edge, news.agentState, () => deps.readOrchestration(paneKey))
+        isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration)
+      ) {
+        return
+      }
+      // Read once and reuse for both the bot-spawned guard and phone tap navigation.
+      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
+      if (
+        groupRoom === null &&
+        isBotSpawnedNewsMuted(
+          botSpawnedChatNews(edge, news.agentState),
+          () => deps.readBotWorkspacePlace?.(scope) ?? null,
+          readOrchestration
+        )
       ) {
         return
       }
@@ -175,7 +198,9 @@ export function createStructuredAttentionMobileDelivery(
           : {})
       }
       const { title, body } = buildNotificationOptions(
-        request,
+        notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
+          ? { ...request, agentRepliesInSlack: true }
+          : request,
         getRuntimeDesktopSurface().translateNotification
       )
       // Apply the desktop fan-out preferences to phone delivery too.
@@ -191,7 +216,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(!desktopAllowed ? { desktopAllowed: false } : {}),
         title,
         body,
-        ...tapDestination(deps, scope, sessionId, paneKey),
+        ...tapDestination(groupRoom, scope, paneKey),
         notificationId: attentionKey,
         attentionKey,
         ...(structuredAttentionOrigin(edge)

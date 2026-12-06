@@ -1,24 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
-import { setImmediate as waitForImmediate } from 'node:timers/promises'
-import { salvageDroppedDaemonStreamQueries } from '../transport/stream/daemon-stream-query-salvage'
-import {
-  BackgroundTransientFactRelay,
-  BACKGROUND_STREAM_DROP_ENABLED
-} from '../transport/stream/daemon-background-transient-facts'
 import { DaemonClientConnections } from './daemon-client-connections'
+import { createDaemonSessionStreams } from './daemon-session-streams'
+import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
+import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
 import { createNoopDaemonFileLog, type DaemonFileLog } from '../observability/daemon-file-log'
 import { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
-import { DaemonRequestRouter } from './daemon-request-router'
+import type { DaemonRequestRouter } from './daemon-request-router'
+import { answerProviderRequest } from './daemon-provider-requests'
+import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
+import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
+import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
-import { DaemonSessionAttachments } from './daemon-session-attachments'
-import { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
-import { startDaemonStreamBacklogProbe } from '../transport/stream/daemon-stream-backlog-probe'
-import { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
+import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  daemonClientBacklogSampler,
+  startDaemonStreamBacklogProbe
+} from '../transport/stream/daemon-stream-backlog-probe'
 import { DaemonTerminalAdmission } from './daemon-terminal-admission'
-import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
 import { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
 import { TerminalHost } from '../terminal-host/terminal-host'
 import { DaemonAutomaticWorkGuard } from '../admission/daemon-automatic-work-guard'
@@ -30,7 +31,15 @@ import {
   PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
+import { sendDaemonTransientFact } from './daemon-transient-fact-delivery'
+import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
 import { answerDaemonControlRequest } from './daemon-control-request'
+import { DaemonHandoverController } from './daemon-handover-requests'
+import {
+  buildDaemonHandoverContext,
+  createDaemonServerRequestRouter,
+  disposeDaemonServerResources
+} from './daemon-server-disposal'
 
 export class DaemonServer {
   private static readonly INITIAL_ADOPTION_TIMEOUT_MS = 2 * 60 * 1000
@@ -48,9 +57,13 @@ export class DaemonServer {
   private readonly lifecycle: DaemonServerLifecycle
   private readonly admission: DaemonTerminalAdmission
   private readonly requestRouter: DaemonRequestRouter
+  private readonly providerWork: Parameters<typeof answerProviderRequest>[3]
+  private readonly relays: ProviderRelayHost
   private stopStreamBacklogProbe: () => void = () => {}
   private readonly terminalPolicy: HostTerminalPolicy
   private terminalPolicyNonce = ''
+  private readonly handover = new DaemonHandoverController()
+  private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
 
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
@@ -74,40 +87,23 @@ export class DaemonServer {
         this.streamDataBatcher.refreshSessionDroppability(sessionId)
         options.onPtySessionExit?.(sessionId)
         this.lifecycle.reevaluateIdleShutdown()
-      }
-    })
-    this.attachments = new DaemonSessionAttachments(this.host)
-    this.transientFactRelay = new BackgroundTransientFactRelay((sessionId, fact) => {
-      const clientId = this.attachments.clientIdForSession(sessionId)
-      if (clientId) {
-        this.streamDataBatcher.enqueueControlEvent(clientId, sessionId, {
-          type: 'event',
-          event: 'transientFact',
-          sessionId,
-          payload: fact
+      },
+      onSessionForegroundChange: (sessionId) =>
+        sendDaemonTransientFact(this.attachments, this.streamDataBatcher, sessionId, {
+          kind: 'foreground-changed'
         })
-      }
     })
-    this.streamDataBatcher = new DaemonStreamDataBatcher(
-      (clientId) => this.connections.get(clientId),
-      {
-        onProducerBackpressureChanged: (sessionId, paused, onStallTimeout) =>
-          paused
-            ? this.host.pauseProducer(sessionId, 'stream', onStallTimeout)
-            : this.host.resumeProducer(sessionId, 'stream'),
-        isSessionAttachedToClient: (clientId, sessionId) => {
-          const owner = this.attachments.clientIdForSession(sessionId)
-          return owner === undefined || owner === clientId
-        },
-        isSessionDroppable: (sessionId) =>
-          BACKGROUND_STREAM_DROP_ENABLED && this.transientFactRelay.isBackgrounded(sessionId),
-        salvageDroppedData: salvageDroppedDaemonStreamQueries
-      }
-    )
+    const streams = createDaemonSessionStreams({
+      host: this.host,
+      connections: () => this.connections,
+      log: this.log
+    })
+    this.attachments = streams.attachments
+    this.transientFactRelay = streams.transientFactRelay
+    this.streamDataBatcher = streams.streamDataBatcher
     this.preparations = new DaemonPtySpawnPreparations(
       options.preparePtySpawn ?? (() => Promise.resolve())
     )
-
     const protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION
     const hasIdentity = protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
     const launchNonce = options.launchNonce ?? (hasIdentity ? randomUUID() : null)
@@ -115,7 +111,30 @@ export class DaemonServer {
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
     this.terminalPolicyNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
-
+    this.providerWork = {
+      providerSpawn: options.providerSpawn === true,
+      acceptsProviderWork: () =>
+        this.lifecycle.isAcceptingWork() && !this.endpoint.hasLostOwnership()
+    }
+    const relays = createDaemonProviderRelays({
+      ...options,
+      protocolVersion,
+      daemonInstance: launchNonce,
+      acceptsWork: this.providerWork.acceptsProviderWork,
+      onLiveCountChanged: () => this.lifecycle.reevaluateIdleShutdown(),
+      log: this.log
+    })
+    this.relays = relays.relays
+    const clearClient = (clientId: string, dropTransfers: boolean, detach: boolean): void => {
+      this.preparations.cancelForClient(clientId)
+      if (dropTransfers) {
+        this.historySeedTransfers.clearOwner(clientId)
+      }
+      this.streamDataBatcher.clear(clientId)
+      if (detach) {
+        this.attachments.detachClientSessions(clientId)
+      }
+    }
     this.connections = new DaemonClientConnections({
       token,
       protocolVersion,
@@ -124,7 +143,9 @@ export class DaemonServer {
         startedAtMs,
         entryPath: options.entryPath ?? null,
         appVersion: options.appVersion ?? null,
-        spawnerExecPath: options.spawnerExecPath ?? null
+        spawnerExecPath: options.spawnerExecPath ?? null,
+        ...(this.providerWork.providerSpawn ? { providerSpawn: true as const } : {}),
+        ...relays.identity
       },
       log: this.log,
       streamDataBatcher: this.streamDataBatcher,
@@ -145,22 +166,9 @@ export class DaemonServer {
           })
         })
       },
-      onControlReplaced: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-      },
-      onClientDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      },
-      onStreamDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      }
+      onControlReplaced: (clientId) => clearClient(clientId, true, false),
+      onClientDisconnected: (clientId) => clearClient(clientId, true, true),
+      onStreamDisconnected: (clientId) => clearClient(clientId, false, true)
     })
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
@@ -174,7 +182,7 @@ export class DaemonServer {
       onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
     })
     const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
-      setTimeout: (callback: () => void, delayMs: number) => setTimeout(callback, delayMs).unref(),
+      setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms).unref(),
       clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
       now: () => Date.now()
     }
@@ -201,11 +209,12 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork(),
+      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
-      reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown()
+      reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
+      hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()
     })
-    this.requestRouter = new DaemonRequestRouter({
+    const routerDeps = {
       host: this.host,
       connections: this.connections,
       lifecycle: this.lifecycle,
@@ -213,24 +222,17 @@ export class DaemonServer {
       preparations: this.preparations,
       attachments: this.attachments,
       historySeedTransfers: this.historySeedTransfers,
-      sessionBackgroundRouting: new DaemonSessionBackgroundRouting({
-        host: this.host,
-        attachments: this.attachments,
-        transientFactRelay: this.transientFactRelay,
-        streamDataBatcher: this.streamDataBatcher
-      }),
+      transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       ptySpawnHealthCheck: options.ptySpawnHealthCheck ?? checkPtySpawnHealth,
-      log: this.log
-    })
-    this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(() => ({
-      clients: Array.from(this.connections.values(), (client) => ({
-        clientId: client.clientId,
-        socketBufferedBytes: client.streamSocket?.writableLength ?? 0,
-        batcherQueuedChars: this.streamDataBatcher.queuedCharsForClient(client.clientId)
-      })),
-      backgroundedSessionIdSuffixes: this.transientFactRelay.backgroundedSessionIdSuffixes()
-    }))
+      log: this.log,
+      relays: this.relays
+    }
+    this.requestRouter = createDaemonServerRequestRouter(routerDeps)
+    this.handoverCtx = buildDaemonHandoverContext({ ...routerDeps, endpoint: this.endpoint })
+    this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
+      daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
+    )
   }
 
   async start(): Promise<void> {
@@ -244,51 +246,45 @@ export class DaemonServer {
       this.terminalPolicy.dispose()
       throw error
     }
-    // Only the endpoint winner may inspect or rewrite the automatic-work marker.
     this.automaticWork.start()
   }
 
-  shutdown(): Promise<void> {
-    return this.lifecycle.shutdown()
-  }
+  shutdown = (): Promise<void> => this.lifecycle.shutdown()
 
   private isIdle(): boolean {
-    if (this.admission.inFlight > 0 || this.host.hasLiveSessions()) {
-      return false
-    }
-    if (this.endpoint.lost) {
-      return true
-    }
-    return this.connections.transportCount === 0 && this.connections.size === 0
+    const noClients = this.connections.transportCount === 0 && this.connections.size === 0
+    return (
+      this.admission.inFlight === 0 &&
+      !this.handover.isExporting &&
+      !this.handover.hasInFlightImport &&
+      !this.host.hasLiveSessions() &&
+      (this.endpoint.lost || noClients) &&
+      this.relays.idle()
+    )
   }
 
-  private async disposeResources(): Promise<void> {
-    this.terminalPolicy.dispose()
-    this.endpoint.stopOwnershipWatch()
-    this.stopStreamBacklogProbe()
-    this.transientFactRelay.dispose()
-    this.preparations.cancelAll()
-    try {
-      await this.host.dispose()
-    } catch (error) {
-      this.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
-    this.streamDataBatcher.clear()
-    this.historySeedTransfers.dispose()
-    // Clearing earlier could make a crash during PTY teardown look like orderly shutdown.
-    this.automaticWork.stop()
-    // Let canceled in-flight RPCs enqueue their protocol errors before transport destruction.
-    await waitForImmediate()
-    this.connections.dispose()
-  }
+  private disposeResources = (): Promise<void> =>
+    disposeDaemonServerResources({
+      terminalPolicy: this.terminalPolicy,
+      endpoint: this.endpoint,
+      stopStreamBacklogProbe: this.stopStreamBacklogProbe,
+      transientFactRelay: this.transientFactRelay,
+      preparations: this.preparations,
+      host: this.host,
+      relays: this.relays,
+      log: this.log,
+      streamDataBatcher: this.streamDataBatcher,
+      historySeedTransfers: this.historySeedTransfers,
+      automaticWork: this.automaticWork,
+      connections: this.connections
+    })
 
   private async handleRequest(
     socket: Socket,
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
+    const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
       request,
@@ -297,9 +293,12 @@ export class DaemonServer {
           request,
           this.terminalPolicy,
           this.terminalPolicyNonce,
-          () => this.lifecycle.isAcceptingWork() && !this.endpoint.hasLostOwnership()
+          this.providerWork.acceptsProviderWork
         ) ??
+        answerProviderRequest(request, client, socket, this.providerWork) ??
+        answerProviderRelayRequest(request, client, socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
+        this.handover.answer(request, clientId, this.handoverCtx) ??
         this.requestRouter.route(clientId, request),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )

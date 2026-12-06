@@ -1,47 +1,33 @@
+// Whose words opened a turn, for the owner's first run on a shared agent: a teammate's words, typed
+// on their own device, never count as the owner's.
 import { expect, it } from 'vitest'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { ownerOpened, turnRows } from './bot-turn-rows'
+import type { AgentJournalTypedBy } from '../../shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { ownerOpened } from './bot-turn-rows'
 
-const item = (
-  itemId: string,
-  sequence: number,
-  body: AgentJournalItemBody
-): AgentJournalRenderItem => ({ itemId, sequence, body, revision: 0, observedAt: sequence })
-
-// A Claude send's turn names the provider echo's id; the owner's message keeps its send's id.
-const earlier = item('earlier-result', 1, {
-  kind: 'message',
-  role: 'assistant',
-  blocks: [{ type: 'text', text: 'Before' }]
-})
-const items = [
-  earlier,
-  item('orca:send-1', 2, {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'Owner words' }]
-  }),
-  item('claude-turn-item', 3, {
-    kind: 'turn',
-    turnId: 'turn-1',
-    userItemId: 'claude:provider-session:echo-1',
-    state: 'completed',
-    outcome: 'success'
-  })
-]
-// The journal's alias of the echo's id: the row its send was kept under.
-const journal = {
-  items,
-  openerIds: new Map([['claude:provider-session:echo-1', 'orca:send-1']])
+function turnOpenedBy(typedBy: AgentJournalTypedBy): boolean {
+  const items: AgentJournalRenderItem[] = [
+    {
+      itemId: 'u1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: { kind: 'message', role: 'user', blocks: [], typedBy }
+    },
+    {
+      itemId: 't1',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      body: { kind: 'turn', turnId: 'p1', state: 'completed', userItemId: 'u1' }
+    }
+  ]
+  return ownerOpened({ items, openerIds: new Map() }, 'p1')
 }
 
-it("reads a Claude turn's owner opener through its echo's alias", () => {
-  expect(ownerOpened(journal, 'turn-1')).toBe(true)
-  expect(turnRows(journal, 'turn-1', items).map((row) => row.itemId)).toEqual([
-    'orca:send-1',
-    'claude-turn-item'
-  ])
+it('counts the owner’s words, at the host or on their own device, and never a teammate’s', () => {
+  const device = { by: 'device' as const, deviceId: 'd1', accountId: 'a1', account: 'x' }
+  expect(turnOpenedBy({ by: 'host' })).toBe(true)
+  expect(turnOpenedBy({ ...device, own: true })).toBe(true)
+  expect(turnOpenedBy({ ...device, own: false })).toBe(false)
 })

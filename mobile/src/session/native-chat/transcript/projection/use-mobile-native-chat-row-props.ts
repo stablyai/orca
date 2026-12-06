@@ -8,7 +8,7 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/
 import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import type { BotItemNoteJoin } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
@@ -18,21 +18,22 @@ export type MobileNativeChatTurnRow = {
   turnKey?: string
   /** The row is the user message its turn starts from, whether or not the turn folds. */
   opensTurn?: true
+  /** An automation's row opened the turn. */
+  inAutomationTurn?: true
+  /** The turn said something or did something others see. */
+  inActingTurn?: true
   activeTurnIsWorking: boolean
   trailingRun: boolean
   workRun?: readonly NativeChatMessage[]
   joinsWorkRun?: boolean
-  /** The sides where this item-note row touches another, which sit close. */
-  itemNoteJoin?: BotItemNoteJoin
+  /** The sides where this activity row touches another, which sit close. */
+  activityJoin?: NativeChatActivityJoin
   foldedAway?: boolean
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean
   reasoningIsLive: boolean
   reasoningExpanded: boolean
   onToggleReasoning: (key: string) => void
-  // Pass roster disclosure only to roster rows so toggles cannot rerender every transcript row.
-  subagentGroupsOpen?: ReadonlySet<string>
-  onToggleSubagentGroup: (groupId: string) => void
   // Hold expanded user messages above recycled rows so scrolling away cannot collapse them.
   userMessageOpen: boolean
   onToggleUserMessage: (messageId: string) => void
@@ -45,6 +46,8 @@ export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'
   previousTodoWrite: NativeChatToolCallBlock | undefined
   previousUpdatePlan: NativeChatToolCallBlock | undefined
   unsentNotice: string | undefined
+  /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
+  unsentHostUpdate: boolean
   receipt: NativeChatResolvedPrompt | undefined
   awaiting: boolean
   runOwner: string | undefined
@@ -60,6 +63,7 @@ export type MobileNativeChatRowLookups = {
   /** The last plan each task-list tool wrote before each row, by row id. */
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
+  unsentHostUpdates: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -86,6 +90,7 @@ export function resolveMobileNativeChatRowProps(
     previousTodoWrite: predecessors?.todowrite,
     previousUpdatePlan: predecessors?.update_plan,
     unsentNotice,
+    unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
     receipt: lookups.receipts?.get(message.id),
     awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
     ...turn,

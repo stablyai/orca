@@ -1,0 +1,62 @@
+import { Loader2 } from 'lucide-react'
+import { cn } from '@/lib/class-names'
+import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
+
+type NativeChatApprovalOptionProps = {
+  label: string
+  /** The card's default answer: filled, and focused as the card opens. */
+  primary: boolean
+  /** The request's text: focus starts on the default answer, past it. */
+  describedBy?: string
+  /** Reads as a quiet link: a sign-in request's back-out, or the footer's Deny. */
+  ghost: boolean
+  /** Shows that Enter answers with it. */
+  enterHint?: boolean
+  quiet: boolean
+  disabled: boolean
+  sending: boolean
+  onClick: () => void
+}
+
+export function NativeChatApprovalOption({
+  label,
+  primary,
+  describedBy,
+  ghost,
+  enterHint = false,
+  quiet,
+  disabled,
+  sending,
+  onClick
+}: NativeChatApprovalOptionProps): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      data-native-chat-prompt-card-focus-target={primary || undefined}
+      aria-describedby={primary ? describedBy : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold',
+        primary
+          ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+          : ghost
+            ? 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+            : quiet
+              ? 'bg-chat-foreground/5 text-chat-foreground hover:bg-chat-foreground/10'
+              : 'border border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground'
+      )}
+    >
+      {sending || enterHint ? (
+        <span className="inline-flex items-center gap-1.5">
+          {sending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+          {label}
+          {enterHint ? <ButtonKeyHint /> : null}
+        </span>
+      ) : (
+        label
+      )}
+    </button>
+  )
+}

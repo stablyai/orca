@@ -57,6 +57,7 @@ export function journalSubmissionFromRow(
       ? { queuedMessageId: row.queuedMessageId }
       : {}),
     ...(row.origin === 'client' || row.origin === 'host' ? { origin: row.origin } : {}),
+    ...(row.usageLimitContinuation ? { usageLimitContinuation: row.usageLimitContinuation } : {}),
     // Preserve source presence: unknown/unreadable kinds must not become legacy user sends.
     ...(row.source !== undefined ? { source: { kind: storedSourceKind(row.source) } } : {}),
     ...(options ? { options } : {})
@@ -81,6 +82,7 @@ export function placeHandedOverMessage(
     turnScope: row.turnScope ?? state.derivedTurnScope.scopeFor(item.body)
   }
   state.items.set(itemId, { ...accepted, ...place })
+  getJournalInputOrder(state)?.noteItem(state, itemId)
   if (submission.queuedMessageId !== undefined) {
     state.queuedHandOffPlaces.set(submission.clientMessageId, place)
   }
@@ -114,6 +116,7 @@ export function placeQueuedHandOffInDoubt(
   if (item && place) {
     const { sequenceIndex: _rejectedAt, ...rest } = item
     state.items.set(itemId, { ...rest, ...place })
+    getJournalInputOrder(state)?.noteItem(state, itemId)
   }
   if (dispatchWasWithdrawn(submission) && !submission.answeredInTurn) {
     delete submission.queuedMessageId
@@ -138,6 +141,7 @@ export function placeRejectedMessage(
     observedAt: row.ts,
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
+  getJournalInputOrder(state)?.noteItem(state, itemId)
 }
 
 export function acceptSubmissionFromProviderItem(

@@ -54,27 +54,34 @@ export function parseNativeChatApprovalEnvelope(
   }
 }
 
-/** A folder-trust dialog read off the screen; a null `trustSend` (unaimable trust choice) leaves only Exit. */
-export function buildNativeChatFolderTrustPrompt(trustSend: string | null): string {
-  return JSON.stringify({ folderTrust: trustSend ? { trustSend } : {} })
+/** A folder-trust dialog read off the screen; a null `trustSend` (unaimable trust choice) leaves only Esc,
+ * and `escBack` marks an Esc that goes back without quitting the agent (Codex's `esc back`). */
+export function buildNativeChatFolderTrustPrompt(
+  trustSend: string | null,
+  escBack: boolean
+): string {
+  return JSON.stringify({
+    folderTrust: { ...(trustSend ? { trustSend } : {}), ...(escBack ? { escBack } : {}) }
+  })
 }
 
 export function parseNativeChatFolderTrustEnvelope(
   interactivePrompt: string | undefined | null
-): { trustSend: string | null; exitSend: string } | null {
+): { trustSend: string | null; exitSend: string; escBack: boolean } | null {
   const trust = readEnvelopeField(interactivePrompt, 'folderTrust')
   if (!trust) {
     return null
   }
+  const escBack = 'escBack' in trust && trust.escBack === true
   if (!('trustSend' in trust)) {
-    return { trustSend: null, exitSend: ESCAPE }
+    return { trustSend: null, exitSend: ESCAPE, escBack }
   }
   const trustSend = trust.trustSend
   // Only arrow keys then Return; anything else is not a trust-choice keystroke.
   if (typeof trustSend !== 'string' || !MENU_KEYS_RE.test(trustSend)) {
     return null
   }
-  return { trustSend, exitSend: ESCAPE }
+  return { trustSend, exitSend: ESCAPE, escBack }
 }
 
 export type NativeChatStartupMenuChoice = { label: string; send: string }

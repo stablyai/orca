@@ -10,7 +10,9 @@ import {
   pluginCatalogVersionError
 } from '../../../shared/plugins/catalog/plugin-catalog'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {
   createCatalogBufferMemo,
   extractCatalogImages,
@@ -18,18 +20,37 @@ import {
   type CatalogBufferMemo
 } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
-import { readPluginGitCommit } from '../installation/plugin-git-repository'
-import { readPluginGitBatchBlobs, type PluginGitTreeEntry } from '../installation/plugin-git-tree'
-import type { PluginMarketplaceRegisteredSource } from './plugin-marketplace-store'
+import {
+  CATALOG_BLOB_CACHE_MAX_BYTES,
+  CATALOG_BLOB_ROUND_MAX_BYTES,
+  catalogGitOptions,
+  chunkByLength,
+  type CatalogFetchState,
+  fetchCatalogRound,
+  listCatalogObjects,
+  listCatalogPaths,
+  LS_TREE_PATH_CHUNK_CHARS,
+  readCatalogRound
+} from './plugin-catalog-fetch-round'
+import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
+import {
+  PluginGitFullDownloadRequired,
+  pluginGitUrlResolvesToHttps,
+  readPluginGitCommit,
+  type PluginGitObjectFetcher
+} from '../installation/plugin-git-repository'
+import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import type { PluginImageCache } from '../media/plugin-image-cache'
+import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
+import type {
+  PluginMarketplaceCachedSnapshot,
+  PluginMarketplaceRegisteredSource
+} from './plugin-marketplace-store'
 
 const MARKETPLACE_INDEX_MAX_BYTES = 16 * 1024 * 1024
 // Why its own cap: a catalog repository may hold far more than one plugin, and only its index is read.
 const MARKETPLACE_DOWNLOAD_MAX_BYTES = 512 * 1024 * 1024
-const MARKETPLACE_GIT_TIMEOUT_MS = 120_000
-// Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
-const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
-// One cat-file batch per round; extraction spends its budget between rounds, like sequential reads.
-const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
+const CATALOG_INDEX_FILENAMES = [PLUGIN_CATALOG_FILENAME, PLUGIN_MARKETPLACE_FILENAME]
 
 export type PluginMarketplaceFetchResult = {
   marketplaceCommit: string
@@ -38,18 +59,50 @@ export type PluginMarketplaceFetchResult = {
   images?: Buffer[]
 }
 
+export type FetchPluginMarketplaceOptions = {
+  /** Current cached snapshot; lets an unchanged remote commit skip cloning. */
+  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
+  /** Local verified image cache; lets refreshes reuse unchanged catalog images without fetching them. */
+  imageCache?: PluginImageCache | null
+}
+
 /** System Git retains private-repo SSH agent and credential-helper support. */
 export async function fetchPluginMarketplace(
-  source: PluginMarketplaceRegisteredSource
+  source: PluginMarketplaceRegisteredSource,
+  options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
+  const cached = options.cachedSnapshot
+  if (cached?.schemaVersion === 2) {
+    const remoteCommit = await resolvePluginGitRefCommit({
+      url: source.source.url,
+      ref: source.source.ref
+    })
+    if (
+      remoteCommit === cached.marketplaceCommit &&
+      (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null))
+    ) {
+      return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
+    }
+  }
   const { commit, value } = await readPluginGitCommit(
     {
       url: source.source.url,
       ref: source.source.ref,
       workingDirectory: tmpdir(),
-      maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES
+      maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
+      // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
+      // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
+      // connection, and a touch key or confirming agent prompts for every one.
+      blobless: await pluginGitUrlResolvesToHttps(source.source.url)
     },
-    (repository, commit) => readMarketplaceAtCommit(repository, commit, source.source.url)
+    (repository, commit, blobFetcher) =>
+      readMarketplaceAtCommit(
+        repository,
+        commit,
+        source.source.url,
+        blobFetcher,
+        options.imageCache ?? null
+      )
   )
   return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
 }
@@ -59,40 +112,38 @@ export async function fetchPluginMarketplace(
 async function readMarketplaceAtCommit(
   repository: string,
   commit: string,
-  catalogUrl: string
+  catalogUrl: string,
+  blobFetcher: PluginGitObjectFetcher | undefined,
+  imageCache: PluginImageCache | null
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
-  const options = { cwd: repository, timeout: MARKETPLACE_GIT_TIMEOUT_MS }
-  const listing = await gitExecFileAsyncBuffer(
-    ['ls-tree', '-l', '-z', commit, '--', PLUGIN_CATALOG_FILENAME, PLUGIN_MARKETPLACE_FILENAME],
-    { ...options, maxBuffer: 64 * 1024 }
-  )
-  const blobs = new Map<string, { object: string; size: number }>()
-  for (const record of listing.stdout.toString('utf8').split('\0')) {
-    const match = /^100(?:644|755) blob ([0-9a-f]{40}) +([0-9]+)\t(.+)$/s.exec(record)
-    if (match) {
-      blobs.set(match[3]!, { object: match[1]!, size: Number(match[2]) })
-    }
-  }
-  const filename = blobs.has(PLUGIN_CATALOG_FILENAME)
+  const options = catalogGitOptions(repository)
+  const indexes = await listCatalogObjects(repository, commit, CATALOG_INDEX_FILENAMES)
+  const filename = indexes.get(PLUGIN_CATALOG_FILENAME)
     ? PLUGIN_CATALOG_FILENAME
     : PLUGIN_MARKETPLACE_FILENAME
-  const blob = blobs.get(filename)
-  if (!blob) {
+  const object = indexes.get(filename)
+  if (!object) {
     throw new Error(`${PLUGIN_MARKETPLACE_FILENAME} not found`)
   }
-  if (blob.size > MARKETPLACE_INDEX_MAX_BYTES) {
-    throw new Error(`${filename} exceeds its size limit`)
-  }
-  const bytes = await gitExecFileAsyncBuffer(['cat-file', 'blob', blob.object], {
+  await blobFetcher?.fetchObjects([object])
+  const bytes = await gitExecFileAsyncBuffer(['cat-file', 'blob', object], {
     ...options,
     maxBuffer: MARKETPLACE_INDEX_MAX_BYTES
+  }).catch((error: unknown) => {
+    throw isMaxBufferOverflowError(error) ? new Error(`${filename} exceeds its size limit`) : error
   })
   const index = parsePluginMarketplaceIndex(filename, bytes.stdout)
+  const reusedImages = new Set<Buffer>()
   const loaded: CatalogLoadState = {
     files: new Map(),
     listed: new Map(),
     failed: new Set(),
-    memo: createCatalogBufferMemo()
+    memo: createCatalogBufferMemo(),
+    objects: new Map(),
+    commitBlobCount: {},
+    blobFetcher,
+    imageCache,
+    reusedImages
   }
   const batched = await extractBatchedMarketplaceImages(
     index,
@@ -102,7 +153,14 @@ async function readMarketplaceAtCommit(
     loaded
   )
   if (batched) {
-    return batched
+    return {
+      marketplace: batched.marketplace,
+      images: batched.images.filter((image) => !reusedImages.has(image))
+    }
+  }
+  if (blobFetcher) {
+    // Why: reading the rest one at a time would fetch blob by blob; a full download reads them locally.
+    throw new PluginGitFullDownloadRequired()
   }
   const { files, failed, memo } = loaded
   // Past the retained cap, read the rest one at a time, handing out each loaded file once so only what extraction keeps stays alive.
@@ -123,14 +181,13 @@ async function readMarketplaceAtCommit(
   return extractCatalogImages(
     index,
     readBlob,
-    (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, memo),
+    (entry, read, remainingBudget) =>
+      fillMonorepoReleaseImages(entry, catalogUrl, read, memo, remainingBudget),
     memo
   )
 }
 
-type CatalogLoadState = {
-  files: Map<string, CatalogFile>
-  listed: Map<string, ListedBlob>
+type CatalogLoadState = CatalogFetchState & {
   /** Paths whose Git listing or read failed; batched passes treat them as absent. */
   failed: Set<string>
   memo: CatalogBufferMemo
@@ -146,10 +203,18 @@ async function extractBatchedMarketplaceImages(
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
-    const readBlob = async (path: string, maxBytes: number): Promise<Buffer | null> => {
+    const expectedHashes = new Map<string, string>()
+    const readBlob = async (
+      path: string,
+      maxBytes: number,
+      expectedSha256?: string
+    ): Promise<Buffer | null> => {
       const file = state.files.get(path)
       if (file === undefined || (file && !file.bytes && file.size <= maxBytes)) {
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
+        if (expectedSha256) {
+          expectedHashes.set(path, expectedSha256)
+        }
         return null
       }
       return file?.bytes && file.size <= maxBytes ? file.bytes : null
@@ -157,24 +222,19 @@ async function extractBatchedMarketplaceImages(
     const extracted = await extractCatalogImages(
       index,
       readBlob,
-      (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo),
+      (entry, read, remainingBudget) =>
+        fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo
     )
     if (missing.size === 0) {
       return extracted
     }
-    if (!(await loadCatalogFiles(repository, commit, missing, state))) {
+    const ready = await fetchCatalogRound(repository, commit, missing, state, expectedHashes)
+    if (!(await loadCatalogFiles(repository, commit, ready, state))) {
       return null
     }
   }
 }
-
-/** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
-type CatalogFile = { size: number; bytes: Buffer | null } | null
-type ListedBlob = { object: string; size: number } | null
-
-// Keep each ls-tree argv well under the Windows command-line limit.
-const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
 
 /** Loads files from the catalog commit, refusing to read any larger than its requested limit.
  *  Paths past the round's byte cap stay unlisted and unloaded so the next extraction pass asks again
@@ -222,89 +282,10 @@ async function loadCatalogFiles(
   return readCatalogRound(repository, reads, files, failed)
 }
 
-async function listCatalogPaths(
-  repository: string,
-  commit: string,
-  paths: string[],
-  listed: Map<string, ListedBlob>,
-  failed: Set<string>
-): Promise<void> {
-  try {
-    const listing = await gitExecFileAsyncBuffer(['ls-tree', '-l', '-z', commit, '--', ...paths], {
-      cwd: repository,
-      timeout: MARKETPLACE_GIT_TIMEOUT_MS,
-      maxBuffer: paths.length * 4 * 1024
-    })
-    const entries = new Map<string, { object: string; size: number }>()
-    for (const record of listing.stdout.toString('utf8').split('\0')) {
-      const match = /^100(?:644|755) blob ([0-9a-f]{40}) +([0-9]+)\t(.+)$/s.exec(record)
-      if (match) {
-        entries.set(match[3]!, { object: match[1]!, size: Number(match[2]) })
-      }
-    }
-    for (const path of paths) {
-      listed.set(path, entries.get(gitTreePath(path)) ?? null)
-    }
-  } catch {
-    for (const path of paths) {
-      failed.add(path)
-    }
-  }
-}
-
-async function readCatalogRound(
-  repository: string,
-  reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[],
-  files: Map<string, CatalogFile>,
-  failed: Set<string>
-): Promise<true> {
-  const options = { cwd: repository, timeout: MARKETPLACE_GIT_TIMEOUT_MS }
-  if (reads.length === 0) {
-    return true
-  }
-  try {
-    const objects = [...new Map(reads.map((read) => [read.object, read])).values()]
-    const batch = await gitExecFileAsyncBuffer(['cat-file', '--batch'], {
-      ...options,
-      stdin: objects.map((read) => `${read.object}\n`).join(''),
-      maxBuffer: objects.reduce((total, read) => total + read.size + 128, 0)
-    })
-    const contents = readPluginGitBatchBlobs(batch.stdout, objects)
-    for (const read of reads) {
-      files.set(read.path, { size: read.size, bytes: contents.get(read.object) ?? null })
-    }
-  } catch {
-    for (const read of reads) {
-      files.set(read.path, null)
-      failed.add(read.path)
-    }
-  }
-  return true
-}
-
-function chunkByLength(paths: string[], maxChars: number): string[][] {
-  const chunks: string[][] = []
-  let chars = maxChars
-  for (const path of paths) {
-    if (chars + path.length > maxChars) {
-      chunks.push([])
-      chars = 0
-    }
-    chunks.at(-1)!.push(path)
-    chars += path.length + 1
-  }
-  return chunks
-}
-
-/** Git for Windows accepts either separator in a pathspec but always lists `/`. */
-function gitTreePath(path: string): string {
-  return process.platform === 'win32' ? path.replaceAll('\\', '/') : path
-}
-
 export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
   let raw: unknown
   try {
-    raw = JSON.parse(bytes.toString('utf8'))
+    raw = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
   } catch (error) {
     throw new Error(
       `invalid ${filename}: ${error instanceof Error ? error.message : String(error)}`

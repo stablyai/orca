@@ -28,11 +28,15 @@ export const AI_VAULT_AGENTS = [
   'kimi',
   'muse',
   'jcode',
-  'kiro'
+  'kiro',
+  'dsh'
 ] as const satisfies readonly TuiAgent[]
 
 // RPC clamps scopePaths to this bound because paths only widen discovery; matching producer-side caps are optional.
 export const AI_VAULT_SCOPE_PATHS_MAX_COUNT = 64
+
+// One host's list scan can take minutes on a busy server, far past the default remote RPC timeout.
+export const AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS = 150_000
 
 // IPC drops Error.name; recognize cancelled scans by this shared message literal.
 export const AI_VAULT_SCAN_CANCELLED_MESSAGE = 'Agent Session History scan was cancelled'
@@ -88,7 +92,8 @@ export const AI_VAULT_AGENT_LABELS = {
   kimi: 'Kimi',
   muse: 'Muse',
   jcode: 'Jcode',
-  kiro: 'Kiro'
+  kiro: 'Kiro',
+  dsh: 'DeepSeek Harness'
 } as const satisfies Record<AiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {
@@ -265,8 +270,12 @@ export type AiVaultListResult = {
   /** Requires the caller to reuse the exact previously received body. */
   unchanged?: true
   sessions: AiVaultSession[]
+  /** Scanned rows the host's listing hid (deleted chats, a chat's other conversations): depth checks still count them. */
+  hiddenRowCount?: number
   issues: AiVaultScanIssue[]
   scannedAt: string
+  /** A WSL SQLite reader was still preparing during this scan; do not cache partial results. */
+  wslReaderPreparing?: true
   /** Set only by the desktop IPC boundary: this scan was superseded, so its empty body means "nothing to apply". */
   cancelled?: true
 }

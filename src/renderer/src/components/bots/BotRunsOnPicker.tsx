@@ -1,32 +1,41 @@
-// "Runs on <host> with <agent>": the folded row in New bot and Import from another app.
-import React from 'react'
-import { Trans } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+// Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
+import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
-import { i18n } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { type BotAgent, botFolderName, newBotName } from '../../../../shared/bot-types'
-import { useHostBots } from '@/lib/bot-catalog'
+import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { cn } from '@/lib/class-names'
+import type { BotAgent } from '../../../../shared/bot-types'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
-import { BotAgentLaunchPicker, type BotAgentSetup } from './BotAgentLaunchPicker'
+import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
+import {
+  BotAgentLaunchPicker,
+  type BotAgentChatDefault,
+  type BotAgentSetup
+} from './BotAgentLaunchPicker'
 import {
   botCreateHostBlockedHint,
-  useServerUpdatable,
+  type BotCreateHostBlock,
   type BotCreateHostChoice
 } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { BotComputerPicker } from './BotComputerPicker'
-import { botAgentLabel, botFolderDisplay } from './bot-presentation'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import type { BotPermissionIntent } from './use-bot-agent-setup'
+import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
+import { BotWslSetupCard } from './BotWslSetupCard'
+import { BotWslNoAgentHint } from './BotWslNoAgentHint'
 
-/** Where a new bot's home goes, named as the runtime names it among `bots` on that computer. */
-export function botFolderPreview(
-  name: string,
-  bots: readonly { name: string }[],
-  windows?: boolean
-): string {
-  return botFolderDisplay(botFolderName(newBotName(name, bots)), windows)
+function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: Translate): string {
+  switch (blocked) {
+    case 'offline':
+      return t('bots.new.validation.computerOffline', 'Offline')
+    case 'no-bots':
+      return updatable
+        ? t('bots.new.validation.updateOrca', 'Update Orca')
+        : t('bots.new.validation.botsUnavailable', 'Bots unavailable')
+    case 'needs-server':
+      return t('bots.new.hostNeedsServer', 'Needs Orca server')
+  }
 }
 
 export function BotRunsOnPicker({
@@ -35,8 +44,12 @@ export function BotRunsOnPicker({
   model,
   choices,
   onSetupChange,
-  name,
-  variant = 'row'
+  keptPermission,
+  onAddHost,
+  onManageHosts,
+  showSubmitFeedback = false,
+  chatDefault,
+  agentAsked
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
@@ -46,128 +59,174 @@ export function BotRunsOnPicker({
   model: NewTabAgentMenuModel
   /** The agents that computer has. */
   choices: readonly BotAgent[]
-  onSetupChange: (setup: BotAgentSetup) => void
-  /** The bot's name, for its folder. */
-  name: string
-  /** `row` is a boxed summary row; `caption` a plain centered line with an inline Change. */
-  variant?: 'row' | 'caption'
+  onSetupChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  /** A bot from a link: the owner's permission, kept apart from the agent (`useBotAgentSetup`). */
+  keptPermission?: BotPermissionIntent
+  onAddHost?: (mode: 'ssh' | 'server') => void
+  onManageHosts?: () => void
+  showSubmitFeedback?: boolean
+  /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
+  chatDefault?: BotAgentChatDefault
+  /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
+   *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
+  agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
 }): React.JSX.Element {
   const t = useTranslate()
+  const computerErrorId = useId()
+  const agentErrorId = useId()
   const { host, otherAccount } = hostChoice
   const updatable = useServerUpdatable()
-  const hostBots = useHostBots(host.hostId)
-  const blockedHint = botCreateHostBlockedHint(
-    host,
-    Boolean(host.environmentId && updatable(host.environmentId)),
-    t
-  )
+  const canUpdate = Boolean(host.environmentId && updatable(host.environmentId))
+  const computerError =
+    showSubmitFeedback && host.blocked ? computerErrorLabel(host.blocked, canUpdate, t) : null
   const chosen = setup.agent
-  // What was picked for the agent, as the picker's own trigger names it.
-  const picked = [
-    setup.launch?.model &&
-      (getAgentSessionOptionLaunchCatalog(chosen)?.models.find(
-        (model) => model.id === setup.launch?.model
-      )?.label ??
-        setup.launch.model),
-    setup.launch?.options?.effort
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const runsOn = (
-    <Trans
-      i18n={i18n}
-      defaults={
-        otherAccount
-          ? t('bots.new.runsOnAs', 'Runs on <host/>, as <account/>, with <agent/>')
-          : t('bots.new.runsOn', 'Runs on <host/> with <agent/>')
-      }
-      components={{
-        host: <span className="font-medium text-foreground">{host.label}</span>,
-        account: <span className="font-medium text-foreground">{otherAccount}</span>,
-        agent: (
-          <span className="inline-flex items-center gap-1 font-medium text-foreground">
-            <AgentIcon agent={chosen} size={variant === 'caption' ? 12 : 14} />
-            {botAgentLabel(chosen)}
-          </span>
-        )
-      }}
-    />
-  )
+  const computerHint =
+    computerError ??
+    botCreateHostBlockedHint(host, canUpdate, t) ??
+    (hostChoice.defaultUnavailable
+      ? botCreateDefaultUnavailableHint(hostChoice.defaultUnavailable, t)
+      : null) ??
+    (otherAccount
+      ? t('bots.new.computerAccountHint', 'Where the bot runs, signed in to Orca as {{account}}.', {
+          account: otherAccount
+        })
+      : null)
+  const noAgents = model.state === 'settled' && choices.length === 0
+  const computerRef = useRef<HTMLDivElement>(null)
+  const wslSetup = hostChoice.wslSetup
+  const setupState = wslSetup.state
+  const settingUp = setupState.phase !== 'idle'
+  const wslDistro = useWslHostDistro(host.hostId)
+  const addedHostReady =
+    setupState.phase === 'finding-agents' &&
+    host.environmentId === setupState.environmentId &&
+    model.state === 'settled'
+  const { finish } = wslSetup
+  useEffect(() => {
+    if (addedHostReady) {
+      finish()
+    }
+  }, [addedHostReady, finish])
+  // A sleeping, waking or unreachable host's agents are unknown, not missing.
+  const hostWaking = Boolean(host.sleeping || host.waking)
+  const wslNoAgent = noAgents && !settingUp && !hostWaking && !host.blocked && wslDistro !== null
+  const agentInvalid = showSubmitFeedback && !host.blocked && noAgents && !settingUp
+  const findingAgents = showSubmitFeedback && !host.blocked && model.state === 'loading'
+  const agentLabel = t('bots.new.agent', 'Agent')
   const controls = (
     <>
-      <div className="space-y-1">
-        <Label>{t('bots.new.computer', 'Computer')}</Label>
-        <BotComputerPicker hostChoice={hostChoice} />
-        <p className="text-2xs text-muted-foreground">
-          {blockedHint ??
-            (otherAccount
+      <div className="min-w-0 space-y-1">
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
+        <div ref={computerRef}>
+          <BotComputerPicker
+            hostChoice={hostChoice}
+            onAddHost={onAddHost}
+            onManageHosts={onManageHosts}
+            errorId={computerError ? computerErrorId : undefined}
+          />
+        </div>
+        {computerHint ? (
+          <p
+            id={computerError ? computerErrorId : undefined}
+            role={computerError ? 'alert' : undefined}
+            className={cn('text-2xs', computerError ? 'text-destructive' : 'text-muted-foreground')}
+          >
+            {computerHint}
+          </p>
+        ) : null}
+      </div>
+      <div className="min-w-0 space-y-1">
+        <Label variant="settings">{agentLabel}</Label>
+        <div
+          role="group"
+          tabIndex={-1}
+          aria-label={agentLabel}
+          aria-invalid={agentInvalid || undefined}
+          aria-describedby={agentInvalid ? agentErrorId : undefined}
+          className="group/agent rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:aria-invalid:ring-destructive/20 dark:focus-visible:aria-invalid:ring-destructive/40"
+        >
+          {settingUp || noAgents || (hostWaking && wslDistro) ? (
+            <div
+              className={cn(
+                COMBOBOX_FIELD_SHELL,
+                'text-sm text-muted-foreground group-aria-invalid/agent:border-destructive'
+              )}
+            >
+              <span className="truncate">
+                {settingUp
+                  ? t('bots.new.wslSetup.waiting', 'Waiting for {{distro}}…', {
+                      distro: setupState.distro.name
+                    })
+                  : hostWaking && wslDistro
+                    ? t('bots.new.wslWaking', 'Waking {{distro}}…', { distro: wslDistro })
+                    : wslDistro
+                      ? t('bots.new.wslNoAgent.field', 'No agent in {{distro}}', {
+                          distro: wslDistro
+                        })
+                      : t('bots.new.validation.noAgents', 'No agents')}
+              </span>
+            </div>
+          ) : (
+            <BotAgentLaunchPicker
+              key={host.hostId}
+              model={model}
+              choices={choices.length ? choices : [chosen]}
+              value={setup}
+              onChange={onSetupChange}
+              keptPermission={keptPermission}
+              showChatDefaultHint={false}
+              chatDefault={chatDefault}
+            />
+          )}
+        </div>
+        {agentInvalid ? (
+          <p id={agentErrorId} role="alert" className="text-2xs text-destructive">
+            {t('bots.new.validation.noAgentsAvailable', 'No agents available')}
+          </p>
+        ) : null}
+        {findingAgents ? (
+          <p role="status" className="text-2xs text-muted-foreground">
+            {t('bots.new.validation.findingAgents', 'Finding agents…')}
+          </p>
+        ) : null}
+        {agentAsked && !agentInvalid && !findingAgents ? (
+          <p
+            className={cn(
+              'text-2xs',
+              agentAsked.on === 'swapped' ? 'text-status-warning-text' : 'text-muted-foreground'
+            )}
+          >
+            {agentAsked.on === 'swapped'
               ? t(
-                  'bots.new.computerAccountHint',
-                  'Where the bot runs, signed in to Orca as {{account}}.',
-                  { account: otherAccount }
+                  'bots.new.agentAskedUnavailable',
+                  '{{bot}} asked for {{agent}}, which this computer can’t run.',
+                  { bot: agentAsked.by, agent: getAgentLabel(agentAsked.agent) }
                 )
-              : t('bots.new.computerHint', 'Where the bot runs.'))}
-        </p>
+              : t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', {
+                  bot: agentAsked.by,
+                  agent: getAgentLabel(agentAsked.agent)
+                })}
+          </p>
+        ) : null}
       </div>
-      <div className="space-y-1">
-        <Label>{t('bots.new.agent', 'Agent')}</Label>
-        <BotAgentLaunchPicker
-          model={model}
-          choices={choices.length ? choices : [chosen]}
-          value={setup}
-          onChange={onSetupChange}
-        />
-      </div>
-      <p className="text-2xs text-muted-foreground">
-        {t('bots.new.folder', 'Folder: {{path}}', {
-          path: botFolderPreview(name, hostBots, host.windows)
-        })}
-      </p>
     </>
   )
-  if (variant === 'caption') {
-    return (
-      <Collapsible>
-        {/* The whole line opens the section; flex keeps the agent's icon on the text's center line. */}
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            className="group mx-auto flex flex-wrap items-center justify-center gap-x-1 rounded-md px-2 py-1 text-xs text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            {runsOn}
-            {picked ? <span>({picked})</span> : null}
-            <span aria-hidden>·</span>
-            <span className="underline decoration-current/40 underline-offset-2 group-hover:decoration-current">
-              {t('bots.new.change', 'Change')}
-            </span>
-          </button>
-        </CollapsibleTrigger>
-        <CollapsibleContent animation="height">
-          <div className="mt-3 space-y-3 border-t border-border pt-3">{controls}</div>
-        </CollapsibleContent>
-      </Collapsible>
-    )
-  }
   return (
-    <Collapsible>
-      <div className="rounded-lg border border-border">
-        <CollapsibleTrigger variant="summary">
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="flex min-w-0 items-center gap-1.5">{runsOn}</span>
-            {/* Its own line, so the pick always shows in the narrow dialog. */}
-            {picked ? (
-              <span className="truncate text-xs text-muted-foreground">{picked}</span>
-            ) : null}
-          </span>
-          <span className="flex shrink-0 items-center gap-1 text-xs">
-            {t('bots.new.change', 'Change')}
-            <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-          </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent animation="height">
-          <div className="space-y-3 px-2.5 pt-1 pb-3">{controls}</div>
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
+    <div className="space-y-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
+      <BotWslSetupCard
+        state={setupState}
+        onCancel={wslSetup.cancel}
+        onRetry={wslSetup.retry}
+        onChooseAnother={() => {
+          wslSetup.cancel()
+          // Opens the Computer list, as a click on the field does.
+          computerRef.current?.querySelector<HTMLElement>('[role="combobox"]')?.click()
+        }}
+      />
+      {wslNoAgent && wslDistro && host.environmentId ? (
+        <BotWslNoAgentHint distro={wslDistro} environmentId={host.environmentId} />
+      ) : null}
+    </div>
   )
 }

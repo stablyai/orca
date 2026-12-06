@@ -33,11 +33,13 @@ export type WslOrcadLivenessDependencies = {
   readIdentity: (distro: string, orcadPid: number | null) => Promise<WslGuestIdentity | null>
   openWatch: (connection: WslOrcadConnection) => Promise<WslOrcadWatch>
   collectCensus: (connection: WslOrcadConnection) => Promise<OrcadTerminalCensus>
+  /** The distro's orcad closed its sockets saying it stopped idle (#46567). */
+  wasIdleStopped?: (distro: string) => boolean
   /** A WSL project or terminal the user can see is open on this distro. */
   hasUserVisibleWork: (distro: string) => boolean | Promise<boolean>
   /** E9: recovery reconnects only into a distro confirmed running right before it spawns. */
   requireRunning?: (distro: string) => Promise<boolean>
-  deferUntilRunning: (distro: string, key: string, task: () => unknown) => void
+  deferUntilRunning: (distro: string, key: string, task: () => unknown) => (() => void) | void
   /** C3's `ensureHeld`; called only while the distro is confirmed running, so it never boots. */
   ensureHolder?: (distro: string) => Promise<unknown>
   subscribePower?: (listener: SystemPowerLifecycleListener) => () => void
@@ -66,6 +68,8 @@ export type Supervised = {
   lastBeatMs: number
   /** When a watch or holder last exited; a running list read soon after may still be stale. */
   lastExitMs: number | null
+  /** Withdraws the stop's wait for a running distro, so a stopped or removed host stops asking. */
+  cancelDeferral: (() => void) | null
 }
 
 export function newSupervised(
@@ -88,11 +92,12 @@ export function newSupervised(
     pending: null,
     state: null,
     lastBeatMs: nowMs,
-    lastExitMs: null
+    lastExitMs: null,
+    cancelDeferral: null
   }
 }
 
-/** Cancels the entry's timer and wake wait and closes its watch. */
+/** Cancels the entry's timer, wake wait and running deferral, and closes its watch. */
 export function disarmSupervised(entry: Supervised): void {
   entry.timer?.cancel()
   entry.timer = null
@@ -100,6 +105,19 @@ export function disarmSupervised(entry: Supervised): void {
   entry.wakeWait = null
   entry.watch?.close()
   entry.watch = null
+  entry.cancelDeferral?.()
+  entry.cancelDeferral = null
+}
+
+/** An idle stop waits only for the user; any other stop also for a running distro (#46567). */
+export function deferSupervisedUntilRunning(
+  entry: Supervised,
+  deps: Pick<WslOrcadLivenessDependencies, 'wasIdleStopped' | 'deferUntilRunning'>,
+  verify: () => unknown
+): void {
+  entry.cancelDeferral = deps.wasIdleStopped?.(entry.distro)
+    ? null
+    : (deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify) ?? null)
 }
 
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.

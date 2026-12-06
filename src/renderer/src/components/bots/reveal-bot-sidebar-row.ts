@@ -1,6 +1,14 @@
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
+import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+
+type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
+
+const READY_DEADLINE_MS = 500
 
 // One owner for "show a Bots row": the sidebar search (focuses the row's name) and Cmd+K (never moves focus).
 
@@ -62,8 +70,8 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
-  // One extra frame covers a list that mounts a commit after the unfold.
   let retries = defer ? 1 : 0
+  let seekDeadline: number | null = null
   const step = (): void => {
     frame = null
     if (cancelled || !isCurrent()) {
@@ -71,12 +79,17 @@ export function revealBotSidebarRow({
     }
     const found = findListedRow(sidebarKey, getList)
     if (!found) {
-      if (retries-- > 0) {
+      const list = getList()
+      if (seekDeadline === null && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
+        seekDeadline = performance.now() + READY_DEADLINE_MS
+      }
+      if (seekDeadline === null ? retries-- > 0 : performance.now() < seekDeadline) {
         frame = requestAnimationFrame(step)
       }
       return
     }
-    scrollListToRow(found.list, found.row)
+    const card = found.row.querySelector<HTMLElement>('[data-worktree-card-surface]')
+    scrollListToRow(found.list, card ?? found.row)
     if (focusName) {
       found.row
         .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
@@ -102,10 +115,7 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
  * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
  */
-export function canRevealBotSidebarEntry(entry: {
-  kind: 'bot' | 'group'
-  paused: boolean
-}): boolean {
+export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
   return (
     state.sidebarOpen &&
@@ -113,6 +123,12 @@ export function canRevealBotSidebarEntry(entry: {
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     readBotsEnabled() &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
+    !(
+      entry.kind === 'bot' &&
+      state.botSidebarView.hideSharedBots &&
+      isSharedBotHost(entry.hostId)
+    ) &&
+    botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery
   )
 }
@@ -128,9 +144,6 @@ export function advanceBotPaletteGeneration(): number {
 export function currentBotPaletteGeneration(): number {
   return paletteSelectionGeneration
 }
-
-// Past this the open is treated as settled elsewhere and the reveal is dropped, leaving the sidebar as it is.
-const READY_DEADLINE_MS = 500
 
 /** Focus sits inside the opened tab's own pane (its chat, room or terminal), not just its workspace. */
 function destinationTabHasFocus(tabId: string): boolean {
@@ -159,7 +172,7 @@ export function revealBotSidebarRowAfterOpen({
 }: {
   sidebarKey: string
   /** The entry as it is now: null once removed. */
-  readEntry: () => { kind: 'bot' | 'group'; paused: boolean } | null
+  readEntry: () => RevealableEntry | null
   generation: number
   /** The tab the open showed: the bot's chat, the group's room, or the home's active tab. */
   destinationTabId: string

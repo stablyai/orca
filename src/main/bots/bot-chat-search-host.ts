@@ -2,6 +2,7 @@
 // read; conversation text comes from the host's session search index when the owner turned it on.
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import { orderBotChats } from '../../shared/bots/bot-chat-tree'
+import { botChatTreeForViewer, viewerChatId, type BotChatTreeViewer } from './bot-chat-tree-viewer'
 import {
   botChatTreeDispatchWorker,
   type BotChatTreePlaced
@@ -76,26 +77,68 @@ type BotChatSearchIndex = {
   rootOf: (sessionId: string) => string
 }
 
-const indexes = new WeakMap<BotChatTreeParts, BotChatSearchIndex>()
+const indexes = new WeakMap<BotChatTreeParts, Map<string, BotChatSearchIndex>>()
 
-/** What a search matches against, built once per tree read so a typing burst's searches share it. */
-function searchIndexOf(parts: BotChatTreeParts): BotChatSearchIndex {
-  const kept = indexes.get(parts)
+/** What a search matches against, built once per tree read and viewer so a typing burst's searches
+ *  share it. The tree as its reader reads it: their own Home is "Home", anyone else's by name. */
+function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotChatSearchIndex {
+  const viewerKey = viewer.person === 'owner' ? 'owner' : `account:${viewer.person.accountId}`
+  const byViewer = indexes.get(parts) ?? new Map<string, BotChatSearchIndex>()
+  indexes.set(parts, byViewer)
+  const kept = byViewer.get(viewerKey)
   if (kept) {
     return kept
   }
-  const { tree, placed, rootOf } = parts
+  const { placed, workerChats, rootOf } = parts
+  const tree = botChatTreeForViewer(parts.tree, viewer, { page: false })
   const chats = orderBotChats(tree.chats)
+  const byId = new Map(chats.map((chat) => [chat.chatId, chat]))
+  const hiddenById = new Map(workerChats.map((chat) => [chat.chatId, chat]))
   const shown = new Map(
     chats.flatMap((chat) => [...chat.running, ...chat.finished].map((w) => [w.key, w] as const))
   )
-  // Every placed Dispatch by its Task's title, plus the rows the tree drew that no Dispatch places.
-  const workers = [
-    ...placed.map((entry) => ({
-      key: `worker:${entry.dispatch.id}`,
-      chatId: entry.chatId,
-      title: entry.dispatch.title ?? shown.get(`worker:${entry.dispatch.id}`)?.title ?? ''
-    })),
+  // When one hidden worker chat took several Dispatches from the same parent, attach its chat facts
+  // only to the newest Dispatch so a title/transcript hit doesn't repeat the same chat.
+  const newestByParentWorker = new Map<string, { id: string; at: number }>()
+  for (const entry of placed) {
+    const workerChatId = entry.dispatch.workerSessionId
+      ? rootOf(entry.dispatch.workerSessionId)
+      : null
+    if (!workerChatId || workerChatId === entry.chatId || byId.has(workerChatId)) {
+      continue
+    }
+    if (!hiddenById.has(workerChatId)) {
+      continue
+    }
+    const pairKey = `${entry.chatId}\0${workerChatId}`
+    const prev = newestByParentWorker.get(pairKey)
+    if (
+      !prev ||
+      entry.dispatch.at > prev.at ||
+      (entry.dispatch.at === prev.at && entry.dispatch.id > prev.id)
+    ) {
+      newestByParentWorker.set(pairKey, { id: entry.dispatch.id, at: entry.dispatch.at })
+    }
+  }
+  // Every placed Dispatch by its Task's title (plus its omitted worker chat when the tree hid it),
+  // plus the rows the tree drew that no Dispatch places.
+  const workers: BotChatSearchWorker[] = [
+    ...placed.map((entry) => {
+      const workerChatId = entry.dispatch.workerSessionId
+        ? rootOf(entry.dispatch.workerSessionId)
+        : null
+      const workerChat =
+        workerChatId &&
+        newestByParentWorker.get(`${entry.chatId}\0${workerChatId}`)?.id === entry.dispatch.id
+          ? hiddenById.get(workerChatId)
+          : undefined
+      return {
+        key: `worker:${entry.dispatch.id}`,
+        chatId: viewerChatId(entry.chatId, viewer.person),
+        title: entry.dispatch.title ?? shown.get(`worker:${entry.dispatch.id}`)?.title ?? '',
+        ...(workerChat ? { workerChat } : {})
+      }
+    }),
     ...chats.flatMap((chat) =>
       [...chat.running, ...chat.finished]
         .filter((worker) => !worker.key.startsWith('worker:'))
@@ -104,19 +147,22 @@ function searchIndexOf(parts: BotChatTreeParts): BotChatSearchIndex {
   ]
   const index = {
     chats,
-    byId: new Map(chats.map((chat) => [chat.chatId, chat])),
+    byId,
     shown,
     workers,
     placedByKey: new Map(placed.map((entry) => [`worker:${entry.dispatch.id}`, entry])),
     rootOf
   }
-  indexes.set(parts, index)
+  byViewer.set(viewerKey, index)
   return index
 }
 
 export async function searchBotChats(
-  host: BotChatSearchHost,
-  params: BotChatSearchParams
+  host: Pick<BotChatSearchHost, 'bots' | 'treeParts' | 'contentMatches' | 'dispatchWorkers'>,
+  params: BotChatSearchParams,
+  viewer: Omit<BotChatTreeViewer, 'bot'> = { person: 'owner' },
+  /** Narrows the chats searched, before the limit counts them. */
+  keep: (chats: BotChatTreeChat[]) => BotChatTreeChat[] = (chats) => chats
 ): Promise<BotChatSearchResult> {
   const bot = host.bots().find((entry) => entry.id === params.botId)
   if (!bot) {
@@ -126,8 +172,11 @@ export async function searchBotChats(
     host.treeParts(bot.id),
     host.contentMatches(bot, params.query).catch(() => [])
   ])
-  const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts)
-  const { matches, more } = matchBotChats(chats, workers, params.query, {
+  const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts, {
+    ...viewer,
+    bot
+  })
+  const { matches, more } = matchBotChats(keep(chats), workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,
     contentChatIds: new Set(content.map(rootOf))
   })
@@ -155,7 +204,19 @@ export async function searchBotChats(
       }
       const rows = match.workerKeys.flatMap((key) => rowOf(key) ?? [])
       const live = (row: BotChatTreeWorker) => row.state !== 'done' && row.state !== 'failed'
-      return [{ ...chat, running: rows.filter(live), finished: rows.filter((row) => !live(row)) }]
+      const running = rows.filter(live)
+      const finished = rows.filter((row) => !live(row))
+      // A worker match lists only those workers, and counts only them: no Show more it can't fill.
+      return [
+        {
+          ...chat,
+          running,
+          runningTotal: running.length,
+          finished,
+          finishedTotal: finished.length,
+          failedTotal: finished.filter((row) => row.state === 'failed').length
+        }
+      ]
     }),
     matches,
     more

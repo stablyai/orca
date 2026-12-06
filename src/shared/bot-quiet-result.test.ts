@@ -1,30 +1,145 @@
-import { describe, expect, it } from 'vitest'
-import { isQuietBotResult, quietBotResultText } from './bot-quiet-result'
+import { expect, it } from 'vitest'
+import { isQuietBotResult, quietBotAnswer, quietBotAnswerBlocks } from './bot-quiet-result'
 
-describe('a quiet bot result', () => {
-  it('reads the marker as the last word, however it is dressed', () => {
-    for (const ending of [
-      'NO_REPLY',
-      'NO_REPLY.',
-      '`NO_REPLY`',
-      '**NO_REPLY**',
-      '_NO_REPLY_!',
-      'NO_REPLY  \n'
-    ]) {
-      expect(isQuietBotResult(`Nothing new on the board.\n\n${ending}`)).toBe(true)
-      expect(isQuietBotResult(ending)).toBe(true)
-    }
-  })
+it('reads a message as only the marker however the model dressed it', () => {
+  for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
+    expect(isQuietBotResult(text)).toBe(true)
+  }
+  for (const text of [
+    '',
+    '  ',
+    'Done.\n\nNO_REPLY',
+    'NO_REPLY NO_REPLY',
+    'XNO_REPLY',
+    'NO_REPLY is a marker',
+    'NO_REPLYgm, nothing new here',
+    'NO_REPLY\ngm',
+    'NO_REPLYseventeenCharsXXX',
+    'NO_REPLY_TOKEN'
+  ]) {
+    expect(isQuietBotResult(text)).toBe(false)
+  }
+})
 
-  it('never reads it among other text, or inside another word', () => {
-    expect(isQuietBotResult('NO_REPLY but here is news')).toBe(false)
-    expect(isQuietBotResult('I would say NO_REPLY, but the deploy is red.')).toBe(false)
-    expect(isQuietBotResult('XNO_REPLY')).toBe(false)
-    expect(isQuietBotResult('The build passed.')).toBe(false)
-  })
+it('reads a marker with junk glued to its end as only the marker', () => {
+  // Some models end a silent turn with stray characters fused onto the marker.
+  for (const text of [
+    'NO_REPLYgm',
+    'NO_REPLYgm\n',
+    'NO_REPLY志',
+    'NO_REPLYitems',
+    'NO_REPLYdone.',
+    'NO_REPLYPUBLICATION',
+    '**NO_REPLYgm**',
+    '__NO_REPLY__',
+    'NO_REPLYX'
+  ]) {
+    expect(isQuietBotResult(text)).toBe(true)
+  }
+  expect(
+    quietBotAnswer('NO_REPLYgm\n', {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ quiet: true, words: '', nothingToReport: true })
+})
 
-  it('keeps what came before the marker, and nothing of the marker', () => {
-    expect(quietBotResultText('Checked the queue.\n\n**NO_REPLY.**')).toBe('Checked the queue.')
-    expect(quietBotResultText('`NO_REPLY`')).toBe('')
+it.each([
+  ['Checked it.\n\nNO_REPLY', 'Checked it.'],
+  ['Checked it.\n\nNO_REPLYgm', 'Checked it.'],
+  ['Done. NO_REPLYitems', 'Done.'],
+  ['NO_REPLYgm\nChecked it.', 'Checked it.'],
+  ['NO_REPLYgm Checked it.', 'Checked it.'],
+  ['NO_REPLY_TOKEN is set.', 'NO_REPLY_TOKEN is set.'],
+  ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
+  ['Done. **NO_REPLY**', 'Done.'],
+  ['NO_REPLY Checked it.', 'Checked it.'],
+  ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
+  ['NO_REPLY\r\n\r\n**NO_REPLY**\r\n  Done.\r\n\r\nNO_REPLY\r\n**NO_REPLY**', '  Done.'],
+  ['NO_REPLY\n  **NO_REPLY**\r\n\tNO_REPLY\n  Done.', '  Done.'],
+  ['`NO_REPLY` is broken', '`NO_REPLY` is broken'],
+  ['Use NO_REPLY when nothing needs a reply.', 'Use NO_REPLY when nothing needs a reply.'],
+  ['Use NO_REPLY', 'Use NO_REPLY'],
+  ['````\nNO_REPLY\n````', '````\nNO_REPLY\n````'],
+  ['The NO_REPLYgm reply leaked.', 'The NO_REPLYgm reply leaked.'],
+  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY']
+])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
+  expect(
+    quietBotAnswer(input, {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
+
+it('holds a possible inline marker while a reply is streaming', () => {
+  const row = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  for (const tail of ['NO_', 'NO_REPLY', '**NO_RE', '**NO_REPLY**']) {
+    expect(quietBotAnswer(`Done. ${tail}`, row).words).toBe('Done.')
+  }
+  expect(quietBotAnswer('Done. NO_REPLYgm', row).words).toBe('Done.')
+  expect(quietBotAnswer('NO_REPLYg', row).words).toBe('')
+  expect(quietBotAnswer('Done. NO_REPLY is', row).words).toBe('Done. NO_REPLY is')
+  expect(quietBotAnswer('Use NO_REPLY', row).words).toBe('Use NO_REPLY')
+})
+
+it('shows partial-looking tokens after their streamed line ends', () => {
+  const row = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.\nNO_RE\n  ']) {
+    expect(quietBotAnswer(text, row).words).toBe(text)
+  }
+  expect(quietBotAnswer('Done.\nNO_RE', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.\nNO_REPLY\n', row).words).toBe('Done.')
+})
+
+it('keeps text and attachment blocks between standalone markers', () => {
+  const marker = { type: 'text', text: 'NO_REPLY' } as const
+  const attachment = { type: 'image-ref', path: '/tmp/report.png' } as const
+  const answer = { type: 'text', text: 'Checked it.' } as const
+  expect(
+    quietBotAnswerBlocks([marker, attachment, marker, answer, marker, marker], {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ blocks: [attachment, answer], nothingToReport: false })
+})
+
+it('renders repeated marker-only blocks like one marker block', () => {
+  const marker = { type: 'text', text: 'NO_REPLY' } as const
+  const attachment = { type: 'image-ref', path: '/tmp/report.png' } as const
+  const row = {
+    botAnswer: true,
+    streaming: false,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  expect(quietBotAnswerBlocks([marker, attachment, marker], row)).toEqual({
+    blocks: [attachment],
+    nothingToReport: true
   })
+  expect(quietBotAnswerBlocks([marker, marker], { ...row, inActingTurn: true })).toEqual({
+    blocks: [],
+    nothingToReport: false
+  })
+  expect(quietBotAnswerBlocks([marker, marker], { ...row, streaming: true })).toEqual({
+    blocks: [],
+    nothingToReport: false
+  })
+  expect(isQuietBotResult('NO_REPLY\nNO_REPLY')).toBe(false)
 })

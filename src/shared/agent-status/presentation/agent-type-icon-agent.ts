@@ -12,6 +12,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   opencode: true,
   opencode2: true,
   'mimo-code': true,
+  'minimax-code': true,
   pi: true,
   omp: true,
   'prime-agent': true,
@@ -48,6 +49,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   zcode: true,
   dsh: true,
   dsb: true,
+  reasonix: true,
   jcode: true
 }
 

@@ -1,29 +1,54 @@
 // A bot's MEMORY.md as Settings and the bot's own commands change it: every change goes through the
 // host's memory record, so it lands in history and no turn end undoes it.
 import {
-  addBotMemoryFact,
   botMemoryChange,
   botMemoryDate,
   editBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../shared/bot-memory-lines'
+import { quickAddBotMemoryChange } from '../../../../shared/bot-memory-quick-add'
 import {
   BotChat,
   BotMemoryEdit,
   BotMemoryForget,
   BotMemoryUndo
 } from '../../../../shared/rpc-contract/bots-params'
-import type { BotMemoryHistoryView } from '../../../../shared/bots/bot-memory-history'
+import type {
+  BotMemoryHistoryRow,
+  BotMemoryHistoryView
+} from '../../../../shared/bots/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
 import { defineMethod, InvalidArgumentError } from '../core'
+
+// Requests waiting on one history read share one view: a stalled disk holds no work per request.
+const historyViews = new WeakMap<
+  Promise<readonly BotMemoryHistoryRow[]>,
+  Promise<BotMemoryHistoryView[]>
+>()
+
+async function historyView(
+  runtime: Parameters<typeof readBotChats>[0],
+  bot: Parameters<typeof readBotChats>[1],
+  listed: Promise<readonly BotMemoryHistoryRow[]>
+): Promise<BotMemoryHistoryView[]> {
+  const rows = await listed
+  const titles = new Map(
+    (await readBotChats(runtime, bot, null, true)).map((chat) => [chat.id, chat.title])
+  )
+  return rows.map((row) => ({
+    ...row,
+    chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
+  }))
+}
 
 export const BOT_MEMORY_METHODS = [
   defineMethod({
     // The one way a fact leaves a bot's MEMORY.md: a turn end puts back any other removal.
     name: 'bots.memory.forget',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotMemoryForget,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -41,20 +66,25 @@ export const BOT_MEMORY_METHODS = [
   defineMethod({
     name: 'bots.memory.edit',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotMemoryEdit,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
+      if (params.fact === undefined && params.text.trim() === '') {
+        throw new InvalidArgumentError('Missing text')
+      }
+      // A Quick add the file already states changes nothing and leaves nothing to undo.
+      let stated = false
       await context.runtime.bots.memory.change(
         bot.id,
         botHomeFolder(bot),
         { kind: 'owner' },
         (file) => {
           if (params.fact === undefined) {
-            return botMemoryChange(
-              file,
-              addBotMemoryFact(file, params.text, botMemoryDate(new Date()))
-            )
+            const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))
+            stated = asked.stated
+            return asked.change
           }
           const fact = parseBotMemoryFacts(file).find((entry) => entry.text === params.fact)
           if (!fact) {
@@ -65,30 +95,31 @@ export const BOT_MEMORY_METHODS = [
           return botMemoryChange(file, editBotMemoryFact(file, fact, params.text))
         }
       )
-      return {}
+      return params.fact === undefined ? { alreadyInMemory: stated } : {}
     }
   }),
   defineMethod({
     name: 'bots.memory.history',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
       runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
-      const titles = new Map(
-        (await readBotChats(runtime, bot, null, true)).map((chat) => [chat.id, chat.title])
-      )
-      const rows: BotMemoryHistoryView[] = runtime.bots.memory.history(bot.id).map((row) => ({
-        ...row,
-        chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
-      }))
-      return { rows }
+      const listed = runtime.bots.memory.history(bot.id)
+      let view = historyViews.get(listed)
+      if (!view) {
+        view = historyView(runtime, bot, listed)
+        historyViews.set(listed, view)
+      }
+      return { rows: await view }
     }
   }),
   defineMethod({
     name: 'bots.memory.undo',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotMemoryUndo,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

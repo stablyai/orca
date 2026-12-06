@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest'
+import { declaredSkillMetadata, summarizeSkillMarkdown } from './skill-metadata'
+
+function skillDescription(quotedDescription: string): string | null {
+  return summarizeSkillMarkdown(
+    ['---', 'name: quote-build', `description: ${quotedDescription}`, '---', ''].join('\n')
+  ).description
+}
+
+describe('skill frontmatter', () => {
+  it('reads the escapes inside a double-quoted description', () => {
+    expect(skillDescription('"Say \\"build the quote,\\" or pass C:\\\\jobs."')).toBe(
+      'Say "build the quote," or pass C:\\jobs.'
+    )
+  })
+
+  it('reads the doubled apostrophe inside a single-quoted description', () => {
+    expect(skillDescription("'Routes to that format''s skill.'")).toBe(
+      "Routes to that format's skill."
+    )
+  })
+
+  it('folds a description wrapped onto indented lines and still reads the next key', () => {
+    for (const description of [
+      'Show a chart inline\n  as an HTML page. Use when\n  a visual helps.',
+      '"Show a chart inline\n  as an HTML page. Use when\n  a visual helps."'
+    ]) {
+      expect(
+        summarizeSkillMarkdown(
+          ['---', `description: ${description}`, 'name: wrapped', '---'].join('\n')
+        )
+      ).toEqual({
+        name: 'wrapped',
+        description: 'Show a chart inline as an HTML page. Use when a visual helps.'
+      })
+    }
+  })
+
+  it('ends a wrapped plain description at an inline comment but keeps # inside quotes', () => {
+    expect(
+      summarizeSkillMarkdown(
+        [
+          '---',
+          'description: Show a chart inline',
+          '  as an HTML page. # internal note',
+          'name: wrapped',
+          '---'
+        ].join('\n')
+      )
+    ).toEqual({ name: 'wrapped', description: 'Show a chart inline as an HTML page.' })
+    expect(skillDescription('"Show a chart inline\n  for issue #12 # not a comment"')).toBe(
+      'Show a chart inline for issue #12 # not a comment'
+    )
+  })
+
+  it.each([
+    {
+      scenario: 'an inline comment after first-line plain scalars',
+      frontmatter: [
+        'name: deploy-helper # internal CI name',
+        'description: C# and F# helper # trailing note'
+      ],
+      expected: { name: 'deploy-helper', description: 'C# and F# helper' }
+    },
+    {
+      scenario: 'an inline comment after closed quoted scalars',
+      frontmatter: [
+        'name: "deploy-helper" # quoted note',
+        "description: 'Routes to that format''s skill.' # v2"
+      ],
+      expected: { name: 'deploy-helper', description: "Routes to that format's skill." }
+    },
+    {
+      scenario: 'a malformed single-quoted scalar with an unescaped apostrophe',
+      frontmatter: ['name: lenient-quotes', "description: 'Don't do this'"],
+      expected: { name: 'lenient-quotes', description: "Don't do this" }
+    },
+    {
+      scenario: 'a comment on a block scalar header',
+      frontmatter: ['name: block-skill', 'description: >- # folded block', '  Runs checks.'],
+      expected: { name: 'block-skill', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a folded block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >- # note', '   Runs checks.', '   Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a folded block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >-', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  | # note', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  |', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a key after a block scalar header on the line below its key',
+      frontmatter: ['description:', '  >- # note', '   Runs checks.', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a one-space block body below a header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >-', ' Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a one-space block body after a blank line and before the next key',
+      frontmatter: ['description: | # note', '', ' Runs checks.', ' Twice.', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a block body indent set by an indentation indicator',
+      frontmatter: ['name: checks', 'description: >2-', '   Runs checks.', '  Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a block body that ends at a less-indented comment line',
+      frontmatter: ['description: >-', '   Runs checks.', '  # note', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'an invalid indentation indicator deeper than the body',
+      frontmatter: ['name: checks', 'description: >4-', '  Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'an invalid block body whose later lines are less indented than the first',
+      frontmatter: ['name: checks', 'description: |', '    Runs checks.', '  Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a comment-only header before an indented scalar',
+      frontmatter: ['name: next-line-scalar', 'description: # maintainer note', '  Runs checks.'],
+      expected: { name: 'next-line-scalar', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'comment lines between a comment-only header and its scalar',
+      frontmatter: [
+        'name: comment-before-scalar',
+        'description: # maintainer note',
+        '  # additional note',
+        '  Runs checks.'
+      ],
+      expected: { name: 'comment-before-scalar', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a URL scalar after a comment-only header',
+      frontmatter: [
+        'name: url-scalar',
+        'description: # maintainer note',
+        '  https://example.com/docs'
+      ],
+      expected: { name: 'url-scalar', description: 'https://example.com/docs' }
+    },
+    {
+      scenario: 'a list after a comment-only header as a non-scalar description',
+      frontmatter: ['name: list-value', 'description: # maintainer note', '  - item'],
+      expected: null
+    },
+    {
+      scenario: 'a list separated from its key by a blank line as a non-scalar description',
+      frontmatter: ['name: list-after-blank', 'description:', '', '  - item'],
+      expected: null
+    },
+    {
+      scenario: 'a list after comment lines as a non-scalar description',
+      frontmatter: ['name: list-after-comments', 'description: # c', '  # more', '  - item'],
+      expected: null
+    },
+    {
+      scenario: 'a comment-only header with no scalar',
+      frontmatter: ['name: comment-only', 'description: # TODO'],
+      expected: null
+    }
+  ])('reads $scenario', ({ frontmatter, expected }) => {
+    expect(declaredSkillMetadata(['---', ...frontmatter, '---'].join('\n'))).toEqual(expected)
+  })
+})

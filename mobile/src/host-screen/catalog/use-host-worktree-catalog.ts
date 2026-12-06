@@ -23,8 +23,11 @@ import {
 import { savePinnedIds } from '../../storage/preferences'
 import type { HostScreenState } from '../use-host-screen-state'
 import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { NO_SERVER_WORKSPACES } from '../../worktree/execution-hosts/server-workspaces'
-import { useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
+import {
+  listedServerWorkspaces,
+  NO_SERVER_WORKSPACES
+} from '../../worktree/execution-hosts/server-workspaces'
+import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { useHostQuery } from '../../query/host-query'
 import { hostReadClient } from '../../query/host-read-client'
@@ -133,7 +136,11 @@ export function useHostWorktreeCatalog(args: {
   const announcesHosts = hostCapabilities.includes(
     MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
   )
-  useRelayHosts(subscribed && relays && announcesHosts ? client : null, hostCapabilities)
+  // Its listing also re-applies server rows when only the servers this phone pairs with change.
+  const listedRelayHosts = useRelayHosts(
+    subscribed && relays && announcesHosts ? client : null,
+    hostCapabilities
+  )
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     host,
@@ -164,10 +171,13 @@ export function useHostWorktreeCatalog(args: {
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
     setActionError('')
-    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path.
-    setWorktrees((current) => (areWorktreeListsEqual(current, confirmed) ? current : confirmed))
+    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
+    let nextRows = confirmed
+    setWorktrees((current) =>
+      areWorktreeListsEqual(current, confirmed) ? (nextRows = current) : confirmed
+    )
     setLastKnownWorktrees((current) =>
-      areWorktreeListsEqual(current, confirmed) ? current : confirmed
+      current === nextRows || areWorktreeListsEqual(current, nextRows) ? current : nextRows
     )
     setWorktreesLoaded(true)
     // Drop the optimistic active override once the host reports it active, so later desktop changes win.
@@ -175,7 +185,7 @@ export function useHostWorktreeCatalog(args: {
       clearConfirmedActiveWorktreeIdentity(pending, confirmed)
     )
     // Clear optimistic sleep overrides once the server confirms inactive (liveTerminalCount === 0).
-    setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed))
+    setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, false))
     // Sync server pins only without the feed; feed-built lists keep no local pin cache.
     if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
       const serverPinned = new Set(confirmed.filter((w) => w.isPinned).map((w) => w.worktreeId))
@@ -228,12 +238,17 @@ export function useHostWorktreeCatalog(args: {
 
   useEffect(() => {
     if (servers.data && !relaysRuledOut) {
-      setServerWorkspaces(servers.data)
+      // The read just refreshed the feed, which knows which servers this phone pairs with directly.
+      const listed = client ? relayHostsFeed(client).getSnapshot() : null
+      setServerWorkspaces(listedServerWorkspaces(servers.data, listed))
+      const confirmed = servers.data.worktrees
+      setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, true))
     } else if (!relays) {
       // Also drops a previous host's rows when the sidebar switches to one with none stored.
       setServerWorkspaces(NO_SERVER_WORKSPACES)
     }
-  }, [relays, relaysRuledOut, servers.data])
+    // An unchanged reply keeps its reference, but still confirms which slept rows woke.
+  }, [client, listedRelayHosts, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
     async (options: { allowDuringModal?: boolean } = {}) => {
@@ -268,19 +283,14 @@ export function useHostWorktreeCatalog(args: {
   }, [client, connState, fetchWorktrees, syncViewSettingsFromDesktop, sidebarFeed, onBotsChanged])
 
   useFocusEffect(
-    useCallback(() => {
-      if (!embedded) {
-        return startWorktreeRefresh()
-      }
-    }, [embedded, startWorktreeRefresh])
+    useCallback(
+      () => (embedded ? undefined : startWorktreeRefresh()),
+      [embedded, startWorktreeRefresh]
+    )
   )
 
   // Embedded sidebars never receive route focus; start their refresh lifecycle on mount.
-  useEffect(() => {
-    if (embedded) {
-      return startWorktreeRefresh()
-    }
-  }, [embedded, startWorktreeRefresh])
+  useEffect(() => (embedded ? startWorktreeRefresh() : undefined), [embedded, startWorktreeRefresh])
 
   // A read stuck on a replaced client must not hold the list back: TanStack joins a read in flight.
   const readClientRef = useRef(client)
@@ -297,11 +307,17 @@ export function useHostWorktreeCatalog(args: {
   }, [client, hostId, queryClient])
 
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshGeneration, setRefreshGeneration] = useState(0)
   const onRefresh = useCallback(async () => {
     if (!hostId || connState !== 'connected') {
+      // Pull-to-refresh on a down host redials it now and restarts backoff; a dial in flight is left alone.
+      if (connState === 'disconnected' || connState === 'reconnecting') {
+        clientRef.current?.notifyForeground('app-resume')
+      }
       return
     }
     setRefreshing(true)
+    setRefreshGeneration((count) => count + 1)
     try {
       await queryClient.refetchQueries({
         queryKey: hostScopeKey(hostId),
@@ -316,6 +332,7 @@ export function useHostWorktreeCatalog(args: {
   return {
     fetchWorktrees,
     onRefresh,
+    refreshGeneration,
     refreshing,
     // The other host-list reads follow the catalog's visibility.
     subscribed,

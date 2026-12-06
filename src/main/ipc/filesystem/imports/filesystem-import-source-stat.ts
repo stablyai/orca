@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { lstat } from 'node:fs/promises'
+import { lstat } from '../../../filesystem/asar-transparent-fs'
 import type { ImportSkipReason } from '../../../../shared/file-import/filesystem-import-result'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { isPermissionError } from '../../../filesystem/permission-errors'

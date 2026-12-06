@@ -20,6 +20,8 @@ module.exports = {
   readGenericCredential: (target) => getAddon().readGenericCredential(target),
   writeGenericCredential: (target, user, data) =>
     getAddon().writeGenericCredential(target, user, data),
+  compareAndWriteGenericCredential: (target, user, data, expected) =>
+    getAddon().compareAndWriteGenericCredential(target, user, data, expected),
   grantAccess: (path, sid, mask, options) => getAddon().grantAccess(path, sid, mask, options),
   grantAccessAsync: (path, sid, mask, options) =>
     getAddon().grantAccessAsync(path, sid, mask, options),
@@ -27,6 +29,8 @@ module.exports = {
   spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
     getAddon().spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
   isolatedSpawnBreaksAwayFromJob: () => getAddon().isolatedSpawnBreaksAwayFromJob(),
+  tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
+    getAddon().tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
   // Reads the binding this package resolved, so a build probe tests the binary the app loads.
   hasNativeExport: (name) => typeof getAddon()[name] === 'function'
 }

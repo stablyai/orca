@@ -76,7 +76,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
     listConversations: () => args.deps().store.listConversations(),
     replacedRuntime: (sessionId) => args.deps().store.replacedRuntime(sessionId),
-    quietTurnEnd: (sessionId, outcome) => args.deps().quietTurnEnd?.(sessionId, outcome) === true,
+    quietTurnEnd: (sessionId, outcome, usageLimited) =>
+      args.deps().quietTurnEnd?.(sessionId, outcome, usageLimited) === true,
     isBotHome: (workspaceId) => args.deps().isBotHome?.(workspaceId) === true,
     // A closed chat's agent can still run (a send, a worker); its row shows while it does.
     rowRetired: (sessionId) =>
@@ -92,7 +93,9 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
       subagentRows.changed(sessionId, producer)
       args.onChildWorkChanged?.(sessionId)
     },
-    drainChildWork: (sessionId) => subagentRows.drain(sessionId)
+    drainChildWork: (sessionId) => subagentRows.drain(sessionId),
+    // Forget removes the subject's children, which can withdraw a reader's exact command.
+    onSubjectForgotten: (sessionId) => args.onChildWorkChanged?.(sessionId)
   })
   return feed
 }

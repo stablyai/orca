@@ -1,4 +1,5 @@
 import { createContext, type ReactNode } from 'react'
+import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
@@ -10,8 +11,15 @@ export const NativeChatRoomContext = createContext<{
   mentions: NativeChatComposerRoom['mentions']
   withFiles: boolean
   unavailable: readonly string[]
+  /** This chat's crew agents, listed above the bots; their values lead the `@` list. */
+  agents?: NativeChatComposerRoom['mentions']
   /** A bot's chats one level under its row; absent where none can be picked. */
   chats?: { picker: NativeChatBotChatPicker; drill: NativeChatMentionChatDrill }
+  /** How each listed member matched the query, for bolding its hits. */
+  matches?: readonly NativeChatRoomMemberMatch[]
+  /** Leading rows bare `@` lists under "Recent". */
+  recentCount?: number
+  query?: string
 } | null>(null)
 
 /** The owner's bots a chat's composers list under `@`; `token` is what picking one puts in the
@@ -26,11 +34,11 @@ export type NativeChatBotChatRoom = NativeChatComposerRoom & {
  *  pill, and whether it is paused. */
 export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paused: boolean }
 
-/** Looks a picked bot up by id, on the paired server `server` names if any: null once its computer
- *  has listed its bots without it (deleted), undefined while that isn't known (not listed yet, or no
- *  bots here). */
+/** Looks a picked bot up by id, on the paired server `server` or paired computer `client` names
+ *  if any: null once its computer has listed its bots without it (deleted), undefined while that
+ *  isn't known (not listed yet, or no bots here). */
 export const NativeChatBotMentionTargetContext = createContext<
-  (id: string, server?: string) => NativeChatBotMentionTarget | null | undefined
+  (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
 
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(
