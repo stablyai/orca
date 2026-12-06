@@ -3031,6 +3031,12 @@
         "openMemory": "Open memory",
         "removed": "Removed"
       },
+      "notes": {
+        "removed_one": "{{count}} removed",
+        "removed_other": "{{count}} removed",
+        "showNotes_one": "Show notes ({{count}})",
+        "showNotes_other": "Show notes ({{count}})"
+      },
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
