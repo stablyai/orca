@@ -43,6 +43,8 @@ export function useNativeChatComposerCommandPicker(
   orcaCommands: NativeChatResumeCommand
   /** Send opens a `/btw` or `/side` draft as a side chat, so the editor shows it as one. */
   sideChat: boolean
+  /** The draft is a side question whose fork is still opening. */
+  sideChatOpening: (draft: string) => boolean
 } {
   const { structuredTransport, editor, setNotice, mode, room, ...pickerArgs } = args
   const { agent, terminalTabId } = pickerArgs
@@ -121,6 +123,7 @@ export function useNativeChatComposerCommandPicker(
   return {
     picker,
     orcaCommands,
-    sideChat: mode === undefined && structuredTransport?.sideChat !== undefined
+    sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
+    sideChatOpening: side.opening
   }
 }

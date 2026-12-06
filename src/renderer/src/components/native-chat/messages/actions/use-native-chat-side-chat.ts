@@ -14,6 +14,8 @@ import type { NativeChatForkSurface } from './use-native-chat-fork'
 export type NativeChatSideChat = {
   /** Why no side chat can start now. */
   notReadyReason: string | null
+  /** A fork from this chat is opening, from its Send until it opened or failed. */
+  opening: boolean
   /** The newest finished response a fork can copy through now; a running reply never is one. */
   finishedForkItemId: string | null
   /** Starts one; the reason when it can't start now, else whether it started (with a question:
@@ -60,6 +62,7 @@ export function useNativeChatSideChat(
     const now = start()
     return {
       notReadyReason: 'refused' in now ? now.refused : null,
+      opening: fork.pendingItemId !== null,
       finishedForkItemId,
       reportForkPoint,
       open: async (question) => {

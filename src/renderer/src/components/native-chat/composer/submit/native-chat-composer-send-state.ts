@@ -8,12 +8,15 @@ import {
   structuredAgentSessionCommandChangesConversation
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { Translate } from '../../../../i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 
 export type NativeChatComposerSendState = {
   /** Why Send is disabled, when the user can do something about it. */
   sendBlockedReason: string | null
   /** Nothing may be sent yet: an upload, a paste being saved, or the host holds it. */
   sendHeld: boolean
+  /** Send was taken and is still going out (a side question's fork opening): Send shows it. */
+  sendPending: boolean
   /** The draft holds text or images: while the agent works, Send takes Stop's place. */
   hasDraft: boolean
   sendButtonDisabled: boolean
@@ -58,17 +61,21 @@ export function nativeChatComposerSendState(
     goalMode?: boolean
     /** A picked bot chat that can't take the message, or isn't checked yet: Send waits. */
     mentionHold?: boolean
+    /** The draft is a side question whose fork is still opening: Send waits on it. */
+    sideChatOpening?: boolean
   },
   t?: Translate
 ): NativeChatComposerSendState {
   const { structuredTransport: transport } = input
   const imageBlock = nativeChatImageSendBlock(input.imageAttachments, t)
+  const sendPending = input.sideChatOpening === true && !input.editSession
   const localHold =
     input.pastedTextSaving ||
     input.disabled ||
     transport?.sendOut === true ||
     imageBlock.holdsSend ||
-    input.mentionHold === true
+    input.mentionHold === true ||
+    sendPending
   const hostHold = transport?.sendBlockedReason !== undefined
   const sendHeld = localHold || hostHold
   // Like Enter, a held host still takes commands that start no turn.
@@ -105,10 +112,14 @@ export function nativeChatComposerSendState(
   return {
     // The host's reason labels Send only while it holds this draft.
     sendBlockedReason:
+      (sendPending
+        ? (t ?? translate)('components.native-chat.fork.pending', 'Forking this chat…')
+        : null) ??
       imageBlock.reason ??
       (hostHold && !runsWhileHostHolds ? transport?.sendBlockedReason : null) ??
       null,
     sendHeld,
+    sendPending,
     hasDraft,
     sendButtonDisabled,
     alternateSend,

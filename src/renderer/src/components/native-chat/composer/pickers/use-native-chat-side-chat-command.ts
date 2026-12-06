@@ -37,6 +37,8 @@ export function withNativeChatSideChatRows(
 
 export type NativeChatSideChatCommand = {
   matchesDraft: (draft: string) => boolean
+  /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
+  opening: (draft: string) => boolean
   /** Starts a side chat for a `/side` or `/btw` draft; false means the draft is not Orca's. */
   consume: (draft: string) => boolean
   /** Choosing the row completes `/btw ` for the question; only Send runs it. */
@@ -69,6 +71,10 @@ export function useNativeChatSideChatCommand(args: {
       !isPickedSkill(draft) &&
       parseNativeChatSideChatDraft(draft) !== null,
     [isPickedSkill, sideChat]
+  )
+  const opening = useCallback(
+    (draft: string) => sideChat?.opening === true && matchesDraft(draft),
+    [matchesDraft, sideChat]
   )
   const consume = useCallback(
     (draft: string): boolean => {
@@ -130,5 +136,5 @@ export function useNativeChatSideChatCommand(args: {
       },
     [autocomplete, completeItem, sideChat]
   )
-  return { matchesDraft, consume, interceptPick }
+  return { matchesDraft, opening, consume, interceptPick }
 }

@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useNativeChatSideChat } from './use-native-chat-side-chat'
 import type { NativeChatForkSurface } from './use-native-chat-fork'
+import type { NativeChatForkOutcome } from './native-chat-fork-launch'
+import { useNativeChatSideChatCommand } from '../../composer/pickers/use-native-chat-side-chat-command'
+import { nativeChatComposerSendState } from '../../composer/submit/native-chat-composer-send-state'
 
 afterEach(cleanup)
 
@@ -54,4 +58,103 @@ it('opens a side chat through the newest finished reply', async () => {
   expect(result.current!.notReadyReason).toBeNull()
   await expect(result.current!.open('question')).resolves.toEqual({ started: true })
   expect(ready.request).toHaveBeenCalledWith('reply-1', { question: 'question' })
+})
+
+/** A chat whose fork stays pending from its request until the test settles it, as the pane's does. */
+function useOpeningChat(settled: Promise<NativeChatForkOutcome>) {
+  const [pendingItemId, setPendingItemId] = useState<string | null>(null)
+  const fork = forkSurface({
+    pendingItemId,
+    request: async (throughItemId) => {
+      setPendingItemId(throughItemId)
+      try {
+        return await settled
+      } finally {
+        setPendingItemId(null)
+      }
+    }
+  })
+  const sideChat = useNativeChatSideChat(fork)
+  const command = useNativeChatSideChatCommand({
+    structuredTransport: sideChat
+      ? { sessionId: 's', onError: () => {}, capturePresentation: () => () => true, sideChat }
+      : undefined,
+    picker: {
+      isPickedSkill: () => false,
+      completeItem: () => {},
+      autocomplete: { mode: 'none' }
+    },
+    editor: { setCaret: () => {} }
+  })
+  return { sideChat, command }
+}
+
+function sendButtonFor(draft: string, sideChatOpening: boolean) {
+  return nativeChatComposerSendState({
+    agent: 'claude',
+    draft,
+    messageDelivery: true,
+    imageAttachments: [],
+    pastedTextSaving: false,
+    disabled: false,
+    structuredTransport: undefined,
+    editSession: undefined,
+    isWorking: true,
+    canStop: true,
+    orcaCommand: true,
+    sideChatOpening
+  })
+}
+
+it('shows the side chat opening on Send from its first press until its fork settles', async () => {
+  const fork = Promise.withResolvers<NativeChatForkOutcome>()
+  const { result } = renderHook(() => useOpeningChat(fork.promise))
+  act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
+  const draft = '/btw how to trigger the collapsing?'
+  expect(result.current.command.opening(draft)).toBe(false)
+  expect(sendButtonFor(draft, false)).toMatchObject({
+    sendPending: false,
+    sendButtonDisabled: false
+  })
+
+  let opened: Promise<unknown> = Promise.resolve()
+  act(() => {
+    opened = result.current.sideChat!.open('how to trigger the collapsing?')
+  })
+
+  // The first Send is taken: Send shows the fork opening and waits, while the question stays put.
+  expect(result.current.command.opening(draft)).toBe(true)
+  expect(sendButtonFor(draft, true)).toMatchObject({
+    sendPending: true,
+    sendButtonDisabled: true,
+    sendBlockedReason: 'Forking this chat…'
+  })
+  // A message to the chat itself is not held by the side chat.
+  expect(result.current.command.opening('keep going')).toBe(false)
+
+  await act(async () => {
+    fork.resolve({ question: 'sent' })
+    await opened
+  })
+  expect(result.current.command.opening(draft)).toBe(false)
+  await expect(opened).resolves.toEqual({ started: true })
+})
+
+it('clears the opening state when the fork fails, so the question can be sent again', async () => {
+  const fork = Promise.withResolvers<NativeChatForkOutcome>()
+  const { result } = renderHook(() => useOpeningChat(fork.promise))
+  act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
+  let opened: Promise<unknown> = Promise.resolve()
+  act(() => {
+    opened = result.current.sideChat!.open('question')
+  })
+  expect(result.current.sideChat!.opening).toBe(true)
+
+  await act(async () => {
+    fork.resolve({ question: 'failed' })
+    await opened
+  })
+  expect(result.current.sideChat!.opening).toBe(false)
+  expect(result.current.sideChat!.notReadyReason).toBeNull()
+  await expect(opened).resolves.toEqual({ started: false })
 })
