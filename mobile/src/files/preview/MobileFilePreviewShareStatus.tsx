@@ -1,4 +1,5 @@
-import { ActivityIndicator, Text, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { AccessibilityInfo, ActivityIndicator, Platform, Text, View } from 'react-native'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { layout, spacing, type } from '../../theme/mobile-theme'
@@ -22,6 +23,14 @@ export function MobileFilePreviewShareStatus({
   const message = busy
     ? t('files.filePreviewShare.preparing', 'Preparing file to share…')
     : failure?.message
+  const previousMessage = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (Platform.OS === 'ios' && message && message !== previousMessage.current) {
+      AccessibilityInfo.announceForAccessibility(message)
+    }
+    previousMessage.current = message
+  }, [message])
+
   return (
     <View accessibilityLiveRegion="polite">
       {message ? (

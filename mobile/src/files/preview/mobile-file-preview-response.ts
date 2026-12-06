@@ -53,9 +53,12 @@ export function normalizeMobileFilePreviewResult(
   return normalizeTextPreviewResult(relativePath, result)
 }
 
-// Keep the refusal code because it supplies fallback display copy.
-export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFilePreviewResult {
-  return previewError(error.message || error.code)
+export function previewErrorFromRefusal({
+  code,
+  message
+}: RpcFailure['error']): MobileFilePreviewResult {
+  const refusal = code === 'binary_file' || code === 'file_too_large' ? code : message || code
+  return previewError(refusal)
 }
 
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
@@ -70,8 +73,7 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
 }
 
 export function previewError(message: string): MobileFilePreviewResult {
-  const normalized = message.toLowerCase()
-  if (normalized.includes('binary_file')) {
+  if (message === 'binary_file') {
     return {
       status: 'error',
       message: translate(
@@ -82,7 +84,7 @@ export function previewError(message: string): MobileFilePreviewResult {
       unavailable: true
     }
   }
-  if (normalized.includes('file_too_large')) {
+  if (message === 'file_too_large') {
     return {
       status: 'error',
       message: translate(
@@ -93,6 +95,7 @@ export function previewError(message: string): MobileFilePreviewResult {
       unavailable: true
     }
   }
+  const normalized = message.toLowerCase()
   if (isTerminalArtifactGrantError(normalized)) {
     return {
       status: 'error',
