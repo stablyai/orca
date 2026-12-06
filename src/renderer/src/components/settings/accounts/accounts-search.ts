@@ -13,6 +13,8 @@ import {
   getAccountsDeepSeekSearchEntries
 } from './accounts-deepseek-search'
 
+import { getAccountsEndpointProfilesSearchEntries } from './accounts-endpoint-profiles-search'
+
 export { getAccountsDeepSeekSearchEntries }
 
 export const ACCOUNTS_SECTION_IDS = {
@@ -287,5 +289,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
-  ...getAccountsDeepSeekSearchEntries()
+  ...getAccountsDeepSeekSearchEntries(),
+  ...getAccountsEndpointProfilesSearchEntries()
 ])
