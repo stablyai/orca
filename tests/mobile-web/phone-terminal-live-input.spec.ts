@@ -12,8 +12,8 @@ test.beforeAll(async () => {
   )
 })
 
-// The phone toolbar hides the terminal's live field; Android keyboards must still type into it in order.
-test('the phone terminal hidden live field receives Android keyboard text in order', async ({
+// The phone toolbar hides the terminal's live field; a keyboard that composes each letter must still type in order.
+test('the phone terminal hidden live field takes composed letters in order', async ({
   page,
   context
 }) => {

@@ -266,7 +266,8 @@ jobs:
 
   # Mobile verify restores this browser on pull requests without saving.
   warm-mobile-chromium:
-    if: github.event_name != 'pull_request'
+    # Only main's cache is visible to pull requests.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     concurrency:
       group: ci-cache-warmup-mobile-chromium-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
@@ -279,10 +280,18 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version-file: package.json
+          package-manager-cache: false
       # The lockfile's exact version, which Mobile verify reads from its install.
       - name: Resolve Playwright version
         id: playwright
-        run: printf 'version=%s\n' "$(sed -n "s/^  '@playwright\/test@\([0-9][^']*\)':$/\1/p" pnpm-lock.yaml | head -n 1)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          version=$(sed -n "s/^  '@playwright\/test@\([0-9][^']*\)':$/\1/p" pnpm-lock.yaml | head -n 1)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::No exact @playwright/test version in pnpm-lock.yaml (got '$version')"
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Seed headless Chromium
         id: chromium-cache
         uses: actions/cache@v5
@@ -292,7 +301,9 @@ jobs:
           lookup-only: true
       - name: Download headless Chromium
         if: steps.chromium-cache.outputs.cache-hit != 'true'
-        run: timeout 600 npx -y playwright@${{ steps.playwright.outputs.version }} install --only-shell chromium
+        env:
+          PLAYWRIGHT_VERSION: ${{ steps.playwright.outputs.version }}
+        run: timeout 600 npx -y "playwright@$PLAYWRIGHT_VERSION" install --only-shell chromium
 
   warm-linux-package-fixtures:
     if: github.event_name != 'pull_request'
