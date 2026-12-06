@@ -36,11 +36,12 @@ export function useWorktreeRemoteRepoLink(
   owner: WorktreeRowOpenInOwner,
   enabled: boolean
 ): RemoteRepoWebLink | null {
-  const [link, setLink] = useState<RemoteRepoWebLink | null>(null)
   const { runtimeEnvironmentId, connectionId, ownerUnresolved } = owner
+  const lookupKey = [worktreeId, worktreePath, runtimeEnvironmentId, connectionId].join('\0')
+  // Tagged with its lookup so a link fetched for a previous owner is never returned.
+  const [result, setResult] = useState<{ key: string; link: RemoteRepoWebLink | null }>()
 
   useEffect(() => {
-    setLink(null)
     if (!enabled || ownerUnresolved) {
       return
     }
@@ -53,7 +54,7 @@ export function useWorktreeRemoteRepoLink(
     })
       .then((next) => {
         if (!cancelled) {
-          setLink(next)
+          setResult({ key: lookupKey, link: next })
         }
       })
       .catch((error: unknown) => {
@@ -62,9 +63,17 @@ export function useWorktreeRemoteRepoLink(
     return () => {
       cancelled = true
     }
-  }, [connectionId, enabled, ownerUnresolved, runtimeEnvironmentId, worktreeId, worktreePath])
+  }, [
+    connectionId,
+    enabled,
+    lookupKey,
+    ownerUnresolved,
+    runtimeEnvironmentId,
+    worktreeId,
+    worktreePath
+  ])
 
-  return link
+  return enabled && !ownerUnresolved && result?.key === lookupKey ? result.link : null
 }
 
 export function WorktreeRemoteRepoMenuItem({
