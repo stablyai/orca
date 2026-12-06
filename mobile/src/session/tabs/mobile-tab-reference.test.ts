@@ -3,7 +3,10 @@ import { formatTabReference } from '../../../../src/shared/tab-reference/tab-ref
 import { mobileSessionTabsEqual } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileTabReference } from './mobile-tab-reference'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import { prepareMobileTabReferenceWrite } from './use-mobile-session-tab-actions'
+import {
+  copyMobileTabReference,
+  prepareMobileTabReferenceWrite
+} from './mobile-tab-reference-write'
 
 const terminal: MobileSessionTab = {
   type: 'terminal',
@@ -104,22 +107,66 @@ describe('mobileTabReference', () => {
     ).toBeNull()
   })
 
-  it('revalidates scope, active tab and committed rows at click time', () => {
+  it('revalidates the committed scope and the same menu opening at click time', () => {
+    const openTarget = {}
+    const headerMoreActionsTargetRef: { current: object | null } = { current: openTarget }
     const input = {
-      scopeKey: 'host\0ssh:server\0wt',
+      scopeKeyRef: { current: 'host\0ssh:server\0wt' },
+      headerMoreActionsTargetRef,
       sessionTabsRef: { current: [terminal] },
       activeSessionTabIdRef: { current: terminal.id }
     }
-    const target = { scopeKey: input.scopeKey, tabId: terminal.id }
+    const target = { scopeKey: input.scopeKeyRef.current, tabId: terminal.id, openTarget }
     expect(prepareMobileTabReferenceWrite(input, target, true)).toBe(
       'orcaTabId: layout-tab\ntabKind: terminal\nterminalTabId: terminal-entity'
     )
-    expect(prepareMobileTabReferenceWrite({ ...input, scopeKey: 'other' }, target, true)).toBeNull()
+    input.scopeKeyRef.current = 'host\0ssh:other\0wt'
+    expect(prepareMobileTabReferenceWrite(input, target, true)).toBeNull()
+    input.scopeKeyRef.current = target.scopeKey
+    input.headerMoreActionsTargetRef.current = {}
+    expect(prepareMobileTabReferenceWrite(input, target, true)).toBeNull()
+    input.headerMoreActionsTargetRef.current = null
+    expect(prepareMobileTabReferenceWrite(input, target, true)).toBeNull()
+    input.headerMoreActionsTargetRef.current = openTarget
     input.activeSessionTabIdRef.current = 'another-tab'
     expect(prepareMobileTabReferenceWrite(input, target, true)).toBeNull()
     expect(prepareMobileTabReferenceWrite(input, target, false)).not.toBeNull()
     input.sessionTabsRef.current = []
     expect(prepareMobileTabReferenceWrite(input, target, false)).toBeNull()
+  })
+
+  it('never writes from a retained handler after a host switch or menu reopen', async () => {
+    const openTarget = {}
+    const headerMoreActionsTargetRef: { current: object | null } = { current: openTarget }
+    const input = {
+      scopeKeyRef: { current: 'host\0ssh:server\0wt' },
+      headerMoreActionsTargetRef,
+      sessionTabsRef: { current: [terminal] },
+      activeSessionTabIdRef: { current: terminal.id }
+    }
+    const target = { scopeKey: input.scopeKeyRef.current, tabId: terminal.id, openTarget }
+    const writes: string[] = []
+    const retainedHandler = () =>
+      copyMobileTabReference(
+        input,
+        target,
+        true,
+        async (text) => {
+          writes.push(text)
+        },
+        () => {},
+        () => {}
+      )
+    await retainedHandler()
+    expect(writes).toHaveLength(1)
+    writes.length = 0
+    input.scopeKeyRef.current = 'host\0ssh:other\0wt'
+    await retainedHandler()
+    expect(writes).toEqual([])
+    input.scopeKeyRef.current = target.scopeKey
+    input.headerMoreActionsTargetRef.current = {}
+    await retainedHandler()
+    expect(writes).toEqual([])
   })
 
   it('treats a reference-only update as a tab change', () => {

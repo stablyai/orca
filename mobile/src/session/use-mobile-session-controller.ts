@@ -63,6 +63,7 @@ export function useMobileSessionController() {
         executionHost
       ),
       sessionTabsRef: feedbackCapabilities.sessionTabsRef,
+      headerMoreActionsTargetRef: feedbackCapabilities.headerMoreActionsTargetRef,
       activeSessionTabIdRef: feedbackCapabilities.activeSessionTabIdRef,
       showToast: feedbackCapabilities.showToast,
       copyTabIdLabel: t('session.headerMoreActionsSheet.copyTabId', 'Copy tab ID'),

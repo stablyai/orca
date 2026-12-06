@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { projectStructuredSessionTab } from './structured-session-tab-publication'
+import {
+  admitStructuredSessionTabPublication,
+  projectStructuredSessionTab
+} from './structured-session-tab-publication'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { projectVisibleStructuredSessionTabsBatch } from './structured-session-recovery-tab-projection'
 
 const WORKTREE = 'repo::/repo'
@@ -36,7 +41,7 @@ function runtimeWith(initial?: RuntimeMobileSessionTabsSnapshot) {
     resolveLocalStructuredSessionSnapshotDestination: () => WORKTREE,
     mainLayoutTabOfRow: (_worktree: string, rowId: string) =>
       rowId === `agent-session:${SESSION}` ? 'chat-slot-0' : undefined,
-    mainLayoutWorkspace: () => layoutWithSlots(1),
+    mainLayoutWorkspace: (): WorkspaceLayout | undefined => layoutWithSlots(1),
     emitted
   }
 }
@@ -68,10 +73,12 @@ const publish = (
     (next) => runtime.emitted.push(next)
   )
 
+afterEach(() => setStructuredAgentSessionHost(null))
+
 describe('chat tab reference publication', () => {
   it('attaches an explicit real slot and never derives one from the session id', () => {
     const runtime = runtimeWith()
-    publish(runtime, { tabId: 'agent-chat-tab-v1-reopened' })
+    publish(runtime, { referenceTabId: 'agent-chat-tab-v1-reopened' })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toEqual({
       unifiedTabId: 'agent-chat-tab-v1-reopened',
       kind: 'chat',
@@ -98,7 +105,7 @@ describe('chat tab reference publication', () => {
         }
       ])
     )
-    publish(runtime, { tabId: 'chat-slot-0' })
+    publish(runtime, { referenceTabId: 'chat-slot-0' })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toEqual({
       unifiedTabId: 'chat-slot-0',
       kind: 'chat',
@@ -112,12 +119,21 @@ describe('chat tab reference publication', () => {
     runtime.mainLayoutWorkspace = () => layoutWithSlots(2)
     publish(runtime)
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toBeUndefined()
-    publish(runtime, { tabId: 'chat-slot-1' })
+    publish(runtime, { referenceTabId: 'chat-slot-1' })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toEqual({
       unifiedTabId: 'chat-slot-1',
       kind: 'chat',
       orcaSessionId: SESSION
     })
+  })
+
+  it('does not republish when the same authoritative reference arrives again', () => {
+    const runtime = runtimeWith()
+    publish(runtime, { referenceTabId: 'chat-slot-0' })
+    const version = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.snapshotVersion
+    publish(runtime, { referenceTabId: 'chat-slot-0' })
+    expect(runtime.emitted).toHaveLength(1)
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.snapshotVersion).toBe(version)
   })
 
   it('never stamps a teammate rowId as a host slot', () => {
@@ -171,5 +187,48 @@ describe('chat tab reference publication', () => {
     expect(
       ambiguous.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference
     ).toBeUndefined()
+  })
+})
+
+describe('chat reference admission provenance', () => {
+  function installHost(current: string | null) {
+    const host = {
+      getSessionTabId: () => current,
+      setSessionTabVisibility: vi.fn(async () => {}),
+      deps: { logger: { warn: vi.fn() } }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only the tab visibility and logger methods seeded here.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    return host
+  }
+
+  it('does not attest the session-derived fallback without a provable layout slot', async () => {
+    installHost(null)
+    const admitted = await admitStructuredSessionTabPublication(
+      { sessionId: SESSION },
+      async () => {}
+    )
+    expect(admitted.referenceTabId).toBeUndefined()
+    const runtime = runtimeWith()
+    runtime.mainLayoutWorkspace = () => layoutWithSlots(0)
+    runtime.mainLayoutTabOfRow = () => undefined
+    publish(runtime, { tabId: admitted.tabId, referenceTabId: admitted.referenceTabId })
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toBeUndefined()
+  })
+
+  it('carries a confirmed explicit create result through publication', async () => {
+    installHost(null)
+    const admitted = await admitStructuredSessionTabPublication(
+      { sessionId: SESSION, tabId: 'reserved-slot' },
+      async () => {}
+    )
+    expect(admitted.referenceTabId).toBe('reserved-slot')
+    const runtime = runtimeWith()
+    publish(runtime, { tabId: admitted.tabId, referenceTabId: admitted.referenceTabId })
+    expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'reserved-slot',
+      kind: 'chat',
+      orcaSessionId: SESSION
+    })
   })
 })

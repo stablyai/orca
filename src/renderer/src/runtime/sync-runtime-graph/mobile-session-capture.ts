@@ -9,6 +9,7 @@ import {
   type RegisteredTerminalTab
 } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { browserPageReferenceHandleMapsEqual } from './mobile-session-browser-handles'
 
 export function narrowRecordByKeys<T>(
   source: Record<string, T> | undefined,
@@ -159,12 +160,17 @@ export function canReuseMobileSessionSnapshot(
     previous.terminalTabs === next.terminalTabs &&
     previous.browserWorkspaces === next.browserWorkspaces &&
     previous.browserRuntimeEnvironmentId === next.browserRuntimeEnvironmentId &&
+    browserPageReferenceHandleMapsEqual(
+      previous.remoteBrowserPageHandlesByPageId,
+      next.remoteBrowserPageHandlesByPageId
+    ) &&
     previous.unifiedTabs === next.unifiedTabs &&
     previous.groups === next.groups &&
     previous.tabBarOrder === next.tabBarOrder &&
     previous.activeGroupId === next.activeGroupId &&
     previous.tabGroupLayout === next.tabGroupLayout &&
     previous.openFilesById === next.openFilesById &&
+    narrowedEntriesEqual(previous.fileRevealOwnerByFileId, next.fileRevealOwnerByFileId) &&
     previous.openFileIds === next.openFileIds &&
     previous.activeEditorFileId === next.activeEditorFileId &&
     previous.activeEditorTabType === next.activeEditorTabType &&

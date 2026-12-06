@@ -1,17 +1,19 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { formatTabReference } from '../../../../src/shared/tab-reference/tab-reference'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import { mobileTabReference } from './mobile-tab-reference'
 import { triggerError } from '../../platform/haptics/haptics'
+import {
+  copyMobileTabReference,
+  prepareMobileTabReferenceWrite,
+  type MobileTabReferenceTarget
+} from './mobile-tab-reference-write'
 
-export type MobileTabReferenceTarget = {
-  scopeKey: string
-  tabId: string
-}
+export { prepareMobileTabReferenceWrite } from './mobile-tab-reference-write'
+export type { MobileTabReferenceTarget } from './mobile-tab-reference-write'
 
 type Input = {
   scopeKey: string
+  headerMoreActionsTargetRef: { current: object | null }
   sessionTabsRef: { current: MobileSessionTab[] }
   activeSessionTabIdRef: { current: string | null }
   showToast: (message: string, duration?: number) => void
@@ -20,47 +22,33 @@ type Input = {
   failedLabel: string
 }
 
-export function prepareMobileTabReferenceWrite(
-  input: Pick<Input, 'scopeKey' | 'sessionTabsRef' | 'activeSessionTabIdRef'>,
-  target: MobileTabReferenceTarget,
-  requireActive: boolean
-): string | null {
-  if (target.scopeKey !== input.scopeKey) {
-    return null
-  }
-  if (requireActive && input.activeSessionTabIdRef.current !== target.tabId) {
-    return null
-  }
-  const tab = input.sessionTabsRef.current.find((candidate) => candidate.id === target.tabId)
-  const reference = tab ? mobileTabReference(tab) : null
-  return reference ? formatTabReference(reference) : null
-}
-
 /** Validate against committed refs and format once, before any asynchronous clipboard work. */
 export function useMobileSessionTabActions(input: Input) {
   const clipboard = useClipboardWriter()
   const scopeKeyRef = useRef(input.scopeKey)
-  scopeKeyRef.current = input.scopeKey
+  useLayoutEffect(() => {
+    scopeKeyRef.current = input.scopeKey
+  }, [input.scopeKey])
   const prepare = useCallback(
     (target: MobileTabReferenceTarget, requireActive: boolean): string | null =>
-      prepareMobileTabReferenceWrite(input, target, requireActive),
-    [input]
+      prepareMobileTabReferenceWrite({ ...input, scopeKeyRef }, target, requireActive),
+    [input, scopeKeyRef]
   )
   const copy = useCallback(
     async (target: MobileTabReferenceTarget, requireActive = true): Promise<void> => {
-      const text = prepare(target, requireActive)
-      if (!text) {
-        return
-      }
-      try {
-        await clipboard.writeText(text)
-        input.showToast(input.copiedLabel)
-      } catch {
-        triggerError()
-        input.showToast(input.failedLabel, 1500)
-      }
+      await copyMobileTabReference(
+        { ...input, scopeKeyRef },
+        target,
+        requireActive,
+        clipboard.writeText,
+        () => input.showToast(input.copiedLabel),
+        () => {
+          triggerError()
+          input.showToast(input.failedLabel, 1500)
+        }
+      )
     },
-    [clipboard, prepare, input]
+    [clipboard, input, scopeKeyRef]
   )
   return { prepare, copy, label: input.copyTabIdLabel, scopeKey: input.scopeKey, scopeKeyRef }
 }

@@ -7,8 +7,6 @@ import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-run
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
-import type { StructuredSessionSurface } from '../../agent-session/lifecycle/structured-agent-session-close'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   chatTabId,
@@ -21,29 +19,9 @@ import { isReopenedChatTabId } from '../../../../shared/agent-session/view/struc
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { chatTabReferenceForPublication } from './structured-session-chat-tab-reference'
+import type { StructuredSessionTabPublicationInput } from './structured-session-tab-publication-input'
 
-export type StructuredSessionTabPublicationInput = {
-  workspaceId: string
-  sessionId: string
-  agent: StructuredAgentId
-  activate: boolean
-  navigation?: 'caller'
-  capture?: (surface: StructuredSessionSurface) => void
-  workspaceAuthority?: {
-    writerFence?: Int32Array
-    check(): void
-    current(): boolean
-    committed(): void
-    saving(work: Promise<void>): void
-  }
-  notify?: boolean
-  /** The host tab id a create reserved; a session that already has a tab keeps its own. */
-  tabId?: string
-  /** This machine's window made the create; its own open places the tab. */
-  placedByWindow?: boolean
-  /** Where the creating paired client opens the chat. */
-  placement?: { groupId?: string; afterTabId?: string }
-}
+export type { StructuredSessionTabPublicationInput } from './structured-session-tab-publication-input'
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */
 export async function admitStructuredSessionTabPublication(
@@ -52,9 +30,15 @@ export async function admitStructuredSessionTabPublication(
     'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority'
   >,
   restore: () => Promise<void>
-): Promise<{ tabId: string; current: string | null; eligible: () => boolean }> {
+): Promise<{
+  tabId: string
+  current: string | null
+  referenceTabId?: string
+  eligible: () => boolean
+}> {
   let host = getStructuredAgentSessionHost()
   let tabId = input.tabId ?? chatTabId(input.sessionId)
+  let referenceTabId: string | undefined
   let committed = false
   if (input.navigation === 'caller') {
     await restore()
@@ -68,10 +52,14 @@ export async function admitStructuredSessionTabPublication(
       capture: (winner) => {
         if (winner) {
           tabId = winner
+          referenceTabId = winner
         }
       }
     })
     committed = true
+    if (isReopenedChatTabId(tabId) || input.tabId) {
+      referenceTabId = tabId
+    }
     input.workspaceAuthority?.committed()
     if (!tabId || host.getSessionTabId(input.sessionId) !== tabId) {
       throw new Error('Chat tab publication was superseded')
@@ -102,6 +90,9 @@ export async function admitStructuredSessionTabPublication(
       })
   }
   const current = host?.getSessionTabId(input.sessionId)
+  if (!referenceTabId && input.tabId && (committed || current === tabId)) {
+    referenceTabId = tabId
+  }
   if (isReopenedChatTabId(tabId) ? current !== tabId : current && isReopenedChatTabId(current)) {
     throw new Error('Chat tab publication was superseded')
   }
@@ -120,7 +111,7 @@ export async function admitStructuredSessionTabPublication(
         ? winner === tabId
         : !winner || winner === tabId
   }
-  return { tabId, current: current ?? null, eligible }
+  return { tabId, referenceTabId, current: current ?? null, eligible }
 }
 
 export type StructuredSessionRawPublicationInput = Pick<
@@ -138,6 +129,8 @@ export type StructuredSessionRawPublicationInput = Pick<
   savedOrder?: MainSessionTabRows
   /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
   rowId?: string
+  /** A create/reopen result confirmed by admission; never the session-derived fallback id. */
+  referenceTabId?: string
 }
 
 export function projectStructuredSessionTab(
@@ -178,22 +171,21 @@ export function projectStructuredSessionTab(
   const tabReference = chatTabReferenceForPublication(
     input.rowId ? undefined : runtime.mainLayoutWorkspace?.(snapshotWorktreeId),
     input.sessionId,
-    input.rowId ? undefined : input.tabId,
+    input.rowId ? undefined : input.referenceTabId,
     input.rowId ? undefined : runtime.mainLayoutTabOfRow?.(snapshotWorktreeId, id)
   )
   const priorTab = existing?.tabs.find((tab) => tab.id === id)
   if (priorTab && existing) {
     // A restored alias can gain its real slot after the host layout is available.
+    const referenceUnchanged =
+      priorTab.type === 'agent-session' &&
+      tabReference &&
+      priorTab.tabReference?.unifiedTabId === tabReference.unifiedTabId &&
+      priorTab.tabReference.kind === tabReference.kind &&
+      priorTab.tabReference.orcaSessionId === tabReference.orcaSessionId
     const upgraded =
-      priorTab.type === 'agent-session' && tabReference
-        ? {
-            ...priorTab,
-            tabReference:
-              priorTab.tabReference?.unifiedTabId === tabReference.unifiedTabId &&
-              priorTab.tabReference.orcaSessionId === tabReference.orcaSessionId
-                ? priorTab.tabReference
-                : tabReference
-          }
+      priorTab.type === 'agent-session' && tabReference && !referenceUnchanged
+        ? { ...priorTab, tabReference }
         : priorTab
     if (upgraded === priorTab && !input.activate) {
       if (input.eligible?.() === false) {

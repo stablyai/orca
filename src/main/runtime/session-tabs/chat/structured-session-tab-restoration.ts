@@ -38,9 +38,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { windowOwns } from '../person/person-workspace-target'
 
-export type AgentLaunchScope = Parameters<
-  OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce['getAgentLaunchPlatformForWorkspace']
->[0]
+export type { AgentLaunchScope } from './structured-session-agent-launch-scope'
 
 export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce extends OrcaRuntimeWithGetStructuredAgentSessionCreateSupport {
   protected abstract notifyMobileSessionTabSnapshots(): void
@@ -147,10 +145,13 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     if (this.publishPersonChatTab(input)) {
       return
     }
-    const { tabId, current, eligible } = await admitStructuredSessionTabPublication(input, () =>
+    const restore = () =>
       input.workspaceAuthority
         ? this.prepareStructuredAgentSessionStartupRestoration()
         : this.restoreStructuredAgentSessionTabs()
+    const { tabId, referenceTabId, current, eligible } = await admitStructuredSessionTabPublication(
+      input,
+      restore
     )
     if (!eligible()) {
       throw new Error('Chat tab publication was superseded')
@@ -185,7 +186,8 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         }
       }
     }
-    this.projectStructuredAgentSessionTab({ ...input, tabId, eligible, savedOrder })
+    const publication = { ...input, tabId, referenceTabId, eligible, savedOrder }
+    this.projectStructuredAgentSessionTab(publication)
     input.workspaceAuthority?.committed()
     if (!eligible()) {
       throw new Error('Chat tab publication was superseded')

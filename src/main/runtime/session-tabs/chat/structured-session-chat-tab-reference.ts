@@ -39,11 +39,11 @@ export function chatTabReferencesBySessionId(
 export function chatTabReferenceForPublication(
   layout: WorkspaceLayout | undefined,
   sessionId: string,
-  explicitTabId: string | undefined,
+  attestedTabId: string | undefined,
   resolvedTabId: string | undefined
 ): TabReference | undefined {
-  if (explicitTabId) {
-    return structuredChatTabReference(explicitTabId, sessionId)
+  if (attestedTabId) {
+    return structuredChatTabReference(attestedTabId, sessionId)
   }
   const slots = layout?.tabs.filter(
     (tab) => tab.kind === 'agent-session' && tab.entityId === sessionId

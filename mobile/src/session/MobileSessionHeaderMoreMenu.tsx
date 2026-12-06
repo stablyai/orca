@@ -137,16 +137,18 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         ]
       : [])
   ]
+  const copyTarget =
+    menu.visible && menu.tab && headerMoreActionsTarget
+      ? { scopeKey, tabId: menu.tab.id, openTarget: headerMoreActionsTarget }
+      : null
   const copyTabId: ActionSheetAction[] =
-    menu.visible &&
-    menu.tab &&
-    controller.tabActions.prepare({ scopeKey, tabId: menu.tab.id }, true)
+    copyTarget && controller.tabActions.prepare(copyTarget, true)
       ? [
           {
             id: 'copyTabId',
             label: controller.tabActions.label,
             icon: Copy,
-            onPress: () => void controller.tabActions.copy({ scopeKey, tabId: menu.tab!.id }, true)
+            onPress: () => void controller.tabActions.copy(copyTarget, true)
           }
         ]
       : []
