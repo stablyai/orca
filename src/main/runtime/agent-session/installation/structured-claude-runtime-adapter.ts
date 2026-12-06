@@ -24,6 +24,7 @@ import {
 } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import { prewarmClaudeCliFlags } from '../../../claude/cli-capabilities/claude-cli-flag-prewarm'
+import { ClaudeModPaneHub } from '../../../claude/mod-panes/claude-mod-pane-hub'
 
 export type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
@@ -99,6 +100,7 @@ export function createStructuredClaudeRuntimeAdapter(
     })
   }
   return new ClaudeStructuredSessionAdapter({
+    modPanes: new ClaudeModPaneHub(),
     atRestCommands: new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
