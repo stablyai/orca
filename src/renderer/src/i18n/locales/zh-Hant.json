@@ -1415,6 +1415,7 @@
         "conflicts": "衝突"
       },
       "conflict": "{{binding}} 與 {{titles}} 衝突。",
+      "dashboardOff": "儀表板未啟用",
       "groups": {
         "agents": "代理程式",
         "browser": "瀏覽器",
@@ -7398,7 +7399,6 @@
           "addRemoteServerDetail": "另一台電腦的 Orca，不需 SSH。",
           "addRemoteHostDetail": "SSH 主機或 Orca 伺服器",
           "addWslHost": "新增 WSL 發行版",
-          "addWslHostDetail": "在 WSL 2 發行版內執行 Orca 伺服器。實驗性。",
           "addRemoteHostDetailWithWsl": "SSH 主機、Orca 伺服器或 WSL 發行版",
           "turnOnWslHosts": "開啟"
         },
@@ -8124,14 +8124,7 @@
           "bff3bdd00c": "重新命名工作區",
           "8df295a78d": "無法重新命名工作區。"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "哪些工作樹預設隱藏？",
-          "8db4e19a26": "此設定不會隱藏透過 Orca 建立的工作樹。",
-          "ec1e6a10fb": "其他工作樹預設隱藏，以免側邊欄意外變得雜亂。",
-          "1c68c9cf77": "為所有目前和未來的工作樹啟用來源，或在下方顯示單一工作樹。"
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "顯示一個而不啟用其來源。",
           "showWorktree": "顯示位於 {{value1}} 的 {{value0}}"
         },
         "WorktreeVisibilityDialog": {
@@ -8139,21 +8132,18 @@
           "a3f19c07d2": "檢查中…",
           "b8d24e61f5": "無法列出此存放庫的工作樹。",
           "c5e70a93b1": "重試",
-          "7d21c5e848": "已隱藏的工作樹（{{value0}}）",
           "2f80cd4b97": "顯示中…",
           "e64b81d3a9": "顯示",
           "d40d436fc2": "無法更新工作樹可見性。請重試。",
           "unsupportedHost": "該主機不支援特定於來源的工作樹可見性。更新主機上的 Orca 以變更此設定。",
           "search": "搜尋隱藏的工作樹",
           "noMatches": "沒有符合的工作樹",
-          "allShown": "已顯示所有偵測到的工作樹",
           "noneFound": "未找到非 Orca 工作樹",
-          "tryDifferentSearch": "嘗試不同的名稱或路徑。",
-          "disableSource": "停用來源後可單獨管理其工作樹。",
-          "appearWhenDetected": "當 Orca 偵測到新的工作樹時，它們將出現在此。",
           "openGlobalSettings": "全域設定",
-          "globalSettingsSources": "以下來源有全域設定，可在此處覆寫：",
-          "searchHiddenPlaceholder_other": "搜尋 {{count}} 個工作樹…"
+          "searchHiddenPlaceholder_other": "搜尋 {{count}} 個工作樹…",
+          "hiddenCount": "已隱藏 {{count}} 個",
+          "showAllFrom": "顯示來自 {{value0}} 的全部",
+          "sourceOptions": "{{value0}} 選項"
         },
         "add": {
           "repo": {
@@ -8627,12 +8617,9 @@
           "worktreeRoot": "工作樹根目錄",
           "add": "新增",
           "rootHelp": "Orca 將辨識此資料夾下的工作樹。",
-          "visibility": "{{value0}} 的可見性",
           "show": "顯示",
           "hide": "隱藏",
           "overridingGlobal": "覆寫全域設定：{{value0}}",
-          "projectOnly": "僅新增至此專案。",
-          "useGlobalFor": "對 {{value0}} 使用全域",
           "useGlobal": "使用全域"
         },
         "RepoScanUnavailableIndicator": {
@@ -8695,8 +8682,6 @@
           "idle": "閒置",
           "failed": "啟動失敗",
           "kind": "WSL 發行版",
-          "turnedOff": "WSL 主機已在設定 → 實驗性中關閉",
-          "turnedOffShort": "已在設定 → 實驗性中關閉",
           "serverFilesMissing": "此版本的 Orca 無法執行 WSL 主機（缺少伺服器檔案）。",
           "serverFilesMissingShort": "此版本無法執行 WSL 主機",
           "removalPending": "尚未完成移除",
@@ -9446,9 +9431,6 @@
           "515baa0f5c": "螢幕錄製"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "在終端機響鈴或代理程式完成事件後，持續醒目顯示該窗格，直到你與該窗格互動。我們仍在調整提示方式，此功能目前為實驗性功能。",
-          "ec897e8d89": "終端機提醒",
-          "88b7613afb": "終端機響鈴和代理程式完成事件發生後，持續醒目顯示窗格。",
           "agentHibernation": {
             "copy": "在設定的閒置時間後停止背景代理程式終端機，並在你再次開啟時恢復受支援的工作階段。代理程式睡眠會保留由 Orca 啟動的代理程式的啟動選項。手動啟動的代理程式可能會使用目前的 Orca 預設值恢復。我們仍在調校安全模型，此功能為實驗性功能。",
             "description": "在設定的閒置時間後停止背景代理程式終端機，並在你再次開啟時恢復受支援的工作階段。",
@@ -10725,7 +10707,9 @@
           "d9c0df9673": "行高",
           "bb4ac88514": "字型粗細",
           "5ae74b7796": "終端機排版",
-          "a157b95a08": "字型家族"
+          "a157b95a08": "字型家族",
+          "a14a427ae4": "窗格分隔線的厚度。",
+          "835aad4f9d": "分隔線厚度"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "獨立於字型粗細進行調整。某些字型會將多個值對應到同一種字型樣式，因此如果粗體看起來沒有變化，請降低字型粗細或選擇另一種字型。",
@@ -10860,7 +10844,12 @@
           "2318e07c68": "主題模式",
           "3d91303d0d": "淺色主題",
           "44a006ab99": "深色主題",
-          "match_dark_mode_theme_description": "在淺色模式中沿用深色模式的終端機主題。"
+          "5e0c24b5c8": "控制淺色模式下窗格之間的分割分隔線。",
+          "cbe56a0f79": "控制深色模式下窗格之間的分割分隔線。",
+          "match_dark_mode_description": "在淺色模式中沿用深色模式的終端機主題和分隔線顏色。",
+          "match_dark_mode_theme_description": "在淺色模式中沿用深色模式的終端機主題。",
+          "43afde3df7": "淺色模式分隔線顏色",
+          "3a05b51211": "深色分隔線顏色"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋紅色",
@@ -11624,17 +11613,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "實驗性",
-            "7b79081695": "未讀",
-            "f10d307468": "完成",
-            "5f067ba0f9": "代理程式",
-            "7695fd30e9": "通知",
-            "8facf10138": "響鈴",
-            "edc49480a1": "窗格",
-            "268e99d957": "強調",
-            "01567f19ca": "注意力",
-            "9bb3bd5098": "終端機",
-            "11877246fc": "針對終端機響鈴和代理程式完成事件，持續醒目顯示窗格。",
-            "9e4ddf776d": "終端機提醒",
             "agentHibernation": {
               "agent": "代理程式",
               "agents": "代理程式",
@@ -12728,7 +12706,15 @@
             "e4d3288a81": "淺色主題",
             "3fdccf0277": "垂直內距",
             "651c993c32": "字型家族",
-            "64f6b4fdf6": "焦點跟隨滑鼠"
+            "64f6b4fdf6": "焦點跟隨滑鼠",
+            "781f49d942": "分隔線",
+            "77d9f9cd55": "控制淺色模式下窗格之間的分割分隔線。",
+            "9c32726f47": "控制深色模式下窗格之間的分割分隔線。",
+            "f637a7dee9": "厚度",
+            "e58d4040d0": "窗格分隔線的厚度。",
+            "9ae234eae2": "分隔線粗細",
+            "88f3d1cec0": "深色分隔線顏色",
+            "18a9f63aff": "淺色模式分隔線顏色"
           },
           "windows": {
             "search": {
@@ -14339,19 +14325,16 @@
         "wslHostsExperimental": {
           "toggleLabel": "切換「WSL 發行版作為主機」",
           "title": "WSL 發行版作為主機",
-          "description": "將 WSL 2 發行版新增為主機。Orca 在發行版內執行其伺服器，因此其中新專案裡的 git、檔案和終端機都在 Linux 中原生執行。",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "發行版"
         },
         "wslHosts": {
           "title": "WSL 主機",
-          "experimental": "實驗性",
           "description": "Orca 在每個發行版內執行一個伺服器。開啟專案不會啟動已停止的發行版：請按一下「啟動」、開啟新終端機，或在此連線它。",
           "add": "新增 WSL 發行版",
           "connect": "連線",
           "forceUpdate": "強制更新",
-          "turnOn": "開啟實驗功能",
           "chip": "WSL",
           "notStartedAsWslHost": "此伺服器是由 SSH 主機啟動，因此無法將專案移到這裡。請以 WSL 主機身分重新啟動它來修正此問題。",
           "restartAsWslHost": {
@@ -14764,7 +14747,6 @@
           "noOtherAccess": "無其他存取權限",
           "replacesShortcut": "{{value0}}（{{value1}}）將取代你為 {{value2}} 設定的快速鍵",
           "updatesKeepApproval": "僅在需要新權限時，更新才會再次詢問",
-          "fullAccessUpdates": "更新可在不詢問的情況下變更其程式碼",
           "editsFileTypes": "在 Orca 中開啟並編輯 {{value0}} 檔案，並可讀取它所開啟的檔案",
           "replacesAction": "改由 {{value0}} 執行，取代 Orca 的 {{value1}}。你可以在它的外掛頁面中切換回來。",
           "install": "安裝並啟用",
@@ -16824,7 +16806,8 @@
           "16a9f0446a": "找不到要匯入的 Ghostty 設定",
           "ad19e5c916": "匯入中…",
           "906c4373fe": "設定",
-          "moreTerminalOptions": "更多終端機選項（包括字型、游標和配色）位於 <settings>設定 → 終端機</settings>"
+          "moreTerminalOptions": "更多終端機選項（包括字型、游標和配色）位於 <settings>設定 → 終端機</settings>",
+          "8ca01945f2": "分隔線"
         },
         "use": {
           "onboarding": {
@@ -22079,7 +22062,8 @@
         "loading": "正在載入圖片…",
         "loadFailed": "無法載入 {{name}}",
         "closedImageChanged": "預覽已關閉，因為有圖片變更。請開啟縮圖以擷取目前的圖片集。",
-        "closedChatChanged": "預覽已關閉，因為聊天已變更。請開啟縮圖以擷取目前的圖片集。"
+        "closedChatChanged": "預覽已關閉，因為聊天已變更。請開啟縮圖以擷取目前的圖片集。",
+        "annotateUnavailable": "這張圖片已不在螢幕上。請關閉預覽後重新開啟再加上標註。"
       },
       "goalControl": {
         "settingsRejected": "Codex 無法套用所選的模型與推理強度。此次目標變更未送出。請檢查選項後再試一次。",
@@ -22264,10 +22248,13 @@
       "settings": "聊天設定",
       "textAttachmentPreview": {
         "copiedContents": "已複製內容",
-        "textAttachment": "文字附件",
-        "byteSize": "{{size}} 位元組",
         "copyContents": "複製內容",
         "saveFile": "儲存檔案",
+        "tooLargeToCopy": "檔案過大，無法複製",
+        "moreActions": "更多操作",
+        "openInOrcaBrowser": "在 Orca 瀏覽器中開啟",
+        "openInSystemBrowser": "在系統瀏覽器中開啟",
+        "openInEditor": "在編輯器中開啟",
         "copyTooLarge": "此檔案太大，無法複製。請改為儲存檔案。",
         "exportError": "無法匯出附件。請再試一次。",
         "unreadableReply": "無法讀取附件回應。請再試一次。",
@@ -22661,7 +22648,10 @@
         "gcloudProject": "專案 {{project}}",
         "otherWaysMenu": "其他登入方式…",
         "useGcloudLogin": "使用你的 gcloud 登入",
-        "otherWaysLabel": "其他登入方式"
+        "otherWaysLabel": "其他登入方式",
+        "useGateway": "使用已設定的閘道",
+        "gatewayFound": "已為此主機上的 Antigravity 設定",
+        "askGateway": "改用已設定的 Antigravity 閘道？"
       },
       "pairedServerAsk": {
         "always": "一律允許 {{server}}",
@@ -22935,6 +22925,62 @@
         "cancelled": "已取消回覆",
         "replyingToYouLabel": "正在回覆你的訊息",
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
+      },
+      "notes": {
+        "add": "新增",
+        "addNote": "新增備註",
+        "annotate": "標註",
+        "annotateUnavailable": "無法在這張圖片上繪製備註。",
+        "atTime": "{{time}} 處",
+        "clear": "清除",
+        "close": "關閉",
+        "closeEditor": "關閉編輯器",
+        "copied": "已複製為 PNG",
+        "copy": "複製圖片",
+        "discard": "捨棄",
+        "discardNew": "捨棄備註 {{number}}",
+        "done": "完成",
+        "download": "下載",
+        "editNote": "編輯備註 {{number}}：{{text}}",
+        "emptyBox": "拖曳以框選區域",
+        "emptyPin": "點按以標記位置",
+        "fit": "符合視窗",
+        "frameLimit": "每則訊息最多包含 8 個影片影格。請先關閉以加入這些備註，或在已有備註的時間點新增此備註。",
+        "hide": "隱藏備註",
+        "hint": "點按新增標記，拖曳框選區域",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "繼續編輯",
+        "markLabel": "備註 {{number}}：{{text}}",
+        "markUnadded": "備註 {{number}}，尚未新增",
+        "mediaLabel": "媒體。點按標記位置，或拖曳框選區域；按 Enter 在中心新增標記。",
+        "newNote": "新備註",
+        "notAdded": "備註 {{number}} 尚未新增。",
+        "notSaved": "你對備註 {{number}} 的變更尚未儲存。",
+        "noteNumber": "備註 {{number}}",
+        "placeholder": "新增備註",
+        "remove": "移除",
+        "removeNote": "移除備註 {{number}}",
+        "removed_other": "已移除 {{count}} 則",
+        "save": "儲存",
+        "showNotes_other": "顯示備註（{{count}}）",
+        "stepBlocked": "關閉或清除備註後才能切換圖片",
+        "title": "備註",
+        "undo": "復原",
+        "zoom": "縮放",
+        "zoomIn": "放大",
+        "zoomOut": "縮小",
+        "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
+        "imageNotReady": "圖片尚未準備好。",
+        "closeNoMessageBox": "沒有可加入備註的訊息框。",
+        "closeNoImages": "此聊天不接受圖片。",
+        "closeEditingQueued": "請先完成佇列中的編輯。",
+        "closeGoal": "設定目標時無法加入圖片。",
+        "closeCommand": "訊息框中有一則指令。",
+        "closeFailed": "無法加入標註後的圖片。",
+        "closeTooLarge": "圖片太大，無法繪製備註。",
+        "goneNotAdded": "{{name}} 的備註未加入。",
+        "closeAdds": "關閉時會加入你的訊息",
+        "closeAndAdd": "關閉並將備註加入訊息"
       }
     },
     "tab": {
@@ -25478,7 +25524,9 @@
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
       "lastReadAgo": "上次讀取 {{time}}",
       "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳號處於使用中狀態時更新"
+      "notReadYetHint": "此帳號處於使用中狀態時更新",
+      "gateway": "已設定的閘道",
+      "gatewayOption": "已設定的 Antigravity 閘道"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",

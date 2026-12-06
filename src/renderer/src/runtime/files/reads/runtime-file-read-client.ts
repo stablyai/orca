@@ -72,7 +72,7 @@ async function readRuntimeFileContentAsStored({
         ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
       })
     return !connectionId && access?.kind === 'user-file'
-      ? withUncHostConfirmation(readLocal)
+      ? withUncHostConfirmation(readLocal, { stickyCancel: true })
       : readLocal()
   }
   // Why: decided synchronously so ordinary reads pin their pairing without an extra await.

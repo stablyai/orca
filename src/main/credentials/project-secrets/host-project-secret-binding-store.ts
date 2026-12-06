@@ -16,6 +16,11 @@ import {
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import {
+  sealProjectSecretString,
+  unsealProjectSecretString,
+  writePrivateSecretStoreFile
+} from './project-secret-sealing'
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -62,30 +67,6 @@ export type ProjectSecretsReadinessSummary = {
 
 const BINDINGS_FILE_NAME = 'project-secret-bindings.json'
 
-function secretHint(literalValue: string): string | undefined {
-  const trimmed = literalValue.trim()
-  return trimmed.length >= 8 ? trimmed.slice(-4) : undefined
-}
-
-async function sealString(plainText: string): Promise<string> {
-  if (!hasSecretStore()) {
-    throw new Error('Host secret storage is not initialized')
-  }
-  const store = getSecretStore()
-  if (!store.isEncryptionAvailable()) {
-    throw new Error(store.describeProtectionGap() ?? 'Host encryption is unavailable')
-  }
-  const cipher = store.encryptStringAsync
-    ? await store.encryptStringAsync(plainText)
-    : store.encryptString(plainText)
-  return cipher.toString('base64')
-}
-
-function unsealString(cipherB64: string): string {
-  const store = getSecretStore()
-  return store.decryptString(Buffer.from(cipherB64, 'base64'))
-}
-
 function emptyFile(): PersistedSecretBindingsFile {
   return { version: 1, bindings: [], sealedBlobs: {} }
 }
@@ -109,7 +90,7 @@ export class HostProjectSecretBindingStore {
     this.resolver = new ProjectSecretResolver({
       readHostVaultSecret: async (sealedRef) => {
         const blob = (await this.readFile()).sealedBlobs[sealedRef]
-        return blob ? unsealString(blob) : null
+        return blob ? unsealProjectSecretString(blob) : null
       }
     })
   }
@@ -125,9 +106,16 @@ export class HostProjectSecretBindingStore {
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed is verified non-null object
         const record = parsed as Partial<PersistedSecretBindingsFile>
+        const rawBindings = Array.isArray(record.bindings) ? record.bindings : []
+        // Strip legacy plaintext hint fields from persisted host-vault bindings on read.
+        const bindings = rawBindings.map((entry) =>
+          entry.value.kind === 'host-vault'
+            ? { ...entry, value: { kind: 'host-vault' as const, sealedRef: entry.value.sealedRef } }
+            : entry
+        )
         return {
           version: 1,
-          bindings: Array.isArray(record.bindings) ? record.bindings : [],
+          bindings,
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }
@@ -139,11 +127,7 @@ export class HostProjectSecretBindingStore {
   }
 
   private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    const targetPath = this.getFilePath()
-    await fs.mkdir(path.dirname(targetPath), { recursive: true })
-    const tmpPath = `${targetPath}.${crypto.randomUUID()}.tmp`
-    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 })
-    await fs.rename(tmpPath, targetPath)
+    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -153,11 +137,22 @@ export class HostProjectSecretBindingStore {
       .map(summarizeSecretBinding)
   }
 
-  setBinding(input: SetProjectSecretBindingInput): Promise<ProjectSecretBindingSummary> {
+  setBinding(
+    input: SetProjectSecretBindingInput,
+    connectors?: ProjectSecretConnectorsConfig
+  ): Promise<ProjectSecretBindingSummary> {
     return this.runSerializedWrite(async () => {
       const name = input.name.trim()
       if (!name) {
         throw new Error('Secret name is required')
+      }
+      if (connectors !== undefined) {
+        if (input.kind === 'aws-secrets-manager' && !connectors.awsSecretsManager?.enabled) {
+          throw new Error('AWS Secrets Manager connector is disconnected for this project')
+        }
+        if (input.kind === 'onepassword' && !connectors.onepassword?.enabled) {
+          throw new Error('1Password connector is disconnected for this project')
+        }
       }
       const data = await this.readFile()
       const existing = data.bindings.find(
@@ -170,9 +165,8 @@ export class HostProjectSecretBindingStore {
       let value: HostSecretBindingValue
       if (input.kind === 'host-vault') {
         const sealedRef = `sb_${crypto.randomUUID()}`
-        data.sealedBlobs[sealedRef] = await sealString(input.literalValue)
-        const hint = secretHint(input.literalValue)
-        value = { kind: 'host-vault', sealedRef, ...(hint ? { hint } : {}) }
+        data.sealedBlobs[sealedRef] = await sealProjectSecretString(input.literalValue)
+        value = { kind: 'host-vault', sealedRef }
       } else if (input.kind === 'aws-secrets-manager') {
         const secretId = input.secretId.trim()
         if (!secretId) {
@@ -195,12 +189,14 @@ export class HostProjectSecretBindingStore {
           reference,
           ...(input.account?.trim() ? { account: input.account.trim() } : {})
         }
-      } else {
+      } else if (input.kind === 'host-env') {
         const envVarName = input.envVarName.trim()
         if (!envVarName) {
           throw new Error('Host environment variable name is required')
         }
         value = { kind: 'host-env', envVarName }
+      } else {
+        throw new Error('Unsupported secret binding kind')
       }
 
       const nextBinding: HostProjectSecretBinding = {
@@ -263,7 +259,18 @@ export class HostProjectSecretBindingStore {
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
     const bindings = data.bindings
-      .filter((entry) => entry.projectId === args.projectId)
+      .filter((entry) => {
+        if (entry.projectId !== args.projectId) {
+          return false
+        }
+        if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
+          return false
+        }
+        if (entry.value.kind === 'onepassword' && !opConn?.enabled) {
+          return false
+        }
+        return true
+      })
       .map((entry): HostProjectSecretBinding => {
         if (entry.value.kind === 'aws-secrets-manager' && awsConn?.enabled) {
           return {
@@ -307,7 +314,9 @@ export class HostProjectSecretBindingStore {
     fresh?: boolean
   }): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all' })
-    const protectionGap = hasSecretStore() ? getSecretStore().describeProtectionGap() : null
+    const protectionGap = hasSecretStore()
+      ? getSecretStore().describeProtectionGap()
+      : 'Host secret storage is not initialized'
     return { ready: result.ready, entries: result.entries, protectionGap }
   }
 }
@@ -315,8 +324,5 @@ export class HostProjectSecretBindingStore {
 let sharedBindingStore: HostProjectSecretBindingStore | null = null
 
 export function getHostProjectSecretBindingStore(): HostProjectSecretBindingStore {
-  if (!sharedBindingStore) {
-    sharedBindingStore = new HostProjectSecretBindingStore()
-  }
-  return sharedBindingStore
+  return (sharedBindingStore ??= new HostProjectSecretBindingStore())
 }

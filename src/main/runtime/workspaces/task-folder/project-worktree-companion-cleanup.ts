@@ -12,7 +12,17 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import {
+  assertPathContainedWithoutIntermediateSymlinks,
+  assertRealTaskFolderRoot,
+  cleanupLinkedRootEntriesAndEmptyParents,
+  finalizeTaskFolderRootRemoval,
+  readPendingManifestState,
+  readRealManifestFile,
+  removeSymlinkOrJunction,
+  verifyGitMemberCheckoutDir,
+  writeRealManifestFile
+} from './task-folder-symlink'
 
 type WorktreeMetaStore = {
   getWorktreeMetaForHost?: (
@@ -23,49 +33,7 @@ type WorktreeMetaStore = {
 }
 
 async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await fs.lstat(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function readPendingManifestState(manifestPath: string): Promise<{
-  pendingIds: Set<string>
-  cleanupPending: boolean
-  linkedRootEntries: string[]
-} | null> {
-  try {
-    const raw = await fs.readFile(manifestPath, 'utf8')
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null
-    }
-    const membersVal = 'members' in parsed ? parsed.members : undefined
-    if (!Array.isArray(membersVal)) {
-      return null
-    }
-    const ids = new Set<string>()
-    for (const entry of membersVal) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        'memberId' in entry &&
-        typeof entry.memberId === 'string'
-      ) {
-        ids.add(entry.memberId)
-      }
-    }
-    const cleanupPending = 'cleanupPending' in parsed && parsed.cleanupPending === true
-    const rawLinked =
-      'linkedRootEntries' in parsed && Array.isArray(parsed.linkedRootEntries)
-        ? parsed.linkedRootEntries.filter((entry): entry is string => typeof entry === 'string')
-        : []
-    return { pendingIds: ids, cleanupPending, linkedRootEntries: rawLinked }
-  } catch {
-    return null
-  }
+  return (await fs.lstat(targetPath).catch(() => null)) !== null
 }
 
 export async function assertStoredWorktreeCompanionsClean(
@@ -170,12 +138,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
+  const rootIdentity = await assertRealTaskFolderRoot(args.taskFolderRoot)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
   // On retry after partial failure, only revisit members still pending in the manifest.
-  const manifestState = await readPendingManifestState(manifestPath)
+  const manifestState = rootIdentity ? await readPendingManifestState(manifestPath) : null
   const targetMembers = (
-    manifestState
+    args.isRetry && manifestState?.cleanupPending
       ? args.members.filter((member) => manifestState.pendingIds.has(member.memberId))
       : [...args.members]
   ).sort(
@@ -192,13 +161,21 @@ export async function cleanupCompanionMembersForWorktree(args: {
     try {
       if (member.kind === 'folder') {
         if (
+          rootIdentity &&
           path.resolve(member.checkoutPath) !== path.resolve(member.sourcePath) &&
-          (await pathExists(member.checkoutPath))
+          (await assertPathContainedWithoutIntermediateSymlinks(rootIdentity, member.checkoutPath))
         ) {
-          await removeSymlinkOrJunction(member.checkoutPath)
+          const stat = await fs.lstat(member.checkoutPath).catch(() => null)
+          if (stat?.isSymbolicLink()) {
+            await removeSymlinkOrJunction(member.checkoutPath)
+          }
         }
       } else {
-        const exists = await pathExists(member.checkoutPath)
+        const exists = await verifyGitMemberCheckoutDir(
+          rootIdentity,
+          member.checkoutPath,
+          member.displayName
+        )
         let checkedOutBranch: string | null = null
         if (exists) {
           if (!member.gitMarkerInode || member.gitMarkerIdentityOrigin !== 'creation') {
@@ -265,54 +242,40 @@ export async function cleanupCompanionMembersForWorktree(args: {
 
   if (failedMembers.length > 0) {
     args.onRemainingMembers?.(remainingMembers)
-    // Preserve outstanding members in the manifest so a retry can complete cleanup.
-    try {
-      const existingRaw = await fs.readFile(manifestPath, 'utf8').catch(() => null)
+    if (rootIdentity) {
+      const existingRaw = await readRealManifestFile(manifestPath)
       if (existingRaw) {
-        const parsed: unknown = JSON.parse(existingRaw)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const updated = {
-            ...parsed,
-            members: remainingMembers,
-            cleanupPending: true,
-            updatedAt: Date.now()
+        try {
+          const parsed: unknown = JSON.parse(existingRaw)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const updated = {
+              ...parsed,
+              members: remainingMembers,
+              cleanupPending: true,
+              updatedAt: Date.now()
+            }
+            await writeRealManifestFile(
+              rootIdentity,
+              manifestPath,
+              `${JSON.stringify(updated, null, 2)}\n`
+            )
           }
-          await fs.writeFile(manifestPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf8')
+        } catch {
+          // Keep existing manifest intact on write failure.
         }
       }
-    } catch {
-      // Keep existing manifest intact on write failure.
     }
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )
   }
 
-  // Unlink loose top-level symlinks created from a plain-folder anchor without touching real files.
-  for (const entryName of manifestState?.linkedRootEntries ?? []) {
-    if (!entryName || entryName.includes('/') || entryName.includes('\\') || entryName === '..') {
-      continue
-    }
-    const candidate = path.join(args.taskFolderRoot, entryName)
-    const stat = await fs.lstat(candidate).catch(() => null)
-    if (stat?.isSymbolicLink()) {
-      await removeSymlinkOrJunction(candidate).catch(() => undefined)
-    }
-  }
+  await cleanupLinkedRootEntriesAndEmptyParents(
+    rootIdentity,
+    args.taskFolderRoot,
+    manifestState?.linkedRootEntries ?? [],
+    args.members.map((member) => member.checkoutPath)
+  )
 
-  // Clean up empty intermediate directories created for nested relative member paths (e.g. services/api).
-  const normalizedRoot = path.resolve(args.taskFolderRoot)
-  for (const member of args.members) {
-    let dir = path.dirname(path.resolve(member.checkoutPath))
-    while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
-      await fs.rmdir(dir).catch(() => undefined)
-      dir = path.dirname(dir)
-    }
-  }
-
-  await fs
-    .rm(path.join(args.taskFolderRoot, '.orca'), { recursive: true, force: true })
-    .catch(() => undefined)
-  await fs.rm(manifestPath, { force: true }).catch(() => undefined)
-  await fs.rmdir(args.taskFolderRoot).catch(() => undefined)
+  await finalizeTaskFolderRootRemoval(rootIdentity, args.taskFolderRoot, manifestPath)
 }

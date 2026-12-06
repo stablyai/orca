@@ -732,7 +732,8 @@
         "modified": "Modificados",
         "conflicts": "Conflictos"
       },
-      "conflict": "{{binding}} entra en conflicto con {{titles}}."
+      "conflict": "{{binding}} entra en conflicto con {{titles}}.",
+      "dashboardOff": "Panel desactivado"
     },
     "network": {
       "proxyUrlErrors": {
@@ -7629,14 +7630,7 @@
           "bff3bdd00c": "Cambiar nombre del espacio de trabajo",
           "8df295a78d": "No se pudo cambiar el nombre del espacio de trabajo."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "¿Qué worktrees se ocultan de forma predeterminada?",
-          "8db4e19a26": "Este ajuste nunca oculta los worktrees creados mediante Orca.",
-          "ec1e6a10fb": "Los demás worktrees empiezan ocultos para evitar saturar inesperadamente la barra lateral.",
-          "1c68c9cf77": "Activa una fuente para mostrar todos sus worktrees actuales y futuros, o muestra worktrees individuales abajo."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Muestra uno sin activar su fuente.",
           "showWorktree": "Mostrar {{value0}} en {{value1}}"
         },
         "WorktreeVisibilityDialog": {
@@ -7644,23 +7638,20 @@
           "a3f19c07d2": "Comprobando…",
           "b8d24e61f5": "No se pudieron listar los worktrees de este repositorio.",
           "c5e70a93b1": "Reintentar",
-          "7d21c5e848": "Worktrees ocultos ({{value0}})",
           "2f80cd4b97": "Mostrando…",
           "e64b81d3a9": "Mostrar",
           "d40d436fc2": "No se pudo actualizar la visibilidad de los worktrees. Inténtalo de nuevo.",
           "unsupportedHost": "Este host no admite la visibilidad de worktrees específica de cada fuente. Actualiza Orca en el host para cambiar esta opción.",
           "search": "Buscar worktrees ocultos",
           "noMatches": "No hay worktrees coincidentes",
-          "allShown": "Todos los worktrees detectados se muestran",
           "noneFound": "No se encontraron worktrees ajenos a Orca",
-          "tryDifferentSearch": "Prueba con otro nombre o ruta.",
-          "disableSource": "Desactiva una fuente para gestionar sus worktrees individualmente.",
-          "appearWhenDetected": "Los worktrees nuevos aparecerán aquí cuando Orca los detecte.",
           "openGlobalSettings": "Ajustes globales",
-          "globalSettingsSources": "Estas fuentes tienen una configuración global que puedes anular aquí:",
           "searchHiddenPlaceholder_one": "Buscar en {{count}} worktree…",
           "searchHiddenPlaceholder_other": "Buscar en {{count}} worktrees…",
-          "searchHiddenPlaceholder_many": "Buscar en {{count}} worktrees…"
+          "searchHiddenPlaceholder_many": "Buscar en {{count}} worktrees…",
+          "hiddenCount": "Ocultos: {{count}}",
+          "showAllFrom": "Mostrar todos de {{value0}}",
+          "sourceOptions": "Opciones de {{value0}}"
         },
         "WorktreeVisibilitySourceList": {
           "claude": "Claude Code",
@@ -7680,12 +7671,9 @@
           "worktreeRoot": "Raíz de worktrees",
           "add": "Añadir",
           "rootHelp": "Orca reconocerá los worktrees dentro de esta carpeta.",
-          "visibility": "Visibilidad de {{value0}}",
           "show": "Mostrar",
           "hide": "Ocultar",
           "overridingGlobal": "Anulando la configuración global: {{value0}}",
-          "projectOnly": "Añadida solo en este proyecto.",
-          "useGlobalFor": "Usar la configuración global para {{value0}}",
           "useGlobal": "Usar global"
         },
         "add": {
@@ -7903,7 +7891,6 @@
           "addRemoteServerDetail": "Orca en otro equipo, sin SSH.",
           "addRemoteHostDetail": "Host SSH o servidor Orca",
           "addWslHost": "Agregar distro WSL",
-          "addWslHostDetail": "Ejecuta un servidor Orca dentro de una distro WSL 2. Experimental.",
           "addRemoteHostDetailWithWsl": "Host SSH, servidor Orca o distro WSL",
           "turnOnWslHosts": "Activar"
         },
@@ -8227,8 +8214,6 @@
           "idle": "Inactivo",
           "failed": "No se pudo iniciar",
           "kind": "Distro WSL",
-          "turnedOff": "Los hosts WSL están desactivados en Ajustes → Experimental",
-          "turnedOffShort": "Desactivado en Ajustes → Experimental",
           "serverFilesMissing": "Esta versión de Orca no puede ejecutar hosts WSL (faltan archivos del servidor).",
           "serverFilesMissingShort": "Esta versión no puede ejecutar hosts WSL",
           "removalPending": "La eliminación no terminó",
@@ -8998,9 +8983,6 @@
           "515baa0f5c": "Grabación de pantalla"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantiene visible un resaltado a nivel de panel después de una campana del terminal o eventos de finalización de agente hasta que interactúes con ese panel. Experimental mientras ajustamos la señal.",
-          "ec897e8d89": "Atención del terminal",
-          "88b7613afb": "Resaltado persistente del panel para campanas del terminal y eventos de finalización de agentes.",
           "ca2219fe5e": "Muestra una pequeña mascota animada fijada en la esquina inferior derecha. Elige un personaje (Claudino, OpenCode, Gremlin) o carga tu propio PNG, APNG, GIF, WebP, JPG o SVG desde el menú de mascota de la barra de estado. Ocúltala cuando quieras desde el mismo menú sin desactivar este ajuste.",
           "dd6f0a1d45": "Mascota",
           "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha.",
@@ -10234,7 +10216,9 @@
           "bb4ac88514": "Peso de fuente",
           "5ae74b7796": "Tipografía del terminal",
           "a157b95a08": "Familia de fuentes",
-          "kitty_import": "Importar desde Kitty"
+          "kitty_import": "Importar desde Kitty",
+          "a14a427ae4": "Grosor de la línea divisoria del panel.",
+          "835aad4f9d": "Grosor del divisor"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "px",
@@ -10365,7 +10349,12 @@
           "44a006ab99": "Tema oscuro",
           "deleted_imported_theme": "Se eliminó «{{value0}}»",
           "undo": "Deshacer",
-          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro."
+          "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
+          "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
+          "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro.",
+          "43afde3df7": "Color del divisor claro",
+          "3a05b51211": "Color del divisor oscuro"
         },
         "TerminalWindowSection": {
           "1705318506": "Color magenta ANSI",
@@ -11129,17 +11118,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "no leído",
-            "f10d307468": "finalización",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notificación",
-            "8facf10138": "campana",
-            "edc49480a1": "panel",
-            "268e99d957": "resaltado",
-            "01567f19ca": "atención",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Resaltado persistente del panel para eventos de timbre de terminal y finalización de agentes.",
-            "9e4ddf776d": "Atención de terminal",
             "9af7a518db": "personaje",
             "791fefc0b0": "esquina",
             "65df471ab2": "animado",
@@ -12237,7 +12215,15 @@
             "651c993c32": "Familia de fuentes",
             "64f6b4fdf6": "El foco sigue al mouse",
             "kitty_import": "Importar desde Kitty",
-            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf."
+            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf.",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla la línea divisoria entre paneles en modo claro.",
+            "9c32726f47": "Controla la línea divisoria entre paneles en modo oscuro.",
+            "f637a7dee9": "grosor",
+            "e58d4040d0": "Grosor de la línea divisoria del panel.",
+            "9ae234eae2": "Grosor del divisor",
+            "88f3d1cec0": "Color del divisor oscuro",
+            "18a9f63aff": "Color del divisor claro"
           },
           "windows": {
             "search": {
@@ -13954,18 +13940,15 @@
         "wslHostsExperimental": {
           "toggleLabel": "Alternar distros WSL como hosts",
           "title": "Distros WSL como hosts",
-          "description": "Agrega una distro WSL 2 como host. Orca ejecuta su servidor dentro de la distro, así que git, los archivos y las terminales de los proyectos nuevos de allí se ejecutan de forma nativa en Linux.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "distro"
         },
         "wslHosts": {
           "title": "Hosts WSL",
-          "experimental": "Experimental",
           "description": "Orca ejecuta un servidor dentro de cada distro. Abrir un proyecto nunca inicia una distro detenida: haz clic en Iniciar, abre una terminal nueva o conéctala aquí.",
           "add": "Agregar distro WSL",
           "connect": "Conectar",
-          "turnOn": "Abrir opciones experimentales",
           "forceUpdate": "Forzar actualización",
           "chip": "WSL",
           "notStartedAsWslHost": "Un host SSH inició este servidor, así que los proyectos no pueden moverse aquí. Reinícialo como host WSL para solucionarlo.",
@@ -14413,7 +14396,6 @@
           "noOtherAccess": "Ningún otro acceso",
           "replacesShortcut": "{{value0}} ({{value1}}) reemplaza tu atajo para {{value2}}.",
           "updatesKeepApproval": "Las actualizaciones solo vuelven a preguntar por accesos nuevos",
-          "fullAccessUpdates": "Las actualizaciones pueden cambiar su código sin preguntar",
           "editsFileTypes": "Abre y edita archivos {{value0}} en Orca. Puede leer los archivos que abre.",
           "install": "Instalar y activar",
           "keepOff": "Mantener desactivado",
@@ -16481,7 +16463,8 @@
           "16a9f0446a": "No se encontraron configuraciones de Ghostty para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "ajustes",
-          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>"
+          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -20698,7 +20681,8 @@
         "loading": "Cargando imagen…",
         "loadFailed": "No se pudo cargar {{name}}",
         "closedImageChanged": "La vista previa se cerró porque cambió una imagen. Abre una miniatura para capturar el conjunto actual.",
-        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual."
+        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual.",
+        "annotateUnavailable": "Esta imagen ya no está en pantalla. Cierra la vista previa y ábrela de nuevo para anotarla."
       },
       "install": {
         "checking": "Comprobando si {{agent}} está listo en este host…",
@@ -22071,10 +22055,13 @@
       "settings": "Configuración del chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenido copiado",
-        "textAttachment": "Archivo de texto adjunto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar contenido",
         "saveFile": "Guardar archivo",
+        "tooLargeToCopy": "Demasiado grande para copiar",
+        "moreActions": "Más acciones",
+        "openInOrcaBrowser": "Abrir en el navegador Orca",
+        "openInSystemBrowser": "Abrir en el navegador del sistema",
+        "openInEditor": "Abrir en el editor",
         "copyTooLarge": "Este archivo es demasiado grande para copiarlo. Guárdalo en su lugar.",
         "exportError": "No se pudo exportar el archivo adjunto. Inténtalo de nuevo.",
         "unreadableReply": "No se pudo leer la respuesta del archivo adjunto. Inténtalo de nuevo.",
@@ -22471,7 +22458,10 @@
         "gcloudProject": "Proyecto {{project}}",
         "otherWaysMenu": "Otras formas de iniciar sesión…",
         "useGcloudLogin": "Usar tu inicio de sesión de gcloud",
-        "otherWaysLabel": "Otras formas de iniciar sesión"
+        "otherWaysLabel": "Otras formas de iniciar sesión",
+        "useGateway": "Usar la puerta de enlace configurada",
+        "gatewayFound": "Configurada para Antigravity en este host",
+        "askGateway": "¿Usar la puerta de enlace de Antigravity configurada en su lugar?"
       },
       "pairedServerAsk": {
         "always": "Permitir siempre {{server}}",
@@ -22709,6 +22699,66 @@
         "cancelled": "Respuesta cancelada",
         "replyingToYouLabel": "Respondiendo a tu mensaje",
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
+      },
+      "notes": {
+        "add": "Añadir",
+        "addNote": "Añadir nota",
+        "annotate": "Anotar",
+        "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
+        "atTime": "en {{time}}",
+        "clear": "Borrar",
+        "close": "Cerrar",
+        "closeEditor": "Cerrar editor",
+        "copied": "Copiado como PNG",
+        "copy": "Copiar imagen",
+        "discard": "Descartar",
+        "discardNew": "Descartar nota {{number}}",
+        "done": "Listo",
+        "download": "Descargar",
+        "editNote": "Editar nota {{number}}: {{text}}",
+        "emptyBox": "Arrastra para enmarcar un área",
+        "emptyPin": "Haz clic para marcar un punto",
+        "fit": "Ajustar",
+        "frameLimit": "Hasta 8 fotogramas de vídeo por mensaje. Cierra primero para añadir estas notas o añade esta nota en un momento que ya tenga notas.",
+        "hide": "Ocultar notas",
+        "hint": "Clic para marcar, arrastra para enmarcar",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Seguir editando",
+        "markLabel": "Nota {{number}}: {{text}}",
+        "markUnadded": "Nota {{number}}, aún no añadida",
+        "mediaLabel": "Contenido. Haz clic para marcar un punto o arrastra para enmarcar un área; Intro marca el centro.",
+        "newNote": "Nota nueva",
+        "notAdded": "La nota {{number}} aún no está añadida.",
+        "notSaved": "Tu cambio en la nota {{number}} no está guardado.",
+        "noteNumber": "Nota {{number}}",
+        "placeholder": "Añade una nota",
+        "remove": "Quitar",
+        "removeNote": "Quitar nota {{number}}",
+        "removed_many": "{{count}} quitadas",
+        "removed_one": "{{count}} quitada",
+        "removed_other": "{{count}} quitadas",
+        "save": "Guardar",
+        "showNotes_many": "Mostrar notas ({{count}})",
+        "showNotes_one": "Mostrar notas ({{count}})",
+        "showNotes_other": "Mostrar notas ({{count}})",
+        "stepBlocked": "Cierra o borra las notas para cambiar de imagen",
+        "title": "Notas",
+        "undo": "Deshacer",
+        "zoom": "Zoom",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "annotateTooLarge": "Esta imagen es demasiado grande para dibujar notas (más de 33 megapíxeles).",
+        "imageNotReady": "La imagen aún no está lista.",
+        "closeNoMessageBox": "No hay cuadro de mensaje.",
+        "closeNoImages": "Este chat no admite imágenes.",
+        "closeEditingQueued": "Termina la edición en cola.",
+        "closeGoal": "Un objetivo no usa imágenes.",
+        "closeCommand": "El mensaje tiene un comando.",
+        "closeFailed": "No se pudo añadir la imagen.",
+        "closeTooLarge": "Demasiado grande para notas.",
+        "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
+        "closeAdds": "Se añaden a tu mensaje al cerrar",
+        "closeAndAdd": "Cerrar y añadir las notas al mensaje"
       }
     },
     "tab": {
@@ -25347,7 +25397,9 @@
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
       "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
+      "gateway": "Puerta de enlace configurada",
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",

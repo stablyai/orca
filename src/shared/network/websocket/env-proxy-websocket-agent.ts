@@ -4,7 +4,11 @@ import { isIP } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import WebSocket, { type ClientOptions } from 'ws'
-import { normalizeProxyBypassRules, normalizeProxyUrl } from '../network-proxy'
+import {
+  normalizeProxyBypassRules,
+  normalizeProxyUrl,
+  withDefaultHttpProxyScheme
+} from '../network-proxy'
 import { matchesProxyBypassRules } from '../proxy-bypass-rules'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
@@ -12,11 +16,10 @@ const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_P
 const PLAIN_PROXY_ENV_KEYS = ['http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY'] as const
 const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'] as const
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
-const SCHEME_PREFIX_RE = /^[a-z][a-z0-9+.-]*:\/\//i
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
 
-type ConnectRequestOptions = ClientRequestArgs & {
+export type ConnectRequestOptions = ClientRequestArgs & {
   servername?: string
   rejectUnauthorized?: boolean
   ca?: TlsConnectionOptions['ca']
@@ -28,7 +31,7 @@ type ConnectRequestOptions = ClientRequestArgs & {
 }
 
 // @types/node requires a Duplex second arg even though Node's Agent ignores it when err is non-null.
-function invokeConnectError(
+export function invokeConnectError(
   callback: (err: Error | null, stream: Duplex) => void,
   error: Error
 ): void {
@@ -37,11 +40,22 @@ function invokeConnectError(
   callback(error, closed)
 }
 
-function unbracketHost(host: string): string {
+const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
+
+/** Certificate options the WebSocket caller set for the target, verifying by default. */
+export function targetTlsOptions(options: ConnectRequestOptions): TlsConnectionOptions {
+  const set = TARGET_TLS_KEYS.filter((key) => options[key] !== undefined)
+  return {
+    rejectUnauthorized: options.rejectUnauthorized ?? true,
+    ...Object.fromEntries(set.map((key) => [key, options[key]]))
+  }
+}
+
+export function unbracketHost(host: string): string {
   return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
 }
 
-function formatHostForAuthority(host: string): string {
+export function formatHostForAuthority(host: string): string {
   return isIP(host) === 6 ? `[${host}]` : host
 }
 
@@ -106,9 +120,7 @@ function resolveProxyAndTarget(
   if (!rawProxy) {
     return null
   }
-  const normalized = normalizeProxyUrl(
-    SCHEME_PREFIX_RE.test(rawProxy) ? rawProxy : `http://${rawProxy}`
-  )
+  const normalized = normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
   if (!normalized.ok || !normalized.value) {
     return null
   }
@@ -137,7 +149,7 @@ export function resolveEnvProxyUrlForWebSocket(
   return resolveProxyAndTarget(targetUrl, env)?.proxyUrl ?? null
 }
 
-class HttpConnectProxyAgent extends Agent {
+export class HttpConnectProxyAgent extends Agent {
   readonly protocol: 'http:' | 'https:'
   private readonly proxyUrl: URL
   private readonly targetUrl: URL
@@ -273,15 +285,7 @@ class HttpConnectProxyAgent extends Agent {
           // Pass host so IP-literal targets verify against their IP SAN instead of falling back to localhost.
           host: targetHost,
           servername: isIP(rawServername) ? '' : rawServername,
-          rejectUnauthorized: options.rejectUnauthorized ?? true,
-          ...(options.ca !== undefined ? { ca: options.ca } : {}),
-          ...(options.cert !== undefined ? { cert: options.cert } : {}),
-          ...(options.key !== undefined ? { key: options.key } : {}),
-          ...(options.passphrase !== undefined ? { passphrase: options.passphrase } : {}),
-          ...(options.pfx !== undefined ? { pfx: options.pfx } : {}),
-          ...(options.checkServerIdentity !== undefined
-            ? { checkServerIdentity: options.checkServerIdentity }
-            : {})
+          ...targetTlsOptions(options)
         })
       } catch (error) {
         socket.destroy()

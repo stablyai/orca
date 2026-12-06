@@ -18,6 +18,7 @@ import type { NativeChatStructuredComposerTransport } from '@/components/native-
 import { useNativeChatComposerError } from '@/components/native-chat/composer/controls/use-native-chat-composer-notice'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatEmptyState } from '@/components/native-chat/host-access/NativeChatEmptyState'
+import { NativeChatPaneFileDropSurface } from '@/components/native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { NativeChatUserMessageRow } from '@/components/native-chat/messages/rows/NativeChatUserMessageRow'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -203,7 +204,8 @@ export default function PendingNativeChatCreation({
     ) : null
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={entry.request.displayName || entry.request.name}
         isError={isError}
@@ -211,55 +213,58 @@ export default function PendingNativeChatCreation({
         onCancel={dismiss}
       />
       <PaneCard>
-        <div
-          data-native-chat-root="true"
-          className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
-          style={appearanceStyle}
-          data-native-chat-scheme={appearanceStyle.colorScheme}
-        >
-          <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
-            {steps ? (
-              <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-                <div className={nativeChatTranscriptOuterClass(false)}>
-                  <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
-                    {heldMessage !== null ? (
-                      <HeldMessageRow
-                        creationId={creationId}
-                        text={heldMessage}
-                        images={entry.heldChatAttachments}
-                      />
-                    ) : null}
-                    {steps}
+        {/* Like a started chat's pane: without this owner the composer's file-drop claim has nowhere to register. */}
+        <NativeChatPaneFileDropSurface className="relative flex min-h-0 w-full flex-1 flex-col">
+          <div
+            data-native-chat-root="true"
+            className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
+            style={appearanceStyle}
+            data-native-chat-scheme={appearanceStyle.colorScheme}
+          >
+            <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
+              {steps ? (
+                <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
+                  <div className={nativeChatTranscriptOuterClass(false)}>
+                    <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
+                      {heldMessage !== null ? (
+                        <HeldMessageRow
+                          creationId={creationId}
+                          text={heldMessage}
+                          images={entry.heldChatAttachments}
+                        />
+                      ) : null}
+                      {steps}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-              // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
-              <NativeChatEmptyState
-                kind="empty"
-                agent={agent}
-                status={<PendingCreationStatusLine entry={entry} />}
-              />
-            )}
+              ) : (
+                // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
+                <NativeChatEmptyState
+                  kind="empty"
+                  agent={agent}
+                  status={<PendingCreationStatusLine entry={entry} />}
+                />
+              )}
+            </div>
+            <PendingCreationQueuedMessages
+              creationId={creationId}
+              messages={entry.queuedChatMessages}
+              locked={handedOff}
+              onRemoved={() => composerRef.current?.focus()}
+            />
+            <NativeChatComposer
+              ref={composerRef}
+              terminalTabId={tabId}
+              paneKey={`${tabId}:composer`}
+              draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
+              targetPtyId={null}
+              agent={agent}
+              structuredTransport={transport}
+              notices={notices}
+              workspacePending
+            />
           </div>
-          <PendingCreationQueuedMessages
-            creationId={creationId}
-            messages={entry.queuedChatMessages}
-            locked={handedOff}
-            onRemoved={() => composerRef.current?.focus()}
-          />
-          <NativeChatComposer
-            ref={composerRef}
-            terminalTabId={tabId}
-            paneKey={`${tabId}:composer`}
-            draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
-            targetPtyId={null}
-            agent={agent}
-            structuredTransport={transport}
-            notices={notices}
-            workspacePending
-          />
-        </div>
+        </NativeChatPaneFileDropSurface>
       </PaneCard>
     </div>
   )

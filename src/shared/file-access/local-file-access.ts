@@ -38,13 +38,24 @@ export function parseUncHostNotAllowedError(error: unknown): string | null {
   return host || null
 }
 
+export const UNC_HOST_ACCESS_CANCELLED_PREFIX = 'Cancelled opening network share '
+
 export class UncHostAccessCancelledError extends Error {
   constructor(host: string) {
-    super(`Cancelled opening network share ${host}`)
+    super(`${UNC_HOST_ACCESS_CANCELLED_PREFIX}${host}`)
     this.name = 'UncHostAccessCancelledError'
   }
 }
 
+export function isUncHostAccessCancelledMessage(message: string): boolean {
+  return message.includes(UNC_HOST_ACCESS_CANCELLED_PREFIX)
+}
+
 export function isUncHostAccessCancelledError(error: unknown): boolean {
-  return error instanceof UncHostAccessCancelledError
+  return (
+    error instanceof UncHostAccessCancelledError ||
+    (error instanceof Error &&
+      (error.name === 'UncHostAccessCancelledError' ||
+        isUncHostAccessCancelledMessage(error.message)))
+  )
 }

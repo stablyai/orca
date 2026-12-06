@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type {
   DiscoveredGitRepoRoot,
@@ -96,12 +97,16 @@ function parsePorcelainV2Status(stdout: string): {
   return { branch, upstream, ahead, behind, changes }
 }
 
-async function queryRepoStatus(root: DiscoveredGitRepoRoot): Promise<MultiRepoRepositoryStatus> {
+async function queryRepoStatus(
+  root: DiscoveredGitRepoRoot,
+  ceilingDir?: string
+): Promise<MultiRepoRepositoryStatus> {
   try {
     const result = await runProcess({
       program: 'git',
       args: ['status', '--porcelain=v2', '--branch', '-uall', '-z'],
-      cwd: root.rootPath
+      cwd: root.rootPath,
+      ...(ceilingDir ? { env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } } : {})
     })
     if (result.code !== 0) {
       return {
@@ -186,10 +191,20 @@ export async function collectMultiRepoWorkspaceStatus(
     }
   }
 
+  const canonicalWorkspaceRoot = await safeRealpath(options.workspaceRoot)
+  const discoveredCeilingDir = path.dirname(canonicalWorkspaceRoot)
+
   const repositories: MultiRepoRepositoryStatus[] = []
   for (let i = 0; i < candidates.length; i += MAX_STATUS_CONCURRENCY) {
     const batch = candidates.slice(i, i + MAX_STATUS_CONCURRENCY)
-    const batchResults = await Promise.all(batch.map(queryRepoStatus))
+    const batchResults = await Promise.all(
+      batch.map(async (candidate) => {
+        const ceilingDir = candidate.memberId
+          ? path.dirname(await safeRealpath(candidate.rootPath))
+          : discoveredCeilingDir
+        return queryRepoStatus(candidate, ceilingDir)
+      })
+    )
     repositories.push(...batchResults)
   }
 

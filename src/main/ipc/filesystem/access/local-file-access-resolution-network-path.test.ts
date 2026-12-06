@@ -290,17 +290,26 @@ describe('user-named files on network shares vs WSL and registered shares', () =
     expect(localFileUriPath('file:////attacker.example/share/file.txt')).toBeNull()
   })
 
-  it('rejects URL-delimiter spoofing in UNC host keys and display names', () => {
+  it('rejects URL-delimiter, percent-encoded, and invisible-char spoofing in UNC hosts and keeps display == key', () => {
     for (const spoofed of [
       'trusted.corp#.evil.com',
       'trusted.corp?.evil.com',
+      'trusted%2ecorp',
+      'file%73erver',
+      'trusted\u00ad.corp',
+      'trusted\u200b.corp',
+      'trusted\u202e.corp',
       '@evil.com',
       'trusted.corp\nevil.com'
     ]) {
       expect(normalizeUncHostKey(spoofed)).toBe('')
       expect(formatUncHostForDisplay(spoofed)).toBe('')
     }
-    expect(formatUncHostForDisplay('trusted.corp:8080')).toBe('trusted.corp:8080')
+    for (const valid of ['trusted.corp:8080', 'bücher.example@SSL', 'FILESERVER.CORP']) {
+      const displayed = formatUncHostForDisplay(valid)
+      expect(displayed).not.toBe('')
+      expect(normalizeUncHostKey(valid)).toBe(displayed.toLowerCase())
+    }
     expect(formatUncHostForDisplay('bücher.example@SSL')).toBe('xn--bcher-kva.example@SSL')
   })
 })

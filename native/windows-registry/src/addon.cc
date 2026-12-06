@@ -29,6 +29,8 @@ namespace {
 // Registry value names cap at 32767 wide chars; data at 1 MB, matching upstream's ceiling.
 constexpr DWORD kNameMax = 32767;
 constexpr DWORD kDataMax = 1024 * 1024;
+// Contract v2: getKey returns null only for absent keys and throws on open/enum/malformed errors.
+constexpr uint32_t kContractVersion = 2;
 
 Napi::Value GetKey(const Napi::CallbackInfo& info) {
   auto env = info.Env();
@@ -137,6 +139,7 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("getKey", Napi::Function::New(env, GetKey));
+  exports.Set("contractVersion", Napi::Number::New(env, kContractVersion));
   return exports;
 }
 

@@ -28,20 +28,20 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
   useTranslation()
-  // The rail owns Settings, Help and Reveal current when it is on.
+  // The rail owns Settings, Help, Reveal current and the Workspace board toggle when it is on,
+  // so the footer row has nothing left (and no empty bordered strip).
   const appRailVisible = useAppStore(selectAppRailVisible)
-  if (appRailVisible && !workspaceBoardAvailable) {
-    // Nothing left for the footer row, so no empty bordered strip.
+  if (appRailVisible) {
     return null
   }
   return (
     <div className="mt-auto shrink-0">
       <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1">
-          {appRailVisible ? null : <SidebarSettingsHelpMenu />}
+          <SidebarSettingsHelpMenu />
         </div>
         <div className="flex items-center gap-1">
-          {appRailVisible ? null : <ScrollToCurrentWorkspaceToolbarButton />}
+          <ScrollToCurrentWorkspaceToolbarButton />
           {/* Unmounted for new profiles, so its one-time "moved" hint never runs either. */}
           {workspaceBoardAvailable ? <WorkspaceBoardToolbarButton {...boardProps} /> : null}
         </div>

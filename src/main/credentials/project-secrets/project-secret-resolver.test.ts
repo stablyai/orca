@@ -40,7 +40,7 @@ describe('ProjectSecretResolver', () => {
         projectId: 'proj_1',
         hostId: 'local',
         name: 'DATABASE_URL',
-        value: { kind: 'host-vault', sealedRef: 'vault:db', hint: 'ocal' },
+        value: { kind: 'host-vault', sealedRef: 'vault:db' },
         updatedAt: 100
       },
       {
@@ -153,13 +153,12 @@ describe('ProjectSecretResolver', () => {
       projectId: 'proj_1',
       hostId: 'local',
       name: 'API_KEY',
-      value: { kind: 'host-vault', sealedRef: 'internal-key-secret-blob', hint: '9a2f' },
+      value: { kind: 'host-vault', sealedRef: 'internal-key-secret-blob' },
       updatedAt: 500
     })
     expect(summary).toEqual({
       name: 'API_KEY',
       kind: 'host-vault',
-      hint: '9a2f',
       updatedAt: 500
     })
     expect(JSON.stringify(summary)).not.toContain('internal-key-secret-blob')
