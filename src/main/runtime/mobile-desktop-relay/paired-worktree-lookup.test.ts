@@ -55,6 +55,8 @@ function depsWith(
   const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
   const serverRows: ServerWorktreeRows = {
     sync: async () => {},
+    // These tests drive the paired lookup path, not the relayed-row reuse window.
+    sentAt: () => null,
     refresh: async () => listing(),
     rows: (environment, rowFence) =>
       environment === environmentId && rowFence === fence ? rows() : null
@@ -98,6 +100,8 @@ describe('resolvePairedWorktreeId', () => {
     const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {
       sync: async () => {},
+      // These tests drive the paired lookup path, not the relayed-row reuse window.
+      sentAt: () => null,
       refresh: async () => {
         current = [row('repo::/w', 'inst-new')]
         return listing()
@@ -130,6 +134,8 @@ describe('resolvePairedWorktreeId', () => {
     const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {
       sync: async () => {},
+      // These tests drive the paired lookup path, not the relayed-row reuse window.
+      sentAt: () => null,
       // ...and this call's fetch failed, leaving those rows as the last successful read.
       refresh: async () => undefined,
       rows: (environment, rowFence) =>
@@ -154,6 +160,8 @@ describe('resolvePairedWorktreeId', () => {
     const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {
       sync: async () => {},
+      // These tests drive the paired lookup path, not the relayed-row reuse window.
+      sentAt: () => null,
       // The server re-paired while the fetch ran; the refresh reports the new fence.
       refresh: async () => ({
         ...rePaired,

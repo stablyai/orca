@@ -16,6 +16,7 @@ import { scanWorkspaceRepos } from '../../../../git/repos/workspace-repo-scan'
 export const WORKTREE_SCAN_REPOS_METHOD = defineMethod({
   name: 'worktree.scanGitRepos',
   permission: 'workspace',
+  share: 'not-shared',
   params: WorktreeScanRepos,
   handler: async (params, { runtime }) => {
     const worktree = await runtime.showManagedWorktree(params.worktree)

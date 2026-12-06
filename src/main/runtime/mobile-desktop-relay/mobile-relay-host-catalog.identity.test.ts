@@ -57,6 +57,8 @@ function catalogWithRefresh(
   } as unknown as MobileDesktopRelayHosts
   const serverRows: ServerWorktreeRows = {
     sync: async () => {},
+    // These tests drive the paired identity path, not the relayed-row reuse window.
+    sentAt: () => null,
     refresh: async () => {
       await refresh()
       // A confirmed refresh answers with the listing it verified; undefined would mean it failed.
@@ -79,6 +81,8 @@ function catalogWith(rows: MobileRelayServerWorktreeRow[]): MobileRelayHostCatal
   } as unknown as MobileDesktopRelayHosts
   const serverRows: ServerWorktreeRows = {
     sync: async () => {},
+    // These tests drive the paired identity path, not the relayed-row reuse window.
+    sentAt: () => null,
     refresh: async () => undefined,
     rows: (environment) => (environment === environmentId ? rows : null)
   }
@@ -174,6 +178,8 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     const hosts = { list: async () => current } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {
       sync: async () => {},
+      // These tests drive the paired identity path, not the relayed-row reuse window.
+      sentAt: () => null,
       refresh: async () => undefined,
       // Only the old pairing ever listed rows for this server.
       rows: (environment, fence) =>
@@ -200,6 +206,8 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
     const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {
       sync: async () => {},
+      // These tests drive the paired identity path, not the relayed-row reuse window.
+      sentAt: () => null,
       refresh,
       rows: (environment) => (environment === environmentId ? rows : null)
     }
