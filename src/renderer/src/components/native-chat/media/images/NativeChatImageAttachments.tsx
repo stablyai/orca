@@ -47,9 +47,13 @@ function notesSource(
   runtimeContext: RuntimeFileOperationArgs | null | undefined
 ): NativeChatNotesSource {
   const connectionId = runtimeContext?.connectionId
+  const remote = classifyRemoteImageRefBlock(block)
+  const url = remote ? remote.url : block?.url
   return {
-    ...(block?.path ? { path: block.path, ...(connectionId ? { connectionId } : {}) } : {}),
-    ...(block?.url ? { url: block.url } : {})
+    ...(block?.path && !remote
+      ? { path: block.path, ...(connectionId ? { connectionId } : {}) }
+      : {}),
+    ...(url ? { url } : {})
   }
 }
 
@@ -195,11 +199,8 @@ export function NativeChatImageAttachments({
         (loadedRemoteUrls.has(remote.url) || isApprovedRemoteChatImageUrl(remote.url)))
     )
   }
-  const resolvedImages = images.map((block) => {
-    const remote = classifyRemoteImageRefBlock(block)
-    return remote ? { ...block, url: remote.url } : block
-  })
-  const viewableImages = resolvedImages.filter((_block, index) => isImageViewable(images[index]))
+  // Keep original block identities stable so useNativeChatFollowedImage does not loop on open.
+  const viewableImages = images.filter(isImageViewable)
   // The image open in this message's viewer, followed by identity as the message's images change.
   const [viewing, setViewing] = useNativeChatFollowedImage(viewableImages)
   // Annotate from the image set acts on the row's images as they are when it is pressed.
@@ -228,9 +229,7 @@ export function NativeChatImageAttachments({
           images: shown.map(({ image }) => image),
           annotate: (block) => {
             const tileAt = nativeChatCapturedImageIndex(latestAllImages.current, block)
-            const remote = classifyRemoteImageRefBlock(block)
-            const targetBlock = remote ? { ...block, url: remote.url } : block
-            const at = nativeChatCapturedImageIndex(latestViewableImages.current, targetBlock)
+            const at = nativeChatCapturedImageIndex(latestViewableImages.current, block)
             if (!mounted.current || at === -1 || tileAt === -1) {
               return false
             }
@@ -280,10 +279,9 @@ export function NativeChatImageAttachments({
       data-native-chat-gallery-item={gallery ? '' : undefined}
       className={cn('mb-2 flex flex-wrap gap-1.5', className)}
     >
-      {images.map((image, index) => {
+      {images.map((image) => {
         const { key } = nextImageKey(image, `-${transcriptImageIdentity(image, runtimeContext)}`)
         const remote = classifyRemoteImageRefBlock(image)
-        const resolved = resolvedImages[index]
         return (
           <NativeChatImageTile
             key={key}
@@ -297,7 +295,7 @@ export function NativeChatImageAttachments({
             onRemoteImageLoaded={markRemoteLoaded}
             onOpen={() => {
               if (!(group.current && gallery?.tryOpen(group.current, image))) {
-                const viewableIndex = viewableImages.indexOf(resolved)
+                const viewableIndex = viewableImages.indexOf(image)
                 if (viewableIndex !== -1) {
                   setViewing(viewableIndex)
                 }

@@ -35,7 +35,6 @@ export function NativeChatImageTile({
 }): React.JSX.Element {
   const remote = classifyRemoteImageRefBlock(block)
   const [localApprovedUrl, setLocalApprovedUrl] = useState<string | null>(null)
-  const resolvedBlock = remote ? { ...block, url: remote.url } : block
   const needsRemoteGate =
     remote !== null &&
     (remote.kind === 'http' ||
@@ -54,7 +53,7 @@ export function NativeChatImageTile({
         }}
         renderLoaded={() => (
           <NativeChatImageTileContent
-            block={resolvedBlock}
+            block={block}
             runtimeContext={runtimeContext}
             onOpen={onOpen}
             className={className}
@@ -66,7 +65,7 @@ export function NativeChatImageTile({
   }
   return (
     <NativeChatImageTileContent
-      block={resolvedBlock}
+      block={block}
       runtimeContext={runtimeContext}
       onOpen={onOpen}
       className={className}

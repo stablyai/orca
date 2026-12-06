@@ -7,6 +7,7 @@ import {
 import { localImagePathToSrc } from '../../../editor/document-images/local-image-src-path'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { chatImageAccess } from '../../../../lib/files/access/local-file-access'
+import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 
 export type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
 
@@ -21,7 +22,8 @@ export function transcriptImageIdentity(
   block: ImageRef,
   runtimeContext: RuntimeFileOperationArgs | null | undefined
 ): string {
-  const source = block.url?.trim() || block.path
+  const remote = classifyRemoteImageRefBlock(block)
+  const source = remote ? remote.url : block.url?.trim() || block.path
   const filePath = block.path ?? source ?? ''
   if (renderableImageSource(source)) {
     return `external\0${source ?? ''}`
@@ -36,6 +38,9 @@ export function transcriptImageIdentity(
 }
 
 export function transcriptImageLocalRawSrc(block: ImageRef | undefined): string | undefined {
+  if (classifyRemoteImageRefBlock(block)) {
+    return undefined
+  }
   const url = block?.url?.trim() || undefined
   if (url) {
     return renderableImageSource(url) ? undefined : url
@@ -49,7 +54,8 @@ export function useTranscriptImageSrc(
   runtimeContext: RuntimeFileOperationArgs | null | undefined,
   active: boolean
 ): { source: string | undefined; displaySrc: string | undefined; external: boolean } {
-  const source = block?.url?.trim() || block?.path
+  const remote = classifyRemoteImageRefBlock(block)
+  const source = remote ? remote.url : block?.url?.trim() || block?.path
   const filePath = block?.path ?? source ?? ''
   const external = renderableImageSource(source)
   const localRawSrc = transcriptImageLocalRawSrc(block)

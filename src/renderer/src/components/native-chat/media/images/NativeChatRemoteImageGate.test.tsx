@@ -170,6 +170,12 @@ describe('NativeChatMarkdown remote image gate', () => {
       'https://cdn.example/proto-rel.png'
     ])
 
+    // Opening the per-message viewer on a loaded remote image-ref must keep stable block identity without looping.
+    fireEvent.click(screen.getByRole('button', { name: 'View image: proto-rel.png' }))
+    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe(
+      'https://cdn.example/proto-rel.png'
+    )
+
     // Virtualized row unmount + remount preserves session approval without re-prompting.
     unmount()
     const remounted = render(
