@@ -17,6 +17,7 @@ import { readPluginLockfile, writePluginLockfile } from './plugin-install-lockfi
 import {
   prunePluginInstallProvenance,
   readPluginInstallProvenance,
+  writeInstalledCatalogOffer,
   writePluginInstallProvenance
 } from './plugin-install-provenance'
 
@@ -79,6 +80,12 @@ export async function publishPluginInstall(input: {
         )
       }
       throw publicationError
+    }
+    if (input.withPublication && input.entry.source.kind === 'marketplace') {
+      // The files already landed; missing offer metadata must fail approval closed, not undo them.
+      await writeInstalledCatalogOffer(input.pluginDir, input.entry).catch((error: unknown) => {
+        console.warn(`[plugins] could not retain ${input.entry.pluginKey}'s catalog offer:`, error)
+      })
     }
   }
   await (input.withPublication ? input.withPublication(write) : write())

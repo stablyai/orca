@@ -56,6 +56,14 @@ export type UpdateToInstall = {
  */
 export type UpdateResult = 'approved' | 'held' | 'failed'
 
+function installedReviewMessage(name: string): string {
+  return translate(
+    'auto.components.settings.PluginUpdateReviewToast.needsReview',
+    '{{value0}} installed and needs your review in Settings → Plugins.',
+    { value0: name }
+  )
+}
+
 async function installOne({
   preview,
   name,
@@ -81,11 +89,7 @@ async function installOne({
       return result.needsReview
         ? {
             result: 'held',
-            error: translate(
-              'auto.components.settings.PluginUpdateReviewToast.needsReview',
-              '{{value0}} installed and needs your review in Settings → Plugins.',
-              { value0: name }
-            )
+            error: installedReviewMessage(name)
           }
         : { result: 'approved' }
     }
@@ -103,7 +107,7 @@ async function installOne({
     console.warn('[plugins] update failed:', cause)
     return {
       result: installed ? 'held' : 'failed',
-      error: catalogInstallErrorMessage(cause),
+      error: installed ? installedReviewMessage(name) : catalogInstallErrorMessage(cause),
       retryLater: !installed && isPluginCatalogUpdating(cause)
     }
   }

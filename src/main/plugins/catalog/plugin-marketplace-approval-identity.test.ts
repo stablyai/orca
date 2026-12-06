@@ -1,7 +1,11 @@
 import '../../persistence/persistence-test-harness'
-import { afterEach, expect, it } from 'vitest'
-import { applyPluginConsent } from '../activation/plugin-enablement'
+import { cp, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { applyPluginConsent, revokePluginConsent } from '../activation/plugin-enablement'
+import * as pluginGit from '../installation/plugin-git-repository'
 import { readPluginLockfile } from '../installation/plugin-install'
+import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import {
   createMarketplaceReviewFixture,
   disposeMarketplaceReviewFixtures,
@@ -9,7 +13,10 @@ import {
   REVIEW_KEY
 } from './plugin-marketplace-review.test-fixture'
 
-afterEach(disposeMarketplaceReviewFixtures)
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await disposeMarketplaceReviewFixtures()
+})
 
 it('refuses an old discovery review when a different install has already published', async () => {
   const f = await createMarketplaceReviewFixture()
@@ -75,3 +82,60 @@ it.each(['withdrawn', 'replaced'] as const)(
     expect(f.store.getSettings().pluginConsents).toEqual({})
   }
 )
+
+it('approves a same-byte repository migration only after the new offer passed publication', async () => {
+  const f = await createMarketplaceReviewFixture()
+  const tree = await f.tree('1.0.0')
+  const installed = await f.install(tree)
+  await f.service.refresh()
+  const provenancePath = join(
+    f.pluginsDir,
+    REVIEW_KEY,
+    '.install-provenance',
+    `${installed.contentHash}.json`
+  )
+  const provenance = await readFile(provenancePath, 'utf8')
+  const moved = {
+    ...REVIEW_ENTRY,
+    source: { ...REVIEW_ENTRY.source, url: 'https://github.com/samples/moved.git' }
+  }
+  await f.refresh([moved])
+  const approve = () =>
+    applyPluginConsent({
+      store: f.store,
+      pluginService: f.service,
+      pluginKey: REVIEW_KEY,
+      reviewedFingerprint: installed.consentFingerprint,
+      decision: 'approve'
+    })
+  await expect(approve()).rejects.toThrow('review the plugin again')
+  expect(f.store.getSettings().pluginConsents).toEqual({})
+  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(async ({ destination }) => {
+    await cp(tree, destination, { recursive: true })
+    return 'b'.repeat(40)
+  })
+  const installer = new PluginMarketplaceInstaller({
+    marketplace: f.marketplace,
+    userDataPath: f.root,
+    hostVersion: '1.4.0',
+    revokeConsent: (pluginKey) =>
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey }),
+    reconcileConsent: () => f.service.reconcileActivationState()
+  })
+  expect(await installer.install(await installer.preview(f.source.id, REVIEW_KEY))).toMatchObject({
+    ok: true,
+    repositoryMoved: true
+  })
+  expect(await readFile(provenancePath, 'utf8')).toBe(provenance)
+  await f.service.refresh()
+  await approve()
+  expect(f.store.getSettings().pluginConsents?.[REVIEW_KEY]).toBe(installed.consentFingerprint)
+  f.store.updateSettings({ pluginConsents: {} })
+  await f.refresh([
+    { ...moved, source: { ...moved.source, url: 'https://github.com/samples/unverified.git' } }
+  ])
+  await expect(approve()).rejects.toThrow('review the plugin again')
+  await f.refresh([])
+  await expect(approve()).rejects.toThrow('review the plugin again')
+  expect(f.store.getSettings().pluginConsents).toEqual({})
+})

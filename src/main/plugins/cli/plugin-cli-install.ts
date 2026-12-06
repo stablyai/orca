@@ -1,6 +1,7 @@
 import {
   buildPluginApprovalRequest,
   pluginNeedsCliApproval,
+  pluginApprovalFingerprint,
   approvalCarryOverWhy,
   PLUGIN_APPROVAL_STALE_CODE,
   PLUGIN_INSTALL_FAILED_CODE,
@@ -141,6 +142,28 @@ async function afterInstallFailure(
     return error
   }
   if (error instanceof PluginApprovalRequiredError) {
+    if (
+      error.data.isDev ||
+      error.data.approvalFingerprint !==
+        pluginApprovalFingerprint({
+          pluginKey: candidate.pluginKey,
+          manifest: candidate.manifest,
+          consentFingerprint: candidate.consentFingerprint,
+          contentIdentity: candidate.contentHash,
+          isDev: false
+        })
+    ) {
+      return new PluginApprovalRequiredError(
+        {
+          ...error.data,
+          nextSteps: [
+            `${entry.pluginKey} ${entry.version} is installed; this approval request is for a different discovered copy.`,
+            ...error.data.nextSteps
+          ]
+        },
+        error.code === PLUGIN_APPROVAL_STALE_CODE
+      )
+    }
     return new PluginApprovalRequiredError(
       {
         ...error.data,

@@ -185,10 +185,9 @@ export function usePluginInstallAction({
         if (themed && (await applyThemes(pluginKey).catch(() => false))) {
           return
         }
-        // Why: a plugin the host left for review is not on, so there is nothing to try, data plugins
-        // included; otherwise only a plugin that is on by now has anything to try, and recipes wait.
+        // A successful explicit approval supersedes the install's earlier review requirement.
         const pendingReview = result.needsReview === true
-        const on = !pendingReview && (execution === 'data' || approvalApplied)
+        const on = execution === 'data' ? !pendingReview : approvalApplied
         const tryIt = on ? pluginTryAction(pluginKey, preview.manifest) : null
         toast.success(
           translate(
