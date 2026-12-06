@@ -48,6 +48,7 @@ import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { workspaceReferenceReview } from '../review/workspace-reference-details'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
+import { WorktreeCardReferenceDetailsHover } from '../details/worktree-card-details-items'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -182,21 +183,32 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
     ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
   return (
-    <span
-      {...staleProps}
-      data-worktree-title-pr-slot=""
-      className="inline-flex min-w-4 shrink-0 items-center justify-end"
-      onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-      onAuxClick={(event) => event.stopPropagation()}
+    <WorktreeCardReferenceDetailsHover
+      card={card}
+      review={titleReview}
+      reviewItem={reviewItems ? singleReviewItem : null}
     >
-      <MetadataActionIcon label={label} href={titleReview!.url} workspaceId={card.worktree.id}>
-        <ReviewIcon
-          review={titleReview!}
-          className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
-        />
-      </MetadataActionIcon>
-    </span>
+      <span
+        {...staleProps}
+        data-worktree-title-pr-slot=""
+        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+        onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onAuxClick={(event) => event.stopPropagation()}
+      >
+        <MetadataActionIcon
+          label={label}
+          href={titleReview!.url}
+          workspaceId={card.worktree.id}
+          tooltip={false}
+        >
+          <ReviewIcon
+            review={titleReview!}
+            className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
+          />
+        </MetadataActionIcon>
+      </span>
+    </WorktreeCardReferenceDetailsHover>
   )
 }
 

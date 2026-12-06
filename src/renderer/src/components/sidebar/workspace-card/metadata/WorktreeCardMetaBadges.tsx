@@ -57,6 +57,7 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     automationProvenance,
     cliProvenance,
     bot,
+    wrapLinear,
     className,
     ...props
   },
@@ -86,6 +87,16 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     referenceItems?.filter(
       (item) => item.type === 'issue' && item.provider !== 'linear' && item.provider !== 'jira'
     ) ?? []
+
+  const linearBadge = linearIssue ? (
+    <MetaIconBadge
+      label={t('auto.components.sidebar.WorktreeCardMeta.b105fd3057', 'Linked Linear {{value0}}', {
+        value0: linearIssue.identifier
+      })}
+    >
+      <LinearIcon className="text-muted-foreground" />
+    </MetaIconBadge>
+  ) : null
 
   return (
     // Radix asChild needs trigger props/ref forwarded to the DOM node for attachment-only hover.
@@ -175,21 +186,22 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           className="inline-flex shrink-0 items-center gap-1.5"
           data-workspace-reference-groups=""
         >
-          <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          {linearItems.length === 1 && wrapLinear ? (
+            wrapLinear(
+              <span className="inline-flex">
+                <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+              </span>,
+              linearItems[0]
+            )
+          ) : (
+            <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
+          )}
           <WorktreeReferenceStack items={reviewItems} details={referenceDetails} />
         </span>
+      ) : linearBadge && wrapLinear ? (
+        wrapLinear(<span className="inline-flex">{linearBadge}</span>, null)
       ) : (
-        linearIssue && (
-          <MetaIconBadge
-            label={t(
-              'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
-              'Linked Linear {{value0}}',
-              { value0: linearIssue.identifier }
-            )}
-          >
-            <LinearIcon className="text-muted-foreground" />
-          </MetaIconBadge>
-        )
+        linearBadge
       )}
       {!reviewItems.length && review && (
         <MetaIconBadge
