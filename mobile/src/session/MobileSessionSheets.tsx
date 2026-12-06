@@ -40,8 +40,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     showCreateTabDrawer,
     setShowCreateTabDrawer,
     hostId,
-    showQuickCommands,
-    setShowQuickCommands,
+    quickCommandsSheet,
+    setQuickCommandsSheet,
     showTerminalLayout,
     setShowTerminalLayout,
     discardMarkdownTarget,
@@ -93,8 +93,9 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
-        visible={showQuickCommands && quickCommandsSupported === true}
-        onClose={() => setShowQuickCommands(false)}
+        visible={quickCommandsSheet !== null && quickCommandsSupported === true}
+        opening={quickCommandsSheet ?? undefined}
+        onClose={() => setQuickCommandsSheet(null)}
         client={client}
         hostId={hostId}
         repoId={
