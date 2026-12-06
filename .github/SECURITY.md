@@ -1,27 +1,40 @@
 # Security Policy
 
+> **Read this first:** Orca is built by a small 5-person team.
+>
+> - **No bug bounty.**
+> - **We do not request or issue CVEs.**
+> - **No AI-generated reports, automated scanner dumps, or batch submissions.**
+> - **No private advisory / embargo theater for non-Critical bugs.**
+>
+> If you are looking for CVE numbers, GHSA trophies, or bounty payouts, please do not submit reports here. Reports that violate the rules below will be closed immediately without comment.
+
 ## Reporting a Vulnerability
 
-**Please do not report exploitable security vulnerabilities through public GitHub issues, pull requests, or discussions.**
+**Please do not report exploitable High/Critical vulnerabilities through public GitHub issues, pull requests, or discussions.**
 
-Report them privately through GitHub:
+Report genuine, high-impact vulnerabilities privately through GitHub:
 [**Security → Report a vulnerability**](https://github.com/stablyai/orca/security/advisories/new).
-Only you and the maintainers can see the report.
 
-Reserve private security advisories for real trust-boundary vulnerabilities where public filing would put users at risk before a fix ships. For hardening ideas, defense-in-depth improvements, privacy/redaction tweaks, or ordinary bugs with no attacker, please open a normal public issue or PR instead — public review and CI produce faster, better fixes.
+Reserve private reports strictly for **exploitable High or Critical trust-boundary vulnerabilities** where public filing would put users at immediate risk before a fix ships. For everything else — Low/Medium bugs, hardening ideas, defense-in-depth improvements, privacy/redaction tweaks, or ordinary bugs — open a normal public issue or PR.
 
-### What Every Report Must Include
+### Strict Submission Requirements
 
-Like the Linux kernel security policy, an untriggerable or theoretical finding is not a security bug. Please include:
+Like the Linux kernel security policy, an untriggerable, partial, or theoretical finding is not a security bug. Every private report **must**:
 
-- the affected component (desktop app, CLI, `orca serve`, SSH relay, mobile app/pairing, runtime RPC, browser pane, agent hooks, Orca Cloud relay)
-- the exact Orca version or commit hash on `main`, and the operating system
-- a **complete, end-to-end working reproducer** verified on the latest release or `main` (no source-only speculation, partial chains, or unverified steps)
-- the **trust boundary crossed**: who the attacker is, what access they start with, and what new capability they gain that they did not already have
+- be written **concisely by a human** (direct prose, not pasted AI-generated walls of text)
+- name the affected component, exact Orca release or `main` commit hash, and OS
+- include a **complete, self-contained, end-to-end working reproducer** verified by you on the latest release or `main` (no source-only speculation, no partial chains, no "step X didn't reproduce")
+- clearly state the **trust boundary crossed**: who the attacker is, what access they start with, and what new capability they gain that they did not already have
 
-### AI-Assisted Reports
+### Zero-Tolerance Policy for AI Slop & Advisory Farming
 
-Using AI tools during research is fine, provided **you** personally verify the full exploit end-to-end against a current build, confirm it crosses a real trust boundary in our threat model below, and write a brief, direct report in your own words. Please do not paste long AI-generated walls of prose, submit unverified batch scans, or split a single root cause or minor hardening suggestions across multiple advisories. Reports that lack a complete working reproducer or ignore the threat model below will be closed quickly without advisories or CVEs.
+We have zero bandwidth to triage automated audits or CVE-farming batches. We will **immediately close without response** any report that:
+
+- appears to be AI-generated, automated scanner output, or copy-pasted boilerplate
+- lacks a complete end-to-end working reproducer on the latest release or `main`
+- submits multiple minor/speculative findings in a batch or splits one root cause across multiple advisories
+- falls outside our Threat Model below, or asks to negotiate CVEs, CVSS scores, or private embargoes
 
 ## Threat Model & Scope
 
@@ -43,13 +56,11 @@ Real trust-boundary crossings on a properly configured installation:
 - **Non-security bugs & privacy/UX tweaks**: crashes without exploitability, diagnostic/log-redaction mismatches in user-initiated reports, or general code-hardening suggestions with no attacker. File these as normal issues or PRs.
 - **Third-party software**: vulnerabilities in third-party agent CLIs, the user's own Git or SSH binaries, or upstream dependencies, unless Orca's use of them makes the problem worse. Report those to their maintainers.
 
-## Supported Versions, CVEs & Disclosure
+## Supported Versions, CVEs, Credit & Disclosure
 
-- **Supported versions**: Fixes land on `main` and ship in the next release. Verify against the latest release or `main` before reporting.
-- **No bug bounty**: Orca does not currently run a paid bug bounty program.
-- **Credit**: We gladly credit valid security fixes in commit trailers (`Reported-by:`) and release notes (including named co-researchers when requested).
-- **Advisory & CVE policy**: We reserve published GitHub Security Advisories and CVE requests strictly for **High or Critical** confirmed vulnerabilities (such as untrusted-input code execution, authentication bypass, or remote credential theft) with a verified end-to-end reproducer against a shipped release or `main`.
-  - **Low and Medium issues, partial chains, defense-in-depth hardening, and out-of-scope findings** are fixed in normal commits and releases with `Reported-by:` credit — without publishing a security advisory or requesting a CVE.
-  - **One CVE per root cause**: Multiple entry points or gestures sharing an underlying sink are consolidated into a single issue.
-  - **Technical bar only**: Advisory publication and CVE assignment follow the verified technical impact of the bug alone, not reporter requests. We do not run private embargoes or negotiate CVEs for sub-High issues.
-- **Disclosure**: We prefer fast, practical fixes over long embargoes. For High/Critical issues, please give maintainers a reasonable window to ship a fix before sharing exploit details publicly; once the fix ships, we will publish the advisory with reporter credit.
+- **Supported versions**: Fixes land on `main` and ship in the next release. Always verify against the latest release or `main` before reporting.
+- **No bug bounty**: Orca does not run a bug bounty program.
+- **No CVEs**: We do **not** request or issue CVEs. We fix real vulnerabilities quickly in normal releases rather than spending engineering time on CVE administration.
+- **Advisories**: We do not publish GitHub Security Advisories for routine fixes, Low/Medium bugs, or hardening. We only publish a GitHub Security Advisory (without a CVE) in the rare case of a Critical vulnerability where users must be notified to upgrade urgently.
+- **Credit**: We genuinely appreciate real security research and gladly credit valid fixes via `Reported-by:` commit trailers and release notes (including named co-researchers when requested).
+- **Disclosure**: We prefer fast public fixes over embargoes. Sub-Critical issues may be fixed publicly in normal PRs without an embargo window. For Critical issues, please give us a brief window to ship a fix before sharing exploit details publicly.
