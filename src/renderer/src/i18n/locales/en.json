@@ -24933,6 +24933,8 @@
           "apiKey": "API Key",
           "keySaved": "Saved key kept",
           "keyOptional": "Optional for local servers",
+          "livePreview": "Live preview while dictating",
+          "livePreviewDescription": "Send periodic audio snapshots for live text before replacing with the final pass. Recommended only for local or self-hosted servers to avoid extra cloud API charges.",
           "save": "Save",
           "rowConfigured": "Base URL and model saved for the OpenAI-compatible model.",
           "rowMissing": "Add a base URL and model before selecting the OpenAI-compatible model.",

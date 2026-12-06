@@ -111,4 +111,93 @@ describe('OpenAiTranscriptionSession', () => {
     expect(form.has('languages[]')).toBe(false)
     expect(sent?.headers).toEqual({})
   })
+
+  it('sends throttled live partial previews when opt-in livePreview is enabled and aborts in-flight preview on finish', async () => {
+    const phases: Array<string | undefined> = []
+    let abortedInFlight = false
+    let releaseSecondPreview: (() => void) | undefined
+    let previewCount = 0
+
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const headers = (init.headers ?? {}) as Record<string, string>
+      const phase = headers['X-Orca-Transcription-Phase']
+      phases.push(phase)
+      if (phase === 'partial') {
+        previewCount += 1
+        if (previewCount === 1) {
+          return new Response(JSON.stringify({ text: 'hello' }))
+        }
+        return await new Promise<Response>((resolve, reject) => {
+          releaseSecondPreview = () => resolve(new Response(JSON.stringify({ text: 'stale' })))
+          init.signal?.addEventListener('abort', () => {
+            abortedInFlight = true
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        })
+      }
+      return new Response(JSON.stringify({ text: 'Hello, world.' }))
+    })
+
+    const partials: string[] = []
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'http://127.0.0.1:8765/v1/audio/transcriptions',
+        model: 'large-v3-turbo',
+        apiKey: '',
+        label: '127.0.0.1:8765',
+        livePreview: true
+      }),
+      undefined,
+      {
+        onPartial: (text) => partials.push(text),
+        previewIntervalMs: 10,
+        minPreviewSamples: 160
+      }
+    )
+
+    session.feedAudio(new Float32Array(320), 16000)
+    await vi.waitFor(() => expect(partials).toEqual(['hello']))
+
+    // Feed more audio to trigger a second in-flight preview, then finish() before it resolves.
+    session.feedAudio(new Float32Array(320), 16000)
+    await vi.waitFor(() => expect(releaseSecondPreview).toBeDefined())
+
+    const finalText = await session.finish()
+    expect(abortedInFlight).toBe(true)
+    expect(finalText).toBe('Hello, world.')
+    expect(partials).toEqual(['hello'])
+    expect(phases).toEqual(['partial', 'partial', 'final'])
+  })
+
+  it('does not send partial previews when livePreview is not enabled', async () => {
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      return new Response(JSON.stringify({ text: 'final only' }))
+    })
+
+    const partials: string[] = []
+    const session = new OpenAiTranscriptionSession(
+      () => ({
+        url: 'http://127.0.0.1:8765/v1/audio/transcriptions',
+        model: 'large-v3-turbo',
+        apiKey: '',
+        label: '127.0.0.1:8765'
+      }),
+      undefined,
+      {
+        onPartial: (text) => partials.push(text),
+        previewIntervalMs: 5,
+        minPreviewSamples: 160
+      }
+    )
+
+    session.feedAudio(new Float32Array(320), 16000)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(calls).toHaveLength(0)
+    expect(partials).toEqual([])
+    expect(await session.finish()).toBe('final only')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].headers).toEqual({})
+  })
 })

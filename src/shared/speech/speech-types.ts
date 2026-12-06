@@ -60,6 +60,8 @@ export type OpenAiCompatibleSpeechProvider = {
   model: string
   /** Empty for servers that take no key. */
   apiKey: string
+  /** Periodically send audio snapshots for live partial previews while dictating (opt-in, for local/self-hosted servers). */
+  livePreview?: boolean
 }
 
 export type OpenAiCompatibleSpeechProviderSummary = Omit<
