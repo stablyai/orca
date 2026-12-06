@@ -24,7 +24,10 @@ import {
   keptProviderRelay,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
-import { settleEndedKeptProviderRelay } from './provider-relay-ended-settlement'
+import {
+  settleEndedKeptProviderRelay,
+  settleSpawnOnlyKeptRelayOrRefuse
+} from './provider-relay-ended-settlement'
 export { settleListedEndedProviderRelay } from './provider-relay-ended-settlement'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute, withRelaySpawnAdmission } from './provider-relay-route'
@@ -272,7 +275,10 @@ async function launchRelayed(
     throw new KeptProviderRelayEndedError(chatKey)
   }
   if (relay.only === 'spawn' && keptProviderRelay(chatKey)) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    // fault A1 (xiha item 49): spawn-only relays never reattach, so an ended kept relay settles
+    // here on this same send instead of refusing the chat forever; fail-closed, no fresh writer
+    // starts beside an unproven one.
+    await settleSpawnOnlyKeptRelayOrRefuse(chatKey)
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   return (

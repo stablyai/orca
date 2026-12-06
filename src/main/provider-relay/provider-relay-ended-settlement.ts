@@ -137,3 +137,13 @@ export async function settleListedEndedProviderRelay(chatKey: string): Promise<v
   const connected = (await connectedRelayClient(relay.channel.client)) !== null
   await settleEndedKeptProviderRelay(chatKey, relay, { connected })
 }
+
+/** Fault A1 (upstream #57697): a spawn-only kept relay never reattaches, so an ended one must settle
+ * on the same send instead of refusing the chat forever. Fail-closed: only a relay whose settle cleared
+ * it proceeds; anything that survives settle still refuses. */
+export async function settleSpawnOnlyKeptRelayOrRefuse(chatKey: string): Promise<void> {
+  await settleListedEndedProviderRelay(chatKey)
+  if (keptProviderRelay(chatKey)) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+}

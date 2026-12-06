@@ -1,14 +1,6 @@
-import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
-import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
-import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
@@ -18,8 +10,7 @@ import {
   launchRelayedProviderProcess,
   providerRelayRunLiveness,
   registerReattachableProviderRelayAgent,
-  withProviderRelayRebind,
-  type ProviderRelayRunRecord
+  withProviderRelayRebind
 } from './app-provider-relays'
 import {
   beginProviderRelayRunAsk,
@@ -32,321 +23,41 @@ import {
   placeKeptProviderRelay,
   providerRelayKeptFromLastRun
 } from './provider-relay-launch-inventory'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { checkAcpLaunchVersion, takeAcpKeptVersionSkip } from '../acp/launch/acp-launch-version'
 import { providerRelayChannel } from './provider-relay-channel'
 import { settleEndedKeptProviderRelay } from './provider-relay-ended-settlement'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
+import {
+  createTestHost,
+  endedSettlementHosts,
+  endedSettlementTempDirs,
+  INSTANCE,
+  relayedRecord,
+  spawnTestRelay,
+  turns
+} from './provider-relay-ended-settlement-fixtures'
 
-const tempDirs: string[] = []
+// #57697: on this host the process probes can never complete their proof (no start-time
+// table, a reused pid, or a probe past its deadline), so every probe reports 'unproven'.
+vi.mock('./provider-relay-exit-probes', () => ({
+  provenGone: () => Promise.resolve(false),
+  agentProvenGone: () => Promise.resolve(false),
+  cancelProviderRelayExitProbes: () => {}
+}))
+
 const chatKeys: string[] = []
-const hosts: ProviderRelayHost[] = []
-const INSTANCE = 'daemon-start-56535'
-
-function fakeManagedProcess(
-  nextCloseResult: () => ProviderProcessCloseResult,
-  options?: { keepStdoutOpenOnExit?: boolean; onCreated?: (stdout: PassThrough) => void }
-): ManagedProviderProcess {
-  const child = Object.assign(new EventEmitter(), {
-    pid: 42_535,
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    ready: Promise.resolve()
-  })
-  options?.onCreated?.(child.stdout)
-  const exitListeners: ((exit: {
-    code: number | null
-    signal: NodeJS.Signals | null
-    processless: boolean
-  }) => void)[] = []
-  let exited = false
-  let lastCloseResult: ProviderProcessCloseResult | null = null
-  let exitStatus: {
-    code: number | null
-    signal: NodeJS.Signals | null
-    processless: boolean
-  } | null = null
-  const exitDeferred = Promise.withResolvers<void>()
-  const managed = {
-    child,
-    supervised: false,
-    processless: false,
-    get rootVerdict() {
-      return exited ? 'exited' : 'live'
-    },
-    get rootExitObserved() {
-      return exited
-    },
-    get lastCloseResult() {
-      return lastCloseResult
-    },
-    get exitStatus() {
-      return exitStatus
-    },
-    exitPromise: exitDeferred.promise,
-    executableMissing: false,
-    spawnAbsence: null,
-    stderrTail: () => '',
-    onExit: (
-      listener: (exit: {
-        code: number | null
-        signal: NodeJS.Signals | null
-        processless: boolean
-      }) => void
-    ) => {
-      if (exitStatus) {
-        listener(exitStatus)
-      } else {
-        exitListeners.push(listener)
-      }
-    },
-    terminateTree: async () => ({ root: 'exited', tree: 'exited' }),
-    close: async () => {
-      const result = nextCloseResult()
-      lastCloseResult = result
-      if (result.root === 'exited' && !exited) {
-        exited = true
-        exitStatus = { code: 0, signal: null, processless: false }
-        if (!options?.keepStdoutOpenOnExit) {
-          child.stdout.end()
-        }
-        child.stderr.end()
-        for (const listener of exitListeners) {
-          listener(exitStatus)
-        }
-        exitDeferred.resolve()
-      }
-      return result
-    },
-    closeWriter: async () => nextCloseResult()
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelay uses only these ManagedProviderProcess members.
-  return managed as unknown as ManagedProviderProcess
-}
-
-function createHostDaemonClient(host: ProviderRelayHost, clientId = 'client-1') {
-  const eventListeners = new Set<(raw: unknown) => void>()
-  const stream = new PassThrough()
-  let buffer = ''
-  stream.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8')
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (!line) {
-        continue
-      }
-      const parsed: unknown = JSON.parse(line)
-      for (const listener of eventListeners) {
-        listener(parsed)
-      }
-    }
-  })
-  const calls: string[] = []
-  const listPayloads: (Record<string, unknown> | undefined)[] = []
-  let activeInstance = INSTANCE
-  let omitCloseFlag = false
-  let advertiseClosesFinished = true
-  const raw = {
-    connectedListeners: new Set<() => void>(),
-    isConnected: () => true,
-    ensureConnected: async () => {},
-    ensureConnectedWithin: async () => {},
-    getAuthenticatedConnectionGeneration: () => 1,
-    getDaemonIdentity: () => ({
-      providerRelay: true,
-      providerRelayKeep: true,
-      pid: process.pid,
-      startedAtMs: 1,
-      launchNonce: activeInstance
-    }),
-    onEvent: (listener: (raw: unknown) => void) => {
-      eventListeners.add(listener)
-      return () => eventListeners.delete(listener)
-    },
-    onConnectionClosed: () => () => {},
-    onDisconnected: () => () => {},
-    request: async (type: string, payload?: Record<string, unknown>) => {
-      calls.push(type)
-      switch (type) {
-        case 'relaySpawn': {
-          const spawned = await host.spawn(
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes valid ProviderRelaySpawnSpec.
-            payload?.spec as never,
-            payload?.chatKey,
-            payload?.policy,
-            payload?.agent,
-            payload?.keep
-          )
-          return 'relayId' in spawned ? { ...spawned, daemonInstance: activeInstance } : spawned
-        }
-        case 'relayAttach':
-          return host.attach(
-            clientId,
-            { socket: stream },
-            payload?.relayId,
-            payload?.fromSeq,
-            payload?.policy,
-            payload?.kept
-          )
-        case 'relayAck':
-          return host.ack(clientId, payload?.relayId, payload?.seq, payload?.keepFrom, payload)
-        case 'relayAcks': {
-          const acks = Array.isArray(payload?.acks) ? payload.acks : []
-          return {
-            results: acks.map((ack: Record<string, unknown>) =>
-              host.ack(clientId, ack.relayId, ack.seq, ack.keepFrom, ack)
-            )
-          }
-        }
-        case 'relayClose': {
-          const closed = await host.close(payload?.relayId, payload?.grace)
-          return omitCloseFlag ? {} : { closed }
-        }
-        case 'relayDetach':
-          await host.detach(clientId, payload?.relayId, payload?.policy)
-          return {}
-        case 'relayList':
-          listPayloads.push(payload)
-          return {
-            ...host.list(
-              Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
-              payload?.chatKeys
-            ),
-            daemonInstance: activeInstance,
-            ...(advertiseClosesFinished ? { closesFinishedRelays: true as const } : {})
-          }
-        default:
-          return {}
-      }
-    }
-  }
-  return {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test implements the DaemonClient surface used by ProviderRelayChannel.
-    client: raw as unknown as DaemonClient,
-    calls,
-    listPayloads,
-    setInstance: (next: string) => {
-      activeInstance = next
-    },
-    setOmitCloseFlag: (omit: boolean) => {
-      omitCloseFlag = omit
-    },
-    setAdvertiseClosesFinished: (advertise: boolean) => {
-      advertiseClosesFinished = advertise
-    }
-  }
-}
-
-async function createTestHost(options: {
-  prefix: string
-  closeResults?: ProviderProcessCloseResult[]
-  clientId?: string
-  keepStdoutOpenOnExit?: boolean
-  onCreated?: (stdout: PassThrough) => void
-}) {
-  const dir = await mkdtemp(join(tmpdir(), options.prefix))
-  tempDirs.push(dir)
-  const queue = [...(options.closeResults ?? [{ root: 'exited', tree: 'exited' }])]
-  const host = new ProviderRelayHost({
-    runtimeDir: dir,
-    appVersion: '1.4.288',
-    entryPath: null,
-    platform: 'linux',
-    daemonInstance: INSTANCE,
-    acceptsWork: () => true,
-    onLiveCountChanged: () => {},
-    log: () => {},
-    prepareDirectory: async () => ({
-      directory: dir,
-      spawn: () =>
-        fakeManagedProcess(() => queue.shift() ?? { root: 'exited', tree: 'exited' }, {
-          keepStdoutOpenOnExit: options.keepStdoutOpenOnExit,
-          onCreated: options.onCreated
-        }),
-      reaper: () => ({
-        capture: async () => {},
-        reap: async () => 'exited',
-        treeVerdict: 'exited',
-        forcedReapAttempted: false
-      })
-    })
-  })
-  hosts.push(host)
-  const daemon = createHostDaemonClient(host, options.clientId)
-  installProviderRelayRoute({
-    appVersion: '1.4.288',
-    idleStopMs: () => null,
-    current: async () => daemon.client,
-    all: async () => [daemon.client]
-  })
-  return { dir, host, ...daemon }
-}
-
-function relayedRecord(
-  chatKey: string,
-  relayId: string,
-  provider = 'claude',
-  spawnToken = 'tok-1'
-): ProviderRelayRunRecord {
-  return {
-    sessionId: chatKey,
-    provider,
-    location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
-    lastRunPlacement: {
-      fence: 1,
-      kind: 'relayed',
-      relayId,
-      daemon: { instance: INSTANCE, pid: process.pid, startedAtMs: 1 },
-      agent: {
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        pid: 42_535,
-        processStartTimeMs: 1,
-        spawnToken
-      }
-    }
-  }
-}
-
-async function spawnTestRelay(
-  host: ProviderRelayHost,
-  dir: string,
-  chatKey: string,
-  agent = 'claude-code'
-): Promise<string> {
-  const spawned = await host.spawn(
-    {
-      command: `/usr/bin/${agent}`,
-      args: [],
-      cwd: dir,
-      env: {},
-      ownerExecutable: '/usr/local/bin/orca-provider-exec'
-    },
-    chatKey,
-    undefined,
-    agent
-  )
-  if (!('relayId' in spawned)) {
-    throw new Error('expected relayId')
-  }
-  return spawned.relayId
-}
-
-const turns = async (): Promise<void> => {
-  for (let i = 0; i < 10; i++) {
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-}
-
 afterEach(async () => {
   installProviderRelayRunGate(null)
   installProviderRelayRoute(null)
-  await Promise.all(hosts.splice(0).map((host) => host.dispose()))
+  await Promise.all(endedSettlementHosts.splice(0).map((host) => host.dispose()))
   for (const key of chatKeys.splice(0)) {
     forgetListedProviderRelayChat(key)
     forgetProviderRelayRunVerdict(key)
   }
-  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+  await Promise.all(
+    endedSettlementTempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))
+  )
 })
 
 describe('ended kept-relay settlement across unproven close and recovery', () => {
@@ -758,5 +469,223 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(takeAcpKeptVersionSkip(chatKey)).toBe(false)
     expect(providerRelayKeptFromLastRun(chatKey)).toBe(false)
     expect(host.list([relayId]).relays).toHaveLength(0)
+  })
+
+  // xiha 事项49 fault A3/A5: unread output must never wedge a chat permanently. A Claude relay
+  // (not an opensEnded integration) whose agent exited with lines no app took refuses the next
+  // spawn fail-closed while its close is unproven, then the settlement's close retry proves the
+  // tree exited and the same send recovers — unread history blocks nothing permanently.
+  it('recovers a send when an exited Claude relay keeps unread output, without a second writer beside it', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-unread-claude-${Date.now()}`
+    chatKeys.push(chatKey)
+    let childStdout: PassThrough | null = null
+    const { dir, host, calls } = await createTestHost({
+      prefix: 'orca-relay-unread-claude-',
+      // One extra unproven close: with the A1 in-send settle (事项49), a first spawn-only send
+      // consumes a close and may settle; this arc checks the fail-closed refusal BEFORE any close
+      // proves the tree, then recovery via the reattach-style send.
+      closeResults: [
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'exited' }
+      ],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    childStdout!.write('{"type":"unread-tail"}\n')
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-unread')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
+
+    // Attach the kept relay once so the app's inventory holds it; its unread tail stays unacked.
+    const initial = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+    )
+    expect(initial).not.toBeNull()
+    await initial!.managed.close()
+    await turns()
+    const listed = host.list([relayId]).relays[0]
+    expect(listed.exit).not.toBeNull()
+    expect(listed.treeCloseUnproven).toBe(true)
+    expect(listed.ackedSeq).toBeLessThan(listed.nextSeq - 1)
+
+    // Fail-closed while the close is unproven: a spawn refuses, no second writer starts.
+    const trySend = () =>
+      launchRelayedProviderProcess(
+        { command: '/usr/bin/claude', args: [], cwd: dir },
+        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+      )
+    calls.length = 0
+    await expect(
+      launchRelayedProviderProcess(
+        { command: '/usr/bin/claude', args: [], cwd: dir },
+        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+      )
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(calls).not.toContain('relayAttach')
+
+    // The recovery send (reattach-like, as the app's rebind path runs) retries the close,
+    // proves the tree exited, settles the run gone, and clears the kept relay.
+    await expect(trySend()).resolves.toBeNull()
+    expect(calls).not.toContain('relayAttach')
+    expect(host.list([relayId]).relays).toHaveLength(0)
+
+    // The same send as a fresh spawn now starts: the unread tail wedged nothing permanently, and
+    // the fresh writer binds only the new relay it spawned (the old relay is already gone above).
+    calls.length = 0
+    await expect(
+      launchRelayedProviderProcess(
+        { command: '/usr/bin/claude', args: [], cwd: dir },
+        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+      )
+    ).resolves.not.toBeNull()
+    expect(calls).toContain('relaySpawn')
+    expect(calls).toContain('relayAttach')
+  })
+
+  // xiha 事项49 fault A5 (the incident's exact shape): a kept relay whose agent is dead but whose
+  // close is unproven (unread tail, tree unproven) settles once a close proves the tree exited —
+  // a send during the kept window refuses fail-closed, and the same send afterwards recovers.
+  it('settles a kept relay with unread output once its close proves the tree exited', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-dead-pid-unread-${Date.now()}`
+    chatKeys.push(chatKey)
+    let childStdout: PassThrough | null = null
+    const { dir, host } = await createTestHost({
+      prefix: 'orca-relay-dead-pid-unread-',
+      closeResults: [
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'exited' }
+      ],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    childStdout!.write('{"type":"pending-tail"}\n')
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-dead-pid')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
+    const initial = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+    )
+    expect(initial).not.toBeNull()
+    await initial!.managed.close()
+    // The close left the run kept (dead agent, unproven tree, unread tail). A next send asks the
+    // run gate again, which re-lists the relay into the inventory before refusing; the inventory
+    // row (not the raw record) is what settlement consumes.
+    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+    const kept = keptProviderRelay(chatKey)!
+    // Settlement of an exited, unattachable relay with unread output retries the close; once it
+    // proves the tree exited (second close result) the run settles gone and the relay is removed.
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, kept!, { connected: true })
+    ).resolves.toBeNull()
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
+    expect(host.list([relayId]).relays).toHaveLength(0)
+  })
+
+  // xiha 事项49 fault A1: a spawn-only provider (Claude never reattaches) must not refuse a send
+  // forever when its kept relay's agent is already exit-proven. The same single send settles the
+  // dead relay (close reties prove the tree) and then starts fresh; a relay the close can't prove
+  // still refuses fail-closed.
+  it('lets a spawn-only send settle an exit-proven kept relay and start fresh in one send', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-spawn-settle-${Date.now()}`
+    chatKeys.push(chatKey)
+    let childStdout: PassThrough | null = null
+    const { dir, host, calls } = await createTestHost({
+      prefix: 'orca-relay-spawn-settle-',
+      closeResults: [
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'exited' }
+      ],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    childStdout!.write('{"type":"unread-tail"}\n')
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-spawn-settle')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
+    const initial = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+    )
+    expect(initial).not.toBeNull()
+    await initial!.managed.close()
+    // The run asks its gate again (as its next send does): kept again, row placed.
+    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+
+    // The send itself (spawn-only, no reattach step anywhere) settles and starts fresh.
+    calls.length = 0
+    const fresh = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+    )
+    expect(fresh).not.toBeNull()
+    expect(calls).toContain('relayClose')
+    expect(host.list([relayId]).relays).toHaveLength(0)
+    // The fresh writer runs beside nothing: the old relay is gone before its spawn admitted.
+  })
+
+  it('still refuses a spawn-only send while the close cannot prove the tree exited', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-spawn-refuse-${Date.now()}`
+    chatKeys.push(chatKey)
+    let childStdout: PassThrough | null = null
+    const { dir, host } = await createTestHost({
+      prefix: 'orca-relay-spawn-refuse-',
+      closeResults: [
+        { root: 'exited', tree: 'live' },
+        { root: 'exited', tree: 'live' }
+      ],
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
+    })
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    childStdout!.write('{"type":"unread-tail"}\n')
+    const record = relayedRecord(chatKey, relayId, 'claude', 'tok-spawn-refuse')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
+    const initial = await launchRelayedProviderProcess(
+      { command: '/usr/bin/claude', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'reattach' }
+    )
+    expect(initial).not.toBeNull()
+    await initial!.managed.close()
+    await expect(providerRelayRunLiveness(record, { fresh: true })).resolves.toBe('kept')
+    // The close's own detach settles asynchronously; the refusal itself must be fail-closed either
+    // way, and once it lands the relay stays listed but attached to no one.
+    await vi.waitFor(() => {
+      const listed = host.list([relayId]).relays[0]
+      expect(listed).toBeDefined()
+      expect(listed?.attached ?? false).toBe(false)
+    })
+
+    // The tree never proves exited: fail-closed, the send refuses and nothing starts beside it.
+    await expect(
+      launchRelayedProviderProcess(
+        { command: '/usr/bin/claude', args: [], cwd: dir },
+        { chatKey, markers: { agent: 'claude-code', markers: [] }, only: 'spawn' }
+      )
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(host.list([relayId]).relays).toHaveLength(1)
+    expect(host.list([relayId]).relays[0].attached).toBe(false)
   })
 })
