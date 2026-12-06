@@ -33,7 +33,7 @@ import {
 } from '../foreground/windows/cached-agent-revalidation'
 import {
   isWindowsPtyJobReadable,
-  readWindowsPtyJobProcessIds
+  readWindowsPtyJobProcessIdsAsync
 } from '../foreground/windows/pty-job-membership'
 
 /** Retired masters still report the spawn name; inspect the descriptor first so unreadability cannot prove idle. */
@@ -131,7 +131,7 @@ export async function getLocalPtyForegroundProcess(id: string): Promise<string |
     canRevalidateCachedAgentWithoutScan(cachedAgent, fallbackProcess)
   ) {
     try {
-      const paneProcessIds = readWindowsPtyJobProcessIds(proc)
+      const paneProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
       if (ptyProcesses.get(id) !== proc) {
         return null
       }
@@ -302,7 +302,7 @@ export async function confirmLocalPtyShellForeground(id: string): Promise<boolea
     ptyShellProcessId(proc),
     ptyShellPath.get(id),
     process.platform === 'win32'
-      ? { readWindowsPtyJobProcessIds: () => readWindowsPtyJobProcessIds(proc) }
+      ? { readWindowsPtyJobProcessIds: () => readWindowsPtyJobProcessIdsAsync(proc) }
       : {}
   )
   return ptyProcesses.get(id) === proc && confirmed

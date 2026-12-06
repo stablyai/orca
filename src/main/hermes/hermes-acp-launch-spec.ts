@@ -14,6 +14,14 @@ import {
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
+import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
+import {
+  hermesArgumentsProfile,
+  liveHermesProfileHome,
+  warnHermesProfileOnce
+} from './hermes-arguments-profile'
+import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
+import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
 // Chats and terminals share the profile's session store; `--resume` also takes a session title.
 const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -29,17 +37,43 @@ const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
 const hermesHome = (homePath: string, env: NodeJS.ProcessEnv) =>
   resolveDefaultHermesHome({ homeDir: homePath, env })
 
-// Pin the profile Hermes runs now, so a later `hermes profile use` cannot move a named profile's
-// chats to another store. A chat on the default profile still follows it, as Hermes itself does.
+/** The profile home the Arguments' -p selects if it is live; otherwise the home bare `hermes` runs. */
+async function resolveHermesChatProfileHome(
+  home: string,
+  args: () => readonly string[]
+): Promise<string> {
+  const profile = hermesArgumentsProfile(args)
+  const root = hermesProfileRoot(home)
+  if (profile === 'default') {
+    // A root HERMES_HOME follows a sticky named profile again; only argv could pick the root.
+    const runs = await resolveHermesActiveProfileHome(root)
+    if (runs !== root) {
+      warnHermesProfileOnce(
+        `[hermes] chats run the sticky profile at ${runs}, not the default one Hermes' Arguments select. Switch with: hermes profile use default`
+      )
+    }
+    return runs
+  }
+  // Hermes skips its own liveness check for a home inside profiles/, and would rebuild a deleted one.
+  const named = profile === null ? null : await liveHermesProfileHome(root, profile)
+  return named ?? resolveHermesActiveProfileHome(home)
+}
+
+// Pin the profile Hermes runs now, so a later `hermes profile use` or Arguments edit cannot move a
+// chat to another store. A chat pinned to the root still follows the sticky profile, as Hermes does.
 function hermesAccountBinding(): AcpAccountBinding {
   const root = directoryAccountBinding('HERMES_HOME', hermesHome)
   return {
     ...root,
     resolve: async (input) => {
       const home = await root.resolve(input)
-      return isLegacyAgentSessionAccountHome(home)
-        ? { ...home, path: await resolveHermesActiveProfileHome(home.path) }
-        : home
+      if (!isLegacyAgentSessionAccountHome(home)) {
+        return home
+      }
+      return {
+        ...home,
+        path: await resolveHermesChatProfileHome(home.path, input.launchArgs ?? (() => []))
+      }
     }
   }
 }
@@ -65,18 +99,28 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   // Its modes only gate edits; command approvals follow the profile, so Orca answers them in full access.
   permissionModeConfig: {
     values: { ask: 'ask', 'accept-edits': 'workspace_session', 'full-access': 'session' },
-    fullAccessAnswersRequests: true
+    fullAccessAnswersRequests: true,
+    // Hermes refuses every mode write mid-turn, even one that changes nothing.
+    reopenReportsEnforcedMode: true
   },
-  // Hermes cannot delete sessions, so a listing session would stay in the profile's store.
+  // Only a session lists models, and Hermes stores it at session/new without an ACP delete, so its
+  // own CLI deletes the listing session once the process exits.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Hermes lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    discardSession: async ({ sessionId, runAgent }) => {
+      await runAgent(['sessions', 'delete', '--yes', sessionId])
+    }
   },
+  instructions: deliverHermesInstructions,
+  instructionsInWorkspace: true,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: HERMES_TRANSCRIPT_IMPORT,
   sessionHistory: HERMES_SESSION_HISTORY,
   keepsEverySession: true,
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
-  sharedToolProcess: true
+  sharedToolProcess: { publishSessionEnv: publishHermesSessionToolEnv }
 }

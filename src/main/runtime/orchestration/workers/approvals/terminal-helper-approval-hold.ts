@@ -8,12 +8,17 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { reportWorkerTurnStop } from '../turn-stops/worker-turn-stop-report'
+import {
+  approvalReportId,
+  isDeliberateRest,
+  sendWorkerReport
+} from '../turn-stops/worker-turn-stop-report'
 import {
   holdPayload,
   type TerminalWorkerApprovalHold,
   type TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
+import { redactApprovalSummaryFields } from './worker-approval'
 
 /** Where Claude records this prompt's call: a helper's only in its own transcript. */
 export function promptTranscriptPath(event: AgentHookEventPayload): string | null | undefined {
@@ -34,18 +39,25 @@ export function orcaMayHoldHelper(
   )
 }
 
-export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+export function readClaudePromptSummary(event: AgentHookEventPayload): {
+  summary: WorkerApprovalPayload['summary']
+  wrapped: boolean
+} {
   const { toolName, toolInput } = event.payload
   const helper =
     event.toolAgentId === undefined
       ? ''
       : ` · from the worker's ${event.toolAgentType ? `${event.toolAgentType} ` : ''}helper`
-  return {
+  return redactApprovalSummaryFields({
     title: `Allow ${toolName ?? 'this tool call'}?${helper}`,
     ...(toolName ? { tool: toolName } : {}),
     detail: toolInput ?? null,
     reason: null
-  }
+  })
+}
+
+export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+  return readClaudePromptSummary(event).summary
 }
 
 /** The helper prompt's own card; true once it is in the coordinator's mail. */
@@ -53,15 +65,23 @@ export function reportHelperPrompt(
   hold: TerminalWorkerApprovalHold,
   deps: TerminalWorkerApprovalHoldsDeps
 ): boolean {
-  hold.reported = reportWorkerTurnStop(
+  const target = { kind: 'local' as const, dispatch: hold.dispatch }
+  // A worker waiting on mail is not stopped for a person: Claude shows the dialog in its terminal.
+  if (isDeliberateRest(hold.db, target, { reason: 'needs-input' }, deps)) {
+    hold.reported = false
+    return false
+  }
+  // Not a rest of the worker's: its lead keeps working, so its presence is unchanged.
+  hold.reported = sendWorkerReport(
     hold.db,
-    { kind: 'local', dispatch: hold.dispatch },
+    target,
     {
       from: hold.handle,
       reason: 'needs-input',
       lastOutput: undefined,
       approval: holdPayload(hold)
     },
+    approvalReportId(hold.dispatch.id, hold.approvalId),
     deps
   )
   return hold.reported

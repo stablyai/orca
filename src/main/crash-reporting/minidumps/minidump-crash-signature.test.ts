@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMinidumpCrashSignature } from './minidump-crash-signature'
+import { minidumpSignatureDetails, parseMinidumpCrashSignature } from './minidump-crash-signature'
 
 const STREAM_TYPE_MODULE_LIST = 4
 const STREAM_TYPE_EXCEPTION = 6
@@ -228,31 +228,6 @@ describe('parseMinidumpCrashSignature', () => {
     expect((await parseMinidumpCrashSignature(dumpWithMemory))?.checkMessage).toBeUndefined()
   })
 
-  it('resolves the faulting module from the exception address', async () => {
-    const { dump } = buildDump({
-      exception: { code: 0x80000003, address: 0x7ff8_0000_1234n },
-      modules: [
-        {
-          base: 0x7ff7_0000_0000n,
-          size: 0x1000,
-          name: 'C:\\Program Files\\Orca\\Orca.exe'
-        },
-        {
-          base: 0x7ff8_0000_0000n,
-          size: 0x10_0000,
-          name: 'C:\\Program Files\\Orca\\chrome_elf.dll'
-        }
-      ]
-    })
-
-    const signature = await parseMinidumpCrashSignature(dump)
-
-    expect(signature?.exceptionCode).toBe(0x80000003)
-    expect(signature?.exceptionAddress).toBe('0x7ff800001234')
-    expect(signature?.faultingModule).toBe('chrome_elf.dll')
-    expect(signature?.faultingModuleOffset).toBe('0x1234')
-  })
-
   it('resolves a faulting module past index 1024 on a real macOS image count', async () => {
     const modules = Array.from({ length: 1042 }, (_, index) => ({
       base: 0x1_0000_0000n + BigInt(index) * 0x1_0000n,
@@ -266,7 +241,47 @@ describe('parseMinidumpCrashSignature', () => {
 
     const signature = await parseMinidumpCrashSignature(dump)
 
+    expect(signature?.exceptionCode).toBe(11)
+    expect(signature?.exceptionAddress).toBe('0x104060024')
     expect(signature?.faultingModule).toBe('lib1030.dylib')
     expect(signature?.faultingModuleOffset).toBe('0x24')
+  })
+
+  it('keeps Chromium delay-load failure annotations and drops unknown annotations', async () => {
+    const { dump } = buildDump({
+      annotations: {
+        ptype: 'renderer',
+        'DelayLoad-ModuleName': 'USER32.dll',
+        'DelayLoad-LastError': '1114',
+        'DelayLoad-ProcName': 'GetSystemMetrics',
+        'DelayLoad-ProcOrdinal': '42',
+        'command-line': 'Orca.exe --secret-arg=1',
+        'unknown-custom-key': 'user-data'
+      },
+      simpleAnnotations: {
+        'unknown-simple-key': 'should-be-dropped'
+      }
+    })
+
+    const signature = await parseMinidumpCrashSignature(dump)
+
+    expect(signature).not.toBeNull()
+    if (!signature) {
+      return
+    }
+    expect(signature.annotations).toEqual({
+      ptype: 'renderer',
+      'DelayLoad-ModuleName': 'USER32.dll',
+      'DelayLoad-LastError': '1114',
+      'DelayLoad-ProcName': 'GetSystemMetrics',
+      'DelayLoad-ProcOrdinal': '42'
+    })
+    expect(minidumpSignatureDetails(signature)).toEqual({
+      minidumpProcessType: 'renderer',
+      minidumpAnnotation_DelayLoad_ModuleName: 'USER32.dll',
+      minidumpAnnotation_DelayLoad_LastError: '1114',
+      minidumpAnnotation_DelayLoad_ProcName: 'GetSystemMetrics',
+      minidumpAnnotation_DelayLoad_ProcOrdinal: '42'
+    })
   })
 })

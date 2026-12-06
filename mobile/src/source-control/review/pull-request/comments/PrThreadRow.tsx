@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -7,37 +7,30 @@ import {
   View,
   type HostInstance
 } from 'react-native'
-import {
-  ExternalLink,
-  FileText,
-  MoreHorizontal,
-  Pencil,
-  Sparkles,
-  Trash2
-} from 'lucide-react-native'
+import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native'
 import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
 } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
 import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
-import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { pressedStyle, spacing, type, type MobilePalette } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { canEditComment, isResolvableComment } from './pr-comment-actions'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
+import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
-import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
-import { PrThreadCode } from './PrThreadCode'
 import { PrTextLink } from '../PrTextLink'
+import { PrMarkdown } from '../PrMarkdown'
 import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
+import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
 
 export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
@@ -59,8 +52,17 @@ export type PrThreadActions = {
 
 export type PrAskToFix = { label: string; onPress: () => void; busy: boolean; disabled: boolean }
 
-export const PR_COMMENT_AVATAR = 28
+export const PR_COMMENT_AVATAR = 32
 export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + spacing.md
+/** Where a comment's text starts on the page, and where the hairline under it starts. */
+export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
+/** A touch target's real size; small controls reach it with negative margins, as pages ignore hitSlop. */
+export const PR_TOUCH_TARGET = 44
+const MORE_ICON = 18
+const BODY_LINES = 3
+const NO_PREVIEW: PrCommentPreview = { text: '', wordless: null }
+// Draws a text action at its line's height while its touch box is 44 tall.
+const LINK_OVERHANG = -(PR_TOUCH_TARGET - type.buttonCompact.lineHeight) / 2
 
 export function prCommentLocation(comment: PRComment): string | null {
   if (!comment.path) {
@@ -70,12 +72,12 @@ export function prCommentLocation(comment: PRComment): string | null {
   return comment.line ? `${file}:${comment.line}` : file
 }
 
-// The bot tag already says it, so "[bot]" would repeat.
+// The severity word marks a bot, so "[bot]" would repeat it.
 export function prCommentAuthorName(login: string): string {
   return login.replace(/\[bot\]$/i, '')
 }
 
-// One thread as a message: who, where, what they said, the latest reply in a line, then text links.
+// One thread as a list row: who and when, where, three lines of what they said, the latest reply, then text actions.
 export function PrThreadRow({
   group,
   actions,
@@ -83,18 +85,23 @@ export function PrThreadRow({
   now,
   onOpenFile,
   onOpenThread,
-  askToFix
+  askToFix,
+  atLine = false
 }: {
   group: PRCommentGroup
   actions?: PrThreadActions
   botAuthorOverrides: ReadonlySet<string>
   now: number
   onOpenFile?: (filePath: string) => void
+  /** Opens the comment's page; `true` focuses its reply box, which only threads have. */
   onOpenThread?: (focusReply: boolean) => void
   /** Bot findings offer the same agent launch as desktop's Resolve comments with AI. */
   askToFix?: PrAskToFix
+  /** Drawn under its own line in the diff: no file line (it would repeat the line), and the full comment. */
+  atLine?: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -105,17 +112,34 @@ export function PrThreadRow({
   const lastReply = replies.at(-1)
   const bot = isBotPRComment(root, botAuthorOverrides)
   const severity = bot ? prCommentSeverity(root.body) : null
-  const location = prCommentLocation(root)
+  const location = atLine ? null : prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
   const resolveBusy = canResolve && root.threadId ? actions.isResolveBusy(root.threadId) : false
   const canMutate =
     actions !== undefined && group.kind === 'standalone' && canEditComment(root, actions.prRepo)
-  const openThread = group.kind === 'thread' && onOpenThread ? () => onOpenThread(false) : undefined
+  // Every row opens its page, so a clamped comment can always be read in full; only threads take replies.
+  const openThread = onOpenThread && !editing ? () => onOpenThread(false) : undefined
   const ask =
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
   const replyInThread =
     group.kind === 'thread' && onOpenThread ? () => onOpenThread(true) : undefined
+  // Under its own line in a diff the comment reads in full; the clamp is for the Comments list.
+  const rootPreview = useMemo(
+    () => (atLine ? NO_PREVIEW : prCommentPreview(root.body, severity !== null)),
+    [atLine, root.body, severity]
+  )
+  const lastReplyBody = lastReply?.body ?? ''
+  const lastReplyPreview = useMemo(() => prCommentPreview(lastReplyBody), [lastReplyBody])
+  // A comment that is only a suggestion, code or an image still says what it holds.
+  const shown = ({ text, wordless }: PrCommentPreview): string =>
+    wordless === 'suggestion'
+      ? t('pullRequest.screens.previewSuggestion', 'Suggested change')
+      : wordless === 'other'
+        ? t('pullRequest.screens.previewNoText', 'Code or images only')
+        : text
+  const preview = shown(rootPreview)
+  const replyPreview = shown(lastReplyPreview)
   const menuGroups: ActionSheetAction[][] = [
     root.url
       ? [
@@ -145,94 +169,88 @@ export function PrThreadRow({
         ]
       : []
   ].filter((items) => items.length > 0)
+  const showLinks = actions !== undefined && !editing && (replyInThread || canResolve)
   const content = (
     <>
-      <View style={styles.head}>
-        <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
-        <Text style={styles.author} numberOfLines={1}>
-          {prCommentAuthorName(root.author)}
-        </Text>
-        {bot ? <Text style={styles.botTag}>{t('pullRequest.screens.bot', 'bot')}</Text> : null}
-        <Text style={styles.time} numberOfLines={1}>
-          {commentRelativeTime(root.createdAt, now, t)}
-        </Text>
-        <View style={styles.spacer} />
-        {severity ? <SeverityPill severity={severity} /> : null}
-        {canMutate && actions.isDeleteBusy(root.id) ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : null}
-        {menuGroups.length > 0 ? (
-          <Pressable
-            ref={menuRef}
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            style={({ pressed }) => [styles.more, pressed && styles.morePressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('pullRequest.screens.commentActions', 'More for this comment')}
-          >
-            <MoreHorizontal size={18} color={colors.textSecondary} strokeWidth={2.2} />
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={styles.body}>
+      <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
+      <View style={styles.main}>
+        <View style={styles.head}>
+          {/* The time on the name's baseline; a long name gives way first. */}
+          <View style={styles.byline}>
+            <Text style={styles.author} numberOfLines={1}>
+              {prCommentAuthorName(root.author)}
+            </Text>
+            <Text style={styles.time} numberOfLines={1}>
+              {commentRelativeTime(root.createdAt, now, t)}
+            </Text>
+          </View>
+          {severity ? <SeverityWord severity={severity} /> : null}
+          {canMutate && actions.isDeleteBusy(root.id) ? (
+            <ActivityIndicator size="small" color={colors.textSecondary} />
+          ) : null}
+          {menuGroups.length > 0 ? (
+            <Pressable
+              ref={menuRef}
+              onPress={() => setMenuOpen(true)}
+              style={({ pressed }) => [styles.more, pressed && pressedStyle]}
+              accessibilityRole="button"
+              accessibilityLabel={t('pullRequest.screens.commentActions', 'More for this comment')}
+            >
+              <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
+            </Pressable>
+          ) : null}
+        </View>
         {location ? (
           <PrCommentFileLink
             location={location}
             onPress={filePath && onOpenFile ? () => onOpenFile(filePath) : openThread}
           />
         ) : null}
-        {root.diffHunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(root.diffHunk, root.line).slice(-1)} />
-        ) : null}
         {editing && actions ? (
-          <PRCommentComposer
-            placeholder={t('pullRequest.commentCard.editPlaceholder', 'Edit comment…')}
-            submitLabel={t('common.save', 'Save')}
-            submitting={actions.isEditBusy(root.id)}
-            initialBody={root.body}
-            onSubmit={async (body) => {
-              const ok = await actions.editComment(root.id, body)
-              if (ok) {
-                setEditing(false)
-              }
-              return ok
-            }}
-            onCancel={() => setEditing(false)}
-            autoFocus
-          />
-        ) : (
-          <PrMarkdown content={root.body} url={root.url} />
-        )}
-        {lastReply ? (
-          <View style={styles.reply}>
-            <PrCommentAvatar login={lastReply.author} size={16} />
-            <Text style={styles.replyText} numberOfLines={1}>
-              <Text style={styles.replyAuthor}>{prCommentAuthorName(lastReply.author)}</Text>
-              {'  '}
-              {replies.length > 1
-                ? t('pullRequest.screens.replyAndMore', '{{body}} (+{{count}} more)', {
-                    body: lastReply.body.replaceAll('`', '').trim(),
-                    count: replies.length - 1
-                  })
-                : lastReply.body.replaceAll('`', '').trim()}
-            </Text>
+          <View style={styles.editor}>
+            <PRCommentComposer
+              placeholder={t('pullRequest.commentCard.editPlaceholder', 'Edit comment…')}
+              submitLabel={t('common.save', 'Save')}
+              submitting={actions.isEditBusy(root.id)}
+              initialBody={root.body}
+              onSubmit={async (body) => {
+                const ok = await actions.editComment(root.id, body)
+                if (ok) {
+                  setEditing(false)
+                }
+                return ok
+              }}
+              onCancel={() => setEditing(false)}
+              autoFocus
+            />
           </View>
+        ) : atLine ? (
+          <View style={styles.markdown}>
+            <PrMarkdown content={root.body} url={root.url} />
+          </View>
+        ) : preview ? (
+          <Text style={styles.body} numberOfLines={BODY_LINES}>
+            {preview}
+          </Text>
         ) : null}
-        {actions && !editing && (openThread || canResolve) ? (
+        {lastReply ? (
+          <Text style={styles.reply} numberOfLines={1}>
+            <Text style={styles.replyAuthor}>{prCommentAuthorName(lastReply.author)}</Text>{' '}
+            {replies.length > 1
+              ? t('pullRequest.screens.replyAndMore', '{{body}} (+{{count}} more)', {
+                  body: replyPreview,
+                  count: replies.length - 1
+                })
+              : replyPreview}
+          </Text>
+        ) : null}
+        {showLinks ? (
           <View style={styles.links}>
-            {ask ? (
-              <PrTextLink
-                accent
-                icon={<Sparkles size={14} color={colors.accentBlue} strokeWidth={2.2} />}
-                label={ask.label}
-                onPress={ask.onPress}
-                busy={ask.busy}
-                disabled={ask.disabled}
-              />
-            ) : openThread ? (
+            {replyInThread ? (
               <PrTextLink
                 label={t('pullRequest.commentCard.reply', 'Reply')}
-                onPress={replyInThread ?? openThread}
+                onPress={replyInThread}
+                style={styles.linkTarget}
               />
             ) : null}
             {canResolve ? (
@@ -244,11 +262,22 @@ export function PrThreadRow({
                 }
                 onPress={() => void actions.toggleResolve(root)}
                 busy={resolveBusy}
+                style={styles.linkTarget}
+              />
+            ) : null}
+            {ask ? (
+              <PrTextLink
+                label={ask.label}
+                onPress={ask.onPress}
+                busy={ask.busy}
+                disabled={ask.disabled}
+                style={styles.linkTarget}
               />
             ) : null}
           </View>
         ) : null}
       </View>
+      <View style={[styles.hairline, atLine && styles.hairlineFull]} />
     </>
   )
   return (
@@ -291,6 +320,7 @@ export function PrThreadRow({
   )
 }
 
+/** "MobileFileExplorerScreen.tsx:142" as a row's subtitle; it opens the file when it can. */
 export function PrCommentFileLink({
   location,
   onPress
@@ -298,16 +328,14 @@ export function PrCommentFileLink({
   location: string
   onPress?: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
-      hitSlop={4}
       accessibilityRole={onPress ? 'link' : undefined}
       style={({ pressed }) => [styles.file, pressed && pressedStyle]}
     >
-      <FileText size={12} color={colors.textMuted} strokeWidth={2} />
       <Text style={styles.fileText} numberOfLines={1}>
         {location}
       </Text>
@@ -315,15 +343,18 @@ export function PrCommentFileLink({
   )
 }
 
-function SeverityPill({ severity }: { severity: PrCommentSeverity }) {
-  useMobileColorScheme()
+export function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
+  return severity === 'critical'
+    ? colors.statusRed
+    : severity === 'major'
+      ? colors.statusAmberText
+      : colors.textSecondary
+}
+
+function SeverityWord({ severity }: { severity: PrCommentSeverity }) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const color =
-    severity === 'critical'
-      ? colors.statusRed
-      : severity === 'major'
-        ? colors.statusAmber
-        : colors.textSecondary
   const label = {
     critical: t('pullRequest.screens.severityCritical', 'Critical'),
     major: t('pullRequest.screens.severityMajor', 'Major'),
@@ -331,64 +362,59 @@ function SeverityPill({ severity }: { severity: PrCommentSeverity }) {
     trivial: t('pullRequest.screens.severityTrivial', 'Trivial')
   }[severity]
   return (
-    <View style={[styles.severity, { borderColor: color }]}>
-      <Text style={[styles.severityText, { color }]}>{label}</Text>
-    </View>
+    <Text style={[styles.severity, { color: severityColor(severity, colors) }]} numberOfLines={1}>
+      {label}
+    </Text>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    gap: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md
   },
-  rowPressed: { backgroundColor: colors.bgPanel },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
-  author: { color: colors.textPrimary, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  botTag: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    backgroundColor: colors.bgRaised,
-    borderRadius: radii.mark,
-    paddingHorizontal: 5,
-    overflow: 'hidden'
+  rowPressed: { backgroundColor: colors.translucentFill },
+  // Under the text, as a list's hairlines are; under a diff line it spans the code's width.
+  hairline: {
+    position: 'absolute',
+    left: PR_COMMENT_TEXT_INSET,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
   },
-  time: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 0 },
-  spacer: { flex: 1 },
+  hairlineFull: { left: 0 },
+  main: { flex: 1, minWidth: 0 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  byline: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.xsm
+  },
+  author: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary, flexShrink: 1 },
+  time: { ...type.meta, color: colors.textMuted, flexShrink: 0 },
+  severity: { ...type.badge, flexShrink: 0 },
+  // A real 44 pt box whose glyph sits on the content edge; it doesn't add to the line's height.
   more: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.pill,
+    width: PR_TOUCH_TARGET,
+    height: PR_TOUCH_TARGET,
+    marginVertical: -(PR_TOUCH_TARGET - type.rowTitle.lineHeight) / 2,
+    marginRight: -(PR_TOUCH_TARGET - MORE_ICON) / 2,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  morePressed: { backgroundColor: colors.bgRaised },
-  body: { marginLeft: PR_COMMENT_INDENT, gap: spacing.sm },
-  file: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    maxWidth: '100%'
-  },
-  fileText: {
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    flexShrink: 1
-  },
-  reply: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  replyText: { flex: 1, color: colors.textSecondary, fontSize: 13 },
-  replyAuthor: { color: colors.textPrimary, fontWeight: '600' },
-  links: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl, minHeight: 28 },
-  severity: {
-    borderWidth: 1,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 1
-  },
-  severityText: { fontSize: typography.metaSize, fontWeight: '600' }
+  file: { alignSelf: 'flex-start', maxWidth: '100%' },
+  fileText: { ...type.rowSubtitle, color: colors.textSecondary },
+  body: { ...type.body, color: colors.textPrimary, marginTop: spacing.xs },
+  markdown: { marginTop: spacing.xs },
+  editor: { marginTop: spacing.sm },
+  reply: { ...type.rowSubtitle, color: colors.textSecondary, marginTop: spacing.xsm },
+  replyAuthor: { fontWeight: '500', color: colors.textPrimary },
+  links: { flexDirection: 'row', alignItems: 'center', gap: spacing.lgx, marginTop: spacing.xsm },
+  linkTarget: { minHeight: PR_TOUCH_TARGET, marginVertical: LINK_OVERHANG }
 }))

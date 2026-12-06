@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automation-event-triggers'
 import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botMembersFrom, type BotMember } from '../../shared/bot-types'
 
 export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'], string> = {
@@ -63,6 +64,7 @@ export type AutomationEventAsker = 'owner' | 'member' | 'other'
 const NO_ASKER_EVENTS = new Set<string>([
   'ci_failed',
   'ci_passed',
+  'ci_finished',
   'pr_conflicted',
   'deploy_finished',
   'security_alert',
@@ -114,7 +116,7 @@ export function automationRunPrompt(
     ...(asker ? [ASKER_LINES[asker]] : [])
   ].join('\n')
   // Anyone in the place may start a run, so the text says whose it is.
-  const text = event.text?.slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
+  const text = event.text && sliceAtCodeUnitLimit(event.text, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
   const authored = text && event.source !== 'webhook'
   const quoted = [
     !authored && event.actor && `From: ${event.actor}`,

@@ -155,7 +155,12 @@ async function uploadRemoteDropPaths(
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
     })
-    await pasteResolvedDropPaths({ ...args, paths: resolvedPaths, targetShell: args.targetShell })
+    await pasteResolvedDropPaths({
+      ...args,
+      paths: resolvedPaths,
+      uploaded: true,
+      targetShell: args.targetShell
+    })
     reportTerminalDropUploadSkipsAndFailures(
       skipped,
       failed,

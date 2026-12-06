@@ -87,20 +87,70 @@ export function applyDismissalEvent(
   return next.slice(-DISMISSAL_LIMIT)
 }
 
+export function dismissalEntryKey(
+  entry: Pick<RecordEntry, 'notificationId' | 'notificationEpoch'>
+): string {
+  return `${entry.notificationId}\u0000${entry.notificationEpoch}`
+}
+
 /** Records from a stored row or an older build's file; unusable ones are dropped. */
 export function readDismissalEntries(values: readonly unknown[]): RecordEntry[] {
   return values.flatMap(readEntry).slice(-DISMISSAL_LIMIT)
+}
+
+export function readDismissalEntry(value: unknown): RecordEntry | null {
+  return readEntry(value)[0] ?? null
 }
 
 /** Rows keyed by delivery identity; a repeated identity keeps its last position. */
 export function dismissalRows(entries: readonly RecordEntry[]): KeyedJsonRow[] {
   const rows = new Map<string, KeyedJsonRow>()
   for (const entry of entries) {
-    const key = `${entry.notificationId}\u0000${entry.notificationEpoch}`
+    const key = dismissalEntryKey(entry)
     rows.delete(key)
     rows.set(key, { key, json: JSON.stringify(entry) })
   }
   return [...rows.values()]
+}
+
+export function collectDismissalEntryDiff(
+  previous: readonly RecordEntry[],
+  next: readonly RecordEntry[]
+): { dirtyKeys: string[]; reinsertedKeys: string[] } {
+  const prevByKey = new Map<string, RecordEntry>()
+  const prevIndexByKey = new Map<string, number>()
+  for (let i = 0; i < previous.length; i += 1) {
+    const entry = previous[i]!
+    const key = dismissalEntryKey(entry)
+    prevByKey.set(key, entry)
+    prevIndexByKey.set(key, i)
+  }
+  const nextKeys = new Set<string>()
+  const dirtyKeys: string[] = []
+  const reinsertedKeys: string[] = []
+  let maxPrevIndex = -1
+  for (const entry of next) {
+    const key = dismissalEntryKey(entry)
+    nextKeys.add(key)
+    const prevEntry = prevByKey.get(key)
+    const prevIdx = prevIndexByKey.get(key)
+    const movedToTail = prevIdx !== undefined && prevIdx < maxPrevIndex
+    if (prevIdx !== undefined && prevIdx > maxPrevIndex) {
+      maxPrevIndex = prevIdx
+    }
+    if (prevEntry !== entry || movedToTail) {
+      dirtyKeys.push(key)
+      if (movedToTail || prevEntry === undefined) {
+        reinsertedKeys.push(key)
+      }
+    }
+  }
+  for (const key of prevByKey.keys()) {
+    if (!nextKeys.has(key)) {
+      dirtyKeys.push(key)
+    }
+  }
+  return { dirtyKeys, reinsertedKeys }
 }
 
 export function isLiveDismissalEntry(entry: RecordEntry, now: number): boolean {

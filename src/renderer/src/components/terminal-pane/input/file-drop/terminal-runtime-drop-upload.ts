@@ -29,11 +29,12 @@ export async function uploadRuntimeDropPaths(
       },
       args.dataPaths,
       args.assertCurrent,
-      panel.progress
+      { progress: panel.progress }
     )
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
+      uploaded: true,
       targetShell
     })
     reportTerminalDropUploadSkipsAndFailures(

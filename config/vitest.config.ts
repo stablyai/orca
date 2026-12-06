@@ -1,8 +1,9 @@
 import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
-import { configDefaults, defaultExclude, defineConfig } from 'vitest/config'
+import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } from 'vitest/config'
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
@@ -24,7 +25,12 @@ const nodeRuntimeInclude = process.versions.bun
   : []
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
-const gitEnv = { ...gitSigningOffEnv(), ORCA_WSL_HOSTS_GATE_STATE: '' }
+// Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
+const testEnv = {
+  ...gitSigningOffEnv(),
+  ORCA_WSL_HOSTS_GATE_STATE: '',
+  ORCA_BACKGROUND_LAUNCH: '1'
+}
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
@@ -96,6 +102,17 @@ const transforms = {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
         }
+        // Main reads `?asset` catalogs from disk; emit no absolute path so cached transforms stay relocatable.
+        const asset = /[\\/]i18n[\\/]locales[\\/]([A-Za-z-]+\.json)\?asset$/.exec(id)
+        if (asset) {
+          const file = JSON.stringify(asset[1])
+          return [
+            `import { join } from 'node:path'`,
+            `import { fileURLToPath } from 'node:url'`,
+            `const url = new URL(${JSON.stringify(`./${asset[1]}`)}, import.meta.url)`,
+            `export default url.protocol === 'file:' ? fileURLToPath(url) : join(process.cwd(), 'src/renderer/src/i18n/locales', ${file})`
+          ].join('\n')
+        }
         return null
       }
     }
@@ -104,7 +121,7 @@ const transforms = {
     ORCA_FEATURE_WALL_ENABLED: 'true',
     // Why: tests only interpolate it; they must not depend on the checkout's HEAD.
     ORCA_BUILD_COMMIT: JSON.stringify('0'.repeat(40)),
-    // A dark switch set to 'main' in the env (`ORCA_LAYOUT_OWNER=main pnpm vitest`) is on in tests.
+    // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },
   resolve: {
@@ -128,7 +145,7 @@ const testOptions = {
   // Keyed by ci-unit-module-cache.mjs in CI and vitest-local-module-cache.mjs locally.
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
-  env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'node' },
+  env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
   server: { deps: { inline: ['zod'] } },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
@@ -149,7 +166,7 @@ const nodeProject = {
   test: {
     ...testOptions,
     name: process.versions.bun ? 'node-runtime' : 'node',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: process.versions.bun ? nodeRuntimeInclude : UNIT_INCLUDE,
     sequence: { groupOrder: 1 },
     ...(process.versions.bun
@@ -163,80 +180,100 @@ const bunProject = {
   test: {
     ...testOptions,
     name: 'bun',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'bun' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
     exclude: [...testOptions.exclude, ...nodeRuntimeInclude],
     sequence: { groupOrder: 1 }
   }
 }
-// Files whose state the per-file reset can undo share one worker's module cache instead of
-// re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
-// Windows workers that keep native addons (process tree, ConPTY) across files die of heap
-// corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
-const runtimeProject = process.versions.bun ? bunProject : nodeProject
-const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
-const sharedWorkerFiles =
-  process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
-    ? []
-    : filesSafeToShareWorker(
-        process.cwd(),
-        globSync(UNIT_INCLUDE)
-          .map((file) => file.replaceAll('\\', '/'))
-          .filter((file) => !nodeRuntimeFiles.has(file)),
-        [
-          { find: '@renderer', replacement: resolve('src/renderer/src') },
-          { find: '@', replacement: resolve('src/renderer/src') }
-        ]
-      )
-const sharedProjects =
-  sharedWorkerFiles.length > 0
-    ? [
-        {
-          ...runtimeProject,
-          test: {
-            ...runtimeProject.test,
-            name: `${runtimeProject.test.name}-shared`,
-            include: sharedWorkerFiles,
-            isolate: false,
-            runner: resolve(
-              'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
-            ),
-            setupFiles: [
-              ...runtimeProject.test.setupFiles,
-              resolve('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
-            ]
-          }
-        }
-      ]
-    : []
-runtimeProject.test.exclude = [
-  ...(runtimeProject.test.exclude ?? testOptions.exclude),
-  ...sharedWorkerFiles
-]
-const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
-
-export default defineConfig({
+// Why annotated: the inferred type names Rolldown's private SourceMap binding, which a composite project cannot emit.
+export const vitestBaseConfig: ViteUserConfig = {
   ...transforms,
   test: {
     ...testOptions,
-    forceRerunTriggers: [
-      ...configDefaults.forceRerunTriggers,
-      '**/pnpm-lock.yaml',
-      '**/pnpm-workspace.yaml',
-      '**/config/**',
-      '**/patches/**',
-      '**/src/packages/**'
-    ],
-    sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
-    ...(balancedShards
-      ? {
-          reporters: ['default', resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')]
-        }
-      : {}),
-    projects,
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
-    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
+    // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
+    ...(process.platform === 'win32'
+      ? { maxWorkers: 4 }
+      : process.env.CI
+        ? {}
+        : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+  }
+}
+
+export default defineConfig(() => {
+  // Files whose state the per-file reset can undo share one worker's module cache instead of
+  // re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
+  // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
+  // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
+  const runtimeProject = process.versions.bun ? bunProject : nodeProject
+  const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
+  const sharedWorkerFiles =
+    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
+      ? []
+      : filesSafeToShareWorker(
+          process.cwd(),
+          globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
+            .map((file) => file.replaceAll('\\', '/'))
+            .filter((file) => !nodeRuntimeFiles.has(file)),
+          [
+            { find: '@renderer', replacement: resolve('src/renderer/src') },
+            { find: '@', replacement: resolve('src/renderer/src') }
+          ]
+        )
+  const sharedProjects =
+    sharedWorkerFiles.length > 0
+      ? [
+          {
+            ...runtimeProject,
+            test: {
+              ...runtimeProject.test,
+              name: `${runtimeProject.test.name}-shared`,
+              include: sharedWorkerFiles,
+              isolate: false,
+              runner: resolve(
+                'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
+              ),
+              setupFiles: [
+                ...runtimeProject.test.setupFiles,
+                resolve(
+                  'config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs'
+                )
+              ]
+            }
+          }
+        ]
+      : []
+  runtimeProject.test.exclude = [
+    ...(runtimeProject.test.exclude ?? testOptions.exclude),
+    ...sharedWorkerFiles
+  ]
+  const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
+
+  return {
+    ...vitestBaseConfig,
+    test: {
+      ...vitestBaseConfig.test,
+      forceRerunTriggers: [
+        ...configDefaults.forceRerunTriggers,
+        '**/pnpm-lock.yaml',
+        '**/pnpm-workspace.yaml',
+        '**/config/**',
+        '**/patches/**',
+        '**/src/packages/**'
+      ],
+      sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
+      ...(balancedShards
+        ? {
+            reporters: [
+              'default',
+              resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')
+            ]
+          }
+        : {}),
+      projects
+    }
   }
 })

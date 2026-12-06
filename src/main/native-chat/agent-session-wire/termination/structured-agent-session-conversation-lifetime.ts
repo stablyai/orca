@@ -10,7 +10,6 @@ import {
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
 // Open conversations at rest; never start agents for reads. Acquire serialization once because the queue is nonreentrant.
 
-import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError
@@ -35,6 +34,7 @@ import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   stopWorkspaceSleepChat,
@@ -42,11 +42,7 @@ import {
   type WorkspaceSleepCloseResult
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
-import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
-import {
-  oldestQueuedSubmission,
-  recordStructuredAgentSessionStartFailure
-} from '../startup/structured-agent-session-start-failure-row'
+import { recordStructuredAgentSessionOpenFailure } from '../startup/structured-agent-session-start-failure-row'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 
 export function createStructuredAgentSessionConversationLifetime(
@@ -118,7 +114,9 @@ export function createStructuredAgentSessionConversationLifetime(
   const closeForWorkspaceSleep = async (
     sessionId: string,
     workspaceId: string,
-    executionHostId: ExecutionHostId
+    executionHostId: ExecutionHostId,
+    // An automatic release's last word, judged in the session lane as its close is; refusal throws.
+    admit?: (work: StructuredAgentSessionCloseWork) => boolean
   ): Promise<WorkspaceSleepCloseResult | null> => {
     const matches = (): boolean => {
       const location = deps().store.getConversation(sessionId)?.location
@@ -126,17 +124,14 @@ export function createStructuredAgentSessionConversationLifetime(
     }
     const starts = workspaceSleepStartAborts(() => host.context().runtimeState, sessionId)
     // Pending creates have no record yet; their queued close waits for founding.
-    if (matches() && deps().store.getRecord(sessionId)) {
-      const journal = sessions.get(sessionId)?.journal
-      if (journal) {
-        closeStructuredAgentSessionHandovers(journal)
-      }
-      starts.abort()
+    if (!admit && matches() && deps().store.getRecord(sessionId)) {
+      starts.cut(sessions.get(sessionId)?.journal)
     }
     const closed = serialize(sessionId, async () => {
       if (!matches()) {
         return null
       }
+      await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
       if (!record) {
@@ -243,29 +238,27 @@ export function createStructuredAgentSessionConversationLifetime(
           openMs,
           error: verdict.cause
         })
-        if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
-          const record = deps().store.getRecord(sessionId)
-          const wording = structuredAgentSessionFailureWordsContext(record)
-          // A start whose own exit settled first keeps that exit's wording; only a request
-          // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
-          const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
-          await recordStructuredAgentSessionStartFailure(
-            { journal: session.journal, fence: failed.fence },
-            {
-              startKey: failed.generation,
-              ...structuredAgentSessionStartFailure(cause, wording)
-            },
-            (await oldestQueuedSubmission(session))?.clientMessageId ?? null
-          ).catch((writeError: unknown) =>
-            deps().logger.warn('recording a failed provider open failed', {
-              scope: 'provider-open-failure',
-              sessionId,
-              error: writeError
-            })
-          )
-        }
-        if (indexed) {
-          await stopAgent(sessionId, { cause: 'host-stop', reason: verdict.message, failure })
+        // The stop, the only close a direct attach's failed open gets, runs however recording ends.
+        try {
+          if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
+            // A start whose own exit settled first keeps that exit's wording; only a request
+            // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
+            const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
+            // A failed read or write of the row is only logged.
+            await recordStructuredAgentSessionOpenFailure(session, failed, cause, () =>
+              structuredAgentSessionFailureWordsContext(deps().store.getRecord(sessionId))
+            ).catch((writeError: unknown) =>
+              deps().logger.warn('recording a failed provider open failed', {
+                scope: 'provider-open-failure',
+                sessionId,
+                error: writeError
+              })
+            )
+          }
+        } finally {
+          if (indexed) {
+            await stopAgent(sessionId, { cause: 'host-stop', reason: verdict.message, failure })
+          }
         }
       }),
     dispose: (): void => {
@@ -320,7 +313,7 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopAgent(sessionId, { cause }))
+        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
       })
     }
   }

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -12,6 +13,8 @@ export type CrewFacet =
   | 'names'
   | 'traffic'
   | 'identity'
+  /** A hook row's clock moved with no row change: noted for the next status read, never a wake. */
+  | 'freshness'
 export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly recordIds?: readonly string[]
   readonly trafficAddresses?: ReadonlySet<string>
@@ -49,6 +52,30 @@ export function crewStatusRowChange(mutation: {
     }
   }
   return scopedCrewChange(['status', 'names'], { paneKeys })
+}
+
+/** A hook store's rows for crews: a row change names its pane, so a crew that shows neither pane
+ *  reads nothing for it; a clock that moved with no row change (a repeated wait) is only noted. */
+export function watchHookRowsForCrews(
+  store: {
+    subscribeStatusRowMutations: (
+      listener: (mutation: Parameters<typeof crewStatusRowChange>[0]) => void
+    ) => () => void
+    subscribeStatusFreshness: (listener: (status: { paneKey: string }) => void) => () => void
+  },
+  changes: Pick<CrewChanges, 'notify'>,
+  freshness: Pick<CrewChanges, 'notify'>
+): () => void {
+  const detachRows = store.subscribeStatusRowMutations((mutation) =>
+    changes.notify(crewStatusRowChange(mutation))
+  )
+  const detachClocks = store.subscribeStatusFreshness(({ paneKey }) =>
+    freshness.notify(scopedCrewChange(['freshness'], { paneKeys: new Set([paneKey]) }))
+  )
+  return () => {
+    detachRows()
+    detachClocks()
+  }
 }
 
 /** What the mounted crews' rows read: wakes about anything else cannot change a row. */
@@ -208,6 +235,40 @@ export class CrewRelevance {
 /** A terminal record write: every renderer graph publish, title and layout sync makes several. */
 export const TERMINAL_IDENTITY_CHANGE: CrewInvalidation = new Set(['identity'])
 
+/** Only bindings a row can show: an unrelated pane's row appearing or leaving rebuilds nothing. */
+export function crewShownBindings(
+  rows: CrewReadDependencies['statuses'],
+  relevance: CrewRelevance | undefined
+): Map<string, CrewReadDependencies['statuses'][number]['binding']> {
+  const shown = new Map<string, CrewReadDependencies['statuses'][number]['binding']>()
+  for (const row of rows) {
+    const { binding } = row
+    if (
+      !relevance ||
+      relevance.panes.has(row.activity.paneKey) ||
+      (binding.kind !== 'unresolved' && relevance.handles.has(binding.terminalHandle)) ||
+      (binding.kind === 'worker' && relevance.dispatches.has(binding.dispatchId)) ||
+      relevance.hasPane(row.activity.paneKey)
+    ) {
+      shown.set(row.activity.paneKey, binding)
+    }
+  }
+  return shown
+}
+
+/** Whether the shown panes keep their bindings, given the evidence read again before and after
+ *  (every other pane's is the same object). */
+export function sameShownBindings(
+  before: CrewReadDependencies['statuses'],
+  after: CrewReadDependencies['statuses'],
+  relevance: CrewRelevance | undefined
+): boolean {
+  return isDeepStrictEqual(
+    crewShownBindings(before, relevance),
+    crewShownBindings(after, relevance)
+  )
+}
+
 /** What a crew's panes and handles resolve to now; equal before and after a write that moved none. */
 export function crewIdentityFingerprint(
   relevance: Pick<CrewRelevance, 'panes' | 'handles'>,
@@ -251,18 +312,35 @@ const RELEVANCE_SETS = [
 
 /** Invalidation is synchronous; the existing stream scheduler reads only after the commit. */
 export class CrewChanges {
-  private readonly listeners = new Set<(facets: CrewInvalidation) => void>()
+  /** Each listener, with whether it is idle: kept for a later read, with nobody reading now. */
+  private readonly listeners = new Map<(facets: CrewInvalidation) => void, () => boolean>()
 
-  subscribe = (listener: (facets: CrewInvalidation) => void): (() => void) => {
-    this.listeners.add(listener)
+  subscribe = (listener: (facets: CrewInvalidation) => void): (() => void) =>
+    this.subscribeWithIdle(listener, () => false)
+
+  subscribeWithIdle = (
+    listener: (facets: CrewInvalidation) => void,
+    idle: () => boolean
+  ): (() => void) => {
+    this.listeners.set(listener, idle)
     return () => this.listeners.delete(listener)
   }
 
   hasListeners = (): boolean => this.listeners.size > 0
 
+  /** Some listener reads now: worth comparing before notifying, rather than notifying broadly. */
+  hasActiveListeners = (): boolean => [...this.listeners.values()].some((idle) => !idle())
+
   notify = (facets: CrewInvalidation = new Set(['topology'])): void => {
-    for (const listener of this.listeners) {
-      listener(facets)
+    for (const listener of Array.from(this.listeners.keys())) {
+      if (!this.listeners.has(listener)) {
+        continue
+      }
+      try {
+        listener(facets)
+      } catch (error) {
+        console.warn('[orchestration] a crew change listener threw', error)
+      }
     }
   }
 }

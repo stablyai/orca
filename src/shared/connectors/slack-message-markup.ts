@@ -100,22 +100,21 @@ function linkMarkdown(url: string, text: string): string {
 }
 
 /** A Slack message as plain words for a title or a quoted line: a mention as `@Name`, a channel as
- *  `#name`, a link as its text. The same text back when it holds no token. */
+ *  `#name`, a link as its text, and Slack's `&amp;`, `&lt;` and `&gt;` as the characters typed. */
 export function slackMarkupPlainText(text: string): string {
-  if (!text.includes('<')) {
-    return text
-  }
-  const segments = slackMarkupSegments(text)
-  return segments.every((segment) => segment.kind === 'text')
-    ? text
-    : segments
-        .map((segment) => (segment.kind === 'text' ? decodeEntities(segment.text) : segment.text))
-        .join('')
+  return slackMarkupSegments(text)
+    .map((segment) => (segment.kind === 'text' ? decodeEntities(segment.text) : segment.text))
+    .join('')
 }
 
 // A person, channel or ping written exactly as Slack writes one, ids and all.
 const SLACK_ID_TOKEN =
   /<((?:@[UW][A-Z0-9]{2,}|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
+const SLACK_ID_TOKEN_PROBE = new RegExp(SLACK_ID_TOKEN.source)
+
+export function hasSlackMentionMarkup(text: string): boolean {
+  return text.includes('<') && SLACK_ID_TOKEN_PROBE.test(text)
+}
 
 /** An agent's own words with the Slack mentions in them as plain names, for a notification or a
  *  preview. Only what carries a Slack id is read; any other `<…>` is the agent's text. */

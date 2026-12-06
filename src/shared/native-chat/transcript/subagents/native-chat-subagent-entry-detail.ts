@@ -35,8 +35,10 @@ export function subagentMessageText(markdown: string): string {
   const { masked, restore } = maskCodeSpans(markdown)
   return restore(
     masked
-      .replace(/^\s*```.*$/gm, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*(?:```|~~~).*$/gm, '')
+      // An address with no spaces may hold escaped parentheses or one balanced level, as in
+      // app/(marketing)/page.tsx; any other ends at its first `)`.
+      .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
       .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
       .replace(/[`*~]|__/g, '')
   ).trim()
@@ -77,9 +79,7 @@ function maskCodeSpans(text: string): { masked: string; restore: (value: string)
 
 /** `claude-opus-5-5` reads as `Opus 5.5`, `gpt-5.5` as `GPT-5.5`: the chat already names the provider. */
 export function subagentModelLabel(model: string): string {
-  return claudeListedModelLabel(model.trim())
-    .replace(/^Claude /, '')
-    .replace(/^GPT (\d)/, 'GPT-$1')
+  return claudeListedModelLabel(model.trim()).replace(/^GPT (\d)/, 'GPT-$1')
 }
 
 /** `general-purpose` reads as `General purpose`; Codex's bare `default` role says nothing. */

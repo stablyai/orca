@@ -1,5 +1,3 @@
-import { constants } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -16,6 +14,8 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
 import {
   hydrateShellPath,
   mergePathSegments
@@ -66,24 +66,15 @@ function pathApiForPlatform(platform: NodeJS.Platform) {
   return platform === 'win32' ? path.win32 : path.posix
 }
 
-async function isExecutableFile(filePath: string, platform: NodeJS.Platform): Promise<boolean> {
-  try {
-    const fileStat = await stat(filePath)
-    if (!fileStat.isFile()) {
-      return false
-    }
-    if (platform === 'win32') {
-      return true
-    }
-    await access(filePath, constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function pathEntries(pathEnv: string, delimiter: string): string[] {
-  return [...new Set(pathEnv.split(delimiter).filter(Boolean))]
+function pathEntries(pathEnv: string, delimiter: string, platform: NodeJS.Platform): string[] {
+  return [
+    ...new Set(
+      pathEnv
+        .split(delimiter)
+        .map((entry) => normalizePathEntry(platform, entry))
+        .filter(Boolean)
+    )
+  ]
 }
 
 function windowsPathExts(value: string | undefined): string[] {
@@ -204,12 +195,12 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
   const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
-  const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter).filter(
+  const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )
   const homeDir = options.homeDir ?? homedir()
   const fileProbe = options.fileProbe ?? {
-    isExecutableFile: (filePath: string) => isExecutableFile(filePath, platform)
+    isExecutableFile: (filePath: string) => isRunnableCommandAsync(platform, filePath)
   }
   const candidates = new Set<string>()
   for (const target of targets) {

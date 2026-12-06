@@ -1,5 +1,6 @@
 import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
 import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
@@ -14,6 +15,20 @@ import {
  * ended its PTYs, so every pane stayed "connected" on a frozen frame and input went nowhere.
  */
 export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery {
+  /** Starts re-checking a daemon kept at launch: a stale one is replaced once it drains. */
+  watchStaleBundleDaemon(): void {
+    if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
+      return
+    }
+    this.staleBundleRecheck.schedule(() => {
+      if (!this.respawnAdoptionClosed) {
+        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) =>
+          console.warn('[daemon] Stale daemon recheck failed:', error)
+        )
+      }
+    })
+  }
+
   private readonly preservedEndpointLossProbeDelaysMs: readonly number[]
   private readonly preservedDaemonExited: (pid: number | undefined) => boolean
   private preservedEndpointLossProbe: Promise<void> | null = null
@@ -29,6 +44,11 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
 
   getProviderProcessClient(): DaemonClient | null {
     return this.protocolVersion >= PROVIDER_SPAWN_PROTOCOL_VERSION ? this.client : null
+  }
+
+  /** The relay RPCs ride the same client; null on daemons that don't offer them. */
+  getProviderRelayClient(): DaemonClient | null {
+    return this.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION ? this.client : null
   }
 
   protected recoverAfterEndpointLoss(): void {

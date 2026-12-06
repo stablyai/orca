@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, constants as zlibConstants } from 'node:zlib'
+import { assertMobileWebManifestMatchesContract } from './mobile-web-manifest-contract.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../../../dark-build-switches.cjs')
 
@@ -59,11 +60,17 @@ export function contentTypeForExtension(extension) {
   return contentType
 }
 
+// Phones match cached assets by the manifest's full sha256, so a name only has to be unique in one
+// bundle. Every chunk import repeats the name; 16 hex digits keep it unique at a quarter of the bytes.
+export function contentAssetName(sha256, extension) {
+  return `${sha256.slice(0, 16)}.${extension}`
+}
+
 export function hashedAsset(bytes, extension) {
   const sha256 = sha256Hex(bytes)
   return {
     bytes,
-    path: `assets/${sha256}.${extension}`,
+    path: `assets/${contentAssetName(sha256, extension)}`,
     sha256,
     byteLength: bytes.byteLength,
     contentType: contentTypeForExtension(extension)
@@ -164,6 +171,12 @@ export async function writeMobileWebBundleTree({
       }
     })
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
+  // Names are shortened content hashes; two different files on one name would drop one.
+  for (const [index, asset] of assets.entries()) {
+    if (assets[index + 1]?.path === asset.path && assets[index + 1].sha256 !== asset.sha256) {
+      throw new Error(`[mobile-web-bundle-manifest] two different assets are named ${asset.path}`)
+    }
+  }
   const manifest = {
     schemaVersion: MOBILE_WEB_BUNDLE_SCHEMA_VERSION,
     buildId: computeMobileWebBundleBuildId(assets),
@@ -187,6 +200,7 @@ export async function writeMobileWebBundleTree({
         })
   }
 
+  await assertMobileWebManifestMatchesContract(manifest)
   // Clear entire output or stale unreferenced assets ship inside asar.
   await rm(outDir, { recursive: true, force: true })
   await mkdir(join(outDir, 'assets'), { recursive: true })
@@ -194,6 +208,10 @@ export async function writeMobileWebBundleTree({
     await mkdir(join(outDir, 'catalogs'), { recursive: true })
   }
   for (const file of [...written, ...catalogs]) {
+    // Ship only the .br copy for compressed assets (keep entrypoint raw for direct HTML checks).
+    if (file.path !== MOBILE_WEB_BUNDLE_ENTRYPOINT && brotliCopies.has(file.path)) {
+      continue
+    }
     await writeFile(join(outDir, file.path), file.bytes)
   }
   for (const [path, copy] of brotliCopies) {

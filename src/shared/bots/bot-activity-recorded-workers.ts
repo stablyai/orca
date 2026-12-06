@@ -6,7 +6,8 @@ import {
 } from '../orchestration-session-workers'
 import type { AgentDotState } from '../agent-dot-state'
 import { agentRowDotState } from '../agent-row-dot-state'
-import { structuredAgentSessionStatusPaneKey } from '../agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../agent-session/view/chat-pane-address'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import type {
   BotActivityInput,
   BotActivityOrigin,
@@ -30,7 +31,7 @@ export function botWorkerTool(
 
 export function clipActivityTitle(title: string): string {
   return title.length > BOT_ACTIVITY_TITLE_MAX
-    ? `${title.slice(0, BOT_ACTIVITY_TITLE_MAX - 1)}…`
+    ? `${sliceAtCodeUnitLimit(title, BOT_ACTIVITY_TITLE_MAX - 1)}…`
     : title
 }
 
@@ -99,12 +100,7 @@ export function recordedWorkersByDispatch(
     ]),
     ...input.runs.flatMap((run): [string, BotActivityOrigin | undefined][] =>
       run.chatSessionId
-        ? [
-            [
-              run.chatSessionId,
-              originByPaneKey.get(structuredAgentSessionStatusPaneKey(run.chatSessionId))
-            ]
-          ]
+        ? [[run.chatSessionId, originByPaneKey.get(chatPaneKey(run.chatSessionId))]]
         : []
     ),
     ...input.links.flatMap((link): [string, BotActivityOrigin | undefined][] =>

@@ -22,6 +22,9 @@ export type BrowserPagePromptKinds = {
 
 export type BrowserPagePromptKind = keyof BrowserPagePromptKinds
 
+/** Prompts a server page asks its screencast viewers; streams carry JavaScript dialogs as `dialog`. */
+export type BrowserStreamedPagePromptKind = Exclude<BrowserPagePromptKind, 'javascript-dialog'>
+
 export type BrowserPagePromptDetails<K extends BrowserPagePromptKind> =
   BrowserPagePromptKinds[K]['details']
 
@@ -31,6 +34,10 @@ export type BrowserPagePromptAnswer<K extends BrowserPagePromptKind> =
 export type BrowserPagePromptRequest<K extends BrowserPagePromptKind = BrowserPagePromptKind> = {
   [P in K]: { requestId: string; kind: P; details: BrowserPagePromptDetails<P> }
 }[K]
+
+/** A local window prompt carries its page id when hidden or unfocused tabs should hold it. */
+export type BrowserLocalPagePrompt<K extends BrowserPagePromptKind = BrowserPagePromptKind> =
+  BrowserPagePromptRequest<K> & { browserPageId?: string }
 
 export type BrowserPagePromptResponse = {
   requestId: string

@@ -6,6 +6,7 @@ import {
   BotGroupStop,
   BotGroupDelete,
   BotGroupNewThread,
+  BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
@@ -21,10 +22,23 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   )
 }
 
+/** Bots on other computers join or leave only from this computer's own window. */
+function assertRemoteRosterCaller(
+  context: Pick<RpcContext, 'caller' | 'runtime'>,
+  remoteBots: readonly unknown[] | undefined
+): void {
+  if (remoteBots !== undefined && context.caller?.kind !== 'desktop') {
+    throw new Error(
+      `To add or remove bots from other computers, use ${context.runtime.readMachineName()}.`
+    )
+  }
+}
+
 export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({
       groups: runtime.bots.enabled() ? runtimeBotGroups(runtime).store.listing() : []
@@ -33,27 +47,33 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupCreate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      assertRemoteRosterCaller(context, params.remoteBots)
       return { group: await runtimeBotGroups(context.runtime).create(params) }
     }
   }),
   defineMethod({
     name: 'bots.groups.update',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupUpdate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      assertRemoteRosterCaller(context, params.remoteBots)
       return { group: await runtimeBotGroups(context.runtime).update(params) }
     }
   }),
   defineMethod({
     name: 'bots.groups.reorder',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupReorder,
     handler: (params, context) => {
       assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
       const groups = runtimeBotGroups(context.runtime)
       groups.store.get(params.groupId)
       groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
@@ -64,28 +84,32 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupRead,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      return runtimeBotGroups(context.runtime).read(
-        params.groupId,
-        params.beforeSequence,
-        params.threadId
-      )
+      context.runtime.bots.assertEnabled()
+      return runtimeBotGroups(context.runtime).read(params)
     }
   }),
   defineMethod({
     name: 'bots.groups.send',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      return { message: await runtimeBotGroups(context.runtime).send(params) }
+      return {
+        message: await runtimeBotGroups(context.runtime).send(params, {
+          local: context.caller?.kind === 'desktop'
+        })
+      }
     }
   }),
   defineMethod({
     name: 'bots.groups.stop',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupStop,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -101,15 +125,29 @@ export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.newThread',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupNewThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
       return runtimeBotGroups(context.runtime).newThread(params.groupId)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.renameThread',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupRenameThread,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return { group: await runtimeBotGroups(context.runtime).renameThread(params) }
     }
   }),
   defineMethod({
     name: 'bots.groups.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotGroupDelete,
     handler: async (params, context) => {
       assertBotGroupOwner(context)

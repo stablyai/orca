@@ -126,11 +126,18 @@ function withShownTabs(
   return Object.fromEntries(
     Object.entries(groupsByWorktree).map(([key, groups]) => [
       key,
-      groups.map((group) =>
-        group.activeTabId === null && group.tabOrder.length > 0
-          ? { ...group, activeTabId: group.tabOrder[0]! }
-          : group
-      )
+      groups.map((group) => {
+        if (group.activeTabId !== null || group.tabOrder.length === 0) {
+          return group
+        }
+        const activeTabId = group.tabOrder[0]!
+        const recent = group.recentTabIds ?? []
+        const recentTabIds =
+          recent.at(-1) === activeTabId
+            ? recent
+            : [...recent.filter((id) => id !== activeTabId), activeTabId]
+        return { ...group, activeTabId, recentTabIds }
+      })
     ])
   )
 }
@@ -220,12 +227,16 @@ export function buildLayoutFrameSlices({
   view
 }: LayoutFrameSliceInput): LayoutFrameSlices {
   const liveTitles = liveTitlesByTabId(layouts, view)
-  const saved = saveWorkspaceLayout({
-    layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
-    desktopView: view,
-    facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
-    carried: NOTHING_CARRIED
-  })
+  const saved = saveWorkspaceLayout(
+    {
+      layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
+      desktopView: view,
+      facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+      carried: NOTHING_CARRIED
+    },
+    // Main's empty split groups are drawn until their first tab.
+    { keepEmptyGroups: true }
+  )
   const session = { ...saved, unifiedTabs: stampExecutionHosts(saved.unifiedTabs ?? {}, layouts) }
   // The frames are the catalog: main publishes only workspaces it holds.
   const workspaceKeys = new Set(Object.keys(layouts))
@@ -265,7 +276,9 @@ export function buildLayoutFrameSlices({
     (worktreeId, fileId) =>
       framed.has(fileKey(worktreeId, fileId)) ||
       (viewEntities.has(fileId) &&
-        (placementIndex.workspacesByEntityId.get(fileId)?.has(worktreeId) ?? false))
+        (placementIndex.workspacesByEntityId.get(fileId)?.has(worktreeId) ?? false)),
+    undefined,
+    true
   )
   const editor = buildHydratedEditorSessionState(session, workspaceKeys, null)
   const openFiles = withFramedViewFiles(editor.state.openFiles, framed)

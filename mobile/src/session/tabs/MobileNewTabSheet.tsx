@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { ActivityIndicator } from 'react-native'
 import { FileText, Globe, SquareTerminal, UserRound } from 'lucide-react-native'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
@@ -16,9 +16,9 @@ import {
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileNewTabAgentOption } from '../agent-launch/mobile-new-tab-agent-options'
 import type { NewTabAgentSurfaceChoice } from '../agent-launch/use-mobile-new-tab-agent-options'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
@@ -27,7 +27,12 @@ import {
   type BuiltInWindowsTerminalShell
 } from '../../../../src/shared/shell/launch/windows-terminal-shell'
 
-const AGENT_GRID_COLUMNS = 3
+/** A bot's home: a new Home Chat, then a side chat with the bot on each agent, in place of the agents. */
+export type MobileNewTabBotActions = {
+  homeChat: ActionSheetAction
+  sideChatsTitle: string
+  sideChats: ActionSheetAction[]
+}
 
 type Props = {
   visible: boolean
@@ -37,8 +42,7 @@ type Props = {
   surfaceChoice: NewTabAgentSurfaceChoice | null
   /** Loading, none, other-server or error; shown instead of the agent grid. */
   agentStatusRow: ActionSheetAction | null
-  /** Rows that lead the agents, such as a bot's own new chat. */
-  leadingAgentActions: ActionSheetAction[]
+  bot: MobileNewTabBotActions | null
   canCreateBrowser: boolean
   /** The profile a new browser tab opens in; null hides the row (one profile, or an older host). */
   browserProfileLabel: string | null
@@ -78,7 +82,7 @@ export function MobileNewTabSheet({
   agentOptions,
   surfaceChoice,
   agentStatusRow,
-  leadingAgentActions,
+  bot,
   canCreateBrowser,
   browserProfileLabel,
   canCreateMarkdownNote,
@@ -90,7 +94,8 @@ export function MobileNewTabSheet({
   onChooseBrowserProfile,
   onCreateMarkdownNote
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   // Wait for the iOS sheet window to unmount before presenting another native modal.
   const afterCloseRef = useRef<(() => void) | null>(null)
@@ -102,17 +107,7 @@ export function MobileNewTabSheet({
     onClose()
     action()
   }
-  const showAgentGrid = agentStatusRow === null && agentOptions.length > 0
-  // Short last rows keep empty slots so every tile stays a third of the row wide.
-  const agentRows: { options: MobileNewTabAgentOption[]; emptySlots: string[] }[] = []
-  for (let start = 0; start < agentOptions.length; start += AGENT_GRID_COLUMNS) {
-    const options = agentOptions.slice(start, start + AGENT_GRID_COLUMNS)
-    const emptySlots: string[] = []
-    for (let column = options.length; column < AGENT_GRID_COLUMNS; column += 1) {
-      emptySlots.push(`empty:${column}`)
-    }
-    agentRows.push({ options, emptySlots })
-  }
+  const showAgentRows = bot === null && agentStatusRow === null && agentOptions.length > 0
   const iconColor = colors.textSecondary
   return (
     <BottomDrawer
@@ -126,16 +121,25 @@ export function MobileNewTabSheet({
       dragContentToDismiss
     >
       <SheetHeader
-        title={t('session.sheets.newTab', 'New Tab')}
+        title={t('session.sheets.newTab', 'New tab')}
         {...(workspaceName ? { subtitle: workspaceName } : {})}
-        onClose={onClose}
       />
-      {showAgentGrid || agentStatusRow || leadingAgentActions.length > 0 ? (
-        <SectionHeader title={t('session.sheets.agents', 'Agents')} first />
+      {bot ? (
+        <>
+          {/* The Home Chat's confirm opens once this sheet has gone. */}
+          <ActionSheetContent
+            actions={[{ ...bot.homeChat, onPress: () => closeThen(bot.homeChat.onPress) }]}
+          />
+          <SectionHeader title={bot.sideChatsTitle} />
+          <ActionSheetContent
+            actions={bot.sideChats.map((action) => ({
+              ...action,
+              onPress: () => closeAndRun(action.onPress)
+            }))}
+          />
+        </>
       ) : null}
-      {leadingAgentActions.length > 0 ? <ActionSheetContent actions={leadingAgentActions} /> : null}
-      {agentStatusRow ? <ActionSheetContent actions={[agentStatusRow]} /> : null}
-      {showAgentGrid && surfaceChoice ? (
+      {showAgentRows && surfaceChoice ? (
         <MobileSegmentedControl
           segments={[
             { value: 'chat', label: t('session.sheets.chat', 'Chat') },
@@ -149,44 +153,48 @@ export function MobileNewTabSheet({
           style={styles.surfaceChoice}
         />
       ) : null}
-      {showAgentGrid ? (
-        <View style={styles.grid}>
-          {agentRows.map((row) => (
-            <View key={row.options.map((option) => option.agent).join(':')} style={styles.gridRow}>
-              {row.options.map((option) => (
-                <Pressable
-                  key={option.agent}
-                  onPress={() =>
-                    closeAndRun(() => onCreateAgent(option.agent, option.nativeChatDefault))
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={option.label}
-                  style={styles.tile}
-                >
-                  {({ pressed }) => (
-                    <>
-                      {pressed ? <View style={styles.tilePressed} /> : null}
-                      <MobileAgentIcon agentId={option.agent} size={22} />
-                      <Text style={styles.tileLabel} numberOfLines={1}>
-                        {option.label}
-                      </Text>
-                      {surfaceChoice?.selected === 'chat' && option.cliOnly ? (
-                        <Text style={styles.tileNote} numberOfLines={1}>
-                          {t('session.sheets.cliOnly', 'CLI only')}
-                        </Text>
-                      ) : null}
-                    </>
-                  )}
-                </Pressable>
-              ))}
-              {row.emptySlots.map((slot) => (
-                <View key={slot} style={styles.tileSpacer} />
-              ))}
-            </View>
-          ))}
-        </View>
-      ) : null}
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.actions}>
+      {bot ? <SectionHeader title={t('session.sheets.more', 'More')} /> : null}
+      {/* One group: the agents, then the other kinds of tab. Rows that act carry no chevron. */}
+      <ListGroup
+        separatorInset={LIST_LEADING_INSET}
+        style={
+          bot ? undefined : showAgentRows && surfaceChoice ? styles.underChoice : styles.actions
+        }
+      >
+        {bot === null && agentStatusRow ? (
+          <ListRow
+            key="agentStatus"
+            title={agentStatusRow.label}
+            subtitle={agentStatusRow.hint}
+            value={agentStatusRow.status}
+            leading={
+              agentStatusRow.icon ? <agentStatusRow.icon size={16} color={iconColor} /> : undefined
+            }
+            accessory={
+              agentStatusRow.loading ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : undefined
+            }
+            disabled={agentStatusRow.disabled}
+            busy={agentStatusRow.loading}
+            onPress={agentStatusRow.onPress}
+          />
+        ) : null}
+        {showAgentRows
+          ? agentOptions.map((option) => (
+              <ListRow
+                key={option.agent}
+                title={option.label}
+                leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
+                {...(surfaceChoice?.selected === 'chat' && option.cliOnly
+                  ? { value: t('session.sheets.cliOnly', 'CLI only') }
+                  : {})}
+                onPress={() =>
+                  closeAndRun(() => onCreateAgent(option.agent, option.nativeChatDefault))
+                }
+              />
+            ))
+          : null}
         {terminalShells.length > 0 ? (
           terminalShells.map((shell) => (
             <ListRow
@@ -211,7 +219,6 @@ export function MobileNewTabSheet({
             key="browser"
             title={t('session.sheets.browser', 'Browser')}
             leading={<Globe size={16} color={iconColor} />}
-            navigates
             onPress={() => closeThen(onCreateBrowser)}
           />
         ) : null}
@@ -221,14 +228,14 @@ export function MobileNewTabSheet({
             title={t('session.browserProfile.title', 'Profile')}
             leading={<UserRound size={16} color={iconColor} />}
             value={browserProfileLabel}
-            navigates
+            picker
             onPress={() => closeThen(onChooseBrowserProfile)}
           />
         ) : null}
         {canCreateMarkdownNote ? (
           <ListRow
             key="markdownNote"
-            title={t('session.sheets.markdownNote', 'Markdown Note')}
+            title={t('session.sheets.markdownNote', 'Markdown note')}
             leading={<FileText size={16} color={iconColor} />}
             onPress={() => closeAndRun(onCreateMarkdownNote)}
           />
@@ -238,35 +245,11 @@ export function MobileNewTabSheet({
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  grid: { gap: spacing.sm },
-  gridRow: { flexDirection: 'row', gap: spacing.sm },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    height: 78,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm
-  },
-  // Same wash as a pressed ListRow, laid over the tile so its own fill stays underneath.
-  tilePressed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
-  },
-  tileLabel: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary, maxWidth: '100%' },
-  // Sits in the tile's gap, so a noted tile keeps the others' height.
-  tileNote: { fontSize: 11, color: colors.textMuted, marginTop: -spacing.xs, maxWidth: '100%' },
-  surfaceChoice: { marginBottom: spacing.sm },
-  // Padded like a tile: flex shares space after padding, so a bare spacer would widen its row's tiles.
-  tileSpacer: { flex: 1, paddingHorizontal: spacing.sm },
+// An agent's mark is drawn a little larger than the 16 pt icons, in the same 24 pt slot.
+const AGENT_MARK_SIZE = 18
+
+const stylesSheet = themedStyleSheet(() => ({
+  surfaceChoice: { marginTop: spacing.lg },
+  underChoice: { marginTop: spacing.md },
   actions: { marginTop: spacing.lg }
 }))

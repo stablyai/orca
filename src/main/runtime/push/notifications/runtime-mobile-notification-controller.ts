@@ -3,9 +3,10 @@ import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
 } from '../../../../shared/notifications/notification-attention-acknowledgement'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationAttentionAcknowledgement,
+  type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -20,6 +21,8 @@ import type {
   MobilePushRegisterResult
 } from '../../../../shared/notifications/mobile-push-contract'
 import { MobileNotificationReplayBuffer } from './mobile-notification-replay'
+// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
+import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
@@ -68,6 +71,7 @@ export type MobilePushRegistrar = {
   test(deviceId: string): Promise<MobilePushTestResult>
   register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
   unregister(deviceId: string): Promise<{ unregistered: boolean }>
+  coveredTokenDigests(request: PushCoverageRequest): Promise<string[]>
 }
 
 /** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
@@ -132,6 +136,11 @@ export class RuntimeMobileNotificationController {
 
   async unregisterPushDevice(deviceId: string): Promise<{ unregistered: boolean }> {
     return (await this.pushRegistrar?.unregister(deviceId)) ?? { unregistered: false }
+  }
+
+  /** The subset of these phones this host pushes itself; empty when it pushes none. */
+  async coveredPushTokenDigests(request: PushCoverageRequest): Promise<string[]> {
+    return (await this.pushRegistrar?.coveredTokenDigests(request)) ?? []
   }
 
   /** `bindForget` runs for a connection without a live report, before it is recorded. */
@@ -294,7 +303,12 @@ export class RuntimeMobileNotificationController {
    */
   dispatchOwnerNotice(
     notice: OwnerNotice,
-    settings: Pick<NotificationSettings, 'enabled'> | undefined
+    settings:
+      | Pick<
+          NotificationSettings,
+          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
+        >
+      | undefined
   ): void {
     const now = Date.now()
     if (
@@ -305,8 +319,12 @@ export class RuntimeMobileNotificationController {
     }
     const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false) {
+      const sound = settings && {
+        id: getEffectiveNotificationSoundId(settings),
+        volume: settings.customSoundVolume
+      }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body })
+        getRuntimeDesktopSurface().showNotification({ title, body, sound })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

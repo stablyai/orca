@@ -1,6 +1,6 @@
 import { constants, type Stats } from 'node:fs'
-import { lstat, open, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { lstat, open, realpath } from '../../filesystem/asar-transparent-fs'
 import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadFileIdentity
@@ -196,7 +196,9 @@ async function sendChunk(
     {
       // Restarts retain pairing but invalidate runtime capability proof; pin every chunk to its runtime.
       expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-      signal: args.signal
+      signal: args.signal,
+      // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
+      wake: true
     }
   )
   if (response.ok !== true) {

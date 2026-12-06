@@ -1,9 +1,27 @@
+import { useMemo } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { i18n } from '../../../../i18n/i18n'
 import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
+import {
+  lookAroundOffNoteBody,
+  tidyUpOffNoteBody,
+  type LookAroundOffNote
+} from '../../../../../../shared/bots/bot-look-around-off-note'
+import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
+import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
+import {
+  AGENT_ACCOUNT_SWITCH_FRAME_KIND,
+  agentAccountSwitchText,
+  type AgentAccountSwitchNotice
+} from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+import {
+  AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+  agentPermissionNextMessageText
+} from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 
 export const codexFailures = defineFixture({
   width: 440,
@@ -116,3 +134,160 @@ function ContextNotes(): React.JSX.Element {
 export const contextNotes = defineFixture({ width: 600, render: () => <ContextNotes /> })
 
 export const contextNotesNarrow = defineFixture({ width: 340, render: () => <ContextNotes /> })
+
+// The Home Chat lines failed looks and tidy-ups leave when they turn themselves off.
+function LookAroundOffNotes(): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1 bg-chat-pane p-4">
+      {[10, 1].map((count) => (
+        <NativeChatNoticeRow key={count} block={lookAroundOffNoteBlock({ botId: 'b1', count })} />
+      ))}
+      <NativeChatNoticeRow block={tidyUpOffNoteBlock()} />
+    </div>
+  )
+}
+
+function lookAroundOffNoteBlock(note: LookAroundOffNote): NativeChatTextBlock {
+  const { text, presentation, lookAroundOff } = lookAroundOffNoteBody(note)
+  return { type: 'text', text, presentation, lookAroundOff }
+}
+
+function tidyUpOffNoteBlock(): NativeChatTextBlock {
+  const { text, presentation, tidyUpOff } = tidyUpOffNoteBody({
+    botId: 'b1',
+    count: 10,
+    error: 'The agent exited before it answered.'
+  })
+  return { type: 'text', text, presentation, tidyUpOff }
+}
+
+export const lookAroundOff = defineFixture({ width: 600, render: () => <LookAroundOffNotes /> })
+
+function AccountSwitchNote({ notice }: { notice: AgentAccountSwitchNotice }): React.JSX.Element {
+  const head = JSON.stringify(notice)
+  // The row the host writes into a chat about its saved account.
+  const block: NativeChatTextBlock = {
+    type: 'text',
+    text: agentAccountSwitchText(notice),
+    tone: 'notice',
+    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+    providerFrame: {
+      provider: 'orca',
+      kind: AGENT_ACCOUNT_SWITCH_FRAME_KIND,
+      payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+    }
+  }
+  return (
+    <div className="bg-chat-pane p-4">
+      <NativeChatNoticeRow block={block} agentName="Antigravity" />
+    </div>
+  )
+}
+
+// A chat still running a turn when the account was switched.
+export const accountSwitch = defineFixture({
+  width: 600,
+  render: () => (
+    <AccountSwitchNote notice={{ from: 'personal@example.com', to: 'work@example.com' }} />
+  )
+})
+
+// A chat that couldn't start on the selected account.
+export const accountNotMoved = defineFixture({
+  width: 600,
+  render: () => (
+    <AccountSwitchNote
+      notice={{
+        to: 'work@example.com',
+        reason:
+          "Checking agy's login for the selected account could ask for keychain access, so it was left as it is."
+      }}
+    />
+  )
+})
+
+// A Claude chat where Full access was picked during a running reply that can't take it live.
+export const permissionNextMessage = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { mode: 'full-access' as const, agent: 'claude' }
+    const head = JSON.stringify(notice)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: agentPermissionNextMessageText(notice),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'orca',
+        kind: AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Claude" />
+      </div>
+    )
+  }
+})
+
+function OutdatedAgyNotice({
+  phase = 'idle',
+  updated = false
+}: {
+  phase?: 'idle' | 'running' | 'failed'
+  updated?: boolean
+}): React.JSX.Element {
+  const block: NativeChatTextBlock = {
+    type: 'text',
+    text: AGENT_SESSION_HOST_STATUS_COPY['antigravity-outdated'],
+    tone: 'warning',
+    presentation: 'antigravity-outdated'
+  }
+  const setup = useMemo(
+    () => ({
+      signIn: null,
+      install: null,
+      update: {
+        update: null,
+        run:
+          phase === 'running'
+            ? { phase }
+            : phase === 'failed'
+              ? { phase, output: 'agy update failed: network error', finishedAt: 0 }
+              : null,
+        updated,
+        start: async () => true,
+        openFailure: () => {}
+      }
+    }),
+    [phase, updated]
+  )
+  return (
+    <NativeChatHostSetupContext.Provider value={setup}>
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Antigravity" />
+      </div>
+    </NativeChatHostSetupContext.Provider>
+  )
+}
+
+export const antigravityOutdated = defineFixture({
+  width: 600,
+  render: () => <OutdatedAgyNotice phase="idle" />
+})
+
+export const antigravityOutdatedUpdating = defineFixture({
+  width: 600,
+  render: () => <OutdatedAgyNotice phase="running" />
+})
+
+export const antigravityOutdatedFailed = defineFixture({
+  width: 600,
+  render: () => <OutdatedAgyNotice phase="failed" />
+})
+
+export const antigravityOutdatedUpdated = defineFixture({
+  width: 600,
+  render: () => <OutdatedAgyNotice updated />
+})

@@ -1,19 +1,28 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
-import { botItemAnswerOf } from '../../shared/bots/bot-item-ask'
+import { agentSessionAttachmentUploadIdOfPath } from '../../shared/agent-session/agent-session-attachments'
+import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import { botItemEventAssignee, isSameBotItemActorAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
+  botItemCommentSkills,
   botItemEventId,
+  type BotItemCommentImage,
+  type BotItemCommentSkill,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import { offsetSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  offsetSentImagePromptMarkers,
+  remapSentImagePromptMarkers
+} from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
   working: 'In progress',
+  waiting: 'Waiting',
   needs_you: 'Needs you',
   done: 'Done',
   canceled: 'Canceled'
@@ -44,9 +53,26 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 export function botItemChangeMail(
   changes: readonly Change[]
 ): { subject: string; body: string } | null {
-  const actor = changes[0]?.event.actor
+  const lead =
+    changes.find(({ event }) => event.actor.kind === 'owner') ??
+    changes.find(
+      ({ event, item }) => event.actor.kind === 'bot' && event.actor.botId !== item.ownerBotId
+    ) ??
+    changes.find(({ event }) => event.actor.kind === 'bot') ??
+    changes[0]
+  const actor = lead?.event.actor
   const who =
-    actor?.kind === 'owner' ? 'Your owner' : actor?.kind === 'bot' ? 'Your other chat' : null
+    actor?.kind === 'owner'
+      ? actor.person
+        ? `Your owner's teammate ${actor.person.name}`
+        : 'Your owner'
+      : actor?.kind === 'bot'
+        ? actor.botId === lead?.item.ownerBotId
+          ? 'Your other chat'
+          : (reassignedFromName(lead?.event, actor.botId) ?? 'Another agent')
+        : actor?.kind === 'orca'
+          ? 'Orca'
+          : null
   const lines = changes.flatMap((change) => {
     const what = changeWords(change.event)
     return what ? [{ ...change, what }] : []
@@ -72,9 +98,9 @@ export function botItemChangeMail(
     )
   const repliedOn = commentedOn(false)
   const answeredOn = commentedOn(true)
-  // The owner's reply or recorded answer on a Needs you item moves it to In progress with it.
+  // The owner's answer or other comment on a Needs you item moves it to In progress with it.
   const movedWith = (on: Set<string>, event: BotItemEventRecord, item: BotItemRecord) =>
-    actor?.kind === 'owner' &&
+    event.actor.kind === 'owner' &&
     on.has(item.uid) &&
     event.kind === 'status' &&
     statusOf(event.data.from) === 'needs_you' &&
@@ -86,17 +112,28 @@ export function botItemChangeMail(
     event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
+  const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
+  const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
+    reassigned
+      ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
+      : null,
+    ownerAssigned
+      ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
+      : null,
     answered
-      ? 'Your owner answered your question: carry on with that answer; the item is In progress again.'
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
     replied
-      ? "Your owner replied to your question, so the item moved to In progress. If your question still stands, set it to Needs you again with only what's left."
+      ? `${who} replied on the item, so it moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
     tos.some(isClosed)
       ? 'If something linked to a closed item is still running, stop or redirect it.'
       : null,
-    tos.some((to) => !isClosed(to)) ? 'Pick a moved item up from there.' : null
+    tos.includes('waiting')
+      ? "A Waiting item waits on what its note says: leave it until that happens, and don't start work on it."
+      : null,
+    tos.some((to) => !isClosed(to) && to !== 'waiting') ? 'Pick a moved item up from there.' : null
   ].filter((line) => line !== null)
   const subjectWhat = lines.length === 1 ? first.what : items.size === 1 ? 'updated' : 'changed'
   return {
@@ -106,7 +143,7 @@ export function botItemChangeMail(
       ...body,
       '',
       ...(next.length > 0 ? [next.join(' '), ''] : []),
-      `Check with \`orca bot item show <n>\` before acting: items may have changed since, and mail can repeat after a crash. If nothing needs doing, end the turn without a chat reply.`
+      `Check with \`orca bot item show <n>\` before acting: items may have changed since, and mail can repeat after a crash. If nothing needs doing, stay silent with ${BOT_QUIET_MARKER}.`
     ].join('\n')
   }
 }
@@ -116,9 +153,45 @@ export function botItemChangeMail(
 function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
-  const said = text.trim() || images.length === 0 ? `:\n${fenceQuotedText(text)}` : ''
+  const said = text.trim() ? `:\n${fenceQuotedText(text)}` : ''
+  return `${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
+}
+
+/** The questions of the answered set the owner skipped: they are closed, unanswered. */
+function skippedNote(skipped: unknown): string {
+  const questions = Array.isArray(skipped)
+    ? skipped.filter((question): question is string => typeof question === 'string')
+    : []
+  if (questions.length === 0) {
+    return ''
+  }
+  const named = questions.map((question) => `"${quoted(inlineUntrusted(question))}"`).join(', ')
+  const closed =
+    questions.length === 1
+      ? `this question is closed unanswered: ${named}. If it still matters`
+      : `these questions are closed unanswered: ${named}. If one still matters`
+  return `\n  [Orca: they skipped the rest of that set, so ${closed}, ask it again in a new set.]`
+}
+
+const quoted = (text: string): string => text.replaceAll('"', '\\"')
+
+/** Skills picked in the comment, as chat sends a picked skill: by the file its agent loads. */
+function skillsNote(skills: readonly BotItemCommentSkill[]): string {
+  if (skills.length === 0) {
+    return ''
+  }
+  const named = skills
+    // By name alone: the comment's token is `/name` or `$name` by the bot's agent.
+    .map(({ name, path }) => `${inlineUntrusted(name)} "${quoted(inlineUntrusted(path, 4096))}"`)
+    .join(', ')
+  const which = skills.length === 1 ? 'a skill' : `${skills.length} skills`
+  return `\n  [Orca: they picked ${which} for this; load each from its file and follow it: ${named}]`
+}
+
+/** `sent`: the images go with the mail as image-refs; otherwise only their paths do. */
+function imagesNote(images: readonly BotItemCommentImage[], imagesBefore = 0, sent = true): string {
   if (images.length === 0) {
-    return said
+    return ''
   }
   const paths = images
     .map(
@@ -126,7 +199,9 @@ function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
     )
     .join(', ')
   const count = images.length === 1 ? 'an image' : `${images.length} images`
-  return `${said}\n  [Orca: they attached ${count}, sent with this message. If you can't see ${images.length === 1 ? 'it' : 'them'}, open with your image tool: ${paths}]`
+  const them = images.length === 1 ? 'it' : 'them'
+  const see = sent ? `, sent with this message. If you can't see ${them}, open` : `; open ${them}`
+  return `\n  [Orca: they attached ${count}${see} with your image tool: ${paths}]`
 }
 
 /** Every image the owner's comments in this mail attached, oldest first. */
@@ -134,6 +209,31 @@ export function botItemMailImages(changes: readonly { event: BotItemEventRecord 
   return changes.flatMap(({ event }) =>
     event.kind === 'commented' ? botItemCommentImages(event.data).map(({ path }) => path) : []
   )
+}
+
+export function botItemMailWithoutExpiredImages(
+  changes: readonly Change[],
+  expired: ReadonlySet<string>
+): Change[] {
+  return changes.map(({ event, item }) => {
+    if (event.kind !== 'commented') {
+      return { event, item }
+    }
+    const kept: BotItemCommentImage[] = []
+    const positions = botItemCommentImages(event.data).map((image) => {
+      const uploadId = agentSessionAttachmentUploadIdOfPath(image.path)
+      if (uploadId && expired.has(uploadId)) {
+        return null
+      }
+      kept.push(image)
+      return kept.length
+    })
+    if (kept.length === positions.length) {
+      return { event, item }
+    }
+    const text = remapSentImagePromptMarkers(str(event.data.text) ?? '', positions)
+    return { event: { ...event, data: { ...event.data, text, images: kept } }, item }
+  })
 }
 
 function changeWords(event: BotItemEventRecord): string | null {
@@ -149,9 +249,22 @@ function changeWords(event: BotItemEventRecord): string | null {
       return 'edited it'
     case 'linked':
       return 'linked to it'
+    case 'reassigned': {
+      const a = botItemEventAssignee(event.data.from)
+      const who =
+        a?.kind === 'owner' ? 'your owner' : a?.name ? inlineUntrusted(a.name, 120) : 'another bot'
+      const from = !a || isSameBotItemActorAssignee(event.actor, a) ? null : who
+      const note = str(event.data.note)
+      return `${from ? `reassigned it to you from ${from}` : 'reassigned it to you'}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+    }
     default:
       return null
   }
+}
+
+function reassignedFromName(e: BotItemEventRecord | undefined, botId: string) {
+  const f = e?.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
+  return f?.kind === 'bot' && f.botId === botId && f.name ? inlineUntrusted(f.name, 120) : null
 }
 
 /** The request mail an item made for another bot, or another chat, carries; the item is made once
@@ -168,8 +281,9 @@ export function botItemRequestMail(item: {
   }
 }
 
+/** The owner's comment naming the question it replies to: written while the bot asked. */
 function isAnswer(event: BotItemEventRecord): boolean {
-  return event.kind === 'commented' && botItemAnswerOf(event.data) !== null
+  return event.kind === 'commented' && typeof event.data.answers === 'string'
 }
 
 function str(value: unknown): string | null {
@@ -181,10 +295,11 @@ function str(value: unknown): string | null {
 export function botItemMakerCommentMail(
   item: Pick<BotItemRecord, 'number' | 'title'>,
   makerName: string,
-  commentText: string
+  commentText: string,
+  images: readonly BotItemCommentImage[] = []
 ): { subject: string; body: string } {
   return {
     subject: `${makerName} commented (${itemName(item)})`,
-    body: `${makerName}, which added ${itemName(item)} for you, commented on it:\n${fenceQuotedText(commentText)}\n\nCheck with \`orca bot item show ${item.number}\` before acting. If nothing needs doing, end the turn without a chat reply.`
+    body: `${makerName}, which added ${itemName(item)} for you, commented on it:\n${fenceQuotedText(commentText)}${imagesNote(images, 0, false)}\n\nCheck with \`orca bot item show ${item.number}\` before acting. If nothing needs doing, stay silent with ${BOT_QUIET_MARKER}.`
   }
 }

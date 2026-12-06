@@ -9,6 +9,7 @@ import { assertCrossStoreLineageSupported } from '../../../../../../shared/remot
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentDisplayName } from '../../../repos/owner-routing'
 import { selectLineageStoreInstallationId } from './cross-store-lineage-parents'
+import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { lineageStoreKeyOfTarget } from './cross-store-lineage-state'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isHome } from '../../../../../../shared/bots/bot-homes'
@@ -16,6 +17,7 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import { readBotWorkspacePlace } from '@/attention/bot-spawned-agent'
 
 /** Whether a parent lives in another Orca store than the child, so the link needs a cross-store ref. */
 export function isCrossStoreParent(child: Worktree, parent: Worktree): boolean {
@@ -45,6 +47,7 @@ export function isBotHomeParent(state: AppState, parent: Worktree): boolean {
  */
 export async function buildCrossStoreParentRef(
   state: AppState,
+  statuses: RuntimeStatuses,
   childTarget: RuntimeClientTarget,
   parent: Worktree
 ): Promise<CrossStoreParentRef> {
@@ -59,11 +62,19 @@ export async function buildCrossStoreParentRef(
   if (parentStore === undefined || parentStore === lineageStoreKeyOfTarget(childTarget)) {
     throw new Error('That parent is on the same machine. Choose it as a parent there instead.')
   }
-  const ref = crossStoreParentRefOfRow(selectLineageStoreInstallationId(state, parentStore), parent)
+  const ref = crossStoreParentRefOfRow(
+    selectLineageStoreInstallationId(state, statuses, parentStore),
+    parent
+  )
   if (!ref) {
     throw new Error(
       "Couldn't confirm the parent's machine. Refresh the workspace list and try again."
     )
   }
-  return ref
+  const botOwned =
+    readBotWorkspacePlace(state, parent.id, {
+      statuses,
+      executionHostId: parent.hostId
+    }) !== null
+  return botOwned ? { ...ref, botOwned: true } : ref
 }

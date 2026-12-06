@@ -1,41 +1,14 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 
-export const mobileTasksChromeStyles = themedStyleSheet(() => ({
+export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
+  // Grey under the list's white groups in light, as Settings does.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.groupedPage
   },
   topChrome: {
-    backgroundColor: colors.bgBase
-  },
-  iconButton: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  providerSwitch: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
-  // At least the screen's width, so chips that fit stretch to fill it.
-  toolbar: {
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md
-  },
-  filterSheetHeader: {
-    marginBottom: spacing.xs
-  },
-  filterFootnote: {
-    fontSize: 12,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
+    backgroundColor: colors.groupedPage
   },
   errorBanner: {
     paddingHorizontal: spacing.lg,
@@ -123,28 +96,10 @@ export const mobileTasksChromeStyles = themedStyleSheet(() => ({
   list: {
     paddingTop: spacing.xs
   },
-  repoSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
-    backgroundColor: colors.bgBase
-  },
   repoSectionDot: {
     width: 8,
     height: 8,
     borderRadius: radii.pill
-  },
-  repoSectionTitle: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
   },
   separator: {
     height: 1,

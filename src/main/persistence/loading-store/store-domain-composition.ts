@@ -17,12 +17,14 @@ import { SessionSnapshotOperations } from './workspace-sessions/session-snapshot
 import { MetadataLineageOperations } from './workspace-lineage/metadata-lineage-operations'
 import { CrossStoreLineagePersistence } from './workspace-lineage/cross-store-lineage-persistence'
 import { FolderParentLineagePersistence } from './workspace-lineage/folder-parent-lineage-persistence'
+import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { HostRepoCatalogSnapshotPersistence } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence'
+import { PairedPortForwardPersistence } from '../../ports/paired-forwards/paired-port-forward-persistence'
 import { SparsePresetPersistence } from './project-catalog/sparse-preset-persistence'
 import { PtyBindingPersistenceOperations } from './terminal-bindings/pty-binding-persistence'
 import { LayoutCommandPersistence } from '../terminal-topology/layout-command-persistence'
@@ -41,11 +43,13 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   BotPersistence &
   RemoteLayoutSnapshotPersistence &
   HostRepoCatalogSnapshotPersistence &
+  PairedPortForwardPersistence &
   SparsePresetPersistence &
   AutomationPersistence &
   MetadataLineageOperations &
   CrossStoreLineagePersistence &
   FolderParentLineagePersistence &
+  WorktreeIdentityAdoption &
   ProfilePreferences &
   SessionHostPartitionOperations &
   SessionSnapshotOperations &
@@ -75,12 +79,14 @@ export type StoreDomains = {
   metadata: MetadataLineageOperations
   crossStoreLineage: CrossStoreLineagePersistence
   folderParentLineage: FolderParentLineagePersistence
+  worktreeIdentityAdoption: WorktreeIdentityAdoption
   projects: ProjectCollectionOperations
   automations: AutomationPersistence
   mobileTabSelections: MobileTabSelectionPersistence
   bots: BotPersistence
   remoteLayoutSnapshots: RemoteLayoutSnapshotPersistence
   hostRepoCatalogSnapshots: HostRepoCatalogSnapshotPersistence
+  pairedPortForwards: PairedPortForwardPersistence
   sparsePresets: SparsePresetPersistence
   ptyBindings: PtyBindingPersistenceOperations
   layoutCommands: LayoutCommandPersistence
@@ -101,11 +107,13 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   BotPersistence,
   RemoteLayoutSnapshotPersistence,
   HostRepoCatalogSnapshotPersistence,
+  PairedPortForwardPersistence,
   SparsePresetPersistence,
   AutomationPersistence,
   MetadataLineageOperations,
   CrossStoreLineagePersistence,
   FolderParentLineagePersistence,
+  WorktreeIdentityAdoption,
   ProfilePreferences,
   SessionHostPartitionOperations,
   SessionSnapshotOperations,
@@ -182,12 +190,14 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     metadata,
     crossStoreLineage: new CrossStoreLineagePersistence(runtime, scheduling),
     folderParentLineage: new FolderParentLineagePersistence(runtime, scheduling),
+    worktreeIdentityAdoption: new WorktreeIdentityAdoption(runtime, metadata),
     projects,
     automations,
     mobileTabSelections,
     bots: new BotPersistence(runtime, scheduling),
     remoteLayoutSnapshots,
     hostRepoCatalogSnapshots: new HostRepoCatalogSnapshotPersistence(runtime, scheduling),
+    pairedPortForwards: new PairedPortForwardPersistence(runtime, scheduling),
     sparsePresets,
     ptyBindings,
     layoutCommands: new LayoutCommandPersistence(

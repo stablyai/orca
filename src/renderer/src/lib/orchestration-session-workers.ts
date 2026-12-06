@@ -79,7 +79,9 @@ function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker
     a.chatSessionId === b.chatSessionId &&
     a.startedAt === b.startedAt &&
     a.settledAt === b.settledAt &&
-    a.summary === b.summary
+    a.summary === b.summary &&
+    a.progressNote === b.progressNote &&
+    a.progressUpdatedAt === b.progressUpdatedAt
   )
 }
 
@@ -116,7 +118,8 @@ async function readFeed(feed: Feed): Promise<void> {
       feed.target,
       ORCHESTRATION_SESSION_WORKERS_METHOD,
       { session: feed.sessionId },
-      { suppressFeatureInteraction: true }
+      // A 3 s poll: no use of an idle WSL host (#46567).
+      { suppressFeatureInteraction: true, background: true }
     )
     feed.workerNotices = result.workerNotices === true
     const workers = result.workers.length === 0 ? NO_WORKERS : result.workers
@@ -132,7 +135,11 @@ async function readFeed(feed: Feed): Promise<void> {
     }
   } finally {
     feed.reading = false
-    if (feed.rereadQueued) {
+    // Disposed while reading: a removed chat polls no more.
+    const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
+    if (disposed) {
+      feed.rereadQueued = false
+    } else if (feed.rereadQueued) {
       feed.rereadQueued = false
       void readFeed(feed)
     } else {
@@ -143,6 +150,27 @@ async function readFeed(feed: Feed): Promise<void> {
 
 function isMethodNotFound(error: unknown): boolean {
   return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+}
+
+/** Disposes a removed chat's feed: stops its poll and deletes it from the registry. */
+export function disposeOrchestrationSessionWorkers(
+  target: RuntimeClientTarget,
+  sessionId: string
+): void {
+  const key = feedKey(target, sessionId)
+  const feed = feeds.get(key)
+  if (!feed) {
+    return
+  }
+  feeds.delete(key)
+  if (feed.timer) {
+    clearTimeout(feed.timer)
+    feed.timer = null
+  }
+}
+
+export function orchestrationSessionWorkersFeedCountForTests(): number {
+  return feeds.size
 }
 
 /** A new transcript row may be the command that started a worker; only an older host, which

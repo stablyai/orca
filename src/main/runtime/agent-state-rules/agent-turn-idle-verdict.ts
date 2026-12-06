@@ -1,21 +1,38 @@
 // A shell prompt can look complete even after command-not-found; require fresh agent completion.
 // Status-free panes may finish after startup grace if the shell did not refuse the command.
-// A shell prompt can look complete even after command-not-found; require fresh agent completion.
-// Status-free panes may finish after startup grace if the shell did not refuse the command.
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { STAGED_STARTUP_COMMAND_PREFIX } from '../../../shared/shell/launch/startup-command-staging'
 
 /** Covers agent spin-up over SSH before an idle pane without agent status is believed. */
 export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist.
+// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched so a
+// user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
 const MISSING_COMMAND_PATTERNS = [
   /command not found/i,
   /^\S+: \d+: \S+: not found$/i,
   /unknown command/i,
   /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
 ]
+// Windows refusals that quote the refused command, so it must be the agent's exactly. Windows PowerShell 5.1's message
+// row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
+const NAMED_MISSING_COMMAND_PATTERNS = [
+  /'([^']+)' is not recognized as a name of a cmdlet/i,
+  // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
+  /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
+]
+
+// An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
+// bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
+const STAGED_SCRIPT = `${STAGED_STARTUP_COMMAND_PREFIX}[0-9a-f]+\\.sh`
+const REFUSAL = '(?:permission denied|no such file or directory)'
+const STAGED_SCRIPT_REFUSAL = new RegExp(
+  `${STAGED_SCRIPT}: ${REFUSAL}$|${REFUSAL}: [^:]*${STAGED_SCRIPT}$`,
+  'i'
+)
 
 export type AgentTurnStatusRow = Pick<
   AgentStatusIpcPayload,
@@ -38,7 +55,7 @@ export type IdleAgentTurnVerdict =
   /** An idle shell that may not have started the agent yet. */
   | { kind: 'wait' }
 
-/** Match shell refusals of the agent command, excluding commands run by its tools. */
+/** Match shell refusals of the agent command or its staged launch script, excluding commands run by its tools. */
 export function findMissingCommandLine(
   tail: readonly string[],
   commands: readonly string[]
@@ -51,8 +68,12 @@ export function findMissingCommandLine(
   return (
     recent.find(
       (line) =>
-        MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
-        names.some((name) => line.includes(name))
+        (MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
+          names.some((name) => line.includes(name))) ||
+        NAMED_MISSING_COMMAND_PATTERNS.some((pattern) =>
+          names.includes(pattern.exec(line)?.[1] ?? '')
+        ) ||
+        STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null
   )
 }

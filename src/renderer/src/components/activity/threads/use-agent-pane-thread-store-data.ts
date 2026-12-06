@@ -1,4 +1,9 @@
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  getStructuredAgentSessionTabs,
+  type StructuredTab
+} from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { useAppStore } from '@/store'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -7,12 +12,14 @@ import {
   getSettingsFocusedExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { projectActivityTabs, type ActivityTabProjection } from '../events/activity-tab-projection'
+import { advanceActivityTabs, type ActivityTabProjection } from '../events/activity-tab-projection'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import type { BuildActivityEventsArgs } from '../events/activity-event-builder'
 
 export type AllAgentPaneThreadsStoreData = Pick<
   AppState,
@@ -35,6 +42,8 @@ export type AllAgentPaneThreadsStoreData = Pick<
 > & {
   /** Current native-chat originals and terminal tabs with semantic identity reuse. */
   activityTabs: ActivityTabProjection
+  /** Same list while no chat tab changes; the builder indexes it by pane key only when a pane needs it. */
+  structuredTabs: readonly StructuredTab[]
   worktreeMap: ReturnType<typeof getIndexedWorktreeMap>
   repoMap: ReturnType<typeof getIndexedRepoMap>
   generatedTitlesEnabled: boolean
@@ -66,9 +75,30 @@ function selectActivityTabs(raw: AppState['unifiedTabsByWorktree']): ActivityTab
   if (tabProjection.raw === raw && tabProjection.projected) {
     return tabProjection.projected
   }
-  const projected = projectActivityTabs(raw, tabProjection.projected)
+  const projected = advanceActivityTabs(raw, tabProjection.raw, tabProjection.projected)
   tabProjection = { raw, projected }
   return projected
+}
+
+/** Zero-allocation gate covering every AppState field read by the Activity thread projection. */
+export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
+  return (
+    a.agentStatusEpoch === b.agentStatusEpoch &&
+    a.agentStatusByPaneKey === b.agentStatusByPaneKey &&
+    a.runtimeAgentOrchestrationByPaneKey === b.runtimeAgentOrchestrationByPaneKey &&
+    a.remoteAgentOrchestrationByHost === b.remoteAgentOrchestrationByHost &&
+    a.migrationUnsupportedByPtyId === b.migrationUnsupportedByPtyId &&
+    a.tabsByWorktree === b.tabsByWorktree &&
+    a.ptyIdsByTabId === b.ptyIdsByTabId &&
+    a.unifiedTabsByWorktree === b.unifiedTabsByWorktree &&
+    a.floatingWorkspacePath === b.floatingWorkspacePath &&
+    a.getKnownWorktreeById === b.getKnownWorktreeById &&
+    a.acknowledgedAgentsByPaneKey === b.acknowledgedAgentsByPaneKey &&
+    a.activityClearedAtByPaneKey === b.activityClearedAtByPaneKey &&
+    a.acknowledgeAgents === b.acknowledgeAgents &&
+    a.unacknowledgeAgents === b.unacknowledgeAgents &&
+    sameStructuredAgentSessionOwnerInputs(a, b)
+  )
 }
 
 /** Store inputs for every Activity thread, before any view scope; compare shallowly. */
@@ -80,6 +110,7 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     tabsByWorktree: s.tabsByWorktree,
     ptyIdsByTabId: s.ptyIdsByTabId,
     activityTabs: selectActivityTabs(s.unifiedTabsByWorktree),
+    structuredTabs: getStructuredAgentSessionTabs(s.unifiedTabsByWorktree),
     repos: s.repos,
     // Read by getKnownWorktreeById for folder owners, so a change must rebuild Activity owners.
     projectGroups: s.projectGroups,
@@ -95,5 +126,38 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     acknowledgeAgents: s.acknowledgeAgents,
     unacknowledgeAgents: s.unacknowledgeAgents,
     generatedTitlesEnabled: s.settings?.tabAutoGenerateTitle === true
+  }
+}
+
+export function activityEventsArgsFromStoreData(
+  storeData: AllAgentPaneThreadsStoreData,
+  chatNames: StructuredChatTabNames,
+  now: number
+): BuildActivityEventsArgs {
+  const unifiedTabsByWorktree = storeData.activityTabs
+  return {
+    chatNames,
+    agentStatusByPaneKey: storeData.agentStatusByPaneKey,
+    runtimeAgentOrchestrationByPaneKey: storeData.runtimeAgentOrchestrationByPaneKey,
+    migrationUnsupportedByPtyId: storeData.migrationUnsupportedByPtyId,
+    tabsByWorktree: storeData.tabsByWorktree,
+    ptyIdsByTabId: storeData.ptyIdsByTabId,
+    unifiedTabsByWorktree,
+    structuredTabs: storeData.structuredTabs,
+    worktreeMap: storeData.worktreeMap,
+    repoMap: storeData.repoMap,
+    repos: storeData.repos,
+    resolveWorktree: storeData.getKnownWorktreeById,
+    resolveWorktreeInputs: [
+      selectWorktreesByRepo(storeData),
+      selectFolderWorkspaces(storeData),
+      storeData.projectGroups,
+      storeData.repos,
+      selectDetectedWorktreesByRepo(storeData),
+      storeData.floatingWorkspacePath
+    ],
+    acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
+    activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
+    now
   }
 }

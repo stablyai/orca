@@ -1,7 +1,6 @@
 // Each bot's chats-tree base, kept between reads and changed in place from the record store's commits
 // and the orchestration database's Dispatch changes, so a read costs that bot's chats, not every record
 // on the host. It also names the bot each change concerns, for per-bot `botsChanged` notices.
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { structuredAgentSessionIdOfTab } from '../../shared/agent-session/view/structured-agent-session-tab'
 import type { Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
@@ -20,16 +19,21 @@ import {
 } from './bot-chat-tree-base'
 import { BotChatTreeFullChecks } from './bot-chat-tree-full-checks'
 import {
-  botChatTreeRecordShowsNew,
-  botChatTreeTabsMoved,
+  botChatTreeCommitTouched,
   botChatTreeStampsMissed,
   indexBotChatTreeCreators,
   newBotChatTreeEntry,
   refreshBotChatTreeSessions,
   type BotChatTreeEntry
 } from './bot-chat-tree-entry'
+import {
+  addBotChatTreeSessions,
+  flushBotChatTreeAddedSessions,
+  markBotChatTreeRecordChanges
+} from './bot-chat-tree-incremental'
 import { BotHomeRecords, type RecordWorkspaceChange } from './bot-home-records'
 import { BotDispatchChanges } from './bot-dispatch-changes'
+import { BotDispatchOwners } from './bot-dispatch-owners'
 
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
@@ -46,15 +50,26 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
-  private readonly records = new BotHomeRecords((changes, tabsChanged) =>
-    this.recordsChanged(changes, tabsChanged)
+  private readonly dispatchOwners = new BotDispatchOwners()
+  private readonly records = new BotHomeRecords((changes, tabsChanged, lineageChanged) =>
+    this.recordsChanged(changes, tabsChanged, lineageChanged)
   )
   private readonly fullChecks: BotChatTreeFullChecks
   private db: OrchestrationDb | null = null
   private readonly dispatchChanges = new BotDispatchChanges({
     db: () => this.deps.db(),
+    prepare: () =>
+      flushBotChatTreeAddedSessions(
+        this.context(),
+        this.entries,
+        this.deps.bots,
+        this.deps.records(),
+        this.records,
+        (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId)
+      ),
     placements: () =>
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
+    placed: (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -93,7 +108,7 @@ export class BotChatTreeIndex {
       this.db = db
       this.markAllFull()
     }
-    this.prune()
+    this.dispatchOwners.prune(this.entries, this.deps.bots(), (id) => this.fullChecks.forget(id))
     const entry = this.entries.get(bot.id)
     if (!entry || entry.full || entry.build.inputsKey !== botChatInputsKey(inputs)) {
       return this.rebuild(bot, inputs, reader).build
@@ -105,10 +120,13 @@ export class BotChatTreeIndex {
       this.noteDrift(bot.id, missed)
       return this.rebuild(bot, inputs, reader).build
     }
+    const placed = (dispatchId: string) => this.dispatchOwners.add(bot.id, dispatchId)
     if (
       reader &&
-      entry.dirtySessions.size > 0 &&
-      !refreshBotChatTreeSessions(this.context(), bot, entry, reader, this.records)
+      ((entry.addedSessions.size > 0 &&
+        !addBotChatTreeSessions(this.context(), bot, entry, reader, this.records, placed)) ||
+        (entry.dirtySessions.size > 0 &&
+          !refreshBotChatTreeSessions(this.context(), bot, entry, reader, this.records)))
     ) {
       return this.rebuild(bot, inputs, reader).build
     }
@@ -116,37 +134,20 @@ export class BotChatTreeIndex {
   }
 
   private rebuild(bot: Bot, inputs: BotChatInputs, reader: AgentSessionRecordReader | null) {
-    const records = this.homeRecords(bot, reader)
+    const records = this.records.recordsIn(folderWorkspaceKey(bot.folderWorkspaceId), reader)
     const entry = newBotChatTreeEntry(
       buildBotChatBase(this.context(), reader, inputs, records),
       records,
       reader,
       this.records
     )
-    this.entries.set(bot.id, entry)
+    this.dispatchOwners.replace(bot.id, this.entries, entry)
     this.fullChecks.track(bot.id)
     return entry
   }
 
   private context() {
     return { db: this.deps.db(), backgroundRuns: this.deps.backgroundRuns }
-  }
-
-  private homeRecords(
-    bot: Bot,
-    reader: AgentSessionRecordReader | null
-  ): AgentSessionConversationView[] {
-    if (!reader) {
-      return []
-    }
-    if (!this.records.following) {
-      // A reader that can't say its commits is read whole, as before the index.
-      return reader.listRecords()
-    }
-    return [...this.records.idsIn(folderWorkspaceKey(bot.folderWorkspaceId))].flatMap((id) => {
-      const record = reader.getRecord(id)
-      return record ? [record] : []
-    })
   }
 
   /** O(the bot's chats): no commit went unheard by the store's own counts, and each home record is the
@@ -161,14 +162,8 @@ export class BotChatTreeIndex {
     return botChatTreeStampsMissed(entry, reader, this.records) ? 'record' : null
   }
 
-  private prune(): void {
-    const ids = new Set(this.deps.bots().map((bot) => bot.id))
-    for (const id of this.entries.keys()) {
-      if (!ids.has(id)) {
-        this.entries.delete(id)
-        this.fullChecks.forget(id)
-      }
-    }
+  botCatalogChanged(): void {
+    this.dispatchOwners.catalogSize = undefined
   }
 
   /** A store opened again or a database swapped: every base rebuilds, and every bot is due a full check. */
@@ -194,34 +189,24 @@ export class BotChatTreeIndex {
     )
   }
 
-  /** The store committed these records: each bot whose home they were or are in hears of it. */
-  private recordsChanged(changes: readonly RecordWorkspaceChange[], tabsChanged: boolean): void {
+  /** The store committed these records: each bot whose home they were or are in hears of it, and each
+   *  bot a deleted one worked for. */
+  private recordsChanged(
+    changes: readonly RecordWorkspaceChange[],
+    tabsChanged: boolean,
+    lineageChanged: boolean
+  ): void {
     const reader = this.deps.records()
-    // A tab commit names no session: only the bots whose kept chats' tabs closed or reopened hear it.
-    const touched = new Set(tabsChanged ? botChatTreeTabsMoved(this.entries, reader) : [])
-    const botOfHome = this.botOfHomeMap()
-    for (const { sessionId, before, after } of changes) {
-      for (const workspace of new Set([before, after])) {
-        const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
-        const entry = botId ? this.entries.get(botId) : undefined
-        if (!botId) {
-          continue
-        }
-        if (entry && before !== after) {
-          entry.full = true
-        } else if (
-          entry &&
-          reader &&
-          !botChatTreeRecordShowsNew(entry, sessionId, reader, this.records)
-        ) {
-          // A lease renewal or another write no chat row shows.
-          continue
-        } else {
-          entry?.dirtySessions.add(sessionId)
-        }
-        touched.add(botId)
-      }
-    }
+    const touched = botChatTreeCommitTouched(this.entries, reader, changes, tabsChanged)
+    markBotChatTreeRecordChanges(
+      this.entries,
+      this.botOfHomeMap(),
+      changes,
+      lineageChanged,
+      reader,
+      this.records,
+      touched
+    )
     if (touched.size > 0) {
       this.tell({ botIds: [...touched], kinds: ['chats'] })
     }
@@ -286,6 +271,11 @@ export class BotChatTreeIndex {
     return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
+  /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
+  knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
+    return this.dispatchOwners.get(dispatchId, this.entries.size, this.records.following)
+  }
+
   botOfWorktree(worktreeId: string): string | null {
     return this.find((entry) => entry.worktrees.has(worktreeId))
   }
@@ -348,9 +338,8 @@ export class BotChatTreeIndex {
     this.records.stop()
     this.fullChecks.dispose()
     this.entries.clear()
+    this.dispatchOwners.clear()
   }
 }
 
-export function createBotChatTreeIndex(deps: BotChatTreeIndexDeps): BotChatTreeIndex {
-  return new BotChatTreeIndex(deps)
-}
+export const createBotChatTreeIndex = (deps: BotChatTreeIndexDeps) => new BotChatTreeIndex(deps)

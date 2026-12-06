@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClockFading, CloudOff } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { isHostRouteUnreachableError, type HostMutationPhase } from '../../query/host-mutation'
 import { readHostMutationDraft, setHostMutationDraft } from '../../query/host-mutation-drafts'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
@@ -101,6 +102,7 @@ export function useDraftRenameSheet({
     const key = draftKey
     const token = {}
     setAttempt({ token, error: null, phase: 'pending' })
+    triggerSelection()
     try {
       await rename(name, (phase) =>
         setAttempt((latest) =>
@@ -130,6 +132,9 @@ export function useDraftRenameSheet({
                 ? failure.message
                 : ''
           ).trim()
+      if (failed) {
+        triggerError()
+      }
       // A late reply must not mark a newer attempt or opening as failed.
       setAttempt((latest) =>
         latest?.token === token ? (failed ? { token, error: failed, phase: 'idle' } : null) : latest
