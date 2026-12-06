@@ -24,7 +24,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { QuietWaitReports } from './worker-quiet-wait-reports'
-import type { BackgroundWaitCustody } from './restart-worker-stop-report'
+import type { QuietWaitCustody } from './quiet-wait-custody'
 
 export type WorkerBackgroundWaitsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
@@ -55,7 +55,8 @@ export class WorkerBackgroundWaits {
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {
     this.quiet = new QuietWaitReports(deps, {
       recordsWait: (paneKey, since) => this.waitingSince.get(paneKey) === since,
-      workersOf: (paneKey, row) => this.workersOf(paneKey, row)
+      workersOf: (paneKey, row) => this.workersOf(paneKey, row),
+      arm: (db, dispatchId) => this.arm(db, dispatchId)
     })
     this.fallbacks = new ChatWorkerBackgroundFallbacks({
       ...deps,
@@ -93,7 +94,7 @@ export class WorkerBackgroundWaits {
   }
 
   /** The restart sweep's hold on quiet-wait notices (`BackgroundWaitCustody`). */
-  get custody(): BackgroundWaitCustody {
+  get custody(): QuietWaitCustody {
     return this.quiet.custody
   }
 

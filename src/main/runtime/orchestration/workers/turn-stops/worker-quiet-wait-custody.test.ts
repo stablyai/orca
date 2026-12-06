@@ -393,10 +393,21 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
     throw new Error('sweep step failed')
   }
 
+  /** The sweep stops right after it marks the offers, before it arms any wait. */
+  const failAfterMarking = (orca: TerminalWorkerTurnStops) => ({
+    backgroundWaitCustody: {
+      ...orca.backgroundWaits.custody,
+      mark: (...args: Parameters<typeof orca.backgroundWaits.custody.mark>) => {
+        orca.backgroundWaits.custody.mark(...args)
+        failStep()
+      }
+    }
+  })
+
   /** A restart 40 minutes in whose sweep fails at a step, the seeded row showing the wait. */
   async function sweepStops(
     offered: StructuredAgentSessionRestartCut | null,
-    failing: Partial<RestartWorkerStopReportDeps>
+    failing: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps>
   ): Promise<number> {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     silentChatTurn('claude')
@@ -416,7 +427,7 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
   }
 
   it('leaves a notice to its bound when the sweep stops before it marks the offers', async () => {
-    const restartedAt = await sweepStops(null, { armUsageLimitStall: failStep })
+    const restartedAt = await sweepStops(null, () => ({ armUsageLimitStall: failStep }))
     host.advanceTo(restartedAt + 10 * MINUTE - 1)
     expect(host.quietNotices()).toEqual([])
     host.advanceTo(restartedAt + 10 * MINUTE)
@@ -430,7 +441,7 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
       leadDone: true
     }
     // Marked as a person's to decide before arming failed: silent, past the bound too.
-    await sweepStops(cut, { armBackgroundWait: failStep })
+    await sweepStops(cut, failAfterMarking)
     host.advanceTo(TURN_END + 120 * MINUTE)
     expect(host.subjects()).toEqual([])
 
@@ -453,7 +464,7 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
       'incarnation_2',
       chats,
       (seeded) => host.post(seeded, chatHeld('claude'), 'seeded'),
-      { armBackgroundWait: failStep }
+      failAfterMarking
     )
     host.advanceTo(restartedAt + 2 * MINUTE)
     expect(host.quietNotices()).toEqual([])

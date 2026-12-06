@@ -125,8 +125,8 @@ export class QuietWaitHost {
     chats: RestartWorkerStopReportDeps['chats'] = null,
     /** Hook rows the new process seeds before its adopter runs. */
     seed: (orca: TerminalWorkerTurnStops) => void = () => {},
-    /** Sweep steps a test makes fail. */
-    overrides: Partial<RestartWorkerStopReportDeps> = {}
+    /** Sweep steps a test makes fail, given the new process. */
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({})
   ): Promise<TerminalWorkerTurnStops> {
     for (const timer of this.timers) {
       timer.cancelled = true
@@ -142,10 +142,10 @@ export class QuietWaitHost {
       reportDeps: this.deps(incarnation),
       reportRestingPane: (paneKey) => orca.reportRestingPane(paneKey),
       reportUnconfirmedStart: () => Promise.resolve(),
-      armBackgroundWait: (dispatchId) => orca.backgroundWaits.arm(this.db, dispatchId),
+      armBackgroundWait: (dispatchId) => orca.backgroundWaits.custody.arm(this.db, dispatchId),
       backgroundWaitCustody: orca.backgroundWaits.custody,
       chats,
-      ...overrides
+      ...overrides(orca)
     })
     this.stampWrites()
     return orca

@@ -1,51 +1,93 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { listUndecidedWorkerRests } from '../../db/worker-presence/worker-presence-store'
 import { recordedBackgroundWait } from './chat-worker-background-fallback'
 import type { BackgroundWaitCustody } from './restart-worker-stop-report'
+import { QUIET_WAIT_REPORT_COVERS_MS } from './worker-quiet-wait-notice'
 
 // Bounds the wait for the restart sweep, should it never report back.
 const STARTUP_CUSTODY_MAX_MS = 10 * 60_000
+// A recorded wait the sweep could not arm is tried again this often.
+const REARM_RETRY_MS = 5 * 60_000
+
+type Timer = (run: () => void, delayMs: number) => { cancel: () => void }
 
 /** Until the restart sweep has armed every recorded wait (`settled`), no quiet-wait notice goes
  *  out: one for a chat a person decides is left to them first. A sweep that stops partway
  *  (`stopped`) frees only the waits whose offer state it marked (`mark`). Past 10 minutes after
  *  startup every notice is free: a worker silent that long should reach its coordinator, even in
- *  the one case it may be a chat a person is deciding. */
+ *  the one case it may be a chat a person is deciding.
+ *
+ *  A wait the sweep did not arm has no timer, so this arms it from its stored rest: after a sweep
+ *  that stopped or failed to arm it, or at the 10-minute bound for a sweep that never reports back.
+ *  An arm that fails is tried again in 5 minutes, or by 30 minutes after its turn end if sooner. */
 export class QuietWaitCustody implements BackgroundWaitCustody {
   private settledAt: number | null = null
   private sweepStopped = false
   private readonly deadline = Date.now() + STARTUP_CUSTODY_MAX_MS
   private readonly known = new Set<string>()
+  /** The waits the sweep set out to arm, once it marked them. */
+  private marked: ReadonlySet<string> | null = null
+  /** Waits armed in this process, by the sweep or here: each is armed once. */
+  private readonly armed = new Set<string>()
+  private readonly deadlineTimer: { cancel: () => void }
+  private retry: { cancel: () => void } | null = null
 
   constructor(
-    private readonly notices: {
+    private readonly deps: {
+      getDb: () => OrchestrationDb | null
+      setTimer: Timer
+      /** Arms a recorded wait's notice from its stored rest (`WorkerBackgroundWaits.arm`). */
+      armWait: (db: OrchestrationDb, dispatchId: string) => void
       /** The restart left this chat's cut to a person: no notice speaks for its wait. */
       leaveToPerson: (dispatchId: string, since: number) => void
       /** Notices held for custody that `free` now lets go are looked at again at once. */
       release: (free: (dispatchIds: Iterable<string>) => boolean) => void
     }
-  ) {}
+  ) {
+    this.deadlineTimer = deps.setTimer(() => {
+      if (this.settledAt === null) {
+        this.rearm()
+      }
+    }, STARTUP_CUSTODY_MAX_MS)
+  }
+
+  /** Arms a recorded wait across a restart, once per process. */
+  readonly arm = (db: OrchestrationDb, dispatchId: string): void => {
+    if (this.armed.has(dispatchId)) {
+      return
+    }
+    this.deps.armWait(db, dispatchId)
+    this.armed.add(dispatchId)
+  }
 
   readonly mark = (db: OrchestrationDb, personDecides: ReadonlyMap<string, boolean>): void => {
     for (const [dispatchId, decides] of personDecides) {
       const recorded = decides ? recordedBackgroundWait(db, dispatchId) : null
       if (recorded) {
-        this.notices.leaveToPerson(dispatchId, recorded.since)
+        this.deps.leaveToPerson(dispatchId, recorded.since)
       }
     }
     // Known only once every mark is in: a mark that throws leaves them all to the bound.
     for (const dispatchId of personDecides.keys()) {
       this.known.add(dispatchId)
     }
+    this.marked = new Set(personDecides.keys())
   }
 
   readonly settled = (): void => {
     this.settledAt ??= Date.now()
-    this.notices.release(() => true)
+    this.deadlineTimer.cancel()
+    this.deps.release(() => true)
+    // A wait whose arm failed is armed here; one the sweep never set out to arm is not its to arm.
+    if (this.marked) {
+      this.rearm()
+    }
   }
 
   readonly stopped = (): void => {
     this.sweepStopped = true
-    this.notices.release((dispatchIds) => this.knownAll(dispatchIds))
+    this.deps.release((dispatchIds) => this.knownAll(dispatchIds))
+    this.rearm()
   }
 
   /** How long notices for these Dispatches still wait on the sweep; 0 when they may go out. */
@@ -57,5 +99,44 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
 
   private knownAll(dispatchIds: Iterable<string>): boolean {
     return this.sweepStopped && [...dispatchIds].every((dispatchId) => this.known.has(dispatchId))
+  }
+
+  /** Arms each recorded wait the sweep set out to arm (every undecided rest, when it stopped
+   *  before marking them) and did not. */
+  private rearm(): void {
+    this.retry?.cancel()
+    this.retry = null
+    const db = this.deps.getDb()
+    if (!db) {
+      // Orca is closing: the stored rests outlive this process, and the next one arms them.
+      return
+    }
+    let retryIn = REARM_RETRY_MS
+    let failed = false
+    try {
+      for (const dispatchId of this.marked ?? listUndecidedWorkerRests(db)) {
+        if (this.armed.has(dispatchId)) {
+          continue
+        }
+        let since: number | undefined
+        try {
+          since = recordedBackgroundWait(db, dispatchId)?.since
+          if (since !== undefined) {
+            this.arm(db, dispatchId)
+          }
+        } catch (error) {
+          console.warn('[orchestration] arming a quiet-wait notice failed', dispatchId, error)
+          failed = true
+          const latest = since === undefined ? 0 : since + QUIET_WAIT_REPORT_COVERS_MS - Date.now()
+          retryIn = latest > 0 ? Math.min(retryIn, latest) : retryIn
+        }
+      }
+    } catch (error) {
+      console.warn('[orchestration] listing waits to arm failed', error)
+      failed = true
+    }
+    if (failed) {
+      this.retry = this.deps.setTimer(() => this.rearm(), retryIn)
+    }
   }
 }

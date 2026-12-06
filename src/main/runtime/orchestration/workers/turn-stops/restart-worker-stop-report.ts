@@ -31,7 +31,8 @@ export type RestartWorkerStopReportDeps = {
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
   /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
   armBackgroundWait?: (dispatchId: string) => void
-  /** Holds every quiet-wait notice until the sweep has decided whose restart offer is known. */
+  /** Holds every quiet-wait notice until the sweep has decided whose restart offer is known, and
+   *  arms again the waits a failed or stalled sweep left unarmed. */
   backgroundWaitCustody?: BackgroundWaitCustody
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
@@ -295,7 +296,12 @@ async function reportStopsAcrossRestart(deps: RestartWorkerStopReportDeps): Prom
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
+    try {
+      deps.armBackgroundWait?.(dispatchId)
+    } catch (error) {
+      // One wait failing to arm stops no other; the custody arms it again (`BackgroundWaitCustody`).
+      console.warn('[orchestration] arming a background wait failed', dispatchId, error)
+    }
     const session = sessionOf(dispatchId)
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
       visit(dispatchId, () => {

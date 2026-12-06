@@ -54,37 +54,48 @@ export type QuietWaitPanes = {
   recordsWait: (paneKey: string, since: number) => boolean
   /** The Dispatches the pane's worker runs now, as its row and terminal resolve. */
   workersOf: (paneKey: string, row: AgentStatusIpcPayload | null) => readonly WaitingWorker[]
+  /** Arms a recorded wait's notice from its stored rest, as a restart does. */
+  arm: (db: OrchestrationDb, dispatchId: string) => void
 }
 
-/** A wait is noticed once, when `quietWaitDue` says: 15 minutes after its turn ended, or up to 30 when
- *  the worker reported shortly before. It is decided by 30 minutes after the turn end, or after a
- *  restart past that, once the startup sweep has armed the recorded waits (by 10 minutes after
- *  startup at the latest); a hold that still stands then, or a failed send, keeps it on the
- *  5-minute recheck. The notice is its own message: the wait's rest, its fallback wake and the
- *  turn's later stop keep their own paths. One unref'd timer per waiting pane. Its durable owner is
- *  the wait's stored rest, which every restart re-arms it from; this process holds the timer only. */
+/** A wait is noticed once, first free to go when `quietWaitDue` says: 15 to 30 minutes after its
+ *  turn ended. Each delay past that is bounded only where its code bounds it:
+ *  - a failed last-report read, and a pane that resolves to no worker: until 30 minutes after the
+ *    turn end (`readLastReport`, `fire`);
+ *  - after a restart, the sweep's custody: until it settles, or 10 minutes after startup
+ *    (`QuietWaitCustody`), then the 30-second settle of a restored wait;
+ *  - a hold or a failed send: no bound; rechecked every 5 minutes while the wait stands, and at
+ *    30 minutes after the turn end when met before it.
+ *  The notice is its own message: the wait's rest, its fallback wake and the turn's later stop keep
+ *  their own paths. One unref'd timer per waiting pane. Its durable owner is the wait's stored rest,
+ *  which every restart re-arms it from; this process holds the timer only. */
 export class QuietWaitReports {
   private readonly entries = new Map<string, Entry>()
   /** Chats a restart left to a person's decision on their offer, by the turn end they waited from. */
   private readonly personDecides = new Map<string, number>()
   /** The restart sweep's hold on notices (`QuietWaitCustody`). */
-  readonly custody = new QuietWaitCustody({
-    leaveToPerson: (dispatchId, since) => this.leaveToPerson(dispatchId, since),
-    release: (free) => {
-      for (const [paneKey, entry] of this.entries) {
-        if (entry.awaitsCustody && free(entry.notices.keys())) {
-          delete entry.awaitsCustody
-          entry.cancel()
-          this.schedule(paneKey, entry, 0)
-        }
-      }
-    }
-  })
+  readonly custody: QuietWaitCustody
 
   constructor(
     private readonly deps: QuietWaitReportsDeps,
     private readonly panes: QuietWaitPanes
-  ) {}
+  ) {
+    this.custody = new QuietWaitCustody({
+      getDb: () => this.deps.getDb(),
+      setTimer: (run, delayMs) => this.deps.setTimer(run, delayMs),
+      armWait: (db, dispatchId) => this.panes.arm(db, dispatchId),
+      leaveToPerson: (dispatchId, since) => this.leaveToPerson(dispatchId, since),
+      release: (free) => {
+        for (const [paneKey, entry] of this.entries) {
+          if (entry.awaitsCustody && free(entry.notices.keys())) {
+            delete entry.awaitsCustody
+            entry.cancel()
+            this.schedule(paneKey, entry, 0)
+          }
+        }
+      }
+    })
+  }
 
   /** A live sighting of the pane's wait: its workers' notices are prepared now, at the turn end. */
   watch(
