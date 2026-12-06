@@ -241,12 +241,26 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
   ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
   })),
+  ...getGeneralUpdatesHeadingSearchEntries()
+])
+
+export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.general.about.title', 'Orca Updates'),
     keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
+      ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),
       ...translateSearchKeyword('settings.general.search.keywords.update', 'update'),
       ...translateSearchKeyword('settings.general.search.keywords.version', 'version'),
       ...translateSearchKeyword('settings.general.search.keywords.star', 'star')
     ]
   }
 ])
+
+export function getGeneralUpdatesCardSearchEntries(): SettingsSearchEntry[] {
+  return [
+    ...getGeneralUpdatesHeadingSearchEntries(),
+    ...getGeneralUpdateSearchEntries(),
+    ...getGeneralSupportSearchEntries()
+  ]
+}

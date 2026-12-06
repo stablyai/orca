@@ -20,7 +20,8 @@ import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { StatusDot } from '../components/feedback/StatusDot'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useRefreshHint } from '../query/refresh-hint'
-import { pressedStyle } from '../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -106,9 +107,11 @@ export function HostConnectionStatus({
       {reconnect ? (
         <Pressable
           style={({ pressed }) => [styles.reconnect, pressed && pressedStyle]}
-          onPress={reconnect}
+          onPress={() => {
+            triggerSelection()
+            reconnect()
+          }}
           accessibilityRole="button"
-          hitSlop={RECONNECT_HIT_SLOP}
         >
           <Text style={styles.reconnectText}>
             {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
@@ -119,8 +122,9 @@ export function HostConnectionStatus({
   )
 }
 
-// Grows Reconnect's 14 pt line to a 44 pt target without moving the title.
-const RECONNECT_HIT_SLOP = { top: 15, bottom: 15, left: 12, right: 12 } as const
+// Reconnect is a 44 pt target around the subtitle's 16 pt line; the overhang keeps the title block's height.
+const RECONNECT_TARGET = 44
+const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
 export function HostScreenHeader({
   controller,
@@ -275,13 +279,15 @@ export function HostScreenHeader({
 const stylesSheet = themedStyleSheet((colors) => ({
   // Right-aligned on the subtitle line, like a section's link.
   reconnect: {
-    marginLeft: 'auto'
+    marginLeft: 'auto',
+    minHeight: RECONNECT_TARGET,
+    marginVertical: RECONNECT_OVERHANG,
+    paddingHorizontal: spacing.md,
+    marginRight: -spacing.md,
+    justifyContent: 'center'
   },
-  // Held to the subtitle's line so the title block keeps its height when Reconnect appears.
   reconnectText: {
-    color: colors.accentBlue,
-    fontSize: 13,
-    lineHeight: 14,
-    fontWeight: '600'
+    ...type.buttonCompact,
+    color: colors.accentBlue
   }
 }))

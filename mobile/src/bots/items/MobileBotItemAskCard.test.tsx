@@ -24,7 +24,12 @@ vi.mock('react-native', () => ({
   Linking: { openURL: () => Promise.resolve() },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
-vi.mock('lucide-react-native', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', X: 'X' }))
+vi.mock('lucide-react-native', () => ({
+  Check: 'Check',
+  ChevronDown: 'ChevronDown',
+  MessageCircleQuestion: 'MessageCircleQuestion',
+  X: 'X'
+}))
 vi.mock(
   '../../session/native-chat/transcript/message-content/MobileNativeChatQuestionText',
   async () => {

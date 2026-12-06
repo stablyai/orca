@@ -17,6 +17,8 @@ import {
 import { useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
+import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -45,11 +47,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     handleSourceControlKeyDown,
     handleToggleSourceControlViewMode,
     hostedReview,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
     isExecutingBulk,
     openHostedReviewInChecks,
-    prGenerating,
     isGitHistoryVisible,
     refreshBranchCompare,
     resolveSplitTargetGroupId,
@@ -139,8 +138,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           {...filter}
           visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
           hostedReview={hostedReview}
-          isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-          isCreatingPr={isCreatingPr || prGenerating}
           onCreatePrHeaderClick={handleCreatePrHeaderClick}
           onOpenHostedReviewInChecks={openHostedReviewInChecks}
           suppressedGitHubPRNumber={
@@ -196,7 +193,27 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           )}
           style={{ paddingBottom: selectedKeys.size > 0 ? 50 : undefined }}
         >
-          <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+          <ProjectSecretsMissingBanner
+            repoId={props.activeWorktree.repoId}
+            projectId={props.activeWorktree.projectId}
+            hostId={props.activeWorktree.hostId}
+          />
+          {props.activeWorktree.taskFolderRoot &&
+          (props.activeWorktree.taskFolderMembers?.length ?? 0) > 1 &&
+          (!props.activeWorktree.hostId || props.activeWorktree.hostId === 'local') ? (
+            <TaskFolderUnifiedSourceControl
+              key={props.activeWorktree.id}
+              worktreeId={props.activeWorktree.id}
+              taskFolderRoot={props.activeWorktree.taskFolderRoot}
+              members={props.activeWorktree.taskFolderMembers ?? []}
+              anchorCheckoutPath={worktreePath}
+              anchorContent={
+                <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+              }
+            />
+          ) : (
+            <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+          )}
         </div>
 
         {selectedKeys.size > 0 && (

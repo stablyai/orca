@@ -65,6 +65,9 @@ vi.mock('react-native', () => {
     View: 'View'
   }
 })
+vi.mock('../../../../dictation/MobileDictationGrapeDots', () => ({
+  MobileDictationGrapeDots: () => null
+}))
 vi.mock('lucide-react-native', () => ({
   ArrowUp: 'ArrowUp',
   CornerDownRight: 'CornerDownRight',

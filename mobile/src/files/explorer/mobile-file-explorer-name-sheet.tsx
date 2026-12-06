@@ -4,7 +4,6 @@ import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerSuccess } from '../../platform/haptics/haptics'
 import type { HostMutationHandle, HostMutationPhase } from '../../query/host-mutation'
 import type {
   ExplorerWrites,
@@ -101,7 +100,6 @@ export function NameSheet({
       } else if (type) {
         onCreated(relativePath, type, mounted.current)
       }
-      triggerSuccess()
     },
     onRenamed: onClose
   })
@@ -109,8 +107,8 @@ export function NameSheet({
   const title = renaming
     ? t('files.fileExplorerRowActions.rename', 'Rename')
     : type === 'folder'
-      ? t('files.fileExplorerRowActions.newFolder', 'New Folder')
-      : t('files.fileExplorerRowActions.newFile', 'New File')
+      ? t('files.fileExplorerRowActions.newFolder', 'New folder')
+      : t('files.fileExplorerRowActions.newFile', 'New file')
   return (
     <TextInputSheetContent
       title={title}

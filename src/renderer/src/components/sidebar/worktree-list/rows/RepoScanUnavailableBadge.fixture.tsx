@@ -82,6 +82,11 @@ async function openCard(frame: HTMLElement, expandDetails: boolean): Promise<voi
     ?.click()
 }
 
+async function clickInCard(selector: string): Promise<void> {
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  document.querySelector<HTMLButtonElement>(`[data-repo-scan-failure-card] ${selector}`)?.click()
+}
+
 export const closed = defineFixture({
   width: 300,
   render: () => <SidebarSlice name="sample-app" failure={unknownFailure} width={300} />,
@@ -119,4 +124,32 @@ export const interactive = defineFixture({
     fetchWorktrees: slowScan as unknown as AppState['fetchWorktrees']
   },
   render: () => <SidebarSlice name="sample-app" failure={unknownFailure} width={300} />
+})
+
+const pendingScan = (): Promise<boolean> => new Promise(() => {})
+
+export const retryPending = defineFixture({
+  width: 300,
+  store: {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one stub cannot meet the store's overloads; the badge only awaits it.
+    fetchWorktrees: pendingScan as unknown as AppState['fetchWorktrees']
+  },
+  render: () => <SidebarSlice name="sample-app" failure={unknownFailure} width={300} />,
+  interact: async (frame) => {
+    await openCard(frame, false)
+    await clickInCard('button[aria-busy]')
+  }
+})
+
+export const copied = defineFixture({
+  width: 300,
+  setup: () => {
+    window.api.ui.writeClipboardText = async () => {}
+  },
+  render: () => <SidebarSlice name="sample-app" failure={unknownFailure} width={300} />,
+  interact: async (frame) => {
+    await openCard(frame, true)
+    await clickInCard('button[aria-label="Copy details"]')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 })

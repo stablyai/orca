@@ -17,6 +17,7 @@ import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
+  updateStaleEditorText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -207,18 +208,10 @@ export function useEditorPanelExternalContentEvents({
         return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
       })
     }
-    // Why evict, not mark stale: stale bytes kept for display could be mounted into the live model.
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => {
-          if (!(fileId in prev)) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[fileId]
-          return next
-        })
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {

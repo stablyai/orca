@@ -11,13 +11,13 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
-import type { CodexAuthIdentity as ResolvedCodexIdentity } from './credentials/codex-auth-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
+import { HostAccountMutationQueue } from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -64,7 +64,13 @@ function killLoginProcessTree(
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
-  private mutationQueue: Promise<unknown> = Promise.resolve()
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return this.mutations.person(operation)
+  }
+  private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
@@ -83,6 +89,7 @@ export class CodexAccountService {
     private readonly runtimeHome: CodexRuntimeHomeService,
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
+    this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -111,18 +118,19 @@ export class CodexAccountService {
       lifecycle,
       resolveSystemDefault: async () =>
         this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
-      readIdentityFromHostHome: (path, accountId) =>
+      readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
-          this.managedHomePaths.assertHostOwnership(path, accountId)
+          this.managedHomePaths.assertHostOwnership(path, accountId),
+          validate
         ),
-      removeManagedHome: (path, accountId) => this.safeRemoveManagedHome(path, accountId),
+      removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
     this.registration = new CodexAccountRegistration({
       store,
       rateLimits,
       runtimeHome,
-      readIdentityFromHome: (path, accountId) => this.readIdentityFromHome(path, accountId),
+      readIdentityFromHome: this.identity.readFromHome.bind(this.identity),
       selection: this.selection,
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
@@ -136,12 +144,6 @@ export class CodexAccountService {
   /** Expose runtime-home status without preparing a launch home. */
   get runtimeHomeService(): CodexRuntimeHomeService {
     return this.runtimeHome
-  }
-
-  private serializeMutation<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.mutationQueue.then(fn, fn)
-    this.mutationQueue = next.catch(() => {})
-    return next
   }
 
   listAccounts(): Promise<CodexRateLimitAccountsState> {
@@ -253,6 +255,12 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.selection.select(accountId, target))
   }
 
+  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+    )
+  }
+
   consumeRateLimitResetCredit(
     idempotencyKey: string,
     expectedScope: CodexResetCreditExpectedScope
@@ -273,17 +281,6 @@ export class CodexAccountService {
 
   checkExpiringResetCredit(): Promise<void> {
     return this.resetCredits.checkExpiringCredit()
-  }
-
-  private readIdentityFromHome(
-    managedHomePath: string,
-    expectedAccountId: string
-  ): Promise<ResolvedCodexIdentity> {
-    return this.identity.readFromHome(managedHomePath, expectedAccountId)
-  }
-
-  private safeRemoveManagedHome(candidatePath: string, expectedAccountId: string): Promise<void> {
-    return this.managedHomes.safeRemove(candidatePath, expectedAccountId)
   }
 
   private async runCodexLogin(

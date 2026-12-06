@@ -149,7 +149,8 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'write-complete':
       authority.writeCompleteSerializedDomains(request.replacements, {
         patches: request.patches,
-        patching: profileStateWriterPatching
+        patching: profileStateWriterPatching,
+        ...(request.runPatch ? { automationRunsPatch: request.runPatch } : {})
       })
       break
     case 'write-domains':
@@ -161,7 +162,13 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'write-automation':
       // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
-        automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
+        ...(request.runPatch
+          ? { automationRunsPatch: request.runPatch }
+          : {
+              automationRunsAfter: (request.runPayloads ?? []).map((payload): unknown =>
+                JSON.parse(payload)
+              )
+            }),
         patches: request.patches,
         patching: profileStateWriterPatching
       })

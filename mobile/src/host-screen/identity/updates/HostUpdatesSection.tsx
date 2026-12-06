@@ -49,6 +49,7 @@ import {
   runHostAgentCliUpdate,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 
 type ListedCli = { row: AgentCliUpdateHostRow; updatedTo: string | undefined }
 
@@ -123,6 +124,14 @@ export function HostUpdatesSection(props: {
     }
   }, [updatedTo, sheetOpen, hostId, showToast, t])
 
+  // Runs outlive this screen (up to minutes); a failure buzzes only while Edit computer is shown.
+  const shownRef = useRef(true)
+  useEffect(() => {
+    shownRef.current = true
+    return () => {
+      shownRef.current = false
+    }
+  }, [])
   const rows = cliUpdates ? agentCliUpdateHostRows(state) : []
   // An update that landed on this visit keeps its place in the list as "Updated to".
   const listed = cliUpdates
@@ -145,11 +154,21 @@ export function HostUpdatesSection(props: {
   const startable = rows.filter(agentCliUpdateStartable)
   const running = rows.some(agentCliUpdateBusy)
   const showUpdateAll = startable.length > 1 && !running
-  const run = (agent: AgentCliUpdateAgent) => {
-    if (client) {
-      void runHostAgentCliUpdate(hostId, client, agent)
+  // One tick per tap as the sends start, and one error buzz when any of them fails while this is shown.
+  const runUpdates = (agents: readonly AgentCliUpdateAgent[]) => {
+    if (!client) {
+      return
     }
+    triggerSelection()
+    void Promise.all(agents.map((agent) => runHostAgentCliUpdate(hostId, client, agent))).then(
+      (failed) => {
+        if (shownRef.current && failed.some(Boolean)) {
+          triggerError()
+        }
+      }
+    )
   }
+  const startRun = (agent: AgentCliUpdateAgent) => runUpdates([agent])
   const copy = (command: string) => {
     void clipboard.writeText(command).then(
       () => props.showToast(t('host.updates.commandCopied', 'Command copied')),
@@ -258,7 +277,7 @@ export function HostUpdatesSection(props: {
                 accent
                 label={t('host.updates.updateAll', 'Update all')}
                 disabled={!online}
-                onPress={() => startable.forEach((row) => run(row.agent))}
+                onPress={() => runUpdates(startable.map((row) => row.agent))}
               />
             </View>
           ) : undefined
@@ -306,7 +325,7 @@ export function HostUpdatesSection(props: {
             row={row}
             updatedTo={updatedTo}
             online={online}
-            onUpdate={() => run(row.agent)}
+            onUpdate={() => startRun(row.agent)}
             onCopy={copy}
             onOpenFailure={() => setFailureAgent(row.agent)}
           />
@@ -322,7 +341,7 @@ export function HostUpdatesSection(props: {
         onCopy={copy}
         onTryAgain={(agent) => {
           setFailureAgent(null)
-          run(agent)
+          startRun(agent)
         }}
       />
     </>

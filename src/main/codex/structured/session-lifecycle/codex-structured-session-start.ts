@@ -176,8 +176,17 @@ export async function openCodexStructuredSession(
   }
   // The agent's own state first; the replay released after it only fills in content.
   const events = input.events
+  const keptHelpers: Parameters<typeof reopenKeptCodexState>[0]['helpers'] =
+    rebuilt && events
+      ? {
+          leads,
+          executions: start.subagentExecutions,
+          catchUp: (threadId, helper, onSpawn, onTurnIds, timeoutMs) =>
+            catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
+        }
+      : undefined
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator
+    (keptRunning || rebuilt) && translator && !opened.ephemeral
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -186,17 +195,8 @@ export async function openCodexStructuredSession(
             threadId: opened.threadId,
             journal: events?.journalHistory?.() ?? null,
             timeoutMs: deps.requestTimeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
-            // A shared server's helpers are rebuilt from Codex's history as the chat's thread was.
-            ...(rebuilt && events
-              ? {
-                  helpers: {
-                    leads,
-                    executions: start.subagentExecutions,
-                    catchUp: (threadId, helper, onSpawn, onTurnIds) =>
-                      catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds })
-                  }
-                }
-              : {}),
+            signal: openInput.signal,
+            ...(keptHelpers ? { helpers: keptHelpers } : {}),
             onError: (threadId, error) =>
               deps.logger?.warn('reading a kept thread at reattach failed', {
                 scope: 'codex-kept-snapshot',
@@ -220,6 +220,7 @@ export async function openCodexStructuredSession(
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
+    ...(opened.ephemeral ? { ephemeral: true as const } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,

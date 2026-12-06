@@ -36,8 +36,17 @@ export function createBrowserRouteGuestState(
   const whenDestroyed = new Promise<void>((resolve) => {
     resolveDestroyed = resolve
   })
+  let rendererWebContentsId: number | null = null
+  try {
+    const hostId = guest.hostWebContents?.id
+    if (typeof hostId === 'number' && Number.isInteger(hostId) && hostId > 0) {
+      rendererWebContentsId = hostId
+    }
+  } catch {}
   const state: BrowserRouteGuestState = {
     guest,
+    guestId: guest.id,
+    rendererWebContentsId,
     guestAuthority: Symbol('browser-route-guest'),
     partition,
     registration: null,

@@ -36,6 +36,7 @@ import { MobileBotEditToolPage } from './MobileBotEditToolPage'
 import { MobileBotHostMcpServersRow } from './MobileBotHostMcpServersRow'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { useBotToolsPage, type PhoneBotTools } from './use-bot-tools-page'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 function toolsLine(
   tools: PhoneBotTools | null,
@@ -136,131 +137,152 @@ export function MobileBotToolsPage(props: {
       ...(page.tools?.own ?? []).map((entry) => entry.name).filter((entry) => entry !== name),
       ...inheritedNames
     ])
-  if (opened?.editing && tool) {
+  // A tool's page, its Edit page and Add slide in over the list.
+  const levelNode = (): ReactNode => {
+    if (opened?.editing && tool) {
+      return (
+        <MobileBotEditToolPage
+          client={props.client}
+          bot={props.bot}
+          name={tool.name}
+          taken={takenBesides(tool.name)}
+          hostName={props.hostName}
+          online={props.online}
+          banner={banner}
+          onCancel={() => setOpened({ name: tool.name, signIn: false })}
+          onSaved={async (saved) => {
+            await page.reread(true)
+            setOpened({ name: saved.name, signIn: false })
+          }}
+        />
+      )
+    }
+    if (opened && tool) {
+      return (
+        <MobileBotToolPage
+          client={props.client}
+          bot={props.bot}
+          tool={tool}
+          problem={page.problems?.[tool.name]}
+          checking={page.problems === null}
+          signInFirst={opened.signIn}
+          hostName={props.hostName}
+          online={props.online}
+          banner={banner}
+          onBack={() => setOpened(null)}
+          onChanged={(recheck) => void page.reread(recheck)}
+          onCheckAgain={page.checkAgain}
+          onEdit={() => setOpened({ name: tool.name, signIn: false, editing: true })}
+          showToast={props.showToast}
+        />
+      )
+    }
+    if (adding) {
+      return (
+        <MobileBotAddToolPage
+          client={props.client}
+          bot={props.bot}
+          taken={takenBesides()}
+          hostName={props.hostName}
+          online={props.online}
+          banner={banner}
+          onCancel={() => setAdding(false)}
+          onAdded={async (added) => {
+            // Read first, so the new tool's page opens straight from Add.
+            await page.reread(true)
+            setAdding(false)
+            setOpened({ name: added.name, signIn: false })
+          }}
+        />
+      )
+    }
+    const inherited = page.tools?.inherited ?? []
+    const hostMcp = page.tools?.hostMcpServers
+    const showHostMcp = hostMcp !== undefined && mcpServersRelayed
     return (
-      <MobileBotEditToolPage
-        client={props.client}
-        bot={props.bot}
-        name={tool.name}
-        taken={takenBesides(tool.name)}
-        hostName={props.hostName}
-        online={props.online}
-        banner={banner}
-        onCancel={() => setOpened({ name: tool.name, signIn: false })}
-        onSaved={async (saved) => {
-          await page.reread(true)
-          setOpened({ name: saved.name, signIn: false })
-        }}
-      />
-    )
-  }
-  if (opened && tool) {
-    return (
-      <MobileBotToolPage
-        client={props.client}
-        bot={props.bot}
-        tool={tool}
-        problem={page.problems?.[tool.name]}
-        checking={page.problems === null}
-        signInFirst={opened.signIn}
-        hostName={props.hostName}
-        online={props.online}
-        banner={banner}
-        onBack={() => setOpened(null)}
-        onChanged={(recheck) => void page.reread(recheck)}
-        onCheckAgain={page.checkAgain}
-        onEdit={() => setOpened({ name: tool.name, signIn: false, editing: true })}
-        showToast={props.showToast}
-      />
-    )
-  }
-  if (adding) {
-    return (
-      <MobileBotAddToolPage
-        client={props.client}
-        bot={props.bot}
-        taken={takenBesides()}
-        hostName={props.hostName}
-        online={props.online}
-        banner={banner}
-        onCancel={() => setAdding(false)}
-        onAdded={async (added) => {
-          // Read first, so the new tool's page opens straight from Add.
-          await page.reread(true)
-          setAdding(false)
-          setOpened({ name: added.name, signIn: false })
-        }}
-      />
-    )
-  }
-  const inherited = page.tools?.inherited ?? []
-  const hostMcp = page.tools?.hostMcpServers
-  const showHostMcp = hostMcp !== undefined && mcpServersRelayed
-  return (
-    <>
-      <SheetHeader
-        title={t('bots.tools.title', 'Tools')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
-      {banner}
-      {showHostMcp ? (
-        <SettingsSection first separatorInset={LIST_LEADING_INSET}>
-          <MobileBotHostMcpServersRow
-            client={props.client}
-            botId={props.bot.id}
-            agent={props.bot.agent}
-            enabled={hostMcp}
-            online={props.online}
-            onChanged={() => page.reread()}
-            showToast={props.showToast}
-          />
-        </SettingsSection>
-      ) : null}
-      {/* Offline, Add and the failed read only repeat what the banner says. */}
-      {own.length > 0 || props.online ? (
-        <SettingsSection
-          first={!showHostMcp}
-          separatorInset={LIST_LEADING_INSET}
-          footer={
-            page.error && props.online ? <SettingsNote error>{page.error}</SettingsNote> : undefined
-          }
-        >
-          {own.map((entry) => (
-            <ToolRow
-              key={entry.name}
-              tool={entry}
-              problem={page.problems?.[entry.name]}
-              hostName={props.hostName}
-              disabled={!props.online}
-              onOpen={(signIn) => setOpened({ name: entry.name, signIn })}
+      <>
+        <SheetHeader
+          title={t('bots.tools.title', 'Tools')}
+          onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
+        />
+        {banner}
+        {showHostMcp ? (
+          <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+            <MobileBotHostMcpServersRow
+              client={props.client}
+              botId={props.bot.id}
+              agent={props.bot.agent}
+              enabled={hostMcp}
+              online={props.online}
+              onChanged={() => page.reread()}
+              showToast={props.showToast}
             />
-          ))}
-          {props.online ? (
-            <ListRow
-              key="add"
-              title={t('bots.tools.add', 'Add a tool')}
-              leading={<Plus size={18} color={colors.textMuted} />}
-              onPress={() => setAdding(true)}
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
-      {inherited.length > 0 ? (
-        <SettingsSection
-          footer={t('bots.tools.readOnly', 'Read-only here. Change them in {{agent}}.', { agent })}
-        >
-          <ListRow
-            title={t('bots.tools.fromYours', '{{count}} from your {{agent}}', {
-              count: inherited.length,
+          </SettingsSection>
+        ) : null}
+        {/* Offline, Add and the failed read only repeat what the banner says. */}
+        {own.length > 0 || props.online ? (
+          <SettingsSection
+            first={!showHostMcp}
+            separatorInset={LIST_LEADING_INSET}
+            footer={
+              page.error && props.online ? (
+                <SettingsNote error>{page.error}</SettingsNote>
+              ) : undefined
+            }
+          >
+            {own.map((entry) => (
+              <ToolRow
+                key={entry.name}
+                tool={entry}
+                problem={page.problems?.[entry.name]}
+                hostName={props.hostName}
+                disabled={!props.online}
+                onOpen={(signIn) => setOpened({ name: entry.name, signIn })}
+              />
+            ))}
+            {props.online ? (
+              <ListRow
+                key="add"
+                title={t('bots.tools.add', 'Add a tool')}
+                leading={<Plus size={18} color={colors.textMuted} />}
+                onPress={() => setAdding(true)}
+              />
+            ) : null}
+          </SettingsSection>
+        ) : null}
+        {inherited.length > 0 ? (
+          <SettingsSection
+            footer={t('bots.tools.readOnly', 'Read-only here. Change them in {{agent}}.', {
               agent
             })}
-            subtitle={inherited.map((entry) => botToolTitle(entry.name)).join(', ')}
-            subtitleLines={3}
-            leading={<Wrench size={17} color={colors.textMuted} />}
-          />
-        </SettingsSection>
-      ) : null}
-    </>
+          >
+            <ListRow
+              title={t('bots.tools.fromYours', '{{count}} from your {{agent}}', {
+                count: inherited.length,
+                agent
+              })}
+              subtitle={inherited.map((entry) => botToolTitle(entry.name)).join(', ')}
+              subtitleLines={3}
+              leading={<Wrench size={17} color={colors.textMuted} />}
+            />
+          </SettingsSection>
+        ) : null}
+      </>
+    )
+  }
+  return (
+    <PushLevels
+      level={
+        opened && tool
+          ? `tool:${opened.name}${opened.editing ? ':edit' : ''}`
+          : adding
+            ? 'add'
+            : 'tools'
+      }
+      depth={opened && tool ? (opened.editing ? 2 : 1) : adding ? 1 : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 
@@ -292,6 +314,7 @@ export function ToolRow(props: {
   const name = props.title ?? botToolAppName(tool.name)
   return (
     <ListRow
+      emphasis="content"
       title={name}
       subtitle={keyMissingLine ?? signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
       subtitleColor={

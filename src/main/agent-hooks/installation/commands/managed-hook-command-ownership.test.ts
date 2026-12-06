@@ -176,6 +176,14 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesClaude(wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true }))
     ).toBe(true)
+    expect(
+      matchesClaude(
+        wrapRuntimeHomeHookCommand('claude-hook', {
+          neutralJsonWhenMissing: true,
+          posixExecDrain: false
+        })
+      )
+    ).toBe(true)
     expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
 
     const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')

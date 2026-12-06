@@ -115,15 +115,14 @@ export function getStructuredMailSendMailboxes(this: OrchestrationDb): string[] 
     .flatMap(({ mailbox_handle }) => (typeof mailbox_handle === 'string' ? [mailbox_handle] : []))
 }
 
-/** Reserve a send before the host call: its record and the message's delivered stamp land together,
- *  so no crash between the send and its bookkeeping leaves the message selectable again. The message
- *  stays unread. `replacing` swaps one attempt for the next only while it is still the current one,
- *  so two passes that both saw it fail cannot both send it again. False when another pass holds it. */
+/** Reserve a send before the host call. Escalations defer the delivered stamp until admission.
+ *  `replacing` swaps the current attempt only, so two passes cannot both retry it. */
 export function reserveStructuredMailSend(
   this: OrchestrationDb,
   row: StructuredMailSendRow,
   replacing?: string,
-  whole = false
+  whole = false,
+  stampDelivered = true
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'reserve_structured_mail_send', () => {
     const reserved =
@@ -157,7 +156,9 @@ export function reserveStructuredMailSend(
               replacing
             ).changes === 1
     if (reserved) {
-      this.markAsDelivered([row.message_id], row.mailbox_handle)
+      if (stampDelivered) {
+        this.markAsDelivered([row.message_id], row.mailbox_handle)
+      }
       if (whole) {
         if (replacing === undefined) {
           this.db

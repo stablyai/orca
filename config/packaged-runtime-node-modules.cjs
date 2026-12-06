@@ -43,11 +43,11 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
-  'electron-updater',
   'i18next',
+  'iconv-lite',
+  'jschardet',
   'jsonc-parser',
   'node-pty',
-  'posthog-node',
   'proper-lockfile',
   'smol-toml',
   'ssh2',
@@ -105,10 +105,7 @@ const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
   join('@anthropic-ai', 'claude-agent-sdk', 'extractFromBunfs.js')
 ]
 // Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
-const PRUNED_UNUSED_RUNTIME_ENTRIES = [
-  ...CLAUDE_AGENT_SDK_UNUSED_ENTRIES,
-  join('js-yaml', 'dist', 'js-yaml.mjs')
-]
+const PRUNED_UNUSED_RUNTIME_ENTRIES = [...CLAUDE_AGENT_SDK_UNUSED_ENTRIES]
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -639,13 +636,11 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       }
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) is never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
-  // yaml/browser is browser-only. js-yaml/dist holds its UMD bundles and the ESM entry, unused because electron-updater require()s js-yaml.
+  // yaml/browser is browser-only.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
   // ssh2 native crypto C++ source, tests, and README are compile-only/docs.
   rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
     recursive: true,
@@ -672,10 +667,6 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(i18nextDir, entry), { recursive: true, force: true })
     }
   }
-  // PostHog packages ship compiled JS in dist/lib; src/ contains TypeScript sources and *.spec.ts tests.
-  rmSync(join(nodeModulesDir, 'posthog-node', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'core', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'types', 'src'), { recursive: true, force: true })
   // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
   const serveSimDir = join(nodeModulesDir, 'serve-sim')
   if (existsSync(serveSimDir)) {

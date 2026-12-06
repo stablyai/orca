@@ -10,6 +10,7 @@ import {
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
@@ -82,7 +83,7 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if (result.kind === 'opened') {
-        if (result.target.worktreeId !== worktreeId) {
+        if (!worktreeIdsEqual(result.target.worktreeId, worktreeId)) {
           router.push(mobileStructuredSessionHref(hostId, result.target))
         } else if (isStructuredAgentId(result.tab.agent)) {
           const existing = scope.sessionTabsRef.current.find((tab) => tab.id === result.tab.id)

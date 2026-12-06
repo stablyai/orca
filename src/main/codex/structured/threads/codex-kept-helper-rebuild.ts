@@ -22,10 +22,7 @@ import {
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import { codexChatTurnAt } from './codex-chat-turn-at'
-import type { KeptCodexSpawn, KeptCodexTurn } from './codex-kept-turn-ordinals'
-import { readKeptThread } from './codex-kept-snapshot'
-import { seedKeptTurn } from './codex-kept-turn-seeding'
-import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { KeptCodexSpawn } from './codex-kept-turn-ordinals'
 
 /** Metadata reads of loaded threads in flight; the server's own limit (four) still holds them. */
 const LOADED_SOURCE_CONCURRENCY = 8
@@ -43,7 +40,9 @@ export type CodexHelperCatchUp = (
   helper: CodexHistoryHelper,
   onSpawn: (childThreadId: string, turnId: string, item: CodexThreadItem) => void,
   /** Every turn its history lists, so its own children leave those out. */
-  onTurnIds: (turnIds: readonly string[]) => void
+  onTurnIds: (turnIds: readonly string[]) => void,
+  /** Remaining rebuild budget in milliseconds for this helper's catch-up. */
+  timeoutMs: number
 ) => Promise<boolean>
 
 /**
@@ -73,6 +72,9 @@ export async function rebuildKeptCodexHelpers(input: {
   primaryTurnStarts?: ReadonlyMap<string, number>
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
+  signal?: AbortSignal
+  timeoutMs?: number
+  rebuildBudgetMs?: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[]; unrebuilt: ReadonlySet<string> }> {
   const primary = input.primaryThreadId
@@ -119,11 +121,14 @@ export async function rebuildKeptCodexHelpers(input: {
     input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
   )
   const relay = input.connection.relay
-  const rebuildUntil = Date.now() + REBUILD_BUDGET_MS
+  const rebuildUntil = Date.now() + (input.rebuildBudgetMs ?? REBUILD_BUDGET_MS)
   const rebuilt: string[] = []
   /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
   const unrebuilt = new Set<string>()
   const rebuild = async (threadId: string) => {
+    if (input.signal?.aborted) {
+      return
+    }
     // Another chat's helper stays with it; a closing chat claims none.
     if (relay?.claimHelper?.(threadId) === false) {
       tree.delete(threadId)
@@ -131,7 +136,8 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     rebuilt.push(threadId)
-    if (Date.now() > rebuildUntil) {
+    const remainingMs = rebuildUntil - Date.now()
+    if (remainingMs <= 0) {
       unrebuilt.add(threadId)
       return
     }
@@ -146,9 +152,11 @@ export async function rebuildKeptCodexHelpers(input: {
       linkage: (turnId) => helperLinkage(threadId, turnId),
       inherited
     }
-    const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set(ids))
+    const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
+    const budgetMs =
+      input.timeoutMs !== undefined ? Math.min(input.timeoutMs, remainingMs) : remainingMs
     const caughtUp = await input
-      .catchUp(threadId, helper, spawnItem(threadId), own)
+      .catchUp(threadId, helper, spawnItem(threadId), own, budgetMs)
       .catch((error: unknown) => {
         input.onError(threadId, error)
         return false
@@ -202,7 +210,11 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
   const drain = async () => {
-    for (let next = named.shift() ?? nextGuess(); next; next = named.shift() ?? nextGuess()) {
+    for (
+      let next = named.shift() ?? nextGuess();
+      next && !input.signal?.aborted;
+      next = named.shift() ?? nextGuess()
+    ) {
       await rebuild(next)
     }
   }
@@ -223,11 +235,14 @@ export async function rebuildKeptCodexHelpers(input: {
   await drain()
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
   // Only a chat with helpers has any, and only while the cap leaves room for them.
-  const room = (tree.size > 1 || input.hadHelpers === true) && tree.size < MAX_SNAPSHOT_THREADS
+  const room =
+    !input.signal?.aborted &&
+    (tree.size > 1 || input.hadHelpers === true) &&
+    tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
-    ? await loadedSources(input.connection, tree, input.onError)
+    ? await loadedSources(input.connection, tree, input.onError, input.signal)
     : new Map<string, SpawnSource>()
-  for (let found = true; found;) {
+  for (let found = true; found && !input.signal?.aborted;) {
     found = false
     for (const [threadId, source] of sources) {
       if (tree.has(source.parentThreadId)) {
@@ -256,12 +271,21 @@ export async function rebuildKeptCodexHelpers(input: {
 async function loadedSources(
   connection: Connection,
   tree: ReadonlySet<string>,
-  onError: (threadId: string, error: unknown) => void
+  onError: (threadId: string, error: unknown) => void,
+  signal?: AbortSignal
 ): Promise<Map<string, SpawnSource>> {
-  const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS).catch((error: unknown) => {
-    onError('', error)
-    return []
-  })
+  if (signal?.aborted) {
+    return new Map()
+  }
+  const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS, signal).catch(
+    (error: unknown) => {
+      onError('', error)
+      return []
+    }
+  )
+  if (signal?.aborted) {
+    return new Map()
+  }
   const known = connection.relay?.spawnSources
   const sources = new Map<string, SpawnSource>()
   const unread: string[] = []
@@ -279,65 +303,27 @@ async function loadedSources(
   // Newest first (ids are time-ordered): a helper of this reopen's chat is likeliest among them.
   unread.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
   const deadline = Date.now() + LOADED_SOURCE_BUDGET_MS
-  const read = await readBounded(unread, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) => {
-    const load = (remainingMs: number) =>
-      readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, remainingMs)).then(
-        (child): CodexThreadSpawnSource =>
-          child.spawned && child.parentThreadId
-            ? { parentThreadId: child.parentThreadId, label: child.label }
-            : null
-      )
-    // Another chat reopening at once may be reading it already: that read is shared.
-    return known ? known.read(id, deadline, load) : load(ms).catch(() => undefined)
-  })
+  const read = await readBounded(
+    unread,
+    LOADED_SOURCE_CONCURRENCY,
+    deadline,
+    (id, ms) => {
+      const load = (remainingMs: number) =>
+        readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, remainingMs)).then(
+          (child): CodexThreadSpawnSource =>
+            child.spawned && child.parentThreadId
+              ? { parentThreadId: child.parentThreadId, label: child.label }
+              : null
+        )
+      // Another chat reopening at once may be reading it already: that read is shared.
+      return known ? known.read(id, deadline, load) : load(ms).catch(() => undefined)
+    },
+    signal
+  )
   read.forEach((source, at) => {
     if (source) {
       sources.set(unread[at]!, source)
     }
   })
   return sources
-}
-
-/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
-const HELPER_TURN_CONCURRENCY = 4
-const HELPER_TURN_BUDGET_MS = 10_000
-
-/**
- * Rebuilt helpers the snapshot didn't read get their latest turn read and seeded as it seeds its
- * own (live messages keep their numbering, running commands their rows), so the work restated from
- * them reads as the snapshot's does.
- */
-export async function readKeptCodexHelperTurns(input: {
-  connection: Pick<CodexAppServerConnection, 'request'>
-  translator: Pick<
-    CodexJournalTranslator,
-    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
-  >
-  threadIds: readonly string[]
-  timeoutMs: number
-  onError: (threadId: string, error: unknown) => void
-}): Promise<KeptCodexTurn[]> {
-  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
-  const reads = await readBounded(
-    input.threadIds,
-    HELPER_TURN_CONCURRENCY,
-    deadline,
-    (threadId, ms) =>
-      readKeptThread({
-        connection: input.connection,
-        translator: input.translator,
-        threadId,
-        primary: false,
-        source: null,
-        timeoutMs: Math.min(input.timeoutMs, ms),
-        onError: input.onError
-      })
-  )
-  return reads.flatMap((read) => {
-    if (!read?.turn) {
-      return []
-    }
-    seedKeptTurn(input.translator, read.turn)
-    return [read.turn]
-  })
 }

@@ -1,6 +1,6 @@
 import type { AgentSessionContinuationRequest } from '../../agent-session/conversation-context/agent-session-continuation'
 import type { AiVaultSession, AiVaultSessionPreviewMessage } from '../contracts/ai-vault-types'
-import { isAiVaultDatabaseAgent } from '../contracts/ai-vault-session-handoff'
+import { isAiVaultDatabaseSession } from '../contracts/ai-vault-session-handoff'
 import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
 import { isOrcaJournalSessionPath } from '../session-display/orca-journal-session-path'
 
@@ -13,7 +13,7 @@ export function canContinueAiVaultSessionInNewSession(
     // Only its chat holds the conversation, so the hand-off starts from that chat instead.
     !isCursorAcpSessionRow(session) &&
     // A database row's host saves its conversation when Hand Off opens, even with no preview text.
-    (isAiVaultDatabaseAgent(session.agent) ||
+    (isAiVaultDatabaseSession(session) ||
       vaultTranscriptPath(session) ||
       session.previewMessages.some((message) => message.text.trim()))
   )
@@ -71,7 +71,7 @@ function previewTranscript(session: AiVaultContinuationSession): string {
 function vaultTranscriptPath(session: Pick<AiVaultSession, 'agent' | 'filePath'>): string | null {
   // These rows name an account-wide database; handing that path over would expose every conversation in it.
   if (
-    isAiVaultDatabaseAgent(session.agent) ||
+    isAiVaultDatabaseSession(session) ||
     isCursorAcpSessionRow(session) ||
     isOrcaJournalSessionPath(session.filePath)
   ) {

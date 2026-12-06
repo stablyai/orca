@@ -7,6 +7,7 @@ import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { resolvePaneWslDistro } from '@/components/terminal-pane/host-state/terminal-pane-wsl-distro'
 import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -146,7 +147,7 @@ export function createNativeChatComposerWorkspaceSelector(
         checkout: row?.displayName,
         kind: row
           ? (repo && isFolderRepo(repo)) ||
-            parseWorkspaceKey(row.id)?.type === 'folder' ||
+            parseWorkspaceKey(physicalWorkspaceOf(row.id))?.type === 'folder' ||
             isFloatingWorkspaceId(row.id)
             ? 'folder'
             : row.isMainWorktree

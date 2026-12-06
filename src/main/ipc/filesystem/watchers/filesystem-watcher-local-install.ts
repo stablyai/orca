@@ -1,11 +1,16 @@
 import { stat } from 'node:fs/promises'
+import {
+  isUnavailablePathError,
+  watchForPathAvailability
+} from '../../../filesystem/path-availability-watch'
 import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
-  isWatcherProcessFailure
+  isWatcherProcessFailure,
+  WATCHER_ROOT_DELETED
 } from '../watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
@@ -44,6 +49,12 @@ export async function installLocalWatcher(
     (distro: string): WaitForLocalWatcherRetry =>
     (retry) =>
       deferUntilWslDistroRunning(distro, `fs-watch:${rootKey}`, () => void retry())
+  const waitForRoot: WaitForLocalWatcherRetry = (retry) =>
+    watchForPathAvailability(
+      rootPath,
+      () => void retry(),
+      (stats) => stats.isDirectory()
+    )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
   try {
@@ -64,7 +75,11 @@ export async function installLocalWatcher(
         rememberUnwatchableRoot(rootKey)
         return 'unavailable'
       }
-    } catch {
+    } catch (error) {
+      if (!wslPath && isUnavailablePathError(error)) {
+        scheduleRetry(cancelToken.listeners, waitForRoot)
+        return 'capacity'
+      }
       // A distro just started may not serve its share yet: retry a few times before giving up.
       const retryWslRoot = wslPath
         ? (await import('./filesystem-watcher-wsl-root-stat-retry')).nextWslRootStatRetry(rootKey)
@@ -101,11 +116,18 @@ export async function installLocalWatcher(
             rootKey,
             rootPath,
             cancelToken.abortController.signal,
-            (listeners) => {
-              // A fuse error during shutdown must not schedule a retry that outlives it.
+            (listeners, error) => {
               if (!watcherLifecycleState.localWatchersClosed) {
-                scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+                if (error.message === WATCHER_ROOT_DELETED) {
+                  scheduleRetry(listeners, waitForRoot)
+                  return true
+                }
+                if (isWatcherCrashFuseFailure(error)) {
+                  scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+                  return true
+                }
               }
+              return false
             }
           )
     } catch (error) {
@@ -121,6 +143,21 @@ export async function installLocalWatcher(
       if (error instanceof WatcherChildCapacityError) {
         scheduleRetry(cancelToken.listeners)
         return 'capacity'
+      }
+      if (!wslPath) {
+        // Native subscribe can fail after the initial stat if the drive unmounts during setup.
+        const rootUnavailable =
+          (error instanceof Error && error.message === WATCHER_ROOT_DELETED) ||
+          (isWatcherProcessFailure(error) &&
+            error.code === 'subscribe_failed' &&
+            (await stat(rootPath).then((s) => !s.isDirectory(), isUnavailablePathError)))
+        if (cancelToken.cancelled) {
+          return 'cancelled'
+        }
+        if (rootUnavailable) {
+          scheduleRetry(cancelToken.listeners, waitForRoot)
+          return 'capacity'
+        }
       }
       if (isWatcherCrashFuseFailure(error)) {
         // WSL has no crash fuse to wait on.

@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
 import { useCallback } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -148,6 +149,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       setCreateBody((current) => (current === createBody ? '' : current))
       await loadTasks({ silent: true })
     } catch (err) {
+      triggerError()
       setError(err instanceof Error ? err.message : 'Failed to create task')
     } finally {
       setCreatingTask(false)
@@ -188,6 +190,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         await repoListReload().catch(() => {})
         await loadTasks({ silent: true })
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update issue source')
       }
     },

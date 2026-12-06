@@ -1,4 +1,8 @@
-import { completeAntigravityTranscriptPairs } from './antigravity-transcript-candidates'
+import {
+  appendChunkedAntigravityTranscripts,
+  completeAntigravityTranscriptPairs,
+  recordChunkOnlyAntigravityLogsDir
+} from './antigravity-transcript-candidates'
 import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
 import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
@@ -6,7 +10,8 @@ import { join } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
-  shouldDescendAntigravityBrainDirectory
+  shouldDescendAntigravityBrainDirectory,
+  shouldDescendAntigravityLogsDirectory
 } from './session-scanner-antigravity-paths'
 import { discoverFiles } from '../../discovery/session-scanner-discovery'
 import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
@@ -54,8 +59,10 @@ export function antigravityDiscoveries(
   issues: AiVaultScanIssue[]
 ): Promise<SessionFileDiscovery>[] {
   const rootDirs = antigravityBrainRootDirs(options, wslHomeDirs)
+  const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
   return rootDirs.map((rootDir) => {
     const antigravityArtifactPaths = new Map<string, string>()
+    const chunkOnlyLogsDirs: string[] = []
     return discoverFiles({
       rootDir,
       limit,
@@ -63,13 +70,25 @@ export function antigravityDiscoveries(
       issues,
       extensions: [...ANTIGRAVITY_SESSION_SOURCE.extensions],
       filePredicate: ANTIGRAVITY_SESSION_SOURCE.filePredicate,
-      directoryPredicate: ANTIGRAVITY_SESSION_SOURCE.directoryPredicate,
-      onDirectoryEntries: (dirPath, entries) =>
-        recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries),
-      keepScopeFiles: scopeWalksAgentFiles('antigravity', options.scopePaths),
+      directoryPredicate: shouldDescendAntigravityLogsDirectory,
+      onDirectoryEntries: (dirPath, entries) => {
+        recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries)
+        recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, rootDir, dirPath, entries)
+      },
+      keepScopeFiles,
       statCache: options.statCache,
       signal: options.signal
     })
+      .then((discovery) =>
+        appendChunkedAntigravityTranscripts(
+          discovery,
+          chunkOnlyLogsDirs,
+          limit,
+          keepScopeFiles,
+          issues,
+          options.signal
+        )
+      )
       .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
       .then((discovery) => ({ ...discovery, antigravityArtifactPaths }))
   })

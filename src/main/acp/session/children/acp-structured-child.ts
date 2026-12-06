@@ -22,6 +22,11 @@ export type AcpStructuredChild = Pick<
   | 'failureClose'
   | 'journalClosed'
   | 'historyCatchUp'
+  | 'resumeCursor'
+  | 'persistedResumeCursor'
+  | 'resumeCursorWriteRevision'
+  | 'resumeCursorWrite'
+  | 'syncResumeCursor'
   | 'ended'
   | 'exitObservedAt'
 > & {
@@ -34,6 +39,7 @@ export type AcpStructuredChild = Pick<
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
   resumed?: boolean
   closing?: Promise<boolean>
+  releaseSpawnWindow?: () => void
   dispose: () => void
 }
 

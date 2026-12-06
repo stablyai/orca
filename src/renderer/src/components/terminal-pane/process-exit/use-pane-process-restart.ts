@@ -117,6 +117,7 @@ export function usePaneProcessRestart({
           startup,
           releaseResumeInPlace,
           ...(replacesPtyId ? { replacesPtyId } : {}),
+          restartsPane: true,
           mountFollowsTerminalPark: false,
           invalidateRetainedInlineScrollback: (leafId) => {
             initialLayoutRef.current = clearRetainedInlineScrollback(

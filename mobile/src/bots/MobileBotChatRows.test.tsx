@@ -10,29 +10,43 @@ import { setBotChatFold } from './bot-chat-fold-store'
 import type * as BotChatFoldStore from './bot-chat-fold-store'
 import type { MobileBotChatRowFacts } from './host-bot-row-facts'
 
-vi.mock('react-native', () => ({
-  AccessibilityInfo: {
-    isReduceMotionEnabled: () => Promise.resolve(false),
-    addEventListener: () => ({ remove: () => {} })
-  },
-  Animated: {
-    Value: class {
-      interpolate() {
-        return '0deg'
-      }
-      setValue() {}
+vi.mock('react-native', async () => {
+  const { createElement } = await import('react')
+  return {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: () => Promise.resolve(false),
+      addEventListener: () => ({ remove: () => {} })
     },
-    View: 'AnimatedView',
-    loop: () => ({ start: () => {}, stop: () => {} }),
-    timing: () => ({ start: () => {}, stop: () => {} })
-  },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  Easing: { linear: (v: number) => v },
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
+    Animated: {
+      Value: class {
+        interpolate() {
+          return '0deg'
+        }
+        setValue() {}
+      },
+      View: 'AnimatedView',
+      loop: () => ({ start: () => {}, stop: () => {} }),
+      timing: () => ({ start: () => {}, stop: () => {} })
+    },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+    Easing: { linear: (v: number) => v },
+    Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+    // Rows draw their press look from a render function, so call it the way Pressable does.
+    Pressable: ({ children, ...props }: { children?: unknown }) =>
+      createElement(
+        'Pressable',
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      ),
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    Text: 'Text',
+    View: 'View'
+  }
+})
+
+vi.mock('../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({

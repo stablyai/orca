@@ -4,6 +4,7 @@ import type {
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
@@ -33,6 +34,10 @@ export function createRemoteBrowserGuestToolsTransport({
   // Enables still queued behind earlier input: the host has no record of them yet, so a cancel
   // retires them here and they never send.
   const unsentEnables = new Set<{ requestId?: string; retired: boolean }>()
+  // At most one DOM navigate may sit on the serial input queue at a time; a cancel retires an unsent one.
+  let activeNavigate: { retired: boolean } | null = null
+  let unsentNavigate: { retired: boolean } | null = null
+  let latestEnabledRequestId: string | undefined
   // The page each request armed on: the streamed page can change before that request's cancel.
   // Kept past a cancel (bounded, oldest first) so a retried cancel still reaches the original page.
   const requestPages = new Map<string, string>()
@@ -69,6 +74,9 @@ export function createRemoteBrowserGuestToolsTransport({
   return {
     setGrabMode: ({ enabled, requestId }) => {
       const page = enabled ? remotePage() : pageForRequest(requestId)
+      if (enabled && requestId !== undefined) {
+        latestEnabledRequestId = requestId
+      }
       if (requestId !== undefined && enabled && page) {
         requestPages.delete(requestId)
         requestPages.set(requestId, page)
@@ -142,6 +150,15 @@ export function createRemoteBrowserGuestToolsTransport({
           retiredUnsent = true
         }
       }
+      if (
+        unsentNavigate &&
+        (requestId === undefined ||
+          latestEnabledRequestId === undefined ||
+          requestId === latestEnabledRequestId)
+      ) {
+        unsentNavigate.retired = true
+        unsentNavigate = null
+      }
       // Ask the host to settle the pick first; aborting alone would leave its overlay armed until the call closes.
       // Not queued: an enable ahead of it in the queue waits for its page, and the host must see this
       // cancel meanwhile so the enable never arms.
@@ -186,6 +203,38 @@ export function createRemoteBrowserGuestToolsTransport({
           )
         } catch (error) {
           return { ok: false, reason: error instanceof Error ? error.message : 'Hover read failed' }
+        }
+      })
+    },
+    navigateGrabSelection: ({ direction }) => {
+      if (activeNavigate && !activeNavigate.retired) {
+        return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
+      }
+      const page = remotePage()
+      const pending = { retired: false }
+      activeNavigate = pending
+      unsentNavigate = pending
+      return inInputOrder(async (): Promise<BrowserNavigateGrabResult> => {
+        if (unsentNavigate === pending) {
+          unsentNavigate = null
+        }
+        if (pending.retired) {
+          return { ok: false, reason: 'Cancelled' }
+        }
+        try {
+          return (
+            (await call<BrowserNavigateGrabResult>(
+              'browser.grab.navigate',
+              { direction },
+              { page }
+            )) ?? { ok: false, reason: 'Guest not ready' }
+          )
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'Navigation failed' }
+        }
+      }).finally(() => {
+        if (activeNavigate === pending) {
+          activeNavigate = null
         }
       })
     },

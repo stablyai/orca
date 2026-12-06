@@ -49,14 +49,15 @@ export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountRuntime,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
     activeCodexAccountId,
-    codexAccountPlans,
+    codexAccountUsage,
     codexAccounts,
     codexAction,
     codexRateLimits,
@@ -86,7 +87,7 @@ export function renderCodexAccountRow(
   const needsReauthentication = Boolean(accountAuthWarning)
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
   const plan = getObservedCodexAccountPlan(
-    codexAccountPlans,
+    codexAccountUsage,
     account,
     getProviderAccountRuntime(account)
   )
@@ -115,6 +116,7 @@ export function renderCodexAccountRow(
     <AccountCard
       key={account.id}
       title={getManagedAccountPrimaryLabel(account)}
+      orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
           {getCodexAccountRuntimeLabel(account, accountRuntime.label)}

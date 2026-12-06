@@ -1,19 +1,19 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ChevronRight, Plus } from 'lucide-react-native'
+import { useRef, type RefObject } from 'react'
+import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type { BotsListEndLine, Section } from '../worktree/workspace-list/workspace-list-types'
-import { pressedStyle, spacing } from '../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { hostScreenStylesSheet } from '../host-screen/host-screen-styles'
-import { WORKTREE_ROW_LAYOUT } from '../worktree/row-presentation/worktree-list-row-layout'
+import { SectionHeader } from '../components/list/ListGroup'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
+/** The Bots section's header: the same header as a project's, with "+" before its chevron. */
 export function MobileBotsSectionHeader({
   section,
   collapsed: savedCollapsed,
@@ -25,13 +25,14 @@ export function MobileBotsSectionHeader({
   collapsed: boolean
   pending: boolean
   onToggle: () => void
-  onNew: (() => void) | null
+  /** Gets the "+" so a menu can drop from it. */
+  onNew: ((anchor: RefObject<HostInstance | null>) => void) | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const hostScreenStyles = useThemedStyles(hostScreenStylesSheet)
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
+  const addRef = useRef<HostInstance | null>(null)
   const facts = section.botPreview ?? []
   const count = section.count ?? facts.length
   const canCollapse = count > 0
@@ -47,68 +48,46 @@ export function MobileBotsSectionHeader({
   ) : preview.working > 0 ? (
     <AgentSpinner status="working" />
   ) : null
+  const trailing =
+    pending || mark ? (
+      <>
+        {pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {mark}
+      </>
+    ) : undefined
+  // Outside the header's toggle, so VoiceOver reaches it as its own button.
+  const action = onNew ? (
+    <Pressable
+      ref={addRef}
+      onPress={() => onNew(addRef)}
+      accessibilityRole="button"
+      accessibilityLabel={t('bots.new.title', 'New bot')}
+      style={({ pressed }) => [styles.add, pressed && pressedStyle]}
+    >
+      <Plus size={16} color={colors.textSecondary} />
+    </Pressable>
+  ) : undefined
   return (
-    <View style={styles.header}>
-      <Pressable
-        onPress={onToggle}
-        disabled={!canCollapse}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: !collapsed, disabled: !canCollapse }}
-        aria-expanded={!collapsed}
-        accessibilityLabel={t(
-          'bots.section.summary',
-          '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-          {
-            title: section.title,
-            total: preview.total,
-            attention: needsYou,
-            unread: preview.unread,
-            working: preview.working
-          }
-        )}
-        style={({ pressed }) => [
-          hostScreenStyles.sectionHeader,
-          styles.toggle,
-          pressed && styles.togglePressed
-        ]}
-      >
-        <View style={hostScreenStyles.sectionChevron}>
-          {canCollapse ? (
-            <DisclosureChevron expanded={!collapsed} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={12} color={colors.textMuted} />
-            </DisclosureChevron>
-          ) : null}
-        </View>
-        <Text style={hostScreenStyles.sectionTitle}>{t('bots.section.title', 'Bots')}</Text>
-        <View
-          style={styles.countSlot}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {count > 0 ? <Text style={hostScreenStyles.sectionCount}>{count}</Text> : null}
-        </View>
-        {pending ? (
-          <ActivityIndicator
-            size="small"
-            color={colors.textMuted}
-            style={hostScreenStyles.sectionPendingSpinner}
-          />
-        ) : null}
-        {mark ? <View style={styles.mark}>{mark}</View> : null}
-      </Pressable>
-      {onNew ? (
-        <Pressable
-          onPress={onNew}
-          accessibilityRole="button"
-          accessibilityLabel={t('bots.new.title', 'New bot')}
-          hitSlop={spacing.sm}
-          style={({ pressed }) => [styles.add, pressed && pressedStyle]}
-        >
-          <Plus size={16} color={colors.textSecondary} />
-        </Pressable>
-      ) : null}
-    </View>
+    <SectionHeader
+      title={t('bots.section.title', 'Bots')}
+      count={count > 0 ? count : undefined}
+      trailing={trailing}
+      action={action}
+      accessibilityLabel={t(
+        'bots.section.summary',
+        '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+        {
+          title: section.title,
+          total: preview.total,
+          attention: needsYou,
+          unread: preview.unread,
+          working: preview.working
+        }
+      )}
+      // A list with no bot has nothing to fold.
+      expanded={canCollapse ? !collapsed : undefined}
+      onToggle={canCollapse ? onToggle : undefined}
+    />
   )
 }
 
@@ -145,7 +124,7 @@ export function MobileBotsShowMore({ hidden, onPress }: { hidden: number; onPres
         count: hidden,
         defaultValue_one: 'Show {{count}} more bot'
       })}
-      style={({ pressed }) => [styles.showMore, pressed && styles.togglePressed]}
+      style={({ pressed }) => [styles.showMore, pressed && styles.showMorePressed]}
     >
       <Text style={styles.showMoreText}>
         {t('bots.list.showMore', 'Show {{count}} more', { count: hidden })}
@@ -154,29 +133,36 @@ export function MobileBotsShowMore({ hidden, onPress }: { hidden: number; onPres
   )
 }
 
+// Where a bot row's name starts: its padding, the 32 pt picture and its gap.
+const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
+// A 44 pt target around the 18 pt header line that leaves the header's height alone.
+const ADD_TARGET = 44
+const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
+
 const stylesSheet = themedStyleSheet((colors) => ({
-  header: { flexDirection: 'row', alignItems: 'center' },
-  toggle: { flex: 1, minWidth: 0 },
-  togglePressed: { backgroundColor: colors.translucentFill },
-  countSlot: { flex: 1 },
-  mark: { marginLeft: spacing.sm },
-  // The section header's vertical padding puts + on the title's line; 44 pt wide from the edge.
+  // Pulled in at the sides, so the drawn "+" sits 12 pt from the chevron.
   add: {
-    paddingTop: spacing.lg,
-    paddingBottom: 6,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.lg
+    width: ADD_TARGET,
+    height: ADD_TARGET,
+    marginVertical: ADD_OVERHANG,
+    marginHorizontal: -spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   end: {
-    paddingLeft: WORKTREE_ROW_LAYOUT.textInset,
-    paddingRight: spacing.lg,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     gap: spacing.md
   },
-  // A bot row's picture (32) and its gap.
-  endUnderRows: { paddingLeft: spacing.lg + 32 + spacing.md },
-  endLine: { fontSize: 13, color: colors.textMuted },
-  // Starts where the bot rows' pictures do.
-  showMore: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
-  showMoreText: { fontSize: 12, color: colors.textMuted }
+  endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
+  endLine: { ...type.footnote, color: colors.textSecondary },
+  // A quiet row under the bots: its words start where their names do, and it presses like a row.
+  showMore: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingLeft: BOT_ROW_TEXT_INSET,
+    paddingRight: spacing.lg
+  },
+  showMorePressed: { backgroundColor: colors.translucentFill },
+  showMoreText: { ...type.footnote, color: colors.textSecondary }
 }))
