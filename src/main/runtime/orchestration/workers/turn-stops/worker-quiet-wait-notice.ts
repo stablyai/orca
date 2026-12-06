@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   hasRelayedWorkerReport,
@@ -179,6 +180,9 @@ function admittedTarget(
     : 'none'
 }
 
+// The fields of a recorded rest a restart's notice reads; an unexpected `lastOutput` is no words.
+const StoredRest = z.object({ from: z.string(), lastOutput: z.unknown().optional() })
+
 /** The worker and last words a recorded wait's rest was stored with. */
 export function storedRest(
   db: OrchestrationDb,
@@ -191,13 +195,10 @@ export function storedRest(
   } catch {
     return null
   }
-  if (typeof stored !== 'object' || stored === null) {
+  const parsed = StoredRest.safeParse(stored)
+  if (!parsed.success) {
     return null
   }
-  const from: unknown = Reflect.get(stored, 'from')
-  const lastOutput: unknown = Reflect.get(stored, 'lastOutput')
-  if (typeof from !== 'string') {
-    return null
-  }
+  const { from, lastOutput } = parsed.data
   return { from, lastOutput: typeof lastOutput === 'string' ? lastOutput : undefined }
 }
