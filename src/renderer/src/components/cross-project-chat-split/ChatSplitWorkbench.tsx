@@ -11,6 +11,7 @@ import { registerTabGroupBody } from '@/components/tab-group/retained-pane/tab-g
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { ChatSplitPicker } from './ChatSplitPicker'
+import { ChatSplitPaneStatus } from './ChatSplitPaneStatus'
 import { ChatSplitCatalog } from './ChatSplitCatalog'
 import { ChatSplitDragScope } from './ChatSplitDragScope'
 import { focusChatSplitPane } from './chat-split-activation'
@@ -97,6 +98,7 @@ function ChatSplitPane({ id }: { id: string }): React.JSX.Element {
           className={`flex shrink-0 items-center gap-1 border-b p-1 ${id === split.focusedPane ? 'bg-accent text-accent-foreground' : 'bg-background text-foreground'}`}
           data-chat-split-pane-header=""
         >
+          {tab && typeof sleptAt !== 'number' ? <ChatSplitPaneStatus tab={tab} /> : null}
           <div className="min-w-0 flex-1">
             <ChatSplitPicker paneId={id} />
           </div>
