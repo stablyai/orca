@@ -279,4 +279,38 @@ describe('extractCatalogImages', () => {
     // The shared icon is kept once and spends the budget once.
     expect(images).toHaveLength(256)
   })
+
+  it("judges the same bytes by each listing's own kind", async () => {
+    // A square 1600 px PNG of 300 KiB is too large for an icon but a valid cover; a 256 px icon
+    // is too small for a cover.
+    const art = pngImageBytes(1600, 1600, 300 * 1024, 1)
+    const icon = pngImageBytes(256, 256, 16 * 1024, 2)
+    const files = new Map([
+      ['a/art.png', art],
+      ['b/icon.png', icon],
+      ['b/cover.png', icon]
+    ])
+    const source = { kind: 'git' as const, url: 'https://example.invalid/acme/p.git', ref: 'main' }
+    const plugins = [
+      catalogEntryFixture('acme.a', source, {
+        icon: catalogImageFixture('a/art.png', art),
+        cover: catalogImageFixture('a/art.png', art)
+      }),
+      catalogEntryFixture('acme.b', source, {
+        icon: catalogImageFixture('b/icon.png', icon),
+        cover: catalogImageFixture('b/cover.png', icon)
+      })
+    ]
+
+    const { marketplace } = await extractCatalogImages(
+      { name: 'Acme', owner: 'acme', plugins },
+      reader(files)
+    )
+
+    const [a, b] = marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images)
+    expect(a?.icon).toBeUndefined()
+    expect(a?.cover?.path).toBe('a/art.png')
+    expect(b?.icon?.path).toBe('b/icon.png')
+    expect(b?.cover).toBeUndefined()
+  })
 })
