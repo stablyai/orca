@@ -4,14 +4,14 @@ import {
   resolveMobileSyntaxLanguage,
   highlightMobileDiffLines
 } from '../../files/session-documents/mobile-file-syntax'
-import { Text, View } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../components/code-presentation/MobileSyntaxSegments'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MAX_RENDERED_PR_DIFF_LINES } from '../task-list/mobile-tasks-options'
 import type { GitHubPRFileContents } from '../mobile-tasks-provider-detail-types'
-import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 export function formatDiffLineNumber(value: number | undefined): string {
   return value === undefined ? '    ' : value.toString().padStart(4, ' ')
@@ -42,7 +42,8 @@ export function GitHubPrFileDiff({
   onCommentDraftChange: (key: string, value: string) => void
   onSubmitComment: (line: number) => void
 }): ReactNode {
-  const styles = useThemedStyles(stylesSheet)
+  // Diff colours are domain colours, shared with the other diff views.
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const diffPreview = useMemo(
     () =>
@@ -62,16 +63,16 @@ export function GitHubPrFileDiff({
 
   if (diffPreview.totalLineCount === 0) {
     return (
-      <Text style={styles.detailMuted}>
+      <Text variant="subhead" tone="muted">
         {t('tasks.prFileDiff.noTextChanges', 'No text changes found.')}
       </Text>
     )
   }
 
   return (
-    <View style={styles.fileDiff}>
+    <View className="overflow-hidden rounded-md bg-card">
       {hiddenDiffLineCount > 0 ? (
-        <Text style={styles.detailMuted}>
+        <Text variant="subhead" tone="muted" className="px-2 py-1">
           {t(
             'tasks.prFileDiff.showingDiffLines',
             'Showing first {{limit}} of {{total}} diff lines.',
@@ -88,29 +89,37 @@ export function GitHubPrFileDiff({
         return (
           <View
             key={line.key}
-            style={[
-              styles.diffLineBlock,
-              line.kind === 'added'
-                ? styles.diffLineAdded
-                : line.kind === 'removed'
-                  ? styles.diffLineRemoved
-                  : null
-            ]}
+            className="gap-1 border-t-[0.5px] border-l-2 border-t-separator px-1 py-1"
+            style={{
+              borderLeftColor:
+                line.kind === 'added'
+                  ? colors.diffAddedSign
+                  : line.kind === 'removed'
+                    ? colors.diffDeletedSign
+                    : 'transparent'
+            }}
           >
-            <View style={styles.diffCodeRow}>
-              <Text style={styles.diffLineNumbers}>
+            <View className="flex-row items-start gap-1">
+              <Text
+                variant="mono"
+                className="w-[76px] shrink-0"
+                tone="inherit"
+                style={{ color: colors.diffLineNumber }}
+              >
                 {formatDiffLineNumber(line.oldLineNumber)}{' '}
                 {formatDiffLineNumber(line.newLineNumber)}
               </Text>
               <Text
-                style={[
-                  styles.codeLine,
+                variant="mono"
+                tone={line.kind === 'context' ? 'muted' : 'inherit'}
+                className="flex-1"
+                style={
                   line.kind === 'added'
-                    ? styles.diffCodeAdded
+                    ? { color: colors.diffAddedSign }
                     : line.kind === 'removed'
-                      ? styles.diffCodeRemoved
-                      : null
-                ]}
+                      ? { color: colors.diffDeletedSign }
+                      : undefined
+                }
               >
                 <Text>{diffLinePrefix(line.kind)} </Text>
                 <MobileSyntaxSegments segments={line.segments} />
@@ -119,7 +128,6 @@ export function GitHubPrFileDiff({
             </View>
             {commentLine !== undefined ? (
               <MessageBox
-                style={styles.stackedInput}
                 value={commentDrafts[draftKey] ?? ''}
                 onChangeText={(next) => onCommentDraftChange(draftKey, next)}
                 placeholder={t('tasks.prFileDiff.commentPlaceholder', 'Add review comment')}

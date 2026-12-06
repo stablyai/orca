@@ -69,7 +69,6 @@ export function renderMobileTasksSearchControl(
   )
   return (
     <BottomSearchBar
-      grouped
       // GitHub's preset query is the filter sheet's; the field holds only what was typed on top of it.
       value={
         isGithubProjectSearch

@@ -1,23 +1,25 @@
 import { branchRefLabels, branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
-import { TextField } from '../../components/composer-input/TextField'
-import { Search, Pencil } from 'lucide-react-native'
-import { pressedStyle } from '../../theme/mobile-theme'
+import { Pencil } from 'lucide-react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { SearchField } from '../../ui/components/SearchField'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { Spinner } from '../../ui/components/Progress'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
-import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { SheetTitleBlock } from '../item-detail/mobile-tasks-detail-parts'
 
 export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPresentationModel) {
   const {
     clearWorkspaceBaseBranch,
-    colors,
-    composerInputStyles,
     selectWorkspaceBaseBranch,
     setShowWorkspaceBaseBranchPicker,
     setWorkspaceBaseBranchQuery,
     showWorkspaceBaseBranchPicker,
-    styles,
     t,
     taskUiReady,
     workspaceBaseBranch,
@@ -35,28 +37,21 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPres
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>
-            {t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
-          </Text>
-          <Text style={styles.sheetSubtitle}>
-            {t(
-              'tasks.workspaceOptionPickers.baseBranchSubtitle',
-              'Pick an existing branch or ref.'
-            )}
-          </Text>
-        </View>
-        <View style={styles.pickerStack}>
-          <TextField
+        <SheetTitleBlock
+          title={t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
+          subtitle={t(
+            'tasks.workspaceOptionPickers.baseBranchSubtitle',
+            'Pick an existing branch or ref.'
+          )}
+        />
+        <View className="gap-2 pb-4">
+          <SearchField
             value={workspaceBaseBranchQuery}
             onChangeText={setWorkspaceBaseBranchQuery}
             placeholder={t('tasks.workspaceOptionPickers.searchBranches', 'Search branches')}
-            leading={<Search size={16} color={colors.textMuted} />}
-            style={composerInputStyles.filledField}
-            autoCapitalize="none"
-            autoCorrect={false}
+            clearAccessibilityLabel={t('common.noMatch.clearSearch', 'Clear search')}
           />
-          <ListGroup>
+          <ListSection variant="plain">
             <ListRow
               key="default"
               title={t('tasks.workspaceOptionPickers.defaultBranch', 'Default branch')}
@@ -86,15 +81,17 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPres
                 }}
               />
             ))}
-          </ListGroup>
+          </ListSection>
           {workspaceBaseBranchLoading ? (
-            <View style={styles.drawerLoadingRow}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
+            <View className="items-center py-4">
+              <Spinner />
             </View>
           ) : workspaceBaseBranchError ? (
-            <Text style={styles.detailError}>{workspaceBaseBranchError}</Text>
+            <Text variant="footnote" tone="danger" className="px-4">
+              {workspaceBaseBranchError}
+            </Text>
           ) : workspaceBaseBranchQuery.trim() && workspaceBaseBranchResults.length === 0 ? (
-            <Text style={styles.detailMuted}>
+            <Text variant="subhead" tone="muted" className="px-4">
               {t('tasks.workspaceOptionPickers.noBranches', 'No branches match.')}
             </Text>
           ) : null}
@@ -106,13 +103,11 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPres
 
 export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresentationModel) {
   const {
-    colors,
     setShowWorkspaceSparsePicker,
     setWorkspaceSparsePresetId,
     showWorkspaceSparsePicker,
     startEditWorkspaceSparsePreset,
     startNewWorkspaceSparsePreset,
-    styles,
     t,
     taskUiReady,
     workspaceCreateDraft,
@@ -128,12 +123,10 @@ export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresenta
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>
-            {t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
-          </Text>
-        </View>
-        <ListGroup>
+        <SheetTitleBlock
+          title={t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
+        />
+        <ListSection variant="plain">
           <ListRow
             key="full"
             title={t('tasks.workspaceOptionPickers.fullCheckout', 'Full checkout')}
@@ -153,10 +146,9 @@ export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresenta
               title={preset.name}
               subtitle={preset.directories.join(', ')}
               selected={workspaceSparsePresetId === preset.id}
-              accessory={
-                <Pressable
-                  style={({ pressed }) => [styles.iconActionButton, pressed && pressedStyle]}
-                  accessibilityRole="button"
+              trailing={
+                <IconButton
+                  icon={Pencil}
                   accessibilityLabel={t(
                     'tasks.workspaceOptionPickers.editPreset',
                     'Edit {{name}}',
@@ -165,9 +157,7 @@ export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresenta
                     }
                   )}
                   onPress={() => startEditWorkspaceSparsePreset(preset)}
-                >
-                  <Pencil size={15} color={colors.textMuted} />
-                </Pressable>
+                />
               }
               onPress={() => {
                 setWorkspaceSparsePresetId(preset.id)
@@ -175,22 +165,16 @@ export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresenta
               }}
             />
           ))}
-        </ListGroup>
-        <Pressable
-          style={({ pressed }) => [
-            styles.inlineSaveButton,
-            !workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading
-              ? styles.fieldButtonDisabled
-              : undefined,
-            pressed && pressedStyle
-          ]}
-          disabled={!workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading}
-          onPress={startNewWorkspaceSparsePreset}
-        >
-          <Text style={styles.inlineSaveText}>
-            {t('tasks.workspaceOptionPickers.newPreset', 'New preset')}
-          </Text>
-        </Pressable>
+        </ListSection>
+        <View className="items-start px-4 pt-2 pb-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            label={t('tasks.workspaceOptionPickers.newPreset', 'New preset')}
+            disabled={!workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading}
+            onPress={startNewWorkspaceSparsePreset}
+          />
+        </View>
       </View>
     </BottomDrawer>
   )

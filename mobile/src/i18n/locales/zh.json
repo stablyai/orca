@@ -5125,7 +5125,6 @@
       "mergeRequestMergeMessage": "请选择此合并请求的合并方式",
       "mergeRequestTitle": "合并请求",
       "pullRequestMergeMessage": "请选择此 PR 的合并方式",
-      "retryLoadingIssues": "重试从 {{source}} 加载议题",
       "retrying": "正在重试…",
       "sourceFallback": "{{repo}} 的首选议题来源 upstream 不可用，已改用 origin",
       "subIssueDataUnavailable": "你的token无法获取子议题数据",

@@ -25,12 +25,9 @@ import type {
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { MobilePalette } from '../../theme/mobile-theme'
+import type { UiColors } from '../../ui/theme/tokens'
 
-export function taskProviderOptions(
-  t: Translate,
-  colors: MobilePalette
-): PickerOption<TaskProvider>[] {
+export function taskProviderOptions(t: Translate, colors: UiColors): PickerOption<TaskProvider>[] {
   return [
     {
       value: 'github',
@@ -40,7 +37,7 @@ export function taskProviderOptions(
         <TaskProviderLogo
           provider="github"
           size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
+          color={selected ? colors.foreground : colors.mutedForeground}
         />
       )
     },
@@ -52,7 +49,7 @@ export function taskProviderOptions(
         <TaskProviderLogo
           provider="gitlab"
           size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
+          color={selected ? colors.foreground : colors.mutedForeground}
         />
       )
     },
@@ -64,7 +61,7 @@ export function taskProviderOptions(
         <TaskProviderLogo
           provider="linear"
           size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
+          color={selected ? colors.foreground : colors.mutedForeground}
         />
       )
     },
@@ -76,7 +73,7 @@ export function taskProviderOptions(
         <TaskProviderLogo
           provider="jira"
           size={16}
-          color={selected ? colors.textPrimary : colors.textSecondary}
+          color={selected ? colors.foreground : colors.mutedForeground}
         />
       )
     }

@@ -1,12 +1,17 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { View, Text, Pressable } from 'react-native'
+import { StyleSheet } from 'react-native'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { pressFillStyle } from '../../ui/press'
+import { MobileTaskListHeader } from '../task-list/mobile-task-row'
+import { DetailMutedText, renderCommentReactions } from '../item-detail/mobile-tasks-detail-parts'
 import type { ReactNode } from 'react'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { pressedStyle } from '../../theme/mobile-theme'
 import { X } from 'lucide-react-native'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import {
   discussionSummary,
   detailCommentGroupId,
@@ -15,8 +20,7 @@ import {
   isResolvedDetailCommentGroup,
   commentAuthor,
   commentSourceLabel,
-  commentDate,
-  renderCommentReactions
+  commentDate
 } from '../item-detail/mobile-tasks-item-comments'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import { SHOW_MOBILE_COMMENT_THREAD_TOOLS } from '../task-list/mobile-tasks-options'
@@ -30,9 +34,7 @@ function resolvedCommentCountLabel(t: Translate, count: number): string {
 
 export function renderMobileTasksProjectComments(model: ConnectionPresentationModel) {
   const {
-    colorScheme,
-    colors,
-    styles,
+    uiColors,
     t,
     addProjectRowComment,
     deleteProjectRowComment,
@@ -55,24 +57,20 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
     toggleProjectGitHubReviewThread,
     updateProjectRowComment
   } = model
-  const composerStyles = composerInputStylesSheet.resolve(colorScheme)
   if (!projectRowItem) {
     return null
   }
   return projectRowDetail?.provider === 'github' ? (
-    <View style={styles.detailSection}>
-      <View style={styles.detailSectionHeader}>
-        <Text style={styles.detailSectionTitle}>
-          {t('tasks.projectComments.discussion', 'Discussion')}
-        </Text>
-        <Text style={styles.detailSectionMeta}>
-          {discussionSummary(t, projectRowDetail.comments.length)}
-        </Text>
+    <View className="gap-2">
+      <View className="-mx-4">
+        <MobileTaskListHeader
+          first
+          title={t('tasks.projectComments.discussion', 'Discussion')}
+          trailing={discussionSummary(t, projectRowDetail.comments.length)}
+        />
       </View>
       {projectRowDetail.comments.length === 0 ? (
-        <Text style={styles.detailMuted}>
-          {t('tasks.projectComments.noComments', 'No comments.')}
-        </Text>
+        <DetailMutedText>{t('tasks.projectComments.noComments', 'No comments.')}</DetailMutedText>
       ) : (
         projectDetailCommentGroups.map((group) => {
           const groupId = detailCommentGroupId(group)
@@ -84,7 +82,6 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
             return (
               <Pressable
                 key={groupId}
-                style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
                 onPress={() =>
                   setExpandedResolvedCommentGroups((current) => {
                     const next = new Set(current)
@@ -93,24 +90,40 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                   })
                 }
               >
-                <Text style={styles.resolvedCommentTitle} numberOfLines={1}>
-                  {group.kind === 'thread'
-                    ? t('tasks.projectComments.resolvedThreadBy', 'Resolved thread by {{author}}', {
-                        author: commentAuthor(root)
-                      })
-                    : t(
-                        'tasks.projectComments.resolvedCommentBy',
-                        'Resolved comment by {{author}}',
-                        {
-                          author: commentAuthor(root)
-                        }
-                      )}
-                </Text>
-                <Text style={styles.detailSectionMeta}>
-                  {count > 1
-                    ? resolvedCommentCountLabel(t, count)
-                    : t('tasks.projectComments.show', 'Show')}
-                </Text>
+                {({ pressed }) => (
+                  <MotionSurface
+                    className="flex-row items-center gap-2 rounded-md px-3 py-2"
+                    style={pressFillStyle(pressed, uiColors.fillPressed, uiColors.fill)}
+                  >
+                    <Text
+                      variant="subhead"
+                      tone="muted"
+                      numberOfLines={1}
+                      className="min-w-0 flex-1"
+                    >
+                      {group.kind === 'thread'
+                        ? t(
+                            'tasks.projectComments.resolvedThreadBy',
+                            'Resolved thread by {{author}}',
+                            {
+                              author: commentAuthor(root)
+                            }
+                          )
+                        : t(
+                            'tasks.projectComments.resolvedCommentBy',
+                            'Resolved comment by {{author}}',
+                            {
+                              author: commentAuthor(root)
+                            }
+                          )}
+                    </Text>
+                    <Text variant="footnote" tone="brand">
+                      {count > 1
+                        ? resolvedCommentCountLabel(t, count)
+                        : t('tasks.projectComments.show', 'Show')}
+                    </Text>
+                  </MotionSurface>
+                )}
               </Pressable>
             )
           }
@@ -125,22 +138,32 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
             return (
               <View
                 key={commentId}
-                style={[
-                  styles.commentBlock,
-                  options.nested && styles.commentReplyBlock,
-                  comment.isResolved && styles.commentResolvedBlock
-                ]}
+                className={cn(
+                  'gap-0.5 pt-2',
+                  options.nested && 'ml-3 pl-2',
+                  comment.isResolved && 'opacity-50'
+                )}
               >
-                <Text style={styles.commentSource} numberOfLines={1}>
+                {/* A hairline over each comment; a reply also hangs off a hairline rule on its left. */}
+                <View
+                  className="absolute top-0 right-0 left-0 bg-separator"
+                  style={{ height: StyleSheet.hairlineWidth }}
+                />
+                {options.nested ? (
+                  <View
+                    className="absolute top-0 bottom-0 left-0 bg-separator"
+                    style={{ width: StyleSheet.hairlineWidth }}
+                  />
+                ) : null}
+                <Text variant="caption" tone="muted" numberOfLines={1}>
                   {commentSourceLabel(comment)}
                 </Text>
-                <Text style={styles.commentMeta}>
+                <Text variant="footnote" tone="muted">
                   {commentAuthor(comment)}
                   {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
                 </Text>
                 {isEditingComment ? (
                   <MessageBox
-                    style={styles.stackedInput}
                     value={projectEditingCommentDraft}
                     onChangeText={setProjectEditingCommentDraft}
                     placeholder={t('tasks.projectComments.editComment', 'Edit comment')}
@@ -148,32 +171,24 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                     canSend={!projectMutating && projectEditingCommentDraft.trim().length > 0}
                     sendAccessibilityLabel={t('common.save', 'Save')}
                     trailing={
-                      <Pressable
-                        accessibilityRole="button"
+                      <IconButton
+                        icon={X}
                         accessibilityLabel={t('common.cancel', 'Cancel')}
                         disabled={projectMutating}
-                        style={({ pressed }) => [
-                          composerStyles.ghostButton,
-                          projectMutating && composerStyles.disabled,
-                          pressed && composerStyles.pressed
-                        ]}
                         onPress={() => {
                           setProjectEditingCommentId(null)
                           setProjectEditingCommentDraft('')
                         }}
-                      >
-                        <X size={18} color={colors.textSecondary} strokeWidth={2} />
-                      </Pressable>
+                      />
                     }
                   />
                 ) : (
                   <>
                     <MobileMarkdown content={comment.body} autoLoadRemoteImages />
-                    {renderCommentReactions(styles, comment)}
+                    {renderCommentReactions(comment)}
                     {SHOW_MOBILE_COMMENT_THREAD_TOOLS ? (
                       <>
                         <MessageBox
-                          style={styles.stackedInput}
                           value={itemReplyDrafts[commentId] ?? ''}
                           onChangeText={(next) =>
                             setItemReplyDrafts((current) => ({
@@ -186,50 +201,39 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                           canSend={!projectMutating && !!(itemReplyDrafts[commentId] ?? '').trim()}
                           sendAccessibilityLabel={t('tasks.projectComments.reply', 'Reply')}
                         />
-                        <View style={[styles.inlineActionRow, styles.stackedInput]}>
+                        <View className="mt-2 flex-row flex-wrap items-center gap-1">
                           {projectRowType(projectRowItem) === 'pr' && comment.threadId ? (
-                            <Pressable
-                              style={({ pressed }) => [
-                                styles.inlineSaveButtonCompact,
-                                pressed && pressedStyle
-                              ]}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              label={
+                                comment.isResolved
+                                  ? t('tasks.projectComments.reopenThread', 'Reopen thread')
+                                  : t('tasks.projectComments.resolveThread', 'Resolve thread')
+                              }
                               disabled={projectMutating}
                               onPress={() =>
                                 void toggleProjectGitHubReviewThread(projectRowItem, comment)
                               }
-                            >
-                              <Text style={styles.inlineSaveText}>
-                                {comment.isResolved
-                                  ? t('tasks.projectComments.reopenThread', 'Reopen thread')
-                                  : t('tasks.projectComments.resolveThread', 'Resolve thread')}
-                              </Text>
-                            </Pressable>
+                            />
                           ) : null}
-                          <Pressable
-                            style={({ pressed }) => [
-                              styles.inlineSaveButtonCompact,
-                              pressed && pressedStyle
-                            ]}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            label={t('common.edit', 'Edit')}
                             disabled={projectMutating}
                             onPress={() => {
                               setProjectEditingCommentId(commentId)
                               setProjectEditingCommentDraft(comment.body)
                             }}
-                          >
-                            <Text style={styles.inlineSaveText}>{t('common.edit', 'Edit')}</Text>
-                          </Pressable>
-                          <Pressable
-                            style={({ pressed }) => [
-                              styles.inlineSaveButtonCompact,
-                              pressed && pressedStyle
-                            ]}
+                          />
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            label={t('common.delete', 'Delete')}
                             disabled={projectMutating}
                             onPress={() => void deleteProjectRowComment(projectRowItem, comment)}
-                          >
-                            <Text style={styles.inlineDeleteText}>
-                              {t('common.delete', 'Delete')}
-                            </Text>
-                          </Pressable>
+                          />
                         </View>
                       </>
                     ) : null}
@@ -240,7 +244,7 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
           }
 
           return (
-            <View key={groupId} style={styles.commentThreadGroup}>
+            <View key={groupId} className="gap-1">
               {group.kind === 'thread'
                 ? [
                     renderProjectComment(group.root),

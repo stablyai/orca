@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
-import type { ScrollViewInstance } from 'react-native'
-import { ScrollView, Text, View } from 'react-native'
+import { StyleSheet, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   ChevronLeft,
   Copy,
@@ -19,19 +18,23 @@ import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
-import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { ScrollView, View } from '../../ui/primitives'
+import { Icon, type UiIcon } from '../../ui/icon'
+import type { UiColors } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { Text } from '../../ui/components/Text'
+import { Banner } from '../../ui/components/Banner'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
@@ -44,8 +47,8 @@ import {
   type MobileTasksDetailSubpage
 } from './mobile-tasks-item-detail-content'
 
-// SheetPrimaryButton's height, for the toast to clear the Start workspace bar.
-const BAR_BUTTON_HEIGHT = 48
+// The bottom toolbar's row (8 above a 44 button), for the toast to clear the Start workspace bar.
+const BAR_ROW_HEIGHT = 52
 
 function navTitle(item: ActionableTaskItem): string {
   switch (item.provider) {
@@ -80,7 +83,6 @@ export function MobileTasksItemDetailPage({
   item: ActionableTaskItem
   onBack: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const pager = useOptionPager<MobileTasksDetailSubpage>()
   const keyboard = useKeyboardOcclusion()
@@ -102,13 +104,14 @@ export function MobileTasksItemDetailPage({
     return true
   })
   const main = (
-    <View style={styles.fill}>
+    <View className="flex-1 bg-background">
       <DetailNavBar model={model} item={item} copyKey={copyKey} onBack={onBack} />
       <PageError model={model} />
       <ScrollView
         ref={scroll}
-        style={[styles.fill, keyboard > 0 && { marginBottom: keyboard }]}
-        contentContainerStyle={styles.scroll}
+        className="flex-1 bg-background"
+        style={keyboard > 0 ? { marginBottom: keyboard } : undefined}
+        contentContainerClassName="pb-6"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
@@ -119,19 +122,17 @@ export function MobileTasksItemDetailPage({
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
         bottomInset={
-          keyboard > 0
-            ? keyboard
-            : spacing.sm + BAR_BUTTON_HEIGHT + Math.max(model.insets.bottom, spacing.md)
+          keyboard > 0 ? keyboard : BAR_ROW_HEIGHT + 8 + Math.max(model.insets.bottom, 12)
         }
       />
     </View>
   )
   const page =
     pager.page === null ? null : (
-      <View style={styles.fill}>
+      <View className="flex-1 bg-background">
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={pager.close}
               accessibilityLabel={t('common.back', 'Back')}
@@ -145,7 +146,7 @@ export function MobileTasksItemDetailPage({
           subtitle={navTitle(item)}
         />
         <PageError model={model} />
-        <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
+        <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-6">
           {pager.page === 'checks' ? (
             <ChecksList model={model} />
           ) : (
@@ -177,14 +178,14 @@ function DetailNavBar({
   onBack: () => void
 }) {
   const t = useMobileTranslation()
-  const anchor = useRef(null)
+  const anchor = useRef<HostInstance | null>(null)
   const [open, setOpen] = useState(false)
   const stateActions = mobileTasksItemMenuActions(model)
   return (
     <>
       <NavBar
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             onPress={onBack}
             accessibilityLabel={t('common.back', 'Back')}
@@ -193,15 +194,16 @@ function DetailNavBar({
         title={navTitle(item)}
         subtitle={navSubtitle(item)}
         trailing={
-          <NavBarButton
-            ref={anchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
-            onPress={() => setOpen(true)}
-          />
+          <View ref={anchor} collapsable={false}>
+            <IconButton
+              icon={Ellipsis}
+              accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
+              onPress={() => setOpen(true)}
+            />
+          </View>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={open}
         anchorRef={anchor}
         onClose={() => setOpen(false)}
@@ -239,32 +241,31 @@ function DetailNavBar({
 
 // The list's banner is under this page; what this page's actions report shows here.
 function PageError({ model }: { model: ConnectionPresentationModel }) {
-  const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
   return isTasksGitHubUpdateRefusal(model.error) ? (
     <TasksGitHubUpdateNotice message={model.error} model={model} />
   ) : model.error ? (
-    <View style={legacyStyles.errorBanner}>
-      <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
-    </View>
+    <Banner tone="danger" title={describeLoadError(model.error, t).message} className="mx-4 mb-2" />
   ) : null
 }
 
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
   const updated = formatUpdatedAt(item.updatedAt)
   return (
-    <View style={styles.heading}>
-      <Text style={styles.title} accessibilityRole="header">
+    <View className="gap-0.5 px-4 pt-4 pb-2">
+      <Text variant="title" accessibilityRole="header">
         {item.title}
       </Text>
-      <View style={styles.meta}>
-        <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
-        <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{item.status}</Text>
+      <View className="flex-row items-center gap-1.5">
+        {/* The state's own colour, as on the list row's glyph. */}
+        <Icon icon={glyph.icon} size={16} color={glyph.color} />
+        <Text variant="subhead" tone="muted" numberOfLines={1} className="shrink">
+          <Text variant="subhead" weight="semibold" tone="inherit" style={{ color: glyph.color }}>
+            {item.status}
+          </Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
         </Text>
       </View>
@@ -279,95 +280,106 @@ function StartWorkspaceBar({
   model: ConnectionPresentationModel
   item: ActionableTaskItem
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
     model
+  // Paper's BottomToolbar row, with the button's own spinner while the workspace starts.
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-      <SheetPrimaryButton
-        label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
-        icon={GitBranch}
-        busy={creatingKey === item.key}
-        testID="mobile-tasks-start-workspace"
-        onPress={() => {
-          // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
-          if (
-            (item.provider === 'linear' || item.provider === 'jira') &&
-            workspaceRepos.length > 1
-          ) {
-            setWorkspaceRepoPickerItem(item)
-            return
-          }
-          openWorkspaceCreate(item)
-        }}
-      />
+    <View className="bg-background" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+      <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+      <View className="flex-row items-center pt-2 pr-4 pl-1">
+        <View className="flex-1" />
+        <Button
+          label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
+          icon={GitBranch}
+          loading={creatingKey === item.key}
+          testID="mobile-tasks-start-workspace"
+          onPress={() => {
+            // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
+            if (
+              (item.provider === 'linear' || item.provider === 'jira') &&
+              workspaceRepos.length > 1
+            ) {
+              setWorkspaceRepoPickerItem(item)
+              return
+            }
+            openWorkspaceCreate(item)
+          }}
+        />
+      </View>
     </View>
   )
 }
 
 // The shared classifier, so an approval-waiting run reads as pending and a startup failure as failed.
-function checkLook(check: GitHubDetailCheck, t: Translate, colors: MobilePalette) {
+function checkLook(
+  check: GitHubDetailCheck,
+  t: Translate,
+  colors: UiColors
+): { icon: UiIcon; color: string; word: string } {
   const outcome = classifyCheckOutcome(check)
   if (outcome === 'failed') {
     return {
-      Icon: CircleX,
-      color: colors.statusRed,
+      icon: CircleX,
+      color: colors.dangerText,
       word: t('tasks.itemDetailPage.checkFailed', 'Failed')
     }
   }
   if (outcome === 'pending') {
     return {
-      Icon: Circle,
-      color: colors.textMuted,
+      icon: Circle,
+      color: colors.mutedForeground,
       word: t('tasks.itemDetailPage.checkPending', 'Pending')
     }
   }
   // Skipped counts as passing for merge, but the row says what happened.
   if (check.conclusion === 'skipped') {
     return {
-      Icon: CircleMinus,
-      color: colors.textMuted,
+      icon: CircleMinus,
+      color: colors.mutedForeground,
       word: t('tasks.itemDetailPage.checkSkipped', 'Skipped')
     }
   }
   return outcome === 'passed'
     ? {
-        Icon: CircleCheck,
-        color: colors.statusGreen,
+        icon: CircleCheck,
+        color: colors.successText,
         word: t('tasks.itemDetailPage.checkPassed', 'Passed')
       }
     : {
-        Icon: CircleMinus,
-        color: colors.textMuted,
+        icon: CircleMinus,
+        color: colors.mutedForeground,
         word: t('tasks.itemDetailPage.checkNeutral', 'Neutral')
       }
 }
 
 function ChecksList({ model }: { model: ConnectionPresentationModel }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const payload = model.detailPayload
   if (payload?.provider !== 'github') {
     return null
   }
   return (
-    <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+    <ListSection variant="plain" className="pt-4">
       {payload.checks.map((check) => {
-        const { Icon, color, word } = checkLook(check, t, colors)
+        const { icon, color, word } = checkLook(check, t, colors)
         const url = check.url
         return (
           <ListRow
             key={`${check.name}:${check.status}:${url ?? ''}`}
-            leading={<Icon size={18} strokeWidth={2} color={color} />}
+            leading={{
+              kind: 'custom',
+              width: 24,
+              node: <Icon icon={icon} size={20} color={color} />
+            }}
             title={check.name}
             value={word}
             onPress={url ? () => void openExternalLink(url) : undefined}
           />
         )
       })}
-    </ListGroup>
+    </ListSection>
   )
 }
 
@@ -378,36 +390,22 @@ function SubIssueList({
   model: ConnectionPresentationModel
   item: ActionableTaskItem
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const payload = model.detailPayload
   if (payload?.provider !== 'linear' || item.provider !== 'linear') {
     return null
   }
   return (
-    <ListGroup style={styles.group}>
+    <ListSection variant="plain" className="pt-4">
       {payload.children.map((child) => (
         <ListRow
           key={child.id}
-          titlePrefix={child.identifier}
           title={child.title}
+          subtitle={child.identifier}
           navigates
           disabled={model.mutatingStatus}
           onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
         />
       ))}
-    </ListGroup>
+    </ListSection>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fill: { flex: 1, backgroundColor: colors.bgBase },
-  scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
-  heading: { paddingTop: spacing.md, gap: spacing.xsm },
-  title: { ...type.detailTitle, color: colors.textPrimary },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
-  stateWord: { fontWeight: '600' },
-  group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase }
-}))

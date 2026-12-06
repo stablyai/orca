@@ -1,15 +1,18 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-route'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { TextField } from '../../components/composer-input/TextField'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SettingsNote } from '../../settings/settings-screen-frame'
+import { TextField } from '../../ui/components/TextField'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { SheetField, SheetForm } from '../../ui/components/sheet-form'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { SheetTitleBlock } from '../item-detail/mobile-tasks-detail-parts'
 import { Check, X } from 'lucide-react-native'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { setupSourceLabel } from '../repositories/mobile-tasks-repository-presentation'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { translate } from '../../i18n/mobile-i18n'
 import { OrcaHookTrustDrawer } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import type { CreateSetupApproval } from '../../new-workspace/creation/setup-hook-trust'
@@ -22,7 +25,6 @@ import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-type
 export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
   const {
     canSaveWorkspaceSparseDraft,
-    groupFieldStyles,
     saveWorkspaceSparsePreset,
     setWorkspaceSparseDraft,
     t,
@@ -47,58 +49,63 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
       {workspaceSparseDraft ? (
         <View>
           <SheetHeader
+            kind="form"
             title={
               workspaceSparseDraft.mode === 'new'
                 ? t('tasks.workspaceTrustDrawers.newSparsePreset', 'New Sparse Preset')
                 : t('tasks.workspaceTrustDrawers.editSparsePreset', 'Edit Sparse Preset')
             }
-            leading={{
+            cancel={{
               label: t('common.cancel', 'Cancel'),
               onPress: () => setWorkspaceSparseDraft(null),
               disabled: workspaceSparseSaving
             }}
-            trailing={{
+            confirm={{
               label: t('common.save', 'Save'),
               onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft,
-              busy: workspaceSparseSaving
+              disabled: !canSaveWorkspaceSparseDraft || workspaceSparseSaving
             }}
           />
-          <ListGroup style={groupFieldStyles.underHeader}>
+          <SheetForm>
             <TextField
-              key="name"
+              label={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
               value={workspaceSparseDraft.name}
               onChangeText={(name) => setWorkspaceSparseDraft({ ...workspaceSparseDraft, name })}
-              placeholder={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={80}
-              style={groupFieldStyles.line}
             />
-            <MessageBox
-              key="directories"
-              value={workspaceSparseDraft.directoriesText}
-              onChangeText={(directoriesText) =>
-                setWorkspaceSparseDraft({ ...workspaceSparseDraft, directoriesText })
-              }
-              placeholder={'src/renderer\npackages/ui'}
-              accessibilityLabel={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              monospace
-              style={groupFieldStyles.lines}
-            />
-          </ListGroup>
-          <SettingsNote error={workspaceSparseDraftError != null}>
-            {workspaceSparseDraftError ??
-              (count === 1
-                ? t('tasks.workspaceTrustDrawers.directories_one', '{{count}} directory', {
-                    count
-                  })
-                : t('tasks.workspaceTrustDrawers.directories_other', '{{count}} directories', {
-                    count
-                  }))}
-          </SettingsNote>
+            <SheetField label={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}>
+              {/* A monospace list the Paper TextArea can't set; the composer field keeps it. */}
+              <MessageBox
+                value={workspaceSparseDraft.directoriesText}
+                onChangeText={(directoriesText) =>
+                  setWorkspaceSparseDraft({ ...workspaceSparseDraft, directoriesText })
+                }
+                placeholder={'src/renderer\npackages/ui'}
+                accessibilityLabel={t(
+                  'tasks.workspaceTrustDrawers.directoriesLabel',
+                  'Directories'
+                )}
+                autoCapitalize="none"
+                autoCorrect={false}
+                monospace
+              />
+              <Text
+                variant="footnote"
+                tone={workspaceSparseDraftError != null ? 'danger' : 'muted'}
+              >
+                {workspaceSparseDraftError ??
+                  (count === 1
+                    ? t('tasks.workspaceTrustDrawers.directories_one', '{{count}} directory', {
+                        count
+                      })
+                    : t('tasks.workspaceTrustDrawers.directories_other', '{{count}} directories', {
+                        count
+                      }))}
+              </Text>
+            </SheetField>
+          </SheetForm>
         </View>
       ) : null}
     </BottomDrawer>
@@ -106,16 +113,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
 }
 
 export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationModel) {
-  const {
-    colors,
-    createWorkspace,
-    creatingKey,
-    setSetupPrompt,
-    setupPrompt,
-    styles,
-    t,
-    taskUiReady
-  } = model
+  const { createWorkspace, creatingKey, setSetupPrompt, setupPrompt, t, taskUiReady } = model
   return (
     <BottomDrawer
       visible={taskUiReady && setupPrompt != null}
@@ -124,29 +122,25 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
     >
       {setupPrompt ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+          <SheetTitleBlock
+            title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+            subtitle={t(
+              'tasks.workspaceTrustDrawers.setupSubtitle',
+              '{{name}} requires a setup choice before creating this workspace.',
+              {
+                name: setupPrompt.repoName
+              }
+            )}
+          />
+
+          <View className="mx-4 mb-4 gap-1 rounded-md bg-fill p-3">
+            <Text variant="footnote" tone="muted">
+              {setupSourceLabel(setupPrompt.source)}
             </Text>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.workspaceTrustDrawers.setupSubtitle',
-                '{{name}} requires a setup choice before creating this workspace.',
-                {
-                  name: setupPrompt.repoName
-                }
-              )}
-            </Text>
+            <Text variant="mono">{setupPrompt.command}</Text>
           </View>
 
-          <View style={styles.setupPromptBox}>
-            <View style={styles.detailSectionHeader}>
-              <Text style={styles.detailSectionTitle}>{setupSourceLabel(setupPrompt.source)}</Text>
-            </View>
-            <Text style={styles.setupPromptCommand}>{setupPrompt.command}</Text>
-          </View>
-
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
+          <ListSection variant="plain">
             <ListRow
               key="action-1"
               title={
@@ -154,7 +148,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
                   ? t('tasks.workspaceTrustDrawers.creating', 'Creating...')
                   : t('tasks.workspaceTrustDrawers.runSetupAndCreate', 'Run setup and create')
               }
-              leading={<Check size={16} color={colors.textPrimary} />}
+              leading={{ kind: 'icon', icon: Check }}
               disabled={creatingKey === setupPrompt.item.key}
               onPress={() =>
                 void createWorkspace(
@@ -173,7 +167,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
             <ListRow
               key="action-2"
               title={t('tasks.workspaceTrustDrawers.skipSetupAndCreate', 'Create without setup')}
-              leading={<X size={16} color={colors.textPrimary} />}
+              leading={{ kind: 'icon', icon: X }}
               disabled={creatingKey === setupPrompt.item.key}
               onPress={() =>
                 void createWorkspace(
@@ -189,7 +183,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
                 )
               }
             />
-          </ListGroup>
+          </ListSection>
         </View>
       ) : null}
     </BottomDrawer>

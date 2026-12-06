@@ -1,37 +1,43 @@
 import type { ReactNode } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
-import { TextField } from '../../components/composer-input/TextField'
-import { Search, AlertTriangle } from 'lucide-react-native'
-import { pressedStyle } from '../../theme/mobile-theme'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { TextField } from '../../ui/components/TextField'
+import { SearchField } from '../../ui/components/SearchField'
+import { Banner } from '../../ui/components/Banner'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import {
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity,
   type GitHubProjectIdentity as GitHubProjectRef
 } from '../../../../src/shared/github/projects/project-identity'
 import { PickerModal } from '../../components/sheets/PickerModal'
-import { ListGroup, SectionHeader, ListRow } from '../../components/list/ListGroup'
 import {
   PROJECT_VIEW_DEFAULT_SORT,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from '../task-list/mobile-tasks-options'
 
 export function renderMobileTasksGitHubProjectPicker(model: ConnectionPresentationModel) {
-  const { setShowGitHubProjectPicker, showGitHubProjectPicker, styles, t, taskUiReady } = model
+  const { setShowGitHubProjectPicker, showGitHubProjectPicker, t, taskUiReady } = model
   return (
     <BottomDrawer
       visible={taskUiReady && showGitHubProjectPicker}
       onClose={() => setShowGitHubProjectPicker(false)}
     >
-      <View style={styles.sheetHeader}>
-        <Text style={styles.sheetTitle}>
-          {t('tasks.githubProjectPickers.title', 'GitHub Projects')}
-        </Text>
-        <Text style={styles.sheetSubtitle}>
-          {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
-        </Text>
-      </View>
+      <SheetHeader
+        kind="picker"
+        title={t('tasks.githubProjectPickers.title', 'GitHub Projects')}
+        closeLabel={t('common.close', 'Close')}
+        onClose={() => setShowGitHubProjectPicker(false)}
+      />
+      <Text variant="footnote" tone="muted" className="px-4 pb-2">
+        {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
+      </Text>
       {renderMobileTasksGitHubProjectPickerBody(model, () => setShowGitHubProjectPicker(false))}
     </BottomDrawer>
   )
@@ -45,7 +51,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
   const {
     activeGitHubProject,
     browseGitHubProjects,
-    colors,
     githubProjectError,
     githubProjectLoading,
     githubProjectPartialFailures,
@@ -65,7 +70,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
     setGithubProjectPasteError,
     setGithubProjectPasteInput,
     setGithubProjectPickerSearch,
-    styles,
     t
   } = model
   const count = githubProjectPartialFailures.length
@@ -73,22 +77,14 @@ export function renderMobileTasksGitHubProjectPickerBody(
     activeGitHubProject !== null &&
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
   const inlineAction = (label: string, run: () => void) => (
-    <Pressable
-      style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
-      onPress={(event) => {
-        event.stopPropagation()
-        run()
-      }}
-    >
-      <Text style={styles.inlineSaveText}>{label}</Text>
-    </Pressable>
+    <Button size="sm" variant="secondary" label={label} onPress={run} />
   )
   const projectRow = (key: string, project: GitHubProjectRef, title: string, action: ReactNode) => (
     <ListRow
       key={key}
       title={title}
       subtitle={`${project.owner} · #${project.number}`}
-      accessory={action}
+      trailing={action}
       selected={isActiveProject(project)}
       onPress={() => {
         onPicked()
@@ -98,105 +94,90 @@ export function renderMobileTasksGitHubProjectPickerBody(
   )
   return (
     <>
-      <View style={styles.projectPickerControls}>
-        <TextField
-          value={githubProjectPickerSearch}
-          onChangeText={setGithubProjectPickerSearch}
-          placeholder={t('tasks.githubProjectPickers.searchProjects', 'Search projects')}
-          leading={<Search size={16} color={colors.textMuted} />}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <View style={styles.projectPasteRow}>
+      <SearchField
+        value={githubProjectPickerSearch}
+        onChangeText={setGithubProjectPickerSearch}
+        placeholder={t('tasks.githubProjectPickers.searchProjects', 'Search projects')}
+        clearAccessibilityLabel={t('common.noMatch.clearSearch', 'Clear search')}
+      />
+      <View className="gap-2 px-4 pb-2">
+        <View className="flex-row items-end gap-2">
           <TextField
-            style={styles.projectPasteInput}
+            className="flex-1"
+            label={t('tasks.githubProjectPickers.addPlaceholder', 'Add by URL or owner/number')}
             value={githubProjectPasteInput}
             onChangeText={(next) => {
               setGithubProjectPasteInput(next)
               setGithubProjectPasteError('')
             }}
             onSubmitEditing={() => void resolveGitHubProjectFromInput()}
-            placeholder={t(
-              'tasks.githubProjectPickers.addPlaceholder',
-              'Add by URL or owner/number'
-            )}
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <Pressable
-            style={({ pressed }) => [
-              styles.inlineSaveButtonCompact,
-              styles.projectPasteButton,
-              pressed && pressedStyle
-            ]}
-            disabled={githubProjectPasteBusy || githubProjectPasteInput.trim().length === 0}
+          <Button
+            variant="secondary"
+            label={t('tasks.githubProjectPickers.add', 'Add')}
+            loading={githubProjectPasteBusy}
+            loadingLabel={t('tasks.githubProjectPickers.adding', 'Adding...')}
+            disabled={githubProjectPasteInput.trim().length === 0}
             onPress={() => void resolveGitHubProjectFromInput()}
-          >
-            <Text style={styles.inlineSaveText}>
-              {githubProjectPasteBusy
-                ? t('tasks.githubProjectPickers.adding', 'Adding...')
-                : t('tasks.githubProjectPickers.add', 'Add')}
-            </Text>
-          </Pressable>
+          />
         </View>
         {githubProjectPasteError ? (
-          <Text style={styles.detailError}>{githubProjectPasteError}</Text>
+          <Text variant="footnote" tone="danger">
+            {githubProjectPasteError}
+          </Text>
+        ) : null}
+        {githubProjectError ? (
+          <Text variant="footnote" tone="danger">
+            {githubProjectError}
+          </Text>
         ) : null}
       </View>
 
-      {githubProjectError ? <Text style={styles.detailError}>{githubProjectError}</Text> : null}
-
       {githubProjectPartialFailures.length > 0 ? (
-        <View style={styles.projectWarningBanner}>
-          <AlertTriangle size={15} color={colors.statusAmber} />
-          <View style={styles.projectWarningTextWrap}>
-            <Text style={styles.projectWarningTitle}>
-              {githubProjectPartialFailures.length === 1 &&
-              githubProjectPartialFailures[0]!.owner !== '*'
-                ? t(
-                    'tasks.githubProjectPickers.ownerLoadFailed',
-                    "Couldn't load projects from {{owner}}.",
-                    {
-                      owner: githubProjectPartialFailures[0]!.owner
-                    }
-                  )
-                : t(
-                    'tasks.githubProjectPickers.organizationsLoadFailed',
-                    "Some organizations didn't load ({{count}}).",
-                    { count }
-                  )}
-            </Text>
-            <Text style={styles.projectWarningText}>
-              {t(
-                'tasks.githubProjectPickers.addByUrlHint',
-                'Use Add by URL to reach missing projects.'
-              )}
-            </Text>
-            <Text style={styles.projectWarningText} numberOfLines={2}>
-              {githubProjectPartialFailures
-                .map(({ owner, message }) =>
-                  owner === '*'
-                    ? t('tasks.githubProjectPickers.organizationsError', 'orgs: {{message}}', {
-                        message
-                      })
-                    : `${owner}: ${message}`
+        <Banner
+          tone="warning"
+          className="mx-4 mb-2"
+          title={
+            githubProjectPartialFailures.length === 1 &&
+            githubProjectPartialFailures[0]!.owner !== '*'
+              ? t(
+                  'tasks.githubProjectPickers.ownerLoadFailed',
+                  "Couldn't load projects from {{owner}}.",
+                  {
+                    owner: githubProjectPartialFailures[0]!.owner
+                  }
                 )
-                .join(' · ')}
-            </Text>
-          </View>
-        </View>
+              : t(
+                  'tasks.githubProjectPickers.organizationsLoadFailed',
+                  "Some organizations didn't load ({{count}}).",
+                  { count }
+                )
+          }
+          body={`${t(
+            'tasks.githubProjectPickers.addByUrlHint',
+            'Use Add by URL to reach missing projects.'
+          )}\n${githubProjectPartialFailures
+            .map(({ owner, message }) =>
+              owner === '*'
+                ? t('tasks.githubProjectPickers.organizationsError', 'orgs: {{message}}', {
+                    message
+                  })
+                : `${owner}: ${message}`
+            )
+            .join(' · ')}`}
+        />
       ) : null}
 
       {githubProjectLoading && githubProjects.length === 0 ? (
-        <ListGroup>
-          <View key="loading" style={styles.drawerLoadingRow}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          </View>
-        </ListGroup>
+        <View className="items-center py-4">
+          <Spinner />
+        </View>
       ) : githubProjects.length === 0 &&
         pinnedGitHubProjects.length === 0 &&
         recentGitHubProjects.length === 0 ? (
-        <ListGroup>
+        <ListSection variant="plain">
           <ListRow
             key="retry"
             title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
@@ -211,80 +192,77 @@ export function renderMobileTasksGitHubProjectPickerBody(
               })
             }
           />
-        </ListGroup>
+        </ListSection>
       ) : (
         <>
           {pinnedGitHubProjects.length > 0 ? (
-            <>
-              <SectionHeader title={t('tasks.githubProjectPickers.pinned', 'Pinned')} first />
-              <ListGroup>
-                {pinnedGitHubProjects.map((project) => {
-                  const key = githubProjectKey(project)
-                  return projectRow(
-                    `pinned:${key}`,
-                    project,
-                    project.summary?.title ?? `#${project.number}`,
-                    inlineAction(t('common.remove', 'Remove'), () =>
-                      persistGitHubProjectSettings({
-                        ...githubProjectSettings,
-                        pinned: githubProjectSettings.pinned.filter(
-                          (entry) => githubProjectKey(entry) !== key
-                        )
-                      })
-                    )
+            <ListSection
+              variant="plain"
+              header={t('tasks.githubProjectPickers.pinned', 'Pinned')}
+              first
+            >
+              {pinnedGitHubProjects.map((project) => {
+                const key = githubProjectKey(project)
+                return projectRow(
+                  `pinned:${key}`,
+                  project,
+                  project.summary?.title ?? `#${project.number}`,
+                  inlineAction(t('common.remove', 'Remove'), () =>
+                    persistGitHubProjectSettings({
+                      ...githubProjectSettings,
+                      pinned: githubProjectSettings.pinned.filter(
+                        (entry) => githubProjectKey(entry) !== key
+                      )
+                    })
                   )
-                })}
-              </ListGroup>
-            </>
+                )
+              })}
+            </ListSection>
           ) : null}
 
           {recentGitHubProjects.length > 0 ? (
-            <>
-              <SectionHeader title={t('tasks.githubProjectPickers.recent', 'Recent')} />
-              <ListGroup>
-                {recentGitHubProjects.map((project) => {
-                  const key = githubProjectKey(project)
-                  return projectRow(
-                    `recent:${key}`,
-                    project,
-                    project.summary?.title ?? `#${project.number}`,
-                    githubProjectSettings.lastViewByProject[key]?.viewId
-                      ? inlineAction(t('tasks.githubProjectPickers.pin', 'Pin'), () =>
-                          persistGitHubProjectSettings({
-                            ...githubProjectSettings,
-                            pinned: [
-                              ...githubProjectSettings.pinned,
-                              toGitHubProjectIdentity(project)
-                            ].slice(0, 20)
-                          })
-                        )
-                      : undefined
-                  )
-                })}
-              </ListGroup>
-            </>
+            <ListSection variant="plain" header={t('tasks.githubProjectPickers.recent', 'Recent')}>
+              {recentGitHubProjects.map((project) => {
+                const key = githubProjectKey(project)
+                return projectRow(
+                  `recent:${key}`,
+                  project,
+                  project.summary?.title ?? `#${project.number}`,
+                  githubProjectSettings.lastViewByProject[key]?.viewId
+                    ? inlineAction(t('tasks.githubProjectPickers.pin', 'Pin'), () =>
+                        persistGitHubProjectSettings({
+                          ...githubProjectSettings,
+                          pinned: [
+                            ...githubProjectSettings.pinned,
+                            toGitHubProjectIdentity(project)
+                          ].slice(0, 20)
+                        })
+                      )
+                    : undefined
+                )
+              })}
+            </ListSection>
           ) : null}
 
-          <SectionHeader
-            title={
+          <ListSection
+            variant="plain"
+            header={
               githubProjectLoading
                 ? t('tasks.githubProjectPickers.browseLoading', 'Browse all (loading...)')
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
-          />
+          >
+            {browseGitHubProjects.map((project) =>
+              projectRow(`browse:${githubProjectKey(project)}`, project, project.title, undefined)
+            )}
+          </ListSection>
           {browseGitHubProjects.length === 0 ? (
-            <Text style={styles.emptyInlineText}>
+            <Text variant="subhead" tone="muted" className="px-4 pb-4">
               {githubProjectPickerSearch.trim()
                 ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')
                 : t('tasks.githubProjectPickers.noMoreProjects', 'No more projects.')}
             </Text>
-          ) : (
-            <ListGroup>
-              {browseGitHubProjects.map((project) =>
-                projectRow(`browse:${githubProjectKey(project)}`, project, project.title, undefined)
-              )}
-            </ListGroup>
-          )}
+          ) : null}
         </>
       )}
     </>

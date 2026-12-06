@@ -2,12 +2,13 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useEffect } from 'react'
-import { View } from 'react-native'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 import type { PickerOption } from '../../components/sheets/PickerModal'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { Bar, BarTextAction } from '../../ui/components/Bar'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { ChevronLeftGlyph } from '../../ui/glyphs'
 import {
   linearDisplayOptions,
   linearGroupOptions,
@@ -76,10 +77,16 @@ function ChoiceRows<T extends string>(props: {
   options: readonly PickerOption<T>[]
   selected: string
   onSelect: (value: T) => void
+  header?: string
+  first?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <ListGroup style={styles.group}>
+    <ListSection
+      variant="plain"
+      header={props.header}
+      first={props.first}
+      className={props.header === undefined ? 'pt-2' : undefined}
+    >
       {props.options.map((option) => (
         <ListRow
           key={option.value}
@@ -89,27 +96,25 @@ function ChoiceRows<T extends string>(props: {
           onPress={() => props.onSelect(option.value)}
         />
       ))}
-    </ListGroup>
+    </ListSection>
   )
 }
 
 type CheckRow = { key: string; title: string; subtitle?: string; checked: boolean }
 
 function CheckRows(props: { rows: readonly CheckRow[]; onToggle: (key: string) => void }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <ListGroup style={styles.group}>
+    <ListSection variant="plain" className="pt-2">
       {props.rows.map((row) => (
         <ListRow
           key={row.key}
           title={row.title}
           subtitle={row.subtitle}
           selected={row.checked}
-          accessibilityRole="checkbox"
           onPress={() => props.onToggle(row.key)}
         />
       ))}
-    </ListGroup>
+    </ListSection>
   )
 }
 
@@ -154,8 +159,9 @@ function IssueSourcePage({ model }: { model: ConnectionPresentationModel }) {
     <>
       {model.githubIssueSourceRows.map(({ repo, sources }, index) => (
         <View key={repo.id}>
-          <SectionHeader title={repo.displayName} first={index === 0} />
           <ChoiceRows
+            header={repo.displayName}
+            first={index === 0}
             options={[
               {
                 value: 'upstream' as const,
@@ -225,7 +231,6 @@ function LinearTeamsPage({ model }: { model: ConnectionPresentationModel }) {
 }
 
 function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
-  const styles = useThemedStyles(stylesSheet)
   const { loadGitHubProjects, setGithubProjectError, setShowFilterSheet } = model
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
   useEffect(() => {
@@ -234,7 +239,7 @@ function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
     })
   }, [loadGitHubProjects, setGithubProjectError])
   return (
-    <View style={styles.body}>
+    <View className="gap-2">
       {/* Picking commits the view; the sheet closes so a view choice it asks for shows. */}
       {renderMobileTasksGitHubProjectPickerBody(model, () => setShowFilterSheet(false))}
     </View>
@@ -376,20 +381,19 @@ export function MobileTasksFilterPage({
   const t = useMobileTranslation()
   return (
     <>
-      <SheetHeader
+      <Bar
+        surface="sheet"
         title={pageTitle(page, t)}
-        onBack={{
-          label: t('tasks.filterSheet.backToFilter', 'Back to Filter'),
-          onPress: onBack
-        }}
-        trailing={done}
+        leading={
+          <IconButton
+            icon={ChevronLeftGlyph}
+            accessibilityLabel={t('tasks.filterSheet.backToFilter', 'Back to Filter')}
+            onPress={onBack}
+          />
+        }
+        trailing={<BarTextAction kind="confirm" label={done.label} onPress={done.onPress} />}
       />
       <FilterPageBody model={model} page={page} />
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  group: { marginBottom: spacing.md },
-  body: { gap: spacing.sm }
-}))

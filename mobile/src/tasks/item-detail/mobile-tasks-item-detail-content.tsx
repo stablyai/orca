@@ -1,17 +1,19 @@
-import type { ReactNode } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
 } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { Text, View } from 'react-native'
 import { CircleCheck, FolderKanban, Gauge, ListChecks, Tag, Users } from 'lucide-react-native'
-import { spacing, type MobilePalette } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
+import type { UiIcon } from '../../ui/icon'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { StatusBadge, type StatusTone } from '../../ui/components/Badge'
+import { Spinner } from '../../ui/components/Progress'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
+import { MobileTaskListHeader } from '../task-list/mobile-task-row'
+import { DetailErrorText, DetailMutedText, DetailSectionBody } from './mobile-tasks-detail-parts'
 import { discussionSummary } from './mobile-tasks-item-comments'
 import {
   renderMobileTasksItemBodyEditor,
@@ -19,13 +21,7 @@ import {
   renderMobileTasksItemFiles
 } from './mobile-tasks-item-review-sections'
 import { renderMobileTasksItemFieldEditors } from './mobile-tasks-item-field-editors'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
-import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import type { DetailPayload, GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 
 export type MobileTasksDetailSubpage = 'checks' | 'subIssues'
@@ -33,9 +29,8 @@ export type MobileTasksDetailSubpage = 'checks' | 'subIssues'
 /** What a PR's checks say in one word, from the shared summary the list row's tone also reads. */
 function checksValue(
   checks: readonly GitHubDetailCheck[],
-  t: Translate,
-  colors: MobilePalette
-): { text: string; color?: string } {
+  t: Translate
+): { text: string; tone?: StatusTone } {
   const summary = summarizeProviderChecks(checks)
   switch (getProviderChecksOutcome(summary)) {
     case 'failure':
@@ -43,7 +38,7 @@ function checksValue(
         text: t('tasks.itemDetailContent.checksFailing', '{{count}} failing', {
           count: summary.failed - (summary.cancelled ?? 0)
         }),
-        color: colors.statusRed
+        tone: 'danger'
       }
     case 'pending':
       return {
@@ -56,7 +51,7 @@ function checksValue(
     case 'success':
       return {
         text: t('tasks.itemDetailContent.checksPassed', 'All passed'),
-        color: colors.statusGreen
+        tone: 'success'
       }
     case 'neutral':
     case 'none':
@@ -66,10 +61,11 @@ function checksValue(
 
 type FactRow = {
   key: string
-  icon: ReactNode
+  icon: UiIcon
   title: string
   value: string
-  valueColor?: string
+  // A status the value carries (checks failing or passed), as a soft badge.
+  tone?: StatusTone
   onPress?: () => void
 }
 
@@ -77,12 +73,8 @@ function factRows(
   payload: DetailPayload,
   isPullRequest: boolean,
   openSubpage: (page: MobileTasksDetailSubpage) => void,
-  t: Translate,
-  colors: MobilePalette
+  t: Translate
 ): FactRow[] {
-  const icon = (Icon: typeof Users) => (
-    <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
-  )
   const rows: FactRow[] = []
   const assignees =
     payload.provider === 'github' || payload.provider === 'gitlab'
@@ -93,7 +85,7 @@ function factRows(
   if (assignees.length > 0) {
     rows.push({
       key: 'assignees',
-      icon: icon(Users),
+      icon: Users,
       title: t('tasks.itemDetailContent.assignees', 'Assignees'),
       value: assignees.join(', ')
     })
@@ -101,7 +93,7 @@ function factRows(
   if (payload.labels.length > 0) {
     rows.push({
       key: 'labels',
-      icon: icon(Tag),
+      icon: Tag,
       title: t('tasks.itemDetailContent.labels', 'Labels'),
       value: payload.labels.join(', ')
     })
@@ -109,7 +101,7 @@ function factRows(
   if (payload.provider === 'jira' && payload.priorityName) {
     rows.push({
       key: 'priority',
-      icon: icon(Gauge),
+      icon: Gauge,
       title: t('tasks.itemDetailContent.priority', 'Priority'),
       value: payload.priorityName
     })
@@ -123,26 +115,26 @@ function factRows(
   if (project) {
     rows.push({
       key: 'project',
-      icon: icon(FolderKanban),
+      icon: FolderKanban,
       title: t('tasks.itemDetailContent.project', 'Project'),
       value: project
     })
   }
   if (payload.provider === 'github' && isPullRequest && payload.checks.length > 0) {
-    const checks = checksValue(payload.checks, t, colors)
+    const checks = checksValue(payload.checks, t)
     rows.push({
       key: 'checks',
-      icon: icon(CircleCheck),
+      icon: CircleCheck,
       title: t('tasks.itemDetailContent.checks', 'Checks'),
       value: checks.text,
-      valueColor: checks.color,
+      tone: checks.tone,
       onPress: () => openSubpage('checks')
     })
   }
   if (payload.provider === 'linear' && payload.children.length > 0) {
     rows.push({
       key: 'subIssues',
-      icon: icon(ListChecks),
+      icon: ListChecks,
       title: t('tasks.itemDetailContent.subIssues', 'Sub-issues'),
       value: String(payload.children.length),
       onPress: () => openSubpage('subIssues')
@@ -159,9 +151,6 @@ export function MobileTasksItemDetailContent({
   model: ConnectionPresentationModel
   openSubpage: (page: MobileTasksDetailSubpage) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
   const {
     actionItem,
@@ -186,7 +175,9 @@ export function MobileTasksItemDetailContent({
   }
   if (detailLoading) {
     return (
-      <MobileStateView loading title={t('tasks.itemDetailContent.loading', 'Loading details…')} />
+      <View className="items-center py-6">
+        <Spinner label={t('tasks.itemDetailContent.loading', 'Loading details…')} />
+      </View>
     )
   }
   if (detailError) {
@@ -203,49 +194,50 @@ export function MobileTasksItemDetailContent({
   const isPullRequest =
     (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
     (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
-  const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
+  const facts = factRows(detailPayload, isPullRequest, openSubpage, t)
   return (
     <>
       {facts.length > 0 ? (
-        <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+        <ListSection variant="plain" className="pt-4">
           {facts.map((row) => (
             <ListRow
               key={row.key}
-              leading={row.icon}
+              leading={{ kind: 'icon', icon: row.icon }}
               title={row.title}
-              value={row.value}
-              valueColor={row.valueColor}
+              value={row.tone ? undefined : row.value}
+              trailing={row.tone ? <StatusBadge label={row.value} tone={row.tone} /> : undefined}
+              accessibilityLabel={`${row.title}, ${row.value}`}
               navigates={row.onPress !== undefined}
               onPress={row.onPress}
             />
           ))}
-        </ListGroup>
+        </ListSection>
       ) : null}
 
-      <SectionHeader title={t('tasks.itemDetailContent.description', 'Description')} />
-      <View style={styles.body}>{renderMobileTasksItemBodyEditor(model)}</View>
+      <MobileTaskListHeader
+        title={t('tasks.itemDetailContent.description', 'Description')}
+        first={false}
+      />
+      <DetailSectionBody>{renderMobileTasksItemBodyEditor(model)}</DetailSectionBody>
 
       {renderMobileTasksItemFieldEditors(model)}
       {renderMobileTasksItemReviewPanel(model)}
       {renderMobileTasksItemFiles(model)}
 
-      <SectionHeader
+      <MobileTaskListHeader
+        first={false}
         title={t('tasks.itemDetailContent.discussion', 'Discussion')}
         trailing={
           detailPayload.comments.length > 0 ? String(detailPayload.comments.length) : undefined
         }
       />
-      <View style={styles.body}>
+      <DetailSectionBody>
         {detailPayload.comments.length === 0 ? (
-          <Text style={legacyStyles.detailMuted}>
-            {discussionSummary(t, detailPayload.comments.length)}
-          </Text>
+          <DetailMutedText>{discussionSummary(t, detailPayload.comments.length)}</DetailMutedText>
         ) : (
           detailCommentGroups.map(renderDetailCommentGroup)
         )}
-        {commentSendNotice ? (
-          <Text style={legacyStyles.detailError}>{commentSendNotice.text}</Text>
-        ) : null}
+        {commentSendNotice ? <DetailErrorText>{commentSendNotice.text}</DetailErrorText> : null}
         {(detailPayload.provider === 'github' && actionItem.provider === 'github') ||
         (detailPayload.provider === 'gitlab' && actionItem.provider === 'gitlab')
           ? renderCommentComposer({
@@ -263,12 +255,7 @@ export function MobileTasksItemDetailContent({
               onSubmit: () => void addLinearComment(actionItem)
             })
           : null}
-      </View>
+      </DetailSectionBody>
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  body: { paddingHorizontal: spacing.lg, gap: spacing.sm }
-}))

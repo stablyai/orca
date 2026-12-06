@@ -11,13 +11,23 @@ import {
 import { splitReviewerList } from './mobile-tasks-reviewer-linear'
 import { GitHubPrFileDiff } from '../hosted-review/MobileTasksPrFileDiff'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { TextField } from '../../components/composer-input/TextField'
-import { pressedStyle } from '../../theme/mobile-theme'
-import { Pressable, Text, View, ActivityIndicator } from 'react-native'
+import { TextField } from '../../ui/components/TextField'
+import { Button } from '../../ui/components/Button'
+import { Avatar } from '../../ui/components/Avatar'
+import { Text } from '../../ui/components/Text'
+import { Spinner } from '../../ui/components/Progress'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
-import { Check } from 'lucide-react-native'
 import { detailPayloadBody } from '../mobile-tasks-provider-detail-types'
-import { SectionHeader } from '../../components/list/ListGroup'
+import { MobileTaskListHeader } from '../task-list/mobile-task-row'
+import {
+  DetailChipRow,
+  DetailLoading,
+  DetailMutedText,
+  DetailSectionBody,
+  DetailToggleChip
+} from './mobile-tasks-detail-parts'
 
 export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationModel) {
   const {
@@ -98,8 +108,6 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
     mutatingStatus,
     requestGitHubReviewers,
     setItemReviewersDraft,
-    colors,
-    styles,
     t
   } = model
   if (!actionItem || !detailPayload) {
@@ -109,98 +117,80 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
     actionItem.provider === 'github' &&
     actionItem.source.type === 'pr' ? (
     <View>
-      <SectionHeader
+      <MobileTaskListHeader
+        first={false}
         title={t('tasks.itemReviewSections.reviewersTitle', 'Reviewers')}
         trailing={
           detailPayload.provider === 'github' ? getGitHubReviewSummary(detailPayload) : undefined
         }
       />
-      <View style={styles.itemSectionBody}>
+      <DetailSectionBody>
         {detailPayload.provider === 'github' ? (
           getGitHubReviewerRows(detailPayload).length === 0 ? (
-            <Text style={styles.detailMuted}>
+            <DetailMutedText>
               {t('tasks.itemReviewSections.noReviewersRequested', 'No reviewers requested.')}
-            </Text>
+            </DetailMutedText>
           ) : (
             getGitHubReviewerRows(detailPayload).map((reviewer) => (
-              <View key={reviewer.login} style={styles.reviewerRow}>
-                <View style={styles.reviewerAvatar}>
-                  <Text style={styles.reviewerAvatarText}>
-                    {reviewer.login.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={styles.reviewerInfo}>
-                  <Text style={styles.reviewerName} numberOfLines={1}>
-                    {reviewer.login}
-                  </Text>
+              <View key={reviewer.login} className="flex-row items-center gap-3 py-1">
+                <Avatar size={24} name={reviewer.login} />
+                <View className="min-w-0 flex-1">
+                  <Text numberOfLines={1}>{reviewer.login}</Text>
                   {reviewer.name ? (
-                    <Text style={styles.reviewerMeta} numberOfLines={1}>
+                    <Text variant="subhead" tone="muted" numberOfLines={1}>
                       {reviewer.name}
                     </Text>
                   ) : null}
                 </View>
-                <Text style={styles.reviewerState}>{reviewer.stateLabel}</Text>
+                <Text variant="footnote" tone="muted">
+                  {reviewer.stateLabel}
+                </Text>
               </View>
             ))
           )
         ) : null}
         {itemAssignableUsersLoading ? (
-          <View style={styles.detailLoadingInline}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={styles.detailMuted}>
-              {t('tasks.itemReviewSections.loadingReviewers', 'Loading reviewers...')}
-            </Text>
-          </View>
-        ) : itemAssignableUsersError ? (
-          <TasksErrorText
-            model={model}
-            style={styles.detailError}
-            message={itemAssignableUsersError}
+          <DetailLoading
+            label={t('tasks.itemReviewSections.loadingReviewers', 'Loading reviewers...')}
           />
+        ) : itemAssignableUsersError ? (
+          <TasksErrorText model={model} message={itemAssignableUsersError} />
         ) : itemReviewerCandidates.length === 0 ? (
-          <Text style={styles.detailMuted}>
+          <DetailMutedText>
             {t('tasks.itemReviewSections.noReviewerSuggestions', 'No reviewer suggestions found.')}
-          </Text>
+          </DetailMutedText>
         ) : (
-          <View style={styles.chipRow}>
+          <DetailChipRow>
             {itemReviewerCandidates.map((user) => {
               const selected = itemSelectedReviewerLogins.has(user.login.trim().toLowerCase())
               return (
-                <Pressable
+                <DetailToggleChip
                   key={user.login}
-                  style={({ pressed }) => [
-                    styles.detailChip,
-                    selected ? styles.detailChipSelected : undefined,
-                    pressed && pressedStyle
-                  ]}
+                  label={user.login}
+                  selected={selected}
                   disabled={mutatingStatus || selected}
                   onPress={() => void requestGitHubReviewers(actionItem, [user.login])}
-                >
-                  <View style={styles.issueTypeChipContent}>
-                    {selected ? <Check size={12} color={colors.accentBlue} /> : null}
-                    <Text style={styles.detailChipText}>{user.login}</Text>
-                  </View>
-                </Pressable>
+                />
               )
             })}
-          </View>
+          </DetailChipRow>
         )}
         <TextField
           value={itemReviewersDraft}
           onChangeText={setItemReviewersDraft}
-          placeholder={t('tasks.itemReviewSections.reviewersPlaceholder', 'Request reviewers')}
+          label={t('tasks.itemReviewSections.reviewersPlaceholder', 'Request reviewers')}
           autoCapitalize="none"
         />
-        <Pressable
-          style={({ pressed }) => [styles.inlineSaveButton, pressed && pressedStyle]}
-          disabled={mutatingStatus || splitReviewerList(itemReviewersDraft).length === 0}
-          onPress={() => void requestGitHubReviewers(actionItem)}
-        >
-          <Text style={styles.inlineSaveText}>
-            {t('tasks.itemReviewSections.requestReview', 'Request review')}
-          </Text>
-        </Pressable>
-      </View>
+        <View className="items-start">
+          <Button
+            size="sm"
+            variant="secondary"
+            label={t('tasks.itemReviewSections.requestReview', 'Request review')}
+            disabled={mutatingStatus || splitReviewerList(itemReviewersDraft).length === 0}
+            onPress={() => void requestGitHubReviewers(actionItem)}
+          />
+        </View>
+      </DetailSectionBody>
     </View>
   ) : null
 }
@@ -218,8 +208,7 @@ export function renderMobileTasksItemFiles(model: ConnectionPresentationModel) {
     setPrFileCommentDrafts,
     toggleGitHubFileExpansion,
     toggleGitHubFileViewed,
-    colors,
-    styles,
+    uiColors,
     t
   } = model
   if (!actionItem || !detailPayload) {
@@ -229,51 +218,59 @@ export function renderMobileTasksItemFiles(model: ConnectionPresentationModel) {
     detailPayload.provider === 'github' &&
     detailPayload.files.length > 0 ? (
     <View>
-      <SectionHeader title={t('tasks.itemReviewSections.changedFilesTitle', 'Changed files')} />
-      <View style={styles.itemSectionBody}>
+      <MobileTaskListHeader
+        title={t('tasks.itemReviewSections.changedFilesTitle', 'Changed files')}
+        first={false}
+      />
+      <DetailSectionBody>
         {detailPayload.files.map((file) =>
           actionItem.provider === 'github' && actionItem.source.type === 'pr' ? (
-            <View key={file.path} style={styles.fileCard}>
+            <View key={file.path} className="gap-1 rounded-md bg-fill p-2">
               <Pressable
-                style={({ pressed }) => [
-                  styles.fileActionRow,
-                  pressed && { backgroundColor: colors.translucentFill }
-                ]}
                 disabled={mutatingStatus}
                 onPress={() => void toggleGitHubFileExpansion(actionItem, file)}
               >
-                <Text style={styles.detailLine}>
-                  {file.path}
-                  {typeof file.additions === 'number' || typeof file.deletions === 'number'
-                    ? ` · +${file.additions ?? 0} -${file.deletions ?? 0}`
-                    : ''}
-                </Text>
-                <Text style={styles.detailSectionMeta}>
-                  {expandedPrFilePath === file.path
-                    ? t('tasks.itemReviewSections.hideFile', 'Hide')
-                    : t('tasks.itemReviewSections.viewFile', 'View')}
-                </Text>
+                {({ pressed }) => (
+                  <MotionSurface
+                    className="flex-row items-center justify-between gap-2 rounded-sm py-0.5"
+                    style={pressFillStyle(pressed, uiColors.fillPressed)}
+                  >
+                    <Text variant="mono" tone="muted" className="min-w-0 flex-1">
+                      {file.path}
+                      {typeof file.additions === 'number' || typeof file.deletions === 'number'
+                        ? ` · +${file.additions ?? 0} -${file.deletions ?? 0}`
+                        : ''}
+                    </Text>
+                    <Text variant="footnote" tone="brand">
+                      {expandedPrFilePath === file.path
+                        ? t('tasks.itemReviewSections.hideFile', 'Hide')
+                        : t('tasks.itemReviewSections.viewFile', 'View')}
+                    </Text>
+                  </MotionSurface>
+                )}
               </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
-                disabled={mutatingStatus || !detailPayload.pullRequestId}
-                onPress={() => void toggleGitHubFileViewed(actionItem, file)}
-              >
-                <Text style={styles.inlineSaveText}>
-                  {file.viewerViewedState === 'VIEWED'
-                    ? t('tasks.itemReviewSections.markUnviewed', 'Mark unviewed')
-                    : t('tasks.itemReviewSections.markViewed', 'Mark viewed')}
-                </Text>
-              </Pressable>
+              <View className="items-start">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label={
+                    file.viewerViewedState === 'VIEWED'
+                      ? t('tasks.itemReviewSections.markUnviewed', 'Mark unviewed')
+                      : t('tasks.itemReviewSections.markViewed', 'Mark viewed')
+                  }
+                  disabled={mutatingStatus || !detailPayload.pullRequestId}
+                  onPress={() => void toggleGitHubFileViewed(actionItem, file)}
+                />
+              </View>
               {expandedPrFilePath === file.path ? (
-                <View style={styles.filePreview}>
+                <View className="mt-1 gap-1">
                   {prFileLoadingPath === file.path ? (
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
+                    <Spinner />
                   ) : prFileContents[file.path]?.originalIsBinary ||
                     prFileContents[file.path]?.modifiedIsBinary ? (
-                    <Text style={styles.detailMuted}>
+                    <DetailMutedText>
                       {t('tasks.itemReviewSections.binaryFile', 'Binary file.')}
-                    </Text>
+                    </DetailMutedText>
                   ) : prFileContents[file.path] ? (
                     <GitHubPrFileDiff
                       filePath={file.path}
@@ -291,18 +288,18 @@ export function renderMobileTasksItemFiles(model: ConnectionPresentationModel) {
                       }
                     />
                   ) : (
-                    <Text style={styles.detailMuted}>
+                    <DetailMutedText>
                       {t(
                         'tasks.itemReviewSections.fileContentsUnavailable',
                         'File contents unavailable.'
                       )}
-                    </Text>
+                    </DetailMutedText>
                   )}
                 </View>
               ) : null}
             </View>
           ) : (
-            <Text key={file.path} style={styles.detailLine}>
+            <Text key={file.path} variant="mono" tone="muted">
               {file.path}
               {typeof file.additions === 'number' || typeof file.deletions === 'number'
                 ? ` · +${file.additions ?? 0} -${file.deletions ?? 0}`
@@ -310,7 +307,7 @@ export function renderMobileTasksItemFiles(model: ConnectionPresentationModel) {
             </Text>
           )
         )}
-      </View>
+      </DetailSectionBody>
     </View>
   ) : null
 }

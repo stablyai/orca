@@ -1,9 +1,10 @@
-import { View, Text } from 'react-native'
+import { View } from '../../ui/primitives'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { SheetTitleBlock } from '../item-detail/mobile-tasks-detail-parts'
 import { Copy, ExternalLink, FolderOpen, GitBranch } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import {
   AddProjectView,
@@ -19,8 +20,6 @@ export function renderMobileTasksProjectMissingRepoDrawer(
   addProject: MobileTasksAddProject
 ) {
   const {
-    colors,
-    styles,
     t,
     copiedLinkKey,
     copyTextToClipboard,
@@ -55,49 +54,45 @@ export function renderMobileTasksProjectMissingRepoDrawer(
         <View>
           {addHere ? (
             <>
-              <SheetHeader
+              <SheetTitleBlock
                 title={t('tasks.projectDetailDrawer.notInOrca', 'Not in Orca')}
                 subtitle={`${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`}
               />
-              <ListGroup separatorInset={LIST_LEADING_INSET}>
+              <ListSection variant="plain">
                 <ListRow
                   key="clone"
                   title={t('tasks.projectDetailDrawer.cloneTo', 'Clone to {{host}}', {
                     host: addHere
                   })}
-                  leading={<GitBranch size={16} color={colors.textPrimary} />}
+                  leading={{ kind: 'icon', icon: GitBranch }}
                   onPress={() => addProject.start('clone')}
                 />
                 <ListRow
                   key="folder"
                   title={t('tasks.projectDetailDrawer.chooseItsFolder', 'Choose its folder…')}
-                  leading={<FolderOpen size={16} color={colors.textPrimary} />}
+                  leading={{ kind: 'icon', icon: FolderOpen }}
                   onPress={() => addProject.start('folder')}
                 />
-              </ListGroup>
-              <View style={styles.groupGap} />
+              </ListSection>
+              <View className="h-4" />
             </>
           ) : (
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>
-                {t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
-              </Text>
-              <Text style={styles.sheetSubtitle}>
-                {t(
-                  'tasks.projectDetailDrawer.addRepositoryFromDesktop',
-                  '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
-                  { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
-                )}
-              </Text>
-            </View>
+            <SheetTitleBlock
+              title={t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
+              subtitle={t(
+                'tasks.projectDetailDrawer.addRepositoryFromDesktop',
+                '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
+                { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
+              )}
+            />
           )}
 
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
+          <ListSection variant="plain">
             {projectRepoNotInOrca.url ? (
               <ListRow
                 key="open"
                 title={t('tasks.projectDetailDrawer.openInGitHub', 'Open in GitHub')}
-                leading={<ExternalLink size={16} color={colors.textPrimary} />}
+                leading={{ kind: 'icon', icon: ExternalLink }}
                 onPress={() => {
                   if (projectRepoNotInOrca.url) {
                     void openExternalLink(projectRepoNotInOrca.url)
@@ -113,7 +108,7 @@ export function renderMobileTasksProjectMissingRepoDrawer(
                   ? t('common.copied', 'Copied')
                   : t('tasks.projectDetailDrawer.copyRepository', 'Copy repository')
               }
-              leading={<Copy size={16} color={colors.textPrimary} />}
+              leading={{ kind: 'icon', icon: Copy }}
               onPress={() =>
                 void copyTextToClipboard(
                   `project-repo:${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`,
@@ -121,7 +116,7 @@ export function renderMobileTasksProjectMissingRepoDrawer(
                 )
               }
             />
-          </ListGroup>
+          </ListSection>
         </View>
       ) : null}
     </BottomDrawer>

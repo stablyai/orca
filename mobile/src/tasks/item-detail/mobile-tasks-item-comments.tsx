@@ -1,12 +1,8 @@
-import type { ReactNode } from 'react'
-import { View, Text } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { gitLabTodoTargetLabel } from './mobile-tasks-item-mapping'
-import { COMMENT_REACTION_EMOJI } from '../task-list/mobile-tasks-options'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
-import type { MobileTasksStyles } from '../mobile-tasks-legacy-styles'
 
 export function taskKindLabel(item: TaskItem): string {
   if (item.provider === 'github') {
@@ -151,25 +147,4 @@ export function discussionSummary(t: Translate, count: number): string {
     : t('tasks.itemComments.commentCount', '{{commentCount}} comments', {
         commentCount: count
       })
-}
-
-export function renderCommentReactions(
-  styles: MobileTasksStyles,
-  comment: DetailComment
-): ReactNode {
-  const reactions = (comment.reactions ?? []).filter((reaction) => reaction.count > 0)
-  if (reactions.length === 0) {
-    return null
-  }
-  return (
-    <View style={styles.reactionRow}>
-      {reactions.map((reaction) => (
-        <View key={reaction.content} style={styles.reactionChip}>
-          <Text style={styles.reactionText}>
-            {COMMENT_REACTION_EMOJI[reaction.content ?? '']} {reaction.count}
-          </Text>
-        </View>
-      ))}
-    </View>
-  )
 }

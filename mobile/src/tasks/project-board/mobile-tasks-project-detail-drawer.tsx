@@ -1,11 +1,23 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { Text } from '../../ui/components/Text'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { StatusBadge } from '../../ui/components/Badge'
+import { MobileTaskListHeader } from '../task-list/mobile-task-row'
+import {
+  DetailChipRow,
+  DetailErrorText,
+  DetailLoading,
+  DetailMutedText,
+  DetailToggleChip
+} from '../item-detail/mobile-tasks-detail-parts'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { ExternalLink, Copy, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
-import { pressedStyle } from '../../theme/mobile-theme'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import {
   projectRowStatusLabel,
   githubProjectOptionColor,
@@ -23,10 +35,30 @@ import {
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
+function GitHubLogo({ size, color }: { size?: number; color?: string }) {
+  return <TaskProviderLogo provider="github" size={size} color={color ?? ''} />
+}
+
+function ProjectDetailHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  const colors = useUiColors()
+  return (
+    <View className="gap-0.5 px-4 pt-2 pb-2">
+      <View className="flex-row items-center gap-2">
+        <Icon icon={GitHubLogo} size={20} color={colors.foreground} />
+        <Text variant="headline" numberOfLines={2} accessibilityRole="header" className="flex-1">
+          {title}
+        </Text>
+      </View>
+      <Text variant="subhead" tone="muted">
+        {subtitle}
+      </Text>
+    </View>
+  )
+}
+
 export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentationModel) {
   const {
     colors,
-    styles,
     t,
     activeProjectLabel,
     copiedLinkKey,
@@ -54,134 +86,106 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
     >
       {projectRowItem ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <View style={styles.sheetTitleRow}>
-              <TaskProviderLogo provider="github" size={16} color={colors.textPrimary} />
-              <Text style={styles.sheetTitle} numberOfLines={2}>
-                {projectRowItem.content.title}
-              </Text>
-            </View>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.projectDetailDrawer.projectSubtitle',
-                'GitHub Project · {{repository}}{{itemNumber}}',
-                {
-                  repository: projectRowItem.content.repository ?? activeProjectLabel,
-                  itemNumber: projectNumber ? ` #${projectNumber}` : ''
-                }
-              )}
-            </Text>
-          </View>
+          <ProjectDetailHeading
+            title={projectRowItem.content.title}
+            subtitle={t(
+              'tasks.projectDetailDrawer.projectSubtitle',
+              'GitHub Project · {{repository}}{{itemNumber}}',
+              {
+                repository: projectRowItem.content.repository ?? activeProjectLabel,
+                itemNumber: projectNumber ? ` #${projectNumber}` : ''
+              }
+            )}
+          />
 
-          <View style={styles.detailGroup}>
-            <View style={styles.detailMetaGrid}>
-              <View style={styles.detailMetaItem}>
-                <Text style={styles.detailMetaLabel}>
-                  {t('tasks.projectDetailDrawer.type', 'Type')}
-                </Text>
-                <Text style={styles.detailMetaValue}>
-                  {projectRowItem.itemType === 'PULL_REQUEST'
-                    ? t('tasks.projectDetailDrawer.pullRequest', 'Pull request')
-                    : projectRowItem.itemType === 'ISSUE'
-                      ? t('tasks.projectDetailDrawer.issue', 'Issue')
-                      : projectRowItem.itemType === 'DRAFT_ISSUE'
-                        ? t('tasks.projectDetailDrawer.draftIssue', 'Draft issue')
-                        : t('tasks.projectDetailDrawer.projectItem', 'Project item')}
-                </Text>
-              </View>
-              <View style={styles.detailMetaItem}>
-                <Text style={styles.detailMetaLabel}>
-                  {t('tasks.projectDetailDrawer.status', 'Status')}
-                </Text>
-                <Text style={styles.detailMetaValue}>{projectRowStatusLabel(projectRowItem)}</Text>
-              </View>
-            </View>
+          <ListSection variant="plain">
+            <ListRow
+              key="type"
+              title={t('tasks.projectDetailDrawer.type', 'Type')}
+              value={
+                projectRowItem.itemType === 'PULL_REQUEST'
+                  ? t('tasks.projectDetailDrawer.pullRequest', 'Pull request')
+                  : projectRowItem.itemType === 'ISSUE'
+                    ? t('tasks.projectDetailDrawer.issue', 'Issue')
+                    : projectRowItem.itemType === 'DRAFT_ISSUE'
+                      ? t('tasks.projectDetailDrawer.draftIssue', 'Draft issue')
+                      : t('tasks.projectDetailDrawer.projectItem', 'Project item')
+              }
+            />
+            <ListRow
+              key="status"
+              title={t('tasks.projectDetailDrawer.status', 'Status')}
+              value={projectRowStatusLabel(projectRowItem)}
+            />
+          </ListSection>
+
+          <View className="gap-3 px-4 pt-2 pb-4">
             {SHOW_MOBILE_DETAIL_LABEL_CHIPS &&
             (projectRowDetail?.provider === 'github'
               ? projectRowDetail.labels
               : projectRowItem.content.labels.map((label) => label.name)
             ).length > 0 ? (
-              <View style={styles.chipRow}>
+              <DetailChipRow>
                 {(projectRowDetail?.provider === 'github'
                   ? projectRowDetail.labels
                   : projectRowItem.content.labels.map((label) => label.name)
                 )
                   .slice(0, 6)
                   .map((label) => (
-                    <View key={label} style={styles.detailChip}>
-                      <Text style={styles.detailChipText}>{label}</Text>
-                    </View>
+                    <StatusBadge key={label} label={label} />
                   ))}
-              </View>
+              </DetailChipRow>
             ) : null}
             {SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowItem.itemType === 'ISSUE' ? (
-              <View style={styles.detailSection}>
-                <View style={styles.detailSectionHeader}>
-                  <Text style={styles.detailSectionTitle}>
-                    {t('tasks.projectDetailDrawer.issueType', 'Issue type')}
-                  </Text>
-                  <Text style={styles.detailSectionMeta}>
-                    {projectRowItem.content.issueType?.name ??
-                      t('tasks.projectDetailDrawer.noType', 'No type')}
-                  </Text>
-                </View>
+              <View className="gap-2">
+                <MobileTaskListHeader
+                  first
+                  title={t('tasks.projectDetailDrawer.issueType', 'Issue type')}
+                  trailing={
+                    projectRowItem.content.issueType?.name ??
+                    t('tasks.projectDetailDrawer.noType', 'No type')
+                  }
+                />
                 {projectIssueTypesLoading ? (
-                  <View style={styles.detailLoadingInline}>
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
-                    <Text style={styles.detailMuted}>
-                      {t('tasks.projectDetailDrawer.loadingIssueTypes', 'Loading issue types...')}
-                    </Text>
-                  </View>
+                  <DetailLoading
+                    label={t(
+                      'tasks.projectDetailDrawer.loadingIssueTypes',
+                      'Loading issue types...'
+                    )}
+                  />
                 ) : projectIssueTypesError ? (
-                  <Text style={styles.detailError}>{projectIssueTypesError}</Text>
+                  <DetailErrorText>{projectIssueTypesError}</DetailErrorText>
                 ) : projectIssueTypes.length === 0 ? (
-                  <Text style={styles.detailMuted}>
+                  <DetailMutedText>
                     {t(
                       'tasks.projectDetailDrawer.noIssueTypes',
                       'No issue types configured for this repository.'
                     )}
-                  </Text>
+                  </DetailMutedText>
                 ) : (
-                  <View style={styles.chipRow}>
+                  <DetailChipRow>
                     {projectIssueTypes.map((issueType) => {
                       const selected = projectRowItem.content.issueType?.id === issueType.id
                       return (
-                        <Pressable
+                        <DetailToggleChip
                           key={issueType.id}
-                          style={({ pressed }) => [
-                            styles.detailChip,
-                            selected ? styles.detailChipSelected : undefined,
-                            pressed && pressedStyle
-                          ]}
+                          label={issueType.name}
+                          selected={selected}
+                          dotColor={githubProjectOptionColor(issueType.color, colors)}
                           disabled={projectMutating || selected}
                           onPress={() => void mutateProjectRowIssueType(projectRowItem, issueType)}
-                        >
-                          <View style={styles.issueTypeChipContent}>
-                            <View
-                              style={[
-                                styles.issueTypeDot,
-                                {
-                                  backgroundColor: githubProjectOptionColor(issueType.color, colors)
-                                }
-                              ]}
-                            />
-                            <Text style={styles.detailChipText}>{issueType.name}</Text>
-                          </View>
-                        </Pressable>
+                        />
                       )
                     })}
                     {projectRowItem.content.issueType ? (
-                      <Pressable
-                        style={({ pressed }) => [styles.detailChip, pressed && pressedStyle]}
+                      <DetailToggleChip
+                        label={t('tasks.projectDetailDrawer.clearType', 'Clear type')}
+                        selected={false}
                         disabled={projectMutating}
                         onPress={() => void mutateProjectRowIssueType(projectRowItem, null)}
-                      >
-                        <Text style={styles.detailChipText}>
-                          {t('tasks.projectDetailDrawer.clearType', 'Clear type')}
-                        </Text>
-                      </Pressable>
+                      />
                     ) : null}
-                  </View>
+                  </DetailChipRow>
                 )}
               </View>
             ) : null}
@@ -191,12 +195,12 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
             {renderMobileTasksProjectLoadedDetail(model)}
           </View>
 
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
+          <ListSection variant="plain">
             {canCreateWorkspaceFromProjectRow(projectRowItem) ? (
               <ListRow
                 key="create"
                 title={t('tasks.projectDetailDrawer.createWorkspace', 'Create Workspace')}
-                leading={<Plus size={16} color={colors.textPrimary} />}
+                leading={{ kind: 'icon', icon: Plus }}
                 disabled={creatingKey === `github-project:${projectRowItem.id}`}
                 onPress={() =>
                   projectRowHandoff.closeThen(
@@ -205,7 +209,7 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                 }
               />
             ) : (
-              <Text key="create-note" style={styles.groupNote}>
+              <Text key="create-note" variant="subhead" tone="muted" className="px-4 py-3">
                 {t(
                   'tasks.projectDetailDrawer.workspaceCreationRequirement',
                   'Workspaces can only be created from GitHub issues and pull requests.'
@@ -216,7 +220,7 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
               <ListRow
                 key="open"
                 title={t('tasks.projectDetailDrawer.openInGitHub', 'Open in GitHub')}
-                leading={<ExternalLink size={16} color={colors.textPrimary} />}
+                leading={{ kind: 'icon', icon: ExternalLink }}
                 onPress={() => {
                   if (projectRowItem.content.url) {
                     void openExternalLink(projectRowItem.content.url)
@@ -232,7 +236,7 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                     ? t('common.copied', 'Copied')
                     : t('tasks.projectDetailDrawer.copyGitHubLink', 'Copy GitHub link')
                 }
-                leading={<Copy size={16} color={colors.textPrimary} />}
+                leading={{ kind: 'icon', icon: Copy }}
                 onPress={() =>
                   projectRowItem.content.url
                     ? void copyTaskLink(
@@ -253,13 +257,10 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                     ? t('tasks.projectDetailDrawer.reopenItem', 'Reopen item')
                     : t('tasks.projectDetailDrawer.closeItem', 'Close item')
                 }
-                leading={
-                  projectRowItem.content.state === 'CLOSED' ? (
-                    <RefreshCw size={16} color={colors.textPrimary} />
-                  ) : (
-                    <X size={16} color={colors.textPrimary} />
-                  )
-                }
+                leading={{
+                  kind: 'icon',
+                  icon: projectRowItem.content.state === 'CLOSED' ? RefreshCw : X
+                }}
                 disabled={projectMutating}
                 onPress={() =>
                   setPendingHostedStateChange({
@@ -284,12 +285,12 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                         'Merge requires this repository in Orca.'
                       )
                 }
-                leading={<GitBranch size={16} color={colors.textPrimary} />}
+                leading={{ kind: 'icon', icon: GitBranch }}
                 disabled={projectMutating || !projectRowHostedRepo}
                 onPress={() => setMergeMethodProjectRow(projectRowItem)}
               />
             ) : null}
-          </ListGroup>
+          </ListSection>
         </View>
       ) : null}
     </BottomDrawer>

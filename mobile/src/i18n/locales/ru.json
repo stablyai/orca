@@ -5456,7 +5456,6 @@
       "mergeRequestMergeMessage": "Выберите способ слияния этого запроса на слияние.",
       "mergeRequestTitle": "Запрос на слияние",
       "pullRequestMergeMessage": "Выберите способ слияния этого пул-реквеста.",
-      "retryLoadingIssues": "Повторить загрузку задач из {{source}}",
       "retrying": "Повторная попытка…",
       "sourceFallback": "Предпочтительный источник задач upstream недоступен для {{repo}}. Используется origin.",
       "subIssueDataUnavailable": "Ваш токен не даёт доступа к данным подзадач.",

@@ -1,12 +1,16 @@
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { View, Text, ActivityIndicator } from 'react-native'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
+import { View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { Spinner } from '../../../ui/components/Progress'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { SheetTitleBlock } from '../../item-detail/mobile-tasks-detail-parts'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../../task-list/mobile-tasks-options'
 
 export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentationModel) {
   const {
-    colors,
+    uiColors,
     linearStates,
     linearStatesError,
     linearStatesLoading,
@@ -14,7 +18,6 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
     mutatingStatus,
     setLinearStatus,
     setLinearStatusPickerItem,
-    styles,
     t,
     taskUiReady
   } = model
@@ -24,27 +27,24 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
       onClose={() => setLinearStatusPickerItem(null)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
     >
-      <View style={styles.sheetHeader}>
-        <Text style={styles.sheetTitle}>
-          {t('tasks.filterPickers.changeStatus', 'Change Status')}
-        </Text>
-        <Text style={styles.sheetSubtitle}>
-          {linearStatusPickerItem?.source.identifier ??
-            t('tasks.filterPickers.linearIssue', 'Linear issue')}
-        </Text>
-      </View>
-      <ListGroup>
+      <SheetTitleBlock
+        title={t('tasks.filterPickers.changeStatus', 'Change Status')}
+        subtitle={
+          linearStatusPickerItem?.source.identifier ??
+          t('tasks.filterPickers.linearIssue', 'Linear issue')
+        }
+      />
+      <ListSection variant="plain" className="pb-4">
         {linearStatesLoading ? (
-          <View style={styles.detailLoadingInline}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={styles.detailMuted}>
-              {t('tasks.filterPickers.loadingStates', 'Loading states...')}
-            </Text>
+          <View key="loading" className="flex-row px-4">
+            <Spinner label={t('tasks.filterPickers.loadingStates', 'Loading states...')} />
           </View>
         ) : linearStatesError ? (
-          <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
+          <Text key="error" variant="subhead" tone="danger" className="px-4 pb-3">
+            {linearStatesError}
+          </Text>
         ) : linearStates.length === 0 ? (
-          <Text style={styles.emptyInlineText}>
+          <Text key="empty" variant="subhead" tone="muted" className="px-4 pb-3">
             {t('tasks.filterPickers.noStates', 'No states available')}
           </Text>
         ) : (
@@ -53,14 +53,17 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
               key={state.id}
               title={state.name}
               subtitle={state.type}
-              leading={
-                <View
-                  style={[
-                    styles.pickerRepoDot,
-                    { backgroundColor: state.color || colors.textMuted }
-                  ]}
-                />
-              }
+              leading={{
+                kind: 'custom',
+                width: 24,
+                node: (
+                  // Linear's own state colour.
+                  <View
+                    className="size-2 self-center rounded-full"
+                    style={{ backgroundColor: state.color || uiColors.mutedForeground }}
+                  />
+                )
+              }}
               selected={
                 state.name === linearStatusPickerItem?.source.state.name &&
                 state.type === linearStatusPickerItem?.source.state.type
@@ -77,7 +80,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
             />
           ))
         )}
-      </ListGroup>
+      </ListSection>
     </BottomDrawer>
   )
 }

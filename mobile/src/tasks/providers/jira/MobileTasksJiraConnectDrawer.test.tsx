@@ -18,25 +18,37 @@ vi.mock('react-native', () => ({
   useColorScheme: () => 'dark',
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
-vi.mock('../../../components/bottom-drawer/BottomDrawer', () => ({
-  BottomDrawer: ({ visible, children }: { visible: boolean; children: ReactNode }) =>
-    createElement('BottomDrawer', { visible }, visible ? children : null)
+vi.mock('../../../ui/components/Sheet', () => ({
+  Sheet: ({
+    visible,
+    header,
+    children
+  }: {
+    visible: boolean
+    header: ReactNode
+    children: ReactNode
+  }) => createElement('Sheet', { visible }, visible ? [header, children] : null)
 }))
-vi.mock('../../../components/composer-input/TextField', () => ({
+vi.mock('../../../ui/components/TextField', () => ({
   TextField: (props: Record<string, unknown>) => createElement('TextField', props)
 }))
-vi.mock('../../../components/list/ListGroup', () => ({
-  ListGroup: ({ children }: { children: ReactNode }) => createElement('ListGroup', null, children),
-  ListRow: (props: Record<string, unknown>) => createElement('ListRow', props)
-}))
-vi.mock('../../../components/nav-bar/SheetHeader', () => ({
+vi.mock('../../../ui/components/sheet-header', () => ({
   SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
 }))
-vi.mock('../../../settings/settings-screen-frame', () => ({
-  SettingsNote: ({ children, error }: { children: ReactNode; error?: boolean }) =>
-    createElement('SettingsNote', { error }, children),
-  SettingsSection: ({ children }: { children: ReactNode }) =>
-    createElement('SettingsSection', null, children)
+vi.mock('../../../ui/components/sheet-form', () => ({
+  SheetForm: ({ children }: { children: ReactNode }) => createElement('SheetForm', null, children)
+}))
+vi.mock('../../../ui/components/Banner', () => ({
+  Banner: (props: Record<string, unknown>) => createElement('Banner', props)
+}))
+vi.mock('../../../ui/components/Button', () => ({
+  Button: (props: Record<string, unknown>) => createElement('Button', props)
+}))
+vi.mock('../../../ui/components/Text', () => ({
+  Text: ({ children }: { children: ReactNode }) => createElement('Text', null, children)
+}))
+vi.mock('../../../ui/primitives', () => ({
+  View: ({ children }: { children: ReactNode }) => createElement('View', null, children)
 }))
 vi.mock('../../../platform/external-links/external-link', () => ({
   openExternalLink: vi.fn()
@@ -210,7 +222,7 @@ describe('MobileTasksJiraConnectDrawer paired-host setup guard', () => {
     // Desktop switches its tracker host while the user had the Jira form filled in.
     desktopState.trackerAccountHost = 'local'
     await act(async () => {
-      sheetHeader(tree!).props.trailing.onPress()
+      sheetHeader(tree!).props.confirm.onPress()
       await lastConnect?.catch(() => {})
     })
 
@@ -234,7 +246,7 @@ describe('MobileTasksJiraConnectDrawer paired-host setup guard', () => {
     expect(draftValues(tree!)).toEqual(['', '', ''])
     fillDraft(tree!)
     await act(async () => {
-      sheetHeader(tree!).props.trailing.onPress()
+      sheetHeader(tree!).props.confirm.onPress()
       await lastConnect
     })
     expect(hostA.sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: 'local' })
@@ -271,7 +283,7 @@ describe('MobileTasksJiraConnectDrawer paired-host setup guard', () => {
     })
     fillDraft(tree!)
     act(() => {
-      sheetHeader(tree!).props.trailing.onPress()
+      sheetHeader(tree!).props.confirm.onPress()
     })
 
     // Host switches while Host A's connect call is still in flight; Host B opens its own fresh sheet.
@@ -294,9 +306,7 @@ describe('MobileTasksJiraConnectDrawer paired-host setup guard', () => {
     expect(harness.bindingRef.current).toBe(hostBBinding)
     expect(harness.screenError).toBe('')
     expect(
-      tree!.root.findAll(
-        (node) => String(node.type) === 'SettingsNote' && node.props.error === true
-      )
+      tree!.root.findAll((node) => String(node.type) === 'Banner' && node.props.tone === 'danger')
     ).toEqual([])
   })
 })

@@ -2,14 +2,15 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { TextInputInstance } from 'react-native'
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { groupFieldStylesSheet } from '../../../components/composer-input/composer-input-styles'
-import { TextField } from '../../../components/composer-input/TextField'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
+import { Sheet } from '../../../ui/components/Sheet'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { SheetForm } from '../../../ui/components/sheet-form'
+import { TextField } from '../../../ui/components/TextField'
+import { Banner } from '../../../ui/components/Banner'
+import { Button } from '../../../ui/components/Button'
+import { Text } from '../../../ui/components/Text'
+import { View } from '../../../ui/primitives'
 import { openExternalLink } from '../../../platform/external-links/external-link'
-import { useThemedStyles } from '../../../theme/themed-styles'
 import { TrackerAccountDestinationError } from '../../task-list/tracker-account-host'
 import { JiraConnectRefusedError } from './mobile-jira-operations'
 
@@ -32,7 +33,7 @@ export function renderMobileTasksJiraConnectDrawer(model: JiraConnectDrawerModel
   return <MobileTasksJiraConnectDrawer model={model} />
 }
 
-// Jira Cloud setup, drawn like Connect Linear: Cancel · Connect Jira · Connect over site, email and token.
+// Jira Cloud setup, a Paper form sheet like Connect Linear: Cancel · Connect Jira · Connect over site, email and token.
 function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel }) {
   const {
     client,
@@ -46,7 +47,6 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     taskUiReady
   } = model
   const t = useMobileTranslation()
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const emailRef = useRef<TextInputInstance>(null)
   const tokenRef = useRef<TextInputInstance>(null)
   const attemptRef = useRef(0)
@@ -130,20 +130,28 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     }
   }
   return (
-    <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
-      <SheetHeader
-        title={t('tasks.jiraConnect.title', 'Connect Jira')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
-        trailing={{
-          label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
-          onPress: () => void connect(),
-          disabled: !ready,
-          busy: connecting
-        }}
-      />
-      <ListGroup style={groupFieldStyles.underHeader}>
+    <Sheet
+      visible={visible}
+      detent="large"
+      dismissible={!connecting}
+      onClose={close}
+      header={
+        <SheetHeader
+          kind="form"
+          title={t('tasks.jiraConnect.title', 'Connect Jira')}
+          cancel={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
+          confirm={{
+            label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+            onPress: () => void connect(),
+            disabled: !ready || connecting
+          }}
+        />
+      }
+    >
+      <SheetForm>
         <TextField
           key="site"
+          label={t('tasks.filterSheet.site', 'Site')}
           value={draft.siteUrl}
           onChangeText={edit('siteUrl')}
           placeholder={t('tasks.jiraConnect.siteUrl', 'your-team.atlassian.net')}
@@ -152,60 +160,58 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
           autoCorrect={false}
           keyboardType="url"
           returnKeyType="next"
-          editable={!connecting}
+          disabled={connecting}
           onSubmitEditing={() => emailRef.current?.focus()}
-          style={groupFieldStyles.line}
         />
         <TextField
           key="email"
+          label={t('tasks.jiraConnect.email', 'Atlassian email')}
           inputRef={emailRef}
           value={draft.email}
           onChangeText={edit('email')}
-          placeholder={t('tasks.jiraConnect.email', 'Atlassian email')}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
           textContentType="emailAddress"
           returnKeyType="next"
-          editable={!connecting}
+          disabled={connecting}
           onSubmitEditing={() => tokenRef.current?.focus()}
-          style={groupFieldStyles.line}
         />
         <TextField
           key="token"
+          label={t('tasks.jiraConnect.apiToken', 'API token')}
           inputRef={tokenRef}
           value={draft.apiToken}
           onChangeText={edit('apiToken')}
-          placeholder={t('tasks.jiraConnect.apiToken', 'API token')}
           autoCapitalize="none"
           autoCorrect={false}
           secureTextEntry
           returnKeyType="done"
-          editable={!connecting}
+          disabled={connecting}
           onSubmitEditing={() => void connect()}
-          style={groupFieldStyles.line}
         />
-      </ListGroup>
-      {error ? (
-        <SettingsNote error>{error}</SettingsNote>
-      ) : (
-        <SettingsNote>
-          {t(
-            'tasks.jiraConnect.storageHint',
-            'Your token is stored on this host, encrypted where its OS supports it.'
-          )}
-        </SettingsNote>
-      )}
-      <SettingsSection>
-        <ListRow
-          title={t('tasks.jiraConnect.createToken', 'Create an API token')}
-          accent
-          accessibilityRole="link"
-          onPress={() =>
-            void openExternalLink('https://id.atlassian.com/manage-profile/security/api-tokens')
-          }
-        />
-      </SettingsSection>
-    </BottomDrawer>
+        {error ? (
+          // The refusal isn't one field's fault, so it reads as a banner over the form's foot.
+          <Banner tone="danger" title={error} />
+        ) : (
+          <Text variant="footnote" tone="muted">
+            {t(
+              'tasks.jiraConnect.storageHint',
+              'Your token is stored on this host, encrypted where its OS supports it.'
+            )}
+          </Text>
+        )}
+        <View className="items-start">
+          <Button
+            variant="tertiary"
+            size="sm"
+            label={t('tasks.jiraConnect.createToken', 'Create an API token')}
+            onPress={() =>
+              void openExternalLink('https://id.atlassian.com/manage-profile/security/api-tokens')
+            }
+          />
+        </View>
+      </SheetForm>
+    </Sheet>
   )
 }
