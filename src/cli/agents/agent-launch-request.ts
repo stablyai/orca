@@ -12,7 +12,7 @@ import {
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
@@ -205,7 +205,7 @@ export async function callAgentLaunch(
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
     )
   }
-  if (launch.chatOptions && !capabilities.includes(AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY)) {
+  if (launch.chatOptions && !capabilities.includes(AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot apply --fast-mode on launch. Update Orca on the execution host, or omit --fast-mode.'

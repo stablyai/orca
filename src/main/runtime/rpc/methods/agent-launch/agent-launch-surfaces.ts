@@ -6,6 +6,7 @@ import { callerLaunchSource } from '../../../../agent-launch/agent-started-telem
 import { randomUUID } from 'node:crypto'
 import {
   narrowStructuredLaunchSeedOptions,
+  parseStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -60,6 +61,7 @@ export function agentLaunchSurfaceFactory(
       agent,
       options,
       chatOptions,
+      launchSource,
       sessionId: requested,
       tabId,
       withoutPrompt,
@@ -67,12 +69,16 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      // CLI fast-mode flags are overrides on the saved model selection.
+      const partialChatSeed = launchSource === 'cli' && chatOptions?.fastMode !== undefined
       const supported = supportedStructuredSeedOptions(
         agent,
-        narrowStructuredLaunchSeedOptions(options)
+        partialChatSeed
+          ? parseStructuredLaunchSeedOptions(chatOptions)
+          : narrowStructuredLaunchSeedOptions(options)
       )
       const seeded =
-        chatOptions ??
+        (partialChatSeed ? undefined : chatOptions) ??
         (supported.model
           ? supportedStructuredSeedOptions(
               agent,
