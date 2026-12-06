@@ -192,12 +192,15 @@ export function pruneRestoredWindowClaims(
       continue
     }
 
+    const expectedKind = CLAIM_KIND_OF_RECORD[recordKind]
     const survivingClaims: WindowClaim[] = []
+    const prunedClaims: WindowClaim[] = []
     let primarySurvived = false
     for (let index = 0; index < payload.claims.length; index += 1) {
       const claim = payload.claims[index]
       const itemId = claimItemIdentity(claim)
       if (!isWindowClaimRestorable(claim, catalog) || claimedItems.has(itemId)) {
+        prunedClaims.push(claim)
         continue
       }
       if (index === 0) {
@@ -206,11 +209,49 @@ export function pruneRestoredWindowClaims(
       survivingClaims.push(claim)
     }
 
-    // A tab window lives while any of its group claims does (S4).
-    if (recordKind === 'tab' ? survivingClaims.length === 0 : !primarySurvived) {
+    // Multi-claim workspace, bot, and tab windows live while at least one claim of their kind survives.
+    const windowSurvived =
+      recordKind === 'project'
+        ? primarySurvived
+        : survivingClaims.some((claim) => claim.kind === expectedKind)
+    if (!windowSurvived) {
       prunedWindowKeys.push(record.windowKey)
       continue
     }
+
+    // Repoint activeWorkspace only when it named a pruned claim (preserves surviving claims and their children).
+    const active = payload.view.activeWorkspace
+    const activeWasPruned =
+      active !== null &&
+      prunedClaims.some(
+        (claim) =>
+          (claim.kind === 'workspace' &&
+            claim.hostId === active.hostId &&
+            claim.workspaceKey === active.workspaceKey) ||
+          (claim.kind === 'bot' &&
+            claim.hostId === active.hostId &&
+            claim.homeWorkspaceKey === active.workspaceKey)
+      )
+    const firstSurviving = survivingClaims[0]
+    const repairedView = !activeWasPruned
+      ? payload.view
+      : firstSurviving?.kind === 'workspace'
+        ? {
+            ...payload.view,
+            activeWorkspace: {
+              hostId: firstSurviving.hostId,
+              workspaceKey: firstSurviving.workspaceKey
+            }
+          }
+        : firstSurviving?.kind === 'bot'
+          ? {
+              ...payload.view,
+              activeWorkspace: {
+                hostId: firstSurviving.hostId,
+                workspaceKey: firstSurviving.homeWorkspaceKey
+              }
+            }
+          : payload.view
 
     for (const claim of survivingClaims) {
       claimedItems.add(claimItemIdentity(claim))
@@ -236,7 +277,7 @@ export function pruneRestoredWindowClaims(
     const prunedPayload: WindowOwnershipPayload = {
       v: payload.v,
       claims: survivingClaims,
-      view: payload.view
+      view: repairedView
     }
 
     restoredWindowKeys.add(record.windowKey)

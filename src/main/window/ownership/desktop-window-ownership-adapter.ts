@@ -131,7 +131,9 @@ export function installDesktopWindowOwnershipAdapter(
             request.windowKey,
             resolveInitialSecondaryWindowChromeUI({ ...baseUI, ...sourceUI }, initialWidth)
           )
-          const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)
+          const label = runtime.windowOwnership.describeClaimsTitle(
+            request.claims ?? [request.primaryClaim]
+          )
           openSecondaryFullWindow({
             kind: request.kind,
             windowKey: request.windowKey,

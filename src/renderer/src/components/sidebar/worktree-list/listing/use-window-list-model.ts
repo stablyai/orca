@@ -76,12 +76,17 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     if (!projectWindowScope) {
       return folderWorkspaces
     }
-    if (
-      (projectWindowScope.kind === 'workspace' || projectWindowScope.kind === 'tab') &&
-      projectWindowScope.workspaceKey.startsWith('folder:')
-    ) {
-      const folderId = projectWindowScope.workspaceKey.slice('folder:'.length)
-      return folderWorkspaces.filter((item) => item.id === folderId)
+    if (projectWindowScope.kind === 'workspace' || projectWindowScope.kind === 'tab') {
+      const keys = projectWindowScope.workspaceKeys ?? [projectWindowScope.workspaceKey]
+      const folderIds = new Set<string>()
+      for (const key of keys) {
+        if (key.startsWith('folder:')) {
+          folderIds.add(key.slice('folder:'.length))
+        }
+      }
+      return folderIds.size > 0
+        ? folderWorkspaces.filter((item) => folderIds.has(item.id))
+        : EMPTY_FOLDER_WORKSPACES
     }
     return EMPTY_FOLDER_WORKSPACES
   }, [folderWorkspaces, projectWindowScope])

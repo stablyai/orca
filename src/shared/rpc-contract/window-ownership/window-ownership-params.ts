@@ -39,20 +39,29 @@ function buildClaimItemSchema() {
   return z.union([buildWindowClaimSchema(), TabItem])
 }
 
-export const WindowClaimParams = lazyZodSchema(() =>
-  z.object({
-    item: buildClaimItemSchema(),
-    target: z.union([z.literal('new-window'), z.object({ windowKey: z.string().min(1) })]),
+export const WindowClaimParams = lazyZodSchema(() => {
+  const Target = z.union([z.literal('new-window'), z.object({ windowKey: z.string().min(1) })])
+  const Common = {
+    target: Target,
     cause: z.enum(['user', 'agent']).optional(),
     select: z.boolean().optional()
-  })
-)
+  }
+  return z.union([
+    z.object({ item: buildClaimItemSchema(), ...Common }),
+    z.object({ items: z.array(buildWindowClaimSchema()).min(1), ...Common })
+  ])
+})
 
 export const WindowReleaseParams = lazyZodSchema(() =>
-  z.object({
-    windowKey: z.string().min(1),
-    item: buildWindowClaimSchema().optional()
-  })
+  z.union([
+    z.object({
+      windowKey: z.string().min(1),
+      item: buildWindowClaimSchema().optional()
+    }),
+    z.object({
+      items: z.array(buildWindowClaimSchema()).min(1)
+    })
+  ])
 )
 
 export const WindowFocusParams = lazyZodSchema(() =>

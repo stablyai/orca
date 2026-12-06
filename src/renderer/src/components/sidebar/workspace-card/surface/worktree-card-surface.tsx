@@ -101,7 +101,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
           : isWindowMarker
-            ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+            ? !isMultiSelected
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+              : 'text-worktree-sidebar-foreground/80'
             : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [

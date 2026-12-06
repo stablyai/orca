@@ -36,8 +36,8 @@ export function registerDesktopWindowOwnershipRestore(params: {
     ) {
       return null
     }
-    const primaryClaim = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims[0]
-    const title = primaryClaim ? ownership.describeClaimTitle(primaryClaim) : null
+    const restoredClaims = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims
+    const title = restoredClaims ? ownership.describeClaimsTitle(restoredClaims) : null
     return openSecondaryWindow({
       kind: planned.kind,
       windowKey: planned.windowKey,
