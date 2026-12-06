@@ -4,7 +4,11 @@ import { isIP } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import WebSocket, { type ClientOptions } from 'ws'
-import { normalizeProxyBypassRules, normalizeProxyUrl } from '../network-proxy'
+import {
+  normalizeProxyBypassRules,
+  normalizeProxyUrl,
+  withDefaultHttpProxyScheme
+} from '../network-proxy'
 import { matchesProxyBypassRules } from '../proxy-bypass-rules'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
@@ -12,7 +16,6 @@ const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_P
 const PLAIN_PROXY_ENV_KEYS = ['http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY'] as const
 const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'] as const
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
-const SCHEME_PREFIX_RE = /^[a-z][a-z0-9+.-]*:\/\//i
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
 
@@ -106,9 +109,7 @@ function resolveProxyAndTarget(
   if (!rawProxy) {
     return null
   }
-  const normalized = normalizeProxyUrl(
-    SCHEME_PREFIX_RE.test(rawProxy) ? rawProxy : `http://${rawProxy}`
-  )
+  const normalized = normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
   if (!normalized.ok || !normalized.value) {
     return null
   }
