@@ -20,7 +20,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { buildExternalAutomationListEntries } from '../external/external-automation-list-entries'
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
-import { externalAutomationUncheckedNotice } from '../external/external-automation-unchecked-hosts'
+import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
 import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { automationListBotHost } from './automation-list-bot-host'
@@ -206,8 +206,8 @@ export function useAutomationsPageListState({
       }),
     [runTargetFor, selectedAutomationRuns, workspaceNameCacheRef]
   )
-  const externalManagersUncheckedNotice = useMemo(
-    () => externalAutomationUncheckedNotice(scopedExternal.failures, hostCatalog.entries),
+  const externalManagersUnchecked = useMemo(
+    () => externalAutomationUncheckedSummary(scopedExternal.failures, hostCatalog.entries),
     [hostCatalog.entries, scopedExternal.failures]
   )
   // Pass locale into the sort memo because collation can change without row writes.
@@ -233,7 +233,7 @@ export function useAutomationsPageListState({
     visibleRows,
     capturedAutomationOwners,
     externalAutomationEntries,
-    externalManagersUncheckedNotice,
+    externalManagersUnchecked,
     selectedExternal,
     selectedRow,
     selected,

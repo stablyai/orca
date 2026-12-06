@@ -17,7 +17,7 @@ import {
 
 export type AutomationWorkspaceProvenanceAuthority = {
   showAutomation: (id: string) => Automation
-  listAutomationRuns: (automationId?: string) => AutomationRun[]
+  listAutomationRuns: (automationId?: string) => readonly AutomationRun[]
 }
 
 export function invalidAutomationProvenanceRequest(): never {

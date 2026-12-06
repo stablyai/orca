@@ -1,8 +1,50 @@
+diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
+index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7aab8ab98 100644
+--- a/out/AppImageUpdater.js
++++ b/out/AppImageUpdater.js
+@@ -104,8 +104,28 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+             APPIMAGE_SILENT_INSTALL: "true",
+         };
+         if (options.isForceRunAfter) {
++            // Orca: keep the launch data root (stablyai/orca#53161); Chromium reads only the --user-data-dir=PATH form.
++            const userDataDir = require("electron").app.commandLine.getSwitchValue("user-data-dir");
++            const relaunchArgs = userDataDir ? [`--user-data-dir=${userDataDir}`] : [];
++            // Orca: wait for Linux to reparent the launcher when the old Electron process exits,
++            // so the replacement cannot lose the single-instance lock during quit cleanup.
++            // The ~30 s cap (300 x 0.1 s) must stay above Orca's UPDATE_INSTALL_EXIT_TIMEOUT_MS exit watchdog.
++            const waitForOldProcess = [
++                "remaining=300",
++                "while :; do",
++                "  IFS= read -r stat < /proc/self/stat || exit 1",
++                "  stat=${stat##*) }",
++                "  stat=${stat#* }",
++                '  [ "${stat%% *}" = "$1" ] || break',
++                '  [ "$remaining" -gt 0 ] || exit 1',
++                "  remaining=$((remaining - 1))",
++                "  sleep 0.1 || exit 1",
++                "done",
++                "shift",
++                'exec "$@"',
++            ].join("\n");
+             // eslint-disable-next-line @typescript-eslint/no-floating-promises
+-            this.spawnLog(destination, [], env);
++            this.spawnLog("/bin/sh", ["-c", waitForOldProcess, "orca-appimage-update", String(process.pid), destination, ...relaunchArgs], env);
+         }
+         else {
+             env.APPIMAGE_EXIT_AFTER_INSTALL = "true";
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
-index c9a579eb3a7a21504ad89e663afc0f97399ac169..d32caaea688f8d8330e56c4e416721090f4cd898 100644
+index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
 +++ b/out/windowsExecutableCodeSignatureVerifier.js
-@@ -44,7 +44,7 @@ function verifySignature(publisherNames, unescapedTempUpdateFile, logger) {
+@@ -16,6 +16,7 @@ function preparePowerShellExec(command, timeout) {
+     const options = {
+         shell: true,
+         timeout,
++        windowsHide: true,
+     };
+     return [executable, args, options];
+ }
+@@ -44,7 +45,7 @@ function verifySignature(publisherNames, unescapedTempUpdateFile, logger) {
          // https://docs.microsoft.com/en-us/windows/win32/fileio/naming-a-file
          const tempUpdateFile = unescapedTempUpdateFile.replace(/'/g, "''");
          logger.info(`Verifying signature ${tempUpdateFile}`);

@@ -1,5 +1,5 @@
-import { StyleSheet } from 'react-native'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { Platform } from 'react-native'
+import { layout, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
@@ -35,6 +35,17 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     padding: spacing.lg,
     paddingBottom: spacing.xl
   },
+  // Rows run as wide as the longest line and scroll sideways together under the pinned gutter, as on the diff screen.
+  codeListContent: {
+    ...(Platform.OS === 'web' ? { overflowX: 'auto' as const } : {}),
+    paddingTop: spacing.sm
+  },
+  truncatedBar: {
+    paddingHorizontal: layout.screenInset,
+    paddingTop: spacing.sm,
+    color: colors.textSecondary,
+    ...type.footnote
+  },
   textPreview: {
     color: colors.textPrimary,
     fontFamily: typography.monoFamily,
@@ -45,12 +56,9 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     padding: spacing.lg,
     paddingBottom: spacing.xl
   },
+  // One Preview / Source switch for every previewable type, full width on the page's edge.
   modeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
   },
   modeSwitch: {
@@ -94,11 +102,6 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
 
 export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme) => ({
   ...filePreviewStylesSheet.resolve(scheme),
-  header: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
   topBar: {
     minHeight: 58,
     flexDirection: 'row',
@@ -113,15 +116,6 @@ export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme
     justifyContent: 'center',
     borderRadius: 6,
     borderCurve: 'circular'
-  },
-  titleBlock: {
-    flex: 1,
-    minWidth: 0
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600'
   },
   meta: {
     marginTop: 2,

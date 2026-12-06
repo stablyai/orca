@@ -71,6 +71,7 @@ export function isUnchangedDiffSectionReload(
   }
   return (
     current.originalContent === next.originalContent &&
-    current.modifiedContent === next.modifiedContent
+    current.modifiedContent === next.modifiedContent &&
+    current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature
   )
 }

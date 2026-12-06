@@ -5,10 +5,15 @@ import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSett
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
-import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
-import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
-import { TabBarStaticCreateMenu } from './tab-bar-static-create-menu'
+import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
+import { useTabBarCreateMenuController } from './use-tab-bar-create-menu-controller'
+import {
+  TabBarStaticCreateMenu,
+  type TabBarStaticCreateMenuActions
+} from './tab-bar-static-create-menu'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
+import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
@@ -18,69 +23,143 @@ import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tour
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
   runtime: TabBarRuntimeModel
-  createMenu: TabBarCreateMenuController
-  itemProjection: TabBarItemProjection
+  createMenu: TabBarCreateMenuShell
+  activeUnifiedTabId: string | null
   activeClientHostedBrowserRowId: string | null
   bot: Bot | null
+  /** A teammate's: what the owner's computer offers, read while the menu is open. */
+  sharedBot: {
+    ownerAgents: readonly BotNewChatAgent[] | null
+    hostShells: readonly BuiltInWindowsTerminalShell[] | null
+  } | null
   botGroup: BotGroup | null
 }
 
-export function TabBarNewTabMenuContent({
-  props,
-  runtime,
-  createMenu,
-  itemProjection,
-  activeClientHostedBrowserRowId,
+type TabBarNewTabMenuBodyProps = {
+  worktreeId: string
+  resolvedGroupId: string
+  terminalOnly: boolean
+  showAgentLaunchItems: boolean
+  excludedTabId: string | null
+  newTabMenuOpen: boolean
+  setNewTabMenuOpen: (open: boolean) => void
+  queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
+  queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
+  queueFocusAfterNewTabMenuClose: (focus: () => void, synchronous?: true) => void
+  mobileEmulatorEnabled: boolean
+  managedBrowserCreationEnabled: boolean
+  mobileEmulatorCreationEnabled: boolean
+  workspaceHasSimulatorTab: boolean
+  showMobileEmulatorIntroCallout: boolean
+  showWindowsShellMenu: boolean
+  projectRuntimeShellMenuMode: TabBarRuntimeModel['projectRuntimeShellMenuMode']
+  defaultWindowsShell: string
+  defaultWindowsPowerShellImplementation: TabBarRuntimeModel['defaultWindowsPowerShellImplementation']
+  windowsTerminalCapabilities: TabBarRuntimeModel['windowsTerminalCapabilities']
+  newTabMenuSurface: TabBarStaticCreateMenuActions['newTabMenuSurface']
+  onNewTerminalTab: TabBarStaticCreateMenuActions['onNewTerminalTab']
+  onNewTerminalWithShell: TabBarStaticCreateMenuActions['onNewTerminalWithShell']
+  onNewBrowserTab: TabBarStaticCreateMenuActions['onNewBrowserTab']
+  onNewSimulatorTab: TabBarStaticCreateMenuActions['onNewSimulatorTab']
+  onNewFileTab: TabBarStaticCreateMenuActions['onNewFileTab']
+  onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
+  onOpenEntry: TabBarProps['onOpenEntry']
+  bot: Bot | null
+  sharedBot: TabBarNewTabMenuContentProps['sharedBot']
+  botGroup: BotGroup | null
+}
+
+const NO_HOST_SHELLS: readonly BuiltInWindowsTerminalShell[] = []
+
+// Mounted inside DropdownMenuContent so picker/row hooks run only while the menu is open.
+const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
+  worktreeId,
+  resolvedGroupId,
+  terminalOnly,
+  showAgentLaunchItems,
+  excludedTabId,
+  newTabMenuOpen,
+  setNewTabMenuOpen,
+  queueNewActiveTerminalFocusAfterNewTabMenuClose,
+  queueTerminalTabFocusAfterNewTabMenuClose,
+  queueFocusAfterNewTabMenuClose,
+  mobileEmulatorEnabled,
+  managedBrowserCreationEnabled,
+  mobileEmulatorCreationEnabled,
+  workspaceHasSimulatorTab,
+  showMobileEmulatorIntroCallout,
+  showWindowsShellMenu,
+  projectRuntimeShellMenuMode,
+  defaultWindowsShell,
+  defaultWindowsPowerShellImplementation,
+  windowsTerminalCapabilities,
+  newTabMenuSurface,
+  onNewTerminalTab,
+  onNewTerminalWithShell,
+  onNewBrowserTab,
+  onNewSimulatorTab,
+  onNewFileTab,
+  onOpenFileTab,
+  onOpenEntry,
   bot,
+  sharedBot,
   botGroup
-}: TabBarNewTabMenuContentProps): React.JSX.Element {
-  const {
+}: TabBarNewTabMenuBodyProps): React.JSX.Element {
+  const createMenu = useTabBarCreateMenuController({
     worktreeId,
-    terminalOnly = false,
-    showAgentLaunchItems = true,
-    onNewTerminalTab,
-    onOpenEntry
-  } = props
-  const {
     resolvedGroupId,
+    newTabMenuOpen,
+    terminalOnly,
+    showAgentLaunchItems,
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     workspaceHasSimulatorTab,
-    showMobileEmulatorIntroCallout,
+    showWindowsShellMenu,
+    projectRuntimeShellMenuMode,
+    defaultWindowsShell,
+    defaultWindowsPowerShellImplementation,
     windowsTerminalCapabilities,
-    defaultWindowsPowerShellImplementation
-  } = runtime
+    // A teammate's shells are the host's: it starts them, whatever this computer runs.
+    hostShells: sharedBot ? (sharedBot.hostShells ?? NO_HOST_SHELLS) : undefined,
+    onNewTerminalTab,
+    onNewTerminalWithShell,
+    onNewBrowserTab,
+    onNewSimulatorTab,
+    onNewFileTab,
+    onOpenFileTab,
+    queueNewActiveTerminalFocusAfterNewTabMenuClose,
+    queueTerminalTabFocusAfterNewTabMenuClose,
+    queueFocusAfterNewTabMenuClose
+  })
   const {
     agentMenu,
     agentPickerInventory,
     selectPickerAgent,
     launchAgentRow,
-    newTabMenuOpen,
-    setNewTabMenuOpen,
     setCreateMenuQuery,
     createMenuOptions,
     windowsShellEntries,
+    shellLaunchTarget,
     handleSelectCreateMenuOption,
     launchAgentFromNewTabEntry,
-    runPendingNewTabMenuFocusAfterClose,
-    queueNewActiveTerminalFocusAfterNewTabMenuClose,
-    queueFocusAfterNewTabMenuClose,
     showStaticCreateMenuItems
   } = createMenu
+  const staticCreateMenuActions: TabBarStaticCreateMenuActions = {
+    newTabMenuSurface,
+    onNewTerminalTab,
+    onNewTerminalWithShell,
+    onNewBrowserTab,
+    onNewSimulatorTab,
+    onNewFileTab,
+    onOpenFileTab
+  }
+
+  const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
+  const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
 
   return (
-    <NewTabMenuContent
-      align="start"
-      sideOffset={6}
-      className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
-      onCloseAutoFocus={(event) => {
-        // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-        event.preventDefault()
-        runPendingNewTabMenuFocusAfterClose()
-        advanceAgentSessionsTourPastNewTab()
-      }}
-    >
+    <>
       {!terminalOnly && onOpenEntry ? (
         <>
           <TabBarAgentPickerEntry
@@ -88,15 +167,13 @@ export function TabBarNewTabMenuContent({
             terminalPending={agentMenu.state === 'settled' && agentMenu.terminalPending}
             worktreeId={worktreeId}
             groupId={resolvedGroupId}
-            excludedTabId={
-              activeClientHostedBrowserRowId === null ? itemProjection.activeUnifiedTabId : null
-            }
+            excludedTabId={excludedTabId}
             menuOpen={newTabMenuOpen}
             menuOptions={createMenuOptions}
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && !terminalOnly ? { bot, agentMenu } : null}
+            botHome={bot && botOffers && !terminalOnly ? { bot, agents: botOffers.agents } : null}
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -112,8 +189,8 @@ export function TabBarNewTabMenuContent({
         </>
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
-      {bot && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} model={agentMenu} />
+      {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
+        <BotNewChatMenuItems bot={bot} offers={botOffers} workspaceId={worktreeId} />
       ) : null}
       {botGroup && !terminalOnly ? (
         <>
@@ -123,7 +200,7 @@ export function TabBarNewTabMenuContent({
       ) : null}
       {showStaticCreateMenuItems ? (
         <TabBarStaticCreateMenu
-          props={props}
+          props={staticCreateMenuActions}
           groupId={resolvedGroupId}
           terminalOnly={terminalOnly}
           mobileEmulatorEnabled={mobileEmulatorEnabled}
@@ -132,14 +209,13 @@ export function TabBarNewTabMenuContent({
           workspaceHasSimulatorTab={workspaceHasSimulatorTab}
           showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
           windowsShellEntries={windowsShellEntries}
-          defaultWindowsPowerShellImplementation={defaultWindowsPowerShellImplementation}
-          pwshAvailable={windowsTerminalCapabilities.pwshAvailable}
+          shellLaunchTarget={shellLaunchTarget}
           queueNewActiveTerminalFocusAfterNewTabMenuClose={
             queueNewActiveTerminalFocusAfterNewTabMenuClose
           }
         />
       ) : null}
-      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup ? (
+      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all' ? (
         <>
           <DropdownMenuSeparator />
           {bot ? (
@@ -155,6 +231,69 @@ export function TabBarNewTabMenuContent({
           )}
         </>
       ) : null}
+    </>
+  )
+})
+
+export function TabBarNewTabMenuContent({
+  props,
+  runtime,
+  createMenu,
+  activeUnifiedTabId,
+  activeClientHostedBrowserRowId,
+  bot,
+  sharedBot,
+  botGroup
+}: TabBarNewTabMenuContentProps): React.JSX.Element {
+  return (
+    <NewTabMenuContent
+      align="start"
+      sideOffset={6}
+      className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
+      onCloseAutoFocus={(event) => {
+        // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
+        event.preventDefault()
+        createMenu.runPendingNewTabMenuFocusAfterClose()
+        advanceAgentSessionsTourPastNewTab()
+      }}
+    >
+      <TabBarNewTabMenuBody
+        worktreeId={props.worktreeId}
+        resolvedGroupId={runtime.resolvedGroupId}
+        terminalOnly={props.terminalOnly ?? false}
+        showAgentLaunchItems={props.showAgentLaunchItems ?? true}
+        excludedTabId={activeClientHostedBrowserRowId === null ? activeUnifiedTabId : null}
+        newTabMenuOpen={createMenu.newTabMenuOpen}
+        setNewTabMenuOpen={createMenu.setNewTabMenuOpen}
+        queueNewActiveTerminalFocusAfterNewTabMenuClose={
+          createMenu.queueNewActiveTerminalFocusAfterNewTabMenuClose
+        }
+        queueTerminalTabFocusAfterNewTabMenuClose={
+          createMenu.queueTerminalTabFocusAfterNewTabMenuClose
+        }
+        queueFocusAfterNewTabMenuClose={createMenu.queueFocusAfterNewTabMenuClose}
+        mobileEmulatorEnabled={runtime.mobileEmulatorEnabled}
+        managedBrowserCreationEnabled={runtime.managedBrowserCreationEnabled}
+        mobileEmulatorCreationEnabled={runtime.mobileEmulatorCreationEnabled}
+        workspaceHasSimulatorTab={runtime.workspaceHasSimulatorTab}
+        showMobileEmulatorIntroCallout={runtime.showMobileEmulatorIntroCallout}
+        showWindowsShellMenu={runtime.showWindowsShellMenu}
+        projectRuntimeShellMenuMode={runtime.projectRuntimeShellMenuMode}
+        defaultWindowsShell={runtime.defaultWindowsShell}
+        defaultWindowsPowerShellImplementation={runtime.defaultWindowsPowerShellImplementation}
+        windowsTerminalCapabilities={runtime.windowsTerminalCapabilities}
+        newTabMenuSurface={props.newTabMenuSurface}
+        onNewTerminalTab={props.onNewTerminalTab}
+        onNewTerminalWithShell={props.onNewTerminalWithShell}
+        onNewBrowserTab={props.onNewBrowserTab}
+        onNewSimulatorTab={props.onNewSimulatorTab}
+        onNewFileTab={props.onNewFileTab}
+        onOpenFileTab={props.onOpenFileTab}
+        onOpenEntry={props.onOpenEntry}
+        bot={bot}
+        sharedBot={sharedBot}
+        botGroup={botGroup}
+      />
     </NewTabMenuContent>
   )
 }

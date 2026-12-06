@@ -27,7 +27,7 @@ describe('faceMascotSvg', () => {
   it('swaps the face and redraws body lines, leaving the defs alone', () => {
     expect(
       faceMascotSvg(FACEABLE, {
-        art: 'QQ',
+        rect: [0, 0, 1, 1],
         at: [1, 2, 3, 4],
         face: '<circle r="2"/>',
         redraw: [['M1', 'M2']]
@@ -40,11 +40,11 @@ describe('faceMascotSvg', () => {
 
 describe('the reviewer on the bundled mascots', () => {
   const mascots = new URL('../../../../shared/bot-mascots/', import.meta.url)
-  const layers: BotOutfitLayers = JSON.parse(
+  const file: BotOutfitLayers = JSON.parse(
     readFileSync(new URL('outfits/reviewer.json', mascots), 'utf8')
   )
 
-  const worn = Object.entries(layers).flatMap(([id, layer]) => (layer ? [{ id, layer }] : []))
+  const worn = Object.entries(file.layers).flatMap(([id, layer]) => (layer ? [{ id, layer }] : []))
 
   it.each(worn)('$id takes its looking-down face and body lines', ({ id, layer }) => {
     const svg = readFileSync(new URL(`${id}.svg`, mascots), 'utf8')

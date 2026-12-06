@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import { AutomationDraftValidationError } from './automation-error'
+import {
+  AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE,
+  AutomationDraftValidationError
+} from './automation-error'
 import { getRepoMainWorktreeId } from '../../../src/shared/worktree/id'
 import {
   getRepoExecutionHostId,
@@ -179,9 +182,7 @@ export async function loadAutomationAgents(
       !params &&
       (!status.accepted || !status.value.hostPlatform || status.value.hostPlatform === 'win32')
     ) {
-      throw new Error(
-        'This host cannot verify agents for this project. Update the host and try again.'
-      )
+      throw new Error(AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE)
     }
     const [settingsReply, detectedReply] = await Promise.all([
       agentLaunchPolicyRead.request(client),

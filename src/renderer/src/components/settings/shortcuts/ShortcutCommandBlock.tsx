@@ -1,6 +1,8 @@
 import React from 'react'
 import { Ban, Plus, RotateCcw, Terminal } from 'lucide-react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
+import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
+import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
@@ -9,6 +11,7 @@ import type {
 import { cn } from '../../../lib/class-names'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
+import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { TruncatedSidebarLabel } from '../../ui/truncated-sidebar-label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -24,6 +27,7 @@ type ShortcutCommandBlockProps = {
   platform: NodeJS.Platform
   effective: readonly string[]
   modified: boolean
+  clearOnly: boolean
   error?: string
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
@@ -37,7 +41,7 @@ type ShortcutCommandBlockProps = {
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
-  onResetAction: (actionId: KeybindingActionId) => void
+  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }
@@ -48,6 +52,7 @@ export function ShortcutCommandBlock({
   platform,
   effective,
   modified,
+  clearOnly,
   error,
   warnings,
   terminalStatus,
@@ -65,11 +70,11 @@ export function ShortcutCommandBlock({
 }: ShortcutCommandBlockProps): React.JSX.Element {
   const t = useTranslate()
   const hasBinding = effective.length > 0
-  const isMulti = effective.length >= 2
+  const isMulti = !clearOnly && effective.length >= 2
   // An explicit empty override means the user turned the action off entirely.
   const isDisabled = modified && !hasBinding
-  const isRecording = recordingBindingIndex !== null
-  const showAppendSlot = recordingBindingIndex !== null && recordingBindingIndex >= effective.length
+  const isRecording = !clearOnly && recordingBindingIndex !== null
+  const showAppendSlot = isRecording && recordingBindingIndex >= effective.length
   const isDigitIndex = isDigitIndexActionId(item.id)
   const canEnable = isDisabled && previousBindings.length > 0
 
@@ -134,6 +139,11 @@ export function ShortcutCommandBlock({
               {t('auto.components.settings.ShortcutCommandBlock.287e07ddde', 'Modified')}
             </Badge>
           ) : null}
+          {clearOnly ? (
+            <span className="text-2xs text-muted-foreground">
+              {t('settings.shortcuts.dashboardOff', 'Dashboard is off')}
+            </span>
+          ) : null}
           {isDisabled ? (
             <Badge variant="outline" className="shrink-0 text-[11px] text-muted-foreground">
               {t('auto.components.settings.ShortcutCommandBlock.3c83cd7d1c', 'Disabled')}
@@ -159,8 +169,14 @@ export function ShortcutCommandBlock({
 
         <div className="flex shrink-0 items-center gap-1">
           {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
-          <div className="can-hover:opacity-0 flex items-center gap-0.5 transition-opacity group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100">
-            {hasBinding && !showAppendSlot ? (
+          <div
+            className={cn(
+              'flex items-center gap-0.5',
+              !clearOnly &&
+                'can-hover:opacity-0 transition-opacity group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100'
+            )}
+          >
+            {!clearOnly && hasBinding && !showAppendSlot ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -199,7 +215,7 @@ export function ShortcutCommandBlock({
                       'Reset {{value0}} to default',
                       { value0: item.title }
                     )}
-                    onClick={() => onResetAction(item.id)}
+                    onClick={(event) => onResetAction(item.id, event.currentTarget)}
                   >
                     <RotateCcw className="size-3" />
                   </Button>
@@ -212,7 +228,7 @@ export function ShortcutCommandBlock({
                 </TooltipContent>
               </Tooltip>
             ) : null}
-            {hasBinding ? (
+            {!clearOnly && hasBinding ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -249,7 +265,7 @@ export function ShortcutCommandBlock({
           </div>
 
           {/* Keep Enable/Add visible for unbound actions so rows cannot appear empty; Enable restores remembered chords. */}
-          {!hasBinding && !showAppendSlot ? (
+          {!clearOnly && !hasBinding && !showAppendSlot ? (
             canEnable ? (
               <Button
                 type="button"
@@ -290,7 +306,19 @@ export function ShortcutCommandBlock({
             )
           ) : null}
 
-          {hasBinding ? recorderFor(effective[0], 0) : null}
+          {clearOnly ? (
+            <span className="flex flex-col items-end gap-1 px-2">
+              {effective.map((binding) => (
+                <ShortcutKeyCombo
+                  key={binding}
+                  keys={formatKeybinding(binding, platform)}
+                  doubleTap={isDoubleTapBinding(binding)}
+                />
+              ))}
+            </span>
+          ) : hasBinding ? (
+            recorderFor(effective[0], 0)
+          ) : null}
         </div>
       </div>
 

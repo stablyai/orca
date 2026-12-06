@@ -14,6 +14,8 @@ export type ProviderRelayRecordTaking = {
   taken: () => void
   /** The reader dropped lines without a record each, so its count no longer lines up. */
   uncounted: () => void
+  /** The daemon seq of the record the reader is handling now; null when the count can't say. */
+  seq?: () => number | null
 }
 
 /**
@@ -24,18 +26,24 @@ export function countedRelayRecords(
   stream: Pick<Readable, 'on'> & { relayRecords?: ProviderRelayRecordTaking },
   onRecord: (record: unknown, line: string) => void,
   onRejected: (rejected: NdjsonRejectedRecord) => void
-): { onRecord: typeof onRecord; onRejected: typeof onRejected } {
+): {
+  /** `lines`: how many read lines the record stands for (a merged run is one record). */
+  onRecord: (record: unknown, line: string, lines?: number) => void
+  onRejected: typeof onRejected
+} {
   const records = stream.relayRecords
   if (!records) {
     return { onRecord, onRejected }
   }
   records.claim()
   return {
-    onRecord: (record, line) => {
+    onRecord: (record, line, lines = 1) => {
       try {
         onRecord(record, line)
       } finally {
-        records.taken()
+        for (let taken = 0; taken < lines; taken++) {
+          records.taken()
+        }
       }
     },
     onRejected: (rejected) => {
@@ -57,13 +65,16 @@ export class RelayedProviderConsumption {
   private mode: 'unclaimed' | 'claimed' | 'off' = 'unclaimed'
   /** The seq covered once each queued line is taken; `head` is the next one the reader takes. */
   private readonly after: number[] = []
+  /** Each queued line's own seq; a cursor-only push moves `after`, never these. */
+  private readonly lineSeqs: number[] = []
   private head = 0
   private consumed = 0
-  private readonly caughtUp: (() => void)[] = []
+  private readonly caughtUp = new Set<() => void>()
 
   constructor(private readonly onTaken: () => void) {}
 
   readonly taking: ProviderRelayRecordTaking = {
+    seq: () => (this.mode === 'claimed' ? (this.lineSeqs[this.head] ?? null) : null),
     claim: () => {
       if (this.mode === 'unclaimed') {
         this.mode = 'claimed'
@@ -79,6 +90,7 @@ export class RelayedProviderConsumption {
         this.consumed = Math.max(this.consumed, this.after[this.head++]!)
         if (this.head > 1_024 && this.head * 2 > this.after.length) {
           this.after.splice(0, this.head)
+          this.lineSeqs.splice(0, this.head)
           this.head = 0
         }
         this.onTaken()
@@ -88,21 +100,30 @@ export class RelayedProviderConsumption {
   }
 
   /** Settles once a claiming reader has taken every line handed on (at once if none claims). */
-  allTaken(): Promise<void> {
-    if (this.mode !== 'claimed' || this.head === this.after.length) {
+  allTaken(signal?: AbortSignal): Promise<void> {
+    if (this.mode !== 'claimed' || this.head === this.after.length || signal?.aborted) {
       return Promise.resolve()
     }
-    return new Promise((resolve) => this.caughtUp.push(resolve))
+    return new Promise((resolve) => {
+      const done = () => {
+        this.caughtUp.delete(done)
+        signal?.removeEventListener('abort', done)
+        resolve()
+      }
+      this.caughtUp.add(done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
   }
 
   private notifyCaughtUp(): void {
     if (this.mode !== 'claimed' || this.head === this.after.length) {
-      this.caughtUp.splice(0).forEach((resolve) => resolve())
+      this.caughtUp.forEach((done) => done())
     }
   }
 
   reset(seq: number): void {
     this.after.length = 0
+    this.lineSeqs.length = 0
     this.head = 0
     this.consumed = seq
     this.notifyCaughtUp()
@@ -115,6 +136,7 @@ export class RelayedProviderConsumption {
     }
     if (line) {
       this.after.push(seq)
+      this.lineSeqs.push(seq)
     } else if (this.head === this.after.length) {
       this.consumed = Math.max(this.consumed, seq)
     } else {

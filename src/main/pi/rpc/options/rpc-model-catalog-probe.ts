@@ -33,7 +33,7 @@ import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
 
-type PiModelCatalogConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({
@@ -50,7 +50,7 @@ export type PiModelCatalogProbeDeps = {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
-  connect?: (launch: ProviderProcessLaunch) => PiModelCatalogConnection
+  connect?: (launch: ProviderProcessLaunch) => PiSessionlessProbeConnection
   homePath?: string
 }
 
@@ -69,7 +69,9 @@ async function piSignedInProviders(accountDir: string): Promise<string[]> {
   }
 }
 
-function connectPiModelCatalog(launch: ProviderProcessLaunch): PiModelCatalogConnection {
+export function connectPiSessionlessProbe(
+  launch: ProviderProcessLaunch
+): PiSessionlessProbeConnection {
   const connection: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, {
     // Cancel dialogs after binding; Pi cannot read replies to session_start dialogs before binding.
     onRecord: (frame) => {
@@ -150,7 +152,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         })
         const success = await runAgentModelCatalogSession(
           () =>
-            (deps.connect ?? connectPiModelCatalog)({
+            (deps.connect ?? connectPiSessionlessProbe)({
               ...launch,
               args: [...launch.args, '--no-session']
             }),

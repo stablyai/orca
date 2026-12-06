@@ -121,6 +121,41 @@ describe('persistent profile state write worker', () => {
     expect(existsSync(f.root)).toBe(false)
   })
 
+  it('commits automation run deltas and split-domain patches atomically in one write-automation command', async () => {
+    const f = fixture()
+    const client = clientFor(f.initialization)
+    await client.ready
+    expect(
+      await client.writeSerializedDomains([
+        {
+          domain: 'workspaceSession',
+          payload: JSON.stringify({
+            activeTabId: 'tab-1',
+            tabsByWorktree: { wt1: [{ id: 'tab-1' }] }
+          })
+        }
+      ])
+    ).toBe(2)
+    expect(
+      await client.writeSerializedAutomationRuns(
+        [],
+        [{ id: 'run-atomic', output: 'done' }],
+        [
+          {
+            domain: 'workspaceSession',
+            operations: [{ kind: 'set', path: ['activeTabId'], payload: '"tab-2"' }]
+          }
+        ]
+      )
+    ).toBe(3)
+    await client.close()
+    expect(readState(f.path, f.profileId)).toEqual({
+      settings: { theme: 'dark' },
+      workspaceSession: { activeTabId: 'tab-2', tabsByWorktree: { wt1: [{ id: 'tab-1' }] } },
+      automationRuns: [{ id: 'run-atomic', output: 'done' }]
+    })
+  })
+
   it('reports post-commit worker death as indeterminate without replaying the committed write', async () => {
     const f = fixture()
     const crashAfterCommit = script(

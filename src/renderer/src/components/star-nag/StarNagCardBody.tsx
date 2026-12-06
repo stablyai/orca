@@ -1,7 +1,8 @@
 import { useCallback, useEffect } from 'react'
-import { ExternalLink, Star, X } from 'lucide-react'
+import { ExternalLink, Star } from 'lucide-react'
 import { Card } from '../ui/card'
 import { Button } from '../ui/button'
+import { NoticeCloseButton } from '../ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -45,7 +46,8 @@ export function StarNagCardBody({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      // Why: menus, dialogs and the chat composer consume Escape with preventDefault but still bubble here.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         handleClose()
       }
     }
@@ -115,25 +117,23 @@ export function StarNagCardBody({
 
   return (
     <div>
-      <Card className="py-0 gap-0" role="complementary" aria-labelledby="star-nag-heading">
+      <Card
+        size="notice"
+        className="relative"
+        role="complementary"
+        aria-labelledby="star-nag-heading"
+      >
+        <NoticeCloseButton
+          label={t('auto.components.StarNagCard.b5e685e4d9', 'Dismiss')}
+          disabled={busy}
+          onClick={handleClose}
+        />
         <div className="flex flex-col gap-2.5 p-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Star className="size-4 fill-amber-400/60 text-amber-400/80" />
-              <h3 id="star-nag-heading" className="text-sm font-semibold">
-                {t('auto.components.StarNagCard.5f6df21046', 'Enjoying Orca?')}
-              </h3>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 shrink-0"
-              onClick={handleClose}
-              disabled={busy}
-              aria-label={t('auto.components.StarNagCard.b5e685e4d9', 'Dismiss')}
-            >
-              <X className="size-3.5" />
-            </Button>
+          <div className="flex items-center gap-2">
+            <Star className="size-4 fill-amber-400/60 text-amber-400/80" />
+            <h3 id="star-nag-heading" className="text-sm font-semibold">
+              {t('auto.components.StarNagCard.5f6df21046', 'Enjoying Orca?')}
+            </h3>
           </div>
 
           <p className="text-sm text-muted-foreground">

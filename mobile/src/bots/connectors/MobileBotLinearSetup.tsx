@@ -81,7 +81,7 @@ export function MobileBotLinearSetup(props: {
   /** The workspace it turned on in: Try it shows. */
   const [done, setDone] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const { trip, start, cancel, showSignIn } = usePhoneConnectTrip('linear', linear.refresh)
+  const { trip, start, cancel, showSignIn, here } = usePhoneConnectTrip('linear', linear.refresh)
   useSignInOnOpen(props.signIn, trip, start)
   useBackClaim(() => {
     if (done) {
@@ -278,6 +278,7 @@ export function MobileBotLinearSetup(props: {
                 : null
             }
             onOpenPage={showSignIn ? () => showSignIn(props.page) : null}
+            here={here}
           />
         )
       case 'pick':

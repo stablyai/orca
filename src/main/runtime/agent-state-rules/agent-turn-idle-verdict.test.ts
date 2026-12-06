@@ -3,9 +3,12 @@ import { AGENT_START_GRACE_MS, judgeIdleAgentTurn } from './agent-turn-idle-verd
 
 const SENT_AT = 1_000_000
 
-function judgeStatusFreePane(tail: string[]): ReturnType<typeof judgeIdleAgentTurn> {
+function judgeStatusFreePane(
+  tail: string[],
+  commands: readonly string[] = ['claude']
+): ReturnType<typeof judgeIdleAgentTurn> {
   return judgeIdleAgentTurn(
-    { rows: [], sentAt: SENT_AT, tail, readAgentCommands: () => ['claude'] },
+    { rows: [], sentAt: SENT_AT, tail, readAgentCommands: () => commands },
     SENT_AT + AGENT_START_GRACE_MS
   )
 }
@@ -34,6 +37,90 @@ describe('an idle pane whose agent never reported status', () => {
         '/tmp/orca-launch-0123abcd.sh:cd:2: no such file or directory: /gone',
         'cat: /Users/me/.claude/settings.json: Permission denied',
         '$'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
+describe('a pane whose Windows shell refused the agent command', () => {
+  const MISSING = 'orca-probe-missing-cmd-7f3a'
+
+  it('fails on a zh-CN cmd.exe refusal', () => {
+    const refusal = `'${MISSING}' 不是内部或外部命令，也不是可运行的程序`
+    expect(
+      judgeStatusFreePane(
+        [`C:\\work>${MISSING}`, refusal, '或批处理文件。', 'C:\\work>'],
+        [MISSING]
+      )
+    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
+  })
+
+  it('fails on a zh-CN Windows PowerShell 5.1 refusal', () => {
+    const category = `    + CategoryInfo          : ObjectNotFound: (${MISSING}:String) [], CommandNotFoundException`
+    expect(
+      judgeStatusFreePane(
+        [
+          `PS C:\\work> ${MISSING}`,
+          // A 120-column pane's tail: the localized message row sits above the six-line reach.
+          `${MISSING} : 无法将“${MISSING}”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试`,
+          '一次。',
+          '所在位置 行:1 字符: 15',
+          `+ ${MISSING}`,
+          '+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+          category,
+          '    + FullyQualifiedErrorId : CommandNotFoundException',
+          'PS C:\\work>'
+        ],
+        [MISSING]
+      )
+    ).toEqual({ kind: 'failed', missingCommandLine: category.trim() })
+  })
+
+  it('fails on a PowerShell 7 ConciseView refusal', () => {
+    const refusal =
+      "claude: The term 'claude' is not recognized as a name of a cmdlet, function, script file, or executable program."
+    expect(
+      judgeStatusFreePane([
+        'PS C:\\work> claude',
+        refusal,
+        'Check the spelling of the name, or if a path was included, verify that the path is correct and try again.',
+        'PS C:\\work>'
+      ])
+    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
+  })
+
+  it('fails on a CategoryInfo row that an 80-column pane wrapped', () => {
+    const category = '+ CategoryInfo          : ObjectNotFound: (claude:String) [], CommandNotFoun'
+    expect(
+      judgeStatusFreePane([
+        '+ claude',
+        '+ ~~~~~~',
+        `    ${category}`,
+        '   dException',
+        '    + FullyQualifiedErrorId : CommandNotFoundException',
+        'PS C:\\work>'
+      ])
+    ).toEqual({ kind: 'failed', missingCommandLine: category })
+  })
+
+  it('ignores a refusal of another command that contains the agent name', () => {
+    // A profile's missing `pip` before the prompt where `pi` launched.
+    const refusal =
+      '    + CategoryInfo          : ObjectNotFound: (pip:String) [], CommandNotFoundException'
+    expect(judgeStatusFreePane([refusal, 'PS C:\\work>'], ['pi'])).toEqual({
+      kind: 'completed',
+      interrupted: false
+    })
+  })
+
+  it('still completes when a profile cmdlet found no process named like the agent', () => {
+    const notFound =
+      '    + CategoryInfo          : ObjectNotFound: (claude:String) [Get-Process], ProcessCommandException'
+    expect(
+      judgeStatusFreePane([
+        notFound,
+        '    + FullyQualifiedErrorId : NoProcessFoundForGivenName,Microsoft.PowerShell.Commands.GetProcessCommand',
+        'PS C:\\work>'
       ])
     ).toEqual({ kind: 'completed', interrupted: false })
   })

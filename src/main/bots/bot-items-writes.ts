@@ -8,19 +8,28 @@ import {
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import { BotItemsEdits } from './bot-items-edits'
+import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
   assertBotItemText,
+  assertCheckedLinksUnchanged,
   linkWords,
   mailsItemChat,
+  prepareBotItemClose,
   uniqueBotItemLinks,
   type BotItemBotActor,
+  type BotItemCloseOptions,
   type BotItemLinkInput,
+  type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
-import { eventRecordOf } from './bot-items-rows'
-import type { BotItemRecord } from './bot-items-schema'
+import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
+import { eventRecordOf, reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
+import type {
+  BotItemReassignOptions,
+  BotItemReassignTarget,
+  BotItemRecord
+} from './bot-items-schema'
 
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
@@ -64,20 +73,21 @@ export class BotItemsWrites extends BotItemsEdits {
     actor: BotItemBotActor,
     /** Whom the closing chat acts for, kept on the close. */
     actsFor?: readonly BotRequestAsker[],
-    now = Date.now()
+    now = Date.now(),
+    options?: BotItemCloseOptions
   ): BotItemWriteOutcome {
-    assertBotItemText('note', note)
-    if (to === 'canceled' && !note?.trim()) {
-      throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
-    }
+    const { closeNote, forceReason } = prepareBotItemClose(to, note, options)
     return this.transaction(() => {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)
-      this.writeStatus(uid, to, null, actor, now, note ?? null)
+      assertCheckedLinksUnchanged(item, this.links(item.uid), options?.checkedLinks)
+      this.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
-        ...(note ? { note } : {}),
+        ...(closeNote ? { note: closeNote } : {}),
+        ...(options?.force ? { forced: true } : {}),
+        ...(forceReason ? { forceReason } : {}),
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
@@ -91,7 +101,9 @@ export class BotItemsWrites extends BotItemsEdits {
     links: readonly BotItemLinkInput[],
     actor: BotItemBotActor,
     startedBy: Readonly<Record<string, string | null>> = {},
-    now = Date.now()
+    now = Date.now(),
+    /** Linked automations' names and triggers, kept for the Activity once they are gone. */
+    automations: readonly ItemWaitFacts[] = []
   ): BotItemWriteOutcome {
     return this.transaction(() => {
       const item = this.requireItem(uid)
@@ -104,7 +116,13 @@ export class BotItemsWrites extends BotItemsEdits {
         return { uid, eventId: null, unchanged: true }
       }
       const mail = mailsItemChat(item, actor)
-      const data = { links: fresh.map(linkWords) }
+      const kept = automations.filter((facts) =>
+        fresh.some((link) => link.kind === 'automation' && link.ref === facts.id)
+      )
+      const data = {
+        links: fresh.map(linkWords),
+        ...(kept.length > 0 ? { automations: kept } : {})
+      }
       let eventId = this.appendEvent(uid, 'linked', actor, data, mail, now)
       this.insertLinks(uid, fresh, eventId)
       // A worker its own bot links picks a Waiting item back up.
@@ -160,9 +178,17 @@ export class BotItemsWrites extends BotItemsEdits {
 
   /** Orca's usage-limit wait: `text` (when it resets) moves an In progress item to Waiting; null moves
    *  one Orca set Waiting this way back to In progress. Anyone else's status is left alone. */
-  usageLimitWait(uid: string, text: string | null, now = Date.now()): number | null {
+  usageLimitWait(
+    uid: string,
+    text: string | null,
+    now = Date.now(),
+    expectedVersion?: number
+  ): number | 'stale' | null {
     return this.transaction(() => {
       const item = this.get(uid)
+      if (item && expectedVersion !== undefined && item.version !== expectedVersion) {
+        return 'stale'
+      }
       const actor: BotItemActor = { kind: 'orca', why: BOT_ITEM_USAGE_LIMIT_WAIT }
       if (item?.status === 'working' && text !== null) {
         return this.moveToWait(item, text, actor, false, now)
@@ -182,6 +208,21 @@ export class BotItemsWrites extends BotItemsEdits {
     })
   }
 
+  /** A linked automation ended: one line on each item linking it, owing no mail (its run, if any,
+   *  already went to its chat). */
+  waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
+    return this.transaction(() =>
+      this.itemsLinking('automation', [ended.id]).flatMap((uid) => {
+        const item = this.get(uid)
+        if (!item) {
+          return []
+        }
+        this.appendEvent(uid, 'wait_ended', { kind: 'orca', why: 'wait' }, ended, false, now)
+        return [{ uid, ownerBotId: item.ownerBotId }]
+      })
+    )
+  }
+
   /** Items Orca set Waiting for a usage limit, linked to a worker or not. */
   usageLimitWaitUids(): string[] {
     return this.db
@@ -198,6 +239,70 @@ export class BotItemsWrites extends BotItemsEdits {
     this.writeStatus(item.uid, 'working', null, actor, now)
     const moved = { from: item.status, to: 'working' }
     return this.appendEvent(item.uid, 'status', actor, moved, mail, now)
+  }
+
+  reassign(
+    uid: string,
+    target: BotItemReassignTarget,
+    actor: BotItemBotActor | BotItemOwnerActor,
+    options: BotItemReassignOptions = {},
+    now = Date.now()
+  ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
+    assertBotItemText('note', options.note)
+    const note = options.note?.trim() || undefined
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      if (actor.kind === 'bot') {
+        this.requireOwnerWrite(item, actor)
+      } else if (!isOpenBotItemStatus(item.status)) {
+        throw new BotItemError(
+          'item_closed',
+          `Item ${item.number} is ${item.status}; reopen it before reassigning.`
+        )
+      }
+      assertBotItemVersion(item, options.expectedVersion)
+      const bot = target.kind === 'bot' ? target : null
+      const nextChat = bot?.chatId ?? item.chatId
+      const same = bot
+        ? !item.assigneeKind && item.ownerBotId === bot.botId && item.chatId === nextChat
+        : item.assigneeKind === 'owner'
+      if (same) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      if (options.fromBotId !== undefined && item.ownerBotId !== options.fromBotId) {
+        return { uid, eventId: null, retryOwnerBotId: item.ownerBotId }
+      }
+      let wake = false
+      if (item.reassignEvent !== null) {
+        const sql = `UPDATE item_events SET mail = 'sent' WHERE id = ? AND mail = 'owed'`
+        this.db.prepare(sql).run(item.reassignEvent)
+      }
+      if (!bot) {
+        const sql = `UPDATE items SET assignee_kind = 'owner', reassign_event = NULL WHERE uid = ?`
+        this.db.prepare(sql).run(uid)
+      } else {
+        this.endSnooze(uid, actor, now)
+        if (bot.botId !== item.ownerBotId && options.fromBotFolder) {
+          const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
+          const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
+          const [del, ins] = [this.db.prepare(delSql), this.db.prepare(insSql)]
+          for (const r of relativeFileLinkResolutions(this.links(uid), options.fromBotFolder)) {
+            del.run(uid, r.oldRef)
+            ins.run(uid, r.nextRef, r.addedEvent)
+          }
+        }
+        const upd = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL, reassign_event = NULL WHERE uid = ?`
+        const src = JSON.stringify(bot.source ?? item.source)
+        this.db.prepare(upd).run(bot.botId, nextChat, src, uid)
+        wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
+      }
+      const data = reassignEventData(item, target, options.fromBotName, note)
+      const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
+      if (wake) {
+        this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
+      }
+      return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
+    })
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.

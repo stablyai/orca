@@ -73,7 +73,8 @@ export function NativeChatQueuedMessageComposer({
   return (
     <div ref={row} data-queued-message-editor className="px-2.5 py-1.5">
       <div className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
-        <Pencil className="size-3.5" aria-hidden />
+        {/* The rows' 4px icon gap, so the label starts on their text column. */}
+        <Pencil className="-mr-0.5 size-3.5 shrink-0" aria-hidden />
         <span>{t('components.native-chat.queuedMessages.editingMessage', 'Editing message')}</span>
         {sender}
         {!editor.imagesCapable ? images : null}

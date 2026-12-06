@@ -44,8 +44,6 @@ export function SourceControlPanelContent({
     filterExpanded,
     filterQuery,
     filteredBranchEntries,
-    handleAbortOperationForConflict,
-    handleCompleteMerge,
     handleContextMenu,
     handleOpenDiff,
     handleResolveConflictsWithAI,
@@ -59,9 +57,7 @@ export function SourceControlPanelContent({
     handleUnstagePaths,
     hasUncommittedEntries,
     isResolvingConflictsWithAI,
-    isAbortingOperation,
     isCheckingRecoveryAdmission,
-    isCommitting,
     isExecutingBulk,
     normalizedFilter,
     openAllDiffs,
@@ -131,10 +127,6 @@ export function SourceControlPanelContent({
         conflictOperation={conflictOperation}
         sourceControlAiActionsVisible={sourceControlAiActionsVisible}
         isRecoveryBusy={isCheckingRecoveryAdmission || isResolvingConflictsWithAI}
-        isAbortingOperation={isAbortingOperation}
-        onAbortOperation={handleAbortOperationForConflict}
-        isCompletingMerge={isCommitting}
-        onCompleteMerge={() => void handleCompleteMerge()}
         onResolveWithAi={() => void handleResolveConflictsWithAI()}
         onReviewConflicts={() => {
           openConflictReview(
@@ -175,8 +167,7 @@ export function SourceControlPanelContent({
           className={cn(
             // Sticky in the selected panel so its tools stay in reach while the list scrolls;
             // -top-1 cancels the scroller's pt-1 so rows cannot show above it.
-            !embedded && 'sticky -top-1 z-10 bg-sidebar',
-            commitSurfaceShown && 'border-t border-border'
+            !embedded && 'sticky -top-1 z-10 bg-sidebar'
           )}
         >
           {fileListHeader}

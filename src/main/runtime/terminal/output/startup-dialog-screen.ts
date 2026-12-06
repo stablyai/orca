@@ -10,8 +10,10 @@ import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulat
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 
 // A live dialog ends on its key footer; quoted dialog text in a reply does not.
+// Codex's startup trust ends `enter continue · esc back`; its mid-session pickers end `enter confirm · esc back`.
+// OMP's setup wizard ends on its default-keybinding row; custom bindings relabel it, so those panes get no card.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to cancel|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit))$/
+  /^(?:enter to confirm \u00b7 esc to cancel|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
 const TRUST_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-trust-workspace',
   'codex-trust-workspace'
@@ -185,7 +187,8 @@ export function startupDialogPrompt(
   }
   if (TRUST_REASONS.has(reason)) {
     const keys = trustChoiceKeys(lines)
-    return { prompt: buildNativeChatFolderTrustPrompt(keys), aimed: keys !== null }
+    const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
+    return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }
   }
   // Only Claude's menu keys are verified (2.1.316); other agents' menus get a card without answers.
   if (agent !== 'claude' || reason !== 'agent-startup-menu-prompt') {

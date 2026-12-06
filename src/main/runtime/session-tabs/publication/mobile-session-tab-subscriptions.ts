@@ -6,12 +6,18 @@ import type {
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
+import { tabListOfPty } from '../person/person-workspace-target'
+import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorkspaceFileTargets {
   onMobileSessionTabsChanged(
     listener: MobileSessionTabSubscription['listener'],
     clientNavigationId?: string,
     clientKind?: 'mobile' | 'runtime',
-    options?: Pick<MobileSessionTabSubscription, 'observation' | 'acceptsWorktree'>
+    options?: Pick<
+      MobileSessionTabSubscription,
+      'observation' | 'acceptsWorktree' | 'list' | 'scope' | 'readsChatStatus'
+    >
   ): () => void {
     // Drain coalesced notifications before subscribing: the initial snapshot already includes them.
     this.mobileSessionTabsNotifyCoalescer.flushAll()
@@ -20,7 +26,10 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       clientNavigationId,
       clientKind,
       observation: options?.observation,
-      acceptsWorktree: options?.acceptsWorktree
+      acceptsWorktree: options?.acceptsWorktree,
+      list: options?.list,
+      scope: options?.scope,
+      readsChatStatus: options?.readsChatStatus
     }
     this.mobileSessionTabListeners.add(subscription)
     return () => {
@@ -28,7 +37,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       this.mobileSessionTabsNotifyCoalescer.flushAll()
       const removed = this.mobileSessionTabListeners.delete(subscription)
       this.clientHostedPageReconciliation.forgetObservation(clientNavigationId, subscription)
-      if (removed && clientKind !== 'mobile') {
+      if (removed) {
         this.releaseAgentSenderHistoryIfUnobserved()
       }
       if (this.mobileSessionTabListeners.size === 0) {
@@ -70,7 +79,14 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     clientNavigationId?: string,
     observer?: ClientHostedPageObservation
   ): void {
-    this.clientHostedPageReconciliation.observe(frames, clientNavigationId, observer)
+    // A device read its own workspace as the Home; its pages are observed where the host keeps them.
+    const kept = frames.map((frame) => {
+      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      return list === 'host'
+        ? frame
+        : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
+    })
+    this.clientHostedPageReconciliation.observe(kept, clientNavigationId, observer)
   }
 
   forgetClientHostedPageObservation(
@@ -80,10 +96,13 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     this.clientHostedPageReconciliation.forgetObservation(clientNavigationId, observer)
   }
 
+  /** Listeners of one workspace's tab list: a device's own list (`tabOwnerOf`), or the list a watcher
+   *  named. A frame of the host's list never reaches a teammate's device whose own list is there. */
   protected selectMobileSessionTabsListeners(
     worktree?: string,
     clientNavigationId?: string,
-    candidates: Iterable<MobileSessionTabSubscription> = this.mobileSessionTabListeners
+    candidates: Iterable<MobileSessionTabSubscription> = this.mobileSessionTabListeners,
+    list: SessionTabListName = 'host'
   ): MobileSessionTabSubscription[] {
     const selected: MobileSessionTabSubscription[] = []
     for (const subscription of candidates) {
@@ -91,12 +110,40 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
         this.mobileSessionTabListeners.has(subscription) &&
         (clientNavigationId === undefined ||
           subscription.clientNavigationId === clientNavigationId) &&
-        (worktree === undefined || subscription.acceptsWorktree?.(worktree) !== false)
+        (worktree === undefined ||
+          (subscription.acceptsWorktree?.(worktree) !== false &&
+            (subscription.list ??
+              this.sessionTabListOf(subscription.clientNavigationId, worktree)) === list))
       ) {
         selected.push(subscription)
       }
     }
     return selected
+  }
+
+  /** Whether a pane's hook status reaches any listener: non-mobile inventory streams strip chatStatus and chat-scoped streams skip terminals. */
+  protected hasPaneStatusListeners(paneKey: string): boolean {
+    return paneKey.startsWith(CHAT_PANE_ADDRESS_PREFIX)
+      ? this.hasChatStatusListeners()
+      : this.hasTerminalStatusListeners()
+  }
+
+  protected hasChatStatusListeners(): boolean {
+    for (const { readsChatStatus } of this.mobileSessionTabListeners) {
+      if (readsChatStatus !== false) {
+        return true
+      }
+    }
+    return false
+  }
+
+  protected hasTerminalStatusListeners(): boolean {
+    for (const { scope } of this.mobileSessionTabListeners) {
+      if (scope !== 'agent-sessions') {
+        return true
+      }
+    }
+    return false
   }
 
   protected hasAgentSenderListeners(): boolean {
@@ -108,12 +155,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     ) {
       return true
     }
-    for (const { clientKind } of this.mobileSessionTabListeners) {
-      if (clientKind !== 'mobile') {
-        return true
-      }
-    }
-    return false
+    return this.mobileSessionTabListeners.size > 0
   }
 
   protected releaseAgentSenderHistoryIfUnobserved(): void {
@@ -125,5 +167,19 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
   forgetClientNavigationState(clientNavigationId: string): void {
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
+  }
+
+  getMobileSessionTabsContentRevision(
+    worktreeId: string,
+    publicationEpoch: string,
+    snapshotVersion: number,
+    scope?: MobileSessionTabSubscription['scope']
+  ): number | undefined {
+    return this.mobileSessionTabsByWorktree.contentRevisionForSnapshot(
+      worktreeId,
+      publicationEpoch,
+      snapshotVersion,
+      scope
+    )
   }
 }

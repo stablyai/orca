@@ -18,6 +18,7 @@ import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   ConnectorBotSlackState,
+  SlackErrorSource,
   SlackPostAs
 } from '../../../../../shared/connector-bot-slack-contract'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
@@ -93,8 +94,8 @@ export function BotSlackPostAs({
   }
   const posters: Record<SlackPostAs, Poster> = { person, computer }
 
-  const failed = (error: string): void => {
-    toast.error(botSlackErrorMessage(error, hostLabel))
+  const failed = (result: SlackErrorSource): void => {
+    toast.error(botSlackErrorMessage(result, hostLabel))
   }
 
   const requestApproval = async (choice: SlackPostAs): Promise<void> => {
@@ -102,7 +103,7 @@ export function BotSlackPostAs({
     const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice })
     setBusy(false)
     if (!result.ok) {
-      failed(result.error)
+      failed(result)
       return
     }
     if (result.value && 'authorizeUrl' in result.value) {
@@ -121,7 +122,7 @@ export function BotSlackPostAs({
       const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice, setupState })
       if (!result.ok) {
         setApplying(null)
-        failed(result.error)
+        failed(result)
         return
       }
       // The install link is no longer the newest: this pick, too, waits on approval.
@@ -146,7 +147,7 @@ export function BotSlackPostAs({
     if (slack.postAsPending) {
       const result = await calls.setPostAs({ botId: bot.id, teamId, cancel: true })
       if (!result.ok) {
-        failed(result.error)
+        failed(result)
       }
       await refreshBotSlack(bot)
     }
