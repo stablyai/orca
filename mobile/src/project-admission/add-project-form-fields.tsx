@@ -1,8 +1,5 @@
-import { use, type ReactNode } from 'react'
-import { StyleSheet } from 'react-native'
-import { triggerSelection } from '../platform/haptics/haptics'
-import { ListRowSeparatorContext } from '../ui/components/ListRow'
-import { CheckGlyph, ChevronRightGlyph } from '../ui/glyphs'
+import type { ReactNode } from 'react'
+import { ChevronRightGlyph } from '../ui/glyphs'
 import { Spinner } from '../ui/components/Progress'
 import { Text } from '../ui/components/Text'
 import { Icon } from '../ui/icon'
@@ -75,52 +72,5 @@ export function FormNote({ children, error = false }: { children: ReactNode; err
     >
       {children}
     </Text>
-  )
-}
-
-/** ListRow's one-line choice row, as a radio: the current computer carries the brand check, and
- * picking another one ticks. ListRow can't take the radio role. */
-export function HostChoiceRow({
-  title,
-  selected,
-  onPress
-}: {
-  title: string
-  selected: boolean
-  onPress: () => void
-}) {
-  const colors = useUiColors()
-  const separator = use(ListRowSeparatorContext)
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={title}
-      accessibilityState={{ checked: selected, selected }}
-      onPress={() => {
-        if (!selected) {
-          triggerSelection()
-        }
-        onPress()
-      }}
-    >
-      {({ pressed }) => (
-        <MotionSurface
-          className="min-h-11 flex-row items-center gap-3 px-4 py-3"
-          style={pressFillStyle(pressed, colors.fillPressed)}
-        >
-          <Text numberOfLines={1} className="min-w-0 flex-1">
-            {title}
-          </Text>
-          {selected ? <Icon icon={CheckGlyph} size={20} color={colors.brandText} /> : null}
-          {separator ? (
-            <View
-              pointerEvents="none"
-              className="absolute right-0 bottom-0 left-4 bg-separator"
-              style={{ height: StyleSheet.hairlineWidth }}
-            />
-          ) : null}
-        </MotionSurface>
-      )}
-    </Pressable>
   )
 }

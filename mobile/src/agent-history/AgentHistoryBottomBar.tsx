@@ -150,6 +150,7 @@ function AgentHistoryFilterSheet({
           <ListRow
             key={option.value}
             title={option.label}
+            role="radio"
             selected={option.value === scope}
             onPress={pick(option.value === scope, () => onScopeChange(option.value))}
           />
@@ -160,6 +161,7 @@ function AgentHistoryFilterSheet({
           <ListRow
             key={option.value}
             title={option.label}
+            role="radio"
             selected={option.value === sort}
             onPress={pick(option.value === sort, () => onSortChange(option.value))}
           />
@@ -169,6 +171,7 @@ function AgentHistoryFilterSheet({
         <ListRow
           key="all"
           title={t('agentHistory.viewControls.allAgents', 'All agents')}
+          role="checkbox"
           selected={agentHistoryShowsEveryAgent(agents)}
           onPress={pick(agentHistoryShowsEveryAgent(agents), () => onAgentsChange(AI_VAULT_AGENTS))}
         />
@@ -181,6 +184,7 @@ function AgentHistoryFilterSheet({
               node: <MobileAgentIcon agentId={agent} size={20} />,
               width: 24
             }}
+            role="checkbox"
             selected={agents.includes(agent)}
             onPress={pick(agents.includes(agent), () =>
               onAgentsChange(

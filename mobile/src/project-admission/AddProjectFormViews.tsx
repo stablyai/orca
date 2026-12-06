@@ -16,7 +16,6 @@ import { View } from '../ui/primitives'
 import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
 import { FormNote, FormSelectField } from './add-project-form-fields'
-import { MonoTextField } from './mono-text-field'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -145,7 +144,8 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
         }}
       />
       <View className="gap-6 pt-4">
-        <MonoTextField
+        <TextField
+          mono
           label={t('projectAdmission.repositoryUrl', 'Repository URL')}
           value={form.url}
           onChangeText={form.setUrl}

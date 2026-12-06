@@ -14,8 +14,8 @@ import { ListSection } from '../ui/components/ListSection'
 import { SheetForm } from '../ui/components/sheet-form'
 import { SheetHeader } from '../ui/components/sheet-header'
 import { Spinner } from '../ui/components/Progress'
+import { TextArea } from '../ui/components/TextField'
 import { View } from '../ui/primitives'
-import { MonoTextField } from '../project-admission/mono-text-field'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { McpListRow } from './mcp-list-row'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
@@ -267,8 +267,8 @@ export function MobileMcpCustomServerPage(props: {
       </View>
       {props.banner}
       <SheetForm>
-        <MonoTextField
-          multiline
+        <TextArea
+          mono
           label={t('mcpServers.sourceLabel', 'Server URL or start command')}
           value={source}
           onChangeText={(next) => {

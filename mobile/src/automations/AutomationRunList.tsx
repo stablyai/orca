@@ -312,6 +312,7 @@ function AutomationRunsFilterSheet(props: {
           <ListRow
             key={option.value}
             title={option.label}
+            role="radio"
             selected={option.value === filters.outcome}
             onPress={() => filters.setOutcome(option.value)}
           />
@@ -322,6 +323,7 @@ function AutomationRunsFilterSheet(props: {
           <ListRow
             key={option.value}
             title={option.label}
+            role="radio"
             selected={option.value === (filters.scope?.automationId ?? '')}
             onPress={() => filters.selectAutomation(option.value)}
           />
