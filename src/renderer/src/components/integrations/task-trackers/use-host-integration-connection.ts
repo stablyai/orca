@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  type IntegrationHostWritePin,
-  integrationHostWritePin
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished,
+  type IntegrationHostWritePin
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -70,7 +71,11 @@ export type HostIntegrationAdapter<
 > = {
   integration: HostOwnedIntegration
   notConnected: Status
-  readStatus: (target: RuntimeClientTarget, leaving: AbortSignal) => Promise<Status>
+  readStatus: (
+    target: RuntimeClientTarget,
+    leaving: AbortSignal,
+    fresh?: boolean
+  ) => Promise<Status>
   connect: (
     target: RuntimeClientTarget,
     arg: ConnectArg,
@@ -109,7 +114,13 @@ export function useHostIntegrationConnection<
   const t = useTranslate()
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const hostKey = environmentId ?? LOCAL_HOST_KEY
+  // Include pairing revision in hostKey so a same-id re-pair drops stale rows, closes dialogs, and re-reads.
+  const pairingRevision = useSyncExternalStore(
+    onRuntimeEnvironmentRevisionsPublished,
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
+  )
+  const hostKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : LOCAL_HOST_KEY
   const serverName = useScopeServerName(target)
   const hostLabel = serverName ?? getLocalExecutionHostLabel()
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
@@ -142,7 +153,7 @@ export function useHostIntegrationConnection<
     outNow.current += delta
     setOut(outNow.current)
   }
-  const readStatus = (): void => {
+  const readStatus = (fresh = false): Promise<void> => {
     const read = ++issued.current
     const startedVisit = visit.current
     const settle = (next: HostRead<Status>): void => {
@@ -155,7 +166,7 @@ export function useHostIntegrationConnection<
       }
     }
     track(1)
-    void adapter.readStatus(target, left.current.signal).then(
+    return adapter.readStatus(target, left.current.signal, fresh).then(
       (status) => settle({ state: 'ready', status }),
       () => settle({ state: 'error' })
     )
@@ -176,12 +187,11 @@ export function useHostIntegrationConnection<
       return current
     }
     return change.then(
-      (answer) => {
+      async (answer) => {
         if (settled()) {
           if (shouldReread?.(answer)) {
-            readStatus()
+            await readStatus(true)
           } else {
-            issued.current += 1
             setRead((prev) =>
               prev?.hostKey === hostKey && prev.read.state === 'ready'
                 ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
@@ -248,7 +258,9 @@ export function useHostIntegrationConnection<
     if (!acceptsWrites) {
       return unsupportedNote
     }
-    return { pin: environmentId ? integrationHostWritePin(environmentId) : undefined }
+    return {
+      pin: environmentId ? { expectedEnvironmentPairingRevision: pairingRevision } : undefined
+    }
   }
   return {
     hostKey,
@@ -256,7 +268,8 @@ export function useHostIntegrationConnection<
     serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
-    status: shown.state === 'ready' && !checking ? shown.status : adapter.notConnected,
+    status:
+      shown.state === 'ready' && !checking && !unreachable ? shown.status : adapter.notConnected,
     checking,
     unreachableNote: !available
       ? t(
@@ -276,7 +289,7 @@ export function useHostIntegrationConnection<
       }
       writes.retry()
       setRead(null)
-      readStatus()
+      void readStatus(true)
     },
     connect: async (arg) => {
       const admission = admit()

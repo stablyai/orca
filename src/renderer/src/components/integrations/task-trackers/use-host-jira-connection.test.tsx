@@ -19,9 +19,10 @@ type HostCall = {
   expectedEnvironmentPairingRevision?: number
 }
 
-const { compatible, hostCall } = vi.hoisted(() => ({
+const { compatible, hostCall, clearImageCache } = vi.hoisted(() => ({
   compatible: vi.fn(),
-  hostCall: vi.fn<(call: HostCall) => Promise<unknown>>()
+  hostCall: vi.fn<(call: HostCall) => Promise<unknown>>(),
+  clearImageCache: vi.fn()
 }))
 
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
@@ -29,6 +30,9 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-environment-call', () => ({
   callRuntimeEnvironmentWithRevision: (call: HostCall) => hostCall(call)
+}))
+vi.mock('@/runtime/jira/runtime-jira-image-cache', () => ({
+  clearJiraImageCache: (...args: unknown[]) => clearImageCache(...args)
 }))
 
 function hostStatus(environmentId: string): RuntimeEnvironmentStatus {
@@ -117,6 +121,7 @@ const localJira = {
 
 beforeEach(() => {
   compatible.mockReset().mockResolvedValue(null)
+  clearImageCache.mockReset()
   hostCall.mockReset().mockImplementation(async ({ environmentId, method }: HostCall) => {
     const result =
       method === 'settings.get'
@@ -321,4 +326,157 @@ it('drops a late Jira connect reply and skips its status re-read after switching
   expect(card.result.current.status.connected).toBe(false)
   expect(sent('host-a', 'jira.status')).toBe(1)
   expect(sent('host-b', 'jira.status')).toBe(1)
+})
+
+it('resets hostKey, re-reads capability/status, and pins the checked revision on same-id re-pair', async () => {
+  const card = await renderCard('host-a')
+  const firstHostKey = card.result.current.hostKey
+  const staleDisconnect = card.result.current.disconnect
+
+  hostCall.mockImplementation(async ({ method }: HostCall) =>
+    method === 'settings.get'
+      ? { ok: true, result: { settings: { hostSettingWrites: ['linear'] } } }
+      : method === 'jira.status'
+        ? { ok: true, result: { connected: false, viewer: null } }
+        : { ok: true, result: { ok: true } }
+  )
+  act(() => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'host-a', createdAt: 1, pairingRevision: 8 }], {
+      retired: ['host-a'],
+      sameHost: []
+    })
+  })
+  await flush()
+
+  expect(card.result.current.hostKey).not.toBe(firstHostKey)
+  expect(card.result.current.status.connected).toBe(false)
+  expect(card.result.current.writeBlockedNote).not.toBeNull()
+
+  // A stale handler captured before the re-pair stays pinned to rev 7, never rev 8.
+  await act(async () => {
+    await staleDisconnect('site-1')
+  })
+  const disconnectCall = hostCall.mock.calls.find(
+    ([entry]) => entry.environmentId === 'host-a' && entry.method === 'jira.disconnect'
+  )?.[0]
+  expect(disconnectCall?.expectedEnvironmentPairingRevision).toBe(7)
+})
+
+it('awaits post-connect status refresh so a concurrent Test cannot drop the newly connected site', async () => {
+  const site2: JiraSite = { ...site, id: 'site-2', displayName: 'Second Site' }
+  let resolveRefresh: (value: unknown) => void = () => {}
+  let statusCalls = 0
+  hostCall.mockImplementation(({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return Promise.resolve({
+        ok: true,
+        result: { settings: { hostSettingWrites: ['linear', 'jira'] } }
+      })
+    }
+    if (method === 'jira.status') {
+      statusCalls += 1
+      return statusCalls === 1
+        ? Promise.resolve({ ok: true, result: connected })
+        : new Promise((resolve) => {
+            resolveRefresh = resolve
+          })
+    }
+    return Promise.resolve({ ok: true, result: { ok: true, viewer } })
+  })
+
+  const card = await renderCard('host-a')
+  let connectSettled = false
+  let pendingConnect: Promise<unknown> = Promise.resolve()
+  act(() => {
+    pendingConnect = card.result.current.connect(connectArgs).then((res) => {
+      connectSettled = true
+      return res
+    })
+  })
+  await flush()
+  // Dialog stays waiting while the post-connect status refresh is in flight; Test settles first.
+  expect(connectSettled).toBe(false)
+  await act(async () => {
+    await card.result.current.test('site-1')
+  })
+  resolveRefresh({ ok: true, result: { ...connected, sites: [site, site2] } })
+  await act(async () => {
+    await pendingConnect
+  })
+  expect(connectSettled).toBe(true)
+  expect(card.result.current.status.sites).toEqual([site, site2])
+})
+
+it('joins an in-flight jira.status read across rapid A -> B -> A host switches', async () => {
+  let resolveHostA: (value: unknown) => void = () => {}
+  hostCall.mockImplementation(({ environmentId, method }: HostCall) => {
+    if (method === 'settings.get') {
+      return Promise.resolve({
+        ok: true,
+        result: { settings: { hostSettingWrites: ['linear', 'jira'] } }
+      })
+    }
+    if (environmentId === 'host-a') {
+      return new Promise((resolve) => {
+        resolveHostA = resolve
+      })
+    }
+    return Promise.resolve({ ok: true, result: { connected: false, viewer: null } })
+  })
+
+  const card = renderHook(
+    (props: { environmentId: string }) =>
+      useHostJiraConnection({
+        target: { kind: 'environment', environmentId: props.environmentId },
+        available: true
+      }),
+    { initialProps: { environmentId: 'host-a' } }
+  )
+  await flush()
+  card.rerender({ environmentId: 'host-b' })
+  await flush()
+  card.rerender({ environmentId: 'host-a' })
+  await flush()
+
+  expect(sent('host-a', 'jira.status')).toBe(1)
+  resolveHostA({ ok: true, result: connected })
+  await flush()
+  expect(card.result.current.status.connected).toBe(true)
+})
+
+it('scopes Jira image cache eviction to the disconnected host after the RPC succeeds and hides status when unreachable', async () => {
+  hostCall.mockImplementation(async ({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return { ok: true, result: { settings: { hostSettingWrites: ['linear', 'jira'] } } }
+    }
+    if (method === 'jira.status') {
+      return { ok: true, result: { ...connected, credentialProtection: 'plaintext' } }
+    }
+    return { ok: false, error: { code: 'failed', message: 'refused' } }
+  })
+
+  const card = await renderCard('host-a')
+  expect(card.result.current.status.credentialProtection).toBe('plaintext')
+  await act(async () => {
+    await card.result.current.disconnect('site-1').catch(() => {})
+  })
+  expect(clearImageCache).not.toHaveBeenCalled()
+
+  hostCall.mockImplementationOnce(async () => ({ ok: true, result: { ok: true } }))
+  await act(async () => {
+    await card.result.current.disconnect('site-1')
+  })
+  expect(clearImageCache).toHaveBeenCalledTimes(1)
+  expect(clearImageCache).toHaveBeenCalledWith('host-a')
+
+  // Contact loss hides credentialProtection rather than rendering it on an Unavailable card.
+  act(() => {
+    useAppStore.getState().setRuntimeEnvironmentStatus('host-a', {
+      ...hostStatus('host-a'),
+      snapshot: { ...hostStatus('host-a').snapshot!, transport: 'disconnected' }
+    })
+  })
+  await flush()
+  expect(card.result.current.unreachableNote).not.toBeNull()
+  expect(card.result.current.status.credentialProtection).toBeUndefined()
 })

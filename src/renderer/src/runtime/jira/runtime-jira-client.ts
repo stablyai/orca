@@ -74,15 +74,16 @@ export async function jiraDisconnectForTarget(
   siteId?: string | null,
   pin?: IntegrationHostWritePin
 ): Promise<void> {
-  clearJiraImageCache()
   if (target.kind === 'environment') {
     await callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', siteId ? { siteId } : undefined, {
       timeoutMs: 15_000,
       ...pin
     })
+    clearJiraImageCache(target.environmentId)
     return
   }
   await window.api.jira.disconnect(siteId ? { siteId } : undefined)
+  clearJiraImageCache('local')
 }
 
 export async function jiraDisconnect(

@@ -196,9 +196,3 @@ export function captureRuntimeEnvironmentRequestRevision(
 
 /** The pairing a host was checked under; a write is not sent to a host re-paired since. */
 export type IntegrationHostWritePin = { expectedEnvironmentPairingRevision: number | undefined }
-
-export function integrationHostWritePin(environmentId: string): IntegrationHostWritePin {
-  return {
-    expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId)
-  }
-}

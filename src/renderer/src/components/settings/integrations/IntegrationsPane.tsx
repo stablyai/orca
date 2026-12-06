@@ -39,7 +39,7 @@ export function IntegrationsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  useIntegrationProviderStatusRefresh()
+  useIntegrationProviderStatusRefresh(hostScope)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
