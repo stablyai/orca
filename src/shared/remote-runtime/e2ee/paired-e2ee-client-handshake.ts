@@ -3,6 +3,7 @@ import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
 import type { MobileE2EETransport, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
+import { readyFrameDescriber, type PairedE2EEReadyPeerEvidence } from './paired-e2ee-ready-evidence'
 
 export type PairedE2EEFraming = 'legacy' | 'v2'
 
@@ -68,6 +69,8 @@ export type PairedE2EEClientHandshake = {
   helloText: () => string
   precomputeSharedSecret?: () => void
   acceptReadyText: (frame: string) => PairedE2EEReadyVerdict
+  /** What a ready this handshake refused says about its sender, bounded and free of secrets. */
+  describeReadyFrame?: (frame: string) => PairedE2EEReadyPeerEvidence
   // This v2 connection’s transcript hash after ready; null for legacy framing.
   transcriptHashB64: () => string | null
   sealAuth: (
@@ -142,6 +145,7 @@ function createLegacyHandshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEC
       // Another socket may have latched v2 while this one dialed; recheck downgrade policy.
       return mayUseLegacy() ? 'accepted' : 'downgrade_refused'
     },
+    describeReadyFrame: readyFrameDescriber(args),
     transcriptHashB64: () => null,
     sealAuth: async (credential, options) => {
       // A view the legacy auth can't name must never sign in as the plain device.
@@ -249,6 +253,7 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
           ? 'accepted'
           : 'unexpected'
     },
+    describeReadyFrame: readyFrameDescriber(args),
     transcriptHashB64: () => (session.isReady ? session.transcriptHashB64 : null),
     sealAuthSync: sealSyncAuth,
     sealAuth: async (credential, options) => {

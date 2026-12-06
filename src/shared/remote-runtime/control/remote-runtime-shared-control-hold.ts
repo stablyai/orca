@@ -10,6 +10,7 @@ import {
   RUNTIME_IDLE_STOPPED_MESSAGE
 } from '../orcad-lifecycle/orcad-idle-stop-signal'
 import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
+import { logSharedControlReconnectCircuitOpen } from './remote-runtime-shared-control-diagnostics-log'
 
 type HoldOptions = Pick<
   RemoteRuntimeSharedControlConnectionOptions,
@@ -63,6 +64,10 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
+  // Before the hold check awaits, so a caller this close rejected finds the backoff (#58440).
+  if (args.reconnect.noteFailure(args.subscriptionCount())) {
+    logSharedControlReconnectCircuitOpen(options.environmentId)
+  }
   void prepareRetryHold(options)
     .then((held) => {
       if (!args.current()) {

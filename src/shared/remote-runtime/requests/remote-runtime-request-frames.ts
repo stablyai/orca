@@ -3,12 +3,16 @@ import {
   type RuntimeRpcResponse,
   isKeepaliveFrame
 } from '../rpc/runtime-rpc-envelope'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  type RemoteRuntimePairingStage
+} from '../remote-runtime-client-error'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import type {
   PairedE2EEAuthReply,
   PairedE2EEReadyVerdict
 } from '../e2ee/paired-e2ee-client-handshake'
+import type { PairedE2EEReadyPeerEvidence } from '../e2ee/paired-e2ee-ready-evidence'
 
 export const REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 256 * 1024,
@@ -43,15 +47,26 @@ export function invalidRemoteRuntimeResponseError(message: string): RemoteRuntim
 }
 
 export function remoteRuntimeReadyError(
-  verdict: PairedE2EEReadyVerdict
+  verdict: PairedE2EEReadyVerdict,
+  details: {
+    /** What the refused frame said about its sender, kept on the error's data for diagnosis. */
+    peerHandshake?: PairedE2EEReadyPeerEvidence
+    pairingStage?: RemoteRuntimePairingStage
+  } = {}
 ): RemoteRuntimeClientError | null {
   if (verdict === 'accepted') {
     return null
   }
-  return invalidRemoteRuntimeResponseError(
+  const { peerHandshake, pairingStage } = details
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
     verdict === 'invalid'
       ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
+      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.',
+    {
+      ...(peerHandshake ? { data: { peerHandshake } } : {}),
+      ...(pairingStage ? { pairingStage } : {})
+    }
   )
 }
 

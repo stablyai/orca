@@ -1,4 +1,5 @@
 import type { AuthenticatedRuntimeChannel } from './remote-runtime-authenticated-channel'
+import type { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { REMOTE_RUNTIME_MAX_READY_WAITERS } from '../remote-runtime-memory-limits'
@@ -22,6 +23,19 @@ export function openIfChannelClosed(
   if (!channel || channel.state() === 'closed') {
     open()
   }
+}
+
+/** A caller waiting for ready dials only past the backoff; before it, it waits for the retry (#58440). */
+export function openOnDemand(
+  channel: AuthenticatedRuntimeChannel | null,
+  reconnect: Pick<SharedControlReconnectScheduler, 'deferDemandOpen'>,
+  open: () => void
+): void {
+  openIfChannelClosed(channel, () => {
+    if (!reconnect.deferDemandOpen(open)) {
+      open()
+    }
+  })
 }
 
 export function waitForSharedControlReadyWithTimeout(args: {

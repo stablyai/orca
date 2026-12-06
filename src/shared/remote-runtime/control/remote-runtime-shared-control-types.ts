@@ -9,6 +9,7 @@ import type {
 import type { RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
 import type { SharedControlAppHeartbeatOptions } from './remote-runtime-shared-control-app-heartbeat'
 import type { AuthenticatedRuntimeChannelOpener } from './remote-runtime-authenticated-channel'
+import type { PairedE2EEReadyPeerEvidence } from '../e2ee/paired-e2ee-ready-evidence'
 
 /** Text, or binary that may carry compressed text; nothing else reaches the shared control socket. */
 export type SharedControlFrame = RemoteRuntimeSealedFrame
@@ -115,6 +116,8 @@ export type SharedControlSocketClosed = (
 export type SharedControlSocketClose = {
   cause: SharedControlSocketCloseCause
   errorCode: string | null
+  /** What a refused E2EE ready said about the host: its shape and version fields, never content. */
+  peerHandshake?: PairedE2EEReadyPeerEvidence
 }
 
 export type CloseSocketOptions = {

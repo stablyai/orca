@@ -4,9 +4,9 @@ import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabi
 import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
 import { sendRemoteRuntimeTokenAuth } from '../remote-runtime-client-handshake'
 import {
-  acceptSealedReady,
   openSealedFrame,
   openSealedText,
+  sealedReadyError,
   SEALED_FRAME_FAILURE_MESSAGES,
   type RemoteRuntimeSealedFrame
 } from '../remote-runtime-sealed-frame'
@@ -14,8 +14,7 @@ import type { RemoteRuntimeSocketLivenessOptions } from '../remote-runtime-socke
 import type { RemoteRuntimeWebSocket } from '../requests/remote-runtime-request-websocket'
 import {
   invalidRemoteRuntimeResponseError,
-  remoteRuntimeAuthReplyError,
-  remoteRuntimeReadyError
+  remoteRuntimeAuthReplyError
 } from '../requests/remote-runtime-request-frames'
 import type {
   AuthenticatedRuntimeChannel,
@@ -78,7 +77,7 @@ function openDirectRuntimeChannel(
     events.onAnswer()
     const { handshake, ws } = current
     if (phase === 'awaiting_ready') {
-      const error = remoteRuntimeReadyError(acceptSealedReady(handshake, frame))
+      const error = sealedReadyError(handshake, frame)
       if (error) {
         protocolError(error)
         return
