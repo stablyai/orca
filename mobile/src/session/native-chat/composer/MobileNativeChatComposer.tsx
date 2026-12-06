@@ -389,19 +389,8 @@ export function MobileNativeChatComposer({
                 />
               ) : (
                 <MobileNativeChatComposerSendSlot
-                  {...{
-                    fieldRef,
-                    value,
-                    draftScopeKey,
-                    attachmentCount,
-                    structured,
-                    agent,
-                    followUp,
-                    canSend,
-                    sending,
-                    stop,
-                    mic
-                  }}
+                  {...{ fieldRef, value, draftScopeKey, attachmentCount, structured, agent }}
+                  {...{ followUp, canSend, sending, stop, mic }}
                   micLive={micLive}
                   snapshot={sessionOptions?.controller.snapshot}
                   steerHead={headChord}
