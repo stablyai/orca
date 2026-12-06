@@ -1,6 +1,12 @@
-import { existsSync, renameSync, rmSync } from 'node:fs'
-import { rename, rm, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { isPermissionError } from '../../../filesystem/permission-errors'
+import {
+  removeFileWithWindowsRetry,
+  removeFileWithWindowsRetryAsync,
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
+} from '../../../../shared/file-write/windows-retry-file-operations'
 
 /** Windows permits renaming a running executable aside so a new build can take its path. */
 export function getLockedExecutableAsidePath(targetPath: string): string {
@@ -13,20 +19,21 @@ export function renameOverLockedTarget(
   moveLockedTargetAside: boolean
 ): void {
   try {
-    renameSync(tmpPath, targetPath)
+    // A scanner's momentary lock is not a running executable: retry before moving anything aside.
+    renameFileWithWindowsRetry(tmpPath, targetPath)
   } catch (error) {
     if (!moveLockedTargetAside || !isPermissionError(error)) {
       throw error
     }
     const asidePath = getLockedExecutableAsidePath(targetPath)
-    rmSync(asidePath, { force: true })
-    renameSync(targetPath, asidePath)
+    removeFileWithWindowsRetry(asidePath)
+    renameFileWithWindowsRetry(targetPath, asidePath)
     try {
-      renameSync(tmpPath, targetPath)
+      renameFileWithWindowsRetry(tmpPath, targetPath)
     } catch (placeError) {
       // Put the running copy back so the registered command never points at a missing file.
       if (!existsSync(targetPath)) {
-        renameSync(asidePath, targetPath)
+        renameFileWithWindowsRetry(asidePath, targetPath)
       }
       throw placeError
     }
@@ -39,16 +46,16 @@ export async function renameOverLockedTargetAsync(
   moveLockedTargetAside: boolean
 ): Promise<void> {
   try {
-    await rename(tmpPath, targetPath)
+    await renameFileWithWindowsRetryAsync(tmpPath, targetPath)
   } catch (error) {
     if (!moveLockedTargetAside || !isPermissionError(error)) {
       throw error
     }
     const asidePath = getLockedExecutableAsidePath(targetPath)
-    await rm(asidePath, { force: true })
-    await rename(targetPath, asidePath)
+    await removeFileWithWindowsRetryAsync(asidePath)
+    await renameFileWithWindowsRetryAsync(targetPath, asidePath)
     try {
-      await rename(tmpPath, targetPath)
+      await renameFileWithWindowsRetryAsync(tmpPath, targetPath)
     } catch (placeError) {
       // Restore the registered path if placement fails.
       const targetExists = await stat(targetPath).then(
@@ -56,7 +63,7 @@ export async function renameOverLockedTargetAsync(
         () => false
       )
       if (!targetExists) {
-        await rename(asidePath, targetPath)
+        await renameFileWithWindowsRetryAsync(asidePath, targetPath)
       }
       throw placeError
     }
