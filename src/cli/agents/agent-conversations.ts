@@ -59,6 +59,20 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     const result = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
       id: resolveAgentId(getRequiredStringFlag(flags, 'id'))
     })
+    if (flags.get('status-only') === true) {
+      if (result.result.kind !== 'chat') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--status-only requires a chat session ID.'
+        )
+      }
+      printResult(
+        { ...result, result: observedChatStatus(result.result.places) },
+        json,
+        ({ state, lastActivityAt }) => `${state} ${lastActivityAt}`
+      )
+      return
+    }
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
@@ -74,6 +88,25 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
+  }
+}
+
+function observedChatStatus(places: AgentConversationRow[]): {
+  state: 'working' | 'idle' | 'unknown'
+  lastActivityAt: string
+} {
+  let latest: AgentConversationRow | undefined
+  for (const place of places) {
+    if (!latest || place.updatedAt > latest.updatedAt) {
+      latest = place
+    }
+  }
+  const state =
+    latest?.state === 'working' ? 'working' : latest?.state === 'done' ? 'idle' : 'unknown'
+  const time = new Date(latest?.updatedAt ?? Number.NaN)
+  return {
+    state,
+    lastActivityAt: Number.isFinite(time.getTime()) ? time.toISOString() : 'unknown'
   }
 }
 
