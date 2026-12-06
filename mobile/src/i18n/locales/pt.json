@@ -524,6 +524,7 @@
       "autoReviewDenied": "A revisão automática de {{agent}} negou: {{action}}",
       "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
       "accountSwitch": "Concluindo este turno com {{from}}. Sua próxima mensagem usará {{to}}.",
+      "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas” antes de iniciar o agy.",
       "accountNotMoved": "Não foi possível transferir este chat para {{to}}: {{reason}}",
       "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
       "signIn": "Entrar",

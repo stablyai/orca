@@ -2,9 +2,11 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-branch-merge-proof'
-import { isBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isAnyBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { probeBranchUsageFromWorktreeAdmin } from '../../../../shared/git/worktrees/git-worktree-branch-usage'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
+import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
 
 import {
   type GitWorktreeExecOptions,
@@ -187,10 +189,30 @@ async function isLocalBranchCheckedOut(
   runGit: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>,
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
+  const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+  const adminUsage = await probeBranchUsageFromWorktreeAdmin(repoPath, branchName, adminOptions)
+  if (adminUsage.status === 'free') {
+    return false
+  }
+  if (adminUsage.status === 'in-use') {
+    return true
+  }
   const { stdout } = await runGit(['worktree', 'list', '--porcelain'], repoPath)
   const worktrees = parseWorktreeList(stdout)
+  const foldBranch = adminUsage.caseInsensitive
+    ? (name: string) => name.toLowerCase()
+    : (name: string) => name
+  const watchedBranches = new Set(adminUsage.watchedBranches.map(foldBranch))
   return (
-    worktrees.some((worktree) => normalizeLocalBranchRef(worktree.branch) === branchName) ||
-    isBranchReservedByWorktreeOperation(repoPath, branchName, worktrees, options)
+    worktrees.some((worktree) =>
+      watchedBranches.has(foldBranch(normalizeLocalBranchRef(worktree.branch)))
+    ) ||
+    isAnyBranchReservedByWorktreeOperation(
+      repoPath,
+      adminUsage.watchedBranches,
+      worktrees,
+      adminOptions,
+      adminUsage.caseInsensitive
+    )
   )
 }

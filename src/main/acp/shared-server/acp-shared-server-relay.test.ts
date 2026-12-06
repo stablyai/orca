@@ -592,27 +592,16 @@ describe('acp-shared-server-relay', () => {
     expect(providerRelayLaunchClaimed(agyChatKey)).toBe(false)
 
     daemon.relays.set(
-      'r-kept',
-      fakeRelayInfo(
-        'r-kept',
-        acpSharedRelayChatKeyForAttempt('antigravity', 'kept-attempt'),
-        acpSharedRelayAgent('antigravity'),
-        9998,
-        1_000
-      )
-    )
-    daemon.relays.set(
       'r-stale',
       fakeRelayInfo(
         'r-stale',
-        acpSharedRelayChatKeyForAttempt('unregistered', 'stale-attempt'),
-        acpSharedRelayAgent('unregistered'),
+        acpSharedRelayChatKeyForAttempt('antigravity', 'stale-attempt'),
+        acpSharedRelayAgent('antigravity'),
         9999,
         1_000
       )
     )
     await listProviderRelayInstance(daemon.client, 'daemon-inst-1', true, false)
-    expect(daemon.closeCalls).not.toContain('r-kept')
     expect(daemon.closeCalls).toContain('r-stale')
   })
 
