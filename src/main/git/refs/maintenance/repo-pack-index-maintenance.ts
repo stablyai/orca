@@ -106,10 +106,10 @@ export async function maintainRepoPackIndex(
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
     // Let the writer finish: force-killing it on Windows can strand its index lock.
-    let termination: Promise<void> | undefined
-    try {
-      await withGitCatFileBatchPoolSuspended(() =>
-        gitExecFileAsync(['multi-pack-index', 'write'], {
+    const runPackIndexWrite = async (): Promise<void> => {
+      let termination: Promise<void> | undefined
+      try {
+        await gitExecFileAsync(['multi-pack-index', 'write'], {
           cwd: args.repoPath,
           ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
           admissionTier: 'background',
@@ -124,12 +124,15 @@ export async function maintainRepoPackIndex(
               }
             : {})
         })
-      )
-    } finally {
-      if (termination) {
-        await termination
+      } finally {
+        if (termination) {
+          await termination
+        }
       }
     }
+    await (process.platform === 'win32'
+      ? withGitCatFileBatchPoolSuspended(runPackIndexWrite)
+      : runPackIndexWrite())
     const writtenStamp = await readRepoPackDirectoryStamp(directory).catch(() => undefined)
     // A racing new pack remains readable; the forced refresh bounds a missed directory change.
     if (writtenStamp) {

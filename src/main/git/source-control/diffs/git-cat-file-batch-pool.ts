@@ -272,9 +272,11 @@ export async function tryReadGitBlobFromBatchPool(params: {
       if (worker.isDisposed) {
         workers.delete(key)
         worker = undefined
-      } else if (worker.isExpired && worker.isIdle) {
+      } else if (worker.isExpired) {
         workers.delete(key)
-        worker.closeGracefully()
+        if (worker.isIdle) {
+          worker.closeGracefully()
+        }
         worker = undefined
       } else if (!isImmutableOid && mutableStamp && worker.mutableStamp !== mutableStamp.value) {
         // Never let a slower pre-await stamp evict a worker created from a newer stamp.

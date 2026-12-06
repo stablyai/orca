@@ -222,6 +222,11 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     })
 
     // Dubious ownership (safe.directory) and relocating GIT_DIR env must refuse --git-dir pooling.
+    // Isolate from runner /etc/gitconfig (`safe.directory = *`) and user global gitconfig.
+    const emptyGlobalCfg = join(dir, 'empty-global.gitconfig')
+    writeFileSync(emptyGlobalCfg, '')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', emptyGlobalCfg)
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
     vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')
     expect(
       (

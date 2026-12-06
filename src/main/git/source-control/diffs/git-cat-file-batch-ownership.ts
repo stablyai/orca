@@ -9,9 +9,10 @@ import {
 } from '../../command-runner/git-runtime-options'
 
 const OWNERSHIP_VERIFY_TIMEOUT_MS = 5_000
+const OWNERSHIP_VERIFY_TTL_MS = 5 * 60_000
 
 // Cache per-worktree cwd-discovery verification so --git-dir never bypasses safe.directory / safe.bareRepository.
-const verifiedGitDirCache = new BoundedMap<string, boolean>({ maxEntries: 512 })
+const verifiedGitDirCache = new BoundedMap<string, number>({ maxEntries: 512 })
 const verifiedGitDirInFlight = new InFlightPromiseDedupe<boolean>()
 
 export function clearVerifiedGitDirCache(): void {
@@ -61,13 +62,14 @@ export async function verifyWorktreeGitDirOwnership(
     process.env.GIT_CONFIG_SYSTEM ?? '',
     process.env.GIT_CONFIG_NOSYSTEM ?? ''
   ])
-  const cached = verifiedGitDirCache.get(key)
-  if (cached !== undefined) {
-    return cached
+  const cachedUntil = verifiedGitDirCache.get(key)
+  if (cachedUntil !== undefined && cachedUntil > Date.now()) {
+    return true
   }
   const { signal: _signal, ...sharedOptions } = options
+  const inFlightKey = `${key}\0${sharedOptions.admissionTier ?? ''}`
   return withDeadlineAndSignal(
-    verifiedGitDirInFlight.run(key, async () => {
+    verifiedGitDirInFlight.run(inFlightKey, async () => {
       try {
         const { stdout } = await gitExecFileAsync(
           ['-c', 'core.fsmonitor=false', 'rev-parse', '--git-dir', '--git-common-dir'],
@@ -96,7 +98,7 @@ export async function verifyWorktreeGitDirOwnership(
           norm(actualGitDir) === norm(expectedGitDir) &&
           norm(actualCommonDir) === norm(expectedCommonDir)
         if (ok) {
-          verifiedGitDirCache.set(key, true)
+          verifiedGitDirCache.set(key, Date.now() + OWNERSHIP_VERIFY_TTL_MS)
         }
         return ok
       } catch {

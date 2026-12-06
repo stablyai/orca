@@ -33,6 +33,7 @@ export class GitCatFileBatchWorker {
   private active: PendingEntry | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
+  private gracefulClosing = false
   private closedSettled = false
   private killPromise: Promise<void> | null = null
   private lastUsedAtMs = performance.now()
@@ -56,23 +57,32 @@ export class GitCatFileBatchWorker {
     this.child.stdout?.on('data', (chunk: Buffer | string) => {
       this.onStdoutData(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
     })
-    this.child.stdout?.on('end', () => this.failAndDispose())
-    this.child.stdout?.on('error', () => this.failAndDispose())
+    this.child.stdout?.on('end', () => {
+      if (!this.gracefulClosing) {
+        void this.failAndDispose()
+      }
+    })
+    this.child.stdout?.on('error', () => void this.failAndDispose())
     // Drain stderr so the OS pipe buffer can never stall the worker.
     this.child.stderr?.on('data', () => {})
-    this.child.stderr?.on('error', () => this.failAndDispose())
-    this.child.stdin?.on('error', () => this.failAndDispose())
-    this.child.on('error', () => {
-      void this.failAndDispose().finally(() => {
-        // Only mark closed on 'error' if no live PID could remain (otherwise keep tracking until 'close').
-        if (!this.child.pid || this.child.exitCode !== null || this.child.signalCode !== null) {
-          this.markProcessClosed()
-        }
-      })
+    this.child.stderr?.on('error', () => void this.failAndDispose())
+    this.child.stdin?.on('error', () => {
+      if (!this.gracefulClosing) {
+        void this.failAndDispose()
+      }
     })
-    this.child.on('exit', () => this.failAndDispose())
+    this.child.on('error', () => {
+      void this.failAndDispose(true).finally(() => this.markProcessClosed())
+    })
+    this.child.on('exit', () => {
+      if (!this.gracefulClosing) {
+        void this.failAndDispose()
+      }
+    })
     this.child.on('close', () => {
-      this.failAndDispose()
+      if (!this.gracefulClosing) {
+        void this.failAndDispose()
+      }
       this.markProcessClosed()
     })
     this.armIdleTimer()
@@ -121,6 +131,7 @@ export class GitCatFileBatchWorker {
       return
     }
     this.disposed = true
+    this.gracefulClosing = true
     this.clearIdleTimer()
     this.onEvict()
     this.resolveAllFallback()
@@ -129,7 +140,7 @@ export class GitCatFileBatchWorker {
     } catch {
       // Stdin may already be closed.
     }
-    const grace = setTimeout(() => this.forceKill(false), GRACEFUL_EXIT_MS)
+    const grace = setTimeout(() => void this.forceKill(false), GRACEFUL_EXIT_MS)
     grace.unref?.()
     void this.closed.finally(() => clearTimeout(grace))
   }
@@ -269,13 +280,17 @@ export class GitCatFileBatchWorker {
     this.parser.reset()
   }
 
-  private failAndDispose(): Promise<void> {
-    if (!this.disposed) {
-      this.disposed = true
-      this.clearIdleTimer()
-      this.onEvict()
-      this.resolveAllFallback()
+  private failAndDispose(forceOnGraceful = false): Promise<void> {
+    if (this.disposed) {
+      if (forceOnGraceful || !this.gracefulClosing) {
+        return this.forceKill(false)
+      }
+      return this.killPromise ?? Promise.resolve()
     }
+    this.disposed = true
+    this.clearIdleTimer()
+    this.onEvict()
+    this.resolveAllFallback()
     return this.forceKill(false)
   }
 
