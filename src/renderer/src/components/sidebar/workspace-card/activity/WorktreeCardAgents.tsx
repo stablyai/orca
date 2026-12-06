@@ -133,35 +133,31 @@ function WorktreeCardAgentsBody({
     },
     [send]
   )
-  const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
+  const { toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
   const now = useNow(30_000)
   const context = useMemo(
     () => ({
       worktreeId,
-      agentActivityDisplayMode: display.agentActivityDisplayMode,
-      showAgentModels: display.showAgentModels,
+      ...display,
       expansion,
       focusedPaneKey,
       onActivate,
       onDismiss,
       targets,
       onSend,
-      toggleLineage,
       toggleIdle,
       now
     }),
     [
       worktreeId,
-      display.agentActivityDisplayMode,
-      display.showAgentModels,
+      display,
       expansion,
       focusedPaneKey,
       onActivate,
       onDismiss,
       targets,
       onSend,
-      toggleLineage,
       toggleIdle,
       now
     ]
@@ -275,7 +271,9 @@ const AgentBranch = React.memo(function AgentBranch({
     return null
   }
   const compact = context.agentActivityDisplayMode === 'compact',
-    expanded = Boolean(context.targets) || context.expansion.expandedLineageParents.has(paneKey)
+    expanded =
+      Boolean(context.targets) ||
+      (context.expansion.lineageParentOverrides.get(paneKey) ?? context.expandChildAgentsByDefault)
   const hasChildren = children.keys.length > 0,
     idleExpanded = context.expansion.expandedIdleChildGroups.has(paneKey)
   const target = context.targets
@@ -297,7 +295,9 @@ const AgentBranch = React.memo(function AgentBranch({
     childAgentsExpanded: expanded,
     collapsedChildAgentsState: hasChildren && !expanded ? children.signal : undefined,
     onToggleChildAgents:
-      hasChildren && !context.targets ? () => context.toggleLineage(paneKey) : undefined,
+      hasChildren && !context.targets
+        ? () => context.expansion.setLineageParentExpanded(paneKey, !expanded)
+        : undefined,
     isFocusedPane: paneKey === context.focusedPaneKey || (!expanded && focusedDescendant),
     sendTargetStatus: target?.status,
     sendTargetDisabledReason: target?.disabledReason,

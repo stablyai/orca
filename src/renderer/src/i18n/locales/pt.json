@@ -1784,6 +1784,10 @@
         "fontKeywordTypography": "tipografia",
         "resetKeyword": "redefinir"
       },
+      "expandChildAgents": {
+        "title": "Expandir agentes filhos por padrão",
+        "description": "Mostra os agentes filhos abaixo do agente que os iniciou em vez do contador +N. Você pode recolher cada linha separadamente."
+      },
       "editorTheme": {
         "light": "Tema claro do editor",
         "lightDescription": "Cores do editor de código, dos diffs e dos notebooks quando o aplicativo usa o tema claro.",

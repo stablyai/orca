@@ -239,6 +239,10 @@
         "terminalControlledTooltip": "正在匹配终端外观，要更改此项，请关闭“匹配终端外观”",
         "resetKeyword": "重置"
       },
+      "expandChildAgents": {
+        "title": "默认展开子代理",
+        "description": "在启动子代理的代理下方展开子代理，替代 +N 计数。你仍可逐行折叠。"
+      },
       "editorTheme": {
         "light": "浅色编辑器主题",
         "lightDescription": "应用使用浅色主题时的代码编辑器、差异视图和笔记本颜色",

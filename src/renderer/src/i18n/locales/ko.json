@@ -237,6 +237,10 @@
         "fontKeywordTypeface": "서체",
         "fontKeywordTypography": "타이포그래피"
       },
+      "expandChildAgents": {
+        "title": "하위 에이전트 펼쳐 두기",
+        "description": "하위 에이전트를 +N 개수로 접지 않고 시작한 에이전트 아래에 펼쳐 보여 줍니다. 행마다 다시 접을 수 있습니다."
+      },
       "editorTheme": {
         "light": "밝은 편집기 테마",
         "lightDescription": "앱이 밝은 테마일 때 코드 편집기, 변경 내용 및 노트북의 색상입니다.",

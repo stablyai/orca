@@ -237,6 +237,10 @@
         "fontKeywordTypography": "tipografía",
         "resetKeyword": "restablecer"
       },
+      "expandChildAgents": {
+        "title": "Expandir los agentes secundarios de forma predeterminada",
+        "description": "Muestra los agentes secundarios debajo del agente que los inició en lugar del contador +N. Puedes contraer cada fila por separado."
+      },
       "editorTheme": {
         "light": "Tema claro del editor",
         "lightDescription": "Colores del editor de código, las diferencias y los cuadernos con el tema claro de la aplicación.",

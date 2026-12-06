@@ -47,7 +47,7 @@ function renderAgentCard(mode: 'compact' | 'full') {
   }
   const paneKey = chatPaneKey(tab.entityId)
   seedWorktreeAgentExpansionStateForTests(worktree.id, {
-    expandedLineageParents: new Set(),
+    lineageParentOverrides: new Map(),
     expandedIdleChildGroups: new Set(),
     compactRootListExpanded: true
   })
