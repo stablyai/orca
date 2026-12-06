@@ -53,7 +53,7 @@ export function useNativeChatInteractiveSendReveal(
 }
 
 export type NativeChatMessageListHandle = {
-  /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
+  /** Reveal the reader's send according to the transcript's follow policy. */
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
@@ -105,10 +105,10 @@ export function useNativeChatRevealLatest(): {
   return { messageListRef, revealLatest, captureRevealLatest }
 }
 
-/** Own sends follow the latest; with that setting off, only a reader who was at the end does. */
 export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
   {
+    preserveReaderOnSend = false,
     readerAtEnd,
     navigation,
     scrollToBottom,
@@ -116,7 +116,8 @@ export function useNativeChatMessageListHandle(
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
-    /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
+    preserveReaderOnSend?: boolean
+    /** `returnToLive` is set while an older window shows. */
     navigation: {
       beginNavigation: () => void
       revealItem: NativeChatMessageListHandle['revealFindRow']
@@ -131,15 +132,21 @@ export function useNativeChatMessageListHandle(
   const { beginNavigation, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
-      returnToLive?.()
+      const keepReading = preserveReaderOnSend && !readerWasAtEnd
+      if (!keepReading) {
+        returnToLive?.()
+      }
       onSent()
-      if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
+      if (
+        keepReading ||
+        (!readerWasAtEnd && !nativeChatScrollsToLatestOnSend(useAppStore.getState().settings))
+      ) {
         return
       }
       beginNavigation()
       scrollToBottom('send')
     },
-    [beginNavigation, onSent, readerAtEnd, returnToLive, scrollToBottom]
+    [beginNavigation, onSent, preserveReaderOnSend, readerAtEnd, returnToLive, scrollToBottom]
   )
   useImperativeHandle(
     ref,
