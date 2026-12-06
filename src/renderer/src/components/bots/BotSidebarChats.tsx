@@ -26,6 +26,10 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
 import type { BotChatTree } from './use-bot-chat-tree'
+import {
+  botChatOffersRename,
+  botChatRenameSessionId
+} from '../../../../shared/bots/bot-chat-rename'
 import { BotChatTitleEditor } from './BotChatTitleEditor'
 import { renameOrcaChat } from '@/lib/agent-session/chat-rename/orca-chat-rename'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -338,7 +342,7 @@ function BotSidebarChat({
         bot={bot}
         chat={chat}
         onOpen={() => pressRow({ detail: 1 })}
-        onRename={() => setRenaming(true)}
+        onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
       >
         {/* Its label names the slot's kind and state; pr-0.5 puts the chevron on the bot chevron's edge. */}
         <div
@@ -365,7 +369,7 @@ function BotSidebarChat({
           {renaming ? (
             <BotChatTitleEditor
               title={title}
-              onSave={(next) => renameOrcaChat(bot.hostId, chat.chatId, next)}
+              onSave={(next) => renameOrcaChat(bot.hostId, botChatRenameSessionId(chat), next)}
               onClose={() => setRenaming(false)}
             />
           ) : (
@@ -387,7 +391,7 @@ function BotSidebarChat({
                   bot={bot}
                   chat={chat}
                   onOpen={() => pressRow({ detail: 1 })}
-                  onRename={() => setRenaming(true)}
+                  onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
                 />
               ) : null
             }

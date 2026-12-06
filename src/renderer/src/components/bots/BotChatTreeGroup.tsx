@@ -29,6 +29,10 @@ import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-c
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+import {
+  botChatOffersRename,
+  botChatRenameSessionId
+} from '../../../../shared/bots/bot-chat-rename'
 import { BotChatTitleEditor } from './BotChatTitleEditor'
 import { renameOrcaChat } from '@/lib/agent-session/chat-rename/orca-chat-rename'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -261,7 +265,7 @@ export function BotChatTreeGroup({
         bot={bot}
         chat={chat}
         onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
-        onRename={() => setRenaming(true)}
+        onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
       >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
           <button
@@ -319,7 +323,7 @@ export function BotChatTreeGroup({
               {renaming ? (
                 <BotChatTitleEditor
                   title={title}
-                  onSave={(next) => renameOrcaChat(bot.hostId, chat.chatId, next)}
+                  onSave={(next) => renameOrcaChat(bot.hostId, botChatRenameSessionId(chat), next)}
                   onClose={() => setRenaming(false)}
                 />
               ) : (
@@ -354,7 +358,7 @@ export function BotChatTreeGroup({
                   bot={bot}
                   chat={chat}
                   onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
-                  onRename={() => setRenaming(true)}
+                  onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
                   className="absolute top-1/2 right-0 -translate-y-1/2"
                 />
               </span>

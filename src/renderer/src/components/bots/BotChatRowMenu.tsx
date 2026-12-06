@@ -32,7 +32,7 @@ import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bo
 type MenuKind = 'dropdown' | 'context'
 
 /** Rename starts once the menu has closed, so its focus return doesn't end the edit at once. */
-function useRenameAfterClose(onRename: () => void): {
+function useRenameAfterClose(onRename?: () => void): {
   request: () => void
   onCloseAutoFocus: (event: Event) => void
 } {
@@ -45,7 +45,7 @@ function useRenameAfterClose(onRename: () => void): {
       if (requested.current) {
         requested.current = false
         event.preventDefault()
-        onRename()
+        onRename?.()
       }
     }
   }
@@ -62,7 +62,7 @@ function BotChatMenuItems({
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
-  onRenameRequest: () => void
+  onRenameRequest?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -76,10 +76,12 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
-      <Item onSelect={onRenameRequest}>
-        <Pencil className="size-3.5" />
-        {t('bots.chats.rename', 'Rename')}
-      </Item>
+      {onRenameRequest ? (
+        <Item onSelect={onRenameRequest}>
+          <Pencil className="size-3.5" />
+          {t('bots.chats.rename', 'Rename')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -138,7 +140,7 @@ export function BotChatContextMenu({
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
-  onRename: () => void
+  onRename?: () => void
   children: React.ReactElement
 }): React.JSX.Element {
   const rename = useRenameAfterClose(onRename)
@@ -154,7 +156,7 @@ export function BotChatContextMenu({
           chat={chat}
           kind="context"
           onOpen={onOpen}
-          onRenameRequest={rename.request}
+          onRenameRequest={onRename ? rename.request : undefined}
         />
       </ContextMenuContent>
     </ContextMenu>
@@ -172,7 +174,7 @@ export function BotChatMoreButton({
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
-  onRename: () => void
+  onRename?: () => void
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -217,7 +219,7 @@ export function BotChatMoreButton({
           chat={chat}
           kind="dropdown"
           onOpen={onOpen}
-          onRenameRequest={rename.request}
+          onRenameRequest={onRename ? rename.request : undefined}
         />
       </DropdownMenuContent>
     </DropdownMenu>
