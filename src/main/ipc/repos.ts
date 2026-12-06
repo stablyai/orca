@@ -118,7 +118,13 @@ export function registerRepoHandlers(
   registerFolderWorkspaceHandlers(mainWindow, store, runtime)
   registerLazyIpcHandleGroup(PROJECT_HOST_SETUP_CHANNELS, async (ipc) => {
     const { registerProjectHostSetupHandlers } = await import('./repos/project-host-setup-handlers')
-    registerProjectHostSetupHandlers(mainWindow, store, metadata, ipc)
+    registerProjectHostSetupHandlers(
+      mainWindow,
+      store,
+      metadata,
+      (...args) => runtime.notifyWorktreeFolderRenamed(...args),
+      ipc
+    )
   })
   registerLazyIpcHandleGroup(REPO_CREATION_CHANNELS, async (ipc) => {
     const { registerRepoCreationHandlers } = await import('./repos/repo-creation-handlers')

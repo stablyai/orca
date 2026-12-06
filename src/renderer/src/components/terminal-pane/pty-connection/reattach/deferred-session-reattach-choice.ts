@@ -7,7 +7,12 @@ import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispat
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn/pending-pane-spawn'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
-import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree,
+  parsePtySessionId
+} from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
 import { mainStartsLocalPane } from '../spawn/main-starts-pane'
@@ -141,15 +146,29 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     isSessionOwnedByWorktree(candidateReattachSessionId, session.deps.worktreeId)
       ? candidateReattachSessionId
       : null)
+  const tabPtyMintedUnder =
+    detachedLivePtyId &&
+    restoredSessionId === detachedLivePtyId &&
+    !candidateHasEagerBuffer &&
+    !isRemoteRuntimePtyId(detachedLivePtyId) &&
+    !parseAppSshPtyId(detachedLivePtyId)
+      ? parsePtySessionId(detachedLivePtyId).worktreeId
+      : null
+  const movedTabPtyNeedsScreenReattach =
+    tabPtyMintedUnder &&
+    storeSnapshot
+      .getKnownWorktreeById(session.deps.worktreeId, LOCAL_EXECUTION_HOST_ID)
+      ?.priorWorktreeIds?.includes(tabPtyMintedUnder)
+  const tabLiveAttachPtyId = movedTabPtyNeedsScreenReattach ? null : detachedLivePtyId
   recordPtyConnectDiagnostic(
     `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedRemoteLeafPtyId ?? detachedLivePtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
   )
 
   if (deferredReattachSessionId) {
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
-  } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
+  } else if (detachedRemoteLeafPtyId || tabLiveAttachPtyId || eagerLivePtyId) {
     // Attach exact mirrored-leaf PTYs or adopt live eager agents; neither should spawn a replacement host tab.
-    const attachPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId ?? eagerLivePtyId!
+    const attachPtyId = detachedRemoteLeafPtyId ?? tabLiveAttachPtyId ?? eagerLivePtyId!
     attachExistingLivePanePty(session, attachPtyId, attachPtyId === eagerLivePtyId)
   } else {
     session.allowInitialIdleCacheSeed = false

@@ -22,6 +22,7 @@ import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-r
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
+import { rebaseCwdFromPriorWorkspaceRoot } from './moved-workspace-cwd'
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
 import {
   agentSessionRecordedOnAnotherOs,
@@ -50,6 +51,7 @@ export function buildAgentResumeStartupPlan(args: {
   resumeInLaunchCwd?: boolean
   /** Folder the resume shell starts in; an agent recorded elsewhere is resumed from its own folder (#16960). */
   launchCwd?: string | null
+  priorWorktreeIds?: readonly string[]
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
@@ -85,6 +87,10 @@ export function buildAgentResumeStartupPlan(args: {
   ) {
     return null
   }
+  const movedCwd =
+    cwd && args.launchCwd
+      ? rebaseCwdFromPriorWorkspaceRoot(cwd, args.launchCwd, args.priorWorktreeIds)
+      : null
   const shell = resolveStartupShell(args.platform, args.shell)
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
@@ -136,7 +142,7 @@ export function buildAgentResumeStartupPlan(args: {
       : resumeArgv
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
   const argv =
-    args.agent === 'codex' && args.resumeInLaunchCwd
+    args.agent === 'codex' && (args.resumeInLaunchCwd || movedCwd)
       ? [effectiveResumeArgv[0], '-c', 'tui.resume_cwd=current', ...effectiveResumeArgv.slice(1)]
       : effectiveResumeArgv
   const launchConfig = buildSleepingAgentLaunchConfig({
@@ -156,9 +162,12 @@ export function buildAgentResumeStartupPlan(args: {
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
-  const agentCwd = args.providerSession.cwd
+  const agentCwd = movedCwd ?? cwd
   const launchCommand =
-    agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
+    agentCwd &&
+    args.launchCwd &&
+    !args.resumeInLaunchCwd &&
+    (movedCwd || !isSameFolder(agentCwd, args.launchCwd))
       ? buildAiVaultResumeShellCommand({
           resumeCommand,
           cwd: agentCwd,
