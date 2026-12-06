@@ -12,6 +12,9 @@ import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { BotSlackPostAs } from './BotSlackPostAs'
 import { SlackTryItPreview } from './SlackTryItPreview'
 import {
@@ -73,7 +76,28 @@ function BotSlackSetupFlow({
     forgetTokenDraft()
     void setup.submitToken(token)
   }
-  const { approve, openNewLink, copyLink } = setup
+  const { approved, openNewLink, copyLink } = setup
+  const approve = (url: string, autoFocus = false): React.JSX.Element => (
+    <ConnectorPageBrowserPicker
+      bot={bot}
+      url={url}
+      service="Slack"
+      label={t('bots.slack.setup.approve', 'Approve in Slack')}
+      choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}
+      autoFocus={autoFocus}
+      onOpened={(destination, page) => {
+        approved(destination)
+        if (page) {
+          requestAnimationFrame(() => focusOpenedBrowserLink(page))
+        }
+      }}
+      onBeforeOpen={(destination, opening, cancel) => {
+        if (destination === 'local' && !bot.hostId.startsWith('runtime:')) {
+          return tokenBrowser.onLocalBrowserOpen?.(opening, cancel)
+        }
+      }}
+    />
+  )
   const offer = useSlackHandOffOffer(bot, step)
   const outage = useResumeWhenHostReturns(step, useBotHostOutage(bot.hostId), retry)
   const problem = slackSetupProblem(step, outage)
@@ -255,7 +279,7 @@ function BotSlackSetupFlow({
             hostName={hostName}
             link={step.link}
             copied={false}
-            onOpen={approve}
+            openAction={approve(step.link.authorizeUrl, true)}
             onCopy={copyLink}
             onNewLink={() => void setUp(step.teamId)}
           />
@@ -268,7 +292,7 @@ function BotSlackSetupFlow({
               hostName={hostName}
               link={step.link}
               copied
-              onOpen={approve}
+              openAction={approve(step.link.authorizeUrl, true)}
               onCopy={copyLink}
               onNewLink={() => void setUp(step.teamId)}
             />
@@ -280,6 +304,7 @@ function BotSlackSetupFlow({
             hostName={hostName}
             link={step.link}
             copied={step.copied}
+            openAction={!aside.away && step.link ? approve(step.link.authorizeUrl) : undefined}
             onCopy={copyLink}
             onClose={onClose}
             onInstallAgain={() => void setUp(step.teamId)}
