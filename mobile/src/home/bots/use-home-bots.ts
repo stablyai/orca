@@ -223,5 +223,5 @@ export function useHomeBots(args: {
         : { ...bots, rows: [...bots.rows, ...shared].sort(compareHomeBotRows) },
     [bots, shared]
   )
-  return { bots: listed, botsByHost: reads }
+  return listed
 }

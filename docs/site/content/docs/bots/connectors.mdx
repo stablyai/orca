@@ -1,0 +1,126 @@
+---
+title: Bot connectors
+description: 'Reach your bot from Slack, GitHub and Linear, start it from events and webhooks, and let it work in your Google account.'
+keywords:
+  [
+    'bots',
+    'connectors',
+    'slack bot',
+    'github bot',
+    'linear bot',
+    'google',
+    'gmail',
+    'webhooks',
+    'composio',
+    'mcp'
+  ]
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Connectors do three things: let people ask your bot from Slack, GitHub and Linear; start its automations when something happens there, or when a webhook is called; and let it work in your other apps, such as Google.
+
+To add one, open the bot's **Connectors** tab, select **Add a connector** (or **Add** once it has one), and pick the service. Slack, GitHub and Linear cards have a **How to ask** line that shows exactly how to reach that bot.
+
+You can also ask the bot to connect something. It shows you a **Connect** card in its chat, and nothing connects until you finish it.
+
+## At a glance
+
+| Connector | How people ask the bot                                                        | Who the bot acts as                                                                                                 | Goes through                      |
+| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Slack     | Mention `@bot-name` in a channel, or send it a direct message                 | The bot, as its own Slack app (`@bot-name`)                                                                         | Orca Cloud                        |
+| GitHub    | Mention the bot on an issue or pull request, as its **How to ask** line shows | The Orca app, for its replies where it was asked; you, for other GitHub work, and it pushes with your own git login | Orca Cloud                        |
+| Linear    | Mention `@Orca <handle>` on an issue, or add the label `bot:<handle>`         | The Orca app, for its replies where it was asked; you, for other Linear work                                        | Orca Cloud                        |
+| Google    | Not a place to ask; it can start automations on new mail and upcoming events  | You, in Gmail, Calendar, Drive, Docs and Sheets                                                                     | Your computer, straight to Google |
+| Webhooks  | Any tool or script calls the bot's URL                                        | Starts an automation; no identity of its own                                                                        | Orca Cloud                        |
+
+`<handle>` is the bot's short name, shown in its **How to ask** line.
+
+<Callout title="Sign in to Orca first">
+  Slack, GitHub, Linear and webhooks connect through Orca Cloud, so you need to **Sign in to Orca**
+  before you add them. Signed out, a bot keeps its chat and schedules, and its events pause until
+  you sign in again. Google connects from your computer straight to Google, not through Orca Cloud;
+  see [Google](#google).
+</Callout>
+
+## Who the bot acts as
+
+A bot always works on its own computer, with your files, commands and accounts there. On top of that:
+
+- **Slack:** the bot posts and reacts as itself, through its own Slack app.
+- **GitHub and Linear:** the bot's replies and reviews in the issue, pull request or thread where it was asked come from the Orca app. Other work, such as commenting elsewhere, labeling, assigning, reviewing or moving issues, uses your account.
+- **Google:** the bot uses your Gmail, Calendar, Drive, Docs and Sheets as you.
+
+When Orca can tell that someone other than you asked for the work, it adds a line such as "asked by Maya via Scout" to the text of new Linear comments, Gmail drafts, new calendar events that have a description, and Docs comments the bot writes through Orca. A draft keeps that line when it's sent, unless someone edits it first. Orca also notes who asked in the description of Drive files, folders and Docs the bot creates, and in Drive share emails. If Orca can't tell who asked, it adds nothing. Orca doesn't add it to edits such as issue changes. To see exactly what a bot can reach, and to change it, see [Security](/docs/bots/security).
+
+## How a request reaches your computer
+
+Your computer connects out to Orca Cloud and picks up new requests; nothing has to reach in. If the computer is asleep or offline, a person's request waits up to a day and then runs when it's back. A bot answers in the thread, pull request or issue where it was asked.
+
+## Slack
+
+Each bot gets its own Slack app, so people see it as `@bot-name` and can mention it in a channel or DM it. When they do, the bot starts working on its computer.
+
+The first time you add a bot to a Slack workspace, Orca asks for a Slack **App Configuration Token**. This is a token Slack gives you so a tool can create apps for you; Orca uses it to make one Slack app per bot, with its own name and picture.
+
+1. In Orca, select **Get your configuration token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
+2. Select the workspace for your bot.
+3. Copy the **Refresh Token** (it starts with `xoxe-`) and paste it into Orca.
+
+Orca Cloud keeps the token encrypted, for your Orca account and that workspace, so you don't paste it again for your next bots there. Then approve the bot's app in Slack as yourself. If your workspace needs an admin to approve new apps, the bot joins once they do.
+
+If a turn fails in a linked Slack thread, the thread can offer **Resume** to retry it and continue queued work. You can also use **Open this thread in Orca** for bots on paired servers.
+
+You can forget a workspace's token at any time. Bots already in Slack stay there; new bots need a new token. Removing the Slack connector stops new work from Slack. It does not delete the app in Slack.
+
+## GitHub
+
+1. Sign in to Orca. Then, in the bot's **Connectors**, pick GitHub and select **Connect GitHub**. Sign in with GitHub in your browser.
+2. Select **Install the Orca app** and install it on the repositories the bot may work in. In an organization, an owner may need to approve it.
+3. Select **Turn on** for your bot.
+
+To link another GitHub account, choose **Add another GitHub account** from the connector row menu. Manage each linked account under **Settings → GitHub**.
+
+Use **Add repositories or organizations** later to give the bot more places to work. People then mention the bot on an issue or pull request, as its **How to ask** line shows.
+
+The bot answers where it was asked through the Orca app. For other GitHub work, it uses your own `gh` sign-in on its computer. It is told to approve, request changes or merge only when you ask. Orca doesn't enforce this; see [Security](/docs/bots/security#what-orca-enforces-and-what-the-bot-is-told).
+
+GitHub events can start automations:
+
+- New issues and pull requests, pushes, comments and reviews, review requests, and labels.
+- CI failing or passing, merge conflicts, merges, deploys, security alerts and finished workflow runs.
+
+Things you do yourself on GitHub, such as comments, reviews or pushes, don't start the bot, since it works as you there. A rule for pull requests you open, such as "review my new PRs", is the exception. Changes GitHub reports, such as CI results, merge conflicts, merges, closed pull requests, deploys, security alerts and finished workflow runs, start a matching rule that's on, even when you caused them.
+
+## Linear
+
+1. Sign in to Orca. Then, in the bot's **Connectors**, pick Linear and select **Connect Linear**. Sign in to Linear in your browser and pick the workspace.
+2. If Orca isn't installed in that workspace yet, a Linear admin installs it once for everyone.
+3. Select **Turn on** for your bot.
+
+People then mention `@Orca <handle>` on an issue or add the label `bot:<handle>`, and the bot starts working. Linear events can start automations: an issue assigned, a mention, a new issue, or an issue moved. Ask the bot to limit a rule to a Linear project or exclude selected people from Linear, Slack, or GitHub event triggers.
+
+## Google
+
+Google lets a bot work in your Gmail, Calendar, Drive, Docs and Sheets, and start automations on new mail or an event starting soon. It is off for each bot until you turn it on from that bot's **Connectors**.
+
+To set Google up, you create your own Google Cloud app, and the bot walks you through it in chat. It can do the clicks for you in Orca's browser, guide you there, or guide you in your own browser. You tick Google's terms box yourself. Because the app is yours, your Google sign-in stays on your computer, and the bot calls Google directly from there. What it reads can still reach its agent's model provider, and any answer it posts in Slack, GitHub or Linear. New-mail and calendar rules are checked on your computer about once a minute.
+
+A bot is told to draft mail rather than send it, unless you asked it to send. Orca doesn't enforce this. You can turn Google off for a bot at any time; Google stays connected on the computer for your other bots.
+
+## Webhooks
+
+A webhook lets any tool or script start the bot with a web request. Ask the bot to set one up in chat; you copy the URL with **Copy URL** on the automation's card in Orca. The call goes to Orca Cloud, which passes it to your computer. Orca hands what the call carries to the bot as information, not instructions.
+
+Treat a webhook's URL like a password: anyone who has it can start the automation. To require more than the URL, add a signing secret. If a URL leaks, use **Rotate key…** or **Delete hook…** on the webhook.
+
+## Other apps and tools
+
+- **Composio:** for apps Orca doesn't connect itself, such as Outlook, Notion or HubSpot, add your own Composio key. Your app sign-ins are held by Composio, and Orca keeps the key; the bot never sees it.
+- **MCP servers:** ask the bot to add an MCP server that only it gets. For a server it reaches over the web, Orca stores the keys and sign-ins encrypted and adds them to each call, so the bot doesn't hold them. A server that runs as a command gets its keys from its saved settings, which aren't encrypted. See [Security](/docs/bots/security#secrets).
+
+## Next steps
+
+- [Use cases](/docs/bots/use-cases): jobs that use these connectors, step by step.
+- [Security](/docs/bots/security): what each connector lets a bot reach, and how to take it back.
+- [Bots quickstart](/docs/bots): create a bot and give it its first job.
