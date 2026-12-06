@@ -1,5 +1,6 @@
 // The `orca serve` service and the terminal daemon: the processes Orca leaves running.
 import { access } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   listInstalledServeServiceUnits,
   removeServeServiceUnit,
@@ -17,10 +18,17 @@ import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text
 export async function serviceEntry(
   host: OrcaUninstallHost
 ): Promise<OrcaUninstallSimpleEntry | null> {
-  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir)
+  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, {
+    run: host.runServiceManager ?? runServeServiceManager
+  })
   return units.length === 0
     ? null
-    : { location: units.map((unit) => unit.name).join(', '), state: 'present', detail: null }
+    : {
+        location: units.map((unit) => unit.name).join(', '),
+        state: 'present',
+        detail: null,
+        unitDirectory: dirname(units[0].unitPath)
+      }
 }
 
 export async function terminalDaemonEntry(
@@ -52,6 +60,18 @@ export async function runBackgroundService(
         ...entry,
         state: 'error',
         detail: 'Planned service units could not be found again; not reporting them removed'
+      }
+    }
+    // A planned directory that no longer matches means the manager answer changed; do not touch
+    // units in a different directory (e.g. a stale fallback copy) and call that a removal.
+    const moved = units.find(
+      (unit) => entry.unitDirectory && dirname(unit.unitPath) !== entry.unitDirectory
+    )
+    if (moved) {
+      return {
+        ...entry,
+        state: 'error',
+        detail: `Service unit directory changed since planning (${entry.unitDirectory} -> ${dirname(moved.unitPath)}); nothing was removed`
       }
     }
     for (const unit of units) {
