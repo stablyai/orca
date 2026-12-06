@@ -5,8 +5,9 @@ import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
 
 export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
-// Keep in sync with --tab-contrast-mix in main.css.
-export const TAB_CONTRAST_MIX = { light: 14, dark: 20 } as const
+// Plugin themes' ceiling: the pre-frame depth, so a theme's active pill over --tab-bar (else --card) looks as before.
+// main.css paints built-in strips deeper (--tab-contrast-mix), over the frame.
+export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
 const UNFOCUSED_ACTIVE_PILL_MIX = { light: 75, dark: 60 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
@@ -98,11 +99,10 @@ export function tabContrastTokens(
 ): Record<string, string> {
   const effective = paintedThemeColors(tokens, base, builtIns, probe)
   const foreground = effective('--foreground')
-  // Unthemed strips sit on the shell frame (--shell-frame = --worktree-sidebar), which main.css mixes the pill into.
-  const bar = tokens['--tab-bar'] ? effective('--tab-bar') : effective('--worktree-sidebar')
+  // Plugin themes mix the pill into --tab-bar, else --card (--tab-active-base from document-theme.ts).
+  const bar = effective('--tab-bar')
   const page = effective('--background')
-  // Unthemed inactive tabs are transparent (--color-pill-bg), so they show the strip itself.
-  const inactiveTab = tokens['--tab-inactive'] ? effective('--tab-inactive') : bar
+  const inactiveTab = effective('--tab-inactive')
   const activeInk = effective('--tab-active-foreground')
   const strip =
     foreground?.[3] === 1 && bar?.[3] === 1 && page?.[3] === 1 && inactiveTab

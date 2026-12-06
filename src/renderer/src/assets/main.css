@@ -455,10 +455,13 @@
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* Active tab pills mix `--foreground` into `--tab-bar`, else the frame the strip sits on (not --card); app themes lower the mix when needed (tab-contrast-mix.ts). */
   --tab-contrast-mix: 14%;
+  /* What the active pill mixes into: a theme's --tab-bar, else the frame the strip sits on. Plugin themes, whose
+     tab text is validated over --card, set this to var(--tab-bar, var(--card)) (document-theme.ts). */
+  --tab-active-base: var(--tab-bar, var(--shell-frame));
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
-    var(--tab-bar, var(--shell-frame))
+    var(--tab-active-base)
   );
   /* One app canvas behind the tab strips, the seams between groups and the pane cards. */
   --app-canvas: var(--tab-bar, var(--sidebar));
@@ -471,7 +474,7 @@
   --tab-strip-divider: var(--worktree-sidebar-border);
   --pill-active-unfocused-mix: 75%;
   /* Mix base for the selected pill in an unfocused group. */
-  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--shell-frame)));
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-active-base));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
@@ -629,18 +632,14 @@
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
-    var(--tab-bar, var(--shell-frame))
+    var(--tab-active-base)
   );
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
   --pill-hover-mix: 6%;
   /* The sidebar border (7% white) nearly vanishes on the dark frame. */
   --tab-strip-divider: rgb(255 255 255 / 0.16);
   --pill-active-unfocused-mix: 60%;
-  --strip-bg-unfocused-group: color-mix(
-    in srgb,
-    var(--tab-bar, var(--shell-frame)) 55%,
-    var(--background)
-  );
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),

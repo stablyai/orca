@@ -47,8 +47,8 @@ function paint(tokens: Record<string, string>, base: 'light' | 'dark') {
 
 describe('tabContrastMix', () => {
   it('paints the full depth for the built-in colors', () => {
-    expect(paint({}, 'light').mix).toBe(14)
-    expect(paint({}, 'dark').mix).toBe(20)
+    expect(paint({}, 'light').mix).toBe(10)
+    expect(paint({}, 'dark').mix).toBe(14)
   })
 
   it('derives an opaque 82% active label for unfocused split groups when contrast allows', () => {
@@ -100,7 +100,7 @@ describe('tabContrastMix', () => {
     expect(safe).toEqual(tokens)
     const separation = (at: number) =>
       contrastRatio(mixedActive('#0a0a0a', '#ffffff', at), hexToRgb('#ebebeb'))
-    expect(separation(12)).toBeLessThan(separation(4))
+    expect(separation(10)).toBeLessThan(separation(4))
     expect(separation(percent)).toBeGreaterThanOrEqual(separation(4))
   })
 
@@ -122,7 +122,7 @@ describe('tabContrastMix', () => {
       '--muted-foreground': '#5c5f77'
     }
     const { mix: percent } = paint(latte, 'light')
-    expect(percent).toBe(14)
+    expect(percent).toBe(10)
     const active = mixedActive('#4c4f69', '#e6e9ef', percent)
     expect(contrastRatio(active, hexToRgb('#4c4f69'))).toBeGreaterThanOrEqual(4.5)
   })
