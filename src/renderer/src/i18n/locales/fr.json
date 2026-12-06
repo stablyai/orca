@@ -31774,5 +31774,10 @@
     "rowCount_one": "{{count}} élément",
     "rowCount_many": "{{count}} éléments",
     "rowCount_other": "{{count}} éléments"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé"
+    }
   }
 }

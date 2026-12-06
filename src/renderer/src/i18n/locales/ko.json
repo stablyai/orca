@@ -31641,5 +31641,10 @@
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",
     "rowCount_other": "항목 {{count}}개"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다"
+    }
   }
 }
